@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Macros run from the document viewer (issue #4988). lab-macro-tickler covers the same macros on
  * an HL7 lab; this covers a stored document, which the viewer posts to oscarMDS/RunMacro as

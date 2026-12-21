@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Patient search results: paging boundaries and order across pages (wave 7, search-sort).
  * User path: Schedule > Search > name search for the run tag > Search (10 rows a page) > Next Page / Last Page, and the

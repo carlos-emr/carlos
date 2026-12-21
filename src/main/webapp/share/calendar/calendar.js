@@ -1,4 +1,28 @@
 /**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * Keeps the API and message keys of The DHTML Calendar (jscalendar) by Mihai Bazon
+ * and its translators, which was published under the GNU Lesser General Public License.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+/**
  * jscalendar → Flatpickr compatibility shim.
  *
  * This file replaces the legacy jscalendar 1.0 library (calendar.js, ~1841 lines)
@@ -58,11 +82,11 @@ Calendar._pendingLocaleUrl = null;
 // Digest the core library and the locale scripts loaded by the language shims.
 // Updated by scripts/chart-script-integrity.js before it hashes this loader.
 Calendar._flatpickrIntegrity = {
-    "flatpickr.min.js": "sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6",
-    "l10n/es.js": "sha384-j/aEP2b+3OKmGqank2qCSosSrlrF9jpIpdgApXq2ryJYBpLSbEi63/PDdL+rKmcQ",
-    "l10n/fr.js": "sha384-G+W4MJlWkqyxrTEDGqlYx0mcjIOCc60/SvgTHEM8GSs85gMIzcJ2FERdERxhEJ88",
-    "l10n/pl.js": "sha384-W0DNcxEk6/n5JfjgytuutdTkGD5dFcAQOqDuhxNIi3obt6P07XYspdjhAFJAA5f9",
-    "l10n/pt.js": "sha384-agbVpcY312cNMSL1b3CUo060bj9FmbwUX8HUCNSE17+jOU/en4yz3w9ro9IWVusF"
+    "flatpickr.min.js": "sha384-0DtMdCQCFL8O5lXJYl4eGBuRsCtqCfnkUr/L//e5gjGSBLG5U2ITNQ4YJq1pD1mE",
+    "l10n/es.js": "sha384-X8jiY4hkvr++s6V9ffdLyq6AzUjZTuxoi4a13od1eXCoxh40z3Ud7skAWyCbdAx9",
+    "l10n/fr.js": "sha384-f0/T54Pmc8t5I/N+9oJFQbXBAOAyEvPHfb5I5ZZLWR9JqPXDUKXCgvMG4Ta2wNwA",
+    "l10n/pl.js": "sha384-UvlbEwqoCbeeUZepHVWaswz69it+7/vc8UVLvyIqxndFlH2n1gFXEW1kq2zhFbDL",
+    "l10n/pt.js": "sha384-ZLWG4v4C8y8fgKaaWyBv9mx2aT/7MDqO1+c2ObJuZtzxJPB3PTdwUXS5bIoDLe4T"
 };
 
 Calendar._localeScript = function (url) {

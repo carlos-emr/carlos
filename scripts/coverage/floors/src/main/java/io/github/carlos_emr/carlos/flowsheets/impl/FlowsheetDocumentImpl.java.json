@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/flowsheets/impl/FlowsheetDocumentImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 1750,
+    "lines": 4.29,
+    "instructions": 4.84,
+    "branches": 1.85,
+    "sourceBlob": "29563458492c2f3304201f5415ce0c348653cbd4"
+  },
+  "evidenceSha256": "18ce80fd384d94223750e1a263dd2e9cf706fa1de2fe00ff8221073c28b666fa"
+}

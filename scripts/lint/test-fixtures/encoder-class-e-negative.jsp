@@ -1,5 +1,5 @@
 <%--
-  Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
+  Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
   NEGATIVE fixture for Class E (forJavaScriptAttribute in double-quoted HTML event attribute).
 --%>
 <%@ taglib uri="carlos" prefix="carlos" %>

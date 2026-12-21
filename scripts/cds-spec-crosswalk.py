@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Inventory the pinned CDS wire contract; verify its separately reviewed crosswalk.
 
-Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
+Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 This development-time tool never consumes a patient upload or accesses a database.
 """
 

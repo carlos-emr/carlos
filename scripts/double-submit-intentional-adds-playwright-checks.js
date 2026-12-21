@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Control for the one-save-per-rendering guard (issue #4225): repeating ONE rendered form saves once,
  * but a later, intentional add from a newly rendered form still saves.

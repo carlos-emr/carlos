@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * GET-rejection sweep, encounter forms. User path: Schedule ▸ Search ▸ Master Record ▸
  * E-Chart ▸ Forms menu ▸ Rourke2017 ▸ (a) the 1-week "Wt" link ▸ measurement dialog ▸

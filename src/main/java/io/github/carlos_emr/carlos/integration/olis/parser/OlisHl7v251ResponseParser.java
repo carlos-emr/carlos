@@ -310,10 +310,14 @@ public class OlisHl7v251ResponseParser {
 
         boolean err920 = consentWarningCodes.contains(PcoiConsentCodes.OLIS_PATIENT_BLOCK_CODE);
         boolean err320 = consentWarningCodes.contains(PcoiConsentCodes.OLIS_TEST_REQUEST_BLOCK_CODE);
-        List<OlisNormalizedReport> reports = new ArrayList<>(patients.size());
-        String rawForSingle = patients.size() == 1 ? normalizedEr7 : "";
+        int totalEstimatedReports = 0;
         for (PatientBuilder pb : patients) {
-            reports.add(pb.build(envelopeWarnings, rawForSingle, err920, err320));
+            totalEstimatedReports += pb.estimatedReportCount();
+        }
+        List<OlisNormalizedReport> reports = new ArrayList<>(Math.max(patients.size(), totalEstimatedReports));
+        String rawForSingle = totalEstimatedReports == 1 ? normalizedEr7 : "";
+        for (PatientBuilder pb : patients) {
+            reports.addAll(pb.buildReports(envelopeWarnings, rawForSingle, err920, err320));
         }
 
         return new OlisHl7ParseResult(
@@ -503,7 +507,10 @@ public class OlisHl7v251ResponseParser {
             }
         }
         if (!placerGroup.isEmpty()) {
-            pb.placerGroupNumber = placerGroup;
+            order.placerGroupNumber = placerGroup;
+            if (pb.placerGroupNumber.isEmpty()) {
+                pb.placerGroupNumber = placerGroup;
+            }
         }
         PractitionerInfo orcOrdering = parseXcn(field(fields, 12));
         if (orcOrdering != null && pb.orderingProvider == null) {
@@ -998,27 +1005,79 @@ public class OlisHl7v251ResponseParser {
 
         List<OrderBuilder> orders = new ArrayList<>();
 
-        OlisNormalizedReport build(
+        int estimatedReportCount() {
+            return Math.max(1, partitionOrdersByPlacerGroup().size());
+        }
+
+        List<OlisNormalizedReport> buildReports(
+                List<ConsentWarning> warnings,
+                String rawHl7,
+                boolean err920,
+                boolean err320) {
+            Map<String, List<OrderBuilder>> grouped = partitionOrdersByPlacerGroup();
+            if (grouped.size() <= 1) {
+                return List.of(buildForOrders(placerGroupNumber, orders, warnings, rawHl7, err920, err320));
+            }
+            List<OlisNormalizedReport> out = new ArrayList<>(grouped.size());
+            for (Map.Entry<String, List<OrderBuilder>> entry : grouped.entrySet()) {
+                out.add(buildForOrders(entry.getKey(), entry.getValue(), warnings, "", err920, err320));
+            }
+            return out;
+        }
+
+        private Map<String, List<OrderBuilder>> partitionOrdersByPlacerGroup() {
+            Map<String, List<OrderBuilder>> grouped = new LinkedHashMap<>();
+            String activeKey = "";
+            for (OrderBuilder ob : orders) {
+                String key = ob.placerGroupNumber != null ? ob.placerGroupNumber.trim() : "";
+                if (!key.isEmpty()) {
+                    activeKey = key;
+                } else if (!activeKey.isEmpty()) {
+                    key = activeKey;
+                }
+                grouped.computeIfAbsent(key, ignored -> new ArrayList<>()).add(ob);
+            }
+            // Merge any leading orders that appeared before the first explicit ORC-4 into that first group
+            if (grouped.size() > 1 && grouped.containsKey("")) {
+                List<OrderBuilder> ungrouped = grouped.remove("");
+                Map.Entry<String, List<OrderBuilder>> first = grouped.entrySet().iterator().next();
+                List<OrderBuilder> merged = new ArrayList<>(ungrouped.size() + first.getValue().size());
+                merged.addAll(ungrouped);
+                merged.addAll(first.getValue());
+                first.setValue(merged);
+            }
+            return grouped;
+        }
+
+        private OlisNormalizedReport buildForOrders(
+                String groupPlacerNumber,
+                List<OrderBuilder> groupOrders,
                 List<ConsentWarning> warnings,
                 String rawHl7,
                 boolean err920,
                 boolean err320) {
             boolean effectivePatientBlocked = patientLevelBlocked || err920;
-            List<TestRequestRecord> requests = new ArrayList<>(orders.size());
+            List<TestRequestRecord> requests = new ArrayList<>(groupOrders.size());
             boolean anyBlocked = effectivePatientBlocked || err320;
-            for (OrderBuilder ob : orders) {
+            String groupFillerOrderNumber = "";
+            for (OrderBuilder ob : groupOrders) {
                 TestRequestRecord tr = ob.build(effectivePatientBlocked, overrideApplied);
                 requests.add(tr);
                 if (tr.testRequestBlocked() || hasAnyBlocked(tr.observations())) {
                     anyBlocked = true;
                 }
-                if (fillerOrderNumber.isEmpty() && !tr.fillerOrderNumber().isEmpty()) {
-                    fillerOrderNumber = tr.fillerOrderNumber();
+                if (groupFillerOrderNumber.isEmpty() && !tr.fillerOrderNumber().isEmpty()) {
+                    groupFillerOrderNumber = tr.fillerOrderNumber();
                 }
             }
-            String accession = !placerGroupNumber.isEmpty() ? placerGroupNumber : fillerOrderNumber;
-            if (placerGroupNumber.isEmpty()) {
-                placerGroupNumber = accession;
+            if (groupFillerOrderNumber.isEmpty()) {
+                groupFillerOrderNumber = fillerOrderNumber;
+            }
+            String effectivePlacerGroup = (groupPlacerNumber != null && !groupPlacerNumber.isEmpty())
+                    ? groupPlacerNumber : placerGroupNumber;
+            String accession = !effectivePlacerGroup.isEmpty() ? effectivePlacerGroup : groupFillerOrderNumber;
+            if (effectivePlacerGroup.isEmpty()) {
+                effectivePlacerGroup = accession;
             }
             ReportStatus status = deriveReportStatus(requests);
             PatientSnapshot snapshot = new PatientSnapshot(
@@ -1026,8 +1085,8 @@ public class OlisHl7v251ResponseParser {
                     effectivePatientBlocked, patientNotes);
 
             return new OlisNormalizedReport(
-                    placerGroupNumber,
-                    fillerOrderNumber,
+                    effectivePlacerGroup,
+                    groupFillerOrderNumber,
                     accession,
                     status,
                     issuedTimestamp,
@@ -1125,6 +1184,7 @@ public class OlisHl7v251ResponseParser {
         private static final int MAX_HIERARCHY_DEPTH = 16;
 
         boolean obrPopulated;
+        String placerGroupNumber = "";
         String requestCode = "";
         String requestName = "";
         String codingSystem = "";

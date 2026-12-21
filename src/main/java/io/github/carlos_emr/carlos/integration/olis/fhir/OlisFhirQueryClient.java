@@ -322,6 +322,10 @@ public class OlisFhirQueryClient {
 
         for (int page = 0; page < maxPages; page++) {
             if (acc.reportsById.size() >= maxRecords) {
+                acc.truncated = true;
+                if (acc.errorCategory == null) {
+                    acc.errorCategory = "RESULT_TRUNCATED";
+                }
                 break;
             }
             OneAccessGatewayRequest.Builder reqBuilder = OneAccessGatewayRequest.builder()
@@ -384,6 +388,13 @@ public class OlisFhirQueryClient {
             if (nextUrl == null) {
                 break;
             }
+            if (page + 1 >= maxPages) {
+                acc.truncated = true;
+                if (acc.errorCategory == null) {
+                    acc.errorCategory = "RESULT_TRUNCATED";
+                }
+                break;
+            }
             ValidatedNextLink validatedNext = validateSameOriginNextLink(nextUrl, currentOrigin);
             if (validatedNext == null) {
                 commitWindowResults(windowBundles, windowConsent, acc);
@@ -414,15 +425,19 @@ public class OlisFhirQueryClient {
         }
         int unnamedCounter = acc.reportsById.size();
         for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
-            if (acc.reportsById.size() >= maxRecords) {
-                break;
-            }
             if (entry == null || !entry.hasResource()) {
                 continue;
             }
             Resource res = entry.getResource();
             if (res instanceof DiagnosticReport dr) {
                 String key = resolveReportDedupKey(dr, entry, ++unnamedCounter);
+                if (!acc.reportsById.containsKey(key) && acc.reportsById.size() >= maxRecords) {
+                    acc.truncated = true;
+                    if (acc.errorCategory == null) {
+                        acc.errorCategory = "RESULT_TRUNCATED";
+                    }
+                    break;
+                }
                 acc.reportsById.putIfAbsent(key, dr);
             }
         }
@@ -588,6 +603,9 @@ public class OlisFhirQueryClient {
         if (acc.consentDetection.blocked320()) {
             return OlisTransactionLog.Outcome.BLOCKED_320;
         }
+        if (acc.truncated) {
+            return OlisTransactionLog.Outcome.TRUNCATED;
+        }
         return OlisTransactionLog.Outcome.SUCCESS;
     }
 
@@ -607,6 +625,7 @@ public class OlisFhirQueryClient {
         private String xLobTxId;
         private String supportRef;
         private boolean reauthRequired;
+        private boolean truncated;
         private OlisTransactionLog.Outcome fatalFailure;
         private String errorCategory;
         private String diagnosticCode;

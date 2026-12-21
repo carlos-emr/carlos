@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Synthetic test fixture. Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. -->
+<!-- Synthetic test fixture. Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later -->
 <OmdCds xmlns="cds" xmlns:cdsd="cds_dt">
 <PatientRecord>
 <Demographics>

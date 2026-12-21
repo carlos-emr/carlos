@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * preference-effects-2: what three more Preferences settings change on the pages that read them.
  * gap-provider-preferences-save-all checks that Save All stores them; provider-preference-effects

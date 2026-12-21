@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Stored-markup walk of the patient search results and the Master Record.
 // User path: Schedule > Search > (Chart No search) > result row > Master Demographic File > Edit, then every
 // link the Master Record offers (the same catalogue as master-record-tabs).

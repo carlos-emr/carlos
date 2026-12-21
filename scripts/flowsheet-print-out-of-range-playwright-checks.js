@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // The flowsheet print's "out of range" view (TemplateFlowSheetPrint.jsp, show=outOfRange) must keep every reading
 // a decision-support rule flagged, whether or not the flowsheet template gives that flag a colour (#6878). The
 // stock universal "CDM Indicators" flowsheet (diab3) rates BP with diab-BP.drl, which flags a reading above target

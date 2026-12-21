@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC Administration ▸ Billing ▸ Settle Paid Claims: one Submit that settles every MSP claim paid an amount different
  * from what was billed (explanation code BG). For each such claim still waiting on its balance (bill line status E)

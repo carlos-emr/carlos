@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import jakarta.xml.bind.annotation.XmlAccessType;
@@ -5,21 +10,29 @@ import jakarta.xml.bind.annotation.XmlAccessorType;
 import jakarta.xml.bind.annotation.XmlAttribute;
 import jakarta.xml.bind.annotation.XmlElement;
 import jakarta.xml.bind.annotation.XmlType;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.AddressStructured;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.AddressType;
 
-@XmlAccessorType(value=XmlAccessType.FIELD)
-@XmlType(name="address", propOrder={"formatted", "structured"})
+
+/**
+ * An address, given either as one formatted text value or in the structured form of
+ * {@link AddressStructured}. The {@code addressType} attribute says whether it is a mailing
+ * ({@code M}) or residential ({@code R}) address.
+ */
+@XmlAccessorType(XmlAccessType.FIELD)
+@XmlType(name = "address", propOrder = {
+    "formatted",
+    "structured"
+})
 public class Address {
-    @XmlElement(name="Formatted")
+
+    @XmlElement(name = "Formatted")
     protected String formatted;
-    @XmlElement(name="Structured")
+    @XmlElement(name = "Structured")
     protected AddressStructured structured;
-    @XmlAttribute(required=true)
+    @XmlAttribute(name = "addressType", required = true)
     protected AddressType addressType;
 
     public String getFormatted() {
-        return this.formatted;
+        return formatted;
     }
 
     public void setFormatted(String value) {
@@ -27,7 +40,7 @@ public class Address {
     }
 
     public AddressStructured getStructured() {
-        return this.structured;
+        return structured;
     }
 
     public void setStructured(AddressStructured value) {
@@ -35,10 +48,11 @@ public class Address {
     }
 
     public AddressType getAddressType() {
-        return this.addressType;
+        return addressType;
     }
 
     public void setAddressType(AddressType value) {
         this.addressType = value;
     }
+
 }

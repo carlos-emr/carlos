@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // Issue #4132: <rewrite:reWrite> built its link from request.getRequestURI(), which after a
 // gate forward is the internal /WEB-INF/jsp/... view path, so Prevention Print and eDoc

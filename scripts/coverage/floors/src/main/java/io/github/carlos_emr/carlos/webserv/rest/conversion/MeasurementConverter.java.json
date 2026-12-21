@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/MeasurementConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 54.17,
+    "instructions": 53.85,
+    "branches": 100.0,
+    "sourceBlob": "575276f71787c6cea58107e0d5d247efeb137582"
+  },
+  "evidenceSha256": "41181b479bd0e6a367233c0f58a81c9e247dff75fe67000f13265c2d5f511b7c"
+}

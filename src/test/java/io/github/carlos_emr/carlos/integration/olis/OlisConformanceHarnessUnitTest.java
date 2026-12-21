@@ -214,6 +214,14 @@ class OlisConformanceHarnessUnitTest {
             return null;
         }).when(patientLabRoutingDao).persist(any(PatientLabRouting.class));
 
+        when(patientLabRoutingDao.findByLabNoAndLabType(anyInt(), anyString())).thenAnswer(inv -> {
+            int labNo = inv.getArgument(0);
+            String type = inv.getArgument(1);
+            return storedPatientRoutings.stream()
+                    .filter(r -> Integer.valueOf(labNo).equals(r.getLabNo()) && type.equals(r.getLabType()))
+                    .toList();
+        });
+
         doAnswer(inv -> {
             Measurement m = inv.getArgument(0);
             setPrivateField(m, "id", nextMeasurementId.incrementAndGet());

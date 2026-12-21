@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * gap-provider-account-expiry — login-time handling of an account with an expiry date
  * (security.b_ExpireSet / date_ExpireDate, set on the Add/Edit a Login Record forms).

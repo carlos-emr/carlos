@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Rourke 2017: real measurement Save, import without duplicates, date shortcut, form Save
  * and redisplay, using an owned synthetic patient. GET/HEAD rejection remains independently
  * covered by get-reject-rourke-form. All owned measurements and form versions are cleaned up. */

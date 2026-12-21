@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/EmailConfig.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 68.29,
+    "instructions": 72.13,
+    "branches": 100.0,
+    "sourceBlob": "3a5364f64b6a0a2497dc8519dbbd70028ddaf528"
+  },
+  "evidenceSha256": "41181b479bd0e6a367233c0f58a81c9e247dff75fe67000f13265c2d5f511b7c"
+}

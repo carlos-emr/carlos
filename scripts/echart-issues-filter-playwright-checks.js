@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Real chart issue assignments and note filters (#4586, #4560, #4587, #4559).
  * Unset ECHART_ISSUES_PIN drives CPP assignment and form isolation. `editor` assigns to a new

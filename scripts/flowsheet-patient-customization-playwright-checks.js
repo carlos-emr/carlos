@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Coverage plan §2.5 flowsheet-patient-customization: the per-patient flowsheet editor.
 //
 // User path: Schedule ▸ Master Record ▸ E-Chart ▸ Measurements ▸ Health Tracker ▸ Add Measurements

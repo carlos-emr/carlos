@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Regression for finding 240 (#4598): ADFv2's Save and Save and Exit must post into the window they
 // were pressed in. reset() retargeted the form at "apptProviderSearch", the legacy schedule window's
 // name; CARLOS opens no window of that name, so the browser answered the POST in a second window and

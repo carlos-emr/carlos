@@ -1,3 +1,10 @@
+/*!
+ * tablesorter (FORK) v2.31.3 (https://github.com/Mottie/tablesorter), modified for CARLOS EMR.
+ * Copyright (c) 2007 Christian Bach; fork maintained by Rob Garrison.
+ * Dual licensed under the MIT and GPL licenses; CARLOS EMR uses it under the MIT License.
+ * See LICENSE-tablesorter.txt in this directory.
+ * SPDX-License-Identifier: MIT
+ */
 /*** This file is dynamically generated ***
  █████▄ ▄████▄   █████▄ ▄████▄ ██████   ███████▄ ▄████▄ █████▄ ██ ██████ ██  ██
  ██  ██ ██  ██   ██  ██ ██  ██   ██     ██ ██ ██ ██  ██ ██  ██ ██ ██▄▄   ██▄▄██

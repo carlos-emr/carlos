@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Coverage plan §2.4: associate an external contact; round-trip SDM, emergency,
 // consent and notes; cancel unsaved edits; update and delete the association.
 const { assert, sqlString } = require('./lib/playwright-harness');

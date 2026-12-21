@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // eform-saved-value-prefill: eForm fields that copy a value the patient already has saved in an eForm
 // (oscarDB=e$first#<field>, e$last#<field>, e$count#<field>).
 // User path: E-Chart ▸ eForms "+" (efmformslistadd) ▸ the target eForm ▸

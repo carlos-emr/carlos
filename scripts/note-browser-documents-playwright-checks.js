@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The chart's note browser and note history, driven from the E-Chart.
  * User path: Schedule > Search > Master Record > E-Chart > type a note > Save, edit it twice

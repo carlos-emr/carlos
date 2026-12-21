@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // Native group-note Rev plus adversarial requests. Every patient, login, facility and link is owned.
 const {randomBytes} = require('node:crypto');

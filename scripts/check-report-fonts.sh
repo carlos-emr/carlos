@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later.
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Report font matrix (issue #5046): renders the clinical and billing reports in fresh JVMs
 # under different host font setups and checks they print the same text every time.

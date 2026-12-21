@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Messenger attachments: chart items rendered to PDF, and transferred chart items.
  * User path: Master Record ▸ E-Chart ▸ Messenger "+" ▸ Attach Patient

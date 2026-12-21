@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC billing report centre, Billed and Unbilled modes from the user's path: each report lists exactly the rows SQL
  * selects for the provider and range, and each row's link opens that bill, or the bill form for that appointment.

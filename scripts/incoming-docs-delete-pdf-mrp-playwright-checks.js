@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Two Incoming Docs controls no check presses: the viewer's Delete PDF, and the filing panel's MRP button.
  * incoming-pdf-extraction covers rotate, page delete, extract and filing, and sends Delete PDF only as a refused GET.

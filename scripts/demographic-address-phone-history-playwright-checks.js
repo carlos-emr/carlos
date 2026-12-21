@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Master Record address and phone history. The read view's "History" links next to the address and the home, work
  * and cell phones open a popup listing the earlier values with the date each was entered; no other check reads them.

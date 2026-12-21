@@ -121,8 +121,9 @@
     },
     "track2-olis-roleb-pubkey.pem": {
       "sha256": "a26c17250a09e8fa995d5064763dfb86fd6a8c54b92d02b021bcb0f44ecfd995",
-      "status": "active",
+      "status": "retired",
       "enrolledAt": "2026-12-21T01:02:52Z",
+      "retiredAt": "2026-12-21T05:10:00Z",
       "allowedPackageDirs": [
         "track2-olis"
       ],
@@ -131,6 +132,20 @@
         "batch-10b",
         "batch-10c",
         "batch-10d"
+      ]
+    },
+    "track2-ereferral-roleb-pubkey.pem": {
+      "sha256": "e3d455d329bb5f55d4cf1aefa3ab7b809815fe2ae50849faeabd0259d4fbdc17",
+      "status": "active",
+      "enrolledAt": "2026-12-21T06:05:20Z",
+      "allowedPackageDirs": [
+        "track2-ereferral"
+      ],
+      "allowedStems": [
+        "batch-11a",
+        "batch-11b",
+        "batch-11c",
+        "batch-11d"
       ]
     }
   }

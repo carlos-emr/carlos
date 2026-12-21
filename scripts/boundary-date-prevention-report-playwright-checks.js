@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * As-of date inclusivity of the Prevention Report (wave 6, boundary values, Part 2).
  * User path: Schedule > Report > Preventions report (prevention/PreventionReport) > patient set, prevention type,

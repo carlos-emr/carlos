@@ -423,6 +423,7 @@ public final class PhoneFields {
         notAPhone(list, "mdsPID", "healthNumber");
         notAPhone(list, "mdsPV1", "vNumber");
         notAPhone(list, "messagelisttbl", "remoteLocation");
+        notAPhone(list, "olis_provider_poll_state", "license_number");
         notAPhone(list, "security", "b_RemoteLockSet");
         notAPhone(list, "SecurityArchive", "b_RemoteLockSet");
         notAPhone(list, "site", "siteLogoId");

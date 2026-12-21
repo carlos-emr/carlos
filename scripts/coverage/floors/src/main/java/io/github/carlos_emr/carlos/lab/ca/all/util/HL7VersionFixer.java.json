@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/HL7VersionFixer.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 58,
+    "lines": 37.93,
+    "instructions": 34.15,
+    "branches": 19.64,
+    "sourceBlob": "a5b1addde2fe683db1642a539db2b3bc03a5b6d5"
+  },
+  "evidenceSha256": "18ce80fd384d94223750e1a263dd2e9cf706fa1de2fe00ff8221073c28b666fa"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * lab-recall-delegate — a provider's lab recall settings and the lab Recall button they drive:
  *   Schedule ▸ Preferences ▸ Lab Recall Settings (setProviderStaleDate?method=viewLabRecall, POST

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // report-cdm (coverage plan §3.6 report-cdm): CDM report counts over owned measurements.
 // User path: CDM Report entry (oscarReport/oscarMeasurements/SetupSelectCDMReport) ▸ select
 // the owned CDM group ▸ Continue to "patients who met guideline", "patients in abnormal range"

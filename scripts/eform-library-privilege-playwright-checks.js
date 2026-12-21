@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /*
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  *
  * Chromium regression for the eForm library roles and document policies.

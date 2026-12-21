@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Issue #5279 section 5: the pandemic-flu (H1N1) form's First Dose and Second Dose boxes.
  * User path: E-Chart ▸ Preventions ▸ H1N1 ▸ Completed, date, lot, comment, First Dose ▸ Save; the record ▸ First Dose

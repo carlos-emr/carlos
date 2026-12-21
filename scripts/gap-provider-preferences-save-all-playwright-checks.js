@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * gap-provider-preferences-save-all — coverage plan §2.2 (provider preferences): the main
  * Provider Preferences form saved with "Save All Preferences" (provider/ViewProviderUpdatePreference),

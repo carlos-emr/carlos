@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // consultation-appointment-time: the consultation request's appointment time around noon and midnight, and in
 // the printed referral.
 // The form shows one 24-hour time box (#appointmentTimeDisplay); its script (syncTimeToHiddenFields) posts the

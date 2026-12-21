@@ -53,6 +53,7 @@ public class OlisTransactionLog extends AbstractModel<Long> {
     /** Normalized transaction outcome persisted to {@code olis_transaction_log.outcome}. */
     public enum Outcome {
         SUCCESS,
+        TRUNCATED,
         BLOCKED_320,
         BLOCKED_920,
         UNAUTHORIZED,

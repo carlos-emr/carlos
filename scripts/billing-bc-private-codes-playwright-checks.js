@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC Administration ▸ Billing ▸ Manage Private Bill: the list of the clinic's private (A-prefixed) billing codes,
  * with Add Code, each code's Edit (its fee rows) and Delete. Nothing else drives these pages; the BC billing checks

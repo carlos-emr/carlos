@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Query by Example report. User path: Schedule ▸ Administration ▸ Reports ▸ Query By Example
  * (the /administration shell loads oscarReport/RptByExample into #myFrame); View Query History

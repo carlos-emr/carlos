@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // consultation-chart-import: the consultation form's Import menus copy the chart into the referral.
 // User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸ Consultations "+" (a new request) ▸
 //   1. Clinical Information ▸ Import ▸ each chart history in turn (Social, Family, Medical History,

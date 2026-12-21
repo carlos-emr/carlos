@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Ontario bill review ▸ Dx quick pick ▸ "Add to Disease Registry": the review page adds the ticked quick-list codes to the
  * patient's disease registry without saving the bill.

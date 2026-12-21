@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Tests for scripts/legal/relicense_gpl3_headers.py (release/2026.08 GPL-2+ to GPL-3+ headers).
 
 Every fixture is synthetic. The rule under test: a file-level notice that grants GPL version 2
