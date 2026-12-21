@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "originalEvidenceSha256": "5e4ccb6ec06ebe92a67214d13c7e5a1189d39ad15b5e3a2ead016a90b0e28a1b",
+  "exclusionSourceBlobs": {
+    "src/main/java/io/github/carlos_emr/carlos/prescript/sig/package-info.java": "ca100c68e648b9b371948a9812104a6a0c67fd47"
+  }
+}

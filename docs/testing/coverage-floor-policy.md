@@ -1428,3 +1428,26 @@ and `RxUtil` (96.79% lines, 96.39% instructions, 89.30% branches). No floor is
 lowered, no waiver is added, and the 54 unreviewed zero floors are unchanged.
 This focused measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/d452763364da92cee57912ff87d01fac6289e14fc93f9f5461159c6fbff968fb.json)
+
+Merging `release/2026.08` into PR #7327 moved the licence headers of every
+`prescript.sig` source and of `RxUtil` and `RxInstructionPolicy`, after the
+review follow-up had changed `SigClauseSplitter`, `SigLexer`, `SigParser` and
+`package-info.java`. The 23 executable `prescript.sig` sources, `RxUtil` and
+`RxInstructionPolicy` were re-measured at `51f10de08a` in the same focused lane, on OpenJDK 25 in an Ubuntu 24.04 container: 123 Surefire
+reports recording 6,331 test cases (6,336 in Maven's console summary) with
+zero failures, errors or skips. The importer binds those 25 floor sources and
+the `package-info.java` exclusion to their new blobs. It raises at least one
+metric of six sources: `DispenseCalculator` to 100% lines, 100% instructions
+and 89.86% branches, `RouteResolver` to 79.72% branches, `SigClauseSplitter`
+to 100% lines and 100% instructions, `SigLexer` to 100% lines, 99.68%
+instructions and 87.88% branches, `SigToken` to 100% lines, and
+`SigVocabulary` to 100% lines, 99.69% instructions and 92.31% branches.
+`RxInstructionPolicy` has no changed executable line against the comparison
+base and keeps its floor of 100% on all three metrics. Three sources measure
+below a metric of their existing floor in this run and retain the higher
+floor, which the release-lane union must still meet: `SigClauseSplitter`
+(91.44% branches), `SigToken` (99.07% instructions, 81.03% branches) and
+`RxUtil` (96.79% lines, 96.39% instructions, 89.30% branches). No floor is
+lowered, no waiver is added, and the 469 unreviewed zero floors are unchanged.
+This focused measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/5e4ccb6ec06ebe92a67214d13c7e5a1189d39ad15b5e3a2ead016a90b0e28a1b.json)

@@ -3,24 +3,19 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigToken.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.0,
+    "lines": 100.0,
     "instructions": 99.37888198757764,
     "branches": 91.66666666666667,
-    "missedLines": [
+    "missedLines": [],
+    "missedBranchLines": [
+      86,
       127,
       128,
-      141
-    ],
-    "missedBranchLines": [
-      85,
-      126,
-      127,
-      140,
-      147,
-      152
+      148,
+      153
     ],
     "executableLines": 40,
-    "sourceBlob": "1efde255434bf36a2f4fd443824d524fa5172088"
+    "sourceBlob": "a112354dc0f9b6d7114f55b7dfb14b906a5ef292"
   },
-  "evidenceSha256": "d477e99e790b5f3ea620b2bc5831ed99ea9402741d128135da48cabda4c04f94"
+  "evidenceSha256": "57c4c2be9d21301bd091b22d84c013c4b6b056edabde7d495b746b9894fd5e76"
 }
