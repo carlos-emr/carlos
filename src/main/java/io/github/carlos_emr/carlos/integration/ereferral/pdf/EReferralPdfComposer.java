@@ -1,0 +1,229 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.ereferral.pdf;
+
+import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
+import java.awt.Color;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.List;
+import java.util.Objects;
+import org.openpdf.text.Document;
+import org.openpdf.text.DocumentException;
+import org.openpdf.text.Font;
+import org.openpdf.text.PageSize;
+import org.openpdf.text.Paragraph;
+import org.openpdf.text.Phrase;
+import org.openpdf.text.pdf.BaseFont;
+import org.openpdf.text.pdf.PdfCopy;
+import org.openpdf.text.pdf.PdfPCell;
+import org.openpdf.text.pdf.PdfPTable;
+import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.PdfWriter;
+
+/**
+ * Clean-room consolidated Ontario eReferral / eConsult PDF composer built on OpenPDF and
+ * CARLOS's CJK-safe {@link PdfFonts} helper.
+ *
+ * <p>Renders referral metadata, SDC {@code QuestionnaireResponse} extracted questions/answers,
+ * clinical attachment manifest, and optionally appends valid binary {@code %PDF-} clinical
+ * attachments into a single consolidated PDF document.</p>
+ *
+ * @since 2026-12-21
+ */
+public class EReferralPdfComposer {
+
+    /** Descriptor for an attachment included in or appended to the consolidated referral PDF. */
+    public record AttachmentEntry(String title, String contentType, byte[] pdfBytes) {
+        public AttachmentEntry {
+            pdfBytes = pdfBytes == null ? null : pdfBytes.clone();
+        }
+    }
+
+    /**
+     * Composes a consolidated referral summary + SDC questionnaire + attachment PDF.
+     *
+     * @param request      EReferralRequest referral metadata (refuses revoked referrals)
+     * @param patientLabel String optional non-empty display label for the printed chart copy
+     * @param reasonText   String optional referral clinical reason text
+     * @param sdcAnswers   List&lt;SdcQuestionnaireService.ExtractedAnswer&gt; extracted SDC Q&amp;A rows
+     * @param attachments  List&lt;AttachmentEntry&gt; optional linked attachments (valid PDFs appended)
+     * @return byte[] valid {@code %PDF-} binary bytes
+     */
+    public byte[] compose(
+            EReferralRequest request,
+            String patientLabel,
+            String reasonText,
+            List<SdcQuestionnaireService.ExtractedAnswer> sdcAnswers,
+            List<AttachmentEntry> attachments) {
+        Objects.requireNonNull(request, "request");
+        if (request.isRevoked()) {
+            throw new IllegalStateException("Cannot compose clinical PDF for a revoked referral");
+        }
+        byte[] summaryPdf = renderSummaryPage(request, patientLabel, reasonText, sdcAnswers, attachments);
+        List<AttachmentEntry> pdfAttachments = attachments == null ? List.of()
+                : attachments.stream()
+                        .filter(a -> a != null && isPdfBytes(a.pdfBytes()))
+                        .toList();
+        if (pdfAttachments.isEmpty()) {
+            return summaryPdf;
+        }
+        return mergePdfStreams(summaryPdf, pdfAttachments);
+    }
+
+    private byte[] renderSummaryPage(
+            EReferralRequest request,
+            String patientLabel,
+            String reasonText,
+            List<SdcQuestionnaireService.ExtractedAnswer> sdcAnswers,
+            List<AttachmentEntry> attachments) {
+        Font titleFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 14f, Font.BOLD, Color.BLACK);
+        Font headingFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 11f, Font.BOLD, Color.DARK_GRAY);
+        Font labelFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9.5f, Font.BOLD, Color.BLACK);
+        Font bodyFont = PdfFonts.getFont(BaseFont.HELVETICA, 9.5f, Font.NORMAL, Color.BLACK);
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream(8192);
+        Document doc = new Document(PageSize.LETTER, 36f, 36f, 40f, 36f);
+        try {
+            PdfWriter.getInstance(doc, out);
+            doc.open();
+
+            doc.add(paragraph("CARLOS EMR — Ontario eReferral / eConsult Summary", titleFont, 8f));
+
+            PdfPTable meta = new PdfPTable(2);
+            meta.setWidthPercentage(100f);
+            meta.setWidths(new float[] {30f, 70f});
+            addRow(meta, "FHIR ServiceRequest ID", safe(request.getFhirServiceRequestId()), labelFont, bodyFont);
+            addRow(meta, "Workflow", safe(request.getWorkflowKind()), labelFont, bodyFont);
+            addRow(meta, "Status / Task Status",
+                    safe(request.getStatus()) + " / " + safe(request.getTaskStatus()), labelFont, bodyFont);
+            if (patientLabel != null && !patientLabel.isBlank()) {
+                addRow(meta, "Patient", patientLabel.trim(), labelFont, bodyFont);
+            }
+            if (request.getPlacerIdentifier() != null && !request.getPlacerIdentifier().isBlank()) {
+                addRow(meta, "Placer Identifier", request.getPlacerIdentifier(), labelFont, bodyFont);
+            }
+            if (request.getCentralIntakeRoutingId() != null && !request.getCentralIntakeRoutingId().isBlank()) {
+                addRow(meta, "Central Intake Routing", request.getCentralIntakeRoutingId(), labelFont, bodyFont);
+            }
+            doc.add(meta);
+
+            if (reasonText != null && !reasonText.isBlank()) {
+                doc.add(paragraph("Clinical Reason", headingFont, 6f));
+                doc.add(paragraph(reasonText.trim(), bodyFont, 6f));
+            }
+
+            if (sdcAnswers != null && !sdcAnswers.isEmpty()) {
+                doc.add(paragraph("Ontario eForms (SDC) Questionnaire Responses", headingFont, 6f));
+                PdfPTable qa = new PdfPTable(2);
+                qa.setWidthPercentage(100f);
+                qa.setWidths(new float[] {40f, 60f});
+                for (SdcQuestionnaireService.ExtractedAnswer row : sdcAnswers) {
+                    addRow(qa, safe(row.questionText()), String.join("; ", row.answers()), labelFont, bodyFont);
+                }
+                doc.add(qa);
+            }
+
+            if (attachments != null && !attachments.isEmpty()) {
+                doc.add(paragraph("Clinical Attachments (" + attachments.size() + ")", headingFont, 6f));
+                for (AttachmentEntry att : attachments) {
+                    if (att != null) {
+                        String line = "• " + safe(att.title()) + " (" + safe(att.contentType()) + ")";
+                        doc.add(paragraph(line, bodyFont, 2f));
+                    }
+                }
+            }
+        } catch (DocumentException ex) {
+            throw new IllegalStateException("Failed to compose eReferral summary PDF", ex);
+        } finally {
+            if (doc.isOpen()) {
+                doc.close();
+            }
+        }
+        return out.toByteArray();
+    }
+
+    private byte[] mergePdfStreams(byte[] summaryPdf, List<AttachmentEntry> pdfAttachments) {
+        ByteArrayOutputStream mergedOut = new ByteArrayOutputStream(summaryPdf.length + 16_384);
+        Document mergedDoc = new Document();
+        try {
+            PdfCopy copy = new PdfCopy(mergedDoc, mergedOut);
+            mergedDoc.open();
+            appendReaderPages(copy, summaryPdf);
+            for (AttachmentEntry att : pdfAttachments) {
+                appendReaderPages(copy, att.pdfBytes());
+            }
+        } catch (DocumentException | IOException ex) {
+            throw new IllegalStateException("Failed to merge eReferral PDF attachments", ex);
+        } finally {
+            if (mergedDoc.isOpen()) {
+                mergedDoc.close();
+            }
+        }
+        return mergedOut.toByteArray();
+    }
+
+    private static void appendReaderPages(PdfCopy copy, byte[] pdfBytes) throws IOException, DocumentException {
+        try (PdfReader reader = new PdfReader(pdfBytes)) {
+            int pages = reader.getNumberOfPages();
+            for (int page = 1; page <= pages; page++) {
+                copy.addPage(copy.getImportedPage(reader, page));
+            }
+        }
+    }
+
+    private static Paragraph paragraph(String text, Font font, float spacingAfter) {
+        Phrase phrase = new Phrase();
+        PdfFonts.addText(phrase, text, font);
+        Paragraph p = new Paragraph(phrase);
+        p.setSpacingBefore(4f);
+        p.setSpacingAfter(spacingAfter);
+        return p;
+    }
+
+    private static void addRow(PdfPTable table, String label, String value, Font labelFont, Font valueFont) {
+        Phrase lp = new Phrase();
+        PdfFonts.addText(lp, label, labelFont);
+        PdfPCell c1 = new PdfPCell(lp);
+        c1.setPadding(4f);
+        c1.setBackgroundColor(new Color(245, 247, 250));
+        table.addCell(c1);
+
+        Phrase vp = new Phrase();
+        PdfFonts.addText(vp, value, valueFont);
+        PdfPCell c2 = new PdfPCell(vp);
+        c2.setPadding(4f);
+        table.addCell(c2);
+    }
+
+    private static boolean isPdfBytes(byte[] bytes) {
+        return bytes != null && bytes.length >= 5
+                && bytes[0] == '%' && bytes[1] == 'P' && bytes[2] == 'D' && bytes[3] == 'F' && bytes[4] == '-';
+    }
+
+    private static String safe(String value) {
+        return value == null ? "" : value;
+    }
+}

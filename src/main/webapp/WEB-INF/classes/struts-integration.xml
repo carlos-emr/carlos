@@ -347,5 +347,8 @@
             <result name="success">/WEB-INF/jsp/launch/econsultResume.jsp</result>
         </action>
 
+        <!-- Ontario eReferral/eConsult consolidated summary PDF download (_ereferral r + _demographic r). -->
+        <action name="ereferral/downloadPdf" class="io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownload2Action"/>
+
     </package>
 </struts>

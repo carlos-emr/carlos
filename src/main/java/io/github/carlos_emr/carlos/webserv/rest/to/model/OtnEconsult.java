@@ -24,17 +24,32 @@ package io.github.carlos_emr.carlos.webserv.rest.to.model;
 
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao.DocumentType;
 import jakarta.xml.bind.annotation.XmlRootElement;
+import java.io.Serial;
 import java.io.Serializable;
 import java.util.Date;
 
 /**
- * Minimal Tier B ABI stub for {@code OtnEconsult} awaiting Track 2 Batch 11b.
+ * Clean-room JAXB/JSON REST transfer object for importing Ontario Telemedicine Network (OTN)
+ * eConsult documents via {@code /consults/importEconsult}.
+ *
+ * <p>Preserves exact public ABI, default {@code docDescription}
+ * ({@value #DEFAULT_DOC_DESCRIPTION}), and {@link Date} {@code importDate} shape for
+ * {@code RestTransferObjectDateShapeContractUnitTest} and {@code jaxb-moxy-baseline.json}.
+ * {@link #toString()} strictly omits binary contents and file names.</p>
  *
  * @since 2026-12-21
  */
 @XmlRootElement
 public class OtnEconsult implements Serializable {
+
+    @Serial
     private static final long serialVersionUID = 1L;
+
+    /** Default document description matching JAXB baseline contract. */
+    public static final String DEFAULT_DOC_DESCRIPTION = "OTN eConsult Consultation";
+
+    private static final DocumentType DOC_TYPE = DocumentType.ECONSULT;
+    private static final char DOC_TYPE_CODE = 'A';
 
     private String contentType;
     private Integer demographicNo;
@@ -42,17 +57,17 @@ public class OtnEconsult implements Serializable {
     private byte[] contents;
     private Date importDate;
     private Integer consultId;
-    private String docDescription;
+    private String docDescription = DEFAULT_DOC_DESCRIPTION;
 
     public OtnEconsult() {
     }
 
     public static DocumentType getDoctype() {
-        throw new UnsupportedOperationException("Clean-Room v2 Track 2 pending batch-11b implementation");
+        return DOC_TYPE;
     }
 
     public static char getDoctypecode() {
-        throw new UnsupportedOperationException("Clean-Room v2 Track 2 pending batch-11b implementation");
+        return DOC_TYPE_CODE;
     }
 
     public Integer getConsultId() {
@@ -60,7 +75,7 @@ public class OtnEconsult implements Serializable {
     }
 
     public byte[] getContents() {
-        return contents;
+        return contents == null ? null : contents.clone();
     }
 
     public String getContentType() {
@@ -80,7 +95,7 @@ public class OtnEconsult implements Serializable {
     }
 
     public Date getImportDate() {
-        return importDate;
+        return importDate == null ? null : new Date(importDate.getTime());
     }
 
     public void setConsultId(Integer consultId) {
@@ -88,7 +103,7 @@ public class OtnEconsult implements Serializable {
     }
 
     public void setContents(byte[] contents) {
-        this.contents = contents;
+        this.contents = contents == null ? null : contents.clone();
     }
 
     public void setContentType(String contentType) {
@@ -108,6 +123,14 @@ public class OtnEconsult implements Serializable {
     }
 
     public void setImportDate(Date importDate) {
-        this.importDate = importDate;
+        this.importDate = importDate == null ? null : new Date(importDate.getTime());
+    }
+
+    @Override
+    public String toString() {
+        return "OtnEconsult{consultId=" + consultId
+                + ", contentType='" + contentType + '\''
+                + ", hasContents=" + (contents != null && contents.length > 0)
+                + '}';
     }
 }

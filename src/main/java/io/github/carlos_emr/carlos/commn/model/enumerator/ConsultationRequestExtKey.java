@@ -22,15 +22,28 @@
  */
 package io.github.carlos_emr.carlos.commn.model.enumerator;
 
+import java.util.Locale;
+import java.util.Optional;
+
 /**
- * Minimal Tier B ABI stub for {@code ConsultationRequestExtKey} awaiting Track 2 Batch 11b.
+ * Clean-room enumeration of canonical {@code consultationRequestExt.key_val} keys linking
+ * OSCAR 19 / CARLOS consultation requests to external eReferral and FHIR ServiceRequest records.
  *
  * @since 2026-12-21
  */
 public enum ConsultationRequestExtKey {
+
+    /** External eReferral specialist / clinician display identifier. */
     EREFERRAL_DOCTOR("ereferral_doctor"),
+
+    /** External eReferral reference identifier (Ocean / Ontario eReferral). */
     EREFERRAL_REF("ereferral_ref"),
-    EREFERRAL_SERVICE("ereferral_service");
+
+    /** External eReferral target service label. */
+    EREFERRAL_SERVICE("ereferral_service"),
+
+    /** Additive Ontario Health FHIR R4 ServiceRequest canonical identifier. */
+    FHIR_SERVICE_REQUEST_ID("fhir_service_request_id");
 
     private final String key;
 
@@ -38,7 +51,31 @@ public enum ConsultationRequestExtKey {
         this.key = key;
     }
 
+    /**
+     * Returns the persisted {@code consultationRequestExt.key_val} string.
+     *
+     * @return String extension key string
+     */
     public String getKey() {
         return key;
+    }
+
+    /**
+     * Resolves an extension key string using strict {@link Locale#ROOT} comparison.
+     *
+     * @param raw String candidate key value
+     * @return Optional&lt;ConsultationRequestExtKey&gt; matching enum constant
+     */
+    public static Optional<ConsultationRequestExtKey> fromKey(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        String normalized = raw.trim().toLowerCase(Locale.ROOT);
+        for (ConsultationRequestExtKey candidate : values()) {
+            if (candidate.key.equals(normalized)) {
+                return Optional.of(candidate);
+            }
+        }
+        return Optional.empty();
     }
 }

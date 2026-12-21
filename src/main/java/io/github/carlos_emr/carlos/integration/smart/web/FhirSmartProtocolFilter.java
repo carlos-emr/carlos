@@ -82,7 +82,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
     static final String TOKEN_PATH = "/fhir/r4/smart/token";
 
     private static final int MAX_AUTH_BODY_BYTES = 16_384;
-    private static final int MAX_FHIR_BODY_BYTES = 5 * 1024 * 1024;
+    private static final int MAX_FHIR_BODY_BYTES = 25 * 1024 * 1024;
     private static final int MAX_QUERY_STRING_LEN = 4_096;
     private static final int MAX_PARAM_VALUE_LEN = 4_096;
 

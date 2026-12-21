@@ -171,7 +171,9 @@
         <constructor-arg ref="smartAuthorizationService"/>
         <constructor-arg ref="smartAdminService"/>
         <constructor-arg>
-            <list/>
+            <list>
+                <ref bean="fhirProcessMessageDispatcher"/>
+            </list>
         </constructor-arg>
         <constructor-arg ref="smartClock"/>
     </bean>
@@ -202,6 +204,86 @@
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <!-- Ontario eReferral-eConsult DAOs (Batch 11b) -->
+    <bean id="eReferralRequestDao"
+          class="io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao"
+          lazy-init="true"/>
+
+    <bean id="eReferralMessageLogDao"
+          class="io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao"
+          lazy-init="true"/>
+
+    <bean id="eReferralCommunicationDao"
+          class="io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao"
+          lazy-init="true"/>
+
+    <bean id="eReferralQuestionnaireResponseDao"
+          class="io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao"
+          lazy-init="true"/>
+
+    <!-- SDC eForms, Consolidated PDF Composer, CWM Analytics & Revocation PHI Erasure -->
+    <bean id="sdcQuestionnaireService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService"
+          lazy-init="true"/>
+
+    <bean id="eReferralPdfComposer"
+          class="io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfComposer"
+          lazy-init="true"/>
+
+    <bean id="cwmAnalyticsContributorService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.analytics.CwmAnalyticsContributorService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="eReferralRevocationService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService"
+          lazy-init="true">
+        <constructor-arg ref="eReferralRequestDao"/>
+        <constructor-arg ref="eReferralCommunicationDao"/>
+        <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="eReferralDirectMessagingService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="eReferralRequestDao"/>
+        <constructor-arg ref="eReferralMessageLogDao"/>
+        <constructor-arg ref="eReferralCommunicationDao"/>
+        <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
+        <constructor-arg ref="eReferralRevocationService"/>
+        <constructor-arg ref="sdcQuestionnaireService"/>
+        <constructor-arg ref="cwmAnalyticsContributorService"/>
+        <constructor-arg ref="consultationRequestDao"/>
+        <constructor-arg ref="consultationRequestExtDaoImpl"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="eReferralOutboundTransport"
+          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="smartCredentialVaultDao"/>
+        <constructor-arg ref="smartKeyEnvelopeService"/>
+        <constructor-arg ref="eReferralMessageLogDao"/>
+        <constructor-arg ref="oneAccessGatewayClient"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="fhirProcessMessageDispatcher"
+          class="io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher"
+          lazy-init="true">
+        <constructor-arg ref="eReferralDirectMessagingService"/>
     </bean>
 
 </beans>

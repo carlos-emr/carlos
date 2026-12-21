@@ -1,0 +1,306 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.ereferral.messaging;
+
+import ca.uhn.fhir.context.FhirContext;
+import io.github.carlos_emr.carlos.integration.fhir.utils.FhirJsonCompatibility;
+import java.util.Date;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.hl7.fhir.instance.model.api.IBaseResource;
+import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.BooleanType;
+import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.CodeableConcept;
+import org.hl7.fhir.r4.model.Coding;
+import org.hl7.fhir.r4.model.Communication;
+import org.hl7.fhir.r4.model.Extension;
+import org.hl7.fhir.r4.model.MessageHeader;
+import org.hl7.fhir.r4.model.OperationOutcome;
+import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.PractitionerRole;
+import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.Resource;
+import org.hl7.fhir.r4.model.ServiceRequest;
+import org.hl7.fhir.r4.model.Task;
+
+/**
+ * Clean-room FHIR R4 {@code Bundle (type=MESSAGE)} builder and JSON codec for all four Ontario
+ * eReferral–eConsult {@code MessageDefinition} families and all 10+ {@code MessageHeader.eventCoding}
+ * events.
+ *
+ * <p>Serializes exclusively through {@link FhirJsonCompatibility#encode(FhirContext, IBaseResource)}
+ * on the locked HAPI FHIR R4 {@code 8.12.1} context.</p>
+ *
+ * @since 2026-12-21
+ */
+public final class EReferralMessageBundleBuilder {
+
+    /** Shared thread-safe HAPI FHIR R4 context. */
+    public static final FhirContext FHIR_R4 = FhirContext.forR4();
+
+    private static final String WORKFLOW_CODE_SYSTEM =
+            "http://ehealthontario.ca/fhir/CodeSystem/process-request-code";
+
+    private EReferralMessageBundleBuilder() {
+    }
+
+    /**
+     * Encodes any FHIR R4 resource to canonical JSON via {@link FhirJsonCompatibility}.
+     *
+     * @param resource IBaseResource FHIR R4 resource
+     * @return String FHIR R4 JSON payload
+     */
+    public static String encode(IBaseResource resource) {
+        return FhirJsonCompatibility.encode(FHIR_R4, Objects.requireNonNull(resource, "resource"));
+    }
+
+    /**
+     * Parses a FHIR R4 {@code Bundle} from JSON.
+     *
+     * @param json String raw FHIR JSON
+     * @return Bundle parsed HAPI FHIR R4 bundle
+     */
+    public static Bundle parseBundle(String json) {
+        return FHIR_R4.newJsonParser().parseResource(Bundle.class, json);
+    }
+
+    /**
+     * Builds a ServiceRequest family message bundle ({@code add-service-request},
+     * {@code notify-update-service-request}, {@code notify-data-correction},
+     * {@code revoke-service-request}, {@code notify-add-service-record},
+     * {@code notify-update-service-record}).
+     */
+    public static Bundle buildServiceRequestBundle(
+            EReferralEventCode eventCode,
+            String messageHeaderId,
+            String sourceEndpoint,
+            String destinationEndpoint,
+            ServiceRequest serviceRequest,
+            Patient patient,
+            List<Resource> supportingResources) {
+        requireFamily(eventCode, EReferralEventCode.BundleFamily.SERVICE_REQUEST);
+        Objects.requireNonNull(serviceRequest, "serviceRequest");
+        ensureId(serviceRequest, "sr");
+        String srRef = "ServiceRequest/" + serviceRequest.getIdElement().getIdPart();
+
+        Bundle bundle = newBundle(eventCode, messageHeaderId, sourceEndpoint, destinationEndpoint, srRef, null);
+        bundle.addEntry().setFullUrl(fullUrl(serviceRequest)).setResource(serviceRequest);
+        if (patient != null) {
+            ensureId(patient, "pat");
+            bundle.addEntry().setFullUrl(fullUrl(patient)).setResource(patient);
+        }
+        if (supportingResources != null) {
+            for (Resource extra : supportingResources) {
+                if (extra != null) {
+                    ensureId(extra, "res");
+                    bundle.addEntry().setFullUrl(fullUrl(extra)).setResource(extra);
+                }
+            }
+        }
+        return bundle;
+    }
+
+    /**
+     * Builds a Task family message bundle ({@code notify-add-process-request} or
+     * {@code notify-update-process-request}), optionally responding to an inbound
+     * {@code MessageHeader.id} and optionally setting the {@code need-to-be-seen} extension.
+     */
+    public static Bundle buildTaskBundle(
+            EReferralEventCode eventCode,
+            String messageHeaderId,
+            String inResponseToMessageHeaderId,
+            String sourceEndpoint,
+            String destinationEndpoint,
+            String fhirServiceRequestId,
+            Task.TaskStatus taskStatus,
+            String workflowKind,
+            String statusReasonText,
+            boolean needToBeSeen) {
+        requireFamily(eventCode, EReferralEventCode.BundleFamily.TASK);
+        Task task = new Task();
+        task.setId("task-" + UUID.randomUUID());
+        task.setStatus(taskStatus != null ? taskStatus : Task.TaskStatus.RECEIVED);
+        task.setIntent(Task.TaskIntent.ORDER);
+        String codeVal = "ECONSULT".equals(workflowKind) ? "eConsult" : "eReferral";
+        task.setCode(new CodeableConcept().addCoding(new Coding(WORKFLOW_CODE_SYSTEM, codeVal, codeVal)));
+        if (fhirServiceRequestId != null && !fhirServiceRequestId.isBlank()) {
+            task.setFocus(new Reference("ServiceRequest/" + fhirServiceRequestId));
+        }
+        if (statusReasonText != null && !statusReasonText.isBlank()) {
+            task.setStatusReason(new CodeableConcept().setText(statusReasonText));
+        }
+        if (needToBeSeen) {
+            task.addExtension(new Extension(
+                    EReferralEventCode.NEED_TO_BE_SEEN_EXTENSION_URL, new BooleanType(true)));
+        }
+        task.setAuthoredOn(new Date());
+
+        String taskRef = "Task/" + task.getIdElement().getIdPart();
+        Bundle bundle = newBundle(
+                eventCode, messageHeaderId, sourceEndpoint, destinationEndpoint,
+                taskRef, inResponseToMessageHeaderId);
+        bundle.addEntry().setFullUrl(fullUrl(task)).setResource(task);
+        return bundle;
+    }
+
+    /**
+     * Builds an Appointment family message bundle ({@code notify-add-appointment}).
+     */
+    public static Bundle buildAppointmentBundle(
+            String messageHeaderId,
+            String sourceEndpoint,
+            String destinationEndpoint,
+            String fhirServiceRequestId,
+            Appointment appointment) {
+        Objects.requireNonNull(appointment, "appointment");
+        ensureId(appointment, "appt");
+        if (fhirServiceRequestId != null && !fhirServiceRequestId.isBlank() && appointment.getBasedOn().isEmpty()) {
+            appointment.addBasedOn(new Reference("ServiceRequest/" + fhirServiceRequestId));
+        }
+        String apptRef = "Appointment/" + appointment.getIdElement().getIdPart();
+        Bundle bundle = newBundle(
+                EReferralEventCode.NOTIFY_ADD_APPOINTMENT, messageHeaderId,
+                sourceEndpoint, destinationEndpoint, apptRef, null);
+        bundle.addEntry().setFullUrl(fullUrl(appointment)).setResource(appointment);
+        return bundle;
+    }
+
+    /**
+     * Builds a Communication family message bundle ({@code send-communication-from-requester} or
+     * {@code send-communication-from-provider}).
+     */
+    public static Bundle buildCommunicationBundle(
+            EReferralEventCode eventCode,
+            String messageHeaderId,
+            String sourceEndpoint,
+            String destinationEndpoint,
+            String fhirServiceRequestId,
+            Communication communication,
+            PractitionerRole senderRoleResource) {
+        requireFamily(eventCode, EReferralEventCode.BundleFamily.COMMUNICATION);
+        Objects.requireNonNull(communication, "communication");
+        ensureId(communication, "comm");
+        if (fhirServiceRequestId != null && !fhirServiceRequestId.isBlank() && communication.getBasedOn().isEmpty()) {
+            communication.addBasedOn(new Reference("ServiceRequest/" + fhirServiceRequestId));
+        }
+        if (senderRoleResource != null) {
+            ensureId(senderRoleResource, "pr");
+            if (!communication.hasSender()) {
+                communication.setSender(new Reference("PractitionerRole/" + senderRoleResource.getIdElement().getIdPart()));
+            }
+        }
+        String commRef = "Communication/" + communication.getIdElement().getIdPart();
+        Bundle bundle = newBundle(
+                eventCode, messageHeaderId, sourceEndpoint, destinationEndpoint, commRef, null);
+        bundle.addEntry().setFullUrl(fullUrl(communication)).setResource(communication);
+        if (senderRoleResource != null) {
+            bundle.addEntry().setFullUrl(fullUrl(senderRoleResource)).setResource(senderRoleResource);
+        }
+        return bundle;
+    }
+
+    /**
+     * Builds a strictly PHI-free FHIR R4 {@code OperationOutcome} carrying fixed diagnostic code
+     * and correlation ID.
+     */
+    public static OperationOutcome buildOperationOutcome(
+            OperationOutcome.IssueSeverity severity,
+            String issueCode,
+            String safeDiagnostics,
+            String correlationId) {
+        OperationOutcome outcome = new OperationOutcome();
+        OperationOutcome.OperationOutcomeIssueComponent issue = outcome.addIssue();
+        issue.setSeverity(severity != null ? severity : OperationOutcome.IssueSeverity.ERROR);
+        OperationOutcome.IssueType parsedType;
+        try {
+            parsedType = OperationOutcome.IssueType.fromCode(issueCode);
+        } catch (RuntimeException ignored) {
+            parsedType = OperationOutcome.IssueType.PROCESSING;
+        }
+        issue.setCode(parsedType);
+        String diag = (safeDiagnostics == null || safeDiagnostics.isBlank()) ? "Request rejected" : safeDiagnostics;
+        if (correlationId != null && !correlationId.isBlank()) {
+            diag = diag + " [correlationId=" + correlationId + "]";
+        }
+        issue.setDiagnostics(diag);
+        return outcome;
+    }
+
+    private static Bundle newBundle(
+            EReferralEventCode eventCode,
+            String messageHeaderId,
+            String sourceEndpoint,
+            String destinationEndpoint,
+            String focusReference,
+            String inResponseToMessageHeaderId) {
+        Bundle bundle = new Bundle();
+        bundle.setId("msg-" + UUID.randomUUID());
+        bundle.setType(Bundle.BundleType.MESSAGE);
+        bundle.setTimestamp(new Date());
+
+        MessageHeader header = new MessageHeader();
+        String mhId = (messageHeaderId != null && !messageHeaderId.isBlank())
+                ? messageHeaderId.trim()
+                : "mh-" + UUID.randomUUID();
+        header.setId(mhId);
+        header.setEvent(new Coding(
+                EReferralEventCode.EVENT_CODE_SYSTEM,
+                eventCode.getCode(),
+                eventCode.getDisplay()));
+        header.getSource().setEndpoint(sourceEndpoint != null ? sourceEndpoint : "https://carlos.local/fhir/r4");
+        if (destinationEndpoint != null && !destinationEndpoint.isBlank()) {
+            header.addDestination().setEndpoint(destinationEndpoint);
+        }
+        if (focusReference != null && !focusReference.isBlank()) {
+            header.addFocus(new Reference(focusReference));
+        }
+        if (inResponseToMessageHeaderId != null && !inResponseToMessageHeaderId.isBlank()) {
+            MessageHeader.MessageHeaderResponseComponent resp = new MessageHeader.MessageHeaderResponseComponent();
+            resp.setIdentifier(inResponseToMessageHeaderId);
+            resp.setCode(MessageHeader.ResponseType.OK);
+            header.setResponse(resp);
+        }
+        bundle.addEntry().setFullUrl("urn:uuid:" + mhId).setResource(header);
+        return bundle;
+    }
+
+    private static void requireFamily(EReferralEventCode eventCode, EReferralEventCode.BundleFamily expected) {
+        Objects.requireNonNull(eventCode, "eventCode");
+        if (eventCode.getBundleFamily() != expected) {
+            throw new IllegalArgumentException(
+                    "Event " + eventCode.getCode() + " does not belong to bundle family " + expected);
+        }
+    }
+
+    private static void ensureId(Resource resource, String prefix) {
+        if (resource.getIdElement() == null || resource.getIdElement().isEmpty()) {
+            resource.setId(prefix + "-" + UUID.randomUUID());
+        }
+    }
+
+    private static String fullUrl(Resource resource) {
+        return "urn:uuid:" + resource.getIdElement().getIdPart();
+    }
+}
