@@ -660,3 +660,27 @@ test('the date label follows a step to another day before its range arrives', as
   await page.answer(rangeAnswer({start: '2026-12-22', end: '2026-12-23', today: '2026-12-21'}));
   assert.equal(toolbarRenders[toolbarRenders.length - 1], '2026-12-22');
 });
+
+test('Today does not override a date chosen inside the month already shown before its answer came', async () => {
+  // A login that may only see months: Today opens the month, and a week forward stays inside it.
+  const page = startCalendar({config: {mode: 'month', canDay: false, date: '2026-12-21', today: '2026-12-21'}});
+  const month = {mode: 'month', start: '2026-11-29', end: '2027-01-10'};
+  await page.answer(rangeAnswer(Object.assign({today: '2026-12-21'}, month)));
+  page.controller.today();
+  assert.equal(page.unanswered().length, 1, 'Today reads the range for the clinic\'s date');
+  page.controller.navigate('2026-12-28');
+  assert.equal(page.unanswered().length, 2, 'the calendar reads the range again for the date chosen');
+  await page.answer(rangeAnswer(Object.assign({today: '2026-12-22'}, month)));
+  await page.answer(rangeAnswer(Object.assign({today: '2026-12-22'}, month)));
+  assert.equal(page.controller.state().date, '2026-12-28', 'the date chosen after Today stays');
+  assert.equal(page.unanswered().length, 0, 'and nothing more is read');
+});
+
+test('Today from a zoomed provider reads the range once', async () => {
+  const page = startCalendar({config: {zoomProvider: '999998', date: '2026-12-21', today: '2026-12-21'}});
+  await page.answer(rangeAnswer());
+  page.controller.today();
+  assert.equal(page.unanswered().length, 1, 'the all-provider range is read once, not also from Today');
+  assert.equal(page.controller.state().zoomProvider, null);
+  assert.match(page.unanswered()[0].url, /view=0/);
+});

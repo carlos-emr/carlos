@@ -107,12 +107,10 @@ class FakeCalendar {
 
   render() { this.show(this.options.initialView, toolbar.parseDate(this.options.initialDate)); }
   changeView(type, date) { this.show(type, toolbar.parseDate(date)); }
-  gotoDate(date) {
-    const next = toolbar.parseDate(date);
-    if (next < this.view.activeStart || next >= this.view.activeEnd) {
-      this.show(this.view.type, next);
-    }
-  }
+  // FullCalendar 7.2 sends datesSet for every gotoDate, even to a date inside the range shown:
+  // CHANGE_DATE builds a new date profile, the root compares it by reference, and with no
+  // rerenderDelay the render (and datesSet) runs before gotoDate returns.
+  gotoDate(date) { this.show(this.view.type, toolbar.parseDate(date)); }
   batchRendering(fn) { fn(); }
   unselect() { this.unselects = (this.unselects || 0) + 1; }
   setOption(name, value) { this.options[name] = value; }

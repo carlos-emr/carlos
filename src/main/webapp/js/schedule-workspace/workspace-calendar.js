@@ -1104,11 +1104,6 @@
       miniMonths.hidden = false;
     }
 
-    /**
-     * Shows a date (and optionally another mode). A new range arrives through datesSet, which
-     * loads it; a date inside the range already shown sends no datesSet, so only the toolbar
-     * changes. Returns whether a new range is coming.
-     */
     /** Whether this login may show a mode: the month sheet needs _month, the others _day. */
     function allowed(mode) {
       return mode === 'month' ? !!config.canMonth : !!config.canDay;
@@ -1119,10 +1114,21 @@
       return config.canDay ? 'day' : 'month';
     }
 
+    /**
+     * Shows a date (and optionally another mode). The range is read from datesSet. FullCalendar 7
+     * sends datesSet for every date it is given, even one inside the range already shown
+     * (CHANGE_DATE builds a new date profile, and the render runs at once), so that range is read
+     * again. Whether a read started is taken from the load sequence, not assumed either way.
+     * Returns whether a range read started.
+     */
     function navigateTo(date, mode) {
       if (!allowed(mode || state.mode)) {
         return false;
       }
+      // A date or view chosen after Today wins over Today's late answer, whether or not it starts
+      // a read of its own. Today sets its own check after this call.
+      todayCheck = null;
+      var before = sequence;
       state.date = date;
       if (mode && mode !== state.mode) {
         state.mode = mode;
@@ -1136,15 +1142,14 @@
           calendar.changeView(VIEWS[mode], date);
         });
         renderMiniMonths();
-        return true;
+        return sequence !== before;
       }
-      var shown = calendar.view;
-      var inside = render.isoDate(shown.activeStart) <= date && date < render.isoDate(shown.activeEnd);
       calendar.gotoDate(date);
-      if (inside) {
+      if (sequence === before) {
+        // No datesSet (or the read waits for a drag): the toolbar still shows the new date.
         renderToolbar();
       }
-      return !inside;
+      return sequence !== before;
     }
 
     /**
