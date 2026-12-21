@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for sig-base-diff.py. Run by hand: python3 -m unittest discover -s scripts/rx -p 'test_*.py'"""
 import contextlib
 import importlib.util
