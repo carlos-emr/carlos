@@ -121,3 +121,128 @@ test('calendarPopupUrl returns to the workspace in the same view and passes the 
 test('the modes are the four the server knows', () => {
   assert.deepEqual(toolbar.MODES, ['day', 'week', 'month', 'timeline']);
 });
+
+/** A selector double: the value on screen and the attributes the queue reads and writes. */
+function selector(value) {
+  const attributes = {'data-sw-value': value};
+  return {
+    value,
+    getAttribute: (name) => (name in attributes ? attributes[name] : null),
+    setAttribute: (name, text) => { attributes[name] = String(text); }
+  };
+}
+
+/** A post whose answers the test settles one at a time, in the order the queue sends them. */
+function controlledPost() {
+  const sent = [];
+  const post = (fields) => new Promise((resolve, reject) => sent.push({fields, resolve, reject}));
+  return {sent, post};
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test('contextQueue sends one choice at a time, in the order they were made', async () => {
+  const {sent, post} = controlledPost();
+  const submit = toolbar.contextQueue(post);
+  const accepted = [];
+  submit({group: 'A'}, null, (answer) => accepted.push(answer), () => {});
+  submit({site: 'FAKE Clinic'}, null, (answer) => accepted.push(answer), () => {});
+  await settle();
+  assert.deepEqual(sent.map((call) => call.fields), [{group: 'A'}], 'the second waits for the first');
+  sent[0].resolve('first');
+  await settle();
+  assert.deepEqual(sent.map((call) => call.fields), [{group: 'A'}, {site: 'FAKE Clinic'}]);
+  sent[1].resolve('second');
+  await settle();
+  assert.deepEqual(accepted, ['first', 'second']);
+});
+
+test('a refused choice is not rolled back over a later choice of the same value', async () => {
+  // O, then A, B and A again before the first answer: the first A is refused, the rest accepted.
+  const {sent, post} = controlledPost();
+  const submit = toolbar.contextQueue(post);
+  const select = selector('O');
+  const refused = [];
+  for (const value of ['A', 'B', 'A']) {
+    select.value = value;
+    submit({group: value}, select, () => {}, (failure) => refused.push(failure));
+  }
+  await settle();
+  sent[0].reject('FAKE refusal');
+  await settle();
+  assert.equal(select.value, 'A', 'a later choice was made, so the refusal leaves the selector alone');
+  assert.deepEqual(refused, ['FAKE refusal']);
+  sent[1].resolve({});
+  await settle();
+  sent[2].resolve({});
+  await settle();
+  assert.equal(select.value, 'A');
+  assert.equal(select.getAttribute('data-sw-value'), 'A', 'the server and the selector agree');
+});
+
+test('the latest refused choice puts the selector back to the last accepted value', async () => {
+  const {sent, post} = controlledPost();
+  const submit = toolbar.contextQueue(post);
+  const select = selector('O');
+  select.value = 'A';
+  submit({group: 'A'}, select, () => {}, () => {});
+  select.value = 'B';
+  submit({group: 'B'}, select, () => {}, () => {});
+  await settle();
+  sent[0].resolve({});
+  await settle();
+  sent[1].reject('FAKE refusal');
+  await settle();
+  assert.equal(select.value, 'A');
+  assert.equal(select.getAttribute('data-sw-value'), 'A');
+});
+
+test('every choice refused puts the selector back to the value it started with', async () => {
+  const {sent, post} = controlledPost();
+  const submit = toolbar.contextQueue(post);
+  const select = selector('O');
+  for (const value of ['A', 'B']) {
+    select.value = value;
+    submit({site: value}, select, () => {}, () => {});
+  }
+  await settle();
+  sent[0].reject('FAKE refusal');
+  await settle();
+  assert.equal(select.value, 'B', 'the later choice is still waiting');
+  sent[1].reject('FAKE refusal');
+  await settle();
+  assert.equal(select.value, 'O');
+  assert.equal(select.getAttribute('data-sw-value'), 'O');
+});
+
+test('choices on one selector do not hold back the rollback of another', async () => {
+  const {sent, post} = controlledPost();
+  const submit = toolbar.contextQueue(post);
+  const group = selector('G0');
+  const site = selector('S0');
+  group.value = 'G1';
+  submit({group: 'G1'}, group, () => {}, () => {});
+  site.value = 'S1';
+  submit({site: 'S1'}, site, () => {}, () => {});
+  await settle();
+  sent[0].reject('FAKE refusal');
+  await settle();
+  assert.equal(group.value, 'G0', 'the group selector has no later choice of its own');
+  sent[1].resolve({});
+  await settle();
+  assert.equal(site.getAttribute('data-sw-value'), 'S1');
+});
+
+test('a callback that throws does not stop the queue', async () => {
+  const {sent, post} = controlledPost();
+  const submit = toolbar.contextQueue(post);
+  const accepted = [];
+  submit({group: 'A'}, null, () => { throw new Error('FAKE callback failure'); }, () => {});
+  submit({group: 'B'}, null, (answer) => accepted.push(answer), () => {});
+  await settle();
+  sent[0].resolve('first');
+  await settle();
+  sent[1].resolve('second');
+  await settle();
+  assert.deepEqual(accepted, ['second']);
+});

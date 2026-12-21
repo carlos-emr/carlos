@@ -169,7 +169,7 @@ The scripts in `src/main/webapp/js/schedule-workspace/` are plain browser module
 | --- | --- |
 | `workspace-api.js` | `fetch` for GET and POST, the CSRF header, and the failure kinds (`session`, `csrf`, `forbidden`, `notFound`, `stale`, `invalid`, `badRequest`, `confirm`, `failed`) |
 | `workspace-renderers.js` | builds every cell, header and tooltip from DOM nodes and text only; never `innerHTML` with data |
-| `workspace-toolbar.js` | dates, jumps, the multiplier, the calendar popup and the legacy link |
+| `workspace-toolbar.js` | dates, jumps, the multiplier, the calendar popup, the legacy link, and the queue that sends group and site choices one at a time (a refused choice rolls its selector back only if no later choice was made there) |
 | `workspace-calendar.js` | the FullCalendar instance, loading, polling, drag and drop, status clicks and booking |
 | `workspace-quicksearch.js` | patient search and next available slot |
 | `workspace-sync.js` | the main menu's tab counts and alerts, and the schedule navigation mode |

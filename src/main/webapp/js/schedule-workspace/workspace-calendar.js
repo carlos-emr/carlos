@@ -964,23 +964,15 @@
       renderToolbar();
     }
 
-    // Group and site choices go to the server one at a time, in the order they were made, so a
-    // quick second change can never be applied before the first.
-    var contextQueue = Promise.resolve();
+    // Group and site choices go to the server one at a time, in the order they were made; a refused
+    // choice rolls its selector back only if it is still the latest made there (toolbar.contextQueue).
+    var submitContext = toolbarModule.contextQueue(function (fields) {
+      return api.postForm(ctx + '/schedule/workspace/context', fields);
+    });
 
-    /**
-     * Posts a group or site choice. A select's data-sw-value is the last value the server accepted
-     * for it; a refused choice puts the select back to that value, unless a later choice has
-     * already replaced the refused one on screen.
-     */
+    /** Posts a group or site choice and reloads the schedule once the server has accepted it. */
     function postContext(fields, select) {
-      var submitted = select ? select.value : null;
-      contextQueue = contextQueue.then(function () {
-        return api.postForm(ctx + '/schedule/workspace/context', fields);
-      }).then(function (answer) {
-        if (select) {
-          select.setAttribute('data-sw-value', submitted);
-        }
+      submitContext(fields, select, function (answer) {
         var sessionOnly = doc.getElementById('sw-session-only');
         if (sessionOnly && answer && 'group' in fields) {
           sessionOnly.hidden = answer.persisted !== false;
@@ -989,13 +981,7 @@
         resourcesKey = '';
         load();
       }, function (failure) {
-        var accepted = select ? select.getAttribute('data-sw-value') : null;
-        if (select && accepted !== null && select.value === submitted) {
-          select.value = accepted;
-        }
         report(failure, 'context');
-      }).catch(function () {
-        // Keep the queue usable whatever went wrong above.
       });
     }
 

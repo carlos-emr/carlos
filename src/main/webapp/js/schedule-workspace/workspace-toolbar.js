@@ -421,6 +421,50 @@
     update();
   }
 
+  /**
+   * Sends group and site choices to the server one at a time, in the order they were made, so a
+   * quick second change is never applied before the first.
+   *
+   * A selector's data-sw-value attribute holds the last value the server accepted for it. A refused
+   * choice puts the selector back to that value, but only when no later choice has been made on the
+   * same selector: each choice takes the selector's next revision, and only the latest may roll it
+   * back. Comparing values is not enough: after A, B and A again, a refusal of the first A would
+   * otherwise undo the last A while the server goes on to accept it.
+   *
+   * @param {function(Object): Promise} post sends one choice's fields and settles with the answer
+   * @return {function(Object, Object, function(*), function(*)): Promise} submits fields for a
+   *     selector (or none), calling the third argument with the answer or the fourth with the failure
+   */
+  function contextQueue(post) {
+    var tail = Promise.resolve();
+    var revisions = new WeakMap();
+    return function submit(fields, select, accepted, refused) {
+      var submitted = select ? select.value : null;
+      var revision = 0;
+      if (select) {
+        revision = (revisions.get(select) || 0) + 1;
+        revisions.set(select, revision);
+      }
+      tail = tail.then(function () {
+        return post(fields);
+      }).then(function (answer) {
+        if (select) {
+          select.setAttribute('data-sw-value', submitted);
+        }
+        accepted(answer);
+      }, function (failure) {
+        var previous = select ? select.getAttribute('data-sw-value') : null;
+        if (select && previous !== null && revisions.get(select) === revision) {
+          select.value = previous;
+        }
+        refused(failure);
+      }).catch(function () {
+        // Keep the queue usable whatever a callback did.
+      });
+      return tail;
+    };
+  }
+
   return {
     MODES: MODES,
     parseDate: parseDate,
@@ -433,6 +477,7 @@
     legacyUrl: legacyUrl,
     queryTail: queryTail,
     calendarPopupUrl: calendarPopupUrl,
+    contextQueue: contextQueue,
     install: install
   };
 });
