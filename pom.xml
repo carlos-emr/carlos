@@ -982,15 +982,6 @@
             <version>${hapi-hl7.version}</version>
         </dependency>
 
-        <!-- Retain the latest JDOM 2 release for CARLOS's XML helpers; all parsing goes
-             through XmlUtils.createSecureSAXBuilder. Maintenance assessment and migration
-             criteria: docs/jdom2-maintenance.md. JDOM 1 is no longer on the classpath. -->
-        <dependency>
-            <groupId>org.jdom</groupId>
-            <artifactId>jdom2</artifactId>
-            <version>2.0.6.1</version>
-        </dependency>
-
         <!-- ==================== Spring Framework ==================== -->
         <!-- Jakarta EE 11 — versions managed by spring-framework-bom via ${spring.version} -->
         <dependency>
@@ -2604,9 +2595,9 @@
                                     <excludes>
                                         <exclude>jdom:jdom</exclude>
                                         <exclude>org.jdom:jdom</exclude>
-                                        <exclude>org.jdom:jdom2:(,2.0.6.1)</exclude>
+                                        <exclude>org.jdom:jdom2</exclude>
                                     </excludes>
-                                    <message>CARLOS retains JDOM 2.0.6.1 or later with mandatory parser hardening. Do not reintroduce JDOM 1 or versions affected by CVE-2021-33813; see docs/jdom2-maintenance.md.</message>
+                                    <message>CARLOS no longer ships JDOM. Parse with XmlUtils.createSecureXmlTreeParser() and see docs/xml-tree.md (#5482).</message>
                                 </bannedDependencies>
                             </rules>
                         </configuration>
