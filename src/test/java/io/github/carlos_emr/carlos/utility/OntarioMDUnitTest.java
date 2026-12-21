@@ -26,7 +26,7 @@ class OntarioMDUnitTest {
     @Test
     void shouldRoundTripSoapValuesAndRefuseLogin_whenConfigurationIsIncomplete() throws Exception {
         String text = " Côté <One> & 'two' ";
-        var xml = XmlUtils.createSecureSAXBuilder().build(new StringReader(OntarioMD.envelope("user" + text, "secret" + text, "clinic" + text)));
+        var xml = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(OntarioMD.envelope("user" + text, "secret" + text, "clinic" + text)));
         var session = xml.getRootElement().getChildren().getFirst().getChildren().getFirst();
         assertThat(session.getChildText("username")).isEqualTo("user" + text);
         assertThat(session.getChildText("password")).isEqualTo("secret" + text);
