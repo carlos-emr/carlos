@@ -1,0 +1,208 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.commn.dao;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Date;
+import java.util.List;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
+
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+
+/**
+ * Integration tests of {@link OscarAppointmentDao#findByProvidersAndDateRange}, the schedule
+ * workspace's batch read that replaces one day-sheet query per provider column (issue #7452).
+ * Every patient name is FAKE.
+ *
+ * @since 2026-12-21
+ */
+@DisplayName("OscarAppointmentDao provider and date range batch read")
+@Tag("integration")
+@Tag("dao")
+@Tag("appointment")
+@Tag("query")
+@Transactional
+class OscarAppointmentDaoProviderRangeIntegrationTest extends CarlosTestBase {
+
+    private static final String PROVIDER_A = "998801";
+    private static final String PROVIDER_B = "998802";
+    private static final String PROVIDER_C = "998803";
+
+    @Autowired
+    private OscarAppointmentDao oscarAppointmentDao;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
+    private Date monday;
+    private Date tuesday;
+    private Date wednesday;
+    private Date sunday;
+
+    @BeforeEach
+    void setUp() {
+        monday = day(2026, Calendar.DECEMBER, 21);
+        tuesday = day(2026, Calendar.DECEMBER, 22);
+        wednesday = day(2026, Calendar.DECEMBER, 23);
+        sunday = day(2026, Calendar.DECEMBER, 27);
+    }
+
+    @Test
+    @DisplayName("should return every provider's rows in the range in the day sheet's order")
+    void shouldReturnRowsInDaySheetOrder_forSeveralProvidersAndDays() {
+        Appointment bLate = persist(PROVIDER_B, monday, 10, 0, "t", null);
+        Appointment aLate = persist(PROVIDER_A, monday, 10, 0, "t", null);
+        Appointment aEarly = persist(PROVIDER_A, monday, 9, 0, "t", null);
+        Appointment aTuesday = persist(PROVIDER_A, tuesday, 8, 0, "H", null);
+        persist(PROVIDER_A, wednesday, 8, 0, "t", null);
+        persist(PROVIDER_C, monday, 8, 0, "t", null);
+
+        List<Appointment> found = oscarAppointmentDao.findByProvidersAndDateRange(
+                List.of(PROVIDER_A, PROVIDER_B), monday, tuesday, 0, null);
+
+        assertThat(found).extracting(Appointment::getId)
+                .containsExactly(aEarly.getId(), aLate.getId(), bLate.getId(), aTuesday.getId());
+    }
+
+    @Test
+    @DisplayName("should order a shared start time by status descending like the day sheet")
+    void shouldOrderSharedStartTimeByStatusDescending_whenTwoRowsStartTogether() {
+        Appointment here = persist(PROVIDER_A, monday, 9, 0, "H", null);
+        Appointment toDo = persist(PROVIDER_A, monday, 9, 0, "t", null);
+
+        List<Appointment> found = oscarAppointmentDao.findByProvidersAndDateRange(
+                List.of(PROVIDER_A), monday, monday, 0, null);
+
+        // Lower-case 't' sorts after upper-case 'H', so descending order puts it first, as
+        // searchAppointmentDaySite does for one column.
+        assertThat(found).extracting(Appointment::getId).containsExactly(toDo.getId(), here.getId());
+    }
+
+    @Test
+    @DisplayName("should never return deleted rows")
+    void shouldExcludeDeletedRows_whenStatusIsD() {
+        persist(PROVIDER_A, monday, 9, 0, "D", null);
+        Appointment kept = persist(PROVIDER_A, monday, 10, 0, "C", null);
+
+        assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), monday, sunday, 0, null))
+                .extracting(Appointment::getId).containsExactly(kept.getId());
+    }
+
+    @Test
+    @DisplayName("should restrict to a named site and ignore the none sentinel")
+    void shouldFilterBySite_whenASiteIsNamed() {
+        Appointment north = persist(PROVIDER_A, monday, 9, 0, "t", "FAKE North");
+        Appointment south = persist(PROVIDER_A, monday, 10, 0, "t", "FAKE South");
+
+        assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), monday, monday, 0,
+                "FAKE North")).extracting(Appointment::getId).containsExactly(north.getId());
+        assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), monday, monday, 0, "none"))
+                .extracting(Appointment::getId).containsExactly(north.getId(), south.getId());
+        assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), monday, monday, 0, " "))
+                .extracting(Appointment::getId).containsExactly(north.getId(), south.getId());
+    }
+
+    @Test
+    @DisplayName("should match the per-column day query for every provider")
+    void shouldMatchPerColumnQuery_forEachProviderAndDay() {
+        persist(PROVIDER_A, monday, 9, 0, "t", null);
+        persist(PROVIDER_A, monday, 9, 30, "C", null);
+        persist(PROVIDER_B, monday, 11, 0, "H", null);
+        persist(PROVIDER_B, monday, 11, 0, "t", null);
+
+        List<Appointment> batch = oscarAppointmentDao.findByProvidersAndDateRange(
+                List.of(PROVIDER_A, PROVIDER_B), monday, monday, 0, null);
+        List<Appointment> perColumn = new ArrayList<>();
+        perColumn.addAll(oscarAppointmentDao.searchappointmentday(PROVIDER_A, monday, 0));
+        perColumn.addAll(oscarAppointmentDao.searchappointmentday(PROVIDER_B, monday, 0));
+
+        assertThat(batch).extracting(Appointment::getId)
+                .containsExactlyElementsOf(perColumn.stream().map(Appointment::getId).toList());
+    }
+
+    @Test
+    @DisplayName("should read providers in chunks and keep the documented order across chunks")
+    void shouldKeepOrderAcrossChunks_whenProvidersExceedOneBatch() {
+        Appointment a = persist(PROVIDER_A, monday, 9, 0, "t", null);
+        Appointment c = persist(PROVIDER_C, monday, 8, 0, "t", null);
+        List<String> providers = new ArrayList<>();
+        for (int i = 0; i < OscarAppointmentDaoImpl.PROVIDER_BATCH_SIZE + 5; i++) {
+            providers.add(String.format("97%04d", i));
+        }
+        providers.addAll(Arrays.asList(PROVIDER_C, null, PROVIDER_A, PROVIDER_A));
+
+        List<Appointment> found = oscarAppointmentDao.findByProvidersAndDateRange(providers, monday, monday, 0, null);
+
+        assertThat(found).extracting(Appointment::getId).containsExactly(a.getId(), c.getId());
+    }
+
+    @Test
+    @DisplayName("should return an empty list without querying for no providers")
+    void shouldReturnEmptyList_forNoProviders() {
+        assertThat(oscarAppointmentDao.findByProvidersAndDateRange(List.of(), monday, monday, 0, null)).isEmpty();
+        assertThat(oscarAppointmentDao.findByProvidersAndDateRange(null, monday, monday, 0, null)).isEmpty();
+        assertThat(oscarAppointmentDao.findByProvidersAndDateRange(Arrays.asList((String) null), monday, monday, 0,
+                null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should refuse a missing or reversed date range")
+    void shouldRejectRange_whenDatesAreMissingOrReversed() {
+        assertThatThrownBy(() -> oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), null, monday,
+                0, null)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> oscarAppointmentDao.findByProvidersAndDateRange(List.of(PROVIDER_A), tuesday,
+                monday, 0, null)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    private Appointment persist(String providerNo, Date date, int hour, int minute, String status, String location) {
+        Appointment appt = new Appointment();
+        appt.setAppointmentDate(date);
+        appt.setProviderNo(providerNo);
+        appt.setDemographicNo(0);
+        appt.setStatus(status);
+        appt.setStartTime(time(hour, minute));
+        appt.setEndTime(time(hour, minute + 14));
+        appt.setName("FAKE, Patient");
+        appt.setNotes("");
+        appt.setReason("");
+        appt.setLocation(location);
+        appt.setCreator("FAKE");
+        appt.setCreateDateTime(new Date());
+        appt.setUpdateDateTime(new Date());
+        appt.setProgramId(0);
+        entityManager.persist(appt);
+        entityManager.flush();
+        return appt;
+    }
+
+    private static Date day(int year, int month, int dayOfMonth) {
+        Calendar cal = Calendar.getInstance();
+        cal.clear();
+        cal.set(year, month, dayOfMonth, 0, 0, 0);
+        return cal.getTime();
+    }
+
+    private static Date time(int hour, int minute) {
+        Calendar cal = Calendar.getInstance();
+        cal.clear();
+        cal.set(1970, Calendar.JANUARY, 1, hour, minute, 0);
+        return cal.getTime();
+    }
+}

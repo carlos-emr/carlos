@@ -937,6 +937,60 @@ public class OscarAppointmentDaoImpl extends AbstractDaoImpl<Appointment> implem
         return query.getResultList();
     }
 
+    /** Provider numbers bound per IN list; keeps one statement's parameter count bounded for large groups. */
+    static final int PROVIDER_BATCH_SIZE = 500;
+
+    /** The day sheet's in-column order, extended across dates and providers; the id breaks ties. */
+    private static final Comparator<Appointment> WORKSPACE_ORDER = Comparator
+            .comparing(Appointment::getAppointmentDate, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(Appointment::getProviderNo, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(Appointment::getStartTime, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(Appointment::getStatus, Comparator.nullsLast(Comparator.<String>reverseOrder()))
+            .thenComparing(Appointment::getId, Comparator.nullsLast(Comparator.naturalOrder()));
+
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (the "none" site sentinel); not a security or authorization decision. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (the \"none\" site sentinel); not a security or authorization decision")
+    @Override
+    public List<Appointment> findByProvidersAndDateRange(Collection<String> providerNos, Date startDate,
+                                                         Date endDate, Integer programId, String selectedSite) {
+        if (startDate == null || endDate == null || endDate.before(startDate)) {
+            throw new IllegalArgumentException("A date range with a start on or before its end is required");
+        }
+        if (providerNos == null || providerNos.isEmpty()) {
+            return new ArrayList<>();
+        }
+        // Distinct, non-null provider numbers, in a stable order so chunks are deterministic.
+        List<String> providers = providerNos.stream().filter(Objects::nonNull).distinct().sorted().toList();
+        if (providers.isEmpty()) {
+            return new ArrayList<>();
+        }
+        boolean bySite = StringUtils.isNotBlank(selectedSite) && !"none".equalsIgnoreCase(selectedSite);
+        boolean byProgram = io.github.carlos_emr.CarlosProperties.getInstance().isProgramsEnabled();
+        String where = "appt.providerNo IN (:providers) AND appt.appointmentDate >= :start"
+                + " AND appt.appointmentDate <= :end AND appt.status <> 'D'"
+                + (byProgram ? " AND appt.programId = :program" : "")
+                + (bySite ? " AND appt.location = :site" : "")
+                + " ORDER BY appt.appointmentDate, appt.providerNo, appt.startTime, appt.status DESC, appt.id";
+        List<Appointment> results = new ArrayList<>();
+        for (int offset = 0; offset < providers.size(); offset += PROVIDER_BATCH_SIZE) {
+            List<String> chunk = providers.subList(offset, Math.min(providers.size(), offset + PROVIDER_BATCH_SIZE));
+            Query query = createQuery("appt", where);
+            query.setParameter("providers", chunk);
+            query.setParameter("start", startDate);
+            query.setParameter("end", endDate);
+            if (byProgram) query.setParameter("program", programId);
+            if (bySite) query.setParameter("site", selectedSite);
+            @SuppressWarnings("unchecked")
+            List<Appointment> rows = query.getResultList();
+            results.addAll(rows);
+        }
+        if (providers.size() > PROVIDER_BATCH_SIZE) {
+            // Each chunk is ordered on its own; restore the documented order across chunks.
+            results.sort(WORKSPACE_ORDER);
+        }
+        return results;
+    }
+
     @NativeSql({"demographic", "appointment", "drugs", "provider"})
     @Override
     public List<Object[]> findAppointmentsByDemographicIds(Set<String> demoIds, Date from, Date to) {

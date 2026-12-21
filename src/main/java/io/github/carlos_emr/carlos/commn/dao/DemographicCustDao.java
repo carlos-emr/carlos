@@ -59,4 +59,14 @@ public interface DemographicCustDao extends AbstractDao<DemographicCust>, CdsExp
 
     public List<DemographicCust> findAllByDemographicNumber(int demographic_no);
 
+    /**
+     * Batch lookup of patients' custom fields (alert, notes) for the schedule workspace, replacing one
+     * {@code find} per appointment on the day sheet (issue #7452).
+     *
+     * @param demographicNos patient numbers; {@code null} and non-positive entries are ignored, and
+     *                       an empty collection returns an empty map without a query
+     * @return the rows found, keyed by patient number; a patient without a row is absent
+     */
+    public java.util.Map<Integer, DemographicCust> findByDemographicNos(Collection<Integer> demographicNos);
+
 }
