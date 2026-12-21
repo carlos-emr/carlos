@@ -1,0 +1,207 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+  This software is published under the GNU Affero General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU Affero General Public License
+  as published by the Free Software Foundation; version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU Affero General Public License for more details.
+
+  You should have received a copy of the GNU Affero General Public License
+  along with this program; if not, see <https://www.gnu.org/licenses/>.
+
+  SPDX-License-Identifier: AGPL-3.0-or-later
+
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
+-->
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xsi:schemaLocation="http://www.springframework.org/schema/beans
+                           http://www.springframework.org/schema/beans/spring-beans.xsd"
+       default-lazy-init="true">
+
+    <!--
+      SMART-on-FHIR v2.0 Authorization Server, OntarioMD Contextual Launch Service, and
+      Ontario eReferral-eConsult foundation beans.
+
+      All beans are lazy-init so non-Ontario deployments and pre-Flyway installs start cleanly
+      with zero SQL against fhir_smart_* or ereferral_* tables.
+    -->
+
+    <bean id="smartClock"
+          class="java.time.Clock"
+          factory-method="systemUTC"
+          lazy-init="true"/>
+
+    <bean id="smartFeatureAvailability"
+          class="io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability"
+          lazy-init="true"/>
+
+    <bean id="smartOriginValidator"
+          class="io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator"
+          lazy-init="true"/>
+
+    <!-- DAOs -->
+    <bean id="smartClientDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartClientDao"
+          lazy-init="true"/>
+
+    <bean id="smartLaunchContextDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao"
+          lazy-init="true"/>
+
+    <bean id="smartAuthorizationDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao"
+          lazy-init="true"/>
+
+    <bean id="smartJtiReplayDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao"
+          lazy-init="true"/>
+
+    <bean id="smartSigningKeyDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartSigningKeyDao"
+          lazy-init="true"/>
+
+    <bean id="smartPlatformConfigDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao"
+          lazy-init="true"/>
+
+    <bean id="smartCredentialVaultDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartCredentialVaultDao"
+          lazy-init="true"/>
+
+    <bean id="smartAuditLogDao"
+          class="io.github.carlos_emr.carlos.integration.smart.dao.SmartAuditLogDao"
+          lazy-init="true"/>
+
+    <!-- Cryptography & Protocol Services -->
+    <bean id="smartKeyEnvelopeService"
+          class="io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService"
+          lazy-init="true"/>
+
+    <bean id="smartJwtAssertionVerifier"
+          class="io.github.carlos_emr.carlos.integration.smart.crypto.SmartJwtAssertionVerifier"
+          lazy-init="true">
+        <constructor-arg ref="smartJtiReplayDao"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="smartIdTokenIssuer"
+          class="io.github.carlos_emr.carlos.integration.smart.crypto.SmartIdTokenIssuer"
+          lazy-init="true">
+        <constructor-arg ref="smartSigningKeyDao"/>
+        <constructor-arg ref="smartKeyEnvelopeService"/>
+    </bean>
+
+    <!-- Core SMART Services -->
+    <bean id="smartAuditService"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartAuditLogDao"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="smartDirectOneIdVerifier"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier"
+          lazy-init="true">
+        <constructor-arg ref="oneIdGrantEnforcementService"/>
+    </bean>
+
+    <bean id="smartGrantRevocationCollaborator"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartAuthorizationDao"/>
+        <constructor-arg ref="smartLaunchContextDao"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="smartEhrLaunchService"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartLaunchContextDao"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="smartAuthorizationService"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="smartClientDao"/>
+        <constructor-arg ref="smartLaunchContextDao"/>
+        <constructor-arg ref="smartAuthorizationDao"/>
+        <constructor-arg ref="smartJwtAssertionVerifier"/>
+        <constructor-arg ref="smartIdTokenIssuer"/>
+        <constructor-arg ref="smartDirectOneIdVerifier"/>
+        <constructor-arg ref="smartOriginValidator"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="smartAdminService"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartClientDao"/>
+        <constructor-arg ref="smartSigningKeyDao"/>
+        <constructor-arg ref="smartKeyEnvelopeService"/>
+        <constructor-arg ref="smartOriginValidator"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <!-- Tier 1 & Tier 2 DelegatingFilterProxy Targets -->
+    <bean id="fhirSmartProtocol"
+          class="io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter"
+          lazy-init="true">
+        <constructor-arg ref="smartAuthorizationService"/>
+        <constructor-arg ref="smartAdminService"/>
+        <constructor-arg>
+            <list/>
+        </constructor-arg>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="fhirSmartAuthorize"
+          class="io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter"
+          lazy-init="true">
+        <constructor-arg ref="smartAuthorizationService"/>
+        <constructor-arg ref="smartDirectOneIdVerifier"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+    </bean>
+
+    <!-- OntarioMD Contextual Launch Service -->
+    <bean id="contextualLaunchService"
+          class="io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="oneIdGrantEnforcementService"/>
+        <constructor-arg ref="oneIdLaunchContextResolver"/>
+        <constructor-arg ref="contextManagementService"/>
+        <constructor-arg ref="cmsEndpointResolver"/>
+        <constructor-arg ref="cmsUserContextLoader"/>
+        <constructor-arg ref="smartEhrLaunchService"/>
+        <constructor-arg ref="smartOriginValidator"/>
+        <constructor-arg ref="demographicDao"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+</beans>

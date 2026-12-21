@@ -342,5 +342,10 @@
             <result name="success">/WEB-INF/jsp/admin/olis/consentReport.jsp</result>
         </action>
 
+        <!-- OntarioMD Contextual Launch ONE ID step-up resume endpoint (/econsult/resume). -->
+        <action name="econsult/resume" class="io.github.carlos_emr.carlos.integration.launch.web.EConsultResume2Action">
+            <result name="success">/WEB-INF/jsp/launch/econsultResume.jsp</result>
+        </action>
+
     </package>
 </struts>

@@ -404,13 +404,25 @@ public final class RateLimitFilter implements Filter {
         if (!response.isCommitted()) {
             response.setHeader("Retry-After", String.valueOf(counter.retryAfterSeconds()));
             if (path.startsWith("/mobile/v1/") || "/oauth2/token".equals(path) || "/oauth2/authorize".equals(path)
-                    || "/.well-known/oauth-authorization-server".equals(path)) {
+                    || "/.well-known/oauth-authorization-server".equals(path)
+                    || path.startsWith("/fhir/r4/smart/")
+                    || "/fhir/r4/.well-known/smart-configuration".equals(path)) {
                 String id = java.util.UUID.randomUUID().toString();
                 response.setHeader("Cache-Control", "no-store");
                 response.setHeader("X-Correlation-ID", id);
                 response.setStatus(429);
                 response.setContentType("application/json");
                 response.getWriter().write("{\"error\":\"rate_limited\",\"correlationId\":\"" + id + "\"}");
+            } else if (path.startsWith("/fhir/r4/")) {
+                String id = java.util.UUID.randomUUID().toString();
+                response.setHeader("Cache-Control", "no-store");
+                response.setHeader("X-Correlation-ID", id);
+                response.setStatus(429);
+                response.setContentType("application/fhir+json;charset=UTF-8");
+                response.getWriter().write(
+                        "{\"resourceType\":\"OperationOutcome\",\"issue\":[{\"severity\":\"error\","
+                                + "\"code\":\"throttled\",\"diagnostics\":\"Too Many Requests [correlationId="
+                                + id + "]\"}]}");
             } else {
                 response.sendError(429, "Too Many Requests");
             }

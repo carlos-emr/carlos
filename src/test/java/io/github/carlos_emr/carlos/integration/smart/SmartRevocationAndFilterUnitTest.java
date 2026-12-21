@@ -1,0 +1,283 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.smart;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.demographic.cdsimport.web.CdsImportMaintenanceFilter;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdTokenCleanupQueueDao;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartAuthorizationDao;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartLaunchContextDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator;
+import io.github.carlos_emr.carlos.integration.smart.web.FhirR4EndpointDispatcher;
+import io.github.carlos_emr.carlos.integration.smart.web.FhirSmartProtocolFilter;
+import io.github.carlos_emr.carlos.integration.smart.web.SmartBrowser;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
+import jakarta.servlet.FilterChain;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+/**
+ * Unit tests for Batch 11a Tier 1 {@link FhirSmartProtocolFilter}, {@link SmartBrowser}, and
+ * {@link SmartGrantRevocationCollaborator} (including Ontario-only zero-SQL guard and atomic
+ * UAO deactivation revocation). Uses synthetic FAKE-* data exclusively.
+ *
+ * @since 2026-12-21
+ */
+@Tag("unit")
+@DisplayName("Track 2 Batch 11a — SMART Protocol Filter, Browser Staging & Revocation Collaborator")
+class SmartRevocationAndFilterUnitTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-21T12:00:00Z");
+    private static final Clock FIXED_CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
+
+    @Test
+    void shouldServeDiscoveryMetadataAndJwks_andNeverInvokeFilterChain() throws Exception {
+        SmartAuthorizationService authSvc = mock(SmartAuthorizationService.class);
+        SmartAdminService adminSvc = mock(SmartAdminService.class);
+        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        cfg.setEnabled(true);
+        cfg.setSmartEnabled(true);
+        cfg.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
+        when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
+        when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        when(authSvc.resolveRegisteredCorsOrigins()).thenReturn(Set.of("https://partner.example.test"));
+        when(adminSvc.exportPublicJwks()).thenReturn(Map.of("keys", List.of()));
+
+        FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), FIXED_CLOCK);
+        FilterChain chain = mock(FilterChain.class);
+
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/fhir/r4/.well-known/smart-configuration");
+        req.setContextPath("/carlos");
+        req.setServletPath("/fhir/r4/.well-known/smart-configuration");
+        req.setSecure(true);
+        req.addHeader("Origin", "https://partner.example.test");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+
+        filter.doFilter(req, res, chain);
+        verify(chain, never()).doFilter(any(), any());
+        assertThat(res.getStatus()).isEqualTo(200);
+        assertThat(res.getHeader("Cache-Control")).isEqualTo("no-store");
+        assertThat(res.getHeader("Referrer-Policy")).isEqualTo("no-referrer");
+        assertThat(res.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(res.getHeader("X-Correlation-ID")).isNotBlank();
+        assertThat(res.getHeader("Access-Control-Allow-Origin")).isEqualTo("https://partner.example.test");
+        assertThat(res.getContentAsString()).contains("authorization_endpoint").contains("private_key_jwt");
+
+        // Unregistered origin gets no CORS header.
+        MockHttpServletRequest badOrigin = new MockHttpServletRequest("GET", "/carlos/fhir/r4/metadata");
+        badOrigin.setContextPath("/carlos");
+        badOrigin.setServletPath("/fhir/r4/metadata");
+        badOrigin.setSecure(true);
+        badOrigin.addHeader("Origin", "https://evil.example.test");
+        MockHttpServletResponse metaRes = new MockHttpServletResponse();
+        filter.doFilter(badOrigin, metaRes, chain);
+        assertThat(metaRes.getStatus()).isEqualTo(200);
+        assertThat(metaRes.getContentType()).contains("application/fhir+json");
+        assertThat(metaRes.getHeader("Access-Control-Allow-Origin")).isNull();
+    }
+
+    @Test
+    void shouldFailClosedOnNonHttpsUnauthenticatedAuthorizeAndMaintenance() throws Exception {
+        SmartAuthorizationService authSvc = mock(SmartAuthorizationService.class);
+        SmartAdminService adminSvc = mock(SmartAdminService.class);
+        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        cfg.setEnabled(true);
+        cfg.setSmartEnabled(true);
+        when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
+        when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+
+        FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), FIXED_CLOCK);
+        FilterChain chain = mock(FilterChain.class);
+
+        // Non-HTTPS rejected.
+        MockHttpServletRequest httpReq = new MockHttpServletRequest("GET", "/carlos/fhir/r4/.well-known/smart-configuration");
+        httpReq.setContextPath("/carlos");
+        httpReq.setServletPath("/fhir/r4/.well-known/smart-configuration");
+        httpReq.setSecure(false);
+        MockHttpServletResponse httpRes = new MockHttpServletResponse();
+        filter.doFilter(httpReq, httpRes, chain);
+        assertThat(httpRes.getStatus()).isEqualTo(400);
+        assertThat(httpRes.getContentAsString()).contains("https_required");
+
+        // Unauthenticated /fhir/r4/smart/authorize fails closed with login_required (EHR-launch-only).
+        CdsImportMaintenanceFilter maintOff = mock(CdsImportMaintenanceFilter.class);
+        when(maintOff.blocksClinicalAccess(any())).thenReturn(false);
+        filter.setMaintenanceFilter(maintOff);
+
+        MockHttpServletRequest unauthReq = new MockHttpServletRequest("GET", "/carlos/fhir/r4/smart/authorize");
+        unauthReq.setContextPath("/carlos");
+        unauthReq.setServletPath("/fhir/r4/smart/authorize");
+        unauthReq.setSecure(true);
+        MockHttpServletResponse unauthRes = new MockHttpServletResponse();
+        filter.doFilter(unauthReq, unauthRes, chain);
+        assertThat(unauthRes.getStatus()).isEqualTo(401);
+        assertThat(unauthRes.getContentAsString()).contains("login_required");
+
+        // Maintenance active fails closed with 503 temporarily_unavailable.
+        CdsImportMaintenanceFilter maintOn = mock(CdsImportMaintenanceFilter.class);
+        when(maintOn.blocksClinicalAccess(any())).thenReturn(true);
+        filter.setMaintenanceFilter(maintOn);
+
+        MockHttpServletRequest maintReq = new MockHttpServletRequest("GET", "/carlos/fhir/r4/smart/authorize");
+        maintReq.setContextPath("/carlos");
+        maintReq.setServletPath("/fhir/r4/smart/authorize");
+        maintReq.setSecure(true);
+        MockHttpServletResponse maintRes = new MockHttpServletResponse();
+        filter.doFilter(maintReq, maintRes, chain);
+        assertThat(maintRes.getStatus()).isEqualTo(503);
+        assertThat(maintRes.getContentAsString()).contains("temporarily_unavailable");
+    }
+
+    @Test
+    void shouldDispatchAuthenticatedBearerRequestToRegisteredFhirDispatcher() throws Exception {
+        SmartAuthorizationService authSvc = mock(SmartAuthorizationService.class);
+        SmartAdminService adminSvc = mock(SmartAdminService.class);
+        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        cfg.setEnabled(true);
+        cfg.setSmartEnabled(true);
+        when(authSvc.loadEnabledSmartConfig()).thenReturn(Optional.of(cfg));
+        when(authSvc.resolveFhirBaseUrl(any(), any())).thenReturn("https://emr.example.test/carlos/fhir/r4");
+        var principal = new SmartAuthorizationService.SmartPrincipal(
+                "grant-1", "FAKE-client", "999998", 42, 1001, null, null, "patient/Patient.rs", null, "NATIVE_MFA");
+        when(authSvc.authenticateBearerToken(eq("FAKE-bearer-token"), any())).thenReturn(principal);
+
+        AtomicBoolean invoked = new AtomicBoolean(false);
+        FhirR4EndpointDispatcher dispatcher = new FhirR4EndpointDispatcher() {
+            @Override
+            public boolean handles(String subPath, String method) {
+                return "/Patient/1001".equals(subPath) && "GET".equals(method);
+            }
+
+            @Override
+            public void handle(
+                    jakarta.servlet.http.HttpServletRequest request,
+                    jakarta.servlet.http.HttpServletResponse response,
+                    SmartAuthorizationService.SmartPrincipal p,
+                    String subPath,
+                    String correlationId) throws java.io.IOException {
+                invoked.set(true);
+                response.setStatus(200);
+                response.setContentType("application/fhir+json");
+                response.getOutputStream().write("{\"resourceType\":\"Patient\"}".getBytes(StandardCharsets.UTF_8));
+            }
+        };
+
+        FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(dispatcher), FIXED_CLOCK);
+        CdsImportMaintenanceFilter maintOff = mock(CdsImportMaintenanceFilter.class);
+        when(maintOff.blocksClinicalAccess(any())).thenReturn(false);
+        filter.setMaintenanceFilter(maintOff);
+
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/fhir/r4/Patient/1001");
+        req.setContextPath("/carlos");
+        req.setServletPath("/fhir/r4/Patient/1001");
+        req.setSecure(true);
+        req.addHeader("Authorization", "Bearer FAKE-bearer-token");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+
+        filter.doFilter(req, res, mock(FilterChain.class));
+        assertThat(invoked.get()).isTrue();
+        assertThat(res.getStatus()).isEqualTo(200);
+        assertThat(res.getContentAsString()).contains("\"Patient\"");
+    }
+
+    @Test
+    void shouldBoundSmartBrowserPendingHandlesAndKeepToStringRedacted() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        Security sec = new Security();
+        sec.setSecurityNo(42);
+        req.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY, sec);
+
+        long nowEpoch = Instant.now().getEpochSecond();
+        for (int i = 0; i < 10; i++) {
+            String h = String.format("FAKEhandle%033d", i);
+            SmartBrowser.stage(req, h, nowEpoch);
+        }
+        List<SmartBrowser.Attempt> pending = SmartBrowser.pending(req.getSession(false));
+        assertThat(pending).hasSize(SmartBrowser.MAX_PENDING_PER_SESSION);
+        assertThat(pending.getFirst().toString()).isEqualTo("Attempt[protected]");
+    }
+
+    @Test
+    void shouldRevokeSmartGrantsAcrossAllCollaboratorMethods_andExecuteZeroSqlOutsideOntario() {
+        SmartAuthorizationDao authDao = mock(SmartAuthorizationDao.class);
+        SmartLaunchContextDao launchDao = mock(SmartLaunchContextDao.class);
+        OneIdBrowserGrantDao oneIdGrantDao = mock(OneIdBrowserGrantDao.class);
+        OneIdTokenCleanupQueueDao cleanupDao = mock(OneIdTokenCleanupQueueDao.class);
+
+        // Non-Ontario: ZERO SQL!
+        SmartGrantRevocationCollaborator bcCollab = new SmartGrantRevocationCollaborator(
+                new SmartFeatureAvailability(() -> "BC"), authDao, launchDao, FIXED_CLOCK);
+        assertThat(bcCollab.revokeBySecurityNo(42, "PASSWORD_CHANGED")).isZero();
+        assertThat(bcCollab.revokeByProviderNo("999998", "PROVIDER_DEACTIVATED")).isZero();
+        assertThat(bcCollab.revokeByOneIdBrowserGrantId(77L, "ONEID_FULL_LOGOUT")).isZero();
+        assertThat(bcCollab.revokeAllOneIdBacked("ONEID_MODE_DISABLED")).isZero();
+        assertThat(bcCollab.revokeOnUaoDeactivation(oneIdGrantDao, cleanupDao, "dep".getBytes(StandardCharsets.UTF_8), "999998", "UAO-1")).isZero();
+        verify(authDao, never()).revokeBySecurityNo(any(), any(), any());
+        verify(launchDao, never()).invalidateBySecurityNo(any(), any());
+
+        // Ontario: all revocation methods execute atomically.
+        SmartGrantRevocationCollaborator onCollab = new SmartGrantRevocationCollaborator(
+                new SmartFeatureAvailability(() -> "ON"), authDao, launchDao, FIXED_CLOCK);
+        onCollab.revokeBySecurityNo(42, "MFA_RESET");
+        onCollab.revokeByProviderNo("999998", "PROVIDER_DEACTIVATED");
+        onCollab.revokeByOneIdBrowserGrantId(77L, "ONEID_DISCONNECTED");
+        onCollab.revokeAllOneIdBacked("ONEID_PROFILE_ACTIVATED");
+        byte[] depBytes = "dep-on".getBytes(StandardCharsets.UTF_8);
+        onCollab.revokeOnUaoDeactivation(oneIdGrantDao, cleanupDao, depBytes, "999998", "UAO-FAKE-1");
+
+        verify(launchDao).invalidateBySecurityNo(42, NOW);
+        verify(authDao).revokeBySecurityNo(42, "MFA_RESET", NOW);
+        verify(authDao).revokeByProviderNo("999998", "PROVIDER_DEACTIVATED", NOW);
+        verify(launchDao).invalidateByOneIdBrowserGrantId(77L, NOW);
+        verify(authDao).revokeByOneIdBrowserGrantId(77L, "ONEID_DISCONNECTED", NOW);
+        verify(authDao).revokeAllOneIdBacked("ONEID_PROFILE_ACTIVATED", NOW);
+        verify(oneIdGrantDao).revokeByDeploymentProviderAndUao(depBytes, "999998", "UAO-FAKE-1", NOW);
+        verify(cleanupDao).transitionHeldToPendingByRevokedProviderAndUao(depBytes, "999998", "UAO-FAKE-1", NOW);
+        verify(authDao).revokeOneIdBackedByProviderNo("999998", "ONEID_UAO_DEACTIVATED", NOW);
+    }
+}
