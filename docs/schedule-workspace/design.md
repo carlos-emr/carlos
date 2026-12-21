@@ -215,6 +215,10 @@ appointments** preference is on.
 
 `ViewScheduleWorkspaceAction` validates the request, remembers an offered `site`, builds
 `ScheduleWorkspaceViewModel` with `ScheduleWorkspaceViewModelAssembler`, and sets the CSP header.
+It also sets the session's `programId_oscarView` to `"0"`, as the legacy day sheet does each time
+it is drawn: the legacy booking pages the workspace opens (`addappointment.jsp`, the add-record and
+group-record pages, repeat booking, `AppointmentAddRecord2Action`) parse it, and a login that
+opens only the workspace never draws the day sheet.
 `workspace.jsp` is scriptlet-free. It writes the toolbar, the selectors, the clinic messages and
 one JSON settings block, which the scripts read through the DOM.
 
@@ -224,9 +228,9 @@ The scripts in `src/main/webapp/js/schedule-workspace/` are plain browser module
 | File | Does |
 | --- | --- |
 | `workspace-api.js` | `fetch` for GET and POST, the CSRF header, and the failure kinds (`session`, `csrf`, `forbidden`, `notFound`, `stale`, `invalid`, `badRequest`, `confirm`, `failed`) |
-| `workspace-renderers.js` | builds every cell, header and tooltip from DOM nodes and text only; never `innerHTML` with data |
+| `workspace-renderers.js` | builds every cell, header, tooltip and the month strip's small months (`miniMonthGrid`) from DOM nodes and text only; never `innerHTML` with data |
 | `workspace-toolbar.js` | dates, jumps, the multiplier, the calendar popup, the legacy link, and the queue that sends group and site choices one at a time (a refused choice rolls its selector back only if no later choice was made there) |
-| `workspace-calendar.js` | the FullCalendar instance, loading, polling, drag and drop, status clicks and booking. While a drag, a resize or a move the server has not answered is under way, no range replaces the events (a poll is skipped, any other load runs once they end), so a refused move puts back the one appointment it moved; a status click is sent once until it is answered |
+| `workspace-calendar.js` | the FullCalendar instance, loading, polling, drag and drop, status clicks and booking. While a drag, a resize or a move the server has not answered is under way, no range replaces the events (a poll is skipped, any other load runs once they end), so a refused move puts back the one appointment it moved; a status click is sent once until it is answered. A click books one slot and a drag over free time (`select`, within one day) books the minutes selected, each through the legacy template prompts (reserved, on call, same day, same week). The month view is the legacy sheet, through FullCalendar's `dayCell*Class` and `dayHeaderClass` hooks, with the last-month and next-month strip below it (`#sw-mini-months`). Printing is FullCalendar's adaptive plugin: on `beforeprint`, while the page still has its screen layout, it measures the calendar and lays it out for paper at its natural height; the page's `@media print` rules leave the toolbar, the links and the tooltip off |
 | `workspace-quicksearch.js` | patient search and next available slot |
 | `workspace-sync.js` | the main menu's tab counts and alerts, and the schedule navigation mode (the pages that report back through `window.opener`, booking and editing among them, always open as windows; the menu's sections open from here as they do from the legacy day page) |
 | `workspace-shortcuts.js` | the legacy Alt-key shortcuts and the `*` reason toggle |
@@ -291,5 +295,7 @@ BASE_URL=http://127.0.0.1:8080/carlos node scripts/schedule-workspace-playwright
 
 The browser check turns the workspace on for the test user, adds FAKE appointments, and checks
 every view, a status change, a move onto another appointment declined and then confirmed, a
-move, the reason toggle and the legacy link. It fails on any CSP
-violation, console error or request to another origin, and removes what it added.
+move, a drag over free time that opens the booking form for the minutes selected, the reason
+toggle, the month sheet's colours and its strip, printing (`beforeprint`, then print media) and the
+legacy link. It fails on any CSP violation, console error or request to another origin, and
+removes what it added.

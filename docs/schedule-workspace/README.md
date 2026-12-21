@@ -65,7 +65,7 @@ default keeps applying.
 | --- | --- | --- |
 | **Day** | The providers of the selected group side by side, as on the legacy day sheet | `_day` read |
 | **Week** | One provider for five days, or seven when **Show Weekends in Week View** is on | `_day` read |
-| **Month** | Each provider's working days and the clinic holidays | `_month` read |
+| **Month** | Each provider's working days and the clinic holidays, on the legacy month sheet (ivory days, pink holidays, grey days of the months either side, the date red on yellow), with last month and next month below it | `_month` read |
 | **Timeline** | The day sheet with providers as rows | `_day` read |
 
 Every view needs `_appointment` read. Moving, resizing and changing a status need `_appointment`
@@ -123,7 +123,15 @@ time only: no name, no reason and no links.
   change, at a site the schedule shows, in a column you may see.
 - Click an empty slot, or a time in the time column when one provider is shown, to book an
   appointment there.
+- Drag over free time in one column to book the time you selected: the booking form opens with
+  that start, end and length. As with a click, a reserved or on-call slot in the selection asks
+  first, and a same-day or same-week slot you may not book yet is refused. A selection stays
+  within one day.
 - Click a week number in the month view to open that week, and a day number to open that day.
+  Below the month, **Last Month** and **Next Month** step the month, and the weeks and days of
+  the two small months open their week and day, as on the legacy month page.
+- Print the page (Ctrl+P) for the schedule on paper: the toolbar and the links stay off it, the
+  day prints every slot of the day, and the month prints with the two small months.
 - The legacy keyboard shortcuts work. Each is Alt with the letter your language's bundle assigns
   (in English: Alt+C calendar, Alt+N month, Alt+T today, Alt+V view all, Alt+S search, Alt+I
   ticklers, Alt+L inbox, Alt+M messages, Alt+O consultations, Alt+R reports, Alt+P preferences,
@@ -161,6 +169,11 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   by the provider header's **\*** button.
 - [Tickler opened from the top menu in focused mode](../images/schedule-workspace/08-workspace-menu-focused.png):
   the section opens in place inside the schedule shell, as from the legacy day page.
+- [Drag-select booking](../images/schedule-workspace/09-workspace-drag-select.png): the green band
+  from 15:00 to 15:45 is the selection; releasing it opens the booking form for that hour.
+- [Month view printed](../images/schedule-workspace/10-workspace-month-print.png) and
+  [day view printed](../images/schedule-workspace/11-workspace-day-print.png): the toolbar, menu
+  and month strip are left out, and the whole day prints, not the part scrolled into view.
 
 ## Differences from the legacy schedule
 
