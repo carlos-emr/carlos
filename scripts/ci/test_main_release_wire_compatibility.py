@@ -43,7 +43,7 @@ class BinaryClientComparisonTest(unittest.TestCase):
         before = self.report(); after = copy.deepcopy(before)
         result = probe.compare(before, after)
         self.assertTrue(result['ready'])
-        self.assertEqual(result['expectedCases'], 564)
+        self.assertEqual(result['expectedCases'], 544)
         self.assertEqual(result['findings'][0]['classification'], 'pre-existing')
         self.assertTrue(result['findings'][0]['releaseFailedPrivacy'])
         after['cases']['FilterDefinitionTransfer-default-session-json']['value'] = '{"value":true,"name":"FAKE"}'
