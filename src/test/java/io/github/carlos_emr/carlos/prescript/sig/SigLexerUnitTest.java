@@ -111,7 +111,9 @@ class SigLexerUnitTest {
         "1 gtt OU daily              | false",
         "1OU 2 tabs                  | false",
         "1 OU 2tabs                  | true",
-        "1 OU twice daily            | false"
+        "1 OU twice daily            | false",
+        "1 OU 2.55 times daily       | false",
+        "1 OU 2 xr tabs              | true"
     })
     void shouldReadOuAsOr_onlyBetweenTwoAmounts(String text, boolean frenchOr) {
         List<SigToken> tokens = SigLexer.DEFAULT.tokenize(text, LexContext.NONE);
@@ -483,5 +485,57 @@ class SigLexerUnitTest {
         assertThat(ou.kind()).isEqualTo(SigToken.Kind.EYE_SITE);
         assertThat(SigLexer.isFrenchOrInRouteText(blanked, ou, true)).isTrue();
         assertThat(SigLexer.isFrenchOrInRouteText(dosing, ou, true)).isFalse();
+    }
+
+    /**
+     * A whole number is joined to what follows only when a fraction or a half follows it:
+     * {@code 1 and} at the end and {@code 1 1/} with no denominator stay separate tokens.
+     */
+    @Test
+    void shouldReadAMixedNumber_onlyWhenAFractionOrHalfFollows() {
+        assertThat(lexer.tokenize("1 and one half tab", LexContext.NONE)).first().satisfies(token -> {
+            assertThat(token.kind()).isEqualTo(SigToken.Kind.MIXED_NUMBER);
+            assertThat(token.text()).isEqualTo("1 and one half");
+            assertThat(token.normalized()).isEqualTo("3/2");
+        });
+        assertThat(lexer.tokenize("1 and", LexContext.NONE)).extracting(SigToken::kind)
+                .containsExactly(SigToken.Kind.NUMBER, SigToken.Kind.CONNECTOR);
+        assertThat(lexer.tokenize("1 1/ tab", LexContext.NONE)).extracting(SigToken::kind)
+                .containsExactly(SigToken.Kind.NUMBER, SigToken.Kind.NUMBER, SigToken.Kind.PUNCTUATION,
+                        SigToken.Kind.DOSE_UNIT);
+    }
+
+    /** A {@code q} code is a frequency only with a known interval and unit, and nothing written against it. */
+    @ParameterizedTest(name = "{0} is no frequency code")
+    @CsvSource({"q2d", "q3week", "q4h2"})
+    void shouldReadNoFrequencyCode_forAnUnknownQCode(String text) {
+        List<SigToken> tokens = lexer.tokenize("Take 1 tab " + text + " x 7 days", LexContext.NONE);
+
+        assertThat(tokens).noneMatch(token -> token.kind() == SigToken.Kind.FREQUENCY_CODE);
+        assertThat(tokens).anySatisfy(token -> {
+            assertThat(token.kind()).isEqualTo(SigToken.Kind.WORD);
+            assertThat(token.text()).isEqualTo("q");
+        });
+    }
+
+    @Test
+    void shouldFindNoSiteSpelling_forNullText() {
+        assertThat(SigLexer.hasSiteSpelling(null)).isFalse();
+        assertThat(SigLexer.hasSiteSpelling("1 OU daily")).isTrue();
+    }
+
+    /** The number helpers {@code RxUtil} shares with the parsers read null, blank and non-numeric text as no number. */
+    @Test
+    void shouldReadNoNumber_forNullBlankOrNonNumericText() {
+        assertThat(SigVocabulary.isPlainInteger(null)).isFalse();
+        assertThat(SigVocabulary.isPlainInteger("")).isFalse();
+        assertThat(SigVocabulary.isPlainInteger("12a")).isFalse();
+        assertThat(SigVocabulary.isPlainInteger("12")).isTrue();
+        assertThat(SigVocabulary.convertWordToNumerical(null)).isEqualTo("0");
+        assertThat(SigVocabulary.convertWordToNumerical(" null ")).isEqualTo("0");
+        assertThat(SigVocabulary.convertWordToNumerical("two")).isEqualTo("2");
+        assertThat(SigVocabulary.isStringToNumber(null)).isFalse();
+        assertThat(SigVocabulary.isStringToNumber("  ")).isFalse();
+        assertThat(SigVocabulary.isStringToNumber("2.5")).isTrue();
     }
 }

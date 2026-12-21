@@ -288,4 +288,11 @@ class SigClauseSplitterUnitTest {
         assertTimeout(Duration.ofSeconds(1), () -> hasLaterSentenceDose(longText));
     }
 
+    @Test
+    void shouldClassifyTestSuppliesAndUnlabelledCeilings_asNotesThatAddNoDose() {
+        assertThat(kinds("Use 1 test strip daily", "Use test strips daily"))
+                .containsExactly(ClauseKind.TEST_SUPPLY, ClauseKind.TEST_SUPPLY);
+        assertThat(kinds("Do not exceed 8 tabs per day", "Up to 8 tabs daily", "No more than 8 tabs per day"))
+                .containsOnly(ClauseKind.DAILY_LIMIT);
+    }
 }

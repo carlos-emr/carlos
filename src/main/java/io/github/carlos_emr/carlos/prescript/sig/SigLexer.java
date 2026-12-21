@@ -632,11 +632,13 @@ public final class SigLexer {
         return denEnd;
     }
 
+    /**
+     * The improper fraction of {@code wholeDigits} and the proper fraction {@code fraction}, or
+     * {@code null} when {@code fraction} is not proper. Every caller passes digits, a {@code /} and
+     * digits ({@code vulgarFractionValue}, {@code 1/2} or what {@code scanProperFractionEnd} read).
+     */
     private static String combineMixed(String wholeDigits, String fraction) {
         int slash = fraction.indexOf('/');
-        if (slash <= 0) {
-            return null;
-        }
         BigInteger num = new BigInteger(fraction.substring(0, slash));
         BigInteger den = new BigInteger(fraction.substring(slash + 1));
         if (num.signum() <= 0 || num.compareTo(den) >= 0) {
@@ -836,10 +838,9 @@ public final class SigLexer {
      */
     private static boolean isAdministrationCountAt(String input, int pos) {
         int length = input.length();
+        // Both callers ask only after isBetweenAmounts, whose startsWithAmount has found spaces at
+        // pos followed by an amount, so i is past pos and inside the input.
         int i = skipSpaces(input, pos);
-        if (i == pos || i >= length) {
-            return false;
-        }
         int countEnd = writtenNumberEnd(input, i);
         if (countEnd == i) {
             while (countEnd < length && isDigit(input.charAt(countEnd))) {

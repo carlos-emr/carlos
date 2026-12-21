@@ -962,4 +962,94 @@ class SigParserUnitTest {
         assertThat(parsed.route()).isEqualTo("Ou");
         assertThat(parsed.suggestedQuantity()).isEqualTo(56);
     }
+
+    /**
+     * On a blank drug form a dotted or capitalised {@code ou} is an eye site and is saved as the
+     * route, but only a capital one makes the direction an eye direction that counts both eyes.
+     */
+    @ParameterizedTest(name = "{0} saves route {1} and counts {2} site(s)")
+    @CsvSource(delimiter = '|', value = {
+        "1 o.u. BID x 7 days | o.u. | 1 | 14",
+        "1 Ou BID x 7 days   | Ou   | 1 | 14",
+        "1 OU BID x 7 days   | OU   | 2 | 28"
+    })
+    void shouldCountBothEyes_onlyForACapitalSiteOnABlankForm(String text, String route, int sites, int quantity) {
+        ParsedSig parsed = parser.parse(text, ProductContext.EMPTY);
+
+        assertThat(parsed.route()).isEqualTo(route);
+        assertThat(parsed.dispensingSites()).isEqualTo(sites);
+        assertThat(parsed.suggestedQuantity()).isEqualTo(quantity);
+    }
+
+    /**
+     * A dotted site whose own full stop also ends the sentence ({@code O.U.} before
+     * {@code Check IOP monthly}) stands in the dosing clause without that stop, so the route is saved
+     * as {@code O.U}; at the end of the directions the stop ends nothing and the route keeps it.
+     */
+    @Test
+    void shouldSaveTheDottedSiteWithoutItsStop_whenTheStopEndsTheSentence() {
+        ParsedSig endsSentence = parser.parse("Instill 1 drop BID x 7 days O.U. Check IOP monthly", ProductContext.EMPTY);
+        assertThat(endsSentence.route()).isEqualTo("O.U");
+        assertThat(endsSentence.dispensingSites()).isEqualTo(2);
+        assertThat(endsSentence.frequencyCode()).isEqualTo("BID");
+        assertThat(endsSentence.suggestedQuantity()).isEqualTo(28);
+
+        ParsedSig endsDirections = parser.parse("Instill 1 drop BID x 7 days O.U.", ProductContext.EMPTY);
+        assertThat(endsDirections.route()).isEqualTo("O.U.");
+        assertThat(endsDirections.suggestedQuantity()).isEqualTo(28);
+
+        // In a taper the step's site is read the same way; the taper saves no route and one site.
+        ParsedSig taper = parser.parse(
+                "Take 1 tab daily x 7 days then 1 drop BID x 7 days O.U. Check IOP monthly", ProductContext.EMPTY);
+        assertThat(taper.tapered()).isTrue();
+        assertThat(taper.route()).isEmpty();
+        assertThat(taper.dispensingSites()).isEqualTo(1);
+        assertThat(taper.suggestedQuantity()).isEqualTo(35);
+    }
+
+    /**
+     * A later sentence that ends at the full stop of a word the lexer reads differently without it
+     * ({@code TOP.}, {@code a.m.}) is read from that word's own tokens, and it adds a dose: the
+     * frequency is withheld and no quantity is suggested.
+     */
+    @ParameterizedTest(name = "{0} on form \"{1}\" withholds the frequency")
+    @CsvSource(delimiter = '|', value = {
+        "Apply 1 BID x 7 days. Apply 2 TOP. Wash hands                | CREAM",
+        "Take 1 tab BID x 7 days. Take 2 tabs a.m. Take 1 tab p.m.    | ''"
+    })
+    void shouldWithholdTheFrequency_whenALaterSentenceEndsAtAShortenedWord(String text, String form) {
+        ParsedSig parsed = parser.parse(text, ProductContext.ofForm(form));
+
+        assertThat(parsed.frequencyCode()).isEmpty();
+        assertThat(parsed.minDose()).isEqualTo(ExactAmount.ONE);
+        assertThat(parsed.suggestedQuantity()).isNull();
+        assertThat(parsed.eligibility()).isEqualTo(QuantityEligibility.MANUAL_ONLY);
+    }
+
+    /** An eye site written against another character ({@code _OU}) does not stand, so no second eye is counted. */
+    @Test
+    void shouldCountOneSite_whenTheSiteIsWrittenAgainstAnotherCharacter() {
+        ProductContext eyeDrops = ProductContext.ofForm("OPHTHALMIC SOLUTION");
+
+        assertThat(parser.parse("Instill 1 drop _OU daily", eyeDrops).dispensingSites()).isEqualTo(1);
+        assertThat(parser.parse("Instill 1 drop OU daily", eyeDrops).dispensingSites()).isEqualTo(2);
+    }
+
+    /** Four written halves in a taper are each read as 1/2, however much the text grows as they are rewritten. */
+    @Test
+    void shouldReadEveryVulgarHalf_forATaperOfFourSteps() {
+        ParsedSig taper = parser.parse("Take \u00bd tab daily x 2 days, then \u00bd tab BID x 2 days, "
+                + "then \u00bd tab TID x 2 days, then \u00bd tab QID x 2 days", ProductContext.EMPTY);
+
+        assertThat(taper.tapered()).isTrue();
+        assertThat(taper.steps()).hasSize(4);
+        assertThat(taper.minDose()).isEqualTo(ExactAmount.parse("1/2"));
+        assertThat(taper.duration()).isEqualTo("8");
+        assertThat(taper.suggestedQuantity()).isEqualTo(10);
+    }
+
+    @Test
+    void shouldReadNoPeriod_forANullFrequency() {
+        assertThat(DispenseCalculator.periodicFrequency(null)).isNull();
+    }
 }
