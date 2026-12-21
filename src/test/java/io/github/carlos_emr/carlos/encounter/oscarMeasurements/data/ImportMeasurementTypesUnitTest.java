@@ -12,6 +12,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
@@ -90,21 +92,30 @@ class ImportMeasurementTypesUnitTest extends CarlosUnitTestBase {
     void shouldLookUpThroughCurrentDao_afterCleanupReleasedTheHelper() throws Exception {
         Field dao = EctFindMeasurementTypeUtil.class.getDeclaredField("dao");
         dao.setAccessible(true);
-        // Make this test the one that "initialised" the helper, whatever ran before it.
-        try (MockedStatic<EctFindMeasurementTypeUtil> util =
-                mockStatic(EctFindMeasurementTypeUtil.class)) {
-            dao.set(null, measurementTypeDao);
+        // Keep whatever an earlier initialisation cached, so this test cannot cost a later one
+        // a usable DAO; a null or this test's own mock is not worth restoring.
+        Object previous = dao.get(null);
+        try {
+            // Make this test the one that "initialised" the helper, whatever ran before it.
+            try (MockedStatic<EctFindMeasurementTypeUtil> util =
+                    mockStatic(EctFindMeasurementTypeUtil.class)) {
+                dao.set(null, measurementTypeDao);
+            }
+            releaseMeasurementTypeDao();
+
+            MeasurementTypeDao later = mock(MeasurementTypeDao.class);
+            registerMock(MeasurementTypeDao.class, later);
+            EctMeasurementTypesBean bean = new EctMeasurementTypesBean();
+            bean.setType("FAKELATER");
+
+            assertThat(EctFindMeasurementTypeUtil.measurementTypeKeyIsFound(bean)).isFalse();
+            verify(later).findByType("FAKELATER");
+            verifyNoInteractions(measurementTypeDao);
+        } finally {
+            if (previous != null && previous != measurementTypeDao) {
+                dao.set(null, previous);
+            }
         }
-        releaseMeasurementTypeDao();
-
-        MeasurementTypeDao later = mock(MeasurementTypeDao.class);
-        registerMock(MeasurementTypeDao.class, later);
-        EctMeasurementTypesBean bean = new EctMeasurementTypesBean();
-        bean.setType("FAKELATER");
-
-        assertThat(EctFindMeasurementTypeUtil.measurementTypeKeyIsFound(bean)).isFalse();
-        org.mockito.Mockito.verify(later).findByType("FAKELATER");
-        org.mockito.Mockito.verifyNoInteractions(measurementTypeDao);
     }
 
     private static final String EXPORT =
@@ -171,7 +182,7 @@ class ImportMeasurementTypesUnitTest extends CarlosUnitTestBase {
                                                     "FAKE rule two",
                                                     null,
                                                     ""));
-            org.mockito.Mockito.verify(shared, times(1)).reInit();
+            verify(shared, times(1)).reInit();
         }
     }
 
