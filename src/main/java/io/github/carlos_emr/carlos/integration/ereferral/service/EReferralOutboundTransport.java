@@ -204,7 +204,8 @@ public class EReferralOutboundTransport {
     }
 
     /**
-     * Dispatches an outbound FHIR R4 message bundle directly to a validated HTTPS partner endpoint.
+     * Dispatches an outbound FHIR R4 message bundle directly to a validated HTTPS partner endpoint,
+     * persisting delivery outcome and retry metadata in {@code ereferral_message_log}.
      */
     @Transactional
     public DeliveryResult sendViaDirectPartner(
@@ -216,26 +217,66 @@ public class EReferralOutboundTransport {
             String actorUser,
             String correlationId) {
         String corr = normalizeCorrelationId(correlationId);
+        String headerId = extractHeaderId(messageBundle);
         if (!availability.isOntarioBillingRegion()) {
-            return new DeliveryResult(false, 503, extractHeaderId(messageBundle), corr, null, "NON_ONTARIO_REGION", false);
+            return new DeliveryResult(false, 503, headerId, corr, null, "NON_ONTARIO_REGION", false);
         }
         Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
         if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
-            return new DeliveryResult(false, 503, extractHeaderId(messageBundle), corr, null, "DIRECT_MESSAGING_DISABLED", false);
+            return new DeliveryResult(false, 503, headerId, corr, null, "DIRECT_MESSAGING_DISABLED", false);
         }
         SmartPlatformConfig config = configOpt.get();
+        DeliveryResult wireOutcome = executeDirectPartnerWire(
+                targetEndpointUrl, credentialKey, messageBundle, headerId, corr, config);
+        return recordOutcome(headerId, eventCode, serviceRequestRef, corr,
+                wireOutcome.httpStatus(), wireOutcome.responseBody(), wireOutcome.errorCategory(), config, actorUser);
+    }
 
+    /**
+     * Redelivers an outbound FHIR R4 message bundle directly to a validated HTTPS partner endpoint
+     * WITHOUT mutating {@code ereferral_message_log}, so {@code EReferralRetryWorkerService} remains
+     * the single authoritative owner of {@code retryCount}, backoff, and dead-letter transitions.
+     *
+     * @param targetEndpointUrl String HTTPS partner {@code $process-message} endpoint
+     * @param credentialKey     String credential vault key name for partner bearer token
+     * @param messageBundle     Bundle FHIR R4 message bundle to transmit
+     * @param correlationId     String non-PHI correlation identifier
+     * @return DeliveryResult wire outcome without modifying message-log state
+     */
+    public DeliveryResult redeliverViaDirectPartnerWithoutLogging(
+            String targetEndpointUrl,
+            String credentialKey,
+            Bundle messageBundle,
+            String correlationId) {
+        String corr = normalizeCorrelationId(correlationId);
+        String headerId = extractHeaderId(messageBundle);
+        if (!availability.isOntarioBillingRegion()) {
+            return new DeliveryResult(false, 503, headerId, corr, null, "NON_ONTARIO_REGION", false);
+        }
+        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        if (configOpt.isEmpty() || !configOpt.get().isEnabled() || !configOpt.get().isDirectMessagingEnabled()) {
+            return new DeliveryResult(false, 503, headerId, corr, null, "DIRECT_MESSAGING_DISABLED", false);
+        }
+        return executeDirectPartnerWire(
+                targetEndpointUrl, credentialKey, messageBundle, headerId, corr, configOpt.get());
+    }
+
+    private DeliveryResult executeDirectPartnerWire(
+            String targetEndpointUrl,
+            String credentialKey,
+            Bundle messageBundle,
+            String headerId,
+            String corr,
+            SmartPlatformConfig config) {
         ValidatedHttpEndpoint validated;
         try {
             validated = ValidatedHttpEndpoint.resolve(targetEndpointUrl, ALLOWLIST_PROPERTY);
             if (!validated.isHttps()) {
-                return recordOutcome(extractHeaderId(messageBundle), eventCode, serviceRequestRef, corr,
-                        400, null, "HTTPS_REQUIRED", config, actorUser);
+                return new DeliveryResult(false, 400, headerId, corr, null, "HTTPS_REQUIRED", false);
             }
         } catch (ValidatedHttpEndpoint.ValidationException ex) {
             LOG.warn("Rejected unsafe partner eReferral endpoint [correlationId={}]", corr);
-            return recordOutcome(extractHeaderId(messageBundle), eventCode, serviceRequestRef, corr,
-                    400, null, "INVALID_PARTNER_ENDPOINT", config, actorUser);
+            return new DeliveryResult(false, 400, headerId, corr, null, "INVALID_PARTNER_ENDPOINT", false);
         }
 
         String bearerToken = resolvePartnerSecret(credentialKey);
@@ -249,12 +290,10 @@ public class EReferralOutboundTransport {
                     Math.max(1, config.getReadTimeoutSeconds()));
             boolean ok = wire.statusCode() >= 200 && wire.statusCode() < 300;
             String errCat = ok ? null : "PARTNER_HTTP_" + wire.statusCode();
-            return recordOutcome(extractHeaderId(messageBundle), eventCode, serviceRequestRef, corr,
-                    wire.statusCode(), wire.body(), errCat, config, actorUser);
+            return new DeliveryResult(ok, wire.statusCode(), headerId, corr, wire.body(), errCat, false);
         } catch (IOException ex) {
             LOG.warn("Partner eReferral transport error [correlationId={}, type={}]", corr, ex.getClass().getSimpleName());
-            return recordOutcome(extractHeaderId(messageBundle), eventCode, serviceRequestRef, corr,
-                    502, null, "TRANSPORT_IO_ERROR", config, actorUser);
+            return new DeliveryResult(false, 502, headerId, corr, null, "TRANSPORT_IO_ERROR", false);
         }
     }
 

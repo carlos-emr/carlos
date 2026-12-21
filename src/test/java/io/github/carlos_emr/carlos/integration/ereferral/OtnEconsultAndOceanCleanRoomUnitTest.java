@@ -121,6 +121,36 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         OtnEconsult roundTripped = converter.getAsTransferObject(info, doc1);
         assertThat(roundTripped.getFileName()).isEqualTo("FAKE_consult.pdf");
         assertThat(roundTripped.getContents()).isEqualTo(pdfBytes);
+
+        // Item 5: document.docdesc (VARCHAR(255) utf8mb4) contract:
+        // 1. null and blank default to "OTN eConsult Consultation"
+        dto.setDocDescription(null);
+        assertThat(converter.getAsDomainObject(info, dto).getDocdesc()).isEqualTo("OTN eConsult Consultation");
+        dto.setDocDescription("   ");
+        assertThat(converter.getAsDomainObject(info, dto).getDocdesc()).isEqualTo("OTN eConsult Consultation");
+
+        // 2. Normal text with HTML metacharacters is encoded via SafeEncode.forHtmlContent
+        dto.setDocDescription("Cardiology reply & plan");
+        assertThat(converter.getAsDomainObject(info, dto).getDocdesc()).isEqualTo("Cardiology reply &amp; plan");
+
+        // 3. Entity-heavy text never splits an HTML entity and stays <= 255 code points
+        dto.setDocDescription("x&".repeat(100));
+        String entityBounded = converter.getAsDomainObject(info, dto).getDocdesc();
+        assertThat(entityBounded).isEqualTo("x&amp;".repeat(42) + "x");
+        assertThat(Document.descriptionFits(entityBounded)).isTrue();
+
+        // 4. 4-byte emoji (surrogate pairs) truncated by Unicode code points without splitting surrogates
+        dto.setDocDescription("\uD83D\uDE00".repeat(300));
+        String emojiBounded = converter.getAsDomainObject(info, dto).getDocdesc();
+        assertThat(emojiBounded).isEqualTo("\uD83D\uDE00".repeat(255));
+        assertThat(emojiBounded.codePointCount(0, emojiBounded.length())).isEqualTo(Document.DESCRIPTION_MAX_LENGTH);
+        assertThat(Document.descriptionFits(emojiBounded)).isTrue();
+
+        // 5. Repeated '<' never splits &lt;
+        dto.setDocDescription("<".repeat(100));
+        String ltBounded = converter.getAsDomainObject(info, dto).getDocdesc();
+        assertThat(ltBounded).isEqualTo("&lt;".repeat(63));
+        assertThat(Document.descriptionFits(ltBounded)).isTrue();
     }
 
     @Test
@@ -221,7 +251,7 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
     }
 
     @Test
-    void shouldRenderEncounterEconsultSidebarWithSafeHtmlEncoding() {
+    void shouldRenderEncounterEconsultSidebarWithSafeHtmlEncoding_andReturnFalseWhenDenied() {
         SecurityInfoManager sec = mock(SecurityInfoManager.class);
         ConsultationManager consultMgr = mock(ConsultationManager.class);
         org.springframework.beans.factory.support.StaticListableBeanFactory bf =
@@ -241,16 +271,29 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         ServletActionContext.setResponse(new MockHttpServletResponse());
 
         EctDisplayEconsult2Action action = new EctDisplayEconsult2Action(sec, consultMgr);
+        EctSessionBean bean = new EctSessionBean();
+        bean.demographicNo = "1001";
 
-        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
+        // Item 4: denied when _con r for demographicNo fails -> returns false with 0 calls to consultationManager
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(false);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
+        assertThat(action.getInfo(bean, req, new NavBarDisplayDAO())).isFalse();
+        org.mockito.Mockito.verify(consultMgr, org.mockito.Mockito.never()).getEconsultDocuments(any(), org.mockito.ArgumentMatchers.anyInt());
+
+        // Item 4: denied when #3903 isAllowedAccessToPatientRecord fails -> returns false with 0 calls to consultationManager
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(false);
+        assertThat(action.getInfo(bean, req, new NavBarDisplayDAO())).isFalse();
+        org.mockito.Mockito.verify(consultMgr, org.mockito.Mockito.never()).getEconsultDocuments(any(), org.mockito.ArgumentMatchers.anyInt());
+
+        // Authorized via BOTH _con r (demoNo) and isAllowedAccessToPatientRecord -> renders encoded title
+        when(sec.isAllowedAccessToPatientRecord(any(), eq(1001))).thenReturn(true);
         Document doc = new Document();
         doc.setDocumentNo(77);
         doc.setDocdesc("FAKE <script>alert(1)</script> eConsult");
         doc.setObservationdate(Date.from(Instant.parse("2026-12-20T12:00:00Z")));
         when(consultMgr.getEconsultDocuments(any(), eq(1001))).thenReturn(List.of(doc));
 
-        EctSessionBean bean = new EctSessionBean();
-        bean.demographicNo = "1001";
         NavBarDisplayDAO dao = new NavBarDisplayDAO();
         boolean ok = action.getInfo(bean, req, dao);
         assertThat(ok).isTrue();

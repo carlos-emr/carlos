@@ -541,6 +541,79 @@ class FhirR4RestAndRetryUnitTest {
         var revOutcome = retryHandler.attemptRedelivery(revLog);
         assertThat(revOutcome.delivered()).isFalse();
         assertThat(revOutcome.httpStatus()).isEqualTo(410);
-        verify(transport, never()).sendViaDirectPartner(any(), any(), any(), any(), any(), any(), any());
+        verify(transport, never()).redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any());
+    }
+
+    @Test
+    void shouldIncrementRetryCountExactlyOncePerFailedSweep_withSharedMutableMessageLog() {
+        // Phase C NEW-MAJOR-1: real EReferralRetryWorkerService -> EReferralOutboundRetryDeliveryHandler
+        // -> EReferralOutboundTransport sharing ONE mutable EReferralMessageLog instance (L1 cache).
+        SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
+        when(onAvail.isOntarioBillingRegion()).thenReturn(true);
+
+        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        cfg.setId(1);
+        cfg.setEnabled(true);
+        cfg.setDirectMessagingEnabled(true);
+        cfg.setMaxRetryAttempts(3);
+        cfg.setConnectTimeoutSeconds(5);
+        cfg.setReadTimeoutSeconds(10);
+        cfg.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
+        cfg.setPccgEndpointUrl("https://pccg.example.test/fhir/r4/$process-message");
+        SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
+        when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
+
+        EReferralRequest reqRow = new EReferralRequest();
+        reqRow.setId(42L);
+        reqRow.setFhirServiceRequestId("fake-sr-retry-single");
+        reqRow.setDemographicNo(1001);
+        reqRow.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        reqRow.setStatus("active");
+        reqRow.setRevoked(false);
+        EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
+        when(reqDao.findByFhirServiceRequestId("fake-sr-retry-single")).thenReturn(Optional.of(reqRow));
+
+        LocalDateTime now = LocalDateTime.ofInstant(fixedClock.instant(), ZoneOffset.UTC);
+        EReferralMessageLog sharedLog = new EReferralMessageLog();
+        sharedLog.setId(88L);
+        sharedLog.setMessageHeaderId("mh-single-inc-88");
+        sharedLog.setEventCode("notify-update-process-request");
+        sharedLog.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
+        sharedLog.setServiceRequestRef("fake-sr-retry-single");
+        sharedLog.setCorrelationId("corr-single-inc");
+        sharedLog.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+        sharedLog.setRetryCount(0);
+        sharedLog.setNextRetryAt(now.minusSeconds(5));
+
+        EReferralMessageLogDao msgLogDao = mock(EReferralMessageLogDao.class);
+        when(msgLogDao.findDueRetries(any(), anyInt())).thenReturn(List.of(sharedLog));
+        when(msgLogDao.findByMessageHeaderId("mh-single-inc-88")).thenReturn(Optional.of(sharedLog));
+
+        var realTransport = new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport(
+                onAvail, cfgDao, null, null, msgLogDao, null, fixedClock);
+        realTransport.setPartnerHttpExecutor((endpoint, body, bearer, connSec, readSec) ->
+                new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport.WireResponse(
+                        503, "{\"resourceType\":\"OperationOutcome\"}"));
+
+        var realHandler = new io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler(
+                realTransport, cfgDao, reqDao, mock(EReferralCommunicationDao.class));
+        var worker = new EReferralRetryWorkerService(onAvail, cfgDao, msgLogDao, null, fixedClock);
+        worker.setRetryDeliveryHandler(realHandler);
+
+        var fakeEndpoint = mock(io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint.class);
+        when(fakeEndpoint.isHttps()).thenReturn(true);
+        try (var mockedEndpoint = org.mockito.Mockito.mockStatic(
+                io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint.class)) {
+            mockedEndpoint.when(() -> io.github.carlos_emr.carlos.utility.ValidatedHttpEndpoint.resolve(any(), any()))
+                    .thenReturn(fakeEndpoint);
+
+            // Sweep 1: real transport fails with 503 -> retryCount MUST advance 0 -> 1 (NOT 0 -> 2!), 60s first backoff
+            var sweep1 = worker.processDueRetries();
+            assertThat(sweep1.rescheduled()).isEqualTo(1);
+            assertThat(sharedLog.getRetryCount()).isEqualTo(1);
+            assertThat(sharedLog.isDeadLettered()).isFalse();
+            assertThat(sharedLog.getNextRetryAt()).isEqualTo(now.plusSeconds(60));
+            verify(msgLogDao, never()).findByMessageHeaderId(any());
+        }
     }
 }

@@ -254,6 +254,7 @@
           lazy-init="true">
         <constructor-arg ref="eReferralRequestDao"/>
         <constructor-arg ref="jpaEReferAttachmentDao"/>
+        <constructor-arg ref="EReferAttachmentDataDaoImpl"/>
     </bean>
 
     <bean id="eReferralRevocationService"

@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.webserv.rest.conversion;
 
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.OtnEconsult;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -40,8 +41,10 @@ import java.util.Locale;
  *
  * <p>Computes a deterministic SHA-256 deduplication marker ({@code <otn-import sha256="..."/>})
  * checked by {@code DocumentManagerImpl.addDocument} for idempotent retries, sets
- * {@code doctype = "econsult"}, sanitizes filenames against path traversal, and uses zero
- * XML parsers (eliminating any XXE surface).</p>
+ * {@code doctype = "econsult"}, HTML-encodes {@code docdesc} via
+ * {@link SafeEncode#forHtmlContent(String)} bounded by Unicode code points and whole HTML entities
+ * to {@link Document#DESCRIPTION_MAX_LENGTH}, sanitizes filenames against path traversal, and uses
+ * zero XML parsers (eliminating any XXE surface).</p>
  *
  * @since 2026-12-21
  */
@@ -63,9 +66,7 @@ public class OtnEconsultConverter extends AbstractConverter<Document, OtnEconsul
         Date importDate = transfer.getImportDate() != null ? transfer.getImportDate() : new Date();
         String safeFileName = sanitizeFileName(transfer.getFileName());
         String contentType = normalizeContentType(transfer.getContentType());
-        String description = (transfer.getDocDescription() == null || transfer.getDocDescription().isBlank())
-                ? OtnEconsult.DEFAULT_DOC_DESCRIPTION
-                : transfer.getDocDescription().trim();
+        String description = encodeTruncatedDescription(transfer.getDocDescription());
 
         String creator = (loggedInInfo != null && loggedInInfo.getLoggedInProviderNo() != null)
                 ? loggedInInfo.getLoggedInProviderNo()
@@ -91,6 +92,40 @@ public class OtnEconsultConverter extends AbstractConverter<Document, OtnEconsul
         document.setUpdatedatetime(importDate);
         document.setDocxml("<otn-import sha256=\"" + sha256Hex + "\"/>");
         return document;
+    }
+
+    /**
+     * HTML-encodes {@code rawDescription} via {@link SafeEncode#forHtmlContent(String)}, defaulting
+     * {@code null} or blank input to {@link OtnEconsult#DEFAULT_DOC_DESCRIPTION}, and truncating by
+     * whole Unicode code points and whole HTML entities so the encoded output never exceeds
+     * {@link Document#DESCRIPTION_MAX_LENGTH} code points and never splits surrogate pairs or
+     * HTML character references.
+     *
+     * @param rawDescription String raw document description (may be {@code null} or blank)
+     * @return String HTML-encoded description fitting within {@link Document#DESCRIPTION_MAX_LENGTH} code points
+     */
+    static String encodeTruncatedDescription(String rawDescription) {
+        if (rawDescription == null || rawDescription.isBlank()) {
+            return OtnEconsult.DEFAULT_DOC_DESCRIPTION;
+        }
+        String fullEncoded = SafeEncode.forHtmlContent(rawDescription);
+        if (Document.descriptionFits(fullEncoded)) {
+            return fullEncoded;
+        }
+        StringBuilder out = new StringBuilder(Document.DESCRIPTION_MAX_LENGTH);
+        int usedCodePoints = 0;
+        for (int offset = 0; offset < rawDescription.length(); ) {
+            int cp = rawDescription.codePointAt(offset);
+            offset += Character.charCount(cp);
+            String piece = SafeEncode.forHtmlContent(Character.toString(cp));
+            int pieceCodePoints = piece.codePointCount(0, piece.length());
+            if (usedCodePoints + pieceCodePoints > Document.DESCRIPTION_MAX_LENGTH) {
+                break;
+            }
+            out.append(piece);
+            usedCodePoints += pieceCodePoints;
+        }
+        return out.toString();
     }
 
     @Override

@@ -69,12 +69,21 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
     @Override
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
-            return true;
+        if (loggedInInfo == null || bean == null || securityInfoManager == null) {
+            return false;
         }
-        int demoNo = parsePositiveInt(bean != null ? bean.demographicNo : null);
+        String rawDemo = bean.getDemographicNo();
+        if (rawDemo == null || rawDemo.isBlank()) {
+            rawDemo = bean.demographicNo;
+        }
+        int demoNo = parsePositiveInt(rawDemo);
         if (demoNo <= 0) {
-            return true;
+            return false;
+        }
+        if (!securityInfoManager.hasPrivilege(
+                loggedInInfo, "_con", SecurityInfoManager.READ, String.valueOf(demoNo))
+                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demoNo)) {
+            return false;
         }
 
         String contextPath = request.getContextPath() != null ? request.getContextPath() : "";

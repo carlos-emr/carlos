@@ -632,12 +632,8 @@ public class SmartAuthorizationService {
 
         SmartPkceValidator.verify(request.codeVerifier(), auth.getCodeChallenge());
 
-        int claimed = authorizationDao.consumeCodeAtomically(auth.getId(), now);
-        if (claimed != 1) {
-            revokeEntireGrant(auth, "AUTH_CODE_REPLAY", now);
-            throw new SmartProtocolException(400, "invalid_grant", "Authorization code already consumed");
-        }
-
+        // Evaluate all pre-issuance checks BEFORE claiming the code so any REQUIRES_NEW revocation
+        // executes while outer TX1 holds zero row locks on fhir_smart_authorization.
         boolean isDirectOneId = auth.getOneIdBrowserGrantId() != null
                 || SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT.equals(auth.getAuthMethod());
         boolean requestsOffline = SmartScopeParser.containsScope(auth.getGrantedScopes(), "offline_access");
@@ -675,6 +671,12 @@ public class SmartAuthorizationService {
         if (!accessExp.isAfter(now)) {
             revokeEntireGrant(auth, "ONEID_GRANT_EXPIRED", now);
             throw new SmartProtocolException(400, "invalid_grant", "Bound session lifetime exhausted");
+        }
+
+        int claimed = replayProtectionService.consumeCodeAtomically(auth.getId(), now);
+        if (claimed != 1) {
+            revokeEntireGrant(auth, "AUTH_CODE_REPLAY", now);
+            throw new SmartProtocolException(400, "invalid_grant", "Authorization code already consumed");
         }
 
         String rawAccessToken = SmartSecretHasher.generateOpaqueToken();
@@ -731,7 +733,7 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(400, "invalid_grant", "Refresh token expired");
         }
 
-        int rotated = authorizationDao.consumeRefreshAtomically(prior.getId(), now);
+        int rotated = replayProtectionService.consumeRefreshAtomically(prior.getId(), now);
         if (rotated != 1) {
             revokeEntireGrant(prior, "REFRESH_TOKEN_REUSE", now);
             throw new SmartProtocolException(400, "invalid_grant", "Refresh token already rotated");

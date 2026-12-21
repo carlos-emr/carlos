@@ -114,13 +114,10 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             return new EReferralRetryWorkerService.RetryAttemptOutcome(false, 422, "OUTBOUND_BUNDLE_UNAVAILABLE");
         }
 
-        EReferralOutboundTransport.DeliveryResult result = outboundTransport.sendViaDirectPartner(
+        EReferralOutboundTransport.DeliveryResult result = outboundTransport.redeliverViaDirectPartnerWithoutLogging(
                 targetUrl,
                 DEFAULT_PARTNER_CREDENTIAL_KEY,
                 bundle,
-                eventCode,
-                req.getFhirServiceRequestId(),
-                "retry-worker",
                 entry.getCorrelationId());
         return new EReferralRetryWorkerService.RetryAttemptOutcome(
                 result.delivered(), result.httpStatus(), result.errorCategory());
