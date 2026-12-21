@@ -1,0 +1,155 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ *
+ * Schedule Workspace (#7452): the legacy popup features, the window paths that never open as a
+ * tab, and the copy of the inbox count fragment into the top menu. The fragment is the server's
+ * own HTML, but the page copies only counts, the alert class and the scratch pad icon from it, so
+ * it can never add a link, a handler or a script.
+ */
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const sync = require('../src/main/webapp/js/schedule-workspace/workspace-sync');
+
+test('features are the legacy popup window features', () => {
+  assert.equal(sync.features(600, 860),
+    'height=600,width=860,location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=0,left=0');
+});
+
+test('normalizeMode keeps the three navigation modes and defaults to popups', () => {
+  assert.equal(sync.normalizeMode('tab'), 'tab');
+  assert.equal(sync.normalizeMode('focused'), 'focused');
+  for (const mode of ['popup', undefined, null, 'TAB', 'window']) {
+    assert.equal(sync.normalizeMode(mode), 'popup', String(mode));
+  }
+});
+
+test('forcedWindow keeps the legacy always-a-window pages out of tabs', () => {
+  for (const url of ['/carlos/share/CalendarPopup?urlfrom=x', '/carlos/scratch/Scratch', '/carlos/tickler/ViewAddTickler',
+    '/carlos/tickler/ForwardDemographicTickler?demographic_no=1', '/carlos/provider/ViewProviderPreference#x']) {
+    assert.equal(sync.forcedWindow(url), true, url);
+  }
+  for (const url of ['/carlos/appointment/addappointment', '/carlos/encounter/IncomingEncounter?x=Scratch']) {
+    assert.equal(sync.forcedWindow(url), false, url);
+  }
+});
+
+test('forcedWindow defers to the shared isForceWindowUrl when the page has it', () => {
+  const saved = globalThis.isForceWindowUrl;
+  try {
+    globalThis.isForceWindowUrl = url => url === '/carlos/only-this';
+    assert.equal(sync.forcedWindow('/carlos/only-this'), true);
+    assert.equal(sync.forcedWindow('/carlos/share/CalendarPopup'), false);
+    globalThis.isForceWindowUrl = () => {throw new Error('broken');};
+    assert.equal(sync.forcedWindow('/carlos/share/CalendarPopup'), false);
+  } finally {
+    if (saved === undefined) delete globalThis.isForceWindowUrl;
+    else globalThis.isForceWindowUrl = saved;
+  }
+});
+
+// Parsed fragment nodes: what DOMParser would hand copyAllowed.
+const text = value => ({nodeType: 3, nodeValue: value, textContent: value, childNodes: []});
+const comment = value => ({nodeType: 8, nodeValue: value, textContent: value, childNodes: []});
+function element(tag, attributes, children = []) {
+  return {
+    nodeType: 1, tagName: tag.toUpperCase(), childNodes: children,
+    getAttribute: name => (Object.prototype.hasOwnProperty.call(attributes, name) ? attributes[name] : null),
+    get textContent() {return children.map(child => child.textContent).join('');}
+  };
+}
+
+/** The page the copy goes into: createElement/createTextNode and the ids already on it. */
+function target(existingIds = []) {
+  const make = tag => ({nodeType: 1, tagName: tag.toUpperCase(), childNodes: [], className: '', id: '', title: '',
+    appendChild(child) {this.childNodes.push(child); return child;}});
+  return {
+    createElement: make,
+    createTextNode: value => ({nodeType: 3, nodeValue: value}),
+    getElementById: id => (existingIds.includes(id) ? {} : null),
+    root: make('div')
+  };
+}
+
+function describe(node) {
+  if (node.nodeType === 3) return node.nodeValue;
+  const parts = [node.tagName.toLowerCase()];
+  for (const name of ['id', 'className', 'title', 'src', 'alt']) {
+    if (node[name]) parts.push(name + '=' + node[name]);
+  }
+  return '<' + parts.join(' ') + '>' + node.childNodes.map(describe).join('') + '</>';
+}
+
+test('copyAllowed keeps the counts, the alert class and the scratch pad icon', () => {
+  const doc = target();
+  const fragment = element('body', {}, [
+    element('span', {'class': 'tabalert other', id: 'totalMessageCount', title: 'FAKE unread', onclick: 'steal()'},
+      [text('Msg'), element('sup', {}, [text('3')])]),
+    element('img', {src: '../images/notepad.gif', title: 'Scratch pad', onerror: 'steal()'})
+  ]);
+  sync.copyAllowed(doc, fragment, doc.root, '/carlos');
+  assert.deepEqual(doc.root.childNodes.map(describe), [
+    '<span id=totalMessageCount className=tabalert title=FAKE unread>Msg<sup>3</></>',
+    '<img title=Scratch pad src=/carlos/images/notepad.gif alt=Scratch pad></>'
+  ]);
+});
+
+test('copyAllowed turns every other element into its text and drops comments', () => {
+  const doc = target();
+  const fragment = element('body', {}, [
+    element('a', {href: 'javascript:steal()'}, [text('Lab')]),
+    element('script', {}, [text('steal()')]),
+    element('span', {'class': 'tabalertx', id: 'elsewhere'}, [element('b', {}, [text('!')])]),
+    comment('hidden'),
+    element('img', {src: 'https://evil.example/pixel.gif'}),
+    element('img', {src: '/carlos/images/../../x.gif'}),
+    element('img', {src: '/carlos/images/ok-1.png'})
+  ]);
+  sync.copyAllowed(doc, fragment, doc.root, '/carlos');
+  assert.deepEqual(doc.root.childNodes.map(describe), [
+    'Lab', 'steal()', '<span>!</>', '<img src=/carlos/images/ok-1.png></>'
+  ]);
+});
+
+test('copyAllowed never gives a copy an id another element on the page already has', () => {
+  const doc = target(['totalMessageCount']);
+  sync.copyAllowed(doc, element('body', {}, [element('span', {id: 'totalMessageCount'}, [text('2')])]), doc.root, '/carlos');
+  assert.equal(doc.root.childNodes[0].id, '');
+});
+
+test('replaceSlot empties the slot first so a refreshed count keeps its id', () => {
+  const saved = globalThis.DOMParser;
+  const parsedBody = element('body', {}, [element('span', {'class': 'tabalert', id: 'totalMessageCount'}, [text('5')])]);
+  const removed = [];
+  const slotChildren = [{id: 'totalMessageCount'}];
+  const doc = {
+    createElement: tag => ({nodeType: 1, tagName: tag.toUpperCase(), childNodes: [], className: '', id: '', title: '',
+      appendChild(child) {this.childNodes.push(child); return child;}}),
+    createTextNode: value => ({nodeType: 3, nodeValue: value}),
+    createDocumentFragment() {return this.createElement('#fragment');},
+    getElementById: id => slotChildren.find(child => child.id === id) || null
+  };
+  const slot = {
+    get firstChild() {return slotChildren[0] || null;},
+    removeChild(child) {removed.push(child); slotChildren.splice(slotChildren.indexOf(child), 1);},
+    appendChild(fragment) {fragment.childNodes.forEach(child => slotChildren.push(child));}
+  };
+  try {
+    globalThis.DOMParser = class {
+      parseFromString(html, type) {
+        assert.equal(type, 'text/html');
+        assert.equal(html, '<body><span class="tabalert" id="totalMessageCount">5</span></body>');
+        return {body: parsedBody};
+      }
+    };
+    sync.replaceSlot(doc, slot, '<span class="tabalert" id="totalMessageCount">5</span>', '/carlos');
+  } finally {
+    if (saved === undefined) delete globalThis.DOMParser;
+    else globalThis.DOMParser = saved;
+  }
+  assert.equal(removed.length, 1);
+  assert.equal(slotChildren.length, 1);
+  assert.equal(slotChildren[0].id, 'totalMessageCount');
+  assert.equal(slotChildren[0].className, 'tabalert');
+});

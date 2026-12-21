@@ -1,0 +1,1319 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ *
+ * Schedule Workspace (#7452): the calendar and everything the user does with it.
+ *
+ * The page carries no appointment. This script reads the page settings, draws FullCalendar 7 in
+ * the view the page opened in (day sheet, week, month or timeline), and loads each range it shows
+ * from /schedule/workspace/events; the refresh timer reads /schedule/workspace/poll. Each answer
+ * replaces the whole range (resources, appointments, template strips, shifts) in one batch, and an
+ * answer that arrives after a newer request is dropped. Clicking an empty slot opens the booking
+ * form under the template's booking rule, clicking the status icon moves the appointment to the
+ * next status (/status), and dragging or resizing an appointment moves it (/move) after the
+ * server's checks: a refused or failed move is put back where it was and said so. Every failure
+ * becomes a notice above the calendar; none is only logged.
+ */
+(function (root) {
+  'use strict';
+
+  var SW = root.CarlosScheduleWorkspace || {};
+  var api = SW.api;
+  var render = SW.render;
+  var toolbarModule = SW.toolbar;
+  var syncModule = SW.sync;
+  var quickSearchModule = SW.quickSearch;
+  var shortcutsModule = SW.shortcuts;
+
+  /** FullCalendar view for each workspace mode. */
+  var VIEWS = {
+    day: 'resourceTimeGridDay',
+    week: 'timeGridWeek',
+    month: 'dayGridMonth',
+    timeline: 'resourceTimelineDay'
+  };
+
+  /** Notices that stay until dismissed or replaced; the others clear themselves. */
+  var TRANSIENT = {moved: 4000};
+
+  function minutes(count) {
+    var value = Math.max(1, Math.min(240, Number(count) || 15));
+    return String(Math.floor(value / 60)).padStart(2, '0') + ':' + String(value % 60).padStart(2, '0') + ':00';
+  }
+
+  function hour(value, fallback) {
+    var number = Number(value);
+    if (!isFinite(number) || number < 0 || number > 24) {
+      number = fallback;
+    }
+    return String(number).padStart(2, '0') + ':00:00';
+  }
+
+  function readStorage(storage, key) {
+    try {
+      return storage.getItem(key);
+    } catch (unavailable) {
+      return null;
+    }
+  }
+
+  function writeStorage(storage, key, value) {
+    try {
+      storage.setItem(key, value);
+    } catch (unavailable) {
+      // Private browsing: the choice lasts for this page only.
+    }
+  }
+
+  function start() {
+    var doc = root.document;
+    var config;
+    var host = doc.getElementById('sw-calendar');
+    var notices = doc.getElementById('sw-notices');
+    try {
+      config = api.readConfig(doc);
+    } catch (broken) {
+      showFatal(doc, notices, 'The schedule settings could not be read. Reload the page.');
+      return;
+    }
+    function label(key, fallback) {
+      return api.label(config, key, fallback);
+    }
+    if (typeof root.FullCalendar === 'undefined' || !root.FullCalendar.Calendar) {
+      showFatal(doc, notices, label('loadFailed', 'The schedule could not be loaded.'));
+      return;
+    }
+
+    var ctx = config.contextPath || '';
+    var pageAddress = new URL(root.location.href);
+    var extra = [];
+    ['scheduleNav', 'record', 'module'].forEach(function (name) {
+      var value = pageAddress.searchParams.get(name);
+      if (value !== null && /^[A-Za-z0-9._-]{1,64}$/.test(value)) {
+        extra.push([name, value]);
+      }
+    });
+
+    var state = {
+      mode: VIEWS[config.mode] ? config.mode : 'day',
+      date: config.date,
+      zoomProvider: config.zoomProvider || null,
+      weekProvider: config.weekProvider || null,
+      viewAll: !!config.viewAll,
+      allProviders: !!config.allProviders,
+      hideCancelled: readStorage(root.localStorage, 'hideCancelled') === 'true',
+      extra: extra
+    };
+    var range = null;
+    var resourcesKey = '';
+    var slotKey = '';
+    var sequence = 0;
+    var inFlight = null;
+    var busy = 0;
+    var interacting = false;
+    var stopped = false;
+    var pollTimer = null;
+    var shownNotices = {};
+
+    // ---------------------------------------------------------------- notices
+
+    function notice(kind, options) {
+      options = options || {};
+      var existing = shownNotices[kind];
+      if (existing && existing.parentNode) {
+        existing.parentNode.removeChild(existing);
+      }
+      var node = doc.createElement('div');
+      node.className = 'sw-notice sw-notice-' + (options.level || 'error');
+      node.setAttribute('role', options.level === 'info' || options.level === 'success' ? 'status' : 'alert');
+      node.setAttribute('data-sw-notice', kind);
+      var text = doc.createElement('span');
+      text.className = 'sw-notice-text';
+      text.textContent = options.text || label(kind, kind);
+      node.appendChild(text);
+      (options.actions || []).forEach(function (action) {
+        var button = doc.createElement(action.href ? 'a' : 'button');
+        button.className = 'sw-notice-action';
+        button.textContent = action.label;
+        if (action.href) {
+          button.href = action.href;
+        } else {
+          button.type = 'button';
+          button.addEventListener('click', function () {
+            clearNotice(kind);
+            action.run();
+          });
+        }
+        node.appendChild(button);
+      });
+      var close = doc.createElement('button');
+      close.type = 'button';
+      close.className = 'sw-notice-close';
+      close.setAttribute('aria-label', label('dismiss', 'Dismiss'));
+      close.textContent = '\u00d7';
+      close.addEventListener('click', function () {
+        clearNotice(kind);
+      });
+      node.appendChild(close);
+      notices.appendChild(node);
+      shownNotices[kind] = node;
+      if (TRANSIENT[kind]) {
+        root.setTimeout(function () {
+          if (shownNotices[kind] === node) {
+            clearNotice(kind);
+          }
+        }, TRANSIENT[kind]);
+      }
+    }
+
+    function clearNotice(kind) {
+      var node = shownNotices[kind];
+      if (node && node.parentNode) {
+        node.parentNode.removeChild(node);
+      }
+      delete shownNotices[kind];
+    }
+
+    function sessionEnded() {
+      stopped = true;
+      stopPolling();
+      notice('sessionExpired', {actions: [{label: label('signIn', 'Sign in again'), href: ctx + '/'}]});
+    }
+
+    /** Turns a failed request into the notice that says what happened. */
+    function report(failure, action) {
+      if (!failure || failure.name === 'AbortError') {
+        return;
+      }
+      var kind = failure.kind || 'failed';
+      if (kind === 'session') {
+        sessionEnded();
+        return;
+      }
+      if (kind === 'csrf') {
+        notice('csrfFailed', {actions: [{label: label('reload', 'Reload page'), run: reloadPage}]});
+        return;
+      }
+      if (kind === 'network') {
+        notice('networkError', {actions: action === 'load' ? [{label: label('retry', 'Retry'), run: load}] : []});
+        return;
+      }
+      if (kind === 'stale') {
+        notice('stale', {level: 'warning'});
+        load();
+        return;
+      }
+      if (kind === 'forbidden') {
+        notice('forbidden');
+        return;
+      }
+      if (kind === 'notFound') {
+        notice('notFound', {level: 'warning'});
+        load();
+        return;
+      }
+      if (action === 'status') {
+        notice(kind === 'invalid' ? 'invalidTransition' : 'statusFailed', {level: kind === 'invalid' ? 'warning' : 'error'});
+        load();
+        return;
+      }
+      if (action === 'move') {
+        var token = failure.error === 'templateSameDay' ? 'sameDay'
+          : failure.error === 'templateSameWeek' ? 'sameWeek'
+            : failure.error === 'crossesMidnight' ? 'crossesMidnight' : 'moveFailed';
+        notice(token, {level: token === 'moveFailed' ? 'error' : 'warning'});
+        return;
+      }
+      if (action === 'context') {
+        notice('contextFailed');
+        return;
+      }
+      notice('loadFailed', {actions: [{label: label('retry', 'Retry'), run: load}]});
+    }
+
+    function reloadPage() {
+      root.location.reload();
+    }
+
+    // ----------------------------------------------------------- popups, sync
+
+    var sync = syncModule.install({
+      config: config,
+      refresh: function () {
+        load();
+      },
+      reloadPage: function () {
+        // refresh1(): the legacy page leaves a zoomed view; so does this one.
+        if (state.zoomProvider) {
+          state.zoomProvider = null;
+          navigateTo(state.date, state.mode);
+          return;
+        }
+        reloadPage();
+      },
+      notify: function (kind) {
+        notice(kind, {level: 'warning'});
+      }
+    });
+
+    root.review = function (key) {
+      setViewAll(String(key) === '1');
+    };
+
+    /**
+     * Records the appointment the next chart opens for (/provider/ViewStoreApptInSession). Best
+     * effort, as on the legacy page: without it the chart names no current visit. The answer is
+     * empty, so it is read and dropped rather than parsed.
+     */
+    function storeAppointment(appointmentNo) {
+      return api.csrfToken().then(function (token) {
+        return root.fetch(ctx + '/provider/ViewStoreApptInSession', {
+          method: 'POST', credentials: 'same-origin', cache: 'no-store',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded',
+            'X-Requested-With': 'XMLHttpRequest',
+            'CSRF-TOKEN': token
+          },
+          body: 'appointment_no=' + encodeURIComponent(appointmentNo)
+        });
+      }).then(function (response) {
+        return response.text();
+      }).catch(function () {
+        // The chart still opens; it just names no current visit.
+      });
+    }
+
+    /** POSTs a link's parameters to a named window, as the legacy postViaForm does. */
+    function postToWindow(url, windowName, height, width) {
+      api.csrfToken().then(function (token) {
+        var parts = url.split('?');
+        var form = doc.createElement('form');
+        form.method = 'post';
+        form.action = parts[0];
+        form.target = windowName;
+        new URLSearchParams(parts[1] || '').forEach(function (value, name) {
+          var input = doc.createElement('input');
+          input.type = 'hidden';
+          input.name = name;
+          input.value = value;
+          form.appendChild(input);
+        });
+        var csrf = doc.createElement('input');
+        csrf.type = 'hidden';
+        csrf.name = 'CSRF-TOKEN';
+        csrf.value = token;
+        form.appendChild(csrf);
+        if (sync.mode() !== 'tab') {
+          root.open('', windowName, syncModule.features(height || 700, width || 720));
+        }
+        doc.body.appendChild(form);
+        form.submit();
+        doc.body.removeChild(form);
+      }).catch(function (failure) {
+        report(failure, 'link');
+      });
+    }
+
+    /** Opens a link from a cell or a header the way the legacy page opens it. */
+    function openLink(link, appointment) {
+      if (!render.openable(link, ctx, root.location.href)) {
+        return;
+      }
+      var height = link.height || 700;
+      var width = link.width || 1024;
+      if (link.window === '_self') {
+        root.location.href = link.url;
+        return;
+      }
+      if (link.kind === 'unbill') {
+        if (root.confirm(label('onUnbilled', 'Are you sure you want to unbill this appointment?'))) {
+          postToWindow(link.url, link.window || 'unbilled', height, width);
+        }
+        return;
+      }
+      if (appointment && (link.kind === 'encounter' || link.kind === 'master' || link.kind === 'rx')) {
+        storeAppointment(appointment.appointmentNo);
+      }
+      if (link.kind === 'encounter' && sync.mode() === 'tab') {
+        sync.openTab(link.url);
+        return;
+      }
+      sync.openWindow(height, width, link.url, link.window || (link.width ? 'apptProvider' : 'apptProviderSearch'));
+    }
+
+    // -------------------------------------------------------------- booking
+
+    /** The template interval of a provider at a time, or null. */
+    function templateAt(resourceId, date) {
+      if (!range) {
+        return null;
+      }
+      var at = render.isoMinute(date);
+      for (var i = 0; i < range.templates.length; i++) {
+        var template = range.templates[i];
+        if (template.resourceId === resourceId && template.start <= at && at < template.end) {
+          return template;
+        }
+      }
+      return null;
+    }
+
+    /**
+     * Opens the booking form for a slot, under the template's booking rule: Day (today only),
+     * Wk (within the week), Yes (confirm first) and Onc (on call: confirm unless today).
+     */
+    function book(resourceId, date) {
+      if (!config.canEdit || !resourceId) {
+        return;
+      }
+      var template = templateAt(resourceId, date);
+      var slot = range ? range.slotMinutes : config.everyMin;
+      var end = new Date(date.getTime() + (Math.max(1, slot) - 1) * 60000);
+      var query = new URLSearchParams();
+      query.append('provider_no', resourceId);
+      query.append('bFirstDisp', 'true');
+      query.append('year', String(date.getFullYear()));
+      query.append('month', String(date.getMonth() + 1));
+      query.append('day', String(date.getDate()));
+      query.append('start_time', render.hhmm(date));
+      query.append('end_time', render.hhmm(end));
+      query.append('duration', template && template.duration ? String(template.duration) : '');
+      var url = ctx + '/appointment/addappointment?' + query.toString();
+      var rule = template ? template.confirm : '';
+      if (rule === 'Yes') {
+        if (root.confirm(label('confirmBooking', 'This time slot is reserved. Book it anyway?'))) {
+          root.popupPage(600, 860, url);
+        }
+      } else if (rule === 'Day') {
+        if (!template.allowDay) {
+          root.alert(label('sameDay', 'This slot can only be booked on the same day.'));
+        } else {
+          root.popupPage(600, 860, url);
+        }
+      } else if (rule === 'Wk') {
+        if (!template.allowWeek) {
+          root.alert(label('sameWeek', 'This slot can only be booked within the same week.'));
+        } else {
+          root.popupPage2(url, 'appointment', 600, 860);
+        }
+      } else if (rule === 'Onc') {
+        if (!template.allowDay) {
+          if (root.confirm(label('confirmOnCall', 'This is an on-call slot. Book it anyway?'))) {
+            root.popupPage(600, 860, url);
+          }
+        } else {
+          root.popupPage2(url, 'appointment', 600, 860);
+        }
+      } else {
+        root.popupPage2(url, 'appointment', 600, 860);
+      }
+    }
+
+    // ----------------------------------------------------------- reasons
+
+    // The legacy page applies a stored choice (reason_<provider>) whatever the toggle setting.
+    function reasonShown(resourceId) {
+      var stored = readStorage(root.localStorage, 'reason_' + resourceId);
+      if (stored === 'true' || stored === 'false') {
+        return stored === 'true';
+      }
+      return !!config.showReasonDefault;
+    }
+
+    function toggleReason(resourceId) {
+      writeStorage(root.localStorage, 'reason_' + resourceId, reasonShown(resourceId) ? 'false' : 'true');
+      redraw();
+    }
+
+    /** The minute of the day a time-axis slot starts at (FullCalendar gives it as a duration). */
+    function slotMinute(arg) {
+      if (arg && arg.time && typeof arg.time.milliseconds === 'number') {
+        return Math.round(arg.time.milliseconds / 60000) % 1440;
+      }
+      return arg && arg.date ? arg.date.getHours() * 60 + arg.date.getMinutes() : 0;
+    }
+
+    /** The one provider whose column is on the screen in the day and week views, else null. */
+    function singleProvider() {
+      if (state.mode === 'week') {
+        return state.weekProvider || null;
+      }
+      return range && range.resources.length === 1 ? range.resources[0].id : null;
+    }
+
+    /** The legacy month sheet's week numbers: the rows of the month shown, from 1. */
+    function monthRow(date) {
+      var first = calendar && calendar.view ? calendar.view.activeStart : date;
+      return Math.round((date - first) / (7 * 86400000)) + 1;
+    }
+
+    /** The providers whose appointments are on the screen. */
+    function shownProviders() {
+      if (state.mode === 'week') {
+        return state.weekProvider ? [state.weekProvider] : [];
+      }
+      if (state.mode === 'month' || !range) {
+        return [];
+      }
+      return range.resources.map(function (resource) {
+        return resource.id;
+      });
+    }
+
+    /** "*": hides every shown provider's reasons when any is shown, else shows them all. */
+    function toggleShownReasons() {
+      var providers = shownProviders();
+      if (!providers.length) {
+        return;
+      }
+      var show = !providers.some(reasonShown);
+      providers.forEach(function (providerNo) {
+        writeStorage(root.localStorage, 'reason_' + providerNo, show ? 'true' : 'false');
+      });
+      redraw();
+    }
+
+    // ------------------------------------------------------------ status
+
+    function changeStatus(appointment) {
+      if (!config.canEdit || !appointment.nextStatus) {
+        return;
+      }
+      api.postForm(ctx + '/schedule/workspace/status', {
+        appointmentNo: appointment.appointmentNo,
+        providerNo: appointment.resourceId,
+        currentStatus: appointment.status,
+        nextStatus: appointment.nextStatus
+      }).then(function () {
+        load();
+      }).catch(function (failure) {
+        report(failure, 'status');
+      });
+    }
+
+    // -------------------------------------------------------------- moves
+
+    function moveEnd(event, appointment) {
+      if (event.end) {
+        return event.end;
+      }
+      var length = new Date(appointment.end) - new Date(appointment.start);
+      return new Date(event.start.getTime() + Math.max(length, 60000));
+    }
+
+    function confirmText(tokens) {
+      return tokens.map(function (token) {
+        return label(token, token);
+      }).join('\n\n');
+    }
+
+    function move(info) {
+      var event = info.event;
+      var appointment = event.extendedProps.sw;
+      var target = info.newResource ? info.newResource.id : appointment.resourceId;
+      if (config.confirmRiskyDrag) {
+        if (appointment.billed && !root.confirm(label('confirmMoveBilled', 'This appointment is billed. Move it anyway?'))) {
+          info.revert();
+          return;
+        }
+        if (target !== appointment.resourceId
+            && !root.confirm(label('confirmMoveProvider', 'Move this appointment to another provider?'))) {
+          info.revert();
+          return;
+        }
+      }
+      var fields = {
+        appointmentNo: appointment.appointmentNo,
+        editVersion: appointment.editVersion,
+        providerNo: target,
+        start: render.isoMinute(event.start),
+        end: render.isoMinute(moveEnd(event, appointment))
+      };
+      interacting = true;
+      send(false);
+
+      function send(acknowledged) {
+        fields.acknowledged = acknowledged ? '1' : '0';
+        api.postForm(ctx + '/schedule/workspace/move', fields).then(function () {
+          interacting = false;
+          notice('moved', {level: 'success'});
+          load();
+        }).catch(function (failure) {
+          if (failure && failure.kind === 'confirm' && !acknowledged) {
+            if (root.confirm(confirmText(failure.confirm))) {
+              send(true);
+              return;
+            }
+            interacting = false;
+            info.revert();
+            return;
+          }
+          interacting = false;
+          info.revert();
+          report(failure, 'move');
+        });
+      }
+    }
+
+    // ------------------------------------------------------------ tooltip
+
+    var tooltip = doc.getElementById('sw-tooltip');
+
+    function showTooltip(info) {
+      var appointment = info.event.extendedProps.sw;
+      if (!tooltip || !appointment || info.event.extendedProps.kind !== 'appointment') {
+        return;
+      }
+      var lines = render.tooltipLines(appointment, reasonShown(appointment.resourceId));
+      if (!lines.length) {
+        return;
+      }
+      while (tooltip.firstChild) {
+        tooltip.removeChild(tooltip.firstChild);
+      }
+      render.tooltipNodes(doc, lines).forEach(function (node) {
+        tooltip.appendChild(node);
+      });
+      tooltip.hidden = false;
+      var box = info.el.getBoundingClientRect();
+      var top = box.bottom + 4;
+      var left = Math.max(4, Math.min(box.left, root.innerWidth - tooltip.offsetWidth - 8));
+      if (top + tooltip.offsetHeight > root.innerHeight - 4) {
+        top = Math.max(4, box.top - tooltip.offsetHeight - 4);
+      }
+      tooltip.style.top = top + 'px';
+      tooltip.style.left = left + 'px';
+    }
+
+    function hideTooltip() {
+      if (tooltip) {
+        tooltip.hidden = true;
+      }
+    }
+
+    // ---------------------------------------------------- range to events
+
+    function resourceById(id) {
+      if (!range) {
+        return null;
+      }
+      for (var i = 0; i < range.resources.length; i++) {
+        if (range.resources[i].id === id) {
+          return range.resources[i];
+        }
+      }
+      return null;
+    }
+
+    function dayOf(resource, date) {
+      if (!resource || !resource.days) {
+        return null;
+      }
+      var key = render.isoDate(date);
+      for (var i = 0; i < resource.days.length; i++) {
+        if (resource.days[i].date === key) {
+          return resource.days[i];
+        }
+      }
+      return null;
+    }
+
+    function events() {
+      var list = [];
+      if (!range) {
+        return list;
+      }
+      range.appointments.forEach(function (appointment) {
+        if (state.hideCancelled && appointment.cancelled) {
+          return;
+        }
+        var colour = render.safeColour(appointment.background);
+        list.push({
+          id: 'a' + appointment.id,
+          resourceId: appointment.resourceId,
+          start: appointment.start,
+          end: appointment.end,
+          title: appointment.restricted ? label('restricted', 'Occupied (Restricted)') : (appointment.name || ''),
+          editable: !!(config.canEdit && appointment.editable && !appointment.restricted),
+          backgroundColor: colour || undefined,
+          borderColor: render.safeColour(appointment.siteColour) || colour || undefined,
+          textColor: '#000000',
+          extendedProps: {kind: 'appointment', sw: appointment}
+        });
+      });
+      range.templates.forEach(function (template, index) {
+        list.push({
+          id: 't' + index,
+          resourceId: template.resourceId,
+          start: template.start,
+          end: template.end,
+          display: 'background',
+          backgroundColor: render.safeColour(template.colour) || undefined,
+          extendedProps: {kind: 'template', sw: template}
+        });
+      });
+      range.shifts.forEach(function (shift, index) {
+        list.push({
+          id: 's' + index,
+          start: shift.date,
+          allDay: true,
+          title: shift.title,
+          editable: false,
+          extendedProps: {kind: 'shift', sw: shift}
+        });
+      });
+      range.holidays.forEach(function (holiday, index) {
+        list.push({
+          id: 'h' + index,
+          start: holiday.date,
+          allDay: true,
+          display: 'background',
+          title: holiday.name,
+          extendedProps: {kind: 'holiday', sw: holiday}
+        });
+      });
+      return list;
+    }
+
+    function resources() {
+      return (range ? range.resources : []).map(function (resource) {
+        return {id: resource.id, title: resource.title, order: resource.order, extendedProps: {sw: resource}};
+      });
+    }
+
+    /** Puts the current range on the calendar in one batch. */
+    function apply(force) {
+      var slot = range ? range.slotMinutes + '|' + range.slotMinTime + '|' + range.slotMaxTime : '';
+      var nextResources = JSON.stringify(range ? range.resources : []);
+      calendar.batchRendering(function () {
+        if (range && slot !== slotKey) {
+          slotKey = slot;
+          calendar.setOption('slotDuration', minutes(range.slotMinutes));
+          calendar.setOption('slotHeaderInterval', minutes(range.slotMinutes));
+          calendar.setOption('slotMinTime', range.slotMinTime);
+          calendar.setOption('slotMaxTime', range.slotMaxTime);
+        }
+        if (force || nextResources !== resourcesKey) {
+          resourcesKey = nextResources;
+          calendar.setOption('resources', resources());
+        }
+        calendar.removeAllEventSources();
+        calendar.addEventSource({id: 'sw', events: events()});
+      });
+      var resourceView = state.mode === 'day' || state.mode === 'timeline';
+      if (range && resourceView && range.resources.length === 0) {
+        notice('noProviders', {level: 'info'});
+      } else {
+        clearNotice('noProviders');
+      }
+      var warnings = range ? range.warnings || [] : [];
+      Object.keys(shownNotices).forEach(function (kind) {
+        if (kind.indexOf('warning.') === 0 && warnings.indexOf(kind.substring(8)) === -1) {
+          clearNotice(kind);
+        }
+      });
+      warnings.forEach(function (token) {
+        var kind = 'warning.' + token;
+        if (!shownNotices[kind]) {
+          notice(kind, {level: 'warning', text: label(kind, label('warning.other', 'Some schedule details could not be loaded.'))});
+        }
+      });
+      renderToolbar();
+    }
+
+    function redraw() {
+      if (range) {
+        apply(true);
+      }
+    }
+
+    // -------------------------------------------------------------- loads
+
+    function rangeParameters() {
+      var view = calendar.view;
+      var params = {
+        mode: state.mode,
+        start: render.isoDate(view.activeStart),
+        end: render.isoDate(view.activeEnd),
+        view: state.zoomProvider ? '1' : '0',
+        viewall: state.viewAll ? '1' : '0'
+      };
+      if (state.zoomProvider) {
+        params.curProvider = state.zoomProvider;
+      }
+      if (state.mode === 'week') {
+        params.provider_no = state.weekProvider;
+      }
+      if (state.mode === 'month' && state.allProviders) {
+        params.providerview = 'all';
+      }
+      return params;
+    }
+
+    function setBusy(delta) {
+      busy = Math.max(0, busy + delta);
+      var main = doc.getElementById('sw-main');
+      var loading = doc.getElementById('sw-loading');
+      if (main) {
+        main.setAttribute('aria-busy', busy > 0 ? 'true' : 'false');
+      }
+      if (loading) {
+        loading.hidden = busy === 0;
+      }
+    }
+
+    /** Loads the range the calendar shows. A poll is quiet: no busy state, and it never interrupts. */
+    function load(poll) {
+      if (stopped) {
+        return Promise.resolve();
+      }
+      if (poll && (inFlight || interacting)) {
+        return Promise.resolve();
+      }
+      if (inFlight) {
+        inFlight.abort();
+      }
+      var controller = new root.AbortController();
+      inFlight = controller;
+      var mine = ++sequence;
+      var url = api.appUrl(ctx, poll ? '/schedule/workspace/poll' : '/schedule/workspace/events', rangeParameters());
+      if (!poll) {
+        setBusy(1);
+      }
+      return api.getJson(url, controller.signal).then(function (answer) {
+        if (mine !== sequence) {
+          return;
+        }
+        range = answer;
+        apply(false);
+        clearNotice('loadFailed');
+        clearNotice('networkError');
+      }).catch(function (failure) {
+        if (mine === sequence) {
+          report(failure, 'load');
+        }
+      }).then(function () {
+        if (inFlight === controller) {
+          inFlight = null;
+        }
+        if (!poll) {
+          setBusy(-1);
+        }
+      });
+    }
+
+    function stopPolling() {
+      if (pollTimer) {
+        root.clearInterval(pollTimer);
+        pollTimer = null;
+      }
+    }
+
+    function startPolling() {
+      stopPolling();
+      var seconds = Number(config.refreshSeconds);
+      if (!seconds || seconds < 10 || stopped) {
+        return;
+      }
+      pollTimer = root.setInterval(function () {
+        if (!doc.hidden) {
+          load(true);
+        }
+      }, seconds * 1000);
+    }
+
+    doc.addEventListener('visibilitychange', function () {
+      if (!doc.hidden && range && !stopped) {
+        load(true);
+      }
+    });
+
+    // --------------------------------------------------------- navigation
+
+    function renderToolbar() {
+      if (toolbar) {
+        toolbar.render(state, calendar.view ? calendar.view.title : '');
+      }
+      var holiday = null;
+      if (range && (state.mode === 'day' || state.mode === 'timeline')) {
+        range.holidays.forEach(function (candidate) {
+          if (candidate.date === state.date) {
+            holiday = candidate;
+          }
+        });
+      }
+      var dateLabel = doc.getElementById('sw-date-label');
+      if (dateLabel && holiday) {
+        dateLabel.textContent = dateLabel.textContent + ' \u2014 ' + holiday.name;
+      }
+      try {
+        root.history.replaceState(null, '', toolbarModule.workspaceUrl(ctx, state));
+      } catch (refused) {
+        // The address bar keeps the first view; reloading still works from the toolbar.
+      }
+    }
+
+    /**
+     * Shows a date (and optionally another mode). A new range arrives through datesSet, which
+     * loads it; a date inside the range already shown sends no datesSet, so only the toolbar
+     * changes.
+     */
+    function navigateTo(date, mode) {
+      state.date = date;
+      if (mode && mode !== state.mode) {
+        state.mode = mode;
+        resourcesKey = '';
+        slotKey = '';
+        range = null;
+        calendar.batchRendering(function () {
+          calendar.removeAllEventSources();
+          calendar.setOption('weekends', mode === 'week' ? !!config.weekends : true);
+          calendar.changeView(VIEWS[mode], date);
+        });
+        return;
+      }
+      var shown = calendar.view;
+      var inside = render.isoDate(shown.activeStart) <= date && date < render.isoDate(shown.activeEnd);
+      calendar.gotoDate(date);
+      if (inside) {
+        renderToolbar();
+      }
+    }
+
+    function step(sign) {
+      var unit = state.mode === 'week' ? 'week' : state.mode === 'month' ? 'month' : 'day';
+      navigateTo(toolbarModule.jump(state.date, unit, sign));
+    }
+
+    function changeMode(mode) {
+      if (mode === 'week' && !state.weekProvider) {
+        state.weekProvider = config.providerNo;
+        setWeekName(resourceById(config.providerNo));
+      }
+      if (mode === 'month' && !config.canMonth) {
+        return;
+      }
+      if (mode !== 'month' && !config.canDay) {
+        return;
+      }
+      navigateTo(state.date, mode);
+    }
+
+    function setWeekName(resource) {
+      var name = doc.getElementById('sw-week-provider');
+      if (name && resource) {
+        name.textContent = resource.title;
+      }
+    }
+
+    function goWeek(resourceId) {
+      state.weekProvider = resourceId;
+      setWeekName(resourceById(resourceId));
+      navigateTo(state.date, 'week');
+    }
+
+    function zoom(resourceId) {
+      state.zoomProvider = state.zoomProvider ? null : resourceId;
+      resourcesKey = '';
+      load();
+    }
+
+    function setViewAll(on) {
+      state.viewAll = !!on;
+      load();
+    }
+
+    function setAllProviders(on) {
+      state.allProviders = !!on;
+      load();
+    }
+
+    function setHideCancelled(on) {
+      state.hideCancelled = !!on;
+      writeStorage(root.localStorage, 'hideCancelled', on ? 'true' : 'false');
+      redraw();
+      renderToolbar();
+    }
+
+    function postContext(fields, select) {
+      var previous = select ? select.getAttribute('data-sw-value') : null;
+      api.postForm(ctx + '/schedule/workspace/context', fields).then(function (answer) {
+        if (select) {
+          select.setAttribute('data-sw-value', select.value);
+        }
+        var sessionOnly = doc.getElementById('sw-session-only');
+        if (sessionOnly && answer && 'group' in fields) {
+          sessionOnly.hidden = answer.persisted !== false;
+        }
+        state.zoomProvider = null;
+        resourcesKey = '';
+        load();
+      }).catch(function (failure) {
+        if (select && previous !== null) {
+          select.value = previous;
+        }
+        report(failure, 'context');
+      });
+    }
+
+    ['mygroup_no', 'site'].forEach(function (id) {
+      var select = doc.getElementById(id);
+      if (select) {
+        select.setAttribute('data-sw-value', select.value);
+      }
+    });
+
+    var controller = {
+      state: function () {
+        return state;
+      },
+      step: step,
+      navigate: function (date) {
+        navigateTo(date);
+      },
+      changeMode: changeMode,
+      today: function () {
+        state.zoomProvider = null;
+        navigateTo(config.today, 'day');
+      },
+      setViewAll: setViewAll,
+      setAllProviders: setAllProviders,
+      setHideCancelled: setHideCancelled,
+      setGroup: function (value) {
+        postContext({group: value}, doc.getElementById('mygroup_no'));
+      },
+      setSite: function (value) {
+        postContext({site: value}, doc.getElementById('site'));
+      },
+      refresh: function () {
+        load();
+      }
+    };
+
+    // ------------------------------------------------------------ calendar
+
+    var headerOptions = {
+      label: label,
+      contextPath: ctx,
+      open: function (link) {
+        openLink(link, null);
+      },
+      week: goWeek,
+      zoom: zoom,
+      flip: function (link) {
+        if (render.openable(link, ctx)) {
+          root.location.href = link.url;
+        }
+      },
+      toggleReason: toggleReason,
+      reasonShown: reasonShown,
+      toggleReasonByProvider: !!config.toggleReasonByProvider
+    };
+
+    function headerNodes(resource, date) {
+      var dto = resource.extendedProps.sw;
+      var options = Object.assign({}, headerOptions, {zoomed: !!state.zoomProvider});
+      return {domNodes: render.resourceHeaderNodes(doc, dto, dayOf(dto, date || parseDay(state.date)), options)};
+    }
+
+    function parseDay(value) {
+      return toolbarModule.parseDate(value);
+    }
+
+    function unscheduled(resource, date) {
+      var day = dayOf(resource, date);
+      return day !== null && !day.scheduled;
+    }
+
+    var calendar = new root.FullCalendar.Calendar(host, {
+      schedulerLicenseKey: config.licenseKey,
+      initialView: VIEWS[state.mode],
+      initialDate: state.date,
+      locale: config.locale && config.locale !== 'en' ? config.locale : undefined,
+      timeZone: 'local',
+      headerToolbar: false,
+      height: '100%',
+      expandRows: false,
+      allDaySlot: false,
+      firstDay: config.weekends ? 0 : 1,
+      weekends: state.mode === 'week' ? !!config.weekends : true,
+      slotDuration: minutes(config.everyMin),
+      slotHeaderInterval: minutes(config.everyMin),
+      slotMinTime: hour(config.startHour, 8),
+      slotMaxTime: hour(Math.min(24, Number(config.endHour) + 1), 19),
+      slotHeaderFormat: {hour: '2-digit', minute: '2-digit', hour12: false},
+      eventTimeFormat: {hour: '2-digit', minute: '2-digit', hour12: false},
+      scrollTime: hour(config.startHour, 8),
+      nowIndicator: true,
+      slotEventOverlap: false,
+      eventMinHeight: 16,
+      editable: false,
+      eventResourceEditable: true,
+      eventDurationEditable: true,
+      selectable: false,
+      resourceOrder: 'order',
+      resourceColumnsWidth: '18%',
+      fixedWeekCount: false,
+      // The legacy month sheet starts on Sunday and numbers its weeks; a week number opens the
+      // week view and a day number the day sheet.
+      views: {
+        dayGridMonth: {firstDay: 0, weekNumbers: true, navLinks: true}
+      },
+      weekNumberCalculation: monthRow,
+      navLinkWeekClick: function (date) {
+        var shown = range && range.resources.length === 1 ? range.resources[0] : null;
+        if (shown) {
+          state.weekProvider = shown.id;
+          setWeekName(shown);
+        }
+        state.date = render.isoDate(date);
+        changeMode('week');
+      },
+      navLinkDayClick: function (date) {
+        state.date = render.isoDate(date);
+        changeMode('day');
+      },
+      dayMaxEvents: false,
+      displayEventTime: false,
+      resources: [],
+      events: [],
+
+      eventContent: function (arg) {
+        var kind = arg.event.extendedProps.kind;
+        var dto = arg.event.extendedProps.sw;
+        if (kind === 'appointment') {
+          return {domNodes: render.appointmentNodes(doc, dto, {
+            contextPath: ctx,
+            base: root.location.href,
+            canEdit: !!config.canEdit,
+            showReason: reasonShown(dto.resourceId),
+            label: label,
+            open: function (link) {
+              openLink(link, dto);
+            },
+            changeStatus: changeStatus
+          })};
+        }
+        if (kind === 'shift') {
+          return {domNodes: render.shiftNodes(doc, dto)};
+        }
+        return true;
+      },
+      eventClass: function (arg) {
+        var kind = arg.event.extendedProps.kind;
+        var dto = arg.event.extendedProps.sw;
+        var classes = ['sw-event', 'sw-event-' + kind];
+        if (kind === 'appointment') {
+          if (dto.cancelled) {
+            classes.push('Cancelled');
+          }
+          if (dto.restricted) {
+            classes.push('sw-event-restricted');
+          }
+          if (!dto.valid) {
+            classes.push('sw-event-invalid');
+          }
+        }
+        return classes.join(' ');
+      },
+      backgroundEventContent: function (arg) {
+        var kind = arg.event.extendedProps.kind;
+        if (kind === 'template') {
+          return {domNodes: render.templateNodes(doc, arg.event.extendedProps.sw)};
+        }
+        if (kind === 'holiday') {
+          return {domNodes: [render.el(doc, 'span', 'sw-holiday-name', arg.event.extendedProps.sw.name)]};
+        }
+        return true;
+      },
+      backgroundEventClass: function (arg) {
+        return 'sw-bg-' + arg.event.extendedProps.kind;
+      },
+      resourceDayHeaderContent: function (arg) {
+        return headerNodes(arg.resource, arg.date);
+      },
+      resourceDayHeaderClass: function (arg) {
+        var dto = arg.resource.extendedProps.sw;
+        return (dto.order % 2 === 0 ? 'sw-header-a' : 'sw-header-b') + (dto.self ? ' sw-header-self' : '');
+      },
+      resourceCellContent: function (arg) {
+        return headerNodes(arg.resource, null);
+      },
+      resourceColumnHeaderContent: function () {
+        return {domNodes: [render.el(doc, 'span', 'sw-timeline-heading', label('timeline', 'Timeline'))]};
+      },
+      resourceLaneClass: function (arg) {
+        return unscheduled(arg.resource.extendedProps.sw, parseDay(state.date)) ? 'sw-lane-unscheduled' : '';
+      },
+      dayLaneClass: function (arg) {
+        if (arg.resource) {
+          return unscheduled(arg.resource.extendedProps.sw, arg.date) ? 'sw-lane-unscheduled' : '';
+        }
+        if (state.mode === 'week') {
+          return unscheduled(resourceById(state.weekProvider), arg.date) ? 'sw-lane-unscheduled' : '';
+        }
+        return '';
+      },
+      dayHeaderContent: function (arg) {
+        if (state.mode !== 'week') {
+          return true;
+        }
+        var holder = render.el(doc, 'div', 'sw-week-day');
+        var button = render.el(doc, 'button', 'sw-week-day-link', arg.text);
+        button.type = 'button';
+        button.addEventListener('click', function () {
+          navigateTo(render.isoDate(arg.date), 'day');
+        });
+        holder.appendChild(button);
+        var day = dayOf(resourceById(state.weekProvider), arg.date);
+        if (day) {
+          holder.appendChild(render.el(doc, 'span', 'sw-week-count', '(' + day.count + ')'));
+          if (!day.scheduled) {
+            holder.appendChild(render.el(doc, 'span', 'sw-not-scheduled', '[' + label('notOnSchedule', 'not on Schedule') + ']'));
+          }
+        }
+        return {domNodes: [holder]};
+      },
+      slotHeaderClass: function (arg) {
+        return slotMinute(arg) % 60 === 0 ? 'sw-time-00' : 'sw-time-not00';
+      },
+      slotHeaderDidMount: function (arg) {
+        // The legacy time column: the slot's range on hover, and a click books it when one
+        // provider is on the screen (each of several providers had a time column of their own).
+        var start = slotMinute(arg);
+        arg.el.title = render.slotRangeTitle(start, Number(config.everyMin) || 15);
+        arg.el.addEventListener('click', function () {
+          var provider = singleProvider();
+          if (provider && state.mode !== 'month') {
+            var day = toolbarModule.parseDate(state.date);
+            book(provider, new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(start / 60), start % 60));
+          }
+        });
+      },
+      dateClick: function (info) {
+        hideTooltip();
+        if (state.mode === 'month') {
+          navigateTo(render.isoDate(info.date), 'day');
+          return;
+        }
+        var resourceId = info.resource ? info.resource.id : state.mode === 'week' ? state.weekProvider : null;
+        book(resourceId, info.date);
+      },
+      eventClick: function (info) {
+        var kind = info.event.extendedProps.kind;
+        var dto = info.event.extendedProps.sw;
+        info.jsEvent.preventDefault();
+        hideTooltip();
+        if (kind === 'shift') {
+          navigateTo(dto.date, 'day');
+          return;
+        }
+        if (kind !== 'appointment' || dto.restricted) {
+          return;
+        }
+        var edit = render.editLink(dto, ctx);
+        if (edit) {
+          root.popupPage(edit.height || 600, edit.width || 860, edit.url);
+        }
+      },
+      eventMouseEnter: showTooltip,
+      eventMouseLeave: hideTooltip,
+      eventDragStart: function () {
+        interacting = true;
+        hideTooltip();
+      },
+      eventDragStop: function () {
+        interacting = false;
+      },
+      eventResizeStart: function () {
+        interacting = true;
+        hideTooltip();
+      },
+      eventResizeStop: function () {
+        interacting = false;
+      },
+      eventDrop: move,
+      eventResize: move,
+      datesSet: function (info) {
+        var startDate = render.isoDate(info.start);
+        var endDate = render.isoDate(info.end);
+        if (!(startDate <= state.date && state.date < endDate)) {
+          // FullCalendar moved the view itself (a month view opens on its first day).
+          state.date = state.mode === 'month' ? render.isoDate(info.view.currentStart) : startDate;
+        }
+        load();
+      }
+    });
+
+    var toolbar = toolbarModule.install({config: config, controller: controller, label: label});
+    if (quickSearchModule) {
+      quickSearchModule.install({
+        config: config,
+        api: api,
+        label: label,
+        today: function () {
+          return state.date;
+        },
+        gotoDate: function (date) {
+          state.zoomProvider = null;
+          navigateTo(date, 'day');
+        }
+      });
+    }
+
+    if (shortcutsModule) {
+      shortcutsModule.install({
+        config: config,
+        actions: {
+          calendar: function () {
+            root.popupPage(425, 430, toolbarModule.calendarPopupUrl(ctx, state));
+          },
+          month: function () {
+            changeMode('month');
+          },
+          today: controller.today,
+          viewall: function () {
+            setViewAll(!state.viewAll);
+          },
+          logout: function () {
+            root.location.href = ctx + '/logoutPage';
+          },
+          toggleReasons: toggleShownReasons,
+          mode: function () {
+            return state.mode;
+          }
+        }
+      });
+    }
+
+    calendar.render();
+    startPolling();
+    if (typeof root.refreshAllTabAlerts === 'function') {
+      root.refreshAllTabAlerts();
+    }
+    if (quickSearchModule) {
+      quickSearchModule.openPending(config);
+    }
+    SW.calendar = calendar;
+    SW.controller = controller;
+  }
+
+  /** A failure before the calendar exists: say so where the calendar would be. */
+  function showFatal(doc, notices, text) {
+    var node = doc.createElement('div');
+    node.className = 'sw-notice sw-notice-error';
+    node.setAttribute('role', 'alert');
+    node.textContent = text;
+    (notices || doc.body).appendChild(node);
+    var loading = doc.getElementById('sw-loading');
+    if (loading) {
+      loading.hidden = true;
+    }
+  }
+
+  if (root.document.readyState === 'loading') {
+    root.document.addEventListener('DOMContentLoaded', start);
+  } else {
+    start();
+  }
+})(window);

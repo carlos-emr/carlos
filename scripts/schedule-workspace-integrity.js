@@ -30,7 +30,7 @@ const views = [
 ];
 
 /** Assets a workspace view may link: first-party code, shared CSRF bootstrap, vendored FullCalendar. */
-const allowedAsset = /^(?:js\/schedule-workspace\/[\w-]+\.js|css\/schedule-workspace\.css|share\/javascript\/csrfToken(?:Fetch|Ready)\.js|library\/fullcalendar\/7\.2\.0\/(?:[\w-]+\.global\.js|skeleton\.css|themes\/classic\/(?:global\.js|theme\.css|palette\.css)|locales\/[a-z]{2}(?:-[a-z]{2})?\/global\.js)|css\/fontawesome-all\.min\.css|library\/bootstrap\/5\.3\.8\/css\/bootstrap\.min\.css)$/;
+const allowedAsset = /^(?:js\/schedule-workspace\/[\w-]+\.js|css\/schedule-workspace\.css|share\/javascript\/csrfToken(?:Fetch|Ready)\.js|library\/fullcalendar\/7\.2\.0\/(?:[\w-]+\.global\.js|skeleton\.css|themes\/classic\/(?:global\.js|theme\.css|palette\.css)|locales\/[a-z]{2}(?:-[a-z]{2})?\/global\.js)|css\/(?:fontawesome-all\.min|topnav|receptionistapptstyle)\.css|library\/bootstrap\/5\.3\.8\/css\/bootstrap\.min\.css)$/;
 
 /** @returns {string} the SRI value of an asset below the web root */
 function integrity(asset) {

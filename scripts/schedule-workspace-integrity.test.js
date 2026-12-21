@@ -1,0 +1,105 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+'use strict';
+
+const assert = require('node:assert/strict');
+const { createHash } = require('node:crypto');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const test = require('node:test');
+const { assetOf, integrity, refresh, synchronize, web } = require('./schedule-workspace-integrity');
+
+const CONTEXT = '${carlos:forHtmlAttribute(pageContext.request.contextPath)}';
+const CORE = 'library/fullcalendar/7.2.0/fullcalendar.global.js';
+
+test('Schedule Workspace views pin the SHA-384 of every linked script and stylesheet', () => {
+  assert.deepEqual(synchronize(), [], 'Run node scripts/schedule-workspace-integrity.js --write');
+});
+
+test('the vendored FullCalendar 7.2.0 files are the published bytes', () => {
+  // The sha256 of each file as unpacked from fullcalendar-7.2.0.tgz and
+  // fullcalendar-scheduler-7.2.0.tgz (see library/fullcalendar/7.2.0/README.md).
+  const published = {
+    'fullcalendar.global.js': 'aa5f9e0d',
+    'fullcalendar-scheduler.global.js': 'e820d4fd',
+  };
+  for (const [file, prefix] of Object.entries(published)) {
+    const digest = createHash('sha256')
+      .update(readFileSync(join(web, 'library/fullcalendar/7.2.0', file))).digest('hex');
+    assert.ok(digest.startsWith(prefix), file + ' differs from the published 7.2.0 file');
+  }
+});
+
+test('a pinned link resolves to the served asset, without context path or query string', () => {
+  assert.equal(assetOf('view', CONTEXT + '/' + CORE + '?v=1'), CORE);
+  assert.equal(assetOf('view', CONTEXT + '/js/schedule-workspace/workspace-api.js'),
+    'js/schedule-workspace/workspace-api.js');
+  assert.equal(assetOf('view', CONTEXT + '/library/fullcalendar/7.2.0/locales/pt-br/global.js'),
+    'library/fullcalendar/7.2.0/locales/pt-br/global.js');
+});
+
+test('a view may not link a file outside the workspace and FullCalendar assets', () => {
+  for (const url of [
+    CONTEXT + '/js/jquery.js',
+    CONTEXT + '/js/schedule-workspace/../../WEB-INF/web.xml',
+    'https://cdn.example.test/fullcalendar.js',
+    CONTEXT + '/library/fullcalendar/7.1.0/fullcalendar.global.js',
+    CONTEXT + '/csrfguard',
+  ]) {
+    assert.throws(() => assetOf('view', url), /unknown asset/, url);
+  }
+});
+
+test('refresh adds and corrects SRI values and leaves a pinned view unchanged', () => {
+  const link = '<script src="' + CONTEXT + '/' + CORE + '"></script>';
+  const pinned = refresh('view', link);
+  assert.equal(pinned, '<script src="' + CONTEXT + '/' + CORE + '" integrity="' + integrity(CORE) + '"></script>');
+  assert.match(pinned, /integrity="sha384-[A-Za-z0-9+/]{64}"/);
+  assert.equal(refresh('view', pinned), pinned);
+  const stale = pinned.replace(/sha384-[^"]+/, 'sha384-stale');
+  assert.equal(refresh('view', stale), pinned);
+
+  const sheet = '<link rel="stylesheet" href="' + CONTEXT + '/library/fullcalendar/7.2.0/skeleton.css">';
+  assert.match(refresh('view', sheet), /href="[^"]+skeleton\.css" integrity="sha384-/);
+});
+
+test('refresh refuses executable markup the workspace policy would block or that bypasses it', () => {
+  const pinned = refresh('view', '<script src="' + CONTEXT + '/' + CORE + '"></script>');
+  for (const markup of [
+    '<script>start()</script>',
+    '<button onclick="save()">Save</button>',
+    '<form onsubmit="return check()"></form>',
+    '<a href="javascript:popup()">x</a>',
+    '<% out.print(1); %>',
+    '<%= request.getParameter("x") %>',
+    '<style>.x{color:red}</style>',
+    pinned.replace('</script>', 'start()</script>'),
+  ]) {
+    assert.throws(() => refresh('view', markup), undefined, markup);
+  }
+  assert.throws(() => refresh('view', pinned.replace('</script>', '')), /unclosed/);
+  assert.throws(() => refresh('view', '<script src="' + CONTEXT + '/js/schedule-workspace/missing.js"></script>'),
+    /does not exist/);
+});
+
+test('directives and JSP comments are not scriptlets', () => {
+  const markup = '<%@ page contentType="text/html; charset=UTF-8" %>\n<%-- comment --%>\n<p>x</p>';
+  assert.equal(refresh('view', markup), markup);
+});
+
+test('the served FullCalendar files exist below the web root', () => {
+  for (const asset of [CORE,
+    'library/fullcalendar/7.2.0/fullcalendar-scheduler.global.js',
+    'library/fullcalendar/7.2.0/skeleton.css',
+    'library/fullcalendar/7.2.0/themes/classic/global.js',
+    'library/fullcalendar/7.2.0/themes/classic/theme.css',
+    'library/fullcalendar/7.2.0/themes/classic/palette.css',
+    'library/fullcalendar/7.2.0/locales/fr/global.js',
+    'library/fullcalendar/7.2.0/locales/es/global.js',
+    'library/fullcalendar/7.2.0/locales/pl/global.js',
+    'library/fullcalendar/7.2.0/locales/pt-br/global.js']) {
+    assert.match(integrity(asset), /^sha384-/, asset);
+  }
+});

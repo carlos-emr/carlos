@@ -1,0 +1,637 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ *
+ * Schedule Workspace (#7452): the page frame and the legacy schedule's look on FullCalendar 7.
+ *
+ * Loaded after Bootstrap, the legacy schedule stylesheets (receptionistapptstyle.css, topnav.css)
+ * and FullCalendar's classic theme. The classic theme's own class names are hashed, so the
+ * calendar is styled through the class hooks workspace-calendar.js gives FullCalendar (sw-*), never
+ * through FullCalendar's internal names. The page's policy allows no <style> element and no
+ * inline style attribute in the markup, so every rule lives here.
+ */
+
+/* Bootstrap's reboot hides [hidden]; the legacy stylesheet's display rules must not undo it. */
+.sw-page [hidden] {
+    display: none !important;
+}
+
+html,
+body.sw-page {
+    height: 100%;
+}
+
+body.sw-page {
+    overflow: hidden;
+}
+
+/* ------------------------------------------------------------------ frame */
+
+.sw-frame {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+}
+
+.sw-header {
+    flex: 0 0 auto;
+}
+
+.sw-main {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    background-color: #ffffff;
+}
+
+.sw-calendar {
+    height: 100%;
+    font-size: 12px;
+    line-height: 1.25;
+    background-color: #ffffff;
+}
+
+.sw-loading {
+    position: absolute;
+    top: 6px;
+    right: 12px;
+    z-index: 20;
+    padding: 2px 8px;
+    border-radius: 3px;
+    background-color: #00283c;
+    color: #ffffff;
+    font-size: 12px;
+}
+
+/* ---------------------------------------------------------------- toolbar */
+
+.sw-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+    padding: 3px 0;
+    background-color: whitesmoke;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.sw-toolbar-left,
+.sw-toolbar-right {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 5px;
+}
+
+.sw-toolbar-left {
+    margin-left: 10px;
+}
+
+.sw-toolbar-right {
+    margin-right: 15px;
+}
+
+.sw-toolbar-title {
+    white-space: nowrap;
+    font-weight: bold;
+}
+
+.sw-toolbar button,
+.sw-header-button,
+.sw-week-day-link,
+.sw-resource-name {
+    font: inherit;
+    cursor: pointer;
+}
+
+.sw-arrow,
+.sw-icon-button,
+.sw-link-button,
+.sw-date {
+    border: 0;
+    background: none;
+    padding: 0 3px;
+    color: #00283c;
+}
+
+.sw-arrow:hover,
+.sw-icon-button:hover,
+.sw-link-button:hover {
+    color: #0d6efd;
+}
+
+.sw-date .dateAppointment {
+    text-decoration: underline dotted;
+}
+
+.sw-link-button {
+    text-decoration: underline;
+}
+
+.quick-nav {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+}
+
+.quick-btn {
+    min-width: 26px;
+    padding: 0 4px;
+    border: 1px solid #0097cf;
+    border-radius: 3px;
+    background-color: #f4ead7;
+    color: #00283c;
+    font-size: 11px;
+}
+
+.quick-btn:hover {
+    background-color: #e9dcc1;
+}
+
+.multiplier-input {
+    width: 3.2em;
+    height: 22px;
+    padding: 0 2px;
+    font-size: 11px;
+    text-align: center;
+}
+
+.sw-views {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.sw-view-button {
+    padding: 0 6px;
+    border: 1px solid #0097cf;
+    border-radius: 3px;
+    background-color: #ffffff;
+    color: #00283c;
+}
+
+.sw-view-button[aria-pressed="true"] {
+    background-color: #00283c;
+    color: #ffffff;
+}
+
+#toggleCancelledIcon.cancelled-hidden {
+    opacity: 0.6;
+}
+
+.sw-find-provider {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    margin: 0;
+}
+
+.sw-find-provider input {
+    width: 9em;
+    height: 22px;
+    font-size: 12px;
+}
+
+.sw-find-provider button {
+    padding: 0 6px;
+    border: 1px solid #0097cf;
+    border-radius: 3px;
+    background-color: #f4ead7;
+    font-size: 11px;
+}
+
+.sw-toolbar select {
+    height: 22px;
+    font-size: 12px;
+}
+
+.sw-legacy-link {
+    white-space: nowrap;
+}
+
+/* Quick search: the legacy styles, with its links turned into buttons. */
+.qs-badge {
+    border: 0;
+    cursor: pointer;
+}
+
+.qs-add-link .sw-link-button {
+    padding: 0;
+    color: #0d6efd;
+    font-size: 0.8rem;
+}
+
+.sw-quicksearch-failed {
+    color: #842029;
+}
+
+/* -------------------------------------------------------- notices, banners */
+
+.sw-notices {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.sw-notice {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 10px;
+    border-bottom: 1px solid transparent;
+    font-size: 13px;
+}
+
+.sw-notice-text {
+    flex: 1 1 auto;
+}
+
+.sw-notice-error {
+    border-color: #f5c2c7;
+    background-color: #f8d7da;
+    color: #842029;
+}
+
+.sw-notice-warning {
+    border-color: #ffecb5;
+    background-color: #fff3cd;
+    color: #664d03;
+}
+
+.sw-notice-info {
+    border-color: #b6effb;
+    background-color: #cff4fc;
+    color: #055160;
+}
+
+.sw-notice-success {
+    border-color: #badbcc;
+    background-color: #d1e7dd;
+    color: #0f5132;
+}
+
+.sw-notice-action,
+.sw-notice-close {
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    background: transparent;
+    padding: 0 8px;
+    color: inherit;
+    font-size: 12px;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.sw-notice-close {
+    border: 0;
+    font-size: 16px;
+    line-height: 1;
+}
+
+/* The legacy schedule's clinic message banner. */
+.sw-clinic-messages {
+    padding: 4px 10px;
+    border-bottom: 1px solid #ffecb5;
+    background-color: #fff3cd;
+    color: #664d03;
+    font-size: 13px;
+}
+
+.clinic-message-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 2px 0;
+}
+
+.clinic-message-text {
+    flex: 1 1 auto;
+    white-space: pre-wrap;
+}
+
+.clinic-msg-dismiss-btn {
+    border: 0;
+    background: none;
+    padding: 0 4px;
+    color: inherit;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+}
+
+/* --------------------------------------------------------------- calendar */
+
+/* Time labels: the legacy day sheet's hour and sub-hour colours. */
+.sw-time-00 {
+    background-color: #3ea4e1;
+    color: #ffffff;
+}
+
+.sw-time-not00 {
+    background-color: #00a488;
+    color: #ffffff;
+}
+
+/* A time label books its slot when one provider is shown, as the legacy time column does. */
+.sw-time-00,
+.sw-time-not00 {
+    cursor: pointer;
+}
+
+/* Month view: week numbers and day numbers open the week and the day sheet. */
+.sw-page [role="link"] {
+    color: #00283c;
+    cursor: pointer;
+}
+
+.sw-page [role="link"]:hover,
+.sw-page [role="link"]:focus-visible {
+    color: #486ebd;
+    text-decoration: underline;
+}
+
+/* Provider headers alternate, as the legacy columns do. */
+.sw-header-a {
+    background-color: #bfefff;
+}
+
+.sw-header-b {
+    background-color: silver;
+}
+
+.sw-resource-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 2px;
+    font-size: 12px;
+    white-space: normal;
+}
+
+.sw-resource-tools {
+    display: inline-flex;
+    gap: 2px;
+}
+
+.sw-header-button {
+    min-width: 18px;
+    padding: 0 3px;
+    border: 1px solid #767676;
+    border-radius: 2px;
+    background-color: #efefef;
+    color: #000000;
+    font-size: 11px;
+    line-height: 1.4;
+}
+
+.sw-header-button[aria-pressed="true"] {
+    background-color: #00283c;
+    color: #ffffff;
+}
+
+.sw-resource-name {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: #00283c;
+    font-weight: bold;
+    text-decoration: underline;
+}
+
+.sw-not-scheduled {
+    color: #842029;
+    font-size: 11px;
+}
+
+.sw-timeline-heading {
+    font-weight: bold;
+}
+
+/* A provider without an available schedule that day: the legacy grey column. */
+.sw-lane-unscheduled {
+    background-color: silver;
+}
+
+.sw-week-day {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 3px;
+}
+
+.sw-week-day-link {
+    border: 0;
+    background: none;
+    padding: 0;
+    color: #00283c;
+    font-weight: bold;
+    text-decoration: underline;
+}
+
+.sw-week-count {
+    color: #00283c;
+}
+
+/* Template strips: the template code's colour, behind the appointments. */
+.sw-bg-template {
+    opacity: 0.55;
+}
+
+.sw-template-code {
+    display: inline-block;
+    padding: 0 2px;
+    color: #000000;
+    font-size: 10px;
+    font-weight: bold;
+}
+
+.sw-bg-holiday {
+    background-color: #ffe0e0;
+}
+
+.sw-holiday-name {
+    display: inline-block;
+    padding: 1px 3px;
+    color: #842029;
+    font-size: 11px;
+}
+
+/* Appointments. */
+.sw-event-appointment {
+    overflow: hidden;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.sw-event-restricted {
+    cursor: default;
+}
+
+.sw-event-invalid {
+    outline: 2px dashed #842029;
+}
+
+.sw-appt {
+    padding: 0 2px;
+    overflow: hidden;
+}
+
+.sw-appt-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 3px;
+}
+
+.sw-status {
+    display: inline-flex;
+    border: 0;
+    background: none;
+    padding: 0;
+    cursor: pointer;
+}
+
+.sw-status-icon {
+    width: 12px;
+    height: 12px;
+}
+
+.sw-short-letters {
+    font-weight: bold;
+}
+
+.sw-appt-name {
+    font-weight: bold;
+}
+
+.sw-appt-age {
+    color: #333333;
+}
+
+.sw-badge {
+    padding: 0 2px;
+    border-radius: 2px;
+    background-color: #ffffff;
+    color: #842029;
+    font-weight: bold;
+}
+
+.sw-appt-links {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 2px;
+}
+
+.sw-link {
+    color: #00283c;
+    text-decoration: none;
+}
+
+.sw-link:hover {
+    background-color: blue;
+    color: #ffffff;
+}
+
+.sw-link-warning {
+    background-color: red;
+    color: #ffffff;
+}
+
+.sw-link-separator {
+    color: #555555;
+}
+
+.sw-appt-reason {
+    color: green;
+}
+
+.sw-appt-site {
+    display: block;
+    padding-left: 3px;
+    border-left: 4px solid transparent;
+    font-size: 11px;
+}
+
+.sw-urgent,
+.sw-birthday {
+    color: #842029;
+}
+
+.Cancelled .sw-appt-name {
+    text-decoration: line-through;
+}
+
+/* Month view shifts. */
+.sw-shift {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px;
+    padding: 0 2px;
+    font-size: 11px;
+}
+
+.sw-shift-name {
+    font-weight: bold;
+}
+
+.sw-shift-site {
+    padding: 0 2px;
+    border-radius: 2px;
+}
+
+/* Hover details of an appointment. */
+.sw-tooltip {
+    position: fixed;
+    z-index: 10000;
+    max-width: 380px;
+    padding: 4px 6px;
+    border: 1px solid #767676;
+    border-radius: 3px;
+    background-color: #ffffe1;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    color: #000000;
+    font-size: 12px;
+    line-height: 1.35;
+    pointer-events: none;
+    white-space: pre-wrap;
+}
+
+.sw-tooltip-name {
+    font-weight: bold;
+}
+
+/* ------------------------------------------------------------------ print */
+
+@media print {
+    body.sw-page {
+        overflow: visible;
+    }
+
+    .sw-frame {
+        display: block;
+        height: auto;
+    }
+
+    .sw-header,
+    .sw-loading,
+    .sw-tooltip,
+    .sw-status,
+    .sw-appt-links,
+    .sw-resource-tools,
+    .sw-reason-toggle {
+        display: none !important;
+    }
+
+    .sw-main {
+        overflow: visible;
+    }
+
+    .sw-calendar {
+        height: auto;
+    }
+}

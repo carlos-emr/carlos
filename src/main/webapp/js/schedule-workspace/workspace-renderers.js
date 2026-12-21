@@ -1,0 +1,390 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ *
+ * Schedule Workspace (#7452): the DOM of an appointment, a provider header and a tooltip.
+ *
+ * Patient values only ever become text nodes (textContent) and link addresses only ever come from
+ * the server and are checked to be addresses inside CARLOS (or, for a clinic quick link, an http or
+ * https address). Nothing here parses markup, sets innerHTML or builds script: the page's policy
+ * would refuse inline script anyway, and patient text must never become markup.
+ */
+(function (root, factory) {
+  'use strict';
+  var renderers = factory();
+  if (typeof module === 'object' && module.exports) {
+    module.exports = renderers;
+  } else {
+    root.CarlosScheduleWorkspace = root.CarlosScheduleWorkspace || {};
+    root.CarlosScheduleWorkspace.render = renderers;
+  }
+})(typeof window !== 'undefined' ? window : globalThis, function () {
+  'use strict';
+
+  /** An element with an optional class and text. */
+  function el(doc, tag, className, text) {
+    var node = doc.createElement(tag);
+    if (className) {
+      node.className = className;
+    }
+    if (text !== undefined && text !== null && text !== '') {
+      node.textContent = String(text);
+    }
+    return node;
+  }
+
+  /** A CSS colour the page may apply: a hex colour or a plain colour name, nothing else. */
+  function safeColour(value) {
+    if (typeof value !== 'string') {
+      return '';
+    }
+    var colour = value.trim();
+    return /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(colour)
+      || /^[a-zA-Z]{3,30}$/.test(colour) ? colour : '';
+  }
+
+  /**
+   * Whether a link may be opened: an address inside this application, or for a clinic quick link
+   * an absolute http or https address (the server already refused anything else).
+   */
+  function openable(link, contextPath, base) {
+    if (!link || typeof link.url !== 'string' || link.url === '') {
+      return false;
+    }
+    var url = link.url;
+    if (/[\u0000-\u001f\\]/.test(url)) {
+      return false;
+    }
+    if (url.charAt(0) === '/') {
+      return url.charAt(1) !== '/' && url.indexOf((contextPath || '') + '/') === 0;
+    }
+    if (link.kind !== 'quickLink') {
+      return false;
+    }
+    try {
+      var parsed = new URL(url, base || 'http://localhost/');
+      return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch (invalid) {
+      return false;
+    }
+  }
+
+  /** "HH:mm" for a Date, in the page's (the clinic's) wall clock. */
+  function hhmm(date) {
+    return String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
+  }
+
+  /** "yyyy-MM-dd" for a Date's local calendar day. */
+  function isoDate(date) {
+    return date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-'
+      + String(date.getDate()).padStart(2, '0');
+  }
+
+  /** "yyyy-MM-ddTHH:mm" for a Date's local wall-clock minute (what /move expects). */
+  function isoMinute(date) {
+    return isoDate(date) + 'T' + hhmm(date);
+  }
+
+  /** "09:15am" for a minute of the day, as the legacy time column prints it (12:30 is "12:30pm"). */
+  function ampm(minute) {
+    var hour = Math.floor(minute / 60) % 24;
+    var shown = hour > 12 ? hour - 12 : hour;
+    return String(shown).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0') + (hour < 12 ? 'am' : 'pm');
+  }
+
+  /** The legacy time column's hover text for a slot: "09:00am - 09:14am". */
+  function slotRangeTitle(startMinute, slotMinutes) {
+    var length = Math.max(1, Number(slotMinutes) || 1);
+    return ampm(startMinute) + ' - ' + ampm((startMinute + length - 1) % 1440);
+  }
+
+  /**
+   * The link element for a server link: a real address (so it can be opened in a new tab by hand)
+   * whose click the page turns into the legacy popup.
+   */
+  function linkElement(doc, link, opts) {
+    var anchor = el(doc, 'a', 'sw-link sw-link-' + link.kind, link.label || '');
+    anchor.href = link.url;
+    if (link.title) {
+      anchor.title = link.title;
+    }
+    if (link.warning) {
+      anchor.classList.add('sw-link-warning');
+    }
+    anchor.addEventListener('click', function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      opts.open(link);
+    });
+    return anchor;
+  }
+
+  /** The text a restricted (hidden) appointment shows. */
+  function restrictedNodes(doc, appointment, opts) {
+    var holder = el(doc, 'div', 'sw-appt sw-appt-restricted');
+    holder.appendChild(el(doc, 'span', 'sw-appt-name', opts.label('restricted', 'Occupied (Restricted)')));
+    return [holder];
+  }
+
+  /**
+   * An appointment cell: status, short letters, name, badges, links and the reason, in the legacy
+   * cell's order.
+   *
+   * opts: contextPath, canEdit, showReason (boolean), label(key, fallback), open(link),
+   *       changeStatus(appointment), compact (week and timeline views), base (page address)
+   */
+  function appointmentNodes(doc, appointment, opts) {
+    if (appointment.restricted) {
+      return restrictedNodes(doc, appointment, opts);
+    }
+    var holder = el(doc, 'div', 'sw-appt');
+    // The appointment number, as the cell's own edit link already carries it: lets a reader of the
+    // DOM (assistive tooling, the browser check) find one cell without matching on a patient's name.
+    // A restricted block never carries it.
+    holder.setAttribute('data-sw-appointment', String(appointment.id));
+    var line = el(doc, 'div', 'sw-appt-line');
+    holder.appendChild(line);
+
+    if (appointment.statusIcon) {
+      var icon = el(doc, 'img', 'sw-status-icon');
+      icon.src = (opts.contextPath || '') + '/' + String(appointment.statusIcon).replace(/^\/+/, '');
+      icon.alt = appointment.statusTitle || appointment.status || '';
+      icon.width = 12;
+      icon.height = 12;
+      if (opts.canEdit && appointment.nextStatus) {
+        var button = el(doc, 'button', 'sw-status');
+        button.type = 'button';
+        button.title = appointment.statusTitle || '';
+        button.setAttribute('aria-label', appointment.statusTitle || appointment.status || '');
+        button.appendChild(icon);
+        button.addEventListener('click', function (event) {
+          event.preventDefault();
+          event.stopPropagation();
+          opts.changeStatus(appointment);
+        });
+        line.appendChild(button);
+      } else {
+        icon.title = appointment.statusTitle || '';
+        line.appendChild(icon);
+      }
+    }
+    if (appointment.shortLetters) {
+      var letters = el(doc, 'span', 'sw-short-letters', appointment.shortLetters);
+      var letterColour = safeColour(appointment.shortLetterColour);
+      if (letterColour) {
+        letters.style.color = letterColour;
+      }
+      line.appendChild(letters);
+    }
+    if (appointment.urgency === 'critical') {
+      var urgent = el(doc, 'span', 'sw-urgent fa-solid fa-triangle-exclamation');
+      urgent.setAttribute('aria-hidden', 'true');
+      line.appendChild(urgent);
+    }
+    var name = el(doc, 'span', 'sw-appt-name', appointment.name || '');
+    var doctorColour = safeColour(appointment.doctorColour);
+    if (doctorColour) {
+      name.style.color = doctorColour;
+    }
+    line.appendChild(name);
+    if (appointment.age) {
+      line.appendChild(el(doc, 'span', 'sw-appt-age', appointment.age));
+    }
+    if (appointment.birthday) {
+      var cake = el(doc, 'span', 'sw-birthday fa-solid fa-cake-candles');
+      cake.setAttribute('aria-hidden', 'true');
+      line.appendChild(cake);
+    }
+    (appointment.badges || []).forEach(function (badge) {
+      var mark = el(doc, 'span', 'sw-badge sw-badge-' + badge.kind, badge.text);
+      if (badge.title) {
+        mark.title = badge.title;
+      }
+      line.appendChild(mark);
+    });
+
+    var links = (appointment.links || []).filter(function (link) {
+      return link.kind !== 'edit' && link.label && openable(link, opts.contextPath, opts.base);
+    });
+    if (links.length) {
+      var linkLine = el(doc, 'span', 'sw-appt-links');
+      links.forEach(function (link) {
+        linkLine.appendChild(el(doc, 'span', 'sw-link-separator', '|'));
+        linkLine.appendChild(linkElement(doc, link, opts));
+      });
+      line.appendChild(linkLine);
+    }
+    if (appointment.reason) {
+      var reason = el(doc, 'span', 'sw-appt-reason', appointment.reason);
+      reason.hidden = !opts.showReason;
+      line.appendChild(reason);
+    }
+    if (appointment.site && appointment.siteColour) {
+      var site = el(doc, 'span', 'sw-appt-site', appointment.site);
+      var siteColour = safeColour(appointment.siteColour);
+      if (siteColour) {
+        site.style.borderLeftColor = siteColour;
+      }
+      holder.appendChild(site);
+    }
+    return [holder];
+  }
+
+  /** The edit link of an appointment, or null. */
+  function editLink(appointment, contextPath) {
+    var links = appointment && appointment.links ? appointment.links : [];
+    for (var i = 0; i < links.length; i++) {
+      if (links[i].kind === 'edit' && openable(links[i], contextPath)) {
+        return links[i];
+      }
+    }
+    return null;
+  }
+
+  /**
+   * The tooltip lines for an appointment. Without the reason shown, the reason and the notes are
+   * left out, as the legacy page's short tooltip does (they can be read aloud over a shoulder).
+   */
+  function tooltipLines(appointment, showReason) {
+    if (!appointment || appointment.restricted) {
+      return [];
+    }
+    return (appointment.tooltip || []).filter(function (line) {
+      return showReason || (line.kind !== 'reason' && line.kind !== 'notes');
+    });
+  }
+
+  function tooltipNodes(doc, lines) {
+    return lines.map(function (line) {
+      return el(doc, 'div', 'sw-tooltip-line sw-tooltip-' + line.kind, line.text);
+    });
+  }
+
+  /**
+   * A provider column header in the day and timeline views: week button, day sheet, search, flip
+   * view, the name (zoom; double-click flips), the count, the reason toggle and "not on schedule".
+   *
+   * opts: label, open(link), week(resourceId), zoom(resourceId), flip(link), toggleReason(resourceId),
+   *       zoomed (boolean), toggleReasonByProvider, contextPath
+   */
+  function resourceHeaderNodes(doc, resource, day, opts) {
+    var holder = el(doc, 'div', 'sw-resource-header');
+    var tools = el(doc, 'span', 'sw-resource-tools noprint');
+    var week = el(doc, 'button', 'sw-header-button', opts.label('weekLetter', 'W'));
+    week.type = 'button';
+    week.title = opts.label('weekView', 'Week view');
+    week.addEventListener('click', function (event) {
+      event.preventDefault();
+      opts.week(resource.id);
+    });
+    tools.appendChild(week);
+    var flipLink = null;
+    (resource.links || []).forEach(function (link) {
+      if (!openable(link, opts.contextPath)) {
+        return;
+      }
+      if (link.kind === 'flip') {
+        flipLink = link;
+        var flip = el(doc, 'button', 'sw-header-button sw-flip');
+        flip.type = 'button';
+        flip.title = link.title || '';
+        flip.setAttribute('aria-label', (link.title || '') + ' \u2014 ' + resource.title);
+        var flipIcon = el(doc, 'span', 'fa-solid fa-table-columns');
+        flipIcon.setAttribute('aria-hidden', 'true');
+        flip.appendChild(flipIcon);
+        flip.addEventListener('click', function (event) {
+          event.preventDefault();
+          opts.flip(link);
+        });
+        tools.appendChild(flip);
+        return;
+      }
+      var button = el(doc, 'button', 'sw-header-button sw-header-' + link.kind, link.label || '');
+      button.type = 'button';
+      button.title = link.title || '';
+      button.addEventListener('click', function (event) {
+        event.preventDefault();
+        opts.open(link);
+      });
+      tools.appendChild(button);
+    });
+    holder.appendChild(tools);
+
+    var name = el(doc, 'button', 'sw-resource-name');
+    name.type = 'button';
+    name.title = opts.zoomed ? opts.label('groupView', 'View all providers in the group') : opts.label('zoomView', 'zoom view');
+    name.textContent = resource.title + (day ? ' (' + day.count + ')' : '');
+    name.addEventListener('click', function (event) {
+      event.preventDefault();
+      opts.zoom(resource.id);
+    });
+    if (flipLink) {
+      name.addEventListener('dblclick', function (event) {
+        event.preventDefault();
+        opts.flip(flipLink);
+      });
+    }
+    holder.appendChild(name);
+
+    if (opts.toggleReasonByProvider) {
+      var reason = el(doc, 'button', 'sw-header-button sw-reason-toggle noprint', '*');
+      reason.type = 'button';
+      reason.title = opts.label('expandReason', 'Expand Reason');
+      reason.setAttribute('aria-pressed', opts.reasonShown(resource.id) ? 'true' : 'false');
+      reason.addEventListener('click', function (event) {
+        event.preventDefault();
+        opts.toggleReason(resource.id);
+      });
+      holder.appendChild(reason);
+    }
+    if (day && !day.scheduled) {
+      holder.appendChild(el(doc, 'span', 'sw-not-scheduled', '[' + opts.label('notOnSchedule', 'not on Schedule') + ']'));
+    }
+    return [holder];
+  }
+
+  /** The template strip label (the code letter), with the description as its hover text. */
+  function templateNodes(doc, template) {
+    var code = el(doc, 'span', 'sw-template-code', template.code || '');
+    if (template.description) {
+      code.title = template.description;
+    }
+    return [code];
+  }
+
+  /** A month-view shift: the provider, the template and, in a multisite clinic, the site. */
+  function shiftNodes(doc, shift) {
+    var holder = el(doc, 'div', 'sw-shift');
+    holder.appendChild(el(doc, 'span', 'sw-shift-name', shift.title));
+    if (shift.template) {
+      holder.appendChild(el(doc, 'span', 'sw-shift-template', shift.template));
+    }
+    if (shift.siteShort) {
+      var site = el(doc, 'span', 'sw-shift-site', shift.siteShort);
+      site.title = shift.site || shift.siteShort;
+      var colour = safeColour(shift.siteColour);
+      if (colour) {
+        site.style.backgroundColor = colour;
+      }
+      holder.appendChild(site);
+    }
+    return [holder];
+  }
+
+  return {
+    el: el,
+    safeColour: safeColour,
+    openable: openable,
+    hhmm: hhmm,
+    isoDate: isoDate,
+    isoMinute: isoMinute,
+    slotRangeTitle: slotRangeTitle,
+    appointmentNodes: appointmentNodes,
+    editLink: editLink,
+    tooltipLines: tooltipLines,
+    tooltipNodes: tooltipNodes,
+    resourceHeaderNodes: resourceHeaderNodes,
+    templateNodes: templateNodes,
+    shiftNodes: shiftNodes
+  };
+});
