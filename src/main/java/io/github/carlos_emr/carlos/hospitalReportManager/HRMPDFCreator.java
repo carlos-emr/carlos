@@ -202,12 +202,34 @@ public class HRMPDFCreator extends PdfPageEventHelper {
                 } else if (extension.equals(".tiff") || extension.equals(".tif")) {
                     addTiffPages(pages, content);
                 } else {
+                    validateImageDimensions(content);
                     addImagePage(pages, Image.getInstance(content));
                 }
             }
             Files.copy(staged, outputStream);
         } finally {
             deleteTemporaryPdf(staged);
+        }
+    }
+
+    private static final int MAX_TIFF_PAGES = 200;
+
+    private static void validateImageDimensions(byte[] content) throws IOException {
+        try (var stream = new MemoryCacheImageInputStream(new ByteArrayInputStream(content))) {
+            var readers = ImageIO.getImageReaders(stream);
+            if (!readers.hasNext()) {
+                return;
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(stream);
+                long pixels = (long) reader.getWidth(0) * reader.getHeight(0);
+                if (pixels > ImageDecoding.MAX_DECODED_PIXELS) {
+                    throw new IOException("HRM image exceeds the supported print size");
+                }
+            } finally {
+                reader.dispose();
+            }
         }
     }
 
@@ -224,14 +246,21 @@ public class HRMPDFCreator extends PdfPageEventHelper {
                 if (count < 1) {
                     throw new IOException("HRM TIFF contains no pages");
                 }
+                if (count > MAX_TIFF_PAGES) {
+                    throw new IOException("HRM TIFF exceeds the supported page count");
+                }
                 for (int index = 0; index < count; index++) {
                     if ((long) reader.getWidth(index) * reader.getHeight(index) > ImageDecoding.MAX_DECODED_PIXELS) {
                         throw new IOException("HRM TIFF page exceeds the supported print size");
                     }
+                    java.awt.image.BufferedImage frame = reader.read(index);
+                    if (frame == null) {
+                        throw new IOException("HRM TIFF page could not be decoded");
+                    }
                     if (index > 0) {
                         pages.newPage();
                     }
-                    addImagePage(pages, Image.getInstance(reader.read(index), null));
+                    addImagePage(pages, Image.getInstance(frame, null));
                 }
             } finally {
                 reader.dispose();

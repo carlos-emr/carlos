@@ -114,7 +114,7 @@ public class HRMDocumentToProvider extends AbstractModel<Integer> {
      * @param signedOff Integer {@code 0} (unsigned) or {@code 1} (signed off)
      */
     public void setSignedOff(Integer signedOff) {
-        this.signedOff = signedOff;
+        this.signedOff = signedOff == null ? Integer.valueOf(0) : signedOff;
     }
 
     public Date getSignedOffTimestamp() {

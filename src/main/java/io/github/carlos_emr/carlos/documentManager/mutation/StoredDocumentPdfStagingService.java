@@ -126,22 +126,31 @@ public class StoredDocumentPdfStagingService {
             File documentDir,
             Operation operation,
             List<PageSelection> selections) throws IOException {
+        Object cleanupLock = new Object();
         AtomicBoolean abandoned = new AtomicBoolean(false);
+        AtomicBoolean workerFinished = new AtomicBoolean(false);
         AtomicReference<Path> createdDir = new AtomicReference<>();
         boolean handedOff = false;
         try {
             StagedPdfResult result = BoundedPdfTask.runWithin(
                     executionTimeoutSeconds,
                     "carlos-stored-doc-mutation",
-                    () -> executeStagedPreparation(sourceFile, documentDir, operation, selections, abandoned, createdDir));
+                    () -> executeStagedPreparation(
+                            sourceFile, documentDir, operation, selections,
+                            cleanupLock, abandoned, workerFinished, createdDir));
             handedOff = true;
             return result;
         } finally {
             if (!handedOff) {
-                abandoned.set(true);
-                Path dir = createdDir.get();
-                if (dir != null) {
-                    cleanupStagingQuietly(dir);
+                Path dirToClean = null;
+                synchronized (cleanupLock) {
+                    abandoned.set(true);
+                    if (workerFinished.get()) {
+                        dirToClean = createdDir.getAndSet(null);
+                    }
+                }
+                if (dirToClean != null) {
+                    cleanupStagingQuietly(dirToClean);
                 }
             }
         }
@@ -213,10 +222,24 @@ public class StoredDocumentPdfStagingService {
             File documentDir,
             Operation operation,
             List<PageSelection> selections,
+            Object cleanupLock,
             AtomicBoolean abandoned,
+            AtomicBoolean workerFinished,
             AtomicReference<Path> createdDir) throws IOException {
         Path stagingDir = createPrivateStagingDirectory(documentDir.toPath());
-        createdDir.set(stagingDir);
+        boolean cancelledEarly = false;
+        synchronized (cleanupLock) {
+            createdDir.set(stagingDir);
+            if (abandoned.get()) {
+                workerFinished.set(true);
+                createdDir.set(null);
+                cancelledEarly = true;
+            }
+        }
+        if (cancelledEarly) {
+            cleanupStagingQuietly(stagingDir);
+            throw new IOException("Document mutation preparation was cancelled before reading source");
+        }
         boolean success = false;
         try {
             if (abandoned.get() || Thread.currentThread().isInterrupted()) {
@@ -247,8 +270,15 @@ public class StoredDocumentPdfStagingService {
             success = true;
             return new StagedPdfResult(stagingDir, stagedFile, sourcePages, resultPages, stagedSha256);
         } finally {
-            if (!success || abandoned.get()) {
-                cleanupStagingQuietly(stagingDir);
+            Path dirToClean = null;
+            synchronized (cleanupLock) {
+                workerFinished.set(true);
+                if (!success || abandoned.get()) {
+                    dirToClean = createdDir.getAndSet(null);
+                }
+            }
+            if (dirToClean != null) {
+                cleanupStagingQuietly(dirToClean);
             }
         }
     }

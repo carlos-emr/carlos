@@ -176,8 +176,10 @@ public class StoredDocumentPageMutation2Action extends ActionSupport implements 
      * @param rawValues parameter values from the request
      * @return parsed list, or {@code null} when missing or malformed
      */
+    private static final int MAX_SPLIT_PAGES = 500;
+
     public static List<PageSelection> parsePageSelections(String[] rawValues) {
-        if (rawValues == null || rawValues.length == 0) {
+        if (rawValues == null || rawValues.length == 0 || rawValues.length > MAX_SPLIT_PAGES) {
             return null;
         }
         List<PageSelection> parsed = new ArrayList<>(rawValues.length);

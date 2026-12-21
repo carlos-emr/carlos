@@ -282,8 +282,23 @@ final class EFormPdfSignatureSplicer {
         int depth = 0;
         char quote = 0;
         boolean escaped = false;
+        boolean inLineComment = false;
+        boolean inBlockComment = false;
         for (int i = openBrace; i < limit; i++) {
             char c = text.charAt(i);
+            if (inLineComment) {
+                if (c == '\n' || c == '\r') {
+                    inLineComment = false;
+                }
+                continue;
+            }
+            if (inBlockComment) {
+                if (c == '*' && i + 1 < limit && text.charAt(i + 1) == '/') {
+                    inBlockComment = false;
+                    i++;
+                }
+                continue;
+            }
             if (quote != 0) {
                 if (escaped) {
                     escaped = false;
@@ -293,6 +308,19 @@ final class EFormPdfSignatureSplicer {
                     quote = 0;
                 }
                 continue;
+            }
+            if (c == '/' && i + 1 < limit) {
+                char next = text.charAt(i + 1);
+                if (next == '/') {
+                    inLineComment = true;
+                    i++;
+                    continue;
+                }
+                if (next == '*') {
+                    inBlockComment = true;
+                    i++;
+                    continue;
+                }
             }
             if (c == '\'' || c == '"') {
                 quote = c;

@@ -126,15 +126,23 @@ public class HrmRoutingService {
         for (HRMReport.AccompanyingObservation obs : observations) {
             HRMDocumentSubClass sub = new HRMDocumentSubClass();
             sub.setHrmDocumentId(documentId);
-            sub.setSendingFacilityId(report.getSendingFacilityId());
-            sub.setSubClass(obs.subClass());
-            sub.setSubClassMnemonic(obs.mnemonic());
-            sub.setSubClassDescription(obs.description());
+            sub.setSendingFacilityId(truncateColumn(report.getSendingFacilityId(), 50));
+            sub.setSubClass(truncateColumn(obs.subClass(), 50));
+            sub.setSubClassMnemonic(truncateColumn(obs.mnemonic(), 50));
+            sub.setSubClassDescription(truncateColumn(obs.description(), 255));
             sub.setSubClassDateTime(obs.observationTime() == null ? null : obs.observationTime().getTime());
             sub.setActive(first);
             subClassRepository.persist(sub);
             first = false;
         }
+    }
+
+    private static String truncateColumn(String value, int maxCodePoints) {
+        if (value == null || value.codePointCount(0, value.length()) <= maxCodePoints) {
+            return value;
+        }
+        int endIndex = value.offsetByCodePoints(0, maxCodePoints);
+        return value.substring(0, endIndex);
     }
 
     /**
@@ -391,30 +399,21 @@ public class HrmRoutingService {
     }
 
     private void addQueensResidentTaggingProviders(HRMReport report, Set<String> targets) {
-        String hcn = report.getHCN();
-        if (hcn == null || hcn.isBlank()) {
+        Demographic demo = matchDemographic(report);
+        if (demo == null || demo.getDemographicNo() == null) {
             return;
         }
-        List<Demographic> matches = demographicDao.searchDemographicByHIN(hcn.trim());
-        if (matches == null || matches.isEmpty()) {
-            return;
-        }
-        for (Demographic demo : matches) {
-            if (demo == null || demo.getDemographicNo() == null) {
-                continue;
-            }
-            addVerifiedProvider(demo.getProviderNo(), targets);
-            List<DemographicCust> custRows =
-                    demographicCustDao.findAllByDemographicNumber(demo.getDemographicNo().intValue());
-            if (custRows != null) {
-                for (DemographicCust cust : custRows) {
-                    if (cust == null) {
-                        continue;
-                    }
-                    addVerifiedProvider(cust.getMidwife(), targets);
-                    addVerifiedProvider(cust.getNurse(), targets);
-                    addVerifiedProvider(cust.getResident(), targets);
+        addVerifiedProvider(demo.getProviderNo(), targets);
+        List<DemographicCust> custRows =
+                demographicCustDao.findAllByDemographicNumber(demo.getDemographicNo().intValue());
+        if (custRows != null) {
+            for (DemographicCust cust : custRows) {
+                if (cust == null) {
+                    continue;
                 }
+                addVerifiedProvider(cust.getMidwife(), targets);
+                addVerifiedProvider(cust.getNurse(), targets);
+                addVerifiedProvider(cust.getResident(), targets);
             }
         }
     }

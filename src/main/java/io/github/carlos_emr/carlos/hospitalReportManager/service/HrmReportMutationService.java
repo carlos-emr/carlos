@@ -161,7 +161,7 @@ public class HrmReportMutationService {
         }
         return runLocked(actor, reportId.intValue(), false, locked -> {
             hrmProviderRoutingService.assignProvider(reportId.intValue(), providerNo);
-            return HrmReportMutationOutcome.ok();
+            return HrmReportMutationOutcome.okProvidersUpdated(loadAssignedProviderSummaries(reportId.intValue()));
         });
     }
 
@@ -176,14 +176,14 @@ public class HrmReportMutationService {
         }
         HRMDocumentToProvider initialMapping = hrmDocumentToProviderDao.find(mappingId.intValue());
         if (initialMapping == null || initialMapping.getHrmDocumentId() == null) {
-            return HrmReportMutationOutcome.fail(400, "Provider assignment not found");
+            return HrmReportMutationOutcome.fail(403, MSG_ACCESS_DENIED);
         }
         int reportId = initialMapping.getHrmDocumentId().intValue();
         return runLocked(actor, reportId, false, locked -> {
             HRMDocumentToProvider verifiedMapping = hrmDocumentToProviderDao.find(mappingId.intValue());
             if (verifiedMapping == null
                     || !Integer.valueOf(reportId).equals(verifiedMapping.getHrmDocumentId())) {
-                return HrmReportMutationOutcome.fail(400, "Provider assignment not found");
+                return HrmReportMutationOutcome.fail(403, MSG_ACCESS_DENIED);
             }
             hrmDocumentToProviderDao.deleteByRoutingId(mappingId);
             List<HRMDocumentToProvider> remaining = hrmDocumentToProviderDao.findByHrmDocumentId(reportId);
@@ -195,7 +195,7 @@ public class HrmReportMutationService {
                 unclaimed.setViewed(0);
                 hrmDocumentToProviderDao.persist(unclaimed);
             }
-            return HrmReportMutationOutcome.ok();
+            return HrmReportMutationOutcome.okProvidersUpdated(loadAssignedProviderSummaries(reportId));
         });
     }
 
@@ -227,8 +227,9 @@ public class HrmReportMutationService {
             link.setDemographicNo(patientId);
             link.setTimeAssigned(new Date());
             hrmDocumentToDemographicDao.merge(link);
-            boolean mrpRouted = mrpRoutingService.routeMatchedHrmToMrp(
-                    reportId.intValue(), patientId, actorProviderNo);
+            boolean mrpRouted = mrpRoutingService != null
+                    && mrpRoutingService.routeMatchedHrmToMrp(
+                            reportId.intValue(), patientId, actorProviderNo);
             List<AssignedProviderSummary> providers = loadAssignedProviderSummaries(reportId.intValue());
             return HrmReportMutationOutcome.okDemographicAssigned(mrpRouted, providers);
         });
@@ -245,7 +246,9 @@ public class HrmReportMutationService {
         String actorProviderNo = actor != null ? actor.getLoggedInProviderNo() : null;
         return runLocked(actor, reportId.intValue(), false, locked -> {
             hrmDocumentToDemographicDao.deleteByHrmDocumentId(reportId);
-            mrpRoutingService.routeMatchedHrmToMrp(reportId.intValue(), null, actorProviderNo);
+            if (mrpRoutingService != null) {
+                mrpRoutingService.routeMatchedHrmToMrp(reportId.intValue(), null, actorProviderNo);
+            }
             List<AssignedProviderSummary> providers = loadAssignedProviderSummaries(reportId.intValue());
             return HrmReportMutationOutcome.okDemographicRemoved(providers);
         });
@@ -283,7 +286,8 @@ public class HrmReportMutationService {
 
     /**
      * Detaches a report from its parent/sibling group, safely handling zero and self-parent
-     * links and promoting a remaining child when detaching a root.
+     * links and promoting a remaining child when detaching a root. Locks root and all child
+     * reports in ascending ID order and verifies read authorization on every affected report.
      */
     public HrmReportMutationOutcome makeIndependent(LoggedInInfo actor, String rawReportId) {
         Integer reportId = parsePositiveInt(rawReportId);
@@ -291,39 +295,89 @@ public class HrmReportMutationService {
             return HrmReportMutationOutcome.fail(400, MSG_INVALID_REPORT);
         }
         int id = reportId.intValue();
-        return runLocked(actor, id, false, locked -> {
-            Integer parent = locked.getParentReport();
-            if (parent != null && parent.intValue() > 0 && parent.intValue() != id) {
-                locked.setParentReport(null);
-                hrmDocumentDao.merge(locked);
-                return HrmReportMutationOutcome.ok();
-            }
-            if (parent != null) {
-                locked.setParentReport(null);
-                hrmDocumentDao.merge(locked);
-            }
-            List<HRMDocument> rawChildren = hrmDocumentDao.findChildrenOfParent(reportId);
-            List<HRMDocument> remainingChildren = new ArrayList<>();
-            if (rawChildren != null) {
-                for (HRMDocument child : rawChildren) {
-                    if (child != null && child.getId() != null && child.getId().intValue() != id) {
-                        remainingChildren.add(child);
+        try {
+            TransactionTemplate tx = new TransactionTemplate(transactionManager);
+            tx.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
+            HrmReportMutationOutcome outcome = tx.execute(status -> {
+                java.util.TreeSet<Integer> idsToLock = new java.util.TreeSet<>();
+                idsToLock.add(reportId);
+                List<HRMDocument> initialChildren = hrmDocumentDao.findChildrenOfParent(reportId);
+                if (initialChildren != null) {
+                    for (HRMDocument child : initialChildren) {
+                        if (child != null && child.getId() != null && child.getId().intValue() != id) {
+                            idsToLock.add(child.getId());
+                        }
                     }
                 }
-            }
-            if (!remainingChildren.isEmpty()) {
-                HRMDocument newRoot = remainingChildren.get(0);
-                newRoot.setParentReport(null);
-                hrmDocumentDao.merge(newRoot);
-                Integer newRootId = newRoot.getId();
-                for (int i = 1; i < remainingChildren.size(); i++) {
-                    HRMDocument sibling = remainingChildren.get(i);
-                    sibling.setParentReport(newRootId);
-                    hrmDocumentDao.merge(sibling);
+                java.util.Map<Integer, HRMDocument> lockedDocs = new java.util.LinkedHashMap<>();
+                for (Integer targetId : idsToLock) {
+                    HRMDocument lockedDoc = hrmDocumentDao.findForUpdate(targetId.intValue());
+                    if (lockedDoc != null) {
+                        lockedDocs.put(targetId, lockedDoc);
+                    }
                 }
-            }
-            return HrmReportMutationOutcome.ok();
-        });
+                HRMDocument locked = lockedDocs.get(reportId);
+                if (locked == null) {
+                    status.setRollbackOnly();
+                    return HrmReportMutationOutcome.fail(400, MSG_REPORT_NOT_FOUND);
+                }
+                if (!HRMReportAccess.mayReadReport(
+                        securityInfoManager, hrmDocumentToDemographicDao, actor, id)) {
+                    status.setRollbackOnly();
+                    return HrmReportMutationOutcome.fail(403, MSG_ACCESS_DENIED);
+                }
+                Integer parent = locked.getParentReport();
+                if (parent != null && parent.intValue() > 0 && parent.intValue() != id) {
+                    locked.setParentReport(null);
+                    hrmDocumentDao.merge(locked);
+                    return HrmReportMutationOutcome.ok();
+                }
+                List<HRMDocument> postLockChildren = hrmDocumentDao.findChildrenOfParent(reportId);
+                List<HRMDocument> remainingChildren = new ArrayList<>();
+                if (postLockChildren != null) {
+                    for (HRMDocument child : postLockChildren) {
+                        if (child == null || child.getId() == null || child.getId().intValue() == id) {
+                            continue;
+                        }
+                        Integer childId = child.getId();
+                        HRMDocument lockedChild = lockedDocs.get(childId);
+                        if (lockedChild == null) {
+                            lockedChild = hrmDocumentDao.findForUpdate(childId.intValue());
+                            if (lockedChild == null) {
+                                continue;
+                            }
+                            lockedDocs.put(childId, lockedChild);
+                        }
+                        if (!HRMReportAccess.mayReadReport(
+                                securityInfoManager, hrmDocumentToDemographicDao, actor, childId.intValue())) {
+                            status.setRollbackOnly();
+                            return HrmReportMutationOutcome.fail(403, MSG_ACCESS_DENIED);
+                        }
+                        remainingChildren.add(lockedChild);
+                    }
+                }
+                if (parent != null) {
+                    locked.setParentReport(null);
+                    hrmDocumentDao.merge(locked);
+                }
+                if (!remainingChildren.isEmpty()) {
+                    HRMDocument newRoot = remainingChildren.get(0);
+                    newRoot.setParentReport(null);
+                    hrmDocumentDao.merge(newRoot);
+                    Integer newRootId = newRoot.getId();
+                    for (int i = 1; i < remainingChildren.size(); i++) {
+                        HRMDocument sibling = remainingChildren.get(i);
+                        sibling.setParentReport(newRootId);
+                        hrmDocumentDao.merge(sibling);
+                    }
+                }
+                return HrmReportMutationOutcome.ok();
+            });
+            return outcome != null ? outcome : HrmReportMutationOutcome.fail(500, MSG_MUTATION_FAILED);
+        } catch (RuntimeException failure) {
+            logger.error("HRM report mutation failed", failure);
+            return HrmReportMutationOutcome.fail(500, MSG_MUTATION_FAILED);
+        }
     }
 
     /**
@@ -384,13 +438,13 @@ public class HrmReportMutationService {
         }
         HRMDocumentComment initialComment = hrmDocumentCommentDao.find(commentId.intValue());
         if (initialComment == null || initialComment.getHrmDocumentId() == null) {
-            return HrmReportMutationOutcome.fail(400, "Comment not found");
+            return HrmReportMutationOutcome.fail(403, MSG_ACCESS_DENIED);
         }
         int reportId = initialComment.getHrmDocumentId().intValue();
         return runLocked(actor, reportId, false, locked -> {
             HRMDocumentComment verified = hrmDocumentCommentDao.find(commentId.intValue());
             if (verified == null || !Integer.valueOf(reportId).equals(verified.getHrmDocumentId())) {
-                return HrmReportMutationOutcome.fail(400, "Comment not found");
+                return HrmReportMutationOutcome.fail(403, MSG_ACCESS_DENIED);
             }
             verified.setDeleted(Boolean.TRUE);
             hrmDocumentCommentDao.merge(verified);

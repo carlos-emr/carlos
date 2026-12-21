@@ -124,7 +124,15 @@ public class HRMDocumentDao extends AbstractDaoImpl<HRMDocument> {
      * @return HRMDocument locked entity or {@code null} if not found
      */
     public HRMDocument findForUpdate(int id) {
-        return entityManager.find(HRMDocument.class, Integer.valueOf(id), LockModeType.PESSIMISTIC_WRITE);
+        // Lock only the single HRMDocument row first so MariaDB does not emit a multi-table
+        // LEFT JOIN ... FOR UPDATE across eager child associations.
+        Query lockQuery = entityManager.createNativeQuery(
+                "SELECT id FROM HRMDocument WHERE id = :id FOR UPDATE");
+        lockQuery.setParameter("id", Integer.valueOf(id));
+        if (lockQuery.getResultList().isEmpty()) {
+            return null;
+        }
+        return entityManager.find(HRMDocument.class, Integer.valueOf(id));
     }
 
     /**

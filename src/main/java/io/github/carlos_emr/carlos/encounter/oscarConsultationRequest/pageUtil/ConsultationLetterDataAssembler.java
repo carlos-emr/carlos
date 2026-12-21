@@ -182,8 +182,8 @@ final class ConsultationLetterDataAssembler {
         ConsultationLetterDto.Footer footerSection = resolveFooter(form, props, loggedInInfo);
 
         SignatureResolution signature = resolveSignatureFailClosed(request, form);
-        boolean logoRequested = props.getProperty("faxLogoInConsultation") != null;
-        File logoFile = logoRequested ? ClinicLogoUtility.resolveConsultationLogo(form.siteName) : null;
+        File logoFile = ClinicLogoUtility.resolveConsultationLogo(form.siteName);
+        boolean logoRequested = logoFile != null || props.getProperty("faxLogoInConsultation") != null;
 
         ConsultationLetterDto.Images imagesSection = new ConsultationLetterDto.Images(
                 signature.requested(),

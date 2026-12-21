@@ -272,12 +272,19 @@ final class ConsultationLetterPdfRenderer {
         if (configuredPath == null || configuredPath.isBlank()) {
             return;
         }
-        File dir = new File(configuredPath.trim());
-        if (dir.isDirectory()) {
-            dirs.add(dir);
+        try {
+            File dir = PathValidationUtils.resolveConfiguredDirectory(configuredPath, "consultation logo directory");
+            if (dir.isDirectory()) {
+                dirs.add(dir);
+            }
+        } catch (SecurityException ignored) {
+            // Invalid or non-existent optional logo directory is skipped fail-closed.
         }
     }
 
+    @edu.umd.cs.findbugs.annotations.SuppressFBWarnings(
+            value = "PATH_TRAVERSAL_IN",
+            justification = "configuredFilePath originates exclusively from trusted server carlos.properties, not HTTP input; callers enforce PathValidationUtils.validateExistingPath")
     private static void addParentOfConfiguredFile(List<File> dirs, String configuredFilePath) {
         if (configuredFilePath == null || configuredFilePath.isBlank()) {
             return;

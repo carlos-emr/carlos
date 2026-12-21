@@ -2343,10 +2343,16 @@ function collapseFooter() {
 
         function loaderImg(bin) {
             bin.innerHTML = "";
-            var img = document.createElement('img');
-            img.src = '../images/loader.gif';
-            img.style.marginLeft = "40%";
-            bin.appendChild(img);
+            var wrapper = document.createElement('span');
+            wrapper.className = 'spinner-border spinner-border-sm';
+            wrapper.setAttribute('role', 'status');
+            wrapper.setAttribute('aria-label', 'Loading');
+            wrapper.style.marginLeft = "40%";
+            var label = document.createElement('span');
+            label.className = 'visually-hidden';
+            label.textContent = 'Loading...';
+            wrapper.appendChild(label);
+            bin.appendChild(wrapper);
         }
 
         // Called from inline onmouseover/onmouseout in the DB-stored form_html:

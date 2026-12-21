@@ -105,6 +105,10 @@
     <script src="${carlos:forHtmlAttribute(ctxPath)}/js/documentDescriptionTypeahead.js"></script>
     <script src="${carlos:forHtmlAttribute(ctxPath)}/js/documentImageLoader.js"></script>
     <%@ include file="/WEB-INF/jsp/documentManager/documentMutationScripts.jspf" %>
+    <script>
+        var ctx = "${carlos:forJavaScriptBlock(ctxPath)}";
+        var contextpath = ctx;
+    </script>
     <script src="${carlos:forHtmlAttribute(ctxPath)}/share/javascript/oscarMDSIndex.js"></script>
 </head>
 <body>
