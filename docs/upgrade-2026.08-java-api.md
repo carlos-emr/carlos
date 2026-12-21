@@ -90,6 +90,16 @@ preserves every historical edge case. Test those cases in the custom caller.
 | displaytag, JFreeChart, production POI, Selenium | Removed from the WAR. Migrate to the current JSTL/client-side tables, browser-backed chart rendering and JDK spreadsheet writer. Do not rely on test-scope dependencies at runtime. See [dependency migration](dependency-footprint-5472.md). |
 | Xerces packages | No longer bundled. Replace `org.apache.xerces.*`/`org.apache.xml.serialize.*`/`org.apache.html.dom.*`/`org.apache.wml.*` uses with supported JAXP/DOM/Transformer APIs and explicit secure limits. Default discovery uses JDK 25 `java.xml`; see [XML provider policy](cds-xml-providers.md). |
 | OpenPDF `com.lowagie.*` | Removed legacy API. Migrate to `org.openpdf.*`; rehearse PDF 2.0 consumers. See [Jasper/OpenPDF](jasperreports-openpdf3.md). |
+| `org.jdom2.*` (the `org.jdom:jdom2` jar) | Removed from the WAR (#5482). Use the CARLOS XML tree in `utility.xml.tree`: `XmlDocument`, `XmlElement`, `XmlAttribute`, `XmlContent`, `XmlText`, `XmlNamespace`, `XmlFormat`, `XmlTreeParser`. `new XMLOutputter().outputString(x)` becomes `x.toXml(XmlFormat.raw())`, `Format.getPrettyFormat()` becomes `XmlFormat.pretty()`, `JDOMException` becomes `org.xml.sax.SAXException`. The written text is unchanged. See [the XML tree](xml-tree.md). |
+| `utility.XmlUtils.createSecureSAXBuilder()` | Removed. Use `XmlUtils.createSecureXmlTreeParser()`, which returns an `XmlTreeParser`; call `parse(InputStream)` or `parse(Reader)` where you called `build(...)`. |
+| `io.github.carlos_emr.carlos.db.ResultSetBuilder` | Removed; `ArchiveDeletedRecords` now builds the archived row XML with the CARLOS XML tree, byte for byte as before (pinned by `ArchiveDeletedRecordsXmlUnitTest`). Build XML from a `ResultSet` in the caller. |
+| `encounter.oscarMeasurements.util.Recommendation`, `TargetColour` | Constructors that took a JDOM `Element` now take `XmlElement`: `Recommendation(XmlElement)`, `Recommendation(XmlElement, String, String)`, `TargetColour(XmlElement)`. |
+| `Recommendation`, `TargetColour`, `TargetCondition`, `RecommendationCondition` (same package) | `getFlowsheetXML()` returns `XmlElement` instead of a JDOM `Element`. |
+| `encounter.oscarMeasurements.data.ExportMeasurementType` | `exportElement(...)` returns `XmlElement`. |
+| `encounter.oscarMeasurements.data.ImportMeasurementTypes` | `importMeasurements(XmlElement)` replaces the overload that took a JDOM `Element`. |
+| `encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig` | `getItemFromObject(FlowSheetItem)` and `getExportFlowsheet(MeasurementFlowSheet)` return `XmlElement`. |
+| `report.reportByTemplate.ReportManager` | `readXml(String)` returns `XmlDocument`; `addUpdateTemplate(String, String, XmlDocument, LoggedInInfo)` takes an `XmlDocument`. |
+| `report.reportByTemplate.ReportTemplateSqlValidator` | `validateReport(XmlElement)` and `validateReport(XmlElement, Properties)` take an `XmlElement`. |
 
 ## Behavior contracts that retain method names
 
