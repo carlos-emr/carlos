@@ -139,6 +139,12 @@ out falls back to the caller's own column, as a restricted saved group does on t
 Members a rule leaves out are left out of the group's columns. On a phone the saved choice is not
 used (the legacy mobile day page shows the caller only).
 
+A page, range or move reads the session's site, its mobile flag and the group in effect as one
+snapshot (`ScheduleViewContextLoader`). The group in effect is the view chosen for this session
+only, or else the saved preference. All three are read under the session lock that
+`ScheduleWorkspaceContextAction` changes them under. A read therefore never pairs one context
+change's site with another's group, even when the change saved the group to the preference.
+
 Times are wall-clock times with no zone, as the legacy schedule shows them (`ScheduleWallClock`).
 The appointment table stores the last minute (`09:14`); the calendar uses an exclusive end
 (`09:15`), so a read adds a minute and a write takes it off again.
