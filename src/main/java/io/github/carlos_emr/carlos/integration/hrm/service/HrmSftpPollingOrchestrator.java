@@ -363,7 +363,9 @@ public class HrmSftpPollingOrchestrator {
                 }
             }
 
-            java.util.Set<String> retainedHashes = loadRetainedFilenameHashes();
+            java.util.Set<String> retainedHashes = creds.isDeleteRemoteAfterCommit()
+                    ? java.util.Set.of()
+                    : loadRetainedFilenameHashes();
             List<HrmRemoteFile> remoteFiles;
             try {
                 sftpClient.connect(spec);

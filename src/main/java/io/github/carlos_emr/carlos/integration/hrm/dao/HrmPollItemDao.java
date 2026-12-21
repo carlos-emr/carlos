@@ -60,10 +60,11 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
     }
 
     /**
-     * Returns SHA-256 hashes of remote filenames that were previously processed (ingested,
-     * duplicated, or failed) and remained on the remote server ({@code remoteDeleted = false}),
-     * ordered most-recent first and bounded by {@code maxCount}. Used when remote deletion is
-     * disabled or failed files accumulate so subsequent polls advance past retained prefixes.
+     * Returns SHA-256 hashes of remote filenames that were successfully committed
+     * ({@code INGESTED}, {@code DUPLICATE_EXACT}, or {@code ROUTED_EXISTING}) and intentionally
+     * remained on the remote server ({@code remoteDeleted = false}), bounded by {@code maxCount}.
+     * Failed ingestion attempts ({@code STORAGE_FAILED}, {@code PERSIST_FAILED}, etc.) and
+     * {@code COMMITTED_ACK_FAILED} items are explicitly excluded so retries remain intact.
      *
      * @param maxCount int maximum number of distinct filename hashes to return
      * @return List of lowercase hex SHA-256 filename hashes
@@ -72,9 +73,15 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
         int limit = maxCount > 0 ? maxCount : 5000;
         TypedQuery<String> query = entityManager.createQuery(
                 "SELECT DISTINCT i.remoteFilenameSha256 FROM HrmPollItem i "
-                        + "WHERE i.remoteDeleted = false AND i.remoteFilenameSha256 IS NOT NULL "
+                        + "WHERE i.remoteDeleted = false "
+                        + "AND i.remoteFilenameSha256 IS NOT NULL "
+                        + "AND i.outcome IN (:committedOutcomes) "
                         + "ORDER BY i.remoteFilenameSha256 ASC",
                 String.class);
+        query.setParameter("committedOutcomes", List.of(
+                HrmPollItem.Outcome.INGESTED.name(),
+                HrmPollItem.Outcome.DUPLICATE_EXACT.name(),
+                HrmPollItem.Outcome.ROUTED_EXISTING.name()));
         query.setMaxResults(limit);
         return query.getResultList();
     }

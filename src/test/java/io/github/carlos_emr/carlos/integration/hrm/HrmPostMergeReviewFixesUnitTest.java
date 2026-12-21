@@ -287,6 +287,41 @@ class HrmPostMergeReviewFixesUnitTest {
         assertThat(selected).extracting(HrmRemoteFile::filename).containsExactly("003-new.enc");
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void shouldRestrictRetainedSkipQueryToCommittedOutcomes_preservingFailedFileRetries() {
+        jakarta.persistence.EntityManager em = mock(jakarta.persistence.EntityManager.class);
+        jakarta.persistence.TypedQuery<String> query = mock(jakarta.persistence.TypedQuery.class);
+        org.mockito.ArgumentCaptor<String> jpqlCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+        org.mockito.ArgumentCaptor<Object> outcomesCaptor = org.mockito.ArgumentCaptor.forClass(Object.class);
+
+        when(em.createQuery(jpqlCaptor.capture(), eq(String.class))).thenReturn(query);
+        when(query.setParameter(eq("committedOutcomes"), outcomesCaptor.capture())).thenReturn(query);
+        when(query.setMaxResults(anyInt())).thenReturn(query);
+        when(query.getResultList()).thenReturn(List.of("a".repeat(64)));
+
+        HrmPollItemDao dao = new HrmPollItemDao() {
+            {
+                this.entityManager = em;
+            }
+        };
+
+        List<String> hashes = dao.findRetainedProcessedFilenameHashes(100);
+
+        assertThat(hashes).containsExactly("a".repeat(64));
+        assertThat(jpqlCaptor.getValue()).contains("i.outcome IN (:committedOutcomes)");
+        assertThat((List<String>) outcomesCaptor.getValue())
+                .containsExactlyInAnyOrder(
+                        Outcome.INGESTED.name(),
+                        Outcome.DUPLICATE_EXACT.name(),
+                        Outcome.ROUTED_EXISTING.name())
+                .doesNotContain(
+                        Outcome.STORAGE_FAILED.name(),
+                        Outcome.PERSIST_FAILED.name(),
+                        Outcome.COMMITTED_ACK_FAILED.name(),
+                        Outcome.DECRYPT_FAILED.name());
+    }
+
     private static ChannelSftp.LsEntry mockLsEntry(String filename) {
         ChannelSftp.LsEntry entry = mock(ChannelSftp.LsEntry.class);
         SftpATTRS attrs = mock(SftpATTRS.class);
