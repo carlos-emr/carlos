@@ -46,6 +46,8 @@ import org.xml.sax.ErrorHandler;
 import org.xml.sax.InputSource;
 import org.xml.sax.SAXParseException;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -165,6 +167,8 @@ public final class BillingMohReportHtmlComposer {
         return factory;
     }
 
+    // FindSecBugs MALICIOUS_XSLT: the stylesheet is a fixed resource bundled with the WAR (ES.xsl or OU.xsl), never request data
+    @SuppressFBWarnings(value = "MALICIOUS_XSLT", justification = "the stylesheet is a fixed resource bundled with the WAR (ES.xsl or OU.xsl), never request data")
     private static Document transform(Document report, InputStream stylesheet) throws TransformerException {
         Transformer transformer = transformerFactory().newTransformer(new StreamSource(stylesheet));
         DOMResult result = new DOMResult();
