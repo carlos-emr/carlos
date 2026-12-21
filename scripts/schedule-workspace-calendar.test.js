@@ -178,18 +178,32 @@ test('a reason change during a drag that is let go without a drop is drawn when 
   assert.equal(page.reasonHidden(), false);
 });
 
+/** The status button of an appointment's cell. */
+function statusButton(page, dto) {
+  const cell = page.calendar.options.eventContent({event: {extendedProps: {kind: 'appointment', sw: dto}}});
+  return all({childNodes: cell.domNodes}, (node) => node.classList.contains('sw-status'))[0];
+}
+
 test('a status click is sent once while the first is unanswered', async () => {
   const page = await shown();
-  const cell = page.calendar.options.eventContent({event: {extendedProps: {kind: 'appointment', sw: appointment()}}});
-  const holder = {childNodes: cell.domNodes};
-  const button = all(holder, (node) => node.classList.contains('sw-status'))[0];
+  const dto = appointment();
+  const button = statusButton(page, dto);
   button.fire('click');
   button.fire('click');
   assert.equal(page.posts.length, 1, 'a double click sends one change');
-  page.posts[0].resolve({});
+  page.posts[0].resolve({providerNo: '999998', status: 'H'});
   await page.settle();
   button.fire('click');
-  assert.equal(page.posts.length, 2, 'once answered, the next click is sent');
+  assert.equal(page.posts.length, 1, 'the cell on screen still has the old status: it waits for the new range');
+  const dragged = {extendedProps: {kind: 'appointment', sw: dto}};
+  assert.equal(page.calendar.options.eventAllow({}, dragged), false, 'nor can it be dragged with its old version');
+
+  const next = appointment({status: 'H', nextStatus: 'P', editVersion: '1766300060000'});
+  await page.answer(rangeAnswer({appointments: [next]}));
+  statusButton(page, next).fire('click');
+  assert.equal(page.posts.length, 2, 'once the schedule has been read again, the next click is sent');
+  assert.equal(page.posts[1].fields.currentStatus, 'H');
+  assert.equal(page.calendar.options.eventAllow({}, {extendedProps: {kind: 'appointment', sw: next}}), true);
 });
 
 test('a login that may only see months is never sent to a day', async () => {
@@ -327,8 +341,9 @@ test('a range that crosses a clock change runs from midnight to midnight', async
 });
 
 /** A template interval of the FAKE provider's column. */
+/** A template interval as the server sends it: its times carry seconds (ScheduleWallClock.iso). */
 function template(start, end, confirm, extra = {}) {
-  return Object.assign({resourceId: '999998', start, end, code: 'F', description: 'FAKE code', colour: '#cccccc',
+  return Object.assign({resourceId: '999998', start: start + ':00', end: end + ':00', code: 'F', description: 'FAKE code', colour: '#cccccc',
     confirm, duration: 15, allowDay: false, allowWeek: false, periodMinutes: 15}, extra);
 }
 
@@ -399,6 +414,31 @@ test('a selection that reaches a same-day or same-week slot it may not book is r
   const allowed = await shownWithTemplates([template('2026-12-21T09:00', '2026-12-21T09:15', 'Wk', {allowWeek: true})]);
   allowed.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:15:00'));
   assert.equal(allowed.popups.length, 1, 'within the week, the slot books');
+});
+
+test('a selection over a reserved and an on-call slot names both reasons in one question', async () => {
+  const page = await shownWithTemplates([
+    template('2026-12-21T09:00', '2026-12-21T09:15', 'Yes'),
+    template('2026-12-21T09:15', '2026-12-21T09:30', 'Onc'),
+    template('2026-12-21T09:30', '2026-12-21T09:45', 'Yes')
+  ], {confirm: [true]});
+  page.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:45:00'));
+  assert.deepEqual(page.questions, ['This time slot is reserved. Book it anyway?\n\nThis is an on-call slot. Book it anyway?']);
+  assert.equal(page.popups.length, 1);
+});
+
+test('a click on the first minute of a template follows its rule, and one that has ended does not apply', async () => {
+  const templates = [template('2026-12-21T09:00', '2026-12-21T09:15', 'Day')];
+  const first = await shownWithTemplates(templates);
+  first.calendar.options.dateClick({date: new Date(2026, 11, 21, 9, 0), resource: {id: '999998'}});
+  assert.equal(first.popups.length, 0, 'the same-day slot is refused from its first minute');
+  assert.equal(first.alerts.length, 1);
+
+  const after = await shownWithTemplates(templates);
+  after.calendar.options.dateClick({date: new Date(2026, 11, 21, 9, 15), resource: {id: '999998'}});
+  after.calendar.options.select(selection('2026-12-21T09:15:00', '2026-12-21T09:45:00'));
+  assert.equal(after.popups.length, 2, 'the slot after it is free: a click and a selection both book');
+  assert.deepEqual(after.alerts, []);
 });
 
 test('a click still books one slot with its template\'s length', async () => {
@@ -683,4 +723,208 @@ test('Today from a zoomed provider reads the range once', async () => {
   assert.equal(page.unanswered().length, 1, 'the all-provider range is read once, not also from Today');
   assert.equal(page.controller.state().zoomProvider, null);
   assert.match(page.unanswered()[0].url, /view=0/);
+});
+
+test('after a move the appointment is moved again from its new column and version, before the range is read', async () => {
+  const page = await shown();
+  const dto = appointment();
+  page.calendar.options.eventDrop({
+    event: {start: new Date(2026, 11, 21, 10, 0), end: new Date(2026, 11, 21, 10, 15), extendedProps: {kind: 'appointment', sw: dto}},
+    newResource: {id: '999997'}, revert() { throw new Error('not reverted'); }
+  });
+  page.posts[0].resolve({appointmentNo: 1, editVersion: '1766300099000'});
+  await page.settle();
+  assert.equal(page.unanswered().length, 1, 'the new range has not arrived');
+
+  drop(page, dto, '2026-12-21T10:30:00');
+  assert.equal(page.posts[1].fields.providerNo, '999997', 'a move in the same column keeps the new column');
+  assert.equal(page.posts[1].fields.editVersion, '1766300099000');
+});
+
+test('a move refused after another view was opened is not undone in that view, which is read instead', async () => {
+  for (const settle of [
+    (page) => page.posts[0].reject({kind: 'invalid', status: 422, error: 'siteMismatch'}),
+    (page) => page.posts[0].reject({kind: 'confirm', status: 428, confirm: ['overlap']})
+  ]) {
+    const page = await shown({confirm: [false]});
+    const reverted = drop(page, appointment());
+    page.controller.changeMode('month');
+    assert.equal(page.unanswered().length, 0, 'the month waits for the move');
+    settle(page);
+    await page.settle();
+    assert.deepEqual(reverted, [], 'the day\'s appointment is not put into the month');
+    assert.equal(page.unanswered().length, 1, 'the month is read once');
+    assert.match(page.unanswered()[0].url, /mode=month/);
+  }
+});
+
+test('a move to a provider who does not work at the appointment\'s site says so', async () => {
+  const page = await shown();
+  drop(page, appointment());
+  page.posts[0].reject({kind: 'invalid', status: 422, error: 'siteMismatch'});
+  await page.settle();
+  assert.deepEqual(noticesShown(page), ['siteMismatch']);
+});
+
+test('stepping months from a month\'s last day goes to the next and the last month, never past or back to the same one', async () => {
+  for (const [date, sign, expected] of [
+    ['2026-01-31', 1, '2026-02-28'], ['2026-12-31', -1, '2026-11-30'], ['2026-03-31', -1, '2026-02-28'],
+    ['2026-10-31', 1, '2026-11-30']
+  ]) {
+    const page = startCalendar({config: {mode: 'month', date}});
+    page.controller.step(sign);
+    assert.equal(page.controller.state().date, expected, date);
+  }
+});
+
+test('without weekends a Sunday means the week after it, from the month, the day and the address', async () => {
+  const config = {weekends: false};
+  const month = startCalendar({config: Object.assign({mode: 'month'}, config)});
+  await month.answer(rangeAnswer({mode: 'month'}));
+  month.calendar.options.navLinkWeekClick(new Date(2026, 11, 6));
+  assert.equal(month.controller.state().date, '2026-12-07', 'the second week of December starts on Monday the 7th');
+  assert.equal(month.controller.state().mode, 'week');
+
+  const day = startCalendar({config: Object.assign({date: '2026-12-20'}, config)});
+  day.controller.changeMode('week');
+  assert.equal(day.controller.state().date, '2026-12-21');
+
+  const address = startCalendar({config: Object.assign({mode: 'week', weekProvider: '999998', date: '2026-12-20'}, config)});
+  assert.equal(address.controller.state().date, '2026-12-21');
+
+  const withWeekends = startCalendar({config: {date: '2026-12-20'}});
+  withWeekends.controller.changeMode('week');
+  assert.equal(withWeekends.controller.state().date, '2026-12-20', 'a week with weekends starts on that Sunday');
+});
+
+test('another site opens the page again for the site\'s own groups and messages, once every choice is answered', async () => {
+  const page = await shown({config: {mode: 'week', weekProvider: '999997'}});
+  const address = page.sandbox.location.href;
+  page.controller.setSite('FAKE North');
+  page.controller.setGroup('_grp_FAKE');
+  await page.settle();
+  page.posts[0].resolve({group: '.default', site: 'FAKE North', persisted: true});
+  await page.settle();
+  assert.equal(page.sandbox.location.href, address, 'the group choice made after it is not cut off');
+  page.posts[1].resolve({group: 'FAKE', site: 'FAKE North', persisted: true});
+  await page.settle();
+  const opened = new URL(page.sandbox.location.href, 'https://clinic.invalid');
+  assert.equal(opened.pathname, '/carlos/schedule/workspace');
+  assert.equal(opened.searchParams.get('mode'), 'day', 'the week\'s provider may not work at the new site');
+  assert.equal(opened.searchParams.get('provider_no'), null);
+  assert.equal(page.unanswered().length, 0, 'the old page reads nothing more');
+});
+
+test('a group chosen in the month forgets the week\'s provider of the old view', async () => {
+  const page = startCalendar({config: {mode: 'month', weekProvider: '999997'}});
+  await page.answer(rangeAnswer({mode: 'month', resources: []}));
+  page.controller.setGroup('_grp_FAKE');
+  await page.settle();
+  page.posts[0].resolve({persisted: true});
+  await page.settle();
+  await page.answer(rangeAnswer({mode: 'month', resources: []}));
+  page.calendar.options.navLinkWeekClick(new Date(2026, 11, 6));
+  assert.equal(page.controller.state().weekProvider, '999998', 'the caller\'s own week, which is always offered');
+  await page.answer(rangeAnswer({mode: 'week', resources: [{id: '999998', title: 'FAKE-SELF', order: 0, self: true, days: []}]}));
+  assert.equal(page.byId('sw-week-provider').textContent, 'FAKE-SELF', 'the toolbar names the week\'s provider');
+});
+
+test('a view choice whose answer is lost twice says the outcome is unknown and offers a reload', async () => {
+  const page = await shown();
+  page.controller.setGroup('_grp_FAKE');
+  await page.settle();
+  page.posts[0].reject({kind: 'network', status: 0});
+  await page.settle();
+  assert.equal(page.posts.length, 2, 'the choice sets one value, so it is sent once more');
+  page.posts[1].reject({kind: 'failed', status: 500});
+  await page.settle();
+  assert.deepEqual(noticesShown(page), ['contextUnknown']);
+});
+
+test('refresh1 leaves a zoomed provider and opens the page again for its saved settings', async () => {
+  const page = await shown({config: {zoomProvider: '999998'}});
+  page.sync().reloadPage();
+  const opened = new URL(page.sandbox.location.href, 'https://clinic.invalid');
+  assert.equal(opened.searchParams.get('view'), '0');
+  assert.equal(opened.searchParams.get('curProvider'), null);
+  assert.equal(page.reloads.length, 0);
+
+  const plain = await shown();
+  plain.sync().reloadPage();
+  assert.equal(plain.reloads.length, 1, 'an unzoomed page is reloaded as it is');
+});
+
+test('the Schedule tab goes back to the day sheet, and on it switches between every provider and the scheduled ones', async () => {
+  const attributes = {};
+  const reviewTab = {setAttribute: (name, value) => { attributes[name] = value; }};
+  const page = await shown({config: {viewAll: true}, reviewTab});
+  assert.equal(attributes['data-review-key'], '0');
+
+  page.controller.changeMode('month');
+  page.sandbox.review(attributes['data-review-key']);
+  assert.equal(page.controller.state().mode, 'day');
+  assert.equal(page.controller.state().viewAll, true, 'coming back changes nothing else');
+
+  page.sandbox.review(attributes['data-review-key']);
+  assert.equal(page.controller.state().viewAll, false);
+  await page.answer(rangeAnswer());
+  assert.equal(attributes['data-review-key'], '1');
+  page.sandbox.review(attributes['data-review-key']);
+  assert.equal(page.controller.state().viewAll, true, 'a second click shows every provider again');
+});
+
+/** Opens an appointment's unbill link, as a click on it does. */
+function unbill(page) {
+  const dto = appointment({links: [{kind: 'unbill', label: '-B', url: '/carlos/billing/FakeUnbill?appointment_no=1',
+    window: 'unbilled'}]});
+  const cell = page.calendar.options.eventContent({event: {extendedProps: {kind: 'appointment', sw: dto}}});
+  all({childNodes: cell.domNodes}, (node) => node.classList.contains('sw-link'))[0].fire('click');
+}
+
+test('unbilling opens its window inside the click, a new tab for a login that opens tabs', async () => {
+  const popup = await shown();
+  unbill(popup);
+  assert.deepEqual(popup.opened.map((entry) => entry.name), ['unbilled'], 'before the token has been waited for');
+  await popup.settle();
+  assert.deepEqual(popup.submitted.map((form) => form.target), ['unbilled']);
+
+  const tab = await shown({navigationMode: 'tab'});
+  unbill(tab);
+  await tab.settle();
+  assert.match(tab.opened[0].name, /^unbilled-\d+$/, 'a tab of its own, never one already open');
+  assert.equal(tab.opened[0].features, undefined);
+  assert.equal(tab.submitted[0].target, tab.opened[0].name);
+});
+
+test('unbilling without a token closes the window it opened and says why', async () => {
+  const page = await shown({token: () => Promise.reject({kind: 'csrf', status: 0})});
+  unbill(page);
+  await page.settle();
+  assert.equal(page.opened[0].closed, true);
+  assert.deepEqual(page.submitted, []);
+  assert.deepEqual(noticesShown(page), ['csrfFailed']);
+});
+
+test('a hidden tooltip keeps no patient text in the page', async () => {
+  const page = await shown();
+  const dto = appointment({tooltip: [{kind: 'name', text: 'FAKE-PATIENT'}]});
+  page.calendar.options.eventMouseEnter({event: {extendedProps: {kind: 'appointment', sw: dto}},
+    el: {getBoundingClientRect: () => ({top: 0, bottom: 10, left: 0})}});
+  assert.equal(page.byId('sw-tooltip').textContent, 'FAKE-PATIENT');
+  page.calendar.options.eventMouseLeave({});
+  assert.equal(page.byId('sw-tooltip').hidden, true);
+  assert.equal(page.byId('sw-tooltip').childNodes.length, 0);
+});
+
+test('a refused move takes down the tooltip of the appointment it puts back', async () => {
+  const page = await shown();
+  const dto = appointment({tooltip: [{kind: 'name', text: 'FAKE-PATIENT'}]});
+  drop(page, dto);
+  page.calendar.options.eventMouseEnter({event: {extendedProps: {kind: 'appointment', sw: dto}},
+    el: {getBoundingClientRect: () => ({top: 0, bottom: 10, left: 0})}});
+  assert.equal(page.byId('sw-tooltip').hidden, false, 'the dropped appointment is under the pointer');
+  page.posts[0].reject({kind: 'invalid', status: 422, error: 'siteMismatch'});
+  await page.settle();
+  assert.equal(page.byId('sw-tooltip').hidden, true);
+  assert.equal(page.byId('sw-tooltip').childNodes.length, 0);
 });

@@ -37,6 +37,12 @@ body.sw-page {
     flex: 0 0 auto;
 }
 
+/* The clinic's own help panel (css/helpdetails.css): the menu's white link colour reaches its text,
+   which would be white on the panel's white. */
+.sw-header #helpHtml .help-body {
+    color: #212529;
+}
+
 .sw-main {
     position: relative;
     display: flex;
@@ -567,10 +573,13 @@ body.sw-page {
     color: green;
 }
 
+.sw-site-chip {
+    flex: none;
+    width: 6px;
+    height: 14px;
+}
+
 .sw-appt-site {
-    display: block;
-    padding-left: 3px;
-    border-left: 4px solid transparent;
     font-size: 11px;
 }
 
@@ -777,7 +786,8 @@ body.sw-page {
     .sw-status,
     .sw-appt-links,
     .sw-resource-tools,
-    .sw-reason-toggle {
+    .sw-reason-toggle,
+    .sw-mini-nav {
         display: none !important;
     }
 

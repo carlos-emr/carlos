@@ -102,7 +102,8 @@
 
   /**
    * What an answer means, from its status, whether it was redirected, where it ended, its content
-   * type and, for JSON, its body. Pure, so the rules are tested on their own.
+   * type, for JSON its body and for a page whether it is the permission page. Pure, so the rules are
+   * tested on their own.
    *
    * @returns {{kind: string, error: string, confirm: string[]}}
    */
@@ -132,8 +133,9 @@
       return {kind: 'confirm', error: error, confirm: confirm};
     }
     if (status === 403) {
-      // The workspace's own refusals are JSON; an HTML 403 to a write is the CSRF guard's.
-      if (json) {
+      // The workspace's own refusals are JSON, and a missing privilege answers with CARLOS's
+      // permission page; any other HTML 403 to a write is the CSRF guard's.
+      if (json || answer.denied) {
         return {kind: 'forbidden', error: error, confirm: confirm};
       }
       return {kind: answer.write ? 'csrf' : 'forbidden', error: '', confirm: []};
@@ -156,6 +158,7 @@
   async function readAnswer(response, write) {
     var contentType = response.headers.get('Content-Type') || '';
     var body = null;
+    var denied = false;
     if (/application\/json/i.test(contentType)) {
       try {
         body = await response.json();
@@ -163,15 +166,16 @@
         throw new WorkspaceError('failed', response.status);
       }
     } else {
-      // Read and drop it: an unread body is reported by the browser as an aborted request.
+      // Read it in any case: an unread body is reported by the browser as an aborted request. The
+      // one thing looked for is the permission page's marker (WEB-INF/jsp/error/securityError.jsp).
       try {
-        await response.text();
+        denied = (await response.text()).indexOf('id="carlos-permission-denied"') !== -1;
       } catch (ignored) {
         // The status already says what happened.
       }
     }
     var verdict = classify({status: response.status, redirected: response.redirected, url: response.url,
-      contentType: contentType, body: body, write: write});
+      contentType: contentType, body: body, write: write, denied: denied});
     if (verdict.kind !== 'ok') {
       throw new WorkspaceError(verdict.kind, response.status, verdict.error, verdict.confirm);
     }
@@ -272,6 +276,7 @@
     appUrl: appUrl,
     isApplicationUrl: isApplicationUrl,
     classify: classify,
+    readAnswer: readAnswer,
     getJson: getJson,
     postForm: postForm,
     csrfToken: csrfToken

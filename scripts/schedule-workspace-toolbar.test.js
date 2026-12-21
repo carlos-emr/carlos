@@ -19,7 +19,7 @@ test('parseDate accepts only real calendar days', () => {
   }
 });
 
-test('jump moves by days, weeks and months as the legacy buttons do', () => {
+test('jump moves by days, weeks and months, and a month without the day gives its last day', () => {
   assert.equal(toolbar.jump('2026-12-21', 'day', 1), '2026-12-22');
   assert.equal(toolbar.jump('2026-12-31', 'day', 1), '2027-01-01');
   assert.equal(toolbar.jump('2026-03-01', 'day', -1), '2026-02-28');
@@ -27,8 +27,12 @@ test('jump moves by days, weeks and months as the legacy buttons do', () => {
   assert.equal(toolbar.jump('2026-12-21', 'week', -4), '2026-11-23');
   assert.equal(toolbar.jump('2026-12-21', 'month', 3), '2027-03-21');
   assert.equal(toolbar.jump('2026-12-21', 'month', -6), '2026-06-21');
-  // JavaScript's month arithmetic, which the legacy page uses: 31 January plus a month rolls over.
-  assert.equal(toolbar.jump('2026-01-31', 'month', 1), '2026-03-03');
+  // JavaScript's own month arithmetic runs over: 31 January and a month would be 3 March.
+  assert.equal(toolbar.jump('2026-01-31', 'month', 1), '2026-02-28');
+  assert.equal(toolbar.jump('2028-01-31', 'month', 1), '2028-02-29');
+  assert.equal(toolbar.jump('2026-12-31', 'month', -1), '2026-11-30');
+  assert.equal(toolbar.jump('2026-12-31', 'month', 2), '2027-02-28');
+  assert.equal(toolbar.jump('2026-03-31', 'month', -13), '2025-02-28');
   // Across the autumn clock change the day is still a whole day.
   assert.equal(toolbar.jump('2026-11-01', 'day', 1), '2026-11-02');
   assert.throws(() => toolbar.jump('2026-02-30', 'day', 1), /Not a date/);
@@ -265,4 +269,40 @@ test('a callback that throws does not stop the queue', async () => {
   sent[1].resolve('second');
   await settle();
   assert.deepEqual(accepted, ['second']);
+});
+
+test('contextQueue sends a choice whose answer was lost once more, and keeps it when that is lost too', async () => {
+  const {sent, post} = controlledPost();
+  const submit = toolbar.contextQueue(post);
+  const select = selector('O');
+  const outcomes = [];
+  const record = (failure, unknown) => outcomes.push([failure.kind, unknown]);
+  select.value = 'A';
+  submit({group: 'A'}, select, () => outcomes.push('accepted'), record);
+  await settle();
+  sent[0].reject({kind: 'network'});
+  await settle();
+  assert.deepEqual(sent.map((call) => call.fields), [{group: 'A'}, {group: 'A'}]);
+  sent[1].resolve('stored');
+  await settle();
+  assert.deepEqual(outcomes, ['accepted']);
+  assert.equal(select.getAttribute('data-sw-value'), 'A');
+
+  select.value = 'B';
+  submit({group: 'B'}, select, () => outcomes.push('accepted'), record);
+  await settle();
+  sent[2].reject({kind: 'failed'});
+  await settle();
+  sent[3].reject({kind: 'network'});
+  await settle();
+  assert.deepEqual(outcomes.slice(1), [['network', true]], 'the server may be using either value');
+  assert.equal(select.value, 'B', 'so the old one is not put back as if it were the server\'s');
+
+  select.value = 'C';
+  submit({group: 'C'}, select, () => {}, record);
+  await settle();
+  sent[4].reject({kind: 'invalid'});
+  await settle();
+  assert.equal(sent.length, 5, 'a refusal is an answer: it is not sent again');
+  assert.deepEqual(outcomes[2], ['invalid', false]);
 });

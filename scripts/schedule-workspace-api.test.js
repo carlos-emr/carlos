@@ -9,6 +9,8 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const api = require('../src/main/webapp/js/schedule-workspace/workspace-api');
 
 const json = 'application/json;charset=UTF-8';
@@ -26,6 +28,7 @@ test('classify reports every refusal the workspace routes and the guards can giv
     [{status: 200, contentType: 'text/html', write: true}, 'csrf'],
     [{status: 200, contentType: 'text/html', write: false}, 'failed'],
     [{status: 403, contentType: 'text/html', write: true}, 'csrf'],
+    [{status: 403, contentType: 'text/html', write: true, denied: true}, 'forbidden'],
     [{status: 403, contentType: 'text/html', write: false}, 'forbidden'],
     [{status: 403, contentType: json, body: {error: 'forbidden'}, write: true}, 'forbidden'],
     [{status: 404, contentType: json, body: {error: 'notFound'}}, 'notFound'],
@@ -231,4 +234,12 @@ test('csrfToken waits for the page to finish loading before it reads the token',
     ready();
     assert.equal(await pending, 'LATE');
   });
+});
+
+test('CARLOS\'s permission page answers a write as forbidden, any other HTML refusal as the CSRF guard\'s', async () => {
+  const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/error/securityError.jsp'), 'utf8');
+  const answer = (html) => ({status: 403, redirected: false, url: 'https://clinic.example/carlos/schedule/workspace/move',
+    headers: {get: () => 'text/html;charset=UTF-8'}, text: () => Promise.resolve(html)});
+  await assert.rejects(api.readAnswer(answer(page), true), (failure) => failure.kind === 'forbidden');
+  await assert.rejects(api.readAnswer(answer('<html>403</html>'), true), (failure) => failure.kind === 'csrf');
 });

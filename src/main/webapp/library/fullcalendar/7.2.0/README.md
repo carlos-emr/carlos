@@ -59,8 +59,9 @@ The bundles were read for anything that would leave that boundary:
   host anyway.
 - **Licence key.** The scheduler checks its `licenseKey` locally (an exact string or a date
   pattern) and makes no request.
-- **Markup.** The two `innerHTML` uses in the core bundle write FullCalendar's own fixed markup.
-  The workspace renders event content with DOM nodes and `textContent` only.
+- **Markup.** The two `innerHTML` uses in the core bundle are Preact's `dangerouslySetInnerHTML`,
+  which a content callback reaches only by answering `{ html: ... }`. Every workspace callback
+  answers `{ domNodes: [...] }`, built with DOM nodes and `textContent`, so neither runs.
 - **Storage and evaluation.** No `eval`, `new Function`, `localStorage`, `sessionStorage` or
   `document.cookie`, and no injected `<style>` elements. Styles come from the linked
   stylesheets.

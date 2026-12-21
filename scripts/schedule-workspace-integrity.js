@@ -32,16 +32,17 @@ const views = [
 
 /**
  * Views the workspace includes whose scripts are pinned by chart-script-integrity.js (the shared
- * top menu, which holds JSP expressions this tool refuses). Their pins are checked and rewritten
+ * top menu, which holds JSP expressions this tool refuses, and the shared CSRF bootstrap). Their pins are checked and rewritten
  * here too, so a change to mainMenu.js cannot pass the workspace's check while the menu's stale
  * pin blocks the script on the workspace page.
  */
 const included = [
   'WEB-INF/jsp/provider/mainMenu.jsp',
+  'WEB-INF/jspf/csrf-token.jspf',
 ];
 
 /** Assets a workspace view may link: first-party code, shared CSRF bootstrap, vendored FullCalendar. */
-const allowedAsset = /^(?:js\/schedule-workspace\/[\w-]+\.js|css\/schedule-workspace\.css|share\/javascript\/csrfToken(?:Fetch|Ready)\.js|library\/fullcalendar\/7\.2\.0\/(?:[\w-]+\.global\.js|skeleton\.css|themes\/classic\/(?:global\.js|theme\.css|palette\.css)|locales\/[a-z]{2}(?:-[a-z]{2})?\/global\.js)|css\/(?:fontawesome-all\.min|topnav|receptionistapptstyle)\.css|library\/bootstrap\/5\.3\.8\/css\/bootstrap\.min\.css)$/;
+const allowedAsset = /^(?:js\/schedule-workspace\/[\w-]+\.js|css\/schedule-workspace\.css|share\/javascript\/csrfToken(?:Fetch|Ready)\.js|library\/fullcalendar\/7\.2\.0\/(?:[\w-]+\.global\.js|skeleton\.css|themes\/classic\/(?:global\.js|theme\.css|palette\.css)|locales\/[a-z]{2}(?:-[a-z]{2})?\/global\.js)|css\/(?:fontawesome-all\.min|topnav|helpdetails|receptionistapptstyle)\.css|library\/bootstrap\/5\.3\.8\/css\/bootstrap\.min\.css)$/;
 
 /** @returns {string} the SRI value of an asset below the web root */
 function integrity(asset) {

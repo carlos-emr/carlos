@@ -122,7 +122,8 @@ class FakeCalendar {
 /**
  * Starts the calendar. Options: config (merged over a day-view default), storage (an object
  * with getItem/setItem), confirm (answers to window.confirm). The booking windows opened and the
- * alerts shown are kept in popups and alerts.
+ * alerts shown are kept in popups and alerts, the questions asked in questions. Others: token (the
+ * CSRF token's promise), navigationMode ('tab' or 'popup'), reviewTab (the menu's Schedule tab).
  */
 function startCalendar(options = {}) {
   const config = Object.assign({
@@ -140,9 +141,15 @@ function startCalendar(options = {}) {
   };
   const doc = {
     readyState: 'complete', hidden: false,
-    body: {getAttribute: (name) => (name === 'data-sw-config' ? JSON.stringify(config) : null)},
+    body: Object.assign(element('body'), {
+      getAttribute: (name) => (name === 'data-sw-config' ? JSON.stringify(config) : null)
+    }),
     getElementById: byId,
-    createElement: element,
+    // The one selector the calendar asks for: the top menu's Schedule tab.
+    querySelector: (selector) => (selector === '[data-menu-action="review"]' ? options.reviewTab || null : null),
+    createElement: (tag) => (tag === 'form' ? Object.assign(element(tag), {
+      submit() { submitted.push(this); }
+    }) : element(tag)),
     createTextNode: (value) => ({nodeType: 3, textContent: String(value)}),
     addEventListener() {}
   };
@@ -154,23 +161,38 @@ function startCalendar(options = {}) {
   const fakeApi = Object.assign({}, api, {
     getJson: (url, signal) => pending(requests, {url, signal}),
     postForm: (url, fields) => pending(posts, {url, fields}),
-    csrfToken: () => Promise.resolve('FAKE-token')
+    csrfToken: options.token || (() => Promise.resolve('FAKE-token'))
   });
+  const questions = [];
+  const reloads = [];
+  const opened = [];
+  const submitted = [];
+  let syncOptions = null;
   const sandbox = {
     URL, URLSearchParams, JSON, Math, Date, Object, Array, String, Number, Promise, console,
     AbortController,
     document: doc,
-    location: {href: 'https://clinic.invalid/carlos/schedule/workspace?mode=' + config.mode},
+    location: {
+      href: 'https://clinic.invalid/carlos/schedule/workspace?mode=' + config.mode,
+      reload: () => reloads.push(true)
+    },
     history: {replaceState() {}},
     localStorage: options.storage || {getItem: () => null, setItem() {}},
     sessionStorage: {getItem: () => null, setItem() {}},
     innerWidth: 1400, innerHeight: 900,
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
-    confirm: () => (options.confirm ? options.confirm.shift() : true),
+    confirm: (question) => {
+      questions.push(question);
+      return options.confirm ? options.confirm.shift() : true;
+    },
     alert: (message) => alerts.push(message),
     popupPage: (height, width, url) => popups.push({kind: 'own', url}),
     popupPage2: (url, name) => popups.push({kind: name, url}),
-    open: () => null,
+    open: (url, name, features) => {
+      const window = {url, name, features, closed: false, close() { this.closed = true; }};
+      opened.push(window);
+      return window;
+    },
     FullCalendar: {Calendar: FakeCalendar},
     CarlosScheduleWorkspace: {
       api: fakeApi, render,
@@ -181,7 +203,13 @@ function startCalendar(options = {}) {
           }
         }
       })}),
-      sync: {install: () => ({})},
+      sync: {
+        install: (installed) => {
+          syncOptions = installed;
+          return {mode: () => options.navigationMode || 'popup'};
+        },
+        features: (height, width) => 'height=' + height + ',width=' + width
+      },
       quickSearch: null,
       shortcuts: options.shortcuts || null
     }
@@ -192,7 +220,9 @@ function startCalendar(options = {}) {
   const calendar = FakeCalendar.last;
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   return {
-    config, doc, byId, sandbox, calendar, requests, posts, popups, alerts, settle,
+    config, doc, byId, sandbox, calendar, requests, posts, popups, alerts, questions, reloads, opened, submitted, settle,
+    /** What the page handed to workspace-sync.js: refresh and reloadPage, for windows it opened. */
+    sync: () => syncOptions,
     controller: sandbox.CarlosScheduleWorkspace.controller,
     /** Answers the oldest unanswered range request. */
     async answer(range) {

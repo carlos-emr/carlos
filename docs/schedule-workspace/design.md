@@ -79,10 +79,10 @@ each action returns `NONE` after writing it.
 | --- | --- | --- |
 | 400 | malformed fields | shows the failure |
 | 401 | no session (AJAX) | offers **Sign in** |
-| 403 | missing privilege, a column or site not offered, or a CSRF refusal | shows the failure; a CSRF refusal asks to reload |
+| 403 | missing privilege, a column or site not offered, or a CSRF refusal | shows the failure; a CSRF refusal asks to reload. A missing privilege answers with CARLOS's permission page, told from the CSRF guard's by its marker (`carlos-permission-denied` in `securityError.jsp`) |
 | 404 | the appointment is gone | reloads the range |
 | 409 | stale: the version, status or provider changed | reloads the range |
-| 422 | refused by a rule (`crossesMidnight`, `templateSameDay`, `templateSameWeek`, `invalidTransition`) | names the rule |
+| 422 | refused by a rule (`crossesMidnight`, `siteMismatch`, `templateSameDay`, `templateSameWeek`, `invalidTransition`) | names the rule |
 | 428 | needs confirmation: `confirm` lists the codes (`overlap`, `confirmBooking`, `confirmOnCall`) | asks about the codes not yet confirmed, then sends again with `acknowledged` set to every code confirmed so far |
 
 ## The read path
@@ -145,13 +145,37 @@ has no preference row yet can both insert one when they save a first choice at t
 the insert that commits second fails on the key, and that save is made again as an update of the
 row the other committed. Both saves succeed, the later one standing. Read committed keeps MariaDB
 11.8's snapshot isolation from reporting that insert as "Record has changed since last read"
-instead. `ScheduleContextPersisterIntegrationTest` runs the race on H2 and on MariaDB.
+instead. An existing row is locked before it is read (`ProviderPreferenceDao.findForUpdate`),
+because the save writes every column: a preference page saving at the same moment would otherwise
+have its change written back. `ScheduleContextPersisterIntegrationTest` runs both races on H2 and
+on MariaDB.
 
 A page, range or move reads the session's site, its mobile flag and the group in effect as one
 snapshot (`ScheduleViewContextLoader`). The group in effect is the view chosen for this session
 only, or else the saved preference. All three are read under the session lock that
 `ScheduleWorkspaceContextAction` changes them under. A read therefore never pairs one context
 change's site with another's group, even when the change saved the group to the preference.
+
+A page opened with `?site=` (a legacy schedule link) remembers that site, as the legacy page does,
+unless another choice changed the session's site while the page was being built. A `HEAD` changes
+nothing in the session.
+
+### Which template applies
+
+A provider's day uses the template its schedule row names (`ScheduleShiftLoader`: the active row of
+highest priority, then highest id), the provider's own template before the `Public` one of that
+name, and none on a day marked unavailable. This is what the booking services read
+(`ScheduleManagerImpl`); the legacy day sheet joins every matching row without an order. A template
+code letter means its exact case, and the last row by id where a letter has two (the Ontario and
+British Columbia data give `C` twice), as the legacy day sheet reads them; MariaDB compares the
+column without case, so `ScheduleTemplateCodeDao.findByCodeUncached` settles both itself.
+
+### Whose preventions are read
+
+Prevention warnings are clinical, so the range asks `_prevention r`, and for each patient, in the
+same read-only privilege snapshot as the other rights. The warnings are then built from the patient
+records the range has already read (`PreventionManager.getWarnings(Demographic)`), with one query a
+patient for their preventions and no further privilege check that could change the session.
 
 Times are wall-clock times with no zone, as the legacy schedule shows them (`ScheduleWallClock`).
 The appointment table stores the last minute (`09:14`); the calendar uses an exclusive end
@@ -172,9 +196,13 @@ The appointment table stores the last minute (`09:14`); the calendar uses an exc
    tells the caller nothing about its version, its slot or its neighbours;
 6. the appointment is still the version the page drew (409 `stale`), so a changed appointment is
    refused before the user is asked anything;
-7. the target slot's template rule: `Day` and `Wk` codes refuse a date outside their window
-   (422), and a `Yes` code, or an on-call `Onc` code on another day, needs confirmation (428);
-8. an overlap with another active appointment of that provider, including the morning part of
+7. in a multisite clinic, a move to another provider's column keeps the appointment's site, so that
+   provider must work there (422 `siteMismatch`). Otherwise the appointment would leave that
+   site's schedule and still take the provider's time. The caller's own column is checked too;
+8. the template rules of every slot the appointment would cover, not only the first, as when a
+   booking is drawn by dragging: `Day` and `Wk` codes refuse a date outside their window (422),
+   and a `Yes` code, or an on-call `Onc` code on another day, needs confirmation (428);
+9. an overlap with another active appointment of that provider, including the morning part of
    an overnight appointment from the day before, needs confirmation (428). A deleted (`D`),
    cancelled or no-show appointment is not active: no schedule draws the first, and the legacy
    booking check skips the others.
@@ -205,10 +233,16 @@ legacy Add Appointment form counts only the appointments of the session's progra
 locks every booking path takes (`ScheduleDateDao.lockProviderForScheduleChange`), for the column
 the validator saw the appointment in and the target column, in a fixed order, so no other booking
 or move can change either schedule until the commit. Only then does it read anything, and only
-with locking reads: the appointment (`findForUpdate`; 404 when it is gone or deleted, 409 when its
-column, site or version changed) and the target day (`findDayForBooking`). It then reads the target
-slot's template rule again, after the locking reads so the snapshot rule below holds, answering 422
-when the rule now refuses the date and 428 when it now needs a confirmation the user did not give,
+with locking reads: the target day (`findDayForBooking`), then the appointment (`findForUpdate`;
+404 when it is gone or deleted, 409 when its column, site or version changed). The day comes first
+because the paths that lock several appointments (the day sheet's acknowledge, group cancel and
+delete, recurring changes) take them in ascending id order without a provider lock: a move within
+its own column and day then locks all its rows in one statement and never holds its own row while
+waiting for another. The order cannot rule out a deadlock for a move between days, so when the
+database ends the move's transaction for a conflict, which stores nothing, the action stores the
+move once more, with every check made again. The persister then reads the
+slots' template rules again, after the locking reads so the snapshot rule below holds, answering 422
+when a rule now refuses the date and 428 when it now needs a confirmation the user did not give,
 and answers 428 too when an overlap the user did not confirm has appeared since the check. A
 template edited between the two requests is therefore never applied from the earlier reading. It
 then calls `ScheduleManager.updateAppointment` in
@@ -255,9 +289,9 @@ The scripts in `src/main/webapp/js/schedule-workspace/` are plain browser module
 | --- | --- |
 | `workspace-api.js` | `fetch` for GET and POST, the CSRF header, and the failure kinds (`session`, `csrf`, `forbidden`, `notFound`, `stale`, `invalid`, `badRequest`, `confirm`, `failed`) |
 | `workspace-renderers.js` | builds every cell, header, tooltip and the month strip's small months (`miniMonthGrid`) from DOM nodes and text only; never `innerHTML` with data |
-| `workspace-toolbar.js` | dates, jumps, the multiplier, the calendar popup, the legacy link, and the queue that sends group and site choices one at a time (a refused choice rolls its selector back only if no later choice was made there) |
-| `workspace-calendar.js` | the FullCalendar instance, loading, polling, drag and drop, status clicks and booking. While a drag, a resize or a move the server has not answered is under way, no range replaces the events (a poll is skipped, any other load runs once they end), so a refused move puts back the one appointment it moved, and that appointment cannot be dragged again until its move is answered. A move with no answer, a server error or an unreadable answer may have been stored after all, so the range is read again whatever the polling setting (a failed read says so and offers Retry); a refusal with a reason stored nothing and is not read again. A status click is sent once until it is answered. The date label, the legacy link and the address follow a new date at once; a slot clicked before that date's range has arrived books nothing and says the schedule is still loading. **Today** goes to the clinic date the server last gave; when that answer names a newer date (a page left open past midnight), the page moves on to it, unless another date was chosen meanwhile. FullCalendar 7 reports every date change (`datesSet`), even one inside the range shown, and each is read: the calendar counts reads by its load sequence and never assumes that a date inside the range sends nothing. A click books one slot and a drag over free time (`select`, within one day) books the minutes selected, each through the legacy template prompts (reserved, on call, same day, same week). The month view is the legacy sheet, through FullCalendar's `dayCell*Class` and `dayHeaderClass` hooks, with the last-month and next-month strip below it (`#sw-mini-months`). Printing is FullCalendar's adaptive plugin: on `beforeprint`, while the page still has its screen layout, it measures the calendar and lays it out for paper at its natural height; the page's `@media print` rules leave the toolbar, the links and the tooltip off |
-| `workspace-quicksearch.js` | patient search and next available slot |
+| `workspace-toolbar.js` | dates, jumps, the multiplier, the calendar popup, the legacy link, and the queue that sends group and site choices one at a time (a refused choice rolls its selector back only if no later choice was made there; a choice whose answer was lost is sent once more, and if that is lost too the page says the outcome is unknown and offers a reload) |
+| `workspace-calendar.js` | the FullCalendar instance, loading, polling, drag and drop, status clicks and booking. While a drag, a resize or a move the server has not answered is under way, no range replaces the events (a poll is skipped, any other load runs once they end), so a refused move puts back the one appointment it moved, and that appointment cannot be dragged again until its move is answered. A stored move leaves the new column and version on the appointment at once, so the next drag does not wait for the range. A move refused after another view was opened is not undone there; that view is read instead. A move with no answer, a server error or an unreadable answer may have been stored after all, so the range is read again whatever the polling setting (a failed read says so and offers Retry); a refusal with a reason stored nothing and is not read again. A status click is sent once until it is answered, and the appointment is then held until its new version has been read. The date label, the legacy link and the address follow a new date at once; a slot clicked before that date's range has arrived books nothing and says the schedule is still loading. **Today** goes to the clinic date the server last gave; when that answer names a newer date (a page left open past midnight), the page moves on to it, unless another date was chosen meanwhile. FullCalendar 7 reports every date change (`datesSet`), even one inside the range shown, and each is read: the calendar counts reads by its load sequence and never assumes that a date inside the range sends nothing. A click books one slot and a drag over free time (`select`, within one day) books the minutes selected, each through the legacy template prompts (reserved, on call, same day, same week). A new site opens the page again (`reopenPage`): the groups, providers and clinic messages it offers are written by the server. So does `refresh1()` for a zoomed provider, once the preferences page has saved. Without weekends, a Sunday opens the Monday-to-Friday week after it, as on the legacy page. The month view is the legacy sheet, through FullCalendar's `dayCell*Class` and `dayHeaderClass` hooks, with the last-month and next-month strip below it (`#sw-mini-months`). Printing is FullCalendar's adaptive plugin: on `beforeprint`, while the page still has its screen layout, it measures the calendar and lays it out for paper at its natural height; the page's `@media print` rules leave the toolbar, the links and the tooltip off |
+| `workspace-quicksearch.js` | patient search and next available slot; closing the list removes its rows, so no patient stays in the page |
 | `workspace-sync.js` | the main menu's tab counts and alerts, and the schedule navigation mode (the pages that report back through `window.opener`, booking and editing among them, always open as windows; the menu's sections open from here as they do from the legacy day page) |
 | `workspace-shortcuts.js` | the legacy Alt-key shortcuts and the `*` reason toggle |
 
@@ -272,12 +306,13 @@ style-src-elem 'self'; style-src-attr 'unsafe-inline';
 connect-src 'self'; img-src 'self' data:; font-src 'self'
 ```
 
-Browsers apply it together with the baseline policy every response carries. The nonce admits only
-the two inline blocks the shared CSRF bootstrap (`csrf-token.jspf`) and the logout broadcast
-write; the page publishes it as the `cspNonce` request attribute before the include, as
-`docs/csrf-protection-architecture.md` requires. FullCalendar positions events with `style`
-attributes, so `style-src-attr` allows them. No `<style>` element is allowed, and no inline script
-besides those two blocks.
+Browsers apply it together with the baseline policy every response carries. The page has no inline
+script. The shared CSRF bootstrap (`csrf-token.jspf`) and the logout broadcast
+(`LogoutBroadcastFilter`) link script files of this application, which `'self'` admits; they also
+copy the page's nonce onto their tags, so the page publishes it as the `cspNonce` request attribute
+before the include, as `docs/csrf-protection-architecture.md` requires. An inline block added to
+either later would run only with that nonce. FullCalendar positions events with `style` attributes,
+so `style-src-attr` allows them. No `<style>` element is allowed.
 
 ### FullCalendar
 

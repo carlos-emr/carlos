@@ -168,6 +168,15 @@
         line.appendChild(icon);
       }
     }
+    if (appointment.site) {
+      // The legacy cell's chip: the site's colour beside the status, its name on hover. The name
+      // itself ends the line, where a short appointment may have no room for it.
+      var chip = el(doc, 'span', 'sw-site-chip');
+      chip.title = appointment.site;
+      chip.setAttribute('aria-hidden', 'true');
+      chip.style.backgroundColor = safeColour(appointment.siteColour) || '';
+      line.appendChild(chip);
+    }
     if (appointment.shortLetters) {
       var letters = el(doc, 'span', 'sw-short-letters', appointment.shortLetters);
       var letterColour = safeColour(appointment.shortLetterColour);
@@ -196,7 +205,7 @@
       line.appendChild(cake);
     }
     (appointment.badges || []).forEach(function (badge) {
-      line.appendChild(badgeNode(doc, badge, opts.contextPath));
+      line.appendChild(badgeNode(doc, badge, opts));
     });
 
     var links = (appointment.links || []).filter(function (link) {
@@ -217,34 +226,46 @@
     }
     if (appointment.site) {
       var site = el(doc, 'span', 'sw-appt-site', appointment.site);
-      var siteColour = safeColour(appointment.siteColour);
-      if (siteColour) {
-        site.style.borderLeftColor = siteColour;
-      }
-      holder.appendChild(site);
+      line.appendChild(site);
     }
     return [holder];
   }
 
+  /** Badges whose title only explains the sign: a health card version or a roster status. */
+  var PLAIN_BADGES = {version: true, feeForService: true, notRostered: true};
+
+  /** The badges whose title is patient text, and the general name each has while reasons are hidden. */
+  var BADGE_NAMES = {
+    tickler: ['badge.tickler', 'Tickler'],
+    alert: ['badge.alert', 'Alert'],
+    notes: ['badge.notes', 'Notes'],
+    prevention: ['badge.prevention', 'Prevention warning']
+  };
+
   /**
    * One badge. The prevention warning is the legacy page's stop sign, with the warning as its title
-   * and its text alternative; every other badge is its letter or sign.
+   * and its text alternative; every other badge is its letter or sign. While the provider's reasons
+   * are hidden the title says only what kind of badge it is: the tickler, alert, note or warning
+   * itself could be read over a shoulder, as in the tooltip (tooltipLines).
    */
-  function badgeNode(doc, badge, contextPath) {
+  function badgeNode(doc, badge, opts) {
+    var name = BADGE_NAMES[badge.kind];
+    var title = opts.showReason || !badge.title || PLAIN_BADGES[badge.kind] === true ? badge.title || ''
+      : name ? (opts.label ? opts.label(name[0], name[1]) : name[1]) : '';
     if (badge.kind === 'prevention') {
       var sign = el(doc, 'img', 'sw-prevention-icon');
-      sign.src = (contextPath || '') + '/images/stop_sign.png';
+      sign.src = (opts.contextPath || '') + '/images/stop_sign.png';
       sign.width = 14;
       sign.height = 14;
-      sign.alt = badge.title || '';
-      if (badge.title) {
-        sign.title = badge.title;
+      sign.alt = title;
+      if (title) {
+        sign.title = title;
       }
       return sign;
     }
     var mark = el(doc, 'span', 'sw-badge sw-badge-' + badge.kind, badge.text);
-    if (badge.title) {
-      mark.title = badge.title;
+    if (title) {
+      mark.title = title;
     }
     return mark;
   }

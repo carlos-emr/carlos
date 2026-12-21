@@ -61,6 +61,7 @@ const STEP = {
   confirmed: 'confirming the overlap sends back the code that was asked about and stores the move',
   move: 'a drag to a free slot stores the new time',
   select: 'dragging over free time opens the booking form for the minutes selected',
+  template: 'a template\'s first slot follows its booking rule, and the slot after the template does not',
   reason: 'the * button and the * key hide and show the reasons',
   views: 'the week, month and timeline views load, and Alt+N opens the month',
   month: 'the month is the legacy sheet, with last and next month below it whose weeks open the week view',
@@ -166,6 +167,8 @@ async function workflow(s) {
   const fixture = createUnbookedThrowaway(s);
   registerAppointmentCleanup(s, fixture);
   const owner = h.sqlString(fixture.providerNo);
+  s.cleanup(() => sql.execute(`DELETE FROM scheduledate WHERE provider_no=${owner};
+      DELETE FROM scheduletemplate WHERE provider_no=${owner}`));
   sql.execute(`INSERT INTO property (name,value,provider_no) VALUES ('schedule_open_workspace','true',${owner})`);
   // The schedule opens on the server's today, which can differ from the runner's clock around midnight.
   const today = sql.value("SELECT DATE_FORMAT(CURDATE(),'%Y-%m-%d')");
@@ -349,6 +352,54 @@ async function workflow(s) {
         'Selecting time booked an appointment before the form was saved');
     });
 
+    await s.step(STEP.template, async () => {
+      // A same-week (Wk) block from 09:00 to 10:00, ten days from now: outside the week it may be booked in.
+      const weekly = sql.value(`SELECT BINARY code FROM scheduletemplatecode WHERE confirm='Wk' ORDER BY id LIMIT 1`);
+      h.assert(/^[A-Za-z0-9]$/.test(weekly || ''), 'The database has no same-week (Wk) template code');
+      const timecode = '_'.repeat(36) + weekly.repeat(4) + '_'.repeat(56);
+      const [year, month, day] = sql.value("SELECT DATE_FORMAT(CURDATE() + INTERVAL 10 DAY,'%Y-%m-%d')").split('-');
+      sql.execute(`INSERT INTO scheduletemplate (provider_no,name,summary,timecode)
+          VALUES (${owner},'FAKE week','FAKE week',${h.sqlString(timecode)});
+        INSERT INTO scheduledate (sdate,provider_no,available,priority,hour,creator,status)
+          VALUES (${h.sqlString(`${year}-${month}-${day}`)},${owner},'1','b','FAKE week',${h.sqlString(s.provider)},'A')`);
+      await assertNoViolations(page, 'the workspace before the template day');
+      const address = new URL(page.url());
+      address.search = `?mode=day&year=${Number(year)}&month=${Number(month)}&day=${Number(day)}`;
+      await page.goto(address.href, { waitUntil: 'domcontentloaded' });
+      await settled(page);
+      await page.locator('.sw-bg-template').first().waitFor({ state: 'attached' });
+      const column = await page.locator('.sw-resource-header').first().boundingBox();
+      const clickSlot = async title => {
+        const slot = page.locator(`[title^="${title} - "]`).first();
+        await slot.scrollIntoViewIfNeeded();
+        const box = await slot.boundingBox();
+        await page.mouse.click(column.x + column.width / 2, box.y + box.height / 2);
+      };
+      const dialogs = await h.withExpectedDialogs(page, async () => {
+        const refused = page.waitForEvent('dialog', { timeout: 15000 });
+        await clickSlot('09:00am');
+        await refused;
+      }, { accept: true });
+      h.assert(dialogs.length === 1 && dialogs[0].type === 'alert',
+        `The first slot of a same-week block was not refused (${dialogs.length} dialog(s))`);
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-template');
+      const opened = context.waitForEvent('page', { timeout: 20000 });
+      await clickSlot('10:00am');
+      const form = await opened;
+      try {
+        await form.waitForURL(url => new URL(String(url)).pathname.endsWith('/appointment/addappointment'), { timeout: 20000 });
+        h.assert(new URL(form.url()).searchParams.get('start_time') === '10:00',
+          `The slot after the block opened the booking form for ${new URL(form.url()).searchParams.get('start_time')}`);
+      } finally {
+        await form.close().catch(() => {});
+      }
+      const back = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      await page.locator('#sw-today').click();
+      await back;
+      await settled(page);
+      await cell(seeded.first).waitFor({ state: 'visible' });
+    });
+
     await s.step(STEP.reason, async () => {
       const toggle = page.locator('.sw-reason-toggle').first();
       const reason = cell(seeded.first).locator('.sw-appt-reason');
@@ -444,11 +495,8 @@ async function workflow(s) {
       await page.locator('#sw-today').click();
       await back;
       await settled(page);
-      const dayLoad = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
-        && new URL(r.url()).searchParams.get('mode') === 'day');
-      await page.locator('[data-sw-view="day"]').click();
-      h.assert((await dayLoad).status() === 200, 'The day view did not load again');
-      await settled(page);
+      h.assert(await page.locator('[data-sw-view="day"]').getAttribute('aria-pressed') === 'true',
+        'Today from the week view did not open the day view');
       await cell(seeded.first).waitFor({ state: 'visible' });
     });
 

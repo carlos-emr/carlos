@@ -83,7 +83,8 @@ The workspace draws each appointment from the same data as the legacy day sheet:
 - the links: encounter, billing, master record, Rx, eForms, forms and quick links.
 
 The tooltip lines follow the legacy order. While a provider's reasons are hidden, the tooltip
-shows only the patient's name and the time, so nothing else can be read over a shoulder. The
+shows only the patient's name and the time, and hovering the `!`, `A`, `N` or stop-sign marker says
+only what kind it is, so nothing else can be read over a shoulder. The
 template colours, the scheduled hours, the
 holidays and the appointment counts in the provider headers are also the legacy ones, except that
 in a clinic with several sites a header counts only the appointments the schedule draws.
@@ -99,13 +100,15 @@ time only: no name, no reason and no links.
 ### Toolbar
 
 - **Previous / Today / Next**: move by a day, a week or a month, as the view does. The
-  multiplier box moves several at once, as on the legacy page.
+  multiplier box moves several at once, as on the legacy page. A month from the 29th, 30th or 31st
+  goes to the last day of a month that is shorter.
 - **Group and site selectors**: the choices of the legacy month page's selectors. A group you pick is
   saved to your preferences when you have `_pref` write, so the legacy schedule opens on it too.
-  Without `_pref` write it applies to this session only, and the page says so.
+  Without `_pref` write it applies to this session only, and the page says so. Picking a site opens
+  the page again, because the site decides which groups, providers and clinic messages you see.
 - **View all**: show providers who are not scheduled that day.
 - **Quick search**: find a patient, then book their next available slot. The arrow keys and Enter
-  pick a patient; Tab moves on into the results, to their Rx and Appt buttons and Add New Patient,
+  pick a patient; **Appt** is offered to a login that may book; Tab moves on into the results, to their Rx and Appt buttons and Add New Patient,
   and Escape closes them. The results close when you move on to anything outside the search.
 - **Refresh** reloads the schedule. The page also refreshes on the clinic's
   `refresh.appointmentprovideradminday.jsp` interval. A background refresh does not keep an idle
@@ -121,8 +124,10 @@ time only: no name, no reason and no links.
   that kind of warning: if a warning of another kind appears while you answer (an overlap after
   a template prompt, say), the workspace asks about it too, but another appointment that lands in
   the same place is covered by an overlap you already accepted. An appointment cannot cross
-  midnight. You can move only an appointment whose patient you may
-  change, at a site the schedule shows, in a column you may see.
+  midnight. The template's rules apply to every slot the appointment would cover, not only the
+  first. You can move only an appointment whose patient you may change, at a site the schedule
+  shows, in a column you may see; in a clinic with several sites, the provider you move it to must
+  work at the appointment's site.
 - Click an empty slot, or a time in the time column when one provider is shown, to book an
   appointment there.
 - Drag over free time in one column to book the time you selected: the booking form opens with
@@ -133,7 +138,8 @@ time only: no name, no reason and no links.
   Below the month, **Last Month** and **Next Month** step the month, and the weeks and days of
   the two small months open their week and day, as on the legacy month page.
 - Print the page (Ctrl+P) for the schedule on paper: the toolbar and the links stay off it, the
-  day prints every slot of the day, and the month prints with the two small months.
+  day prints every slot of the day, and the month prints with the two small months, without their
+  **Last Month** and **Next Month** buttons.
 - The legacy keyboard shortcuts work. Each is Alt with the letter your language's bundle assigns
   (in English: Alt+C calendar, Alt+N month, Alt+T today, Alt+V view all, Alt+S search, Alt+I
   ticklers, Alt+L inbox, Alt+M messages, Alt+O consultations, Alt+R reports, Alt+P preferences,
@@ -174,11 +180,15 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - [Drag-select booking](../images/schedule-workspace/09-workspace-drag-select.png): the green band
   from 15:00 to 15:45 is the selection; releasing it opens the booking form for that hour.
 - [Month view printed](../images/schedule-workspace/10-workspace-month-print.png) and
-  [day view printed](../images/schedule-workspace/11-workspace-day-print.png): the toolbar, menu
-  and month strip are left out, and the whole day prints, not the part scrolled into view.
+  [day view printed](../images/schedule-workspace/11-workspace-day-print.png): the toolbar and menu
+  are left out, the month keeps the two small months below it, and the whole day prints, not the
+  part scrolled into view.
 - [A slot clicked while the next day is loading](../images/schedule-workspace/12-workspace-range-loading.png):
   the date has moved on, the day's appointments and template are still being read, and the click
   books nothing and says so.
+- [A move refused in a clinic with two sites](../images/schedule-workspace/13-workspace-site-mismatch.png):
+  the appointment stays with its provider, because the other one does not work at its site. Each
+  appointment carries its site's colour beside the status and its site's name at the end of the line.
 
 ## Differences from the legacy schedule
 
@@ -189,6 +199,14 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   it. The workspace moves to a new date at once and reads it in the background; a slot clicked
   before that read arrives opens nothing, so a booking never skips that day's template rules, and
   the page says the schedule is still loading.
+- **A day off has no template.** A provider marked unavailable for a date has no template colours
+  and no booking rules on it, as in online booking. The legacy day sheet still paints the template
+  saved with the day off.
+- **A provider's own template wins.** When a provider and the public templates use one name, the
+  provider's own is used, as in online booking. The legacy day sheet can draw either.
+- **Prevention warnings need `_prevention` read.** The legacy day sheet shows the stop sign to
+  anyone who sees the schedule. Here a role without `_prevention` read, or one refused it for a
+  patient, sees no warning. Give the role `_prevention` read to show it.
 - **Patient data is loaded in batches.** The legacy page reads each patient once per appointment.
   The workspace reads each range's patients, alerts and ticklers in a few queries.
 - **A missing part says so.** If ticklers, prevention warnings, alerts or notes cannot be loaded,
@@ -205,9 +223,9 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   longer names when only one or two providers of a group are scheduled, and its two-letter names
   for five or more, are not copied: a cell clips a name that does not fit, and hovering shows the
   whole name.
-- **Strict Content Security Policy.** The page's own code is in script files; the only inline
-  script the policy admits is the two nonce-carrying blocks of the shared CSRF bootstrap and the
-  logout broadcast. It loads nothing from another site. See
+- **Strict Content Security Policy.** All of the page's code is in script files, the shared CSRF
+  bootstrap and the logout broadcast included; the page has no inline script. It loads nothing from
+  another site. See
   [Design](design.md#content-security-policy).
 
 The appointment popups themselves (add, edit, search, group records, repeat booking) are the

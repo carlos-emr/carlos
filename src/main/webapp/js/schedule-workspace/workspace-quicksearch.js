@@ -105,7 +105,8 @@
    * Binds the quick search.
    *
    * options: config, api, label(key, fallback), today() (the shown date, yyyy-MM-dd),
-   *          gotoDate(yyyy-MM-dd) (moves the schedule to a day view of that date)
+   *          gotoDate(yyyy-MM-dd) (moves the schedule to a day view of that date),
+   *          sessionEnded() (says the session has ended)
    */
   function install(options) {
     var doc = root.document;
@@ -145,12 +146,26 @@
       }
     }
 
-    /** Closes the dropdown; whatever search was still coming cannot open it again. */
+    /**
+     * Closes the dropdown and drops its rows, so no patient's name, birth date, health number or
+     * telephone number stays in the page once the list is dismissed; whatever search was still
+     * coming cannot open it again.
+     */
     function hide() {
       cancelPending();
       dropdown.hidden = true;
+      clear(dropdown);
       input.setAttribute('aria-expanded', 'false');
       activeIndex = -1;
+    }
+
+    /** Whether a request failed because the session ended; the page then says so, as for any other. */
+    function signedOut(failure) {
+      if (!failure || failure.kind !== 'session' || !options.sessionEnded) {
+        return false;
+      }
+      options.sessionEnded();
+      return true;
     }
 
     function encounterUrl(demographicNo) {
@@ -212,15 +227,8 @@
         badgeElement.textContent = original;
         badgeElement.disabled = false;
       }
-      root.fetch(ctx + '/demographic/FindNextAvailableSlot?providerNos=' + encodeURIComponent(item.providerNo), {
-        credentials: 'same-origin', cache: 'no-store',
-        headers: {'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest'}
-      }).then(function (response) {
-        if (!response.ok) {
-          throw new Error('HTTP ' + response.status);
-        }
-        return response.json();
-      }).then(function (slot) {
+      options.api.getJson(ctx + '/demographic/FindNextAvailableSlot?providerNos='
+        + encodeURIComponent(item.providerNo)).then(function (slot) {
         if (!slot || !slot.found) {
           restore();
           root.alert(label('quickSearch.noSlotsAlert', 'No available slots found in the next {0} days.')
@@ -237,8 +245,11 @@
           + String(slot.day).padStart(2, '0');
         options.gotoDate(date);
         root.popupPage(600, 860, bookingUrl(ctx, booking));
-      }).catch(function () {
+      }).catch(function (failure) {
         restore();
+        if (signedOut(failure)) {
+          return;
+        }
         root.alert(label('quickSearch.slotErrorAlert', 'Unable to find an available slot. Please try again.'));
       });
       hide();
@@ -306,7 +317,8 @@
       line2.appendChild(dobHin);
       var active = !item.status || item.status === 'AC';
       var hasMrp = typeof item.providerNo === 'string' && item.providerNo.trim() !== '';
-      if (active && hasMrp) {
+      // Only a login that may book is offered the booking.
+      if (active && hasMrp && config.canEdit) {
         var appointment = badge('Appt', 'qs-badge-appt', label('quickSearch.badgeApptTitle', 'Book next available appointment'),
           function (event) {
             event.stopPropagation();
@@ -392,10 +404,7 @@
             + encodeURIComponent(detectSearchType(query))
         });
       }).then(function (response) {
-        if (!response.ok || !/application\/json/i.test(response.headers.get('Content-Type') || '')) {
-          throw new Error('HTTP ' + response.status);
-        }
-        return response.json();
+        return options.api.readAnswer(response, true);
       }).then(function (data) {
         if (abortController === controller) {
           render(data);
@@ -404,9 +413,14 @@
         if (failure && failure.name === 'AbortError') {
           return;
         }
-        if (abortController === controller) {
-          failed();
+        if (abortController !== controller) {
+          return;
         }
+        if (signedOut(failure)) {
+          hide();
+          return;
+        }
+        failed();
       });
     }
 
@@ -464,8 +478,7 @@
         }
         return;
       }
-      // The rows of a hidden dropdown stay in the DOM until the next search; never let the keys
-      // pick one the user cannot see.
+      // A hidden dropdown has no rows for the keys to pick.
       if (dropdown.hidden) {
         return;
       }

@@ -11,6 +11,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const quickSearch = require('../src/main/webapp/js/schedule-workspace/workspace-quicksearch');
+const workspaceApi = require('../src/main/webapp/js/schedule-workspace/workspace-api');
 
 test('detectSearchType infers the search the legacy page infers', () => {
   const cases = {
@@ -276,7 +277,7 @@ test('Enter and the arrows confirming an input method composition never pick a r
 
 // A page that can build result rows, for the Appt badge: it finds the patient's provider's next
 // free slot, moves the schedule to that day and opens the booking form there.
-function searchPage(t, slotAnswer) {
+function searchPage(t, slotAnswer, extra = {}) {
   function node(tag) {
     const listeners = {};
     const element = {
@@ -313,6 +314,9 @@ function searchPage(t, slotAnswer) {
   t.after(() => Object.assign(globalThis, saved));
   const json = (body, status = 200) => Promise.resolve({ok: status === 200, status,
     headers: {get: () => 'application/json'}, json: () => Promise.resolve(body)});
+  const signedOut = () => Promise.resolve({ok: true, status: 200, redirected: true,
+    url: 'https://clinic.invalid/carlos/logoutPage', headers: {get: () => 'text/html'}, text: () => Promise.resolve('')});
+  let sessionsEnded = 0;
   Object.assign(globalThis, {
     document: Object.assign(node('document'), {getElementById: (id) => elements[id] || null, createElement: node,
       createTextNode: (value) => ({nodeType: 3, textContent: String(value)})}),
@@ -321,6 +325,9 @@ function searchPage(t, slotAnswer) {
     fetch: (url) => {
       fetched.push(url);
       if (url.includes('/demographic/SearchDemographic')) {
+        if (extra.searchSignedOut) {
+          return signedOut();
+        }
         return json([
           {demographicNo: 42, formattedName: 'FAKE, PATIENT', providerNo: '101', status: 'AC'},
           {demographicNo: 43, formattedName: 'FAKE, NOMRP', providerNo: '', status: 'AC'},
@@ -334,17 +341,19 @@ function searchPage(t, slotAnswer) {
     alert: (message) => alerts.push(message)
   });
   quickSearch.install({
-    config: {contextPath: '/carlos', providerNo: '999998'},
-    api: {csrfToken: () => Promise.resolve('FAKE-token')},
+    config: {contextPath: '/carlos', providerNo: '999998', canEdit: extra.canEdit !== false},
+    api: Object.assign({}, workspaceApi, {csrfToken: () => Promise.resolve('FAKE-token')}),
     label: (key, fallback) => fallback,
     today: () => '2026-12-21',
-    gotoDate: (date) => shownDates.push(date)
+    gotoDate: (date) => shownDates.push(date),
+    sessionEnded: () => { sessionsEnded++; }
   });
   const settle = async () => {
     for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve));
   };
   return {
-    elements, fetched, opened, alerts, shownDates, settle, json,
+    elements, fetched, opened, alerts, shownDates, settle, json, signedOut,
+    sessionsEnded: () => sessionsEnded,
     /** Types a search and lets its debounce and answer run; returns the rows' Appt badges by patient. */
     async search() {
       elements.quickSearch.value = 'FAKE';
@@ -372,6 +381,7 @@ test('Appt finds the provider\'s next free slot, moves the schedule to its day a
   badges[0].fire('click');
   assert.equal(badges[0].disabled, true, 'a second press cannot start another search meanwhile');
   assert.equal(page.elements.quickSearchDropdown.hidden, true);
+  assert.equal(page.elements.quickSearchDropdown.childNodes.length, 0, 'no patient stays in the page once it is closed');
   await page.settle();
 
   assert.equal(page.fetched[1], '/carlos/demographic/FindNextAvailableSlot?providerNos=101');
@@ -403,4 +413,25 @@ test('Appt says so when no slot is free or the search fails, and books nothing',
     assert.equal(badge.textContent, 'Appt', 'the badge is ready to try again');
     assert.equal(badge.disabled, false);
   }
+});
+
+test('a login that may not book is not offered the booking', async (t) => {
+  const page = searchPage(t, () => page.json({}), {canEdit: false});
+  assert.deepEqual(await page.search(), []);
+  assert.match(page.elements.quickSearchDropdown.textContent, /FAKE, PATIENT/, 'the patients are still found');
+});
+
+test('a session that ended during a search or a slot lookup is said so, not taken for a failed search', async (t) => {
+  const slot = searchPage(t, () => slot.signedOut());
+  const [badge] = await slot.search();
+  badge.fire('click');
+  await slot.settle();
+  assert.equal(slot.sessionsEnded(), 1);
+  assert.deepEqual(slot.alerts, []);
+
+  const search = searchPage(t, () => search.json({}), {searchSignedOut: true});
+  await search.search();
+  assert.equal(search.sessionsEnded(), 1);
+  assert.equal(search.elements.quickSearchDropdown.hidden, true);
+  assert.equal(search.elements.quickSearchDropdown.childNodes.length, 0);
 });

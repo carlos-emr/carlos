@@ -124,7 +124,10 @@ test('an appointment cell shows its parts as text and offers only openable non-e
   assert.deepEqual(links, ['E', 'Q']);
   byClass(nodes, 'sw-link')[0].fire('click');
   assert.deepEqual(calls.open, ['encounter']);
-  assert.equal(byClass(nodes, 'sw-appt-site')[0].style.borderLeftColor, 'lightblue');
+  const line = byClass(nodes, 'sw-appt-line')[0];
+  assert.equal(byClass([line], 'sw-site-chip')[0].style.backgroundColor, 'lightblue', 'the site colour is on the first line');
+  assert.equal(byClass([line], 'sw-site-chip')[0].title, 'FAKE Site');
+  assert.equal(byClass([line], 'sw-appt-site')[0].textContent, 'FAKE Site');
   assert.equal(byClass(nodes, 'sw-appt')[0].getAttribute('data-sw-appointment'), 'a-1', 'the cell names its appointment');
 });
 
@@ -132,7 +135,7 @@ test('a prevention warning is the stop sign, titled with the warning, and other 
   const doc = fakeDocument();
   const nodes = render.appointmentNodes(doc, appointment({badges: [
     {kind: 'prevention', text: '', title: 'FAKE vaccine is overdue for this patient'},
-    {kind: 'tickler', text: '!', title: 'FAKE tickler'}]}), options().opts);
+    {kind: 'tickler', text: '!', title: 'FAKE tickler'}]}), options({showReason: true}).opts);
   const sign = byClass(nodes, 'sw-prevention-icon')[0];
   assert.equal(sign.tagName, 'IMG');
   assert.equal(sign.src, '/carlos/images/stop_sign.png');
@@ -142,6 +145,26 @@ test('a prevention warning is the stop sign, titled with the warning, and other 
   const tickler = byClass(nodes, 'sw-badge-tickler')[0];
   assert.equal(tickler.textContent, '!');
   assert.equal(tickler.title, 'FAKE tickler');
+});
+
+test('while reasons are hidden a badge says only what kind it is', () => {
+  const doc = fakeDocument();
+  const nodes = render.appointmentNodes(doc, appointment({badges: [
+    {kind: 'prevention', text: '', title: 'FAKE vaccine is overdue'},
+    {kind: 'tickler', text: '!', title: 'Tickler Msg: FAKE tickler'},
+    {kind: 'alert', text: 'A', title: 'FAKE alert'},
+    {kind: 'notes', text: 'N', title: 'FAKE note'},
+    {kind: 'feeForService', text: '$', title: 'Fee for service'},
+    {kind: 'later', text: '?', title: 'FAKE text of a kind added later'}
+  ]}), options().opts);
+  const titles = (name) => byClass(nodes, name).map((node) => node.title);
+  assert.deepEqual(titles('sw-prevention-icon'), ['Prevention warning']);
+  assert.equal(byClass(nodes, 'sw-prevention-icon')[0].alt, 'Prevention warning');
+  assert.deepEqual(titles('sw-badge-tickler'), ['Tickler']);
+  assert.deepEqual(titles('sw-badge-alert'), ['Alert']);
+  assert.deepEqual(titles('sw-badge-notes'), ['Notes']);
+  assert.deepEqual(titles('sw-badge-feeForService'), ['Fee for service'], 'a roster status is not patient text');
+  assert.ok(!titles('sw-badge-later').some((title) => /FAKE/.test(title || '')), 'an unknown kind shows nothing');
 });
 
 test('the site label shows the site even when it has no colour', () => {

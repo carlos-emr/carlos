@@ -108,6 +108,7 @@
       hideCancelled: readStorage('localStorage', 'hideCancelled') === 'true',
       extra: extra
     };
+    state.date = weekDate(state.date, state.mode);
     var range = null;
     // The request the range on screen answers (rangeParameters as JSON). Booking reads the
     // range's templates, so it waits until the range of the view now shown has arrived.
@@ -125,9 +126,14 @@
     // beside the reverted one. A load asked for meanwhile runs once both are back to zero.
     var activeDrags = 0;
     var pendingMoves = 0;
+    // Counts the views opened (day, week, month, timeline): a move answered after another was opened
+    // is not undone there.
+    var viewsShown = 0;
     // Appointments whose move the server has not answered: held where they were dropped, so a
     // second drag cannot start from a position the first move's revert would undo.
     var moving = {};
+    // Appointments whose status was just changed: held until a range brings their new version.
+    var outdated = {};
     var pendingReload = false;
     // A reason or cancelled-visibility change made during a drag or a move, drawn once it settles.
     var pendingRedraw = false;
@@ -240,7 +246,8 @@
       if (action === 'move') {
         var token = failure.error === 'templateSameDay' ? 'sameDay'
           : failure.error === 'templateSameWeek' ? 'sameWeek'
-            : failure.error === 'crossesMidnight' ? 'crossesMidnight' : 'moveFailed';
+            : failure.error === 'crossesMidnight' ? 'crossesMidnight'
+              : failure.error === 'siteMismatch' ? 'siteMismatch' : 'moveFailed';
         notice(token, {level: token === 'moveFailed' ? 'error' : 'warning'});
         return;
       }
@@ -255,6 +262,11 @@
       root.location.reload();
     }
 
+    /** Opens the view shown now again from the server: its settings, selectors and messages. */
+    function reopenPage() {
+      root.location.href = toolbarModule.workspaceUrl(ctx, state);
+    }
+
     // ----------------------------------------------------------- popups, sync
 
     var sync = syncModule.install({
@@ -263,9 +275,11 @@
         load();
       },
       reloadPage: function () {
-        // refresh1(): the legacy page leaves a zoomed view; so does this one.
+        // refresh1(), after the preferences or the provider finder have saved something: the page
+        // is read again for its new settings, and a zoomed view is left, as on the legacy page.
         if (state.zoomProvider) {
-          unzoomTo(state.date, state.mode);
+          state.zoomProvider = null;
+          reopenPage();
           return;
         }
         reloadPage();
@@ -275,9 +289,25 @@
       }
     });
 
+    /**
+     * The top menu's Schedule tab while the page was opened with every provider shown. From another
+     * view it goes back to the day sheet; on the day sheet it switches between every provider and
+     * the scheduled ones, as the legacy page's reloads do (syncMenu keeps its key in step).
+     */
     root.review = function (key) {
+      if (state.mode !== 'day' && allowed('day')) {
+        changeMode('day');
+        return;
+      }
       setViewAll(String(key) === '1');
     };
+
+    function syncMenu() {
+      var tab = doc.querySelector('[data-menu-action="review"]');
+      if (tab) {
+        tab.setAttribute('data-review-key', state.viewAll ? '0' : '1');
+      }
+    }
 
     /**
      * Records the appointment the next chart opens for (/provider/ViewStoreApptInSession). Best
@@ -302,14 +332,22 @@
       });
     }
 
-    /** POSTs a link's parameters to a named window, as the legacy postViaForm does. */
+    /**
+     * POSTs a link's parameters to a window, as the legacy postViaForm does: a named one, or a new
+     * tab for a login that opens tabs. The window is opened here, inside the click: once the token
+     * has been waited for, a browser may no longer count an opening as the user's and block it.
+     */
     function postToWindow(url, windowName, height, width) {
+      var tab = sync.mode() === 'tab';
+      var target = tab ? windowName + '-' + Date.now() : windowName;
+      var opened = tab ? root.open('', target)
+        : root.open('', target, syncModule.features(height || 700, width || 720));
       api.csrfToken().then(function (token) {
         var parts = url.split('?');
         var form = doc.createElement('form');
         form.method = 'post';
         form.action = parts[0];
-        form.target = windowName;
+        form.target = target;
         new URLSearchParams(parts[1] || '').forEach(function (value, name) {
           var input = doc.createElement('input');
           input.type = 'hidden';
@@ -322,13 +360,14 @@
         csrf.name = 'CSRF-TOKEN';
         csrf.value = token;
         form.appendChild(csrf);
-        if (sync.mode() !== 'tab') {
-          root.open('', windowName, syncModule.features(height || 700, width || 720));
-        }
         doc.body.appendChild(form);
         form.submit();
         doc.body.removeChild(form);
       }).catch(function (failure) {
+        // Nothing was sent: do not leave the empty window behind.
+        if (opened && !opened.closed) {
+          opened.close();
+        }
         report(failure, 'link');
       });
     }
@@ -362,6 +401,13 @@
 
     // -------------------------------------------------------------- booking
 
+    // The server writes a template's times to the second ("2026-12-21T09:00:00"), a clicked or
+    // selected time is read to the minute. Compare minutes: as text, the longer form of a minute
+    // sorts after the shorter one, and a slot would miss the template that starts with it.
+    function minuteOf(time) {
+      return String(time).slice(0, 16);
+    }
+
     /** The template interval of a provider at a time, or null. */
     function templateAt(resourceId, date) {
       if (!range) {
@@ -370,7 +416,7 @@
       var at = render.isoMinute(date);
       for (var i = 0; i < range.templates.length; i++) {
         var template = range.templates[i];
-        if (template.resourceId === resourceId && template.start <= at && at < template.end) {
+        if (template.resourceId === resourceId && minuteOf(template.start) <= at && at < minuteOf(template.end)) {
           return template;
         }
       }
@@ -385,7 +431,7 @@
       var from = render.isoMinute(date);
       var to = render.isoMinute(new Date(date.getTime() + minutes * 60000));
       return range.templates.filter(function (template) {
-        return template.resourceId === resourceId && template.start < to && from < template.end;
+        return template.resourceId === resourceId && minuteOf(template.start) < to && from < minuteOf(template.end);
       });
     }
 
@@ -429,8 +475,13 @@
       query.append('duration', duration);
       var url = ctx + '/appointment/addappointment?' + query.toString();
       var refusal = null;
-      var question = null;
+      var questions = [];
       var ownWindow = false;
+      function ask(question) {
+        if (questions.indexOf(question) < 0) {
+          questions.push(question);
+        }
+      }
       templates.forEach(function (template) {
         var rule = template.confirm;
         if (rule === 'Day' && !template.allowDay) {
@@ -438,9 +489,9 @@
         } else if (rule === 'Wk' && !template.allowWeek) {
           refusal = refusal || label('sameWeek', 'This slot can only be booked within the same week.');
         } else if (rule === 'Yes') {
-          question = question || label('confirmBooking', 'This time slot is reserved. Book it anyway?');
+          ask(label('confirmBooking', 'This time slot is reserved. Book it anyway?'));
         } else if (rule === 'Onc' && !template.allowDay) {
-          question = question || label('confirmOnCall', 'This is an on-call slot. Book it anyway?');
+          ask(label('confirmOnCall', 'This is an on-call slot. Book it anyway?'));
         }
         // The legacy sheet opens a reserved, same-day or on-call booking in a window of its own.
         ownWindow = ownWindow || rule === 'Yes' || rule === 'Day' || (rule === 'Onc' && !template.allowDay);
@@ -449,7 +500,8 @@
         root.alert(refusal);
         return;
       }
-      if (question && !root.confirm(question)) {
+      // One prompt that names every reason to ask, as for a move.
+      if (questions.length && !root.confirm(questions.join('\n\n'))) {
         return;
       }
       if (ownWindow) {
@@ -558,8 +610,13 @@
         providerNo: appointment.resourceId,
         currentStatus: appointment.status,
         nextStatus: appointment.nextStatus
-      }).then(function () {
+      }).then(function (answer) {
         delete statusPending[key];
+        // The version drawn is no longer the stored one: until the schedule has been read again,
+        // another click or a drag of this appointment would come back as someone else's change.
+        appointment.status = answer && answer.status ? answer.status : appointment.status;
+        appointment.nextStatus = null;
+        outdated[appointment.id] = true;
         load();
       }).catch(function (failure) {
         delete statusPending[key];
@@ -605,9 +662,24 @@
         start: render.isoMinute(event.start),
         end: render.isoMinute(moveEnd(event, appointment))
       };
+      var shownOn = viewsShown;
       pendingMoves++;
       moving[appointment.id] = true;
       send([]);
+
+      // Puts the appointment back where it was, unless another view has been opened meanwhile:
+      // FullCalendar would then add the old view's copy of it to the new one. That view is read
+      // once the move is over in any case (settled moves let its waiting load run).
+      function revert() {
+        // The appointment leaves from under the pointer, which reports no leave: its tooltip would
+        // stay on the page.
+        hideTooltip();
+        if (shownOn === viewsShown) {
+          info.revert();
+        } else {
+          pendingReload = true;
+        }
+      }
 
       function settled() {
         pendingMoves = Math.max(0, pendingMoves - 1);
@@ -622,8 +694,16 @@
       // one code, so this ends.
       function send(acknowledged) {
         fields.acknowledged = acknowledged.length ? acknowledged.join(',') : null;
-        api.postForm(ctx + '/schedule/workspace/move', fields).then(function () {
+        api.postForm(ctx + '/schedule/workspace/move', fields).then(function (answer) {
           settled();
+          // The appointment drawn is the stored one now. Until the range has been read again (or
+          // if that fails), the next drag or click must start from its new column and version.
+          appointment.resourceId = target;
+          appointment.start = fields.start + ':00';
+          appointment.end = fields.end + ':00';
+          if (answer && answer.editVersion) {
+            appointment.editVersion = answer.editVersion;
+          }
           notice('moved', {level: 'success'});
           load();
         }).catch(function (failure) {
@@ -635,12 +715,12 @@
               send(acknowledged.concat(asked));
               return;
             }
-            info.revert();
+            revert();
             settled();
             flushReload();
             return;
           }
-          info.revert();
+          revert();
           settled();
           report(failure, 'move');
           // The revert shows where the drag started, which need not be where the server has it: a
@@ -690,6 +770,10 @@
     function hideTooltip() {
       if (tooltip) {
         tooltip.hidden = true;
+        // Not only hidden: no reason, note or alert stays in the page once the pointer has left.
+        while (tooltip.firstChild) {
+          tooltip.removeChild(tooltip.firstChild);
+        }
       }
     }
 
@@ -815,6 +899,10 @@
         calendar.removeAllEventSources();
         calendar.addEventSource({id: 'sw', events: events()});
       });
+      if (state.mode === 'week' && range && range.resources.length === 1) {
+        // The week's provider need not have been on the view it was opened from.
+        setWeekName(range.resources[0]);
+      }
       var resourceView = state.mode === 'day' || state.mode === 'timeline';
       if (range && resourceView && range.resources.length === 0) {
         notice('noProviders', {level: 'info'});
@@ -927,6 +1015,10 @@
       if (poll && inFlight) {
         return Promise.resolve();
       }
+      if (!poll) {
+        // This read is the one that was waiting, if any was.
+        pendingReload = false;
+      }
       if (inFlight) {
         inFlight.abort();
       }
@@ -949,6 +1041,7 @@
         }
         range = answer;
         rangeKey = JSON.stringify(parameters);
+        outdated = {};
         var force = pendingRedraw;
         pendingRedraw = false;
         apply(force);
@@ -1025,6 +1118,7 @@
         dateLabel.textContent = dateLabel.textContent + ' \u2014 ' + holiday.name;
       }
       renderMiniMonths();
+      syncMenu();
       try {
         root.history.replaceState(null, '', toolbarModule.workspaceUrl(ctx, state));
       } catch (refused) {
@@ -1115,6 +1209,16 @@
     }
 
     /**
+     * The date a week view opens on. Without weekends the week runs from Monday to Friday, and a
+     * Sunday means the week after it: the row it starts on the month sheet, and the week the legacy
+     * page shows. FullCalendar would take the week before.
+     */
+    function weekDate(date, mode) {
+      var sunday = mode === 'week' && !config.weekends && toolbarModule.parseDate(date).getDay() === 0;
+      return sunday ? toolbarModule.jump(date, 'day', 1) : date;
+    }
+
+    /**
      * Shows a date (and optionally another mode). The range is read from datesSet. FullCalendar 7
      * sends datesSet for every date it is given, even one inside the range already shown
      * (CHANGE_DATE builds a new date profile, and the render runs at once), so that range is read
@@ -1129,9 +1233,11 @@
       // a read of its own. Today sets its own check after this call.
       todayCheck = null;
       var before = sequence;
+      date = weekDate(date, mode || state.mode);
       state.date = date;
       if (mode && mode !== state.mode) {
         state.mode = mode;
+        viewsShown++;
         resourcesKey = '';
         slotKey = '';
         range = null;
@@ -1153,7 +1259,7 @@
     }
 
     /**
-     * Leaves a zoomed provider for a date, as refresh1(), Today and the quick search do. The
+     * Leaves a zoomed provider for a date, as Today and the quick search do. The
      * columns change even when the range does not, and a range already shown sends no datesSet,
      * so that case loads here.
      */
@@ -1234,11 +1340,13 @@
 
     function setViewAll(on) {
       state.viewAll = !!on;
+      renderToolbar();
       load();
     }
 
     function setAllProviders(on) {
       state.allProviders = !!on;
+      renderToolbar();
       load();
     }
 
@@ -1255,8 +1363,17 @@
       return api.postForm(ctx + '/schedule/workspace/context', fields);
     });
 
-    /** Posts a group or site choice and reloads the schedule once the server has accepted it. */
+    // Choices not answered yet, and whether the page is to be opened again once there are none.
+    var contextPending = 0;
+    var reopenDue = false;
+
+    /**
+     * Posts a group or site choice and reloads the schedule once the server has accepted it. A site
+     * decides which groups and providers the group selector offers and which clinic messages are
+     * shown, so after a site the page itself is opened again, as the legacy selector does.
+     */
     function postContext(fields, select) {
+      contextPending++;
       submitContext(fields, select, function (answer) {
         var sessionOnly = doc.getElementById('sw-session-only');
         if (sessionOnly && answer && 'group' in fields) {
@@ -1266,16 +1383,36 @@
         resourcesKey = '';
         // A week is one provider's: after another group or site, that provider may not be in the
         // view (the server would refuse the week), so go back to the day of the new view, as the
-        // legacy page does.
+        // legacy page does. A week opened next, from any view, starts from the new view too.
+        state.weekProvider = null;
+        if ('site' in fields) {
+          reopenDue = true;
+          if (state.mode === 'week') {
+            state.mode = 'day';
+          }
+          return;
+        }
+        if (reopenDue) {
+          return;
+        }
         if (state.mode === 'week') {
-          state.weekProvider = null;
           if (navigateTo(state.date, 'day')) {
             return;
           }
         }
         load();
-      }, function (failure) {
+      }, function (failure, unknown) {
+        if (unknown && failure && failure.name !== 'AbortError') {
+          // Sent twice and never answered: the server may be using the new choice or the old one.
+          notice('contextUnknown', {actions: [{label: label('reload', 'Reload page'), run: reloadPage}]});
+          return;
+        }
         report(failure, 'context');
+      }).then(function () {
+        contextPending--;
+        if (reopenDue && contextPending === 0) {
+          reopenPage();
+        }
       });
     }
 
@@ -1603,10 +1740,11 @@
         activeDrags = Math.max(0, activeDrags - 1);
         flushReload();
       },
-      // A second drag or resize of an appointment whose move is unanswered is not let go.
+      // A second drag or resize of an appointment whose move is unanswered, or whose new version
+      // has not been read yet, is not let go.
       eventAllow: function (span, dragged) {
         var dto = dragged && dragged.extendedProps ? dragged.extendedProps.sw : null;
-        return !(dto && moving[dto.id]);
+        return !(dto && (moving[dto.id] || outdated[dto.id]));
       },
       eventDrop: move,
       eventResize: move,
@@ -1635,7 +1773,8 @@
         },
         gotoDate: function (date) {
           unzoomTo(date, dateMode());
-        }
+        },
+        sessionEnded: sessionEnded
       });
     }
 
