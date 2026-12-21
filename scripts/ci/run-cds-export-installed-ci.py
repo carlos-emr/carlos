@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Qualify the exact packaged export through the installed CLI and authenticated TLS browser.
 
 Only fresh CI-owned containers/databases are accepted. Production classes come

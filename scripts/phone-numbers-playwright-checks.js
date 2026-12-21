@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /**
  * Real browser, server and MariaDB checks for telephone entry. Run on an isolated
  * devcontainer with npm run test:phone-numbers-playwright. Only synthetic records

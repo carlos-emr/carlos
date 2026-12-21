@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const fs = require('node:fs');

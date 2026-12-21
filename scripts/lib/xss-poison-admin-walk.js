@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Shared implementation of the Administration-panel stored-markup walk (xss-poison). Two scripts run it, one
 // per half of the menu, so each stays well inside its time budget on a busy host:
 //   xss-poison-admin-users-billing  (part 1)  and  xss-poison-admin-reports-system  (part 2).

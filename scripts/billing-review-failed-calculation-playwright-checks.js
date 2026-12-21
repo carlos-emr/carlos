@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /* A malformed configured fee must block every private-bill save/print action. */
 const h = require('./lib/playwright-harness');
 const {captureScheduleContext, assertScheduleContext, seedScheduleAppointment} = require('./lib/native-schedule-context');

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const { sqlString } = require('./playwright-harness');
 
 const TICKLER_LINK_TABLE = 10; // CaseManagementNoteLink.TICKLER

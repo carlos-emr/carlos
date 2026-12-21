@@ -1058,45 +1058,5 @@
   "io.github.carlos_emr.carlos.webserv.transfer_objects.ScheduleTemplateCodeTransfer": {
     "default": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"><bookinglimit>0</bookinglimit></ns0:value>",
     "populated": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"><bookinglimit>7</bookinglimit><code>A</code><color>7</color><confirm>7</confirm><description>7</description><duration>7</duration><id>7</id></ns0:value>"
-  },
-  "io.github.carlos_emr.carlos.ws.Client": {
-    "default": "<ns1:value xmlns:ns0=\"http://ws.hnr.oscarehr.org/\" xmlns:ns1=\"urn:carlos:jaxb-compatibility\"><hidden>false</hidden><lockbox>false</lockbox></ns1:value>",
-    "populated": "<ns1:value xmlns:ns0=\"http://ws.hnr.oscarehr.org/\" xmlns:ns1=\"urn:carlos:jaxb-compatibility\"><birthDate>2026-07-15T13:14:15-04:00</birthDate><city>7</city><firstName>7</firstName><gender>M</gender><hidden>true</hidden><hiddenChangeDate>2026-07-15T13:14:15-04:00</hiddenChangeDate><hin>7</hin><hinType>7</hinType><hinValidEnd>2026-07-15T13:14:15-04:00</hinValidEnd><hinValidStart>2026-07-15T13:14:15-04:00</hinValidStart><hinVersion>7</hinVersion><image>Bw==</image><lastName>7</lastName><linkingId>7</linkingId><lockbox>true</lockbox><province>7</province><sin>7</sin><streetAddress>7</streetAddress><updated>2026-07-15T13:14:15-04:00</updated><updatedBy>7</updatedBy></ns1:value>"
-  },
-  "io.github.carlos_emr.carlos.ws.DuplicateHinException": {
-    "default": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"/>",
-    "populated": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"/>"
-  },
-  "io.github.carlos_emr.carlos.ws.Gender": {
-    "default": "<ns1:value xmlns:ns0=\"http://ws.hnr.oscarehr.org/\" xmlns:ns1=\"urn:carlos:jaxb-compatibility\">M</ns1:value>",
-    "populated": "<ns1:value xmlns:ns0=\"http://ws.hnr.oscarehr.org/\" xmlns:ns1=\"urn:carlos:jaxb-compatibility\">M</ns1:value>"
-  },
-  "io.github.carlos_emr.carlos.ws.HelloWorld": {
-    "default": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"/>",
-    "populated": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"/>"
-  },
-  "io.github.carlos_emr.carlos.ws.HelloWorld2": {
-    "default": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"/>",
-    "populated": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"><arg0>7</arg0></ns0:value>"
-  },
-  "io.github.carlos_emr.carlos.ws.HelloWorld2Response": {
-    "default": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"/>",
-    "populated": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"><return>7</return></ns0:value>"
-  },
-  "io.github.carlos_emr.carlos.ws.HelloWorldResponse": {
-    "default": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"/>",
-    "populated": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"><return>7</return></ns0:value>"
-  },
-  "io.github.carlos_emr.carlos.ws.InvalidHinException": {
-    "default": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"/>",
-    "populated": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"/>"
-  },
-  "io.github.carlos_emr.carlos.ws.MatchingClientParameters": {
-    "default": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"><maxEntriesToReturn>0</maxEntriesToReturn><minScore>0</minScore></ns0:value>",
-    "populated": "<ns0:value xmlns:ns0=\"urn:carlos:jaxb-compatibility\"><maxEntriesToReturn>7</maxEntriesToReturn><minScore>7</minScore><firstName>7</firstName><lastName>7</lastName><birthDate>2026-07-15T13:14:15-04:00</birthDate><hin>7</hin></ns0:value>"
-  },
-  "io.github.carlos_emr.carlos.ws.MatchingClientScore": {
-    "default": "<ns1:value xmlns:ns0=\"http://ws.hnr.oscarehr.org/\" xmlns:ns1=\"urn:carlos:jaxb-compatibility\"><score>0</score></ns1:value>",
-    "populated": "<ns1:value xmlns:ns0=\"http://ws.hnr.oscarehr.org/\" xmlns:ns1=\"urn:carlos:jaxb-compatibility\"><client><birthDate>2026-07-15T13:14:15-04:00</birthDate><city>7</city><firstName>7</firstName><gender>M</gender><hidden>true</hidden><hiddenChangeDate>2026-07-15T13:14:15-04:00</hiddenChangeDate><hin>7</hin><hinType>7</hinType><hinValidEnd>2026-07-15T13:14:15-04:00</hinValidEnd><hinValidStart>2026-07-15T13:14:15-04:00</hinValidStart><hinVersion>7</hinVersion><image>Bw==</image><lastName>7</lastName><linkingId>7</linkingId><lockbox>true</lockbox><province>7</province><sin>7</sin><streetAddress>7</streetAddress><updated>2026-07-15T13:14:15-04:00</updated><updatedBy>7</updatedBy></client><score>7</score></ns1:value>"
   }
 }

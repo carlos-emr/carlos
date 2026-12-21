@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/ca/ontario/health/hcv/Faultexception.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 30.77,
+    "instructions": 33.33,
+    "branches": 100.0,
+    "sourceBlob": "169f1421621773ead8ce79ed8c4f3444180f9800"
+  },
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Finding 240 (#4598), the Save and Exit half. User path: Schedule ▸ Search ▸ Master Record ▸ E-Chart ▸
 // Forms menu ▸ ADFv2 ▸ type ▸ Save and Exit ▸ confirm.
 //

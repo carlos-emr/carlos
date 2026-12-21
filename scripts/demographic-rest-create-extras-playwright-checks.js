@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Creates patients through the session REST endpoint (POST /ws/rs/demographics) with extras, as an
  * integrating client does for the cell phone (key demo_cell), and reads the result back from the

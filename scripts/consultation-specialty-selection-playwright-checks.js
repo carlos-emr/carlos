@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Issue #4188: imported specialty names must not be coerced to numeric service IDs.
 // Open each owned specialist through Administration > Consultation Settings and
 // verify the rendered editor, its HTTP response and the selected specialty.

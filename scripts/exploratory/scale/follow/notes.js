@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Read the full signed encounter through the eChart, including the source
 // retained for editing. All text in the matrix is synthetic.

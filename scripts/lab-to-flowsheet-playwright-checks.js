@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * A lab result created in CARLOS flows into the patient's measurements, the Diabetes Flowsheet and the Health
  * Tracker (coverage plan: lab-to-flowsheet).

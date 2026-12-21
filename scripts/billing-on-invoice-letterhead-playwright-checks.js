@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // billing-on-invoice-letterhead: the clinic's invoice letterhead on an Ontario third-party (private) invoice. When an
 // active document of the letterhead document type exists ("invoice letterhead", carlos.properties
 // invoice_head_logo_doctype), the invoice's header shows that image (billing/ca/on/DisplayInvoiceLogo) in place of the

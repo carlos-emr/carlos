@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Modifications by CARLOS Contributors, 2026.
 // One-time environment initializer for the Vascular Tracker browser checks
 // (clinical-forms-save-reopen-vascular-tracker, -save and -script).

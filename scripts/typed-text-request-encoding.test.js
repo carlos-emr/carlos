@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /**
  * Source tests for the pages that put what a user typed, a patient's name or a lab's test name
  * into a request without encoding it (issue #6991):

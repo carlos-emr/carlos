@@ -1,6 +1,7 @@
 /*
  * Copyright (c) 2026 CARLOS EMR Project. All Rights Reserved.
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License, version 3 or any later version.
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */

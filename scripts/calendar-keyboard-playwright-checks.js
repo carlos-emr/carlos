@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The shared date-box calendar (share/calendar/calendar-setup.js, the Calendar.setup shim over Flatpickr) used from
  * the keyboard, on four pages that use it (#5058). Before, most calendar buttons (an <img>, or an <a> with no href)

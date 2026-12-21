@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Require real locked Chromium to stop after audit timeout and SIGTERM/SIGINT.
 
 Needs npm ci and the locked Playwright Chromium installation. This integration

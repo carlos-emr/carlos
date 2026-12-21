@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Issue #5279 section 2: the pandemic-flu (H1N1) form's Pregnant and Remote Setting boxes.
  * User path: E-Chart ▸ Preventions ▸ H1N1 ▸ Completed, date, lot, comment, Pregnant ▸ Save; the record ▸ Pregnant off,

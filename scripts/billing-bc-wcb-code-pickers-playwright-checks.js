@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The BC WCB form's code lookups: the Search links beside ICD9, Body Part and Nature of Injury open
  * billing/CA/BC/support/Icd9, support/BodyPart and support/NatureInjury, which list the codes matching the box's

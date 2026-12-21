@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // ISMP Canada's Do Not Use list bans a trailing zero ("1.0 mg" is read as 10 mg) and a missing
 // leading zero (".5 mg" is read as 5 mg) in medication text (#6185).
 // Rx record > Dosage; Rx > re-prescribe a dose finer than a thousandth > leave Min and Max >

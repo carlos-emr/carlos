@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The diagnostic (Dx) code search: do its results equal the codes that match what was typed? (wave 7, search-sort)
  * User path: Schedule > Preferences (Edit your personal setting) > Clinical > Default Billing Dx Code > Search > the Dx search window:

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Appointment popups -> window.opener.refresh() of the day sheet (risk sweep "lost
  * popup openers"; coverage plan §2.2 scheduling, opener contracts).

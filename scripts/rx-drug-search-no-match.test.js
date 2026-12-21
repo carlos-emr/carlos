@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
 // SearchDrug3.jsp's drug search: DrugRef answers a search with no match with one placeholder row, "None found"

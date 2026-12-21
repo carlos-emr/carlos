@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Follow-up visits, beyond the catalogue's first Save/reopen/print checks:
 // Forms > create a baseline > saved chart entry > correct or clear an answer >
 // Save > latest chart entry. Require a new immutable revision, exact intended

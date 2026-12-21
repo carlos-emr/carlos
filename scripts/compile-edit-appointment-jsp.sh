@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 #
 # Compile the packaged Edit Appointment JSP with the deployment's Jasper,
 # including the generated servlet. Translation alone misses Java errors such

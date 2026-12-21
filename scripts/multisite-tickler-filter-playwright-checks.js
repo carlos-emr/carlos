@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Issue #4865: Schedule > Tickler > Assigned to clinic > provider > Create Report.
  * Requires multisites=on; otherwise skips. Two owned clinics contain respectively three

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Demographic Report Tool criteria, each checked against what the criterion means (gap-records, §3.6).
  * patient-set-cohort and demographic-report-favourites use only last name, sex and an id list; this one
