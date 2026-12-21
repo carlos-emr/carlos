@@ -118,12 +118,13 @@ test('a schedule-section entry navigates in place when the schedule shell is on'
   const menu = loadMainMenu({scheduleNav: true});
   menu.click({'data-menu-url': '/carlos/tickler/ViewTicklerMain', 'data-menu-section': '',
     'data-menu-popup': 'page2', 'data-menu-window': 'ticklerPage'});
-  assert.equal(menu.sandbox.location.href, '/carlos/tickler/ViewTicklerMain?scheduleNav=1');
+  assert.equal(menu.sandbox.location.href, 'https://clinic.invalid/carlos/tickler/ViewTicklerMain?scheduleNav=1');
   assert.deepEqual(menu.calls, []);
 
   menu.click({'data-menu-url': '/carlos/web/inboxhub/Inboxhub?method=displayInboxForm#top',
     'data-menu-section': '', 'data-menu-popup': 'inbox', 'data-menu-size': '800'});
-  assert.equal(menu.sandbox.location.href, '/carlos/web/inboxhub/Inboxhub?method=displayInboxForm&scheduleNav=1#top');
+  assert.equal(menu.sandbox.location.href,
+    'https://clinic.invalid/carlos/web/inboxhub/Inboxhub?method=displayInboxForm&scheduleNav=1#top');
 });
 
 test('Alt-click escapes the schedule shell to a new tab', () => {
@@ -149,7 +150,7 @@ test('a saved navigation mode switches the menu between popups and the schedule 
   menu.sandbox.applyScheduleNavigationPreference('focused');
   assert.deepEqual(earlier, ['focused'], 'the page\'s own hook still runs');
   menu.click(tickler);
-  assert.equal(menu.sandbox.location.href, '/carlos/tickler/ViewTicklerMain?scheduleNav=1');
+  assert.equal(menu.sandbox.location.href, 'https://clinic.invalid/carlos/tickler/ViewTicklerMain?scheduleNav=1');
 
   menu.sandbox.applyScheduleNavigationPreference('popup');
   menu.click(tickler);
@@ -247,7 +248,7 @@ test('an entry on this site whose path starts with // stays on this site', () =>
     const menu = loadMainMenu({scheduleNav: true});
     menu.click({'data-menu-url': url, 'data-menu-section': '', 'data-menu-popup': 'page2',
       'data-menu-window': 'ticklerPage'});
-    assert.ok(menu.sandbox.location.href.startsWith('/elsewhere.invalid/'),
+    assert.ok(menu.sandbox.location.href.startsWith('https://clinic.invalid/elsewhere.invalid/'),
       'followed as a path on this site, not a protocol-relative address: ' + menu.sandbox.location.href);
   }
 });

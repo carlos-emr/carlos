@@ -85,17 +85,23 @@ try {
     });
 } catch(e) {}
 
-function appendScheduleMenuQueryParam(url, key, value) {
-    var parts = String(url).split('#');
-    var base = parts[0];
-    var fragment = parts.length > 1 ? '#' + parts.slice(1).join('#') : '';
-    var joiner = base.indexOf('?') === -1 ? '?' : '&';
-    return base + joiner + encodeURIComponent(key) + '=' + encodeURIComponent(value) + fragment;
+/**
+ * The schedule-shell address of a menu section: this page's own address with the entry's path,
+ * query and fragment, and scheduleNav=1 added to the end of the query, as before. It is built on
+ * this page's URL, so it can only be an address on this site whatever the entry holds.
+ */
+function scheduleMenuSectionAddress(url) {
+    var address = new window.URL(window.location.href);
+    var entry = new window.URL(url, address.href);
+    address.pathname = entry.pathname;
+    address.search = (entry.search ? entry.search + '&' : '?') + 'scheduleNav=1';
+    address.hash = entry.hash;
+    return address.toString();
 }
 
 function openScheduleMenuSection(url, popupAction, clickEvent) {
     if (scheduleNavActive && !(clickEvent && clickEvent.altKey)) {
-        window.location.href = appendScheduleMenuQueryParam(url, 'scheduleNav', '1');
+        window.location.href = scheduleMenuSectionAddress(url);
         return false;
     }
     if (scheduleNavActive && clickEvent && clickEvent.altKey) {
