@@ -38,6 +38,10 @@ package io.github.carlos_emr.carlos.schedule.workspace;
  *                               appointment
  * @param screenLinks            the forms, eForms and quick links the provider shows on every
  *                               appointment
+ * @param navigationMode         how the schedule's menu opens screens ({@code popup}, {@code tab} or
+ *                               {@code focused}), resolved as the legacy schedule resolves it
+ * @param resourceBaseUrl        the clinic's resource and help address ({@code resource_base_url},
+ *                               replaced by a stored {@code resource_baseurl} property), blank for none
  * @since 2026-12-21
  */
 public record ScheduleWorkspaceSettings(int startHour, int endHour, int everyMin, String myGroupNo,
@@ -50,7 +54,8 @@ public record ScheduleWorkspaceSettings(int startHour, int endHour, int everyMin
                                         boolean daySheetButton, boolean eformInAppointment,
                                         boolean doctorColour, boolean multisites, String billRegion,
                                         String billingDefaultView, int refreshSeconds,
-                                        boolean confirmRiskyDrag, ScreenLinks screenLinks) {
+                                        boolean confirmRiskyDrag, ScreenLinks screenLinks,
+                                        String navigationMode, String resourceBaseUrl) {
 
     /** The group a provider without a chosen group schedules under. */
     public static final String DEFAULT_GROUP = ".default";
@@ -70,7 +75,7 @@ public record ScheduleWorkspaceSettings(int startHour, int endHour, int everyMin
                 weekendsInWeekView, showReasonDefault, toggleReasonByProvider, receptionistAltView,
                 showTypeWithReason, showShortLetters, showAlertBadge, showNotesBadge, showEncounterLink,
                 displayTimeline, daySheetButton, eformInAppointment, doctorColour, multisites, billRegion,
-                billingDefaultView, refreshSeconds, confirmRiskyDrag, screenLinks);
+                billingDefaultView, refreshSeconds, confirmRiskyDrag, screenLinks, navigationMode, resourceBaseUrl);
     }
 
     /**

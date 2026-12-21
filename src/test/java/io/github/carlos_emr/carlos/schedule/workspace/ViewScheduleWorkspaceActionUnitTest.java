@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.apache.struts2.ActionSupport;
@@ -66,7 +67,7 @@ class ViewScheduleWorkspaceActionUnitTest {
         info = loggedIn(SELF);
         page = ScheduleWorkspaceFixtures.range(info, ScheduleWorkspaceMode.DAY, TODAY, 1);
         model = new ScheduleWorkspaceViewModel("0123456789", "", "{}", "/carlos/provider/providercontrol", "day",
-                false, true, true, "", List.of(), ".default", false, false, List.of(), "", "", List.of(), false);
+                false, true, true, "", List.of(), ".default", false, false, List.of(), "", "", List.of(), false, Map.of());
         when(validator.validatePage(any(), any())).thenReturn(Optional.of(page));
         when(assembler.assemble(any(), any(), any())).thenReturn(model);
         when(siteDao.getAllActiveSites()).thenReturn(List.of(new Site("FAKE Clinic", "FC", "#00ff00", (byte) 1)));

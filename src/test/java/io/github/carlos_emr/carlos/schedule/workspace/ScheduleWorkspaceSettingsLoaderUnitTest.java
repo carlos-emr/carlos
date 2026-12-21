@@ -146,7 +146,8 @@ class ScheduleWorkspaceSettingsLoaderUnitTest {
             load();
 
             verify(userPropertyDao).getProviderPropertiesByNames(SELF, List.of(UserProperty.PATIENT_NAME_LENGTH,
-                    UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS, UserProperty.HIDE_OLD_ECHART_LINK_IN_APPT));
+                    UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS, UserProperty.HIDE_OLD_ECHART_LINK_IN_APPT,
+                    UserProperty.SCHEDULE_NAVIGATION_MODE, UserProperty.ENCOUNTER_OPEN_IN_TAB));
             verify(preferenceDao, never()).persist(any());
             verify(preferenceDao, never()).merge(any());
         }
@@ -329,6 +330,58 @@ class ScheduleWorkspaceSettingsLoaderUnitTest {
             stored(8, 18, 15).setAppointmentScreenLinkNameDisplayLength(0);
 
             assertThat(load().screenLinks().nameLength()).isEqualTo(1);
+        }
+    }
+
+    @Nested
+    @DisplayName("navigation mode and resource address")
+    class NavigationAndResources {
+
+        @ParameterizedTest(name = "saved {0}, encounter tab {1} -> {2}")
+        @CsvSource(nullValues = "null", value = {
+                "tab, null, tab",
+                "focused, null, focused",
+                "popup, yes, popup",
+                "junk, yes, popup",
+                "null, yes, tab",
+                "null, YES, tab",
+                "null, no, focused",
+                "null, null, focused"})
+        @DisplayName("the navigation mode is resolved as the legacy schedule resolves it")
+        void shouldResolveNavigationMode_asTheLegacyScheduleDoes(String saved, String encounterTab, String expected) {
+            user.put(UserProperty.SCHEDULE_NAVIGATION_MODE, saved);
+            user.put(UserProperty.ENCOUNTER_OPEN_IN_TAB, encounterTab);
+
+            assertThat(load().navigationMode()).isEqualTo(expected);
+        }
+
+        @Test
+        @DisplayName("the resource address is the clinic property when none is stored")
+        void shouldUseClinicResourceAddress_whenNoPropertyIsStored() {
+            properties.setProperty("resource_base_url", " https://fake-resources.example/ ");
+
+            assertThat(load().resourceBaseUrl()).isEqualTo("https://fake-resources.example/");
+        }
+
+        @Test
+        @DisplayName("a stored resource_baseurl replaces the clinic property, even when empty")
+        void shouldUseStoredResourceAddress_whenOneIsStored() {
+            properties.setProperty("resource_base_url", "https://fake-resources.example/");
+            UserProperty stored = new UserProperty();
+            stored.setName(ScheduleWorkspaceSettingsLoader.RESOURCE_BASE_URL_PROPERTY);
+            stored.setValue("https://fake-clinic.example/help");
+            when(userPropertyDao.getProp(ScheduleWorkspaceSettingsLoader.RESOURCE_BASE_URL_PROPERTY)).thenReturn(stored);
+
+            assertThat(load().resourceBaseUrl()).isEqualTo("https://fake-clinic.example/help");
+
+            stored.setValue(null);
+            assertThat(load().resourceBaseUrl()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("no resource address at all is blank")
+        void shouldReturnBlankResourceAddress_whenNoneIsConfigured() {
+            assertThat(load().resourceBaseUrl()).isEmpty();
         }
     }
 }

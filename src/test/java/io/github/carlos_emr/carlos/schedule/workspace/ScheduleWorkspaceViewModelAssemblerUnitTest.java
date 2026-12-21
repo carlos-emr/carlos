@@ -193,19 +193,76 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
     }
 
     @Test
-    @DisplayName("labels strip the legacy access-key markup and every label has text")
-    void shouldStripMarkup_fromLabels() {
+    @DisplayName("script labels are plain text in every bundle and every label has text")
+    void shouldReturnPlainText_fromScriptLabels() {
         Map<String, String> english = ScheduleWorkspaceViewModelAssembler.labels(Locale.ENGLISH);
         Map<String, String> french = ScheduleWorkspaceViewModelAssembler.labels(Locale.FRENCH);
+        Map<String, String> polish = ScheduleWorkspaceViewModelAssembler.labels(Locale.of("pl"));
 
-        assertThat(english.get("today")).isEqualTo("Today");
-        assertThat(french.get("today")).isEqualTo("AuJourd'hui");
-        assertThat(english).containsKeys("day", "week", "month", "timeline", "restricted", "warning.ticklers",
-                "quickSearch.failed");
-        assertThat(english.values()).allSatisfy(label -> {
-            assertThat(label).isNotBlank();
-            assertThat(label).doesNotContain("<").doesNotContain(">");
-        });
+        assertThat(english.get("week")).isEqualTo("Week");
+        assertThat(french.get("week")).isEqualTo("Semaine");
+        assertThat(polish.get("week")).isEqualTo("Tydzi\u0119");
+        assertThat(polish.get("groupView")).isEqualTo("Zobacz wszystkich podmiot\u00f3w w grupie");
+        assertThat(english).containsKeys("week", "timeline", "restricted", "warning.ticklers", "quickSearch.failed",
+                "statusFailed", "groupView", "multiplierError");
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.of("es"), Locale.of("pl"),
+                Locale.of("pt", "BR"))) {
+            assertThat(ScheduleWorkspaceViewModelAssembler.labels(locale).values()).allSatisfy(label -> {
+                assertThat(label).isNotBlank();
+                assertThat(label).doesNotContain("<").doesNotContain(">").doesNotContain("&#");
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("page labels are plain text, keyed by message key, in every bundle")
+    void shouldReturnPlainText_fromPageLabels() {
+        Map<String, String> english = ScheduleWorkspaceViewModelAssembler.pageLabels(Locale.ENGLISH);
+        Map<String, String> french = ScheduleWorkspaceViewModelAssembler.pageLabels(Locale.FRENCH);
+        Map<String, String> polish = ScheduleWorkspaceViewModelAssembler.pageLabels(Locale.of("pl"));
+
+        assertThat(english).containsEntry("tickler.ticklerEdit.btnToday", "Today")
+                .containsEntry("schedule.workspace.openLegacy", "Open legacy schedule");
+        assertThat(french).containsEntry("provider.appointmentProviderAdminDay.schedView", "Voir l'horaire")
+                .containsEntry("tickler.ticklerEdit.btnToday", "Aujourd'hui");
+        assertThat(polish).containsEntry("provider.appointmentprovideradminmonth.btnGo", "I\u015a\u0106")
+                .containsEntry("provider.providerchangepassword.title", "Zmiana has\u0142a");
+        for (Locale locale : List.of(Locale.ENGLISH, Locale.FRENCH, Locale.of("es"), Locale.of("pl"),
+                Locale.of("pt", "BR"))) {
+            Map<String, String> labels = ScheduleWorkspaceViewModelAssembler.pageLabels(locale);
+            assertThat(labels).hasSize(english.size());
+            assertThat(labels.values()).allSatisfy(label -> {
+                assertThat(label).isNotBlank();
+                assertThat(label).doesNotContain("<").doesNotContain(">").doesNotContain("&#");
+            });
+        }
+    }
+
+    @ParameterizedTest(name = "{0} reads as {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            "<u>V</u>oir l'horaire|Voir l'horaire",
+            "Tydzi&#X119;|Tydzi\u0119",
+            "podmiot&#x0f3;w|podmiot\u00f3w",
+            "caf&#233;|caf\u00e9",
+            "Tom &amp; Jerry|Tom & Jerry",
+            "&lt;none&gt;|<none>",
+            "a&nbsp;b|a\u00a0b",
+            "&#0;|&#0;",
+            "&#xD800;|&#xD800;",
+            "&#x110000;|&#x110000;",
+            "&bogus;|&bogus;",
+            "&#X0f3|&#X0f3",
+            "plain|plain"})
+    @DisplayName("plainText strips markup and decodes only valid character references")
+    void shouldDecodeOnlyValidReferences_whenReadingPlainText(String raw, String expected) {
+        assertThat(ScheduleWorkspaceViewModelAssembler.plainText(raw)).isEqualTo(expected);
+    }
+
+    @Test
+    @DisplayName("plainText keeps a blank or missing message blank")
+    void shouldReturnBlank_forBlankMessage() {
+        assertThat(ScheduleWorkspaceViewModelAssembler.plainText(null)).isEmpty();
+        assertThat(ScheduleWorkspaceViewModelAssembler.plainText("")).isEmpty();
     }
 
     @Test
@@ -303,6 +360,43 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
         assertThat(model.fullCalendarLocale()).isEmpty();
         assertThat(model.assetVersion()).matches("[0-9a-f]{10}");
         assertThat(model.legacyUrl()).isEqualTo(PAGE.legacyUrl());
+    }
+
+    @Test
+    @DisplayName("the config carries the saved navigation mode and the legacy shortcuts for this provider")
+    void shouldCarryNavigationModeAndShortcuts_inConfig() throws Exception {
+        when(settingsLoader.load(SELF)).thenReturn(settings().navigationMode("tab")
+                .resourceBaseUrl("https://FAKE-help.example/").build());
+
+        Map<String, Object> config = config(assembler.assemble(day(), VIEW, PAGE));
+
+        assertThat(config).containsEntry("navigationMode", "tab");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> shortcuts = (List<Map<String, Object>>) config.get("shortcuts");
+        assertThat(shortcuts).extracting(shortcut -> shortcut.get("kind")).startsWith("admin", "calendar", "edoc",
+                "resources", "help").endsWith("logout");
+        assertThat(shortcuts).filteredOn(shortcut -> "msg".equals(shortcut.get("kind"))).singleElement()
+                .satisfies(msg -> assertThat(msg).containsEntry("keyCode", 77).containsEntry("url",
+                        "/carlos/messenger/DisplayMessages?providerNo=" + SELF + "&userName=FAKE-First+FAKE-Doctor")
+                        .containsEntry("height", 800).containsEntry("width", 1200)
+                        .containsEntry("monthOnly", false));
+    }
+
+    @Test
+    @DisplayName("the page labels reach the view model")
+    void shouldCarryPageLabels_inViewModel() {
+        ScheduleWorkspaceViewModel model = assembler.assemble(day(), VIEW, PAGE);
+
+        assertThat(model.labels()).isEqualTo(ScheduleWorkspaceViewModelAssembler.pageLabels(Locale.ENGLISH))
+                .containsEntry("schedule.workspace.title", "Schedule");
+    }
+
+    @Test
+    @DisplayName("the user name is the logged-in provider's first and last name, and blank without one")
+    void shouldComposeUserName_fromLoggedInProvider() {
+        assertThat(ScheduleWorkspaceViewModelAssembler.userName(info)).isEqualTo("FAKE-First FAKE-Doctor");
+        assertThat(ScheduleWorkspaceViewModelAssembler.userName(new LoggedInInfo())).isEmpty();
+        assertThat(ScheduleWorkspaceViewModelAssembler.userName(null)).isEmpty();
     }
 
     @Test

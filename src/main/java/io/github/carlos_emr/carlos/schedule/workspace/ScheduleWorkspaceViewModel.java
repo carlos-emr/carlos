@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * What {@code WEB-INF/jsp/schedule/workspace.jsp} renders: the page frame around the calendar. The
@@ -39,6 +40,8 @@ import java.util.List;
  * @param selectedSiteColour  the selected site's colour, empty when none
  * @param clinicMessages      the active clinic messages, in the legacy order
  * @param clinicMessagesFailed whether the clinic messages could not be loaded (the page says so)
+ * @param labels              the page's words by message key, in the request locale, as plain text:
+ *                            markup removed and character references decoded (the JSP encodes them)
  * @since 2026-12-21
  */
 public record ScheduleWorkspaceViewModel(String assetVersion, String fullCalendarLocale, String configJson,
@@ -47,7 +50,8 @@ public record ScheduleWorkspaceViewModel(String assetVersion, String fullCalenda
                                          List<ScheduleResourceResolver.GroupOption> groupOptions,
                                          String selectedGroup, boolean groupSessionOnly, boolean multisites,
                                          List<SiteOption> sites, String selectedSite, String selectedSiteColour,
-                                         List<ClinicMessage> clinicMessages, boolean clinicMessagesFailed) {
+                                         List<ClinicMessage> clinicMessages, boolean clinicMessagesFailed,
+                                         Map<String, String> labels) {
 
     /**
      * One site the caller may choose.

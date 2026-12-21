@@ -168,6 +168,8 @@ final class ScheduleWorkspaceFixtures {
         private boolean multisites;
         private String billRegion = "ON";
         private ScheduleWorkspaceSettings.ScreenLinks screenLinks = ScheduleWorkspaceSettings.ScreenLinks.NONE;
+        private String navigationMode = "popup";
+        private String resourceBaseUrl = "";
 
         SettingsBuilder hours(int start, int end) {
             this.startHour = start;
@@ -236,6 +238,16 @@ final class ScheduleWorkspaceFixtures {
             return this;
         }
 
+        SettingsBuilder navigationMode(String mode) {
+            this.navigationMode = mode;
+            return this;
+        }
+
+        SettingsBuilder resourceBaseUrl(String url) {
+            this.resourceBaseUrl = url;
+            return this;
+        }
+
         SettingsBuilder screenLinks(ScheduleWorkspaceSettings.ScreenLinks links) {
             this.screenLinks = links;
             return this;
@@ -245,7 +257,7 @@ final class ScheduleWorkspaceFixtures {
             return new ScheduleWorkspaceSettings(startHour, endHour, everyMin, group, 0, 11, true, false, true,
                     receptionistAltView, showTypeWithReason, showShortLetters, showAlertBadge, showNotesBadge,
                     showEncounterLink, true, daySheetButton, eformInAppointment, doctorColour, multisites,
-                    billRegion, "", 0, true, screenLinks);
+                    billRegion, "", 0, true, screenLinks, navigationMode, resourceBaseUrl);
         }
     }
 }

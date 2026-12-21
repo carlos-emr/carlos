@@ -24,7 +24,7 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 
 /**
  * Reads {@link ScheduleWorkspaceSettings} for one provider: one preference row, one batch of user
- * properties and the clinic properties (#7452).
+ * properties, the clinic's stored resource address and the clinic properties (#7452).
  *
  * <p>Unlike the legacy page's {@code ProviderPreferencesUIBean.getProviderPreference}, a read never
  * creates the provider's preference row: a provider without one gets the entity's defaults (8 to
@@ -44,7 +44,10 @@ public class ScheduleWorkspaceSettingsLoader {
     private static final int FULL_NAME_LENGTH = 25;
 
     private static final List<String> USER_PROPERTIES = List.of(UserProperty.PATIENT_NAME_LENGTH,
-            UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS, UserProperty.HIDE_OLD_ECHART_LINK_IN_APPT);
+            UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS, UserProperty.HIDE_OLD_ECHART_LINK_IN_APPT,
+            UserProperty.SCHEDULE_NAVIGATION_MODE, UserProperty.ENCOUNTER_OPEN_IN_TAB);
+    /** The clinic-wide property that replaces {@code resource_base_url}, as the legacy day page reads it. */
+    static final String RESOURCE_BASE_URL_PROPERTY = "resource_baseurl";
 
     private final ProviderPreferenceDao providerPreferenceDao;
     private final UserPropertyDAO userPropertyDao;
@@ -119,7 +122,22 @@ public class ScheduleWorkspaceSettingsLoader {
                 property("default_view", ""),
                 Math.max(0, positive(property("refresh.appointmentprovideradminday.jsp", "-1"))),
                 preferenceResolver.resolve(providerNo).confirmRiskyDrag(),
-                stored == null ? ScheduleWorkspaceSettings.ScreenLinks.NONE : screenLinks(stored));
+                stored == null ? ScheduleWorkspaceSettings.ScreenLinks.NONE : screenLinks(stored),
+                UserProperty.resolveScheduleNavigationMode(user.get(UserProperty.SCHEDULE_NAVIGATION_MODE),
+                        "yes".equalsIgnoreCase(user.get(UserProperty.ENCOUNTER_OPEN_IN_TAB))),
+                resourceBaseUrl());
+    }
+
+    /**
+     * The address the Resources and Help shortcuts open, as {@code appointmentprovideradminday.jsp}
+     * picks it: {@code resource_base_url}, unless a {@code resource_baseurl} property is stored.
+     */
+    private String resourceBaseUrl() {
+        UserProperty stored = userPropertyDao.getProp(RESOURCE_BASE_URL_PROPERTY);
+        if (stored != null) {
+            return stored.getValue() == null ? "" : stored.getValue().trim();
+        }
+        return property("resource_base_url", "");
     }
 
     /** Copies the preference's lazily loaded link collections while the transaction is open. */

@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.Logger;
@@ -28,6 +29,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
+import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
@@ -61,27 +63,22 @@ public class ScheduleWorkspaceViewModelAssembler {
     private static final int ASSET_TOKEN_LENGTH = 10;
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Pattern MARKUP = Pattern.compile("<[^>]*>");
+    private static final Pattern CHARACTER_REFERENCE = Pattern.compile("&(#[xX]([0-9A-Fa-f]{1,6})|#([0-9]{1,7})|(amp|lt|gt|quot|apos|nbsp));");
 
     /**
      * The words the scripts show: name in the page's JSON, message key, and the English text used
      * when a bundle lacks the key.
      */
     private static final String[][] LABELS = {
-            {"day", "global.day", "Day"},
             {"week", "provider.appointmentProviderAdminDay.week", "Week"},
-            {"month", "global.month", "Month"},
             {"timeline", "schedule.workspace.timeline", "Timeline"},
-            {"today", "global.today", "Today"},
             {"prevDay", "provider.appointmentProviderAdminDay.viewPrevDay", "View Previous DAY"},
             {"nextDay", "provider.appointmentProviderAdminDay.viewNextDay", "View Next DAY"},
             {"prevWeek", "provider.appointmentProviderAdminDay.weekBack", "Previous week"},
             {"nextWeek", "provider.appointmentProviderAdminDay.weekForward", "Next week"},
             {"prevMonth", "provider.appointmentProviderAdminDay.monthBack", "Previous month"},
             {"nextMonth", "provider.appointmentProviderAdminDay.monthForward", "Next month"},
-            {"weeks", "provider.appointmentProviderAdminDay.weeks", "weeks"},
-            {"months", "provider.appointmentProviderAdminDay.months", "months"},
             {"weekLetter", "provider.appointmentProviderAdminDay.weekLetter", "W"},
-            {"monthLetter", "appointment.addappointment.msgM", "M"},
             {"weekView", "provider.appointmentProviderAdminDay.weekView", "Week view"},
             {"zoomView", "provider.appointmentProviderAdminDay.zoomView", "zoom view"},
             {"expandReason", "provider.appointmentProviderAdminDay.expandreason", "Expand Reason"},
@@ -97,7 +94,6 @@ public class ScheduleWorkspaceViewModelAssembler {
             {"onUnbilled", "provider.appointmentProviderAdminDay.onUnbilled",
                     "You are about to delete the previous billing, are you sure?"},
             {"restricted", "schedule.workspace.restricted", "Occupied (Restricted)"},
-            {"loading", "schedule.workspace.loading", "Loading the schedule..."},
             {"loadFailed", "schedule.workspace.loadFailed", "The schedule could not be loaded."},
             {"retry", "schedule.workspace.retry", "Retry"},
             {"reload", "schedule.workspace.reload", "Reload page"},
@@ -110,7 +106,9 @@ public class ScheduleWorkspaceViewModelAssembler {
             {"notFound", "schedule.workspace.notFound",
                     "This appointment no longer exists. The schedule has been refreshed."},
             {"invalidTransition", "schedule.workspace.invalidTransition",
-                    "The appointment status could not be changed."},
+                    "This appointment's status cannot be changed that way."},
+            {"statusFailed", "schedule.workspace.statusFailed",
+                    "The appointment status could not be changed. Try again."},
             {"moveFailed", "schedule.workspace.moveFailed", "The appointment could not be moved."},
             {"crossesMidnight", "schedule.workspace.crossesMidnight", "An appointment cannot run past midnight."},
             {"overlap", "schedule.workspace.overlap",
@@ -133,16 +131,13 @@ public class ScheduleWorkspaceViewModelAssembler {
                     "Most responsible provider colours could not be loaded."},
             {"warning.pregnancy", "schedule.workspace.warning.pregnancy", "Pregnancy forms could not be loaded."},
             {"warning.other", "schedule.workspace.warning.other", "Some schedule details could not be loaded."},
-            {"sessionOnlyGroup", "schedule.workspace.sessionOnlyGroup",
-                    "View filter changed for this session only."},
             {"contextFailed", "schedule.workspace.contextFailed", "The schedule view could not be changed."},
             {"tabAlertsFailed", "schedule.workspace.tabAlertsFailed", "Inbox counts could not be refreshed."},
-            {"openLegacy", "schedule.workspace.openLegacy", "Open legacy schedule"},
-            {"allProviders", "schedule.workspace.allProviders", "All providers"},
-            {"refresh", "schedule.workspace.refresh", "Refresh"},
             {"dismiss", "schedule.workspace.dismiss", "Dismiss"},
-            {"close", "global.close", "Close"},
-            {"noProviders", "schedule.workspace.noProviders", "No provider in this view has a schedule."},
+            {"noProviders", "schedule.workspace.noProviders", "No provider in this view is scheduled on this day."},
+            {"groupView", "provider.appointmentProviderAdminDay.viewAllProv", "View all providers in the group"},
+            {"multiplierError", "provider.appointmentProviderAdminDay.multiplierError",
+                    "Please enter a valid number between 1 and 99"},
             {"quickSearch.noPatientsFound", "provider.appointmentProviderAdminDay.quickSearch.noPatientsFound",
                     "No patients found"},
             {"quickSearch.addNewPatient", "provider.appointmentProviderAdminDay.quickSearch.addNewPatient",
@@ -163,6 +158,61 @@ public class ScheduleWorkspaceViewModelAssembler {
             {"quickSearch.slotErrorAlert", "provider.appointmentProviderAdminDay.quickSearch.slotErrorAlert",
                     "Could not find next available slot. Please try again."},
             {"quickSearch.failed", "schedule.workspace.quickSearchFailed", "The patient search failed."},
+    };
+
+    /**
+     * The words {@code workspace.jsp} shows, by message key, with the English text used when a bundle
+     * lacks the key. Read on the server so the page gets plain text: several translations of these
+     * legacy keys underline an access key ({@code <u>V</u>er todos}) or spell letters as character
+     * references ({@code Miesi&#X105;c}), which the page would otherwise show literally once encoded.
+     */
+    private static final String[][] PAGE_LABELS = {
+            {"provider.appointmentProviderAdminDay.title", "Appointment Access"},
+            {"schedule.workspace.title", "Schedule"},
+            {"schedule.workspace.openLegacy", "Open legacy schedule"},
+            {"schedule.workspace.openLegacyTitle", "Open this view in the legacy schedule"},
+            {"provider.appointmentProviderAdminDay.viewPrevDay", "View Previous DAY"},
+            {"provider.appointmentProviderAdminDay.viewNextDay", "View Next DAY"},
+            {"provider.appointmentProviderAdminDay.clickToOpenCalendar", "Click to open calendar"},
+            {"provider.appointmentProviderAdminDay.weekLetter", "W"},
+            {"appointment.addappointment.msgM", "M"},
+            {"provider.appointmentProviderAdminDay.monthBack", "Previous month"},
+            {"provider.appointmentProviderAdminDay.weekBack", "Previous week"},
+            {"provider.appointmentProviderAdminDay.multiplier", "Enter number of weeks/months to jump"},
+            {"provider.appointmentProviderAdminDay.weekForward", "Next week"},
+            {"provider.appointmentProviderAdminDay.monthForward", "Next month"},
+            {"provider.appointmentProviderAdminDay.weeks", "weeks"},
+            {"provider.appointmentProviderAdminDay.months", "months"},
+            {"provider.appointmentProviderAdminDay.hideCancelled", "Hide cancelled appointments"},
+            {"provider.appointmentProviderAdminDay.showCancelled", "Show cancelled appointments"},
+            {"provider.appointmentProviderAdminDay.viewAllProv", "View all providers in the group"},
+            {"provider.appointmentProviderAdminDay.viewAll", "All"},
+            {"provider.appointmentProviderAdminDay.schedView", "Schedule"},
+            {"provider.appointmentProviderAdminDay.viewDaySched", "View your daily schedule"},
+            {"provider.appointmentProviderAdminDay.viewMonthSched", "View your monthly template"},
+            {"tickler.ticklerEdit.btnToday", "Today"},
+            {"global.day", "Day"},
+            {"provider.appointmentprovideradminmonth.btnMonth", "Month"},
+            {"schedule.workspace.timeline", "Timeline"},
+            {"schedule.workspace.allProviders", "All providers"},
+            {"provider.appointmentProviderAdminDay.findProvider", "Find a Provider"},
+            {"provider.appointmentProviderAdminDay.enterLastname", "Enter Lastname"},
+            {"provider.appointmentprovideradminmonth.btnGo", "GO"},
+            {"provider.appointmentprovideradminmonth.formAllClinics", "---all clinic---"},
+            {"global.group", "Group"},
+            {"global.default", "default"},
+            {"schedule.workspace.refresh", "Refresh"},
+            {"schedule.workspace.loading", "Loading the schedule..."},
+            {"schedule.workspace.clinicMessage", "Clinic message"},
+            {"schedule.workspace.dismiss", "Dismiss"},
+            {"schedule.workspace.clinicMessagesFailed", "Clinic messages could not be loaded."},
+            {"schedule.workspace.sessionOnlyGroup", "View filter changed for this session only."},
+            {"schedule.workspace.calendarLabel", "Appointment schedule"},
+            {"provider.appointmentProviderAdminDay.quickSearch.placeholder", "Search"},
+            {"provider.appointmentProviderAdminDay.quickSearch.ariaLabel",
+                    "Search patients by name, HIN, phone, or address"},
+            {"provider.appointmentProviderAdminDay.quickSearch.clearTitle", "Clear search"},
+            {"provider.providerchangepassword.title", "Change Password"},
     };
 
     private final ScheduleWorkspaceSettingsLoader settingsLoader;
@@ -259,11 +309,26 @@ public class ScheduleWorkspaceViewModelAssembler {
                 settings.toggleReasonByProvider(), settings.displayTimeline(), settings.refreshSeconds(),
                 settings.confirmRiskyDrag(), fullCalendarLocale.isEmpty() ? "en" : fullCalendarLocale,
                 licenseKey(), selectedGroup, groupSessionOnly, settings.multisites(),
-                selectedSite.isEmpty() ? "none" : selectedSite, page.legacyUrl(), labels(locale));
+                selectedSite.isEmpty() ? "none" : selectedSite, page.legacyUrl(), settings.navigationMode(),
+                ScheduleShortcutComposer.compose(ScheduleMessages.of(locale),
+                        new ScheduleShortcutComposer.Context(page.contextPath(), self, userName(loggedInInfo),
+                                settings, settings.resourceBaseUrl())),
+                labels(locale));
         return new ScheduleWorkspaceViewModel(assetVersion(), fullCalendarLocale, json(config), page.legacyUrl(),
                 request.mode().parameter(), request.viewAll(), canDay, canMonth, weekProviderName, groupOptions,
                 selectedGroup, groupSessionOnly, settings.multisites(), siteOptions, selectedSite, selectedSiteColour,
-                List.copyOf(messages), messagesFailed);
+                List.copyOf(messages), messagesFailed, pageLabels(locale));
+    }
+
+    /** The provider's first and last name, as the legacy shortcuts pass it to Messenger and Consultations. */
+    static String userName(LoggedInInfo loggedInInfo) {
+        Provider provider = loggedInInfo == null ? null : loggedInInfo.getLoggedInProvider();
+        if (provider == null) {
+            return "";
+        }
+        String first = provider.getFirstName() == null ? "" : provider.getFirstName();
+        String last = provider.getLastName() == null ? "" : provider.getLastName();
+        return first + " " + last;
     }
 
     private void requireOffered(LoggedInInfo loggedInInfo, ScheduleWorkspaceSettings settings,
@@ -363,14 +428,75 @@ public class ScheduleWorkspaceViewModelAssembler {
         }
     }
 
+    /**
+     * @param locale the request locale
+     * @return the words the scripts show, by the name they look them up under, as plain text
+     */
     static Map<String, String> labels(Locale locale) {
         ScheduleMessages messages = ScheduleMessages.of(locale);
         Map<String, String> labels = new LinkedHashMap<>();
         for (String[] label : LABELS) {
-            // Some legacy labels underline their access key (<u>T</u>oday); the scripts set text.
-            labels.put(label[0], MARKUP.matcher(messages.get(label[1], label[2])).replaceAll(""));
+            labels.put(label[0], plainText(messages.get(label[1], label[2])));
         }
         return labels;
+    }
+
+    /**
+     * @param locale the request locale
+     * @return the words the page shows, by message key, as plain text
+     */
+    static Map<String, String> pageLabels(Locale locale) {
+        ScheduleMessages messages = ScheduleMessages.of(locale);
+        Map<String, String> labels = new LinkedHashMap<>();
+        for (String[] label : PAGE_LABELS) {
+            labels.put(label[0], plainText(messages.get(label[0], label[1])));
+        }
+        return Map.copyOf(labels);
+    }
+
+    /**
+     * A bundle message as plain text: tags removed (legacy labels underline their access key,
+     * {@code <u>T</u>oday}) and character references decoded (some translations spell letters as
+     * {@code &#X119;}). The result is text for the scripts' {@code textContent} and for the JSP's
+     * encoder; it is never markup.
+     *
+     * @param message a bundle message
+     * @return the message as plain text
+     */
+    static String plainText(String message) {
+        if (message == null) {
+            return "";
+        }
+        String text = MARKUP.matcher(message).replaceAll("");
+        Matcher reference = CHARACTER_REFERENCE.matcher(text);
+        StringBuilder decoded = new StringBuilder(text.length());
+        while (reference.find()) {
+            reference.appendReplacement(decoded, Matcher.quoteReplacement(decode(reference)));
+        }
+        reference.appendTail(decoded);
+        return decoded.toString();
+    }
+
+    private static String decode(Matcher reference) {
+        if (reference.group(4) != null) {
+            return switch (reference.group(4)) {
+                case "amp" -> "&";
+                case "lt" -> "<";
+                case "gt" -> ">";
+                case "quot" -> "\"";
+                case "apos" -> "'";
+                default -> "\u00a0";
+            };
+        }
+        int codePoint = reference.group(2) != null ? Integer.parseInt(reference.group(2), 16)
+                : Integer.parseInt(reference.group(3));
+        // A reference to nothing printable (a control character, a lone surrogate, past Unicode) is
+        // left as it was rather than decoded into something the page should not hold.
+        if (!Character.isValidCodePoint(codePoint) || Character.isISOControl(codePoint)
+                || (codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE)) {
+            return reference.group();
+        }
+        return new String(Character.toChars(codePoint));
     }
 
     private static String json(Config config) {
@@ -405,6 +531,7 @@ public class ScheduleWorkspaceViewModelAssembler {
                   int everyMin, boolean weekends, boolean showReasonDefault, boolean toggleReasonByProvider,
                   boolean displayTimeline, int refreshSeconds, boolean confirmRiskyDrag, String locale,
                   String licenseKey, String group, boolean groupSessionOnly, boolean multisites, String site,
-                  String legacyUrl, Map<String, String> labels) {
+                  String legacyUrl, String navigationMode, List<ScheduleShortcutComposer.Shortcut> shortcuts,
+                  Map<String, String> labels) {
     }
 }
