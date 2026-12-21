@@ -4,17 +4,24 @@
  */
 package io.github.carlos_emr.carlos.email.helpers;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.model.EmailAttachment;
 import io.github.carlos_emr.carlos.commn.model.EmailConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.EmailSendingException;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -67,6 +74,34 @@ class EmailTransportConfigurationUnitTest extends CarlosUnitTestBase {
                 .containsEntry("mail.smtp.timeout", "30000")
                 .containsEntry("mail.smtp.writetimeout", "30000");
         assertThat(sender.getPassword()).isEqualTo("private-sentinel");
+    }
+
+    @Test
+    void shouldEncodeTheOriginalAttachmentBytes_inSendGridJson(@TempDir Path folder) throws Exception {
+        createAndRegisterMock(SecurityInfoManager.class);
+        EmailConfig config = new EmailConfig();
+        config.setSenderEmail("sender@example.invalid");
+        config.setSenderFirstName("Test");
+        config.setSenderLastName("Sender");
+        byte[] bytes = {'%', 'P', 'D', 'F', '-', 0, (byte) 0xfb, (byte) 0xff};
+        Path file = Files.write(folder.resolve("stored.pdf"), bytes);
+        EmailAttachment attachment = new EmailAttachment();
+        attachment.setFileName("report.pdf");
+        attachment.setFilePath(file.toString());
+        var sender = new APISendGridEmailSender(new LoggedInInfo(), config,
+                new String[]{"recipient@example.invalid"}, "Subject", "Body", List.of(attachment));
+
+        // Build the request body without invoking the transport or resolving an endpoint.
+        String body = ReflectionTestUtils.invokeMethod(sender, "createEmailJSON");
+        var attachments = new ObjectMapper().readTree(body).path("attachments");
+        assertThat(attachments.isArray()).isTrue();
+        assertThat(attachments.size()).isEqualTo(1);
+        var part = attachments.get(0);
+        assertThat(part.path("filename").asText()).isEqualTo("report.pdf");
+        assertThat(part.path("type").asText()).isEqualTo("application/pdf");
+        assertThat(part.path("disposition").asText()).isEqualTo("attachment");
+        assertThat(part.path("content").asText()).isEqualTo("JVBERi0A+/8=");
+        assertThat(part.path("content").binaryValue()).containsExactly(bytes);
     }
 
     @Test
