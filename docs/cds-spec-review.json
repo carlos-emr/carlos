@@ -4347,7 +4347,8 @@
     "#7239 M17 keeps patient and roster options in separate lists in both demographic responses. Clinical projections, source fields and their mappings are unchanged.",
     "Reviewed demographic contact lookups for invalid numeric target IDs and string provider IDs. CDS export fields and mapping semantics remain unchanged.",
     "Numeric contact links are parsed independently of directory initialization. Demographic field selection and the CDS export projection are unchanged.",
-    "Drug status parsing in RxManagerImpl uses locale-independent enum values and preserves downstream errors. Status filters, clinical data and CDS mappings are unchanged."
+    "Drug status parsing in RxManagerImpl uses locale-independent enum values and preserves downstream errors. Status filters, clinical data and CDS mappings are unchanged.",
+    "Reviewed the JDOM2 removal (#5482). CdsImmunizationPersister reads the clinic's prevention configuration with XmlUtils.createSecureXmlTreeParser() instead of the JDOM builder: a DTD or external entity is still refused, and a read or parse failure still raises IMMUNIZATION_PREVENTION_CONFIG_UNAVAILABLE. CdsRulesetFingerprint adds the CARLOS XML tree classes to its native class list. Immunization and phone field mappings, conversions and the CDS wire contract are unchanged."
   ],
   "reviewedImplementationSha256": {
     "src/main/java/io/github/carlos_emr/carlos/casemgmt/dao/CaseManagementIssueDAO.java": "f470215091cd1b431f95ac43ddf90a8e8de54ef9462f57183c027040adbbfe1e",
@@ -4443,7 +4444,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsHistoryPersister.java": "dd59aedc47ed0e3b819fa6a81638bcaedb5002091c89788bf558ac28bac694f9",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsHistoryResidualReader.java": "a4c074133710a536c486802ff0b87b1e6f25245cb232419793d9a073caa20572",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsHistorySectionsReader.java": "8f89c76c577816ccdd1a9ade2e6e14349edf5eb8d736215cb0ba42d065d0412f",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java": "be4507d89e091af7f9be699b6f85ae4793b22e8af54dacb7a746d4275684b477",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationPersister.java": "fb1c412d6661bba9fc534528733affb950bdb19f20509c67bd8b6f54e206a3f0",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImmunizationResidualReader.java": "a74ae162b896e302456946e22c4c104a89ab9beb33f86802222e153259655176",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportFieldPersister.java": "985ea81fb181325d09bd022f8b0f26265f3ae47f7aba578d3cc7ff183389fddf",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsImportLedgerService.java": "fd1bb793eab48852c520a440a38fbf5be540ee7d89737f6ea72e1ead103a3b9d",
@@ -4468,7 +4469,7 @@
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsProviderResolver.java": "9804196d158cb37f3cd9129b695d2ddb5a7e27eb4d184a7c74bab4fb9fc0c179",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsReportImportService.java": "8f93a6ec7de645ec0432a6604edd12ff8e3cdd1e8cee35af82d43d5819eb32fe",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsReportMediaService.java": "a7be55c248f20c534e8bfbf47143b9469f46aaf90b2118274a508bafb8d9a273",
-    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": "62cf30ce7924d0f49e8ad85367d7ac1d367d3826b903aad37414f438df3ae0e2",
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsRulesetFingerprint.java": "7d36a70910cda5e26528d2f9523d9a2412daef4a9c7f32f68b40bfe88d7fa44a",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceContextParser.java": "82fcd23b13e8d54f4521b57e379f3036efc8c554cf7ba88ec9769517ec7c40be",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsSourceFieldService.java": "a8e1ab966c3be15ef44ec09ab2054a3c70237e76a6651f07881187a3fcb035a4",
     "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsTargetReceiptService.java": "381157624e105644c447210abc89ed70e51a5ea466c338b10c3bc634e7baceb2",
