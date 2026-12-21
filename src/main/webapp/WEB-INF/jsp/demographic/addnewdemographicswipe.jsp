@@ -1,0 +1,108 @@
+<%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
+
+--%>
+
+<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
+<html>
+<head>
+        <%@ include file="record-policy.jspf" %>
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
+    <title>PATIENT DETAIL INFO</title>
+    <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
+    <script src="${pageContext.request.contextPath}/js/demographic/card-fill.js" integrity="sha384-b0wzm49os7dTde61GKz5eT0Te5bZG3mjTd+O1N5gsMSlCNIZokHhnPTCHNfhGH4d"></script>
+</head>
+<body topmargin="0" data-record-load="setfocus" leftmargin="0" rightmargin="0">
+<table border="0" cellspacing="0" cellpadding="0" width="100%">
+    <tr bgcolor="#486ebd">
+        <th align=CENTER NOWRAP><font face="Helvetica" color="#FFFFFF">PATIENT'S
+            DETAIL RECORD</font></th>
+    </tr>
+</table>
+<table BORDER="0" CELLPADDING="1" CELLSPACING="0" WIDTH="100%"
+       BGCOLOR="#C4D9E7">
+    <% String card = request.getParameter("card_no");
+        String hin = card.substring(8, card.indexOf("^"));
+        String lastname = card.substring(card.indexOf("^") + 1, card.indexOf("/")).toUpperCase();
+        String subcard = card.substring(card.indexOf("/") + 1);
+        String firstname = subcard.substring(0, subcard.indexOf("^")).toUpperCase();
+        String dobyear = subcard.substring(subcard.indexOf("^") + 9, subcard.indexOf("^") + 13);
+        String dobmonth = subcard.substring(subcard.indexOf("^") + 13, subcard.indexOf("^") + 15);
+        String dobdate = subcard.substring(subcard.indexOf("^") + 15, subcard.indexOf("^") + 17);
+        String vercode = subcard.substring(subcard.indexOf("^") + 17, subcard.indexOf("^") + 19);
+        vercode = vercode.toUpperCase();
+
+        int monthInt = Integer.parseInt(subcard.substring(subcard.indexOf("^") + 1, subcard.indexOf("^") + 3));
+        String endyear = (monthInt > 30 ? "19" : "20") + subcard.substring(subcard.indexOf("^") + 1, subcard.indexOf("^") + 3);
+        String endmonth = subcard.substring(subcard.indexOf("^") + 3, subcard.indexOf("^") + 5);
+        String enddate = dobdate;
+
+        monthInt = Integer.parseInt(subcard.substring(subcard.indexOf("^") + 24, subcard.indexOf("^") + 26));
+        String effyear = (monthInt > 30 ? "19" : "20") + subcard.substring(subcard.indexOf("^") + 24, subcard.indexOf("^") + 26);
+        String effmonth = subcard.substring(subcard.indexOf("^") + 26, subcard.indexOf("^") + 28);
+        String effdate = subcard.substring(subcard.indexOf("^") + 28, subcard.indexOf("^") + 30);
+
+        String sex = subcard.substring(subcard.indexOf("^") + 8, subcard.indexOf("^") + 9);
+        if (sex.compareTo("2") == 0) {
+            sex = "F";
+        } else {
+            sex = "M";
+        }
+
+    %>
+    <td>HIN: <carlos:encode value='<%= hin %>' context="html"/> FName: <carlos:encode value='<%= firstname %>' context="html"/> LName: <carlos:encode value='<%= lastname %>' context="html"/>
+        DOBYEAR: <carlos:encode value='<%= dobyear %>' context="html"/>-<carlos:encode value='<%= dobmonth %>' context="html"/>-<carlos:encode value='<%= dobdate %>' context="html"/> End Date: <carlos:encode value='<%= endyear %>' context="html"/>-<carlos:encode value='<%= endmonth %>' context="html"/>-<carlos:encode value='<%= enddate %>' context="html"/>
+        EFF Date: <carlos:encode value='<%= effyear %>' context="html"/>-<carlos:encode value='<%= effmonth %>' context="html"/>-<carlos:encode value='<%= effdate %>' context="html"/>
+    </td>
+    <script src="${pageContext.request.contextPath}/js/demographic/card-transfer.js" integrity="sha384-rkVnoWcoMs0srS+VlNSHnSyxCfW9Zm7cF3W9vlY4K2ydtY9TkxQTqStl5Bco2gi1"
+                data-lastname="<carlos:encode value='<%= lastname %>' context="htmlAttribute"/>"
+                data-firstname="<carlos:encode value='<%= firstname %>' context="htmlAttribute"/>"
+                data-hin="<carlos:encode value='<%= hin %>' context="htmlAttribute"/>"
+                data-dobyear="<carlos:encode value='<%= dobyear %>' context="htmlAttribute"/>"
+                data-dobmonth="<carlos:encode value='<%= dobmonth %>' context="htmlAttribute"/>"
+                data-dobdate="<carlos:encode value='<%= dobdate %>' context="htmlAttribute"/>"
+                data-vercode="<carlos:encode value='<%= vercode %>' context="htmlAttribute"/>"
+                data-sex="<carlos:encode value='<%= sex %>' context="htmlAttribute"/>"
+                data-effyear="<carlos:encode value='<%= effyear %>' context="htmlAttribute"/>"
+                data-effmonth="<carlos:encode value='<%= effmonth %>' context="htmlAttribute"/>"
+                data-effdate="<carlos:encode value='<%= effdate %>' context="htmlAttribute"/>"
+                data-endyear="<carlos:encode value='<%= endyear %>' context="htmlAttribute"/>"
+                data-endmonth="<carlos:encode value='<%= endmonth %>' context="htmlAttribute"/>"
+                data-enddate="<carlos:encode value='<%= enddate %>' context="htmlAttribute"/>"></script>
+</table>
+
+<br>
+<br>
+<form><input type="button" name="Button" value="Cancel"
+             data-record-click="close"></form>
+</body>
+</html>

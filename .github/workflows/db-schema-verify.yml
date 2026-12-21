@@ -1,0 +1,145 @@
+# GitHub Workflow: Verify the CARLOS Flyway baseline applies cleanly
+#
+# The legacy script build (createdatabase_<prov>.sh + oscarinit*/oscardata*) has been retired:
+# the consolidated Flyway V1 baseline is now the single source of truth. There is no longer a
+# legacy schema to diff against, so this workflow proves the forward guarantee instead — that a
+# fresh `flyway migrate` (common + province) succeeds, validates, and yields a populated schema —
+# for both provinces. Reference-data/row-count parity against the old build was verified once at
+# cutover (PR #3150) and is preserved in git history.
+#
+# Triggered on schema, installer, validator, hook, and devcontainer changes that can affect DB setup.
+
+name: DB schema verify
+
+on:
+  pull_request:
+    paths:
+      - 'database/mysql/**'
+      - 'src/main/java/db/migration/**'
+      - 'src/main/java/io/github/carlos_emr/carlos/phone/**'
+      - 'scripts/test-patient-alert-migration.py'
+      - 'scripts/test-provider-signature-migration.py'
+      - 'scripts/schema-contract.py'
+      - 'scripts/test-schema-policy-mariadb.py'
+      - 'scripts/migration/o19/**'
+      - 'debian/assets/o19-manifest/**'
+      - 'release/**'
+      - 'pom.xml'
+      - 'src/main/java/io/github/carlos_emr/carlos/db/FlywaySchemaValidator.java'
+      - 'src/main/resources/spring_jpa.xml'
+      - 'src/main/resources/carlos.properties'
+      - '.devcontainer/**'
+      - '.github/workflows/db-schema-verify.yml'
+      - 'scripts/ci/verify-flyway-baseline.sh'
+      - 'scripts/ci/prepare-flyway-runner.py'
+      - 'debian/assets/flyway-runner/**'
+      - 'dependencies-lock.json'
+      - 'scripts/fixtures/phone/public-source-corrections.json'
+      - 'scripts/ci/prepare-ubuntu-apt.py'
+      - '.claude/**'
+
+# Read-only job: it checks out the repo and talks to a local docker container.
+# Superseded pushes to the same PR cancel the in-progress run. This workflow
+# only runs on pull_request today; the run_id fallback keeps any trigger added
+# later (push, schedule, dispatch) in its own group, never queued behind or
+# cancelled by another run. The final head of a PR always gets its own
+# complete run, so no check outcome changes.
+concurrency:
+  group: db-schema-verify-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  flyway-baseline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        province: [on, bc]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Prepare Java for the packaged Flyway runner
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: '25'
+
+      - name: Install MariaDB client
+        run: |
+          set -euo pipefail
+          sudo python3 scripts/ci/prepare-ubuntu-apt.py
+          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 \
+            -o Acquire::https::Timeout=30 -o APT::Update::Error-Mode=any update
+          sudo apt-get install -y mariadb-client
+
+      - name: Start MariaDB 11.8.8 with the CARLOS server config
+        env:
+          MYSQL_PWD: password
+        run: |
+          set -euo pipefail
+          # Run MariaDB with the SAME my.cnf the devcontainer/production use (not a stock service
+          # container) so the datadir initializes with innodb_page_size=32K. CARLOS requires 32K
+          # pages (a documented invariant): several wide legacy form tables — e.g. formBCAR (500+
+          # varchar columns) — exceed InnoDB's ~8126-byte leaf-row limit under the default 16K page
+          # size but fit under 32K. 11.8.8 matches the devcontainer/CI runtime and carlos-podman.
+          docker run -d --name carlos-db -p 3306:3306 \
+            -e MARIADB_ROOT_PASSWORD=password \
+            -v "$GITHUB_WORKSPACE/.devcontainer/development/config/shared/my.cnf:/etc/mysql/my.cnf:ro" \
+            mariadb:11.8.8
+          echo "Waiting for MariaDB to accept connections..."
+          for i in $(seq 1 60); do
+            if mariadb -h 127.0.0.1 -uroot -e "SELECT 1" >/dev/null 2>&1; then
+              echo "MariaDB ready (innodb_page_size=$(mariadb -N -h 127.0.0.1 -uroot -e 'SELECT @@innodb_page_size'))"
+              break
+            fi
+            [ "$i" = 60 ] && { echo "::error::MariaDB did not start"; docker logs carlos-db; exit 1; }
+            sleep 2
+          done
+          # ASSERT the 32K invariant this whole job depends on — a mis-mounted my.cnf would fall
+          # back to 16K pages and only fail indirectly (or not at all) on narrow tables.
+          PAGE_SIZE=$(mariadb -N -h 127.0.0.1 -uroot -e 'SELECT @@innodb_page_size')
+          if [ "${PAGE_SIZE}" != "32768" ]; then
+            echo "::error::innodb_page_size is ${PAGE_SIZE}, expected 32768 — the CARLOS my.cnf did not apply"
+            exit 1
+          fi
+
+      - name: Test provider signature migration refusal and preservation
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_USER: root
+          MYSQL_PWD: password
+        run: python3 scripts/test-provider-signature-migration.py
+
+      - name: Test patient alert widening migration refusal and preservation
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_USER: root
+          MYSQL_PWD: password
+        run: python3 scripts/test-patient-alert-migration.py
+
+      - name: Test WorkSafeBC reference migration content and preservation
+        if: matrix.province == 'bc'
+        env:
+          MYSQL_HOST: 127.0.0.1
+          MYSQL_USER: root
+          MYSQL_PWD: password
+        run: python3 scripts/test-wcb-reference-migration.py
+
+      - name: Migrate the V1 baseline and smoke-check the result
+        env:
+          # DB password stays off the process argv: the mariadb client reads MYSQL_PWD and Flyway
+          # reads FLYWAY_PASSWORD, so neither the `-p...` nor `-password=` flag appears in `ps`.
+          # (These CI creds are a throwaway against an ephemeral local container, but this matches
+          # the off-argv hardening used in release/postinst and carlos_backup.sh.)
+          MYSQL_PWD: password
+          FLYWAY_PASSWORD: password
+          # Matrix value enters via env (not inline ${{ }} in the script body) — template-injection hygiene.
+          PROV: ${{ matrix.province }}
+        run: bash scripts/ci/verify-flyway-baseline.sh

@@ -1,0 +1,1131 @@
+<%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
+
+--%>
+
+<%@ page import="io.github.carlos_emr.carlos.eform.EFormLibraryAccess" %>
+<%@ page import="io.github.carlos_emr.carlos.managers.SecurityInfoManager" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.LoggedInInfo" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.CarlosProperties" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.IsPropertiesOn" %>
+<%@ page import="java.util.Properties" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c"%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+
+<%@ taglib uri="carlos" prefix="carlos" %>
+
+<%
+String curProvider_no = (String)session.getAttribute("user");
+Properties oscarVariables = CarlosProperties.getInstance();
+%>
+
+
+<c:set var="ctx" value="${pageContext.request.contextPath}" scope="request" />
+
+<fmt:setBundle basename="oscarResources"/>
+<div class="col-3 d-print-none" id="side">
+
+    <!--Sidebar content-->
+	<div class="accordion" id="adminNav">
+
+		<div class="p-2" style="margin-bottom:0px;color:#000">
+		<a href="${ctx}/administration${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}"><i class="fa-solid fa-gear"></i> <fmt:message key="admin.admin.page.title"/></a>
+		</div>
+
+<!-- #USER MANAGEMENT -->
+<security:oscarSec roleName="<%=roleName$%>"
+	objectName="_admin,_admin.userAdmin,_admin.provider"
+	rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOne" aria-expanded="false" aria-controls="collapseOne">
+			<fmt:message key="admin.admin.UserManagement"/>
+			</button>
+			</h2>
+			<div id="collapseOne" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewProviderAddARecordHtm"><fmt:message key="admin.admin.btnAddProvider"/></a></li>
+
+
+				<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewProviderSearchRecordsHtm">
+					<fmt:message key="admin.admin.btnSearchProvider"/>
+				</a></li>
+				<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewSecurityAddARecord">
+					<fmt:message key="admin.admin.btnAddLogin"/>
+				</a></li>
+				<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewSecuritySearchRecordsHtm">
+					<fmt:message key="admin.admin.btnSearchLogin"/>
+				</a></li>
+
+				<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ProviderRole">
+				<fmt:message key="admin.admin.assignRole"/></a></li>
+
+				<security:oscarSec roleName="<%=roleName$%>"
+					objectName="_admin,_admin.unlockAccount" rights="r">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/UnLock">
+					<fmt:message key="admin.admin.unlockAcct"/></a></li>
+				</security:oscarSec>
+			</ul>
+			</div>
+			</div>
+			</div>
+</security:oscarSec>
+<!-- #USER MANAGEMENT END -->
+
+<!-- #BILLING -->
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.invoices,_admin,_admin.billing" rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseTwo" aria-expanded="false" aria-controls="collapseTwo">
+			<fmt:message key="admin.admin.billing"/>
+			</button>
+			</h2>
+			<div id="collapseTwo" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+		            <security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.billing" rights="r" reverse="<%=false%>">
+		            
+		            <oscar:oscarPropertiesCheck property="billregion" value="BC">
+
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing" rights="w" reverse="<%=false%>">
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/ON/ManageBillingform"><fmt:message key="admin.admin.ManageBillFrm"/></a></li>
+					</security:oscarSec>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingPrivateCodeAdjust"><fmt:message key="admin.admin.ManagePrivFrm"/></a></li>
+					<oscar:oscarPropertiesCheck property="BC_BILLING_CODE_MANAGEMENT"
+						value="yes">
+						<li><a href='javascript:void(0);'
+							class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingCodeAdjust"><fmt:message key="admin.admin.ManageBillCodes"/></a></li>
+					</oscar:oscarPropertiesCheck>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/showServiceCodeAssocs"><fmt:message key="admin.admin.ManageServiceDiagnosticCodeAssoc"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/supServiceCodeAssocAction"><fmt:message key="admin.admin.ManageProcedureFeeCodeAssoc"/></a></li>
+
+					<li><a href="${ctx}/billing/CA/BC/ViewBillingManageReferralDoc" class="contentLink defaultManageReferralDoc"><fmt:message key="admin.admin.ManageReferralDoc"/></a></li>
+
+					<li>
+						<a href="javascript:void(0);" class="xlink" rel="${ ctx }/quickBillingBC" >
+							<fmt:message key="admin.admin.bcQuickBilling"/>
+						</a>
+					</li>
+
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/GenerateTeleplanFile"><fmt:message key="admin.admin.genTeleplanFile2"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/SimulateTeleplanFile"><fmt:message key="admin.admin.simulateSubFile2"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/ManageTeleplan"><fmt:message key="admin.admin.manageTeleplan"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingTA"><fmt:message key="admin.admin.uploadRemittance"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/ViewReconcileReports"><fmt:message key="admin.admin.reconciliationReports"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/ViewBillingAccountReports"><fmt:message key="admin.admin.AccountingRpts"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/reprocessBill"><fmt:message key="admin.admin.editInvoices"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/BC/ViewSettleBG"><fmt:message key="admin.admin.settlePaidClaims"/></a></li>
+					</oscar:oscarPropertiesCheck>
+			
+					<oscar:oscarPropertiesCheck property="billregion" value="ON">
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing" rights="w" reverse="<%=false%>">
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/ON/ViewBenefitScheduleUpload"><fmt:message key="admin.admin.scheduleOfBenefits"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/ON/AddEditServiceCode"><fmt:message key="admin.admin.manageBillingServiceCode"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillingONEditPrivateCode"><fmt:message key="admin.admin.managePrivBillingCode"/></a></li>
+					</security:oscarSec>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/admin/manageCSSStyles"><fmt:message key="admin.admin.manageCodeStyles"/></a></li>
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing" rights="w" reverse="<%=false%>">
+					<li><a href='#'
+						class="xlink" rel="${ctx}/admin/GstControl"><fmt:message key="admin.admin.manageGSTControl"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/admin/GstReport"><fmt:message key="admin.admin.gstReport"/></a></li>
+					<li><a href='#'
+						class="xlink" rel="${ctx}/billing/CA/ON/ManageBillingLocation"><fmt:message key="admin.admin.btnAddBillingLocation"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/ON/ManageBillingform"><fmt:message key="admin.admin.btnManageBillingForm"/></a></li>
+					</security:oscarSec>
+
+					<li><a href="${ctx}/billing/CA/ON/ViewBillingOHIPsimulation?html=" class="contentLink"><fmt:message key="admin.admin.btnSimulationOHIPDiskette"/></a></li>
+
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillingOHIPreport"><fmt:message key="admin.admin.btnGenerateOHIPDiskette"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillingCorrection?admin&billing_no="><fmt:message key="admin.admin.btnBillingCorrection"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/ON/BatchBill?service_code=all"><fmt:message key="admin.admin.btnBatchBilling"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/ON/ViewInrReportINR?provider_no=all"><fmt:message key="admin.admin.btnINRBatchBilling"/></a></li>
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.billing" rights="w" reverse="<%=false%>">
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/ON/BillingONUpload"><fmt:message key="admin.admin.uploadMOHFile"/></a></li>
+					
+						
+					<oscar:oscarPropertiesCheck property="moh_file_management_enabled" value="true" defaultVal="false">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/billing/CA/ON/moveMOHFiles"><fmt:message key="admin.admin.viewMOHFiles"/></a></li>
+					</oscar:oscarPropertiesCheck>
+					</security:oscarSec>
+					
+					<oscar:oscarPropertiesCheck property="mcedt.mailbox.enabled" value="false" defaultVal="false">
+					<li>
+						<a href="javascript:void(0);" class="xlink" rel="${ctx}/mcedt/mcedt">
+							<fmt:message key="admin.admin.mcedt"/>
+						</a>
+					</li>
+					</oscar:oscarPropertiesCheck>
+					
+					<oscar:oscarPropertiesCheck property="mcedt.mailbox.enabled" value="true" defaultVal="false">
+					<li>
+						<a href="javascript:void(0);" class="xlink" rel="${ctx}/mcedt/kaimcedt">
+							<fmt:message key="admin.admin.mcedt.mailbox"/>
+						</a>
+					</li>
+					</oscar:oscarPropertiesCheck>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}<%= oscarVariables.getProperty("RA_FORWORD", "/billing/CA/ON/ViewGenRA") %>"><fmt:message key="admin.admin.btnBillingReconciliation"/></a></li>
+					<!--  li><a href='javascript:void(0);' onclick ='popupPage(600,1000,"${ctx}/billing/CA/ON/billingOBECEA.jsp");return false;'><fmt:message key="admin.admin.btnEDTBillingReportGenerator"/></a></li-->
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/billing/CA/ON/ViewBillStatus"><fmt:message key="admin.admin.invoiceRpts"/></a></li>
+		                        <li><a href='javascript:void(0);'
+		                                class="xlink" rel="${ctx}/billing/CA/ON/endYearStatement"><fmt:message key="admin.admin.endYearStatement"/></a></li>
+					
+					<oscar:oscarPropertiesCheck property="rma_enabled" value="true" defaultVal="false">
+						<li>
+							<a href='#'	class="xlink" rel="${ctx}/admin/ViewClinicNbrManage"><fmt:message key="admin.admin.manageClinicNbrCodes"/></a>
+						</li>
+					</oscar:oscarPropertiesCheck>
+					
+					</oscar:oscarPropertiesCheck>
+		            </security:oscarSec>
+		                        
+		               
+		                <oscar:oscarPropertiesCheck property="billregion" value="ON">             	
+		                        <li><a href='javascript:void(0);' class="xlink" rel='${ctx}/billing/CA/ON/BillingONPayment'><fmt:message key="admin.admin.paymentReceived"/></a></li>
+		                        <li><a href='javascript:void(0);' class="xlink" rel='${ctx}/billing/CA/ON/managePaymentType'><fmt:message key="admin.admin.managePaymentType"/></a></li>
+		                </oscar:oscarPropertiesCheck>
+
+                    <li><a href='javascript:void(0);' class="xlink" rel='${ctx}/admin/BillingSettings'><fmt:message key="admin.admin.billingSettings"/></a></li>
+			</ul>
+			</div>
+			</div>
+			</div>
+</security:oscarSec>
+<!-- #BILLING END-->
+
+<!-- #LABS/INBOX -->
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin," rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseThree" aria-expanded="false" aria-controls="collapseThree">
+			<fmt:message key="admin.admin.LabsInbox"/>
+			</button>
+			</h2>
+			<div id="collapseThree" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/lab/CA/ALL/ViewInsideLabUpload" ><fmt:message key="admin.admin.hl7LabUpload"/></a></li>
+				<oscar:oscarPropertiesCheck property="OLD_LAB_UPLOAD" value="yes" defaultVal="false">
+					<li><a href="javascript:void(0);" class="xlink" rel="${ctx}/lab/labUpload"><fmt:message key="admin.admin.oldLabUpload"/></a></li>
+				</oscar:oscarPropertiesCheck>
+                <oscar:oscarPropertiesCheck property="PATHNET_LABS" value="yes" defaultVal="false">
+                    <security:oscarSec roleName="<%=roleName$%>" objectName="_lab" rights="w" reverse="<%=false%>">
+                        <li><a href="javascript:void(0);" class="xlink" rel="${ctx}/lab/CA/BC/ViewIndex">PathNet Patient Linking</a></li>
+                    </security:oscarSec>
+                </oscar:oscarPropertiesCheck>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_lab" rights="w" reverse="<%=false%>">
+				<li><a href="${ctx}/admin/labForwardingRules" class="contentLink"><fmt:message key="admin.admin.labFwdRules"/></a></li>
+				</security:oscarSec>
+				<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/providerLinkingRules"><fmt:message key="admin.admin.providerLinkingRules"/></a></li>
+				<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/LabDisplaySettings"><fmt:message key="admin.admin.labDisplaySettings"/></a></li>
+
+				<li><a href="${ctx}/admin/ViewAddQueue" class="contentLink"><fmt:message key="admin.admin.AddNewQueue"/></a></li>
+			</ul>
+			</div>
+			</div>
+			</div>
+</security:oscarSec>
+<!-- #LABS/INBOX END -->	
+
+<!--  #FORMS/EFORMS -->	
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseForms" aria-expanded="false" aria-controls="collapseForms">
+			<fmt:message key="admin.admin.FormsEforms"/>
+			</button>
+			</h2>
+			<div id="collapseForms" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+					<li><a href="${ctx}/form/setupSelect" class="contentLink"><fmt:message key="admin.admin.btnSelectForm"/></a></li>
+					
+						<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.eform" rights="w" reverse="<%=false%>">
+						<li><a href="${ctx}/form/formXmlUpload" class="contentLink"><fmt:message key="admin.admin.btnImportFormData"/></a></li>
+						</security:oscarSec>
+					
+					<% if (EFormLibraryAccess.canWrite(SpringUtils.getBean(SecurityInfoManager.class),
+					        LoggedInInfo.getLoggedInInfoFromSession(request))) { %>
+						<li><a href="${ctx}/eform/efmformmanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultForms">
+							<fmt:message key="eform.showmyform.msgManageEFrm"/>
+						</a></li>
+						<li><a href="javascript:void(0);" onclick="window.open('${ctx}/eform/visualEformEditor', '_blank'); return false;"><fmt:message key="eform.visual.editor.title"/></a></li>
+						<li><a href="${ctx}/eform/efmimagemanager${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultImageUpload">
+							<fmt:message key="admin.admin.btnUploadImage"/>
+						</a></li>
+						<li><a href="${ctx}/eform/efmmanageformgroups${param.scheduleNav eq '1' ? '?scheduleNav=1' : ''}" class="contentLink defaultFormsGroups">
+							<fmt:message key="admin.admin.frmGroups"/>
+						</a></li>
+					<% } %>
+
+					<li><a href="${ctx}/eform/efmmanageindependent" class="contentLink">
+						<fmt:message key="admin.admin.frmIndependent"/>
+					</a></li>
+					
+					<li>
+						<a href="javascript:void(0);" class="xlink" rel="${ctx}/lookupListManagerAction?method=manageSingle&listName=consultApptInst" >
+							<fmt:message key="admin.admin.encounter.consult.appointmentIntructions"/>
+						</a>
+					</li>
+
+				</ul>
+				</div>
+				</div>
+				</div>
+</security:oscarSec>
+<!--  #FORMS/EFORMS END-->	
+
+<!-- #REPORTS-->
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.reporting" rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseFive" aria-expanded="false" aria-controls="collapseFive">
+			<fmt:message key="admin.admin.oscarReport"/>
+			</button>
+			</h2>
+			<div id="collapseFive" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			
+				<ul>
+				
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_dashboardManager" rights="r" reverse="<%=false%>" >
+					<li>
+						<a href="javascript:void(0);" class="xlink" rel="${ctx}/web/dashboard/admin/DashboardManager" >
+							<fmt:message key="dashboard.dashboardmanager.title"/>
+						</a>
+					</li>
+				</security:oscarSec>
+				 
+					<li>
+					<a href="javascript:void(0);" class="xlink" rel="${ctx}/oscarReport/RptByExample"><fmt:message key="admin.admin.btnQueryByExample"/></a>
+					</li>
+
+					<li>
+					<a href="javascript:void(0);" class="xlink" rel="${ctx}/oscarReport/reportByTemplate/ViewHomePage"><fmt:message key="admin.admin.rptbyTemplate"/></a>
+					</li>
+
+					<li>
+					<a href="javascript:void(0);" class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/oscarReport/DbReportAgeSex" data-submit-form="ageSexForm" data-frame-title="Age-Sex Report"><fmt:message key="admin.admin.btnAgeSexReport"/></a>
+					<form id="ageSexForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/oscarReport/DbReportAgeSex" target="myFrame" class="visually-hidden"></form>
+					</li>
+					
+					<li><a href="${ctx}/oscarReport/ViewOscarReportVisitControl" class="contentLink defaultvisitreport">
+						<fmt:message key="admin.admin.btnVisitReport"/>
+						</a>
+					</li>
+					<li><a href="${ctx}/oscarReport/ViewOscarReportCatchment"
+						class="contentLink"><fmt:message key="admin.admin.pcnReport"/></a></li>
+					<li><a href="${ctx}/oscarReport/FluBilling?orderby="
+						class="contentLink"><fmt:message key="admin.admin.btnFluBillingReport"/></a></li>
+					<li><a href="${ctx}/oscarReport/obec" class="contentLink"><fmt:message key="admin.admin.overnightBatch"/></a></li>
+								
+					<li><a href="${ctx}/oscarReport/ViewPatientlist"
+						class="contentLink"><fmt:message key="admin.admin.exportPatientbyAppt"/></a></li>
+					<li><a
+						href="${ctx}/oscarReport/ViewProviderServiceReportForm"
+						class="contentLink"><fmt:message key="admin.admin.providerServiceRpt"/></a></li>
+					<li><a href="javascript:void(0);" class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/programs/ProgramReport">Program Activity &amp; Waitlist Report</a></li>
+					<li><a href="${ctx}/admin/ViewUsageReport" class="contentLink"><fmt:message key="admin.admin.usageRpt"/></a></li>
+					<li><a href="javascript:void(0);" class="xlink" rel="${ctx}/report/DxresearchReport"><fmt:message key="admin.admin.DiseaseRegistry"/></a></li>
+
+			<%
+				if (oscarVariables.getProperty("billregion", "").equals("ON"))
+								{
+			%>
+			<li><a href="javascript:void(0);" class="xlink" rel="${ctx}/report/ViewReportonbilledphcp"><fmt:message key="admin.admin.PHCP"/></a>
+			<span style="font-size: x-small;"> (Setting: <a href="javascript:void(0);" class="xlink" rel="${ctx}/report/ViewReportonbilledvisitprovider"><fmt:message key="admin.admin.provider"/></a>,
+			) </span></li>
+			<%}%>
+
+
+
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.fieldnote" rights="r" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' 
+						class="xlink" rel="${ctx}/eform/fieldNoteReport/fieldnotereport">
+						<fmt:message key="admin.admin.fieldNoteReport"/></a>
+					</li>
+					</security:oscarSec>
+
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.eformreporttool" rights="r" reverse="<%=false%>">
+ 						<li>
+ 							<a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewEformReportTool">
+ 							<fmt:message key="admin.admin.eformReportTool"/></a>
+						</li>
+					</security:oscarSec>
+				</ul>
+
+				</div>
+				</div>
+				</div>
+	</security:oscarSec>
+<!-- #REPORTS END -->	
+
+<!-- #ECHART -->
+	<c:set var="canSeeEchartAdmin" value="${false}" />
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r"><c:set var="canSeeEchartAdmin" value="${true}" /></security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.encounter" rights="r"><c:set var="canSeeEchartAdmin" value="${true}" /></security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.issueEditor" rights="r"><c:set var="canSeeEchartAdmin" value="${true}" /></security:oscarSec>
+	<c:if test="${canSeeEchartAdmin}">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseSix" aria-expanded="false" aria-controls="collapseSix">
+			<fmt:message key="admin.admin.eChart"/>
+			</button>
+			</h2>
+			<div id="collapseSix" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin,_admin.encounter" rights="r" reverse="false">
+				<li><a href='javascript:void(0);'
+					class="xlink" rel="${ctx}/admin/ProviderTemplate"><fmt:message key="admin.admin.btnInsertTemplate"/></a></li>
+				</security:oscarSec>
+                <security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
+                <li><a href='javascript:void(0);'
+                    class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/EchartDisplaySettings"><fmt:message key="admin.admin.echartDisplaySettings"/></a></li>
+                </security:oscarSec>
+                <c:set var="canOpenIssueEditor" value="${false}" />
+                <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r"><c:set var="canOpenIssueEditor" value="${true}" /></security:oscarSec>
+                <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.issueEditor" rights="r"><c:set var="canOpenIssueEditor" value="${true}" /></security:oscarSec>
+                <c:if test="${canOpenIssueEditor}">
+                <li><a href='javascript:void(0);'
+                    class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/issueAdmin"><fmt:message key="admin.admin.issueEditor"/></a></li>
+                </c:if>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</c:if>
+<!-- #ECHART END-->	
+
+<!-- #Schedule Management -->
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.schedule,_admin.schedule.curprovider_only" rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseSeven" aria-expanded="false" aria-controls="collapseSeven">
+			<fmt:message key="admin.admin.ScheduleManagement"/>
+			</button>
+			</h2>
+			<div id="collapseSeven" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+					<li><a href="javascript:void(0);"
+						class="xlink" rel="${ctx}/schedule/TemplateSetting"
+						title="<fmt:message key="admin.admin.scheduleSettingTitle"/>"><fmt:message key="admin.admin.scheduleSetting"/></a></li>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.schedule.curprovider_only" rights="r" reverse="<%=true%>">
+					<%-- Absent ENABLE_EDIT_APPT_STATUS means enabled; see CarlosProperties.isAppointmentStatusEditingEnabled(). --%>
+					<% if (CarlosProperties.getInstance().isAppointmentStatusEditingEnabled()) { %>
+						<li><a href="javascript:void(0);"
+							class="xlink" rel='${ctx}/appointment/apptStatusSetting?dispatch=view'
+							title="<fmt:message key="admin.admin.scheduleSettingTitle"/>"><fmt:message key="admin.admin.appointmentStatusSetting"/></a></li>
+					<% } %>
+		
+					<%-- AppointmentType2Action needs _admin.schedule or _admin write: offer the link to no one it refuses.
+					     The role name is roleName$, written in EL so the page gains no raw expression. --%>
+					<c:set var="canEditAppointmentTypes" value="${false}" />
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.schedule" rights="w"><c:set var="canEditAppointmentTypes" value="${true}" /></security:oscarSec>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="w"><c:set var="canEditAppointmentTypes" value="${true}" /></security:oscarSec>
+					<c:if test="${canEditAppointmentTypes}">
+					<li><a href="javascript:void(0);" class="xlink" rel='${ctx}/appointment/appointmentTypeAction'><fmt:message key="admin.admin.appointmentTypeList"/></a></li>
+					</c:if>
+								
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.schedule.groupCreate" rights="w" reverse="<%=false%>">
+						<li><a href="javascript:void(0);"
+							class="xlink" rel="${ctx}/admin/AdminNewGroup"><fmt:message key="admin.admin.btnAddGroupNoRecord"/></a></li>
+					</security:oscarSec>
+					<li><a href="javascript:void(0);"
+						class="xlink" rel="${ctx}/admin/ViewAdminDisplayMyGroup"><fmt:message key="admin.admin.btnSearchGroupNoRecords"/></a></li>
+					<li><a href="javascript:void(0);"
+						class="xlink" rel="${ctx}/admin/GroupNoAcl"><fmt:message key="admin.admin.btnGroupNoAcl"/></a></li>
+		            <oscar:oscarPropertiesCheck property="billregion" value="ON">
+		           
+		            <%-- GroupPreference2Action needs _admin write. --%>
+		            <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="w">
+		            <li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/admin/GroupPreference"><fmt:message key="admin.admin.btnGroupPreference"/></a></li>
+		            </security:oscarSec>
+						
+					</oscar:oscarPropertiesCheck>
+					
+					<li><a href="javascript:void(0);" class="xlink" rel="${ctx}/prevention/ViewPreventionManager" title="Customize prevention notifications."><fmt:message key="admin.admin.preventionNotification.title"/></a></li>
+				</security:oscarSec>
+				</ul>
+				</div>
+				</div>
+				</div>
+	</security:oscarSec>
+<!-- #Schedule Management END-->
+
+<!-- #CAISI - TODO: Should this move under system management?-->
+
+<!-- #CAISI END-->
+
+<!-- #SYSTEM Management-->
+	<%-- One tag per object: a combined objectName list keeps ONE privilege per role across the
+	     objects it names, so a role's `o` (no-rights) row on _admin.misc could hide this whole
+	     section from a role that reads _admin.flowsheet (manage-flowsheets-access pins that case).
+	     Each listed object opens at least one entry below. --%>
+	<c:set var="canSeeSystemManagement" value="${false}" />
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</security:oscarSec>
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.measurements" rights="r">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</security:oscarSec>
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.document" rights="r">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</security:oscarSec>
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.flowsheet" rights="r">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</security:oscarSec>
+	<%
+		LoggedInInfo flowsheetLogin = LoggedInInfo.getLoggedInInfoFromSession(request);
+		SecurityInfoManager flowsheetSecurity = SpringUtils.getBean(SecurityInfoManager.class);
+		pageContext.setAttribute("canCreateFlowsheet", flowsheetLogin != null
+				&& (flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin", SecurityInfoManager.WRITE, null)
+						|| flowsheetSecurity.hasPrivilege(flowsheetLogin, "_admin.flowsheet", SecurityInfoManager.WRITE, null)));
+		pageContext.setAttribute("phoneWaiting", io.github.carlos_emr.carlos.phone.PhoneStorageState.waitingCount());
+	%>
+	<c:if test="${canCreateFlowsheet}">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</c:if>
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.misc" rights="r">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</security:oscarSec>
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.userAdmin" rights="r">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.systemMessage" rights="r">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.programs" rights="r">
+		<c:set var="canSeeSystemManagement" value="${true}" />
+	</security:oscarSec>
+	<c:if test="${canSeeSystemManagement}">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseEight" aria-expanded="false" aria-controls="collapseEight">
+			<fmt:message key="admin.admin.SystemManagement"/>
+			</button>
+			</h2>
+			<div id="collapseEight" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+                <security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r">
+                    <li><a href="javascript:void(0);" class="xlink" rel="${ctx}/admin/phoneReview?method=view">
+                        <fmt:message key="phone.review.title"/>
+                        <c:if test="${phoneWaiting gt 0}">(<c:out value="${phoneWaiting}"/>)</c:if>
+                    </a></li>
+                </security:oscarSec>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.userAdmin" rights="r" reverse="<%=false%>">
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/admin/ProviderAddRole">
+					<fmt:message key="admin.admin.addRole"/></a></li>
+				</security:oscarSec>
+
+				<%-- Same rule as DisplayDocumentDescriptionTemplate2Action for the clinic-wide list: read on
+				     either object, each checked alone so one object's row cannot mask the other (#5057). --%>
+				<c:set var="canOpenDocumentDescriptionTemplates" value="${false}" />
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r">
+					<c:set var="canOpenDocumentDescriptionTemplates" value="${true}" />
+				</security:oscarSec>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.document" rights="r">
+					<c:set var="canOpenDocumentDescriptionTemplates" value="${true}" />
+				</security:oscarSec>
+				<c:if test="${canOpenDocumentDescriptionTemplates}">
+				<li><a href='javascript:void(0);'
+					class="xlink" rel="${ctx}/admin/DisplayDocumentDescriptionTemplate?setDefault=true"><fmt:message key="admin.admin.DocumentDescriptionTemplate"/></a></li>
+				</c:if>
+						
+						
+				<%-- Same gate as ProviderPrivilege2Action and providerPrivilege.jsp: write on either object. --%>
+				<c:set var="canManageRoleRights" value="${false}" />
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="w">
+					<c:set var="canManageRoleRights" value="${true}" />
+				</security:oscarSec>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.userAdmin" rights="w">
+					<c:set var="canManageRoleRights" value="${true}" />
+				</security:oscarSec>
+				<c:if test="${canManageRoleRights}">
+				<li><a href='javascript:void(0);'
+					class="xlink" rel="${ctx}/admin/ProviderPrivilege">
+				<fmt:message key="admin.admin.assignRightsObject"/></a></li>
+				</c:if>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/admin/ManageClinic"><fmt:message key="admin.admin.clinicAdmin"/></a></li>
+					<%
+						if (IsPropertiesOn.isMultisitesEnable())
+									{
+					%>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/admin/ManageSites"><fmt:message key="admin.admin.sitesAdmin"/></a></li>
+					<%
+						}
+					%>
+		            <li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/encounter/oscarConsultationRequest/config/ViewEditSpecialists"><fmt:message key="admin.admin.consultationSettings"/></a></li>
+<!--
+		            <li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/encounter/oscarConsultationRequest/config/ViewEditSpecialists"><fmt:message key="admin.admin.professionalSpecialistAdmin"/></a></li>
+ -->
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/oscarResearch/oscarDxResearch/ViewDxResearchCustomization"><fmt:message key="encounter.Index.btnCustomize"/> <fmt:message key="oscar.admin.diseaseRegistryQuickList"/></a></li>
+					</security:oscarSec>
+
+					<c:set var="canOpenClinicMessages" value="${false}" />
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r"><c:set var="canOpenClinicMessages" value="${true}" /></security:oscarSec>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.systemMessage" rights="r"><c:set var="canOpenClinicMessages" value="${true}" /></security:oscarSec>
+					<c:if test="${canOpenClinicMessages}">
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/ClinicMessage">Clinic Messages</a></li>
+					</c:if>
+
+					<c:set var="canOpenClinicalPrograms" value="${false}" />
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin" rights="r"><c:set var="canOpenClinicalPrograms" value="${true}" /></security:oscarSec>
+					<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.programs" rights="r"><c:set var="canOpenClinicalPrograms" value="${true}" /></security:oscarSec>
+					<c:if test="${canOpenClinicalPrograms}">
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/programs/ProgramAdmin">Clinical Programs</a></li>
+					</c:if>
+					
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.measurements" rights="r" reverse="<%=false%>">	
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/encounter/oscarMeasurements/ViewCustomization"><fmt:message key="encounter.Index.btnCustomize"/> <fmt:message key="admin.admin.oscarMeasurements"/></a></li>
+					</security:oscarSec>
+
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">	
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/prevention/ViewPreventionListManager">
+						<fmt:message key="oscarprevention.preventionlistmanager.title"/></a></li>
+					</security:oscarSec>
+										
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">	
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/admin/ResourceBaseUrl"
+						title='<fmt:message key="admin.admin.baseURLSettingTitle"/>'><fmt:message key="admin.admin.btnBaseURLSetting"/></a></li>
+					</security:oscarSec>	
+				
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.messenger" rights="r" reverse="<%=false%>">
+							<li><a href='javascript:void(0);'
+								class="xlink" rel="${ctx}/messenger/DisplayMessages?providerNo=<carlos:encode value='<%= curProvider_no %>' context="uriComponent"/>&amp;userName=<carlos:encode value='<%= userfirstname %>' context="uriComponent"/>%20<carlos:encode value='<%= userlastname %>' context="uriComponent"/>"><fmt:message key="admin.admin.messages"/></a></li>
+								
+							<li>
+								<a href="${ctx}/messenger?method=fetch" class="contentLink">
+									<fmt:message key="admin.admin.btnMessengerAdmin"/>
+								</a>
+							</li>
+
+					</security:oscarSec>
+					
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewKeygenKeyManager"><fmt:message key="admin.admin.keyPairGen"/></a></li>
+					</security:oscarSec>
+					<c:if test="${canCreateFlowsheet}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/encounter/oscarMeasurements/adminFlowsheet/ViewNewFlowsheet"><fmt:message key="admin.admin.newFlowsheet"/></a></li>
+					</c:if>
+					<%-- Same objects and right as ManageFlowsheets2Action's view gate: read on any one
+					     opens the list, and the page offers enable/disable and upload only to a writer
+					     (issue #4623). One tag per object, as combined tags collapse each role's grants. --%>
+					<c:set var="canViewFlowsheets" value="${false}" />
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r">
+						<c:set var="canViewFlowsheets" value="${true}" />
+					</security:oscarSec>
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.misc" rights="r">
+						<c:set var="canViewFlowsheets" value="${true}" />
+					</security:oscarSec>
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.flowsheet" rights="r">
+						<c:set var="canViewFlowsheets" value="${true}" />
+					</security:oscarSec>
+					<c:if test="${canViewFlowsheets}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ManageFlowsheets"><fmt:message key="admin.admin.flowsheetManager"/></a></li>
+					</c:if>
+					<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
+			      	<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewLotNrAddRecordHtm"><fmt:message key="admin.admin.add_lot_nr.title"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewLotNrSearchRecordsHtm"><fmt:message key="admin.lotnrsearchrecordshtm.title"/></a></li>
+			
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewJobs"><fmt:message key="admin.jobs.title"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewJobTypes"><fmt:message key="admin.jobtypes.title"/></a></li>
+					
+					<li>
+						<a href="javascript:void(0);" class="xlink" rel="${ctx}/lookupListManagerAction?method=manage" >
+							<fmt:message key="admin.admin.lookUpLists"/>
+						</a>
+					</li>
+			
+			      	<oscar:oscarPropertiesCheck property="LOGINTEST" value="yes">
+			            <li><a href='javascript:void(0);'
+			            class="xlink" rel="${ctx}/admin/uploadEntryText"><fmt:message key="admin.admin.uploadEntryTxt"/></a>
+			            </li>
+		            </oscar:oscarPropertiesCheck>	
+		            </security:oscarSec>
+		            
+<%--				 	<%--%>
+<%--						if (oscar.oscarSecurity.CRHelper.isCRFrameworkEnabled())--%>
+<%--								{--%>
+<%--					%>--%>
+<%--					<sec:oscarSec roleName="<%=roleName$%>" objectName="_admin.cookieRevolver" rights="r">--%>
+<%--						<li>&nbsp; <fmt:message key="admin.admin.titleFactorAuth"/>--%>
+<%--						<ul>--%>
+<%--							<li><a href='javascript:void(0);'--%>
+<%--								class="xlink" rel='${ctx}/gatekeeper/ip/show'><fmt:message key="admin.admin.ipFilter"/></a></li>--%>
+<%--							<li><a href='javascript:void(0);'--%>
+<%--								class="xlink" rel='${ctx}/gatekeeper/cert/?act=super'><fmt:message key="admin.admin.setCert"/></a></li>--%>
+<%--							<li><a href='javascript:void(0);'--%>
+<%--								class="xlink" rel='${ctx}/gatekeeper/supercert'><fmt:message key="admin.admin.genCert"/></a></li>--%>
+<%--							<li><a href='javascript:void(0);'--%>
+<%--								class="xlink" rel='${ctx}/gatekeeper/clear'><fmt:message key="admin.admin.clearCookie"/></a></li>--%>
+<%--							<li><a href='javascript:void(0);'--%>
+<%--								class="xlink" rel='${ctx}/gatekeeper/quest/adminQuestions'><fmt:message key="admin.admin.adminSecQuestions"/></a></li>--%>
+<%--							<li><a href='javascript:void(0);'--%>
+<%--								class="xlink" rel='${ctx}/gatekeeper/policyadmin/select'><fmt:message key="admin.admin.adminSecPolicies"/></a></li>--%>
+<%--							<li><a href='javascript:void(0);'--%>
+<%--								class="xlink" rel='${ctx}/gatekeeper/banremover/show'><fmt:message key="admin.admin.removeBans"/></a></li>--%>
+<%--							<li><a href='javascript:void(0);'--%>
+<%--								class="xlink" rel='${ctx}/gatekeeper/matrixadmin/show'><fmt:message key="admin.admin.genMatrixCards"/></a></li>--%>
+<%--						</ul>--%>
+<%--						</li>--%>
+<%--					</sec:oscarSec>--%>
+<%--					<%--%>
+<%--						}--%>
+<%--					%>           	--%>
+								
+				</ul>
+				</div>
+				</div>
+				</div>
+	</c:if>
+<!-- #SYSTEM Management END-->
+
+<!-- #Fax Management -->
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.fax" rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseFifteen" aria-expanded="false" aria-controls="collapseFifteen">
+			<fmt:message key="admin.admin.faxes"/>
+			</button>
+			</h2>
+			<div id="collapseFifteen" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.fax" rights="w" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewConfigureFax"><fmt:message key="admin.admin.configureFax"/></a></li>
+				</security:oscarSec>
+				<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewManageFaxes"><fmt:message key="admin.admin.manageFaxes"/></a></li>
+			</ul>
+			</div>
+			</div>
+			</div>
+</security:oscarSec>
+
+<!-- #Email Management -->
+<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.email" rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseSeventeen" aria-expanded="false" aria-controls="collapseSeventeen">
+			<fmt:message key="admin.admin.emails"/>
+			</button>
+			</h2>
+			<div id="collapseSeventeen" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewConfigureEmail"><fmt:message key="admin.admin.configureEmail"/></a></li>
+				</security:oscarSec>
+				<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ManageEmails?method=showEmailManager"><fmt:message key="admin.admin.manageEmails"/></a></li>
+			</ul>
+			</div>
+			</div>
+			</div>
+</security:oscarSec>
+
+<!-- #SYSTEM REPORTS-->
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseNine" aria-expanded="false" aria-controls="collapseNine">
+			<fmt:message key="admin.admin.SystemReports"/>
+			</button>
+			</h2>
+			<div id="collapseNine" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				
+				<security:oscarSec roleName="<%=roleName$%>"
+					objectName="_admin,_admin.securityLogReport" rights="r">
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/admin/LogReport?keyword=admin">
+					<fmt:message key="admin.admin.securityLogReport"/></a></li>
+				</security:oscarSec>
+				
+				</ul>
+				</div>
+				</div>
+				</div>
+	</security:oscarSec>
+<!-- #SYSTEM REPORTS END-->
+
+<!-- #INTEGRATION-->
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin" rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseTen" aria-expanded="false" aria-controls="collapseTen">
+			<fmt:message key="admin.admin.Integration"/>
+			</button>
+			</h2>
+			<div id="collapseTen" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+					<li><fmt:message key="admin.admin.apiConnections"/>
+						<ul>
+						<li>&nbsp;<a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/ViewApiClients"><fmt:message key="admin.admin.restClients"/></a></li>
+						</ul>
+					</li>
+
+					<li><a href="javascript:void(0);" class="xlink" rel="${ctx}/admin/ViewUpdateDrugref" ><fmt:message key="admin.admin.UpdateDrugref"/></a></li>
+<%-- K2A config link removed --%>
+				</ul>
+				</div>
+				</div>
+				</div>
+	</security:oscarSec>
+<!-- #INTEGRATION END -->
+	
+<!-- #Data Management -->
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin,_admin.backup" rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseTwelve" aria-expanded="false" aria-controls="collapseTwelve">
+			<fmt:message key="admin.admin.DataManagement"/>
+			</button>
+			</h2>
+			<div id="collapseTwelve" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+<%--					<li><a href='javascript:void(0);'--%>
+<%--						class="xlink" rel="${ctx}/admin/ViewAdminBackupDownload"><fmt:message--%>
+<%--						key="admin.admin.btnAdminBackupDownload" /></a></li>--%>
+						
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/demographic/DemographicExport"><fmt:message key="admin.admin.DemoExport"/></a></li>
+		                        <li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/form/importUpload"><fmt:message key="admin.admin.DemoImport"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/admin/DemographicMergeRecord"><fmt:message key="admin.admin.mergeRec"/></a></li>
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/admin/UpdateDemographicProvider"><fmt:message key="admin.admin.btnUpdatePatientProvider"/></a></li>
+						<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/admin/FixRolesOnNotes"><fmt:message key="admin.admin.btnFixNotes"/></a></li>
+						
+					<li><a href='javascript:void(0);'
+						class="xlink" rel="${ctx}/admin/AuditLogPurge"><fmt:message key="admin.admin.btnAuditLogPurge"/></a></li>
+				</ul>
+				</div>
+				</div>
+				</div>
+	</security:oscarSec>
+<!-- #Data Management END-->
+
+
+
+
+<!-- #Ontario ONE ID -->
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+	<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.config,_admin.oneid.audit,_admin.oneid.recovery" rights="r" reverse="<%=false%>">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseOneId" aria-expanded="false" aria-controls="collapseOneId">
+			<fmt:message key="oneid.admin.nav.title"/>
+			</button>
+			</h2>
+			<div id="collapseOneId" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.config" rights="r" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/settings"><fmt:message key="oneid.admin.nav.settings"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/uao"><fmt:message key="oneid.admin.nav.uao"/></a></li>
+				</security:oscarSec>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.audit" rights="r" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/audit"><fmt:message key="oneid.admin.nav.audit"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/gatewayLog"><fmt:message key="oneid.admin.nav.gatewayLog"/></a></li>
+				</security:oscarSec>
+				<security:oscarSec roleName="<%=roleName$%>" objectName="_admin.oneid.recovery" rights="w" reverse="<%=false%>">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/oneId/recovery"><fmt:message key="oneid.admin.nav.recovery"/></a></li>
+				</security:oscarSec>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</security:oscarSec>
+</oscar:oscarPropertiesCheck>
+<!-- #Ontario ONE ID END -->
+
+<!-- #Ontario DHDR (issue #3983). The expression form of the privilege tag keeps the page's pinned
+     scriptlet count unchanged; it names the same role as the scriptlet form above. -->
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.dhdr.config,_admin.dhdr.audit" rights="r" reverse="${false}">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseDhdr" aria-expanded="false" aria-controls="collapseDhdr">
+			<fmt:message key="dhdr.admin.nav.title"/>
+			</button>
+			</h2>
+			<div id="collapseDhdr" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.dhdr.config" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/dhdr/settings"><fmt:message key="dhdr.admin.nav.settings"/></a></li>
+				</security:oscarSec>
+				<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.dhdr.audit" rights="r" reverse="${false}">
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/dhdr/consentReport"><fmt:message key="dhdr.admin.nav.consentReport"/></a></li>
+					<li><a href='javascript:void(0);' class="xlink" rel="${ctx}/admin/dhdr/transactionLog"><fmt:message key="dhdr.admin.nav.transactionLog"/></a></li>
+				</security:oscarSec>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</security:oscarSec>
+</oscar:oscarPropertiesCheck>
+<!-- #Ontario DHDR END -->
+
+<!-- #Ontario HRM v4.3 Administration (expression form preserves pinned scriptlet baseline) -->
+<oscar:oscarPropertiesCheck property="billregion" value="ON">
+	<c:set var="canSeeHrmAdmin" value="${false}" />
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_admin.hrm" rights="r"><c:set var="canSeeHrmAdmin" value="${true}" /></security:oscarSec>
+	<security:oscarSec roleName="${sessionScope.userrole},${sessionScope.user}" objectName="_hrm.administrator" rights="r"><c:set var="canSeeHrmAdmin" value="${true}" /></security:oscarSec>
+	<c:if test="${canSeeHrmAdmin}">
+			<div class="accordion-item">
+			<h2 class="accordion-header">
+			<button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#collapseHrmAdmin" aria-expanded="false" aria-controls="collapseHrmAdmin">
+			<fmt:message key="hrm.admin.nav.title"/>
+			</button>
+			</h2>
+			<div id="collapseHrmAdmin" class="accordion-collapse collapse" data-bs-parent="#adminNav">
+			<div class="accordion-body">
+			<ul>
+				<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/ViewHrmConfig"><fmt:message key="hrm.admin.nav.config"/></a></li>
+				<li><a href='javascript:void(0);' class="xlink" rel="${carlos:forHtmlAttribute(ctx)}/admin/ViewHrmCategories"><fmt:message key="hrm.admin.nav.categories"/></a></li>
+			</ul>
+			</div>
+			</div>
+			</div>
+	</c:if>
+</oscar:oscarPropertiesCheck>
+<!-- #Ontario HRM v4.3 Administration END -->
+
+	</div> <!-- ACCORDION END -->
+	
+</div><!-- SIDE END -->
+
+<script>
+function popupPage(vheight,vwidth,varpage) { //open a new popup window
+	  var page = "" + varpage;
+	  windowprops = "height="+vheight+",width="+vwidth+",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=0,screenY=0,top=0,left=0";//360,680
+	  var popup=window.open(page, "groupno", windowprops);
+	  if (popup != null) {
+	    if (popup.opener == null) {
+	      popup.opener = self;
+	    }
+	    popup.focus();
+	  }
+}
+
+// Opens an administration section inside the panel's #myFrame. The .xlink entries below use it,
+// and so do section pages that host a full-page tool the shell cannot inject as an AJAX fragment
+// (the eForm Library's Visual eForm Editor links, #3166). `source` is the URL to frame; when
+// `submitForm` names a form instead, that form is posted into the frame (it targets "myFrame").
+function carlosOpenInAdminFrame(source, iframeTitle, submitForm) {
+	iframeTitle = iframeTitle || "Administration page";
+	if (typeof resetFrameSizing === 'function') {
+		// Start from the CSS aspect box; the previous section may have grown it.
+		resetFrameSizing();
+	}
+	$("#dynamic-content").addClass("dynamic-iframe-content");
+	$("#dynamic-content").empty().append($("<iframe>", {
+		id: "myFrame",
+		name: "myFrame",
+		title: iframeTitle,
+		loading: "lazy",
+		role: "region",
+		"aria-live": "polite"
+	}).css("border", "0"));
+	// Every document the frame loads — the first one AND every in-frame
+	// navigation after it (a link, a form post, a wizard's "Next") — has to
+	// bring the shell back to the top of the new page. Without this, a reader
+	// who scrolled the SHELL down to reach a control near the bottom of the
+	// frame stays parked at that offset while the frame swaps in a new
+	// document, and sees the middle of it: the schedule week-setting "Next"
+	// saved the schedule and loaded the calendar step, and the reader
+	// reported that clicking it did nothing (alpha10). Only a handful of
+	// legacy pages call parent.parent.resizeIframe() themselves, so this has
+	// to be driven from the shell to cover the rest.
+	$("#myFrame").on("load", function () {
+		if (typeof scrollFramedContentIntoView === 'function') {
+			scrollFramedContentIntoView(this);
+		}
+	});
+	if (submitForm) {
+		var form = document.getElementById(submitForm);
+		if (form) {
+			form.submit();
+		}
+	} else {
+		$("#myFrame").attr("src", source);
+	}
+	// Immediate feedback: a section whose page takes a moment to arrive would
+	// otherwise leave the reader at their old offset until it does. The load
+	// handler above then owns the final position once the real content height
+	// is known. Go through the shell's helper so this scroll clears the
+	// animation queue too — two clicks in quick succession would otherwise
+	// queue and extend each other.
+	if (typeof scrollShellToTop === 'function') {
+		scrollShellToTop();
+	} else {
+		$("html, body").stop(true).animate({ scrollTop: 0 }, "slow");
+	}
+}
+
+$(document).ready(function(){
+	$(".accordion-header").click(function(e) {
+		if($(this).hasClass('selected-heading')) {
+			$('.accordion-header ').removeClass('selected-heading');
+		}else{
+        	$('.accordion-header').not(this).removeClass('selected-heading');
+        	$(this).addClass('selected-heading');
+		}
+	});
+
+	$(".xlink").click(function(e) {
+		var iframeTitle = $(this).data('frame-title') || $.trim($(this).text()) || "Administration page";
+		carlosOpenInAdminFrame($(this).attr('rel'), iframeTitle, $(this).data('submit-form'));
+	});
+
+
+	//using this to collapse and load items so we can have direct links to menu items
+	try
+	  {
+		var show = getUrlVars()["show"];
+
+		if(show!=null){
+			var load = getUrlVars()["load"];
+			var $target = (load != null) ? $('.default'+show+load) : $('.default'+show);
+			var pageToLoad = $target.attr('href');
+
+		// Expand the panel the requested entry lives in.
+		//
+		// Not every deep link names an accordion panel: `show` selects an ANCHOR by its
+		// .default<show> class, and several of those anchors sit inside a panel with a different
+		// name — .defaultImageUpload is inside #collapseForms, so #collapseImageUpload does not
+		// exist. getOrCreateInstance(null) throws, and because the throw happens BEFORE the
+		// .load() below, the whole deep link died silently in the catch: the shell rendered with
+		// an empty content pane and no indication why. That is what /administration?show=ImageUpload
+		// did after every eForm image upload. Prefer the panel the anchor is actually in, fall
+		// back to the by-name lookup, and skip the expansion entirely when neither resolves rather
+		// than letting it take the page load down with it.
+		var panel = $target.closest('.accordion-collapse').get(0)
+			|| document.getElementById('collapse'+show);
+		if (panel) {
+			bootstrap.Collapse.getOrCreateInstance(panel).show();
+		}
+
+		// eForm group mutators made in schedule mode return through this shell
+		// (EFormGroupRedirect) and name the group to reopen; without it the
+		// panel would open on the first group instead. The value is decoded and
+		// re-encoded so only that one parameter can reach the panel URL.
+		var groupView = getUrlVars()["group_view"];
+		if (pageToLoad && show === 'FormsGroups' && groupView) {
+			try {
+				groupView = decodeURIComponent(groupView.replace(/\+/g, ' '));
+			} catch (e) {
+				groupView = null;
+			}
+			if (groupView) {
+				pageToLoad += (pageToLoad.indexOf('?') >= 0 ? '&' : '?')
+					+ 'group_view=' + encodeURIComponent(groupView);
+			}
+		}
+
+		//load request page or load default
+		if (pageToLoad) {
+			$("#dynamic-content").load(pageToLoad, 
+					function(response, status, xhr) {
+				  		if (status == "error") {
+					    	var msg = "Sorry but there was an error: ";
+					    	$("#dynamic-content").html(msg + xhr.status + " " + xhr.statusText);
+						}
+			});	
+		}
+		
+		}
+	  }
+	catch(err)
+	  {
+	  //do nothing
+	  }	
+
+});
+
+//Read a page's GET URL variables and return them as an associative array.
+function getUrlVars()
+{
+    var vars = [], hash;
+    var hashes = window.location.href.slice(window.location.href.indexOf('?') + 1).split('&');
+    for(var i = 0; i < hashes.length; i++)
+    {
+        hash = hashes[i].split('=');
+        vars.push(hash[0]);
+        vars[hash[0]] = hash[1];
+    }
+    return vars;
+}
+</script>

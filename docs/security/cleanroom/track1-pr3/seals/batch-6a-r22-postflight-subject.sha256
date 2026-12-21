@@ -1,0 +1,10 @@
+# batch=batch-6a-r22
+# batchCommit=eee6356bf94dde74ad3e0b97d0bcfb78219b81f4
+# cleanBaseManifestSha256=d2a2dfcb0e7827737ad1deb11b597cd52fa56d1ebc27c5380eb30effa2d9c0bd
+# cleanBaseSha=ba1e98959a7a7ff63904721d2eadc57b475400af
+8785d43b9e135b9aef1231bcbb87719100bfdd818675718d867b55509a217c98  src/main/webapp/WEB-INF/jsp/documentManager/documentUploader.jsp
+a05683e87220ac11ea4dc98c10360921107cca057fbf1a9d39fcbbb3158f58e1  src/main/webapp/WEB-INF/jsp/oscarMDS/Split.jsp
+eb269c7cf5e1d56a79e6cb491c3288aaf47f4ca143ac64c8310ac46c9b282dfc  src/main/webapp/share/css/sorter.css
+752c075ef48d3b9759359de3c32349ae6ef80360f946499d75092f112a33ec4a  src/main/webapp/share/javascript/sorter.js
+5b3d6d189db2ee738c100791da30461e14d123e78e445fad61acf1962a65950c  src/test/java/io/github/carlos_emr/carlos/mds/gate/ViewSplitViewModelCleanRoomUnitTest.java
+60a627bb2756c865b15d71dd7b11634ea02f8450968d97e002ac7c419ae61d49  src/test/javascript/sorter-cleanroom.test.js

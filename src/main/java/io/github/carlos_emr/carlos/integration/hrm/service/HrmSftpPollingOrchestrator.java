@@ -1,0 +1,710 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.hrm.service;
+
+import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultException;
+import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmCredentialVaultService;
+import io.github.carlos_emr.carlos.integration.hrm.crypto.HrmDecryptedCredentials;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmAlertEventDao;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollItemDao;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollLockDao;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmPollRunDao;
+import io.github.carlos_emr.carlos.integration.hrm.dao.HrmSftpConfigDao;
+import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmIngestionPipelineService;
+import io.github.carlos_emr.carlos.integration.hrm.ingest.HrmIngestionResult;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmAlertEvent;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmAlertEvent.AlertType;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmAlertEvent.Severity;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollItem.Outcome;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollLock;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun.RunStatus;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmPollRun.TriggerType;
+import io.github.carlos_emr.carlos.integration.hrm.model.HrmSftpConfig;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmRemoteFile;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClient;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpClientFactory;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpConnectionSpec;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.HrmSftpException.Category;
+import io.github.carlos_emr.carlos.integration.hrm.sftp.JschHrmSftpClient;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
+import org.apache.logging.log4j.Logger;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Cluster-safe OntarioMD HRM SFTP polling orchestrator coordinating Ontario-region and
+ * enabled feature gates, distributed {@code hrm_poll_lock} leasing, isolated per-file
+ * ingestion through {@link HrmIngestionPipelineService}, structured {@code hrm_poll_run} /
+ * {@code hrm_poll_item} operational auditing, and outage / host-key mismatch alerting.
+ *
+ * @since 2026-12-20
+ */
+public class HrmSftpPollingOrchestrator {
+
+    private static final Logger logger = MiscUtils.getLogger();
+    private static final String SYSTEM_AUDIT_USER = "SYSTEM";
+    private static final Duration DEFAULT_LEASE_DURATION = Duration.ofMinutes(15);
+    private static final int MAX_LEASE_TOKEN_LENGTH = 128;
+
+    private final HrmFeatureAvailability featureAvailability;
+    private final HrmSftpConfigDao configDao;
+    private final HrmPollLockDao pollLockDao;
+    private final HrmPollRunDao pollRunDao;
+    private final HrmPollItemDao pollItemDao;
+    private final HrmAlertEventDao alertEventDao;
+    private final HrmCredentialVaultService credentialVaultService;
+    private final HrmIngestionPipelineService ingestionPipelineService;
+    private final HrmSftpClientFactory sftpClientFactory;
+    private final SecurityInfoManager securityInfoManager;
+    private final PlatformTransactionManager transactionManager;
+    private final Clock clock;
+    private final String ownerNodeId;
+    private final Duration leaseDuration;
+    private final int maxFilesPerPoll;
+
+    /**
+     * Constructs the polling orchestrator with production defaults for node ID, lease TTL,
+     * and per-poll file cap.
+     *
+     * @param featureAvailability      HrmFeatureAvailability Ontario deployment guard
+     * @param configDao                HrmSftpConfigDao singleton config DAO
+     * @param pollLockDao              HrmPollLockDao distributed lease lock DAO
+     * @param pollRunDao               HrmPollRunDao poll run audit DAO
+     * @param pollItemDao              HrmPollItemDao poll item audit DAO
+     * @param alertEventDao            HrmAlertEventDao alert event DAO
+     * @param credentialVaultService   HrmCredentialVaultService encrypted vault service
+     * @param ingestionPipelineService HrmIngestionPipelineService atomic ingestion pipeline
+     * @param sftpClientFactory        HrmSftpClientFactory factory creating fresh SFTP clients
+     * @param securityInfoManager      SecurityInfoManager RBAC evaluator
+     * @param transactionManager       PlatformTransactionManager Spring transaction manager
+     * @param clock                    Clock UTC clock
+     */
+    public HrmSftpPollingOrchestrator(
+            HrmFeatureAvailability featureAvailability,
+            HrmSftpConfigDao configDao,
+            HrmPollLockDao pollLockDao,
+            HrmPollRunDao pollRunDao,
+            HrmPollItemDao pollItemDao,
+            HrmAlertEventDao alertEventDao,
+            HrmCredentialVaultService credentialVaultService,
+            HrmIngestionPipelineService ingestionPipelineService,
+            HrmSftpClientFactory sftpClientFactory,
+            SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager transactionManager,
+            Clock clock) {
+        this(
+                featureAvailability,
+                configDao,
+                pollLockDao,
+                pollRunDao,
+                pollItemDao,
+                alertEventDao,
+                credentialVaultService,
+                ingestionPipelineService,
+                sftpClientFactory,
+                securityInfoManager,
+                transactionManager,
+                clock,
+                "node-" + UUID.randomUUID().toString().substring(0, 12),
+                DEFAULT_LEASE_DURATION,
+                JschHrmSftpClient.DEFAULT_MAX_FILES_PER_POLL);
+    }
+
+    /**
+     * Constructs the polling orchestrator with explicit node ID, lease TTL, and file cap.
+     *
+     * @param featureAvailability      HrmFeatureAvailability Ontario deployment guard
+     * @param configDao                HrmSftpConfigDao singleton config DAO
+     * @param pollLockDao              HrmPollLockDao distributed lease lock DAO
+     * @param pollRunDao               HrmPollRunDao poll run audit DAO
+     * @param pollItemDao              HrmPollItemDao poll item audit DAO
+     * @param alertEventDao            HrmAlertEventDao alert event DAO
+     * @param credentialVaultService   HrmCredentialVaultService encrypted vault service
+     * @param ingestionPipelineService HrmIngestionPipelineService atomic ingestion pipeline
+     * @param sftpClientFactory        HrmSftpClientFactory factory creating fresh SFTP clients
+     * @param securityInfoManager      SecurityInfoManager RBAC evaluator
+     * @param transactionManager       PlatformTransactionManager Spring transaction manager
+     * @param clock                    Clock UTC clock
+     * @param ownerNodeId              String stable node identifier for lease ownership
+     * @param leaseDuration            Duration positive distributed lease TTL
+     * @param maxFilesPerPoll          int positive per-poll file count limit
+     */
+    public HrmSftpPollingOrchestrator(
+            HrmFeatureAvailability featureAvailability,
+            HrmSftpConfigDao configDao,
+            HrmPollLockDao pollLockDao,
+            HrmPollRunDao pollRunDao,
+            HrmPollItemDao pollItemDao,
+            HrmAlertEventDao alertEventDao,
+            HrmCredentialVaultService credentialVaultService,
+            HrmIngestionPipelineService ingestionPipelineService,
+            HrmSftpClientFactory sftpClientFactory,
+            SecurityInfoManager securityInfoManager,
+            PlatformTransactionManager transactionManager,
+            Clock clock,
+            String ownerNodeId,
+            Duration leaseDuration,
+            int maxFilesPerPoll) {
+        this.featureAvailability = Objects.requireNonNull(featureAvailability);
+        this.configDao = Objects.requireNonNull(configDao);
+        this.pollLockDao = Objects.requireNonNull(pollLockDao);
+        this.pollRunDao = Objects.requireNonNull(pollRunDao);
+        this.pollItemDao = Objects.requireNonNull(pollItemDao);
+        this.alertEventDao = Objects.requireNonNull(alertEventDao);
+        this.credentialVaultService = Objects.requireNonNull(credentialVaultService);
+        this.ingestionPipelineService = Objects.requireNonNull(ingestionPipelineService);
+        this.sftpClientFactory = Objects.requireNonNull(sftpClientFactory);
+        this.securityInfoManager = Objects.requireNonNull(securityInfoManager);
+        this.transactionManager = Objects.requireNonNull(transactionManager);
+        this.clock = Objects.requireNonNull(clock);
+        this.ownerNodeId = Objects.requireNonNull(ownerNodeId);
+        this.leaseDuration = leaseDuration == null || leaseDuration.isNegative() || leaseDuration.isZero()
+                ? DEFAULT_LEASE_DURATION
+                : leaseDuration;
+        this.maxFilesPerPoll = maxFilesPerPoll > 0 ? maxFilesPerPoll : JschHrmSftpClient.DEFAULT_MAX_FILES_PER_POLL;
+    }
+
+    /**
+     * Executes a scheduled HRM SFTP poll cycle. Returns immediately without querying any
+     * HRM transport table when deployed outside Ontario ({@code billregion != ON}).
+     *
+     * @return HrmPollRun execution summary
+     */
+    public HrmPollRun runScheduledPoll() {
+        return executePoll(TriggerType.SCHEDULED, null);
+    }
+
+    /**
+     * Executes an operator-initiated manual HRM SFTP poll after enforcing
+     * {@code _hrm.administrator} or {@code _admin.hrm} write privilege and recording a
+     * structured {@link LogAction} audit entry.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated administrator session
+     * @return HrmPollRun execution summary
+     * @throws SecurityException if the caller lacks required HRM administrator write privilege
+     */
+    public HrmPollRun triggerManualPoll(LoggedInInfo loggedInInfo) {
+        requireHrmAdminWritePrivilege(loggedInInfo);
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        LogAction.addLogSynchronous(loggedInInfo, "hrm.poll.manual", "trigger=MANUAL");
+        return executePoll(TriggerType.MANUAL, providerNo);
+    }
+
+    /**
+     * Acknowledges an active HRM operational alert after enforcing HRM administrator write privilege.
+     *
+     * @param loggedInInfo LoggedInInfo authenticated administrator session
+     * @param alertId      Long alert event ID
+     * @return boolean {@code true} if the alert existed and was acknowledged
+     * @throws SecurityException if the caller lacks required HRM administrator write privilege
+     */
+    public boolean acknowledgeAlert(LoggedInInfo loggedInInfo, Long alertId) {
+        requireHrmAdminWritePrivilege(loggedInInfo);
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
+        Instant now = clock.instant();
+        Boolean acknowledged = inNewTransaction(() -> Boolean.valueOf(alertEventDao.acknowledge(alertId, providerNo, now)));
+        if (Boolean.TRUE.equals(acknowledged)) {
+            LogAction.addLogSynchronous(loggedInInfo, "hrm.alert.ack", "alertId=" + alertId);
+        }
+        return Boolean.TRUE.equals(acknowledged);
+    }
+
+    /**
+     * Returns whether the current deployment is Ontario and has HRM SFTP polling enabled,
+     * along with the configured poll interval in minutes (or {@code -1} when inactive).
+     *
+     * @return int configured poll interval in minutes, or {@code -1} when disabled / non-Ontario
+     */
+    public int getActivePollIntervalMinutes() {
+        if (!featureAvailability.isOntarioDeployment()) {
+            return -1;
+        }
+        return inNewReadOnlyTransaction(() -> configDao.findSingleton()
+                .filter(HrmSftpConfig::isEnabled)
+                .map(HrmSftpConfig::getPollIntervalMinutes)
+                .orElse(Integer.valueOf(-1)))
+                .intValue();
+    }
+
+    private HrmPollRun executePoll(TriggerType triggerType, String triggeredByProvider) {
+        Instant startedAt = clock.instant();
+        String auditUser = triggeredByProvider != null && !triggeredByProvider.isBlank()
+                ? triggeredByProvider.trim()
+                : SYSTEM_AUDIT_USER;
+
+        // 1. Fail-closed Ontario region guard: NEVER query hrm_* tables on BC / generic deployments.
+        if (!featureAvailability.isOntarioDeployment()) {
+            return buildUnsavedRun(triggerType, triggeredByProvider, startedAt, RunStatus.DISABLED,
+                    "NON_ONTARIO_DEPLOYMENT", "HRM SFTP transport is restricted to Ontario deployments");
+        }
+
+        // 2. Check singleton enabled flag.
+        HrmSftpConfig config = inNewReadOnlyTransaction(() -> configDao.findSingleton().orElse(null));
+        if (config == null || !config.isEnabled()) {
+            if (triggerType == TriggerType.MANUAL) {
+                return persistTerminalRun(triggerType, triggeredByProvider, startedAt, RunStatus.DISABLED,
+                        "HRM_SFTP_DISABLED", "HRM SFTP polling is currently disabled", auditUser);
+            }
+            return buildUnsavedRun(triggerType, triggeredByProvider, startedAt, RunStatus.DISABLED,
+                    "HRM_SFTP_DISABLED", "HRM SFTP polling is currently disabled");
+        }
+
+        // 3. Acquire cluster-safe distributed lease lock with a unique per-run token so
+        // concurrent scheduled and manual polls on the same node cannot overlap.
+        String leaseToken = buildLeaseToken(ownerNodeId);
+        boolean leaseAcquired = Boolean.TRUE.equals(inNewTransaction(() -> Boolean.valueOf(
+                pollLockDao.tryAcquireLease(
+                        HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, startedAt, leaseDuration, auditUser))));
+        if (!leaseAcquired) {
+            return persistTerminalRun(triggerType, triggeredByProvider, startedAt, RunStatus.SKIPPED_LOCKED,
+                    "LEASE_HELD", "Another HRM SFTP poll currently holds the distributed poll lease", auditUser);
+        }
+
+        HrmPollRun run = inNewTransaction(() -> {
+            HrmPollRun r = new HrmPollRun();
+            r.setTriggerType(triggerType.name());
+            r.setTriggeredByProvider(triggeredByProvider);
+            r.setStartedAt(startedAt);
+            r.setStatus(RunStatus.RUNNING.name());
+            r.setLastUpdateUser(auditUser);
+            r.setLastUpdateDate(startedAt);
+            pollRunDao.persist(r);
+            pollRunDao.flush();
+            return r;
+        });
+
+        try {
+            return runUnderLease(run, leaseToken, auditUser);
+        } finally {
+            Instant releaseTime = clock.instant();
+            try {
+                inNewTransaction(() -> Boolean.valueOf(
+                        pollLockDao.releaseLease(HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, releaseTime, auditUser)));
+            } catch (RuntimeException releaseEx) {
+                logger.warn("Unable to release HRM SFTP poll lease for run={}; lease will expire automatically",
+                        run.getId());
+            }
+        }
+    }
+
+    static String buildLeaseToken(String nodeId) {
+        String suffix = ":" + UUID.randomUUID();
+        int maxPrefixLen = Math.max(1, MAX_LEASE_TOKEN_LENGTH - suffix.length());
+        String prefix = nodeId.length() <= maxPrefixLen ? nodeId : nodeId.substring(0, maxPrefixLen);
+        return prefix + suffix;
+    }
+
+    private HrmPollRun runUnderLease(HrmPollRun run, String leaseToken, String auditUser) {
+        HrmDecryptedCredentials credentials;
+        try {
+            credentials = credentialVaultService.loadDecryptedCredentials();
+        } catch (HrmCredentialVaultException e) {
+            return recordPollConnectionFailure(
+                    run, "VAULT_ERROR", "HRM credential vault failed to load active transport credentials",
+                    false, auditUser);
+        }
+
+        try (HrmDecryptedCredentials creds = credentials;
+             HrmSftpClient sftpClient = sftpClientFactory.create()) {
+            byte[] privateKeyCopy = creds.copySshPrivateKeyBytes();
+            byte[] passphraseCopy = creds.copySshPassphraseBytes();
+            HrmSftpConnectionSpec spec;
+            try {
+                spec = new HrmSftpConnectionSpec(
+                        creds.getSftpHost(),
+                        creds.getSftpPort(),
+                        creds.getSftpUsername(),
+                        creds.getKnownHostsEntry(),
+                        creds.getHostKeyFingerprint(),
+                        privateKeyCopy,
+                        passphraseCopy,
+                        HrmSftpConnectionSpec.DEFAULT_CONNECT_TIMEOUT_MS,
+                        HrmSftpConnectionSpec.DEFAULT_SOCKET_TIMEOUT_MS);
+            } finally {
+                if (privateKeyCopy != null) {
+                    Arrays.fill(privateKeyCopy, (byte) 0);
+                }
+                if (passphraseCopy != null) {
+                    Arrays.fill(passphraseCopy, (byte) 0);
+                }
+            }
+
+            java.util.Set<String> retainedHashes = creds.isDeleteRemoteAfterCommit()
+                    ? java.util.Set.of()
+                    : loadRetainedFilenameHashes();
+            List<HrmRemoteFile> remoteFiles;
+            try {
+                sftpClient.connect(spec);
+                remoteFiles = retainedHashes.isEmpty()
+                        ? sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll)
+                        : sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll, retainedHashes);
+            } catch (HrmSftpException sftpEx) {
+                boolean hostKeyMismatch = sftpEx.getCategory() == Category.HOST_KEY_MISMATCH;
+                return recordPollConnectionFailure(
+                        run,
+                        sftpEx.getCategory().name(),
+                        hostKeyMismatch
+                                ? "HRM SFTP server host key failed strict pin verification"
+                                : "HRM SFTP connection or inbox listing failed",
+                        hostKeyMismatch,
+                        auditUser);
+            } finally {
+                spec.clearSecrets();
+            }
+
+            int discovered = remoteFiles.size();
+            int ingested = 0;
+            int duplicate = 0;
+            int failed = 0;
+            boolean ackFailureOccurred = false;
+            boolean leaseLost = false;
+
+            // Process every discovered file independently: renew the distributed lease across
+            // long batches and stop immediately if ownership is lost to prevent overlap.
+            for (HrmRemoteFile remoteFile : remoteFiles) {
+                Instant renewNow = clock.instant();
+                boolean stillOwned = Boolean.TRUE.equals(inNewTransaction(() -> Boolean.valueOf(
+                        pollLockDao.renewLease(
+                                HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, renewNow, leaseDuration, auditUser))));
+                if (!stillOwned) {
+                    leaseLost = true;
+                    logger.warn("Lost HRM SFTP poll lease mid-batch for run={}; halting remaining files", run.getId());
+                    break;
+                }
+
+                HrmIngestionResult itemResult = ingestionPipelineService.ingestRemoteFile(
+                        sftpClient,
+                        creds.getRemoteDirectory(),
+                        remoteFile,
+                        creds.getAesDecryptionKeyHex(),
+                        creds.getMaxFileSizeBytes(),
+                        creds.isDeleteRemoteAfterCommit(),
+                        run.getId());
+
+                recordPollItemAndAlerts(run.getId(), itemResult, auditUser);
+
+                switch (itemResult.outcome()) {
+                    case INGESTED:
+                        ingested++;
+                        break;
+                    case DUPLICATE_EXACT:
+                    case ROUTED_EXISTING:
+                        duplicate++;
+                        break;
+                    case COMMITTED_ACK_FAILED:
+                        ackFailureOccurred = true;
+                        if (itemResult.committedOutcome() == Outcome.DUPLICATE_EXACT
+                                || itemResult.committedOutcome() == Outcome.ROUTED_EXISTING) {
+                            duplicate++;
+                        } else {
+                            ingested++;
+                        }
+                        break;
+                    case DECRYPT_FAILED:
+                    case SCHEMA_INVALID:
+                    case STORAGE_FAILED:
+                    case PERSIST_FAILED:
+                    default:
+                        failed++;
+                        break;
+                }
+            }
+
+            if (leaseLost) {
+                return finalizeCompletedRun(run, discovered, ingested, duplicate, failed + 1, true, auditUser);
+            }
+            return finalizeCompletedRun(run, discovered, ingested, duplicate, failed, ackFailureOccurred, auditUser);
+        } catch (RuntimeException unexpected) {
+            logger.warn("Unexpected error during HRM poll run={}", run.getId());
+            return recordPollConnectionFailure(
+                    run, "UNEXPECTED_ERROR", "HRM poll cycle encountered an unexpected internal error",
+                    false, auditUser);
+        }
+    }
+
+    private java.util.Set<String> loadRetainedFilenameHashes() {
+        List<String> rows = inNewReadOnlyTransaction(
+                () -> pollItemDao.findRetainedProcessedFilenameHashes(5000));
+        if (rows == null || rows.isEmpty()) {
+            return java.util.Collections.emptySet();
+        }
+        return java.util.Set.copyOf(rows);
+    }
+
+    private void recordPollItemAndAlerts(Long pollRunId, HrmIngestionResult itemResult, String auditUser) {
+        Instant now = clock.instant();
+        inNewTransaction(() -> {
+            HrmPollItem item = new HrmPollItem();
+            item.setPollRunId(pollRunId);
+            item.setRemoteFilenameSha256(itemResult.remoteFilenameSha256());
+            item.setPayloadSha256(itemResult.payloadSha256());
+            item.setOutcome(itemResult.outcome().name());
+            item.setHrmDocumentId(itemResult.hrmDocumentId());
+            item.setRemoteDeleted(itemResult.remoteDeleted());
+            item.setErrorCode(itemResult.errorCode());
+            item.setProcessedAt(now);
+            item.setLastUpdateUser(auditUser);
+            item.setLastUpdateDate(now);
+            pollItemDao.persist(item);
+
+            switch (itemResult.outcome()) {
+                case DECRYPT_FAILED:
+                    persistAlert(AlertType.DECRYPT_FAILURE, Severity.WARNING, pollRunId,
+                            "HRM report failed AES decryption; remote file retained for operator review",
+                            auditUser, now);
+                    break;
+                case SCHEMA_INVALID:
+                    persistAlert(AlertType.SCHEMA_FAILURE, Severity.WARNING, pollRunId,
+                            "HRM report failed OntarioMD HRM 1.1.2 schema validation; remote file retained",
+                            auditUser, now);
+                    break;
+                case COMMITTED_ACK_FAILED:
+                    persistAlert(AlertType.ACK_FAILURE, Severity.WARNING, pollRunId,
+                            "HRM report committed locally but remote SFTP deletion failed; idempotent dedup will handle retry",
+                            auditUser, now);
+                    break;
+                default:
+                    break;
+            }
+            return null;
+        });
+    }
+
+    private HrmPollRun finalizeCompletedRun(
+            HrmPollRun run,
+            int discovered,
+            int ingested,
+            int duplicate,
+            int failed,
+            boolean ackFailureOccurred,
+            String auditUser) {
+        Instant completedAt = clock.instant();
+        RunStatus finalStatus;
+        String errorCategory = null;
+        String errorSummary = null;
+        if (failed == 0 && !ackFailureOccurred) {
+            finalStatus = RunStatus.SUCCESS;
+        } else if (failed > 0 && ingested == 0 && duplicate == 0) {
+            finalStatus = RunStatus.FAILED;
+            errorCategory = "INGESTION_FAILED";
+            errorSummary = "All discovered HRM files failed ingestion in this poll cycle";
+        } else {
+            finalStatus = RunStatus.PARTIAL;
+            errorCategory = failed > 0 ? "PARTIAL_INGESTION_FAILURE" : "ACK_DELETE_FAILED";
+            errorSummary = failed > 0
+                    ? "One or more HRM files failed ingestion while other files succeeded"
+                    : "Committed HRM reports succeeded locally with one or more remote rm failures";
+        }
+
+        final String finalErrorCategory = errorCategory;
+        final String finalErrorSummary = errorSummary;
+        return inNewTransaction(() -> {
+            HrmPollRun managedRun = pollRunDao.findById(run.getId()).orElse(run);
+            managedRun.setCompletedAt(completedAt);
+            managedRun.setStatus(finalStatus.name());
+            managedRun.setFilesDiscovered(discovered);
+            managedRun.setFilesIngested(ingested);
+            managedRun.setFilesDuplicate(duplicate);
+            managedRun.setFilesFailed(failed);
+            managedRun.setErrorCategory(finalErrorCategory);
+            managedRun.setErrorSummary(finalErrorSummary);
+            managedRun.setLastUpdateUser(auditUser);
+            managedRun.setLastUpdateDate(completedAt);
+            pollRunDao.merge(managedRun);
+
+            HrmSftpConfig cfg = configDao.findSingletonForUpdate().orElse(null);
+            if (cfg != null) {
+                if (failed == 0) {
+                    cfg.setConsecutiveFailureCount(0);
+                    cfg.setLastSuccessAt(completedAt);
+                    cfg.setLastFailureCategory(null);
+                } else {
+                    int failures = cfg.getConsecutiveFailureCount() + 1;
+                    cfg.setConsecutiveFailureCount(failures);
+                    cfg.setLastFailureAt(completedAt);
+                    cfg.setLastFailureCategory(finalErrorCategory);
+                    if (failures >= cfg.getOutageAlertThreshold()) {
+                        persistAlert(
+                                AlertType.SFTP_OUTAGE,
+                                Severity.CRITICAL,
+                                managedRun.getId(),
+                                "HRM SFTP polling reached " + failures + " consecutive failed/partial runs",
+                                auditUser,
+                                completedAt);
+                    }
+                }
+                cfg.setLastUpdateUser(auditUser);
+                cfg.setLastUpdateDate(completedAt);
+                configDao.saveOrUpdate(cfg);
+            }
+            return managedRun;
+        });
+    }
+
+    private HrmPollRun recordPollConnectionFailure(
+            HrmPollRun run,
+            String errorCategory,
+            String errorSummary,
+            boolean hostKeyMismatch,
+            String auditUser) {
+        Instant completedAt = clock.instant();
+        return inNewTransaction(() -> {
+            HrmPollRun managedRun = pollRunDao.findById(run.getId()).orElse(run);
+            managedRun.setCompletedAt(completedAt);
+            managedRun.setStatus(RunStatus.FAILED.name());
+            managedRun.setErrorCategory(errorCategory);
+            managedRun.setErrorSummary(errorSummary);
+            managedRun.setLastUpdateUser(auditUser);
+            managedRun.setLastUpdateDate(completedAt);
+            pollRunDao.merge(managedRun);
+
+            HrmSftpConfig cfg = configDao.findSingletonForUpdate().orElse(null);
+            int failures = 1;
+            int threshold = HrmSftpConfig.DEFAULT_OUTAGE_ALERT_THRESHOLD;
+            if (cfg != null) {
+                failures = cfg.getConsecutiveFailureCount() + 1;
+                threshold = cfg.getOutageAlertThreshold();
+                cfg.setConsecutiveFailureCount(failures);
+                cfg.setLastFailureAt(completedAt);
+                cfg.setLastFailureCategory(errorCategory);
+                cfg.setLastUpdateUser(auditUser);
+                cfg.setLastUpdateDate(completedAt);
+                configDao.saveOrUpdate(cfg);
+            }
+
+            if (hostKeyMismatch) {
+                persistAlert(
+                        AlertType.HOST_KEY_MISMATCH,
+                        Severity.CRITICAL,
+                        managedRun.getId(),
+                        "HRM SFTP server SSH host key failed pinned verification; polling halted fail-closed",
+                        auditUser,
+                        completedAt);
+            }
+            if (failures >= threshold) {
+                persistAlert(
+                        AlertType.SFTP_OUTAGE,
+                        Severity.CRITICAL,
+                        managedRun.getId(),
+                        "HRM SFTP polling failed " + failures + " consecutive times (category=" + errorCategory + ")",
+                        auditUser,
+                        completedAt);
+            }
+            return managedRun;
+        });
+    }
+
+    private void persistAlert(
+            AlertType type,
+            Severity severity,
+            Long pollRunId,
+            String message,
+            String auditUser,
+            Instant now) {
+        HrmAlertEvent alert = new HrmAlertEvent();
+        alert.setAlertType(type.name());
+        alert.setSeverity(severity.name());
+        alert.setPollRunId(pollRunId);
+        alert.setMessage(message.length() <= 255 ? message : message.substring(0, 255));
+        alert.setCreatedAt(now);
+        alert.setLastUpdateUser(auditUser);
+        alert.setLastUpdateDate(now);
+        alertEventDao.persist(alert);
+    }
+
+    private HrmPollRun persistTerminalRun(
+            TriggerType triggerType,
+            String triggeredByProvider,
+            Instant now,
+            RunStatus status,
+            String errorCategory,
+            String errorSummary,
+            String auditUser) {
+        return inNewTransaction(() -> {
+            HrmPollRun run = buildUnsavedRun(triggerType, triggeredByProvider, now, status, errorCategory, errorSummary);
+            run.setCompletedAt(now);
+            run.setLastUpdateUser(auditUser);
+            run.setLastUpdateDate(now);
+            pollRunDao.persist(run);
+            pollRunDao.flush();
+            return run;
+        });
+    }
+
+    private static HrmPollRun buildUnsavedRun(
+            TriggerType triggerType,
+            String triggeredByProvider,
+            Instant startedAt,
+            RunStatus status,
+            String errorCategory,
+            String errorSummary) {
+        HrmPollRun run = new HrmPollRun();
+        run.setTriggerType(triggerType.name());
+        run.setTriggeredByProvider(triggeredByProvider);
+        run.setStartedAt(startedAt);
+        run.setCompletedAt(startedAt);
+        run.setStatus(status.name());
+        run.setErrorCategory(errorCategory);
+        run.setErrorSummary(errorSummary);
+        run.setLastUpdateDate(startedAt);
+        return run;
+    }
+
+    private void requireHrmAdminWritePrivilege(LoggedInInfo loggedInInfo) {
+        if (loggedInInfo == null) {
+            throw new SecurityException("missing required sec object (_hrm.administrator)");
+        }
+        boolean allowed = securityInfoManager.hasPrivilege(loggedInInfo, "_hrm.administrator", "w", null)
+                || securityInfoManager.hasPrivilege(loggedInInfo, "_admin.hrm", "w", null);
+        if (!allowed) {
+            throw new SecurityException("missing required sec object (_hrm.administrator)");
+        }
+    }
+
+    private <T> T inNewTransaction(java.util.function.Supplier<T> work) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template.execute(status -> work.get());
+    }
+
+    private <T> T inNewReadOnlyTransaction(java.util.function.Supplier<T> work) {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.setReadOnly(true);
+        return template.execute(status -> work.get());
+    }
+}

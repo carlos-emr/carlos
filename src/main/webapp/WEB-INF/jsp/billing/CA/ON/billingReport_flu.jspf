@@ -1,0 +1,69 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+--%>
+<%--
+  Fragment role: Provides the `billingReport_flu.jspf` include for the Ontario billing workflow.
+  The caller owns request setup; keep data access in Java assemblers/services
+  and use CARLOS encoding helpers for dynamic output rendered here.
+  Lists the provider's Ontario claims with a flu-shot service code (G590A, or G591A on older claims),
+  newest first, as one list with a count and a total (#5093). Each claim opens read-only.
+--%>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
+
+<table width="100%" border="2" cellpadding="0" cellspacing="0" style="font-family: Arial, Helvetica, sans-serif; font-size: small;">
+<c:choose>
+<c:when test="${empty billingReportFragmentModel.fluRows}">
+    <tr>
+        <td>No flu billing rows found.</td>
+    </tr>
+</c:when>
+<c:otherwise>
+    <tr bgcolor="#CCCCFF">
+        <TH scope="col" align="center" width="10%"><b>INVOICE</b></TH>
+        <TH scope="col" align="center" width="35%"><b>PATIENT</b></TH>
+        <TH scope="col" align="center" width="20%"><b>DATE</b></TH>
+        <TH scope="col" align="center" width="15%"><b>BILLED</b></TH>
+        <TH scope="col" align="center" width="20%"><b>STATUS</b></TH>
+    </tr>
+    <c:forEach var="row" items="${billingReportFragmentModel.fluRows}">
+    <tr bgcolor="<carlos:encode value='${row.rowBgColor}' context='htmlAttribute'/>">
+        <TD align="left" width="10%"><b><a href=#
+            onClick='popupPage(700,720, "${pageContext.request.contextPath}/billing/CA/ON/ViewBillingONDisplay?billing_no=<carlos:encode value='${row.billingId}' context='uriComponent'/>")'
+            title="<carlos:encode value='${row.reasonCode}' context='htmlAttribute'/>"> <carlos:encode value="${row.billingId}" context="html"/></a></b></TD>
+        <TD align="left" width="35%"><b><carlos:encode value="${row.demoName}" context="html"/></b></TD>
+        <TD align="left" width="20%"><b><carlos:encode value="${row.apptDate}" context="html"/></b></TD>
+        <TD align="right" width="15%"><b><carlos:encode value="${row.total}" context="html"/></b></TD>
+        <TD align="center" width="20%"><b><carlos:encode value="${row.statusLabel}" context="html"/></b></TD>
+    </tr>
+    </c:forEach>
+    <tr bgcolor="ivory">
+        <TD align="left"><b>Total</b></TD>
+        <TD colspan="2" align="left"><b><fmt:message key="billing.flu.count"><fmt:param value="${billingReportFragmentModel.fluCount}"/></fmt:message></b></TD>
+        <TD align="right"><b><carlos:encode value="${billingReportFragmentModel.fluTotal}" context="html"/></b></TD>
+        <TD align="center"><b>&nbsp;</b></TD>
+    </tr>
+</c:otherwise>
+</c:choose>
+</table>

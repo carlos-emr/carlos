@@ -1,0 +1,101 @@
+/**
+ * Copyright (c) 2005-2012. Centre for Research on Inner City Health, St. Michael's Hospital, Toronto. All Rights Reserved.
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ * <p>
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ * <p>
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ * <p>
+ * This software was written for
+ * Centre for Research on Inner City Health, St. Michael's Hospital,
+ * Toronto, Ontario, Canada
+ 
+ * <p>
+ * Now maintained by the CARLOS EMR Project (2026+).
+ * https://github.com/carlos-emr/carlos
+ * CARLOS has no affiliation with OSCAR or McMaster University.
+ */
+
+package io.github.carlos_emr.carlos.casemgmt.web;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.casemgmt.web.formbeans.CaseManagementEntryFormBean;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.GroupNoteDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.GroupNoteLink;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+
+public class GroupNoteAction {
+
+    private static Logger logger = MiscUtils.getLogger();
+
+    private static GroupNoteDao groupNoteDao = (GroupNoteDao) SpringUtils.getBean(GroupNoteDao.class);
+    private static DemographicDao demographicDao = (DemographicDao) SpringUtils.getBean(DemographicDao.class);
+
+    public static int saveGroupNote(LoggedInInfo loggedInInfo, CaseManagementEntryFormBean cform, String programId) {
+        return saveGroupNote(loggedInInfo, cform, programId, membersForSave(cform.getNoteId()));
+    }
+
+    /** The actual rows used by a replacement; authorize this plan before its first mutation. */
+    static List<ExistingMember> membersForSave(String noteId) {
+        List<ExistingMember> members = new ArrayList<>();
+        for (GroupNoteLink link : groupNoteDao.findLinksByNoteId(Integer.parseInt(noteId))) {
+            members.add(new ExistingMember(link));
+        }
+        return members;
+    }
+
+    record ExistingMember(GroupNoteLink link) { }
+
+    /** Uses only the supplied, authorized snapshot; never re-queries additional recipients. */
+    static int saveGroupNote(LoggedInInfo loggedInInfo, CaseManagementEntryFormBean cform, String programId,
+                             List<ExistingMember> currentMembers) {
+        logger.info("saving group note");
+
+        String ids[] = cform.getGroupNoteClientIds();
+
+        if (!currentMembers.isEmpty()) {
+            for (ExistingMember member : currentMembers) {
+                GroupNoteLink link = member.link();
+                if (link.isAnonymous()) {
+                    Demographic d = demographicDao.getDemographic(String.valueOf(link.getDemographicNo()));
+                    if (d != null) {
+                        d.setPatientStatus("DL");
+                    }
+                }
+                link.setActive(false);
+                groupNoteDao.merge(link);
+            }
+        }
+
+        //save links
+        if (ids != null) {
+            for (String id : ids) {
+                GroupNoteLink link = new GroupNoteLink();
+                link.setNoteId(Integer.valueOf(cform.getNoteId()));
+                link.setDemographicNo(Integer.valueOf(id));
+                link.setActive(true);
+                groupNoteDao.persist(link);
+            }
+        }
+
+        logger.info("links saved");
+        return 0;
+    }
+}

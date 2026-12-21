@@ -1,0 +1,312 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE struts PUBLIC "-//Apache Software Foundation//DTD Struts Configuration 6.5//EN" "https://struts.apache.org/dtds/struts-6.5.dtd">
+<!--
+  Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+  This software is published under the GPL GNU General Public License.
+  This program is free software; you can redistribute it and/or
+  modify it under the terms of the GNU General Public License
+  as published by the Free Software Foundation; either version 3
+  of the License, or (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program; if not, write to the Free Software
+  Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+  CARLOS EMR Project
+  https://github.com/carlos-emr/carlos
+-->
+<!--
+    CARLOS EMR - Integration Actions
+    Contains action mappings for external system integrations including DHIR, MCEDT, health card validation, and outcomes dashboard.
+-->
+<struts>
+    <package name="integration" namespace="/" extends="carlos-default" strict-method-invocation="true">
+
+        <interceptors>
+            <!-- Raw callback stack omitting params/checkbox/datetime/multiselect/actionMappingParams
+                 so Struts never consumes the application/x-www-form-urlencoded POST stream before
+                 OneIdAuthorizationFlowService.handleCallback parses the bounded raw body. -->
+            <interceptor-stack name="oneIdRawCallbackStack">
+                <interceptor-ref name="carlosException"/>
+                <interceptor-ref name="servletConfig"/>
+                <interceptor-ref name="httpMethod"/>
+                <interceptor-ref name="actionExtension"/>
+                <interceptor-ref name="prepare"/>
+            </interceptor-stack>
+        </interceptors>
+
+        <global-results>
+            <result name="securityError">/WEB-INF/jsp/error/securityError.jsp</result>
+            <!-- A posted MCEDT resource id that is not a whole number is the caller's mistake, not a
+                 server fault: answer 400 instead of the generic error page's 500. -->
+            <result name="mcedtBadRequest" type="httpheader">
+                <param name="error">400</param>
+            </result>
+        </global-results>
+
+        <global-exception-mappings>
+            <exception-mapping exception="java.lang.SecurityException" result="securityError"/>
+            <exception-mapping exception="io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdException" result="mcedtBadRequest"/>
+        </global-exception-mappings>
+
+        <action name="web/dashboard/OutcomesDashboard" class="io.github.carlos_emr.carlos.integration.dashboard.OutcomesDashboard2Action"/>
+        <action name="demographic/ValidateSwipeCard" class="io.github.carlos_emr.carlos.integration.mchcv.ValidateSwipeCard2Action">
+            <result name="success">/WEB-INF/jsp/demographic/demographicswipe.jsp</result>
+        </action>
+        <!--
+            MCEDT (Ontario MOH Electronic Data Transfer). All JSPs live under
+            /WEB-INF/jsp/mcedt/ so the container blocks direct GETs; entry
+            only through these action routes, which enforce _admin r/w via
+            McedtSecurity and require POST for state-changing dispatch
+            methods (upload, delete, submit, download, change-password,
+            resubmit).
+        -->
+        <action name="mcedt/mcedt" class="io.github.carlos_emr.carlos.integration.mcedt.Resource2Action">
+            <result name="success">/WEB-INF/jsp/mcedt/index.jsp</result>
+        </action>
+        <action name="mcedt/uploads" class="io.github.carlos_emr.carlos.integration.mcedt.Upload2Action">
+            <result name="success">/WEB-INF/jsp/mcedt/uploads.jsp</result>
+            <result name="addNew">/WEB-INF/jsp/mcedt/addUpload.jsp</result>
+            <result name="cancel">/mcedt/mcedt</result>
+            <result name="done">/mcedt/mcedt</result>
+        </action>
+        <action name="mcedt/update" class="io.github.carlos_emr.carlos.integration.mcedt.Update2Action">
+            <result name="cancel">/mcedt/mcedt</result>
+            <result name="add">/mcedt/update</result>
+            <result name="success">/mcedt/mcedt</result>
+            <result name="initial">/WEB-INF/jsp/mcedt/update.jsp</result>
+        </action>
+        <action name="mcedt/openUpdateUpload" class="io.github.carlos_emr.carlos.integration.mcedt.gate.ViewMcedtForm2Action">
+            <result name="success">/WEB-INF/jsp/mcedt/updateUpload.jsp</result>
+        </action>
+        <action name="mcedt/info" class="io.github.carlos_emr.carlos.integration.mcedt.Info2Action">
+            <result name="info">/WEB-INF/jsp/mcedt/info.jsp</result>
+        </action>
+        <action name="mcedt/kaimcedt" class="io.github.carlos_emr.carlos.integration.mcedt.mailbox.Resource2Action">
+            <result name="success">/WEB-INF/jsp/mcedt/mailbox/index.jsp</result>
+            <result name="successUserDownload">/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download</result>
+            <result name="failUserDownload">/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download</result>
+            <result name="successUserSent">/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent</result>
+        </action>
+        <action name="mcedt/openAutoUpload" class="io.github.carlos_emr.carlos.integration.mcedt.mailbox.Resource2Action">
+            <result name="success">/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp</result>
+        </action>
+        <action name="mcedt/autoUpload" class="io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action">
+            <!-- "input": the multipart layer rejects before the action runs (empty part,
+                 maxStringLength, maxFiles, maxSize, parse failure). Without a mapping the
+                 request falls through to errorpage.jsp as a raw 500. The shared page is
+                 used rather than this action's own view because that view reports a
+                 completed upload. -->
+            <result name="input">/WEB-INF/jsp/common/uploadRejected.jsp</result>
+            <result name="success">/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp</result>
+            <result name="failure">/WEB-INF/jsp/mcedt/mailbox/autoUpload.jsp?connection=failed</result>
+            <result name="cancel">/mcedt/kaimcedt</result>
+        </action>
+        <action name="mcedt/upload" class="io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action">
+            <!-- "input": see mcedt/autoUpload above. Same action class, same gap. -->
+            <result name="input">/WEB-INF/jsp/common/uploadRejected.jsp</result>
+            <result name="success">/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload</result>
+            <result name="failure">/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload</result>
+            <result name="cancel">/mcedt/kaimcedt</result>
+        </action>
+        <action name="mcedt/addUpload" class="io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2Action">
+            <!-- "input": where the workflow interceptor lands when the multipart layer
+                 rejects the upload (e.g. an empty file) before the action runs; without
+                 it the request falls through to errorpage.jsp as a raw 500. -->
+            <result name="input">/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp</result>
+            <result name="success">/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=upload</result>
+            <result name="failure">/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp</result>
+            <result name="cancel">/mcedt/kaimcedt</result>
+        </action>
+        <action name="mcedt/openAddUploadMailbox" class="io.github.carlos_emr.carlos.integration.mcedt.gate.ViewMcedtForm2Action">
+            <result name="success">/WEB-INF/jsp/mcedt/mailbox/addUpload.jsp</result>
+        </action>
+        <action name="mcedt/kaichpass" class="io.github.carlos_emr.carlos.integration.mcedt.mailbox.User2Action">
+            <result name="success">/WEB-INF/jsp/mcedt/mailbox/changepass.jsp</result>
+            <result name="cancel">/mcedt/kaimcedt</result>
+        </action>
+        <action name="mcedt/kaiautodl" class="io.github.carlos_emr.carlos.integration.mcedt.mailbox.Download2Action">
+            <result name="success">/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp</result>
+            <result name="error">/WEB-INF/jsp/mcedt/mailbox/autoDownload.jsp</result>
+            <result name="cancel">/mcedt/kaimcedt</result>
+        </action>
+        <action name="mcedt/download" class="io.github.carlos_emr.carlos.integration.mcedt.mailbox.Download2Action">
+            <result name="success">/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download</result>
+            <result name="error">/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=download</result>
+        </action>
+        <action name="mcedt/resourceInfo" class="io.github.carlos_emr.carlos.integration.mcedt.mailbox.Info2Action">
+            <result name="success">/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent</result>
+        </action>
+        <action name="mcedt/reSubmit" class="io.github.carlos_emr.carlos.integration.mcedt.mailbox.ReSubmit2Action">
+            <result name="success">/WEB-INF/jsp/mcedt/mailbox/index.jsp?tab=sent</result>
+        </action>
+        <action name="dhir/submit" class="io.github.carlos_emr.carlos.integration.dhir.SubmitImmunization2Action">
+            <result name="success">/WEB-INF/jsp/prevention/dhirSubmission.jsp</result>
+            <result name="testresult">/WEB-INF/jsp/prevention/test_case.jsp</result>
+        </action>
+
+        <!--
+            ===== Tail-interactive view gates + signature mutation ==========
+            Short-tail JSPs relocated behind /WEB-INF/jsp/ (administration,
+            common, share, calendar, oscarWorkflow, signature_pad,
+            library/eforms). Each view gate enforces the per-page privilege
+            and is GET/HEAD only. The signature save endpoint is POST-only
+            and enforces _con w — replaces the scriptlet in the deleted
+            uploadSignature.jsp which previously ran FileOutputStream writes
+            and DB persistence under only an in-JSP <security:oscarSec>
+            check.
+        -->
+        <action name="administration/index" class="io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndex2Action">
+            <result name="success">/WEB-INF/jsp/administration/index.jsp</result>
+        </action>
+        <!-- Compatibility mapping: /administration is the canonical clean section-root
+             URL used by the main menu, left nav, and popup targets. Keep new callers
+             on the extensionless form without a trailing slash; the section-root
+             compatibility filter only preserves legacy/bookmarked slash variants. -->
+        <action name="administration" class="io.github.carlos_emr.carlos.administration.gate.ViewAdministrationIndex2Action">
+            <result name="success">/WEB-INF/jsp/administration/index.jsp</result>
+        </action>
+        <action name="common/OntarioMDRedirect" class="io.github.carlos_emr.carlos.common.gate.ViewOntarioMDRedirect2Action">
+            <result name="success">/WEB-INF/jsp/common/OntarioMDRedirect.jsp</result>
+        </action>
+        <action name="common/omdDiseaseList" class="io.github.carlos_emr.carlos.common.gate.ViewOmdDiseaseList2Action">
+            <result name="success">/WEB-INF/jsp/common/omdDiseaseList.jsp</result>
+        </action>
+        <action name="share/CalendarPopup" class="io.github.carlos_emr.carlos.share.gate.ViewShareCalendarPopup2Action">
+            <result name="success">/WEB-INF/jsp/share/CalendarPopup.jsp</result>
+        </action>
+        <action name="calendar/oscarCalendarPopup" class="io.github.carlos_emr.carlos.calendar.gate.ViewOscarCalendarPopup2Action">
+            <result name="success">/WEB-INF/jsp/calendar/oscarCalendarPopup.jsp</result>
+        </action>
+        <action name="oscarWorkflow/WorkFlowList" class="io.github.carlos_emr.carlos.oscarWorkflow.gate.ViewWorkFlowList2Action">
+            <result name="success">/WEB-INF/jsp/oscarWorkflow/WorkFlowList.jsp</result>
+        </action>
+        <action name="signature_pad/tabletSignature" class="io.github.carlos_emr.carlos.signature.gate.ViewTabletSignature2Action">
+            <result name="success">/WEB-INF/jsp/signature_pad/tabletSignature.jsp</result>
+        </action>
+        <action name="library/eforms/signatureControl" class="io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControl2Action">
+            <result name="success">/WEB-INF/jsp/library/eforms/signatureControl.jsp</result>
+        </action>
+        <!-- Compatibility alias: legacy eForms embed the literal signatureControl.jsp URL, so the
+             historical .jsp path must keep routing to the same gate action as the extensionless route. -->
+        <action name="library/eforms/signatureControl.jsp" class="io.github.carlos_emr.carlos.library.eforms.gate.ViewSignatureControl2Action">
+            <result name="success">/WEB-INF/jsp/library/eforms/signatureControl.jsp</result>
+        </action>
+        <action name="signature_pad/SaveSignatureUpload" class="io.github.carlos_emr.carlos.signature.action.SaveSignatureUpload2Action">
+            <result name="methodNotAllowed" type="httpheader">
+                <param name="status">405</param>
+            </result>
+        </action>
+
+        <!--
+            Ontario ONE ID Identity Foundation & ONE Access Gateway (issue #6440).
+            Dedicated extensionless slash-named routes. Passive/cross-site protocol
+            endpoints apply explicit per-action carlosBasicStack interceptor references.
+            struts.xml remains 100% untouched.
+        -->
+        <action name="oneId/login" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogin2Action"/>
+        <action name="oneId/connect" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdConnect2Action"/>
+        <action name="oneId/linkStart" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkStart2Action"/>
+        <action name="oneId/linkConfirm" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirm2Action">
+            <result name="success">/WEB-INF/jsp/provider/oneIdLinkConfirm.jsp</result>
+            <result name="submissionRefused">/WEB-INF/jsp/common/formSubmissionRefused.jsp</result>
+        </action>
+        <action name="oneId/callback" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallback2Action">
+            <interceptor-ref name="oneIdRawCallbackStack"/>
+        </action>
+        <action name="oneId/callbackContinue" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdCallbackContinue2Action"/>
+        <action name="oneId/directChallenge" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action">
+            <result name="success">/WEB-INF/jsp/login/oneIdDirectChallenge.jsp</result>
+            <result name="caisiPMM" type="redirect">/PMmodule/ProviderInfo</result>
+            <result name="programLocation" type="redirect">/location</result>
+            <result name="patientIntake" type="redirect">/PMmodule/ClientManager/search</result>
+        </action>
+        <action name="oneId/uaoSelect" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelect2Action">
+            <result name="success">/WEB-INF/jsp/provider/oneIdUaoSelect.jsp</result>
+            <result name="caisiPMM" type="redirect">/PMmodule/ProviderInfo</result>
+            <result name="programLocation" type="redirect">/location</result>
+            <result name="patientIntake" type="redirect">/PMmodule/ClientManager/search</result>
+        </action>
+        <action name="oneId/jwks" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdJwks2Action">
+            <interceptor-ref name="carlosBasicStack"/>
+        </action>
+        <action name="oneId/status" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdStatus2Action">
+            <interceptor-ref name="carlosBasicStack"/>
+            <result name="success">/WEB-INF/jsp/login/oneIdStatus.jsp</result>
+        </action>
+        <action name="oneId/disconnect" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdDisconnect2Action"/>
+        <action name="oneId/unlink" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdUnlink2Action"/>
+        <action name="oneId/backchannelLogout" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdBackchannelLogout2Action">
+            <interceptor-ref name="carlosBasicStack"/>
+        </action>
+        <action name="oneId/logoutReturn" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdLogoutReturn2Action">
+            <interceptor-ref name="carlosBasicStack"/>
+            <result name="success">/WEB-INF/jsp/login/oneIdLogoutReturn.jsp</result>
+        </action>
+        <action name="provider/oneIdAccount" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAccount2Action">
+            <result name="success">/WEB-INF/jsp/provider/oneIdAccount.jsp</result>
+        </action>
+        <action name="admin/oneId/settings" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminSettings2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/settings.jsp</result>
+            <result name="input">/WEB-INF/jsp/common/uploadRejected.jsp</result>
+        </action>
+        <action name="admin/oneId/audit" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminAudit2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/audit.jsp</result>
+        </action>
+        <action name="admin/oneId/gatewayLog" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminGatewayLog2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/gatewayLog.jsp</result>
+        </action>
+        <action name="admin/oneId/recovery" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminRecovery2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/recovery.jsp</result>
+        </action>
+        <action name="admin/oneId/uao" class="io.github.carlos_emr.carlos.integration.oneid.web.OneIdAdminUao2Action">
+            <result name="success">/WEB-INF/jsp/admin/oneid/uao.jsp</result>
+        </action>
+
+        <!-- Ontario DHDR (issue #3983). Each action checks its privilege, then the method, then
+             whether DHDR is available (404 outside Ontario and while it is disabled). -->
+        <action name="dhdr/history" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrHistory2Action">
+            <result name="success">/WEB-INF/jsp/dhdr/history.jsp</result>
+        </action>
+        <action name="dhdr/search" class="io.github.carlos_emr.carlos.integration.dhdr.web.SearchDhdr2Action"/>
+        <action name="dhdr/resume" class="io.github.carlos_emr.carlos.integration.dhdr.web.ResumeDhdrSearch2Action">
+            <result name="success">/WEB-INF/jsp/dhdr/resume.jsp</result>
+        </action>
+        <action name="dhdr/print" class="io.github.carlos_emr.carlos.integration.dhdr.web.PrintDhdrHistory2Action"/>
+        <action name="dhdr/searchDefault" class="io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefault2Action"/>
+        <!-- Consent override (plan section 6): JSON replies, POST only. -->
+        <action name="dhdr/consentDecision" class="io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrConsentDecision2Action"/>
+        <action name="dhdr/consentContext" class="io.github.carlos_emr.carlos.integration.dhdr.web.SubmitDhdrConsentContext2Action"/>
+        <action name="dhdr/viewletAttempt" class="io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletAttempt2Action"/>
+        <action name="dhdr/viewletOutcome" class="io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletOutcome2Action"/>
+        <action name="dhdr/consentSession" class="io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSession2Action"/>
+        <!-- The DHDR, ODB Formulary and EAP links the prescribing screen loads (Ontario only). -->
+        <action name="dhdr/rxLinks" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrRxLinks2Action">
+            <result name="success">/WEB-INF/jsp/dhdr/rxLinks.jsp</result>
+        </action>
+
+        <!-- DHDR administration (plan section 11.5): full pages in the Administration frame.
+             Each requires _admin.dhdr.config or _admin.dhdr.audit and an Ontario install, and
+             answers whether or not DHDR is switched on. -->
+        <action name="admin/dhdr/settings" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrSettings2Action">
+            <result name="success">/WEB-INF/jsp/admin/dhdr/settings.jsp</result>
+        </action>
+        <action name="admin/dhdr/settings/save" class="io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSettings2Action">
+            <result name="success">/WEB-INF/jsp/admin/dhdr/settings.jsp</result>
+        </action>
+        <!-- The consent unblock report accepts POST so that a last name is never in an address. -->
+        <action name="admin/dhdr/consentReport" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrConsentReport2Action">
+            <result name="success">/WEB-INF/jsp/admin/dhdr/consentReport.jsp</result>
+        </action>
+        <action name="admin/dhdr/transactionLog" class="io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrTransactionLog2Action">
+            <result name="success">/WEB-INF/jsp/admin/dhdr/transactionLog.jsp</result>
+        </action>
+
+    </package>
+</struts>

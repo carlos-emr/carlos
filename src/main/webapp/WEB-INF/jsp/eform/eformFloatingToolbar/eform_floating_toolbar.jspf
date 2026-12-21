@@ -1,0 +1,152 @@
+<%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
+
+--%>
+<%-- 
+	This navigation bar follows the eForm content in document flow.
+	Imported solely into the eformsowform_data.jsp and eformadd_data.jsp pages. 
+--%>
+
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import=" io.github.carlos_emr.carlos.managers.FaxManager"%>
+<%@ page import=" io.github.carlos_emr.carlos.managers.EmailComposeManager"%>
+<%@ page import="io.github.carlos_emr.carlos.utility.LocaleUtils" %>
+
+<%@ taglib prefix = "fmt" uri = "jakarta.tags.fmt" %>
+<%@ taglib prefix = "carlos" uri = "carlos" %>
+<fmt:setLocale value="<%= LocaleUtils.resolveBundleLocale(request) %>"/>
+<fmt:setBundle basename="oscarResources"/>
+<%
+  EmailComposeManager emailComposeManager = SpringUtils.getBean(EmailComposeManager.class);
+  pageContext.setAttribute("faxActive", FaxManager.isEnabled());
+  pageContext.setAttribute("isEmailEnabled", emailComposeManager.isEmailEnabled());
+%>
+<%-- Dialog text read by eform_floating_toolbar.js. This fragment is the only toolbar markup the
+     server localizes, so script-side prompts travel as data-* attributes on its root element (the
+     script keeps an English fallback for when the fragment failed to load). --%>
+<fmt:message key="eform.floatingToolbar.printSaveUneditedConfirm" var="printSaveUneditedConfirm"/>
+<fmt:message key="eform.floatingToolbar.subjectNotAnOption" var="subjectNotAnOption"/>
+
+<div id="eform_floating_toolbar" class="no-print DoNotPrint d-print-none"
+	data-print-save-unedited-confirm="${carlos:forHtmlAttribute(printSaveUneditedConfirm)}"
+	data-subject-not-an-option="${carlos:forHtmlAttribute(subjectNotAnOption)}">
+    <%@ include file="/WEB-INF/jspf/carlos-phone-messages.jspf" %>
+	<nav id="eform_floating_toolbar_nav" class="navbar bg-light no-print DoNotPrint d-print-none" data-bs-theme="light">
+		<form class="d-flex" onsubmit="return false;">
+			<div class="input-group">
+		  		<input type="text" class="form-control" aria-label="Subject" name="remote_eform_subject" id="remote_eform_subject" placeholder="Subject" required/>
+		  			<button type="button" class="btn btn-primary" value="Save" name="remoteSubmitButton" title="Save only" id="remoteSubmitButton" onclick="remoteSaveOnly()" >
+		  				<span class="btn-label"><i class="fa-solid fa-floppy-disk"></i></span>
+		  				Save
+		  			</button>
+			   		<button type="button" class="btn btn-secondary" id="remotePrintButton" name="remotePrintButton" value="Print" title="Save and then print" onclick="remotePrint()">
+			   			<span class="btn-label"><i class="fa-solid fa-print"></i></span>
+			   			Print
+			   		</button>
+                    <details id="remotePrintOptions">
+                        <summary class="btn btn-secondary" aria-label="PDF options" title="PDF options">&#9662;</summary>
+                        <div class="eform-options">
+                            <button type="button" class="btn btn-light" id="remotePrintPdfButton" onclick="remotePrintOnly()">Print Only PDF</button>
+                            <small class="d-block">Prints the current page without saving to the chart. Choose Save as PDF in the print dialog.</small>
+                            <button type="button" class="btn btn-light" id="remoteSavePdfButton" onclick="remoteDownload()">Save PDF Only</button>
+                            <small class="d-block">Save PDF Only saves the eForm to the chart before downloading.</small>
+                        </div>
+                    </details>
+
+					<button type="button" class="btn btn-secondary" id="remoteDownloadButton" name="remoteDownloadButton" value="Download" title="Save and Download" onclick="remoteDownload()">
+			   			<span class="btn-label"><i class="fa-solid fa-download"></i></span>
+			   			Download
+			   		</button>
+							
+					<button type="button" class="btn btn-secondary" id="remoteFaxButton" name="remoteFaxButton" title="${faxActive ? 'Save and then send by fax' : 'No active fax senders'}"
+							${faxActive ? '' : 'disabled'} onclick="remoteFax()">
+						<span class="btn-label"><i class="fa-solid fa-paper-plane"></i></span>
+						Fax
+					</button>
+					
+		
+                    <details id="remoteFaxOptions">
+                        <summary class="btn btn-secondary" aria-label="Fax recipient options" title="Fax recipient options">&#9662;</summary>
+                        <div class="eform-options">
+                            <label for="remoteFaxFromForm">eForm recipients</label>
+                            <select class="form-select" id="remoteFaxFromForm"></select>
+                            <label for="remoteFaxRecipient">Provider / specialist or recipient name</label>
+                            <div class="fax-search">
+                                <input type="text" class="form-control" id="remoteFaxRecipient" placeholder="Search by name or specialty">
+                                <div id="remoteFaxSuggestions" class="fax-ac-dropdown"></div>
+                            </div>
+                            <label for="remoteFaxNumber">Fax number</label>
+                            <input data-carlos-phone="fax" type="tel" class="form-control" id="remoteFaxNumber" placeholder="Enter a fax number">
+                            <small class="form-text"><fmt:message key="phone.faxExtensionNotDialled"/></small>
+                            <small>The eForm's selected fax number is used until you choose or enter another.</small>
+                        </div>
+                    </details>
+
+			   		<button type="button" class="btn btn-secondary" id="remoteSaveEdocumentButton" name="saveEdocumentButton" value="eDocument" title="Save and then save as PDF" onclick="remoteEdocument()">
+			   			<span class="btn-label"><i class="fa-solid fa-file-import"></i></span>
+			   			Add to Documents
+			   		</button>
+					<button type="button" class="btn btn-secondary" value="Email" name="EmailButton" title="${isEmailEnabled ? 'Email' : 'Consent or Sender Details Not Configured'}" id="remoteEmailButton" 
+							${isEmailEnabled ? '' : 'disabled'} onclick="remoteEmail()">
+		  				<span class="btn-label"><i class="fa-solid fa-envelope"></i></span>
+		  				Email
+		  			</button>
+					<button type="button" class="btn btn-secondary" value="Attach" name="AttachButton" title="Add Attachment" id="remoteAttachButton" data-poload="">
+		  				<span class="btn-label"><i class="fa-solid fa-plus"></i></span>
+		  				Attach <span class="badge bg-secondary" id="remoteTotalAttachments">0</span>
+		  			</button>
+			   		<button type="button" class="btn btn-danger " id="remoteCloseEformWindow" name="closeEformWindow" value="Close" title="Close this eForm" onclick="remoteClose()">
+			   			<span class="btn-label"><i class="fa-solid fa-circle-xmark"></i></span>
+			   			Close
+			   		</button>
+			</div>
+			<div>
+				<span id="required-warning" style="color:red;display:none;margin:5px;">Subject required</span>
+			</div>
+
+		</form>
+		
+  		<div>
+					<button type="button" class="btn btn-link" id="closeToolbarButton" name="closeToolbarButton" title="Hide toolbar" aria-label="Hide toolbar" onclick="closeToolbar()">
+						<span aria-hidden="true">&#9652;</span>
+		   		</button>
+		</div>
+	</nav>
+	<div class="no-print DoNotPrint d-print-none" style="border-top: #e7e7e7 thin solid;background-color: #eee;">
+			<button type="button" style="display:none;" class="btn btn-link" id="openToolbarButton" name="openToolbarButton" title="Open toolbar" onclick="openToolbar()">
+				Show toolbar
+			</button>
+	</div>
+	<div id="attachDocumentDisplay" style="display:none;"></div>
+	<div id="oscar-spinner-screen" class="oscar-spinner-screen">
+		<div id="oscar-spinner" class="oscar-spinner">
+			<img id="img-oscar-spinner" src="<%=request.getContextPath()%>/images/spinner.jpg" alt="Loading"/>
+		</div>
+	</div>
+</div>

@@ -1,0 +1,5 @@
+# batch=pr2-r23
+# cleanBaseManifestSha256=f0404335487f098bd719ae7c6df0cf5b983f4fc51aa4df949fb1d8fa9888563f
+# cleanBaseSha=a83311255f19ff75a7cab613d7695ea7dc4092bb
+fbcaf5aa4842f6227c9322d9619b4aba7070d0fbe529b88bac8edcf4f01f934c  cleanroom-specs/pr2-r23.md
+9a6604f151c7b7c626a811b280522606916bbc6128cc2a06ccefeffc696413f8  docs/security/cleanroom/track1-pr2/seals/batch-5-r22-postflight-subject.sha256

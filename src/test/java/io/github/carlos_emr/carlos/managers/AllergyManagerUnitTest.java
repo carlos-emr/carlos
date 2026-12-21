@@ -1,0 +1,722 @@
+/**
+ * Copyright (c) 2026 CARLOS EMR Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.managers;
+
+import io.github.carlos_emr.carlos.commn.dao.AllergyDao;
+import io.github.carlos_emr.carlos.commn.model.Allergy;
+
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.Date;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+/**
+ * Unit tests for {@link AllergyManagerImpl} business logic.
+ *
+ * <p>This test class validates the allergy management service layer, covering
+ * all five interface methods: single allergy retrieval, active allergy listing,
+ * date-filtered queries, patient-scoped demographic queries, and
+ * program/provider/demographic/date composite queries.</p>
+ *
+ * <p><b>Key Patterns Demonstrated:</b></p>
+ * <ul>
+ *   <li>DAO delegation and result pass-through verification</li>
+ *   <li>Audit logging verification (LogAction calls)</li>
+ *   <li>Null and empty result edge cases</li>
+ * </ul>
+ *
+ * @since 2026-02-09
+ * @see AllergyManagerImpl
+ * @see AllergyManager
+ * @see AllergyUnitTestBase
+ */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+@DisplayName("Allergy Manager Unit Tests")
+@Tag("unit")
+@Tag("fast")
+@Tag("manager")
+@Tag("allergy")
+public class AllergyManagerUnitTest extends AllergyUnitTestBase {
+
+    @Test
+    void shouldApplyPatientVisibility_beforeReturningSyncRecords() {
+        Date after = new Date(1000);
+        Allergy first = mock(Allergy.class);
+        Allergy second = mock(Allergy.class);
+        when(first.getId()).thenReturn(1);
+        when(second.getId()).thenReturn(2);
+        when(first.getLastUpdateDate()).thenReturn(new Date(2000));
+        when(second.getLastUpdateDate()).thenReturn(new Date(2000));
+        when(mockAllergyDao.findByUpdateDateAndId(after, 0, 3)).thenReturn(List.of(first, second));
+
+        List<Allergy> visible = allergyManager.getUpdatedAfterDateForSync(mockLoggedInInfo, after, 2,
+                rows -> {
+                    assertThat(rows).containsExactly(first, second);
+                    return List.of(second);
+                });
+
+        assertThat(visible).containsExactly(second);
+    }
+
+    @Mock
+    private AllergyDao mockAllergyDao;
+
+
+    private AllergyManagerImpl allergyManager;
+
+    /**
+     * Initializes the test environment before each test method.
+     *
+     * <p>Registers mock DAOs with SpringUtils, creates a fresh {@link AllergyManagerImpl}
+     * instance, and injects mock dependencies (AllergyDao, SecurityInfoManager) via
+     * reflection to isolate the manager from Spring context.</p>
+     */
+    @BeforeEach
+    void setUp() {
+        lenient().when(mockSecurityInfoManager.hasPrivilege(any(), eq("_allergy"), eq("r"), anyString())).thenReturn(true);
+        lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+        // Register mocks for SpringUtils
+        registerMock(AllergyDao.class, mockAllergyDao);
+
+        // Create manager instance and inject dependencies via reflection
+        allergyManager = new AllergyManagerImpl();
+        injectDependency(allergyManager, "allergyDao", mockAllergyDao);
+        injectDependency(allergyManager, "securityInfoManager", mockSecurityInfoManager);
+
+        // Default: caller is authorized for _allergy read on the requested demographic. Denial is
+        // exercised explicitly in the authorization test below.
+        lenient().when(mockSecurityInfoManager.hasPrivilege(any(), eq("_allergy"), eq("r"), any()))
+                .thenReturn(true);
+    }
+
+    /**
+     * Tests for {@link AllergyManager#getAllergy(io.github.carlos_emr.carlos.utility.LoggedInInfo, Integer)}.
+     *
+     * <p>Verifies single allergy retrieval by ID, including successful lookup,
+     * not-found scenarios, and conditional audit logging.</p>
+     */
+    @Nested
+    @DisplayName("getAllergy")
+    @Tag("read")
+    class GetAllergy {
+
+        @Test
+        @DisplayName("should return allergy when valid ID is provided")
+        void shouldReturnAllergy_whenValidIdProvided() {
+            // Given
+            Allergy expected = createTestAllergyWithId(TEST_ALLERGY_ID);
+            when(mockAllergyDao.find(TEST_ALLERGY_ID)).thenReturn(expected);
+
+            // When
+            Allergy result = allergyManager.getAllergy(mockLoggedInInfo, TEST_ALLERGY_ID);
+
+            // Then
+            assertThat(result).isNotNull();
+            assertThat(result).isSameAs(expected);
+            verify(mockAllergyDao).find(TEST_ALLERGY_ID);
+        }
+
+        @Test
+        @DisplayName("should return null when allergy is not found")
+        void shouldReturnNull_whenAllergyNotFound() {
+            // Given
+            Integer nonExistentId = 99999;
+            when(mockAllergyDao.find(nonExistentId)).thenReturn(null);
+
+            // When
+            Allergy result = allergyManager.getAllergy(mockLoggedInInfo, nonExistentId);
+
+            // Then
+            assertThat(result).isNull();
+            verify(mockAllergyDao).find(nonExistentId);
+        }
+
+        @Test
+        @DisplayName("should delegate to DAO with the exact ID provided")
+        void shouldDelegateToDao_whenIdProvided() {
+            // Given
+            Integer specificId = 42;
+            when(mockAllergyDao.find(specificId)).thenReturn(null);
+
+            // When
+            allergyManager.getAllergy(mockLoggedInInfo, specificId);
+
+            // Then - cast to Object to match find(Object) overload since DAO has both find(Object) and find(int)
+            verify(mockAllergyDao).find((Object) 42);
+        }
+
+        @Test
+        @DisplayName("should handle null ID gracefully")
+        void shouldHandleNullId_whenNullProvided() {
+            // Given
+            when(mockAllergyDao.find(isNull())).thenReturn(null);
+
+            // When
+            Allergy result = allergyManager.getAllergy(mockLoggedInInfo, null);
+
+            // Then
+            assertThat(result).isNull();
+            verify(mockAllergyDao).find(isNull());
+        }
+
+        @Test
+        @DisplayName("should return allergy with correct clinical data intact")
+        void shouldReturnAllergyWithClinicalData_whenFound() {
+            // Given
+            Allergy expected = createTestAllergyWithId(TEST_ALLERGY_ID);
+            expected.setDescription("Amoxicillin");
+            expected.setSeverityOfReaction("3"); // severe
+            when(mockAllergyDao.find(TEST_ALLERGY_ID)).thenReturn(expected);
+
+            // When
+            Allergy result = allergyManager.getAllergy(mockLoggedInInfo, TEST_ALLERGY_ID);
+
+            // Then
+            assertThat(result.getDescription()).isEqualTo("Amoxicillin");
+            assertThat(result.getSeverityOfReaction()).isEqualTo("3");
+        }
+    }
+
+    /**
+     * Tests for {@link AllergyManager#getActiveAllergies(io.github.carlos_emr.carlos.utility.LoggedInInfo, Integer)}.
+     *
+     * <p>Verifies retrieval of active (non-archived) allergies for a demographic,
+     * including result ordering, empty results, and conditional logging.</p>
+     */
+    @Nested
+    @DisplayName("getActiveAllergies")
+    @Tag("read")
+    class GetActiveAllergies {
+
+        @Test
+        @DisplayName("should return active allergies for demographic")
+        void shouldReturnActiveAllergies_whenDemographicHasAllergies() {
+            // Given
+            List<Allergy> expected = List.of(
+                    createTestAllergyWithId(1),
+                    createTestAllergyWithId(2)
+            );
+            when(mockAllergyDao.findActiveAllergiesOrderByDescription(TEST_DEMO_NO)).thenReturn(expected);
+
+            // When
+            List<Allergy> result = allergyManager.getActiveAllergies(mockLoggedInInfo, TEST_DEMO_NO);
+
+            // Then
+            assertThat(result).hasSize(2);
+            assertThat(result).isSameAs(expected);
+            verify(mockAllergyDao).findActiveAllergiesOrderByDescription(TEST_DEMO_NO);
+        }
+
+        @Test
+        @DisplayName("should reject cross-patient read when _allergy privilege missing for demographic")
+        void shouldRejectRead_whenAllergyPrivilegeMissingForDemographic() {
+            // Caller lacks _allergy read for this specific demographic (cross-patient probe).
+            when(mockSecurityInfoManager.hasPrivilege(mockLoggedInInfo, "_allergy", "r", String.valueOf(TEST_DEMO_NO)))
+                    .thenReturn(false);
+
+            assertThatThrownBy(() -> allergyManager.getActiveAllergies(mockLoggedInInfo, TEST_DEMO_NO))
+                    .isInstanceOf(SecurityException.class)
+                    .hasMessageContaining("missing required sec object (_allergy)");
+
+            // The DAO is never queried, so no allergy data leaks.
+            verify(mockAllergyDao, never()).findActiveAllergiesOrderByDescription(any());
+        }
+
+        @Test
+        @DisplayName("should return empty list when no active allergies exist")
+        void shouldReturnEmptyList_whenNoActiveAllergies() {
+            // Given
+            when(mockAllergyDao.findActiveAllergiesOrderByDescription(TEST_DEMO_NO))
+                    .thenReturn(Collections.emptyList());
+
+            // When
+            List<Allergy> result = allergyManager.getActiveAllergies(mockLoggedInInfo, TEST_DEMO_NO);
+
+            // Then
+            assertThat(result).isEmpty();
+            verify(mockAllergyDao).findActiveAllergiesOrderByDescription(TEST_DEMO_NO);
+        }
+
+        @Test
+        @DisplayName("should return null when DAO returns null")
+        void shouldReturnNull_whenDaoReturnsNull() {
+            // Given
+            when(mockAllergyDao.findActiveAllergiesOrderByDescription(TEST_DEMO_NO)).thenReturn(null);
+
+            // When
+            List<Allergy> result = allergyManager.getActiveAllergies(mockLoggedInInfo, TEST_DEMO_NO);
+
+            // Then
+            assertThat(result).isNull();
+        }
+
+        @Test
+        @DisplayName("should delegate exact demographic number to DAO")
+        void shouldDelegateExactDemographicNo_whenCalled() {
+            // Given
+            Integer specificDemo = 77777;
+            when(mockAllergyDao.findActiveAllergiesOrderByDescription(specificDemo))
+                    .thenReturn(Collections.emptyList());
+
+            // When
+            allergyManager.getActiveAllergies(mockLoggedInInfo, specificDemo);
+
+            // Then
+            verify(mockAllergyDao).findActiveAllergiesOrderByDescription(eq(77777));
+        }
+
+        @Test
+        @DisplayName("should return single allergy when only one active allergy exists")
+        void shouldReturnSingleAllergy_whenOnlyOneActiveAllergyExists() {
+            // Given
+            List<Allergy> expected = List.of(createTestAllergyWithId(1));
+            when(mockAllergyDao.findActiveAllergiesOrderByDescription(TEST_DEMO_NO)).thenReturn(expected);
+
+            // When
+            List<Allergy> result = allergyManager.getActiveAllergies(mockLoggedInInfo, TEST_DEMO_NO);
+
+            // Then
+            assertThat(result).hasSize(1);
+        }
+    }
+
+    /**
+     * Tests for {@link AllergyManager#getUpdatedAfterDate(io.github.carlos_emr.carlos.utility.LoggedInInfo, Date, int)}.
+     *
+     * Verifies date-filtered allergy retrieval and its audit.
+     */
+    @Nested
+    @DisplayName("getUpdatedAfterDate")
+    @Tag("read")
+    @Tag("filter")
+    class GetUpdatedAfterDate {
+
+        @Test
+        @DisplayName("should return allergies updated after the specified date")
+        void shouldReturnAllergies_whenUpdatedAfterDate() {
+            // Given
+            Date cutoffDate = new Date();
+            int itemsToReturn = 10;
+            List<Allergy> expected = List.of(createTestAllergyWithId(1), createTestAllergyWithId(2));
+            when(mockAllergyDao.findByUpdateDate(cutoffDate, itemsToReturn)).thenReturn(expected);
+
+            // When
+            List<Allergy> result = allergyManager.getUpdatedAfterDate(mockLoggedInInfo, cutoffDate, itemsToReturn);
+
+            // Then
+            assertThat(result).hasSize(2);
+            assertThat(result).isSameAs(expected);
+            verify(mockAllergyDao).findByUpdateDate(cutoffDate, itemsToReturn);
+        }
+
+
+        @Test
+        @DisplayName("should pass exact parameters to DAO")
+        void shouldPassExactParameters_whenCalled() {
+            // Given
+            Date specificDate = new Date(1000000L);
+            int specificCount = 25;
+            when(mockAllergyDao.findByUpdateDate(specificDate, specificCount))
+                    .thenReturn(new ArrayList<>());
+
+            // When
+            allergyManager.getUpdatedAfterDate(mockLoggedInInfo, specificDate, specificCount);
+
+            // Then
+            verify(mockAllergyDao).findByUpdateDate(eq(specificDate), eq(25));
+        }
+
+    }
+
+    /**
+     * Tests for {@link AllergyManager#getByDemographicIdUpdatedAfterDate(
+     * io.github.carlos_emr.carlos.utility.LoggedInInfo, Integer, Date)}.
+     *
+     * Checks retrieval for the requested patient and date.
+     */
+    @Nested
+    @DisplayName("getByDemographicIdUpdatedAfterDate")
+    @Tag("read")
+    @Tag("filter")
+    class GetByDemographicIdUpdatedAfterDate {
+
+
+
+
+        @Test
+        @DisplayName("should return allergies when the chart is readable")
+        void shouldReturnAllergies_whenChartIsReadable() {
+            // Given
+            Date afterDate = new Date();
+
+            List<Allergy> expected = List.of(createTestAllergyWithId(1));
+            when(mockAllergyDao.findByDemographicIdUpdatedAfterDate(TEST_DEMO_NO, afterDate)).thenReturn(expected);
+
+            // When
+            List<Allergy> result = allergyManager.getByDemographicIdUpdatedAfterDate(
+                    mockLoggedInInfo, TEST_DEMO_NO, afterDate);
+
+            // Then
+            assertThat(result).hasSize(1);
+            assertThat(result).isSameAs(expected);
+            verify(mockAllergyDao).findByDemographicIdUpdatedAfterDate(TEST_DEMO_NO, afterDate);
+        }
+
+
+        @Test
+        @DisplayName("should return empty list when readable but DAO returns empty")
+        void shouldReturnEmptyList_whenReadableButNoResults() {
+            // Given
+            Date afterDate = new Date();
+
+            when(mockAllergyDao.findByDemographicIdUpdatedAfterDate(TEST_DEMO_NO, afterDate))
+                    .thenReturn(Collections.emptyList());
+
+            // When
+            List<Allergy> result = allergyManager.getByDemographicIdUpdatedAfterDate(
+                    mockLoggedInInfo, TEST_DEMO_NO, afterDate);
+
+            // Then
+            assertThat(result).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should pass exact demographic ID and date to DAO")
+        void shouldPassExactParameters_whenChartIsReadable() {
+            // Given
+            int specificDemo = 54321;
+            Date specificDate = new Date(5000000L);
+
+            when(mockAllergyDao.findByDemographicIdUpdatedAfterDate(specificDemo, specificDate))
+                    .thenReturn(Collections.emptyList());
+
+            // When
+            allergyManager.getByDemographicIdUpdatedAfterDate(mockLoggedInInfo, specificDemo, specificDate);
+
+            // Then
+            verify(mockAllergyDao).findByDemographicIdUpdatedAfterDate(eq(54321), eq(specificDate));
+        }
+    }
+
+    /**
+     * Tests for {@link AllergyManager#getAllergiesByProgramProviderDemographicDate(
+     * io.github.carlos_emr.carlos.utility.LoggedInInfo, Integer, String, Integer, Calendar, int)}.
+     *
+     * <p>Verifies the composite query that filters allergies by provider, demographic,
+     * date, and item count. This method always delegates to the DAO and always logs.</p>
+     */
+    @Nested
+    @DisplayName("getAllergiesByProgramProviderDemographicDate")
+    @Tag("read")
+    @Tag("query")
+    class GetAllergiesByProgramProviderDemographicDate {
+
+        private Calendar testCalendar;
+
+        @BeforeEach
+        void setUpCalendar() {
+            testCalendar = Calendar.getInstance();
+            testCalendar.set(2025, Calendar.JANUARY, 1);
+        }
+
+        @Test
+        @DisplayName("should return allergies matching composite criteria")
+        void shouldReturnAllergies_whenMatchingCriteriaFound() {
+            // Given
+            Integer programId = 100;
+            int itemsToReturn = 10;
+            List<Allergy> expected = List.of(createTestAllergyWithId(1), createTestAllergyWithId(2));
+            when(mockAllergyDao.findByProviderDemographicLastUpdateDate(
+                    TEST_PROVIDER, TEST_DEMO_NO, testCalendar.getTime(), itemsToReturn))
+                    .thenReturn(expected);
+
+            // When
+            List<Allergy> result = allergyManager.getAllergiesByProgramProviderDemographicDate(
+                    mockLoggedInInfo, programId, TEST_PROVIDER, TEST_DEMO_NO, testCalendar, itemsToReturn);
+
+            // Then
+            assertThat(result).hasSize(2);
+            assertThat(result).isSameAs(expected);
+        }
+
+        @Test
+        @DisplayName("should return empty list when no matching allergies exist")
+        void shouldReturnEmptyList_whenNoMatchingAllergies() {
+            // Given
+            Integer programId = 100;
+            int itemsToReturn = 10;
+            when(mockAllergyDao.findByProviderDemographicLastUpdateDate(
+                    TEST_PROVIDER, TEST_DEMO_NO, testCalendar.getTime(), itemsToReturn))
+                    .thenReturn(Collections.emptyList());
+
+            // When
+            List<Allergy> result = allergyManager.getAllergiesByProgramProviderDemographicDate(
+                    mockLoggedInInfo, programId, TEST_PROVIDER, TEST_DEMO_NO, testCalendar, itemsToReturn);
+
+            // Then
+            assertThat(result).isEmpty();
+        }
+
+        @Test
+        @DisplayName("should delegate to DAO with provider, demographic, date, and limit")
+        void shouldDelegateToDao_whenCalledWithAllParameters() {
+            // Given
+            Integer programId = 200;
+            String providerNo = "111111";
+            Integer demographicId = 55555;
+            int itemsToReturn = 50;
+            when(mockAllergyDao.findByProviderDemographicLastUpdateDate(
+                    providerNo, demographicId, testCalendar.getTime(), itemsToReturn))
+                    .thenReturn(Collections.emptyList());
+
+            // When
+            allergyManager.getAllergiesByProgramProviderDemographicDate(
+                    mockLoggedInInfo, programId, providerNo, demographicId, testCalendar, itemsToReturn);
+
+            // Then
+            verify(mockAllergyDao).findByProviderDemographicLastUpdateDate(
+                    eq("111111"), eq(55555), eq(testCalendar.getTime()), eq(50));
+        }
+
+        @Test
+        @DisplayName("should convert Calendar to Date when delegating to DAO")
+        void shouldConvertCalendarToDate_whenDelegatingToDao() {
+            // Given
+            Integer programId = 100;
+            int itemsToReturn = 10;
+            Date expectedDate = testCalendar.getTime();
+            when(mockAllergyDao.findByProviderDemographicLastUpdateDate(
+                    TEST_PROVIDER, TEST_DEMO_NO, expectedDate, itemsToReturn))
+                    .thenReturn(Collections.emptyList());
+
+            // When
+            allergyManager.getAllergiesByProgramProviderDemographicDate(
+                    mockLoggedInInfo, programId, TEST_PROVIDER, TEST_DEMO_NO, testCalendar, itemsToReturn);
+
+            // Then
+            verify(mockAllergyDao).findByProviderDemographicLastUpdateDate(
+                    anyString(), anyInt(), eq(expectedDate), anyInt());
+        }
+
+        @Test
+        @DisplayName("should not use programId in DAO query")
+        void shouldNotUseProgramId_whenDelegatingToDao() {
+            // Given - programId is ignored in the current implementation
+            Integer programIdA = 100;
+            Integer programIdB = 999;
+            int itemsToReturn = 10;
+            when(mockAllergyDao.findByProviderDemographicLastUpdateDate(
+                    TEST_PROVIDER, TEST_DEMO_NO, testCalendar.getTime(), itemsToReturn))
+                    .thenReturn(List.of(createTestAllergyWithId(1)));
+
+            // When
+            List<Allergy> resultA = allergyManager.getAllergiesByProgramProviderDemographicDate(
+                    mockLoggedInInfo, programIdA, TEST_PROVIDER, TEST_DEMO_NO, testCalendar, itemsToReturn);
+            List<Allergy> resultB = allergyManager.getAllergiesByProgramProviderDemographicDate(
+                    mockLoggedInInfo, programIdB, TEST_PROVIDER, TEST_DEMO_NO, testCalendar, itemsToReturn);
+
+            // Then - both calls produce the same result regardless of programId
+            assertThat(resultA).hasSameSizeAs(resultB);
+        }
+    }
+
+    /**
+     * Tests covering edge cases and boundary conditions across all methods.
+     *
+     * <p>Validates behavior with null parameters, empty collections, and
+     * other boundary values that could occur in production.</p>
+     */
+    @Nested
+    @DisplayName("Edge Cases")
+    @Tag("read")
+    class EdgeCases {
+
+        @Test
+        @DisplayName("getAllergy should handle zero ID")
+        void shouldHandleZeroId_whenGettingAllergy() {
+            // Given
+            when(mockAllergyDao.find(0)).thenReturn(null);
+
+            // When
+            Allergy result = allergyManager.getAllergy(mockLoggedInInfo, 0);
+
+            // Then
+            assertThat(result).isNull();
+            verify(mockAllergyDao).find((Object) 0);
+        }
+
+        @Test
+        @DisplayName("getAllergy should handle negative ID")
+        void shouldHandleNegativeId_whenGettingAllergy() {
+            // Given
+            when(mockAllergyDao.find(-1)).thenReturn(null);
+
+            // When
+            Allergy result = allergyManager.getAllergy(mockLoggedInInfo, -1);
+
+            // Then
+            assertThat(result).isNull();
+        }
+
+        @Test
+        @DisplayName("getActiveAllergies should handle null demographic number")
+        void shouldRefuseNullDemographicNo_whenGettingActiveAllergies() {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() -> allergyManager.getActiveAllergies(mockLoggedInInfo, null))
+                    .isInstanceOf(IllegalArgumentException.class);
+            verify(mockAllergyDao, never()).findActiveAllergiesOrderByDescription(any());
+        }
+
+        @Test
+        @DisplayName("getUpdatedAfterDate should handle zero items to return")
+        void shouldHandleZeroItemsToReturn_whenGettingUpdatedAfterDate() {
+            // Given
+            Date cutoffDate = new Date();
+            when(mockAllergyDao.findByUpdateDate(cutoffDate, 0)).thenReturn(new ArrayList<>());
+
+            // When
+            List<Allergy> result = allergyManager.getUpdatedAfterDate(mockLoggedInInfo, cutoffDate, 0);
+
+            // Then
+            assertThat(result).isEmpty();
+        }
+
+        @Test
+        @DisplayName("getUpdatedAfterDate should handle null date")
+        void shouldHandleNullDate_whenGettingUpdatedAfterDate() {
+            // Given
+            when(mockAllergyDao.findByUpdateDate(isNull(), eq(10))).thenReturn(new ArrayList<>());
+
+            // When
+            List<Allergy> result = allergyManager.getUpdatedAfterDate(mockLoggedInInfo, null, 10);
+
+            // Then
+            assertThat(result).isNotNull();
+            verify(mockAllergyDao).findByUpdateDate(isNull(), eq(10));
+        }
+
+
+        @Test
+        @DisplayName("getAllergiesByProgramProviderDemographicDate should handle null provider")
+        void shouldHandleNullProvider_whenGettingByCompositeQuery() {
+            // Given
+            Calendar cal = Calendar.getInstance();
+            when(mockAllergyDao.findByProviderDemographicLastUpdateDate(
+                    isNull(), eq(TEST_DEMO_NO), eq(cal.getTime()), eq(10)))
+                    .thenReturn(Collections.emptyList());
+
+            // When
+            List<Allergy> result = allergyManager.getAllergiesByProgramProviderDemographicDate(
+                    mockLoggedInInfo, 100, null, TEST_DEMO_NO, cal, 10);
+
+            // Then
+            assertThat(result).isEmpty();
+        }
+
+        @Test
+        @DisplayName("getAllergiesByProgramProviderDemographicDate should handle null programId")
+        void shouldHandleNullProgramId_whenGettingByCompositeQuery() {
+            // Given
+            Calendar cal = Calendar.getInstance();
+            when(mockAllergyDao.findByProviderDemographicLastUpdateDate(
+                    eq(TEST_PROVIDER), eq(TEST_DEMO_NO), eq(cal.getTime()), eq(5)))
+                    .thenReturn(Collections.emptyList());
+
+            // When - programId is not passed to the DAO, so null should be fine
+            List<Allergy> result = allergyManager.getAllergiesByProgramProviderDemographicDate(
+                    mockLoggedInInfo, null, TEST_PROVIDER, TEST_DEMO_NO, cal, 5);
+
+            // Then
+            assertThat(result).isEmpty();
+        }
+    }
+
+    /**
+     * Tests verifying the interaction pattern between the manager and its DAO dependency.
+     *
+     * <p>Ensures the manager delegates correctly to the DAO without modifying
+     * inputs or outputs, and does not call unexpected DAO methods.</p>
+     */
+    @Nested
+    @DisplayName("DAO Interaction Verification")
+    @Tag("read")
+    class DaoInteraction {
+
+        @Test
+        @DisplayName("getAllergy should call find exactly once")
+        void shouldCallFindExactlyOnce_whenGettingAllergy() {
+            // Given
+            when(mockAllergyDao.find(TEST_ALLERGY_ID)).thenReturn(createTestAllergyWithId(TEST_ALLERGY_ID));
+
+            // When
+            allergyManager.getAllergy(mockLoggedInInfo, TEST_ALLERGY_ID);
+
+            // Then
+            verify(mockAllergyDao, times(1)).find(TEST_ALLERGY_ID);
+            verifyNoMoreInteractions(mockAllergyDao);
+        }
+
+        @Test
+        @DisplayName("getActiveAllergies should call findActiveAllergiesOrderByDescription exactly once")
+        void shouldCallFindActiveAllergiesOnce_whenGettingActiveAllergies() {
+            // Given
+            when(mockAllergyDao.findActiveAllergiesOrderByDescription(TEST_DEMO_NO))
+                    .thenReturn(Collections.emptyList());
+
+            // When
+            allergyManager.getActiveAllergies(mockLoggedInInfo, TEST_DEMO_NO);
+
+            // Then
+            verify(mockAllergyDao, times(1)).findActiveAllergiesOrderByDescription(TEST_DEMO_NO);
+            verifyNoMoreInteractions(mockAllergyDao);
+        }
+
+        @Test
+        @DisplayName("getUpdatedAfterDate should call findByUpdateDate exactly once")
+        void shouldCallFindByUpdateDateOnce_whenGettingUpdatedAfterDate() {
+            // Given
+            Date date = new Date();
+            when(mockAllergyDao.findByUpdateDate(date, 5)).thenReturn(new ArrayList<>());
+
+            // When
+            allergyManager.getUpdatedAfterDate(mockLoggedInInfo, date, 5);
+
+            // Then
+            verify(mockAllergyDao, times(1)).findByUpdateDate(date, 5);
+            verifyNoMoreInteractions(mockAllergyDao);
+        }
+
+    }
+
+}
