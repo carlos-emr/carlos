@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "aeb3d5aad956f9ab4482fd74437757144775d093",
+  "comparisonSha256": "3342490790e2f0da5f52f8c3b70e61d98c3f233176cc12c25d6499afaae9be78",
+  "baselineCommit": "1aff404ce47929c46390dad1fdd21bb884372bdb",
+  "baselineSourceTree": "aeb3d5aad956f9ab4482fd74437757144775d093",
+  "baselineReportSha256": "03024d17d5679a1e9393c1cd2b089f0ea520c9828ac05ebdd5bab60850f3a811",
+  "baselineLane": "focused JaCoCo measurement: 300 test classes, H2 lane, 7065 tests, 0 failures, 49 MariaDB-only skips",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderControl2Action.java": {
+      "executableLines": 51,
+      "lines": 100.0,
+      "instructions": 98.6,
+      "branches": 92.0,
+      "sourceBlob": "835a13a423784d9dce851eb5c777b28cfaa8cf72"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleContextPersister.java": {
+      "executableLines": 21,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "e8c8993ba56d7dcfe124bfec6982877b955e57f0"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleMoveValidator.java": {
+      "executableLines": 111,
+      "lines": 97.3,
+      "instructions": 98.17,
+      "branches": 98.15,
+      "sourceBlob": "b977c4b2c5d1033bd6f18904476f66a227c30043"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceEventsAction.java": {
+      "executableLines": 20,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "84763e58bc4cf6531fd1723de4c3b41af51331c7"
+    }
+  }
+}

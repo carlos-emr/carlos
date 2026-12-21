@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleContextPersister.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 15,
+    "executableLines": 21,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "fa425634c231805e286ffd23ce9e4286bf52080a"
+    "sourceBlob": "e8c8993ba56d7dcfe124bfec6982877b955e57f0"
   },
-  "evidenceSha256": "b66c9760fd2ded50604d65fa8b8f89237102a49d5aa407f9b5c06632c8d18566"
+  "evidenceSha256": "ab60a42f51398d30d2cce905783396a2afc7ec0597ad1e9db84f9d3f662dc36b"
 }
