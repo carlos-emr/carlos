@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
-  "sourceTree": "e30ab076939425f95ce13549d1fae7db3fa2fcd0",
-  "comparisonSha256": "733b16f2916d5d83bc605f3aa94492c31cd56cc13b048cdd686ae2232178b874",
-  "baselineCommit": "a096ecab61bae6ec42289ee776c87e2e017a0937",
-  "baselineSourceTree": "e30ab076939425f95ce13549d1fae7db3fa2fcd0",
+  "sourceTree": "11a15eee90ee6a5ef4e18469a5c23c199e2e6163",
+  "comparisonSha256": "398a74db72653fd60fa70cc874f7ff2044e4a4d5d6e0762b55c7e2ce1945784a",
+  "baselineCommit": "1e73174569a7c88c8947e4201f2f47510519a5a7",
+  "baselineSourceTree": "11a15eee90ee6a5ef4e18469a5c23c199e2e6163",
   "baselineReportSha256": "b4a6c0009cb4d9dc50e28898ba75a4d04b5ff25afbc69cb530e88671837772e3",
   "baselineLane": "focused JaCoCo measurement: 302 test classes, H2 lane, 7092 tests, 0 failures, 49 MariaDB-only skips",
   "files": {
@@ -13,7 +13,7 @@
       "lines": 93.55,
       "instructions": 89.78,
       "branches": 41.67,
-      "sourceBlob": "f9cfd1d9783d3317bb0de9f9371f6dc24be9a5f5"
+      "sourceBlob": "e9ceb3ceb26f6c276203ce09886f95cffc834097"
     }
   }
 }
