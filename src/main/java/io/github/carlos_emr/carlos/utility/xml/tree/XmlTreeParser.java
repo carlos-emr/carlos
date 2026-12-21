@@ -124,11 +124,12 @@ public class XmlTreeParser {
         } catch (ParserConfigurationException e) {
             throw new IllegalStateException(FAILURE, e);
         }
-        XMLReader reader = parser.getXMLReader();
+        XMLReader reader = parser.getXMLReader(); // nosemgrep: xmlreader-xxe, xmlreader-xxe-parameter-entities -- XXE protection applied to the factory in the constructor: DOCTYPE refused, external entities and external DTD loading off
         TreeBuilder builder = new TreeBuilder();
         reader.setContentHandler(builder);
         reader.setProperty(LEXICAL_HANDLER, builder);
         reader.setErrorHandler(builder);
+        // nosemgrep: java.lang.security.audit.xml-custom-entityresolver.xml-custom-entityresolver -- this resolver is a protection, not a loader: it refuses every external entity, so nothing is ever fetched
         reader.setEntityResolver((publicId, systemId) -> {
             throw new SAXException("External entities are not permitted");
         });
