@@ -54,11 +54,21 @@ test('the initial age preference only changes the starting point of the cycle', 
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const {parseFragment} = require('parse5');
 
 const webInf = path.join(__dirname, '../src/main/webapp/WEB-INF');
 const read = name => fs.readFileSync(path.join(webInf, name), 'utf8');
 const tag = read('tags/legacyRourkeAge.tag');
-const cycle = tag.match(/<script\b[^>]*>([\s\S]*?)<\/script>/i)[1];
+
+function scriptsIn(node) {
+    if (node.tagName === 'script') return [node];
+    return (node.childNodes ?? []).flatMap(scriptsIn);
+}
+
+const scripts = scriptsIn(parseFragment(tag));
+assert.equal(scripts.length, 1, 'expected one age script in the shared tag');
+assert.ok(!scripts[0].attrs.some(attr => attr.name === 'src'), 'the age script must be inline');
+const cycle = scripts[0].childNodes.map(node => node.value).join('');
 const unitNames = ['day', 'week', 'month', 'year'];
 
 function agePages(edition) {
