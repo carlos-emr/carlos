@@ -37,6 +37,8 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -182,7 +184,10 @@ public class HrmBinaryDownload2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
             }
-            if (rawHash != null && !rawHash.equals(document.getReportHash())) {
+            String storedHash = document.getReportHash();
+            if (rawHash != null && (storedHash == null || !MessageDigest.isEqual(
+                    rawHash.getBytes(StandardCharsets.UTF_8),
+                    storedHash.getBytes(StandardCharsets.UTF_8)))) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
                 return NONE;
             }
@@ -229,6 +234,7 @@ public class HrmBinaryDownload2Action extends ActionSupport {
         response.setHeader("Cache-Control", "no-store");
         response.setHeader("Content-Disposition", contentDisposition);
         response.setContentLength(payload.length);
+        // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- streams authorized binary HRM attachment with nosniff, strict inline allowlist (HTML forced to attachment), and RFC 6266 ContentDispositionHeader
         response.getOutputStream().write(payload);
         response.getOutputStream().flush();
 

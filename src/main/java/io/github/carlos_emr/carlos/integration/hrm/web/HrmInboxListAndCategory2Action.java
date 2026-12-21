@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.hrm.web;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
@@ -755,6 +756,9 @@ public class HrmInboxListAndCategory2Action extends ActionSupport {
         writeJson(response, status, node);
     }
 
+    @SuppressFBWarnings(
+            value = "XSS_SERVLET",
+            justification = "response is application/json serialized by Jackson ObjectMapper, not an HTML XSS sink")
     private static void writeJson(HttpServletResponse response, int status, ObjectNode body) throws IOException {
         response.setStatus(status);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.DateFullOrPartial;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PatientRecord;
@@ -518,6 +519,9 @@ public class ReadHRMFile {
         }
     }
 
+    @SuppressFBWarnings(
+            value = "PATH_TRAVERSAL_IN",
+            justification = "hrmFile is rejected on null bytes or '..' traversal segments and validated through PathValidationUtils.resolveTrustedPath and validateExistingPath")
     private static File validateInputFilePath(String hrmFile) {
         if (hrmFile.indexOf('\0') >= 0 || containsTraversalSegment(hrmFile)) {
             throw new SecurityException("Unsafe HRM export file path rejected");

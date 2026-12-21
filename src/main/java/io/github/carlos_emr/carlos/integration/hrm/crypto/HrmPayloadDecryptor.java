@@ -54,8 +54,8 @@ public class HrmPayloadDecryptor {
     /** Minimum operator-configurable maximum file size (1 MiB). */
     public static final int MIN_MAX_PAYLOAD_BYTES = 1 * 1024 * 1024;
 
-    /** Maximum operator-configurable maximum file size (50 MiB). */
-    public static final int MAX_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
+    /** Maximum operator-configurable maximum file size (25 MiB, aligned with HrmXmlReader and ReadHRMFile). */
+    public static final int MAX_MAX_PAYLOAD_BYTES = 25 * 1024 * 1024;
 
     /** Required AES-128 block size in bytes. */
     public static final int AES_BLOCK_SIZE_BYTES = 16;
@@ -131,6 +131,7 @@ public class HrmPayloadDecryptor {
         byte[] keyBytes = decodeHex16(trimmedKey);
         try {
             SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
+            // nosemgrep: java.lang.security.audit.crypto.use-of-aes-ecb.use-of-aes-ecb -- mandated by OntarioMD HRM SFTP wire protocol; internal secret storage uses AES-GCM via EncryptionUtils
             Cipher cipher = Cipher.getInstance(ONTARIOMD_WIRE_TRANSFORMATION);
             cipher.init(Cipher.DECRYPT_MODE, keySpec);
             byte[] plaintext = cipher.doFinal(ciphertext);
