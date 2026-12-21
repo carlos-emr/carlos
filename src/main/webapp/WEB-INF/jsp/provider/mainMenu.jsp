@@ -137,7 +137,7 @@
 --%>
 
 <input type="hidden" value="${pageContext.servletContext.contextPath}" id="contextPath" />
-<table id="firstTable" class="noprint" data-carlos-main-menu>
+<table id="firstTable" class="noprint" role="presentation" data-carlos-main-menu>
     <tr>
         <td id="firstMenu">
             <div class="icon-container">

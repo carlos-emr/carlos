@@ -73,7 +73,7 @@ test('the menu has no inline event handler, javascript: address or inline script
   assert.match(scripts[0], /\sdata-schedule-nav="\$\{mainMenuScheduleNav\}"/);
   assert.match(scripts[0], /\snonce="\$\{carlos:forHtmlAttribute\(requestScope\.cspNonce\)\}"/);
   assert.equal((withoutComments.match(/<script\b/gi) || []).length, 1);
-  assert.match(markup, /<table id="firstTable" class="noprint" data-carlos-main-menu>/);
+  assert.match(markup, /<table id="firstTable"[^>]*\sdata-carlos-main-menu[\s>]/);
 });
 
 test('the menu script is pinned by chart-script-integrity', () => {
