@@ -216,7 +216,8 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
                         item.received()));
             }
 
-            BcPrivateBillingRecipient recipient = resolveRecipient(ref.recipientId(), demographic);
+            BcPrivateBillingRecipient recipient =
+                    resolveRecipient(ref.demographicNumber(), ref.recipientId(), demographic);
             BcPrivateBillingTotals totals = BcPrivateBillingTotals.fromLineItems(enrichedItems);
 
             String payeeProviderNo = !primaryProviderNo.isEmpty()
@@ -360,10 +361,13 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
         }
     }
 
-    private BcPrivateBillingRecipient resolveRecipient(String recipientId, Demographic demographic) {
+    private BcPrivateBillingRecipient resolveRecipient(int demographicNo, String recipientId,
+                                                       Demographic demographic) {
         if (recipientId != null && !recipientId.isBlank()) {
+            // Patient record access was checked for demographicNo only, so the recipient must come
+            // from that patient's own bills; any other id falls back to the patient's address.
             Optional<BcPrivateBillingRecipient> found =
-                    statementRepository.findRecipientById(Integer.parseInt(recipientId));
+                    statementRepository.findRecipientForPatient(demographicNo, Integer.parseInt(recipientId));
             if (found.isPresent()) {
                 return found.get();
             }

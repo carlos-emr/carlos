@@ -212,7 +212,7 @@ class BcPrivateBillingStatement2ActionUnitTest extends CarlosUnitTestBase {
                 5001, 6001, "2026-12-19", "999998", "", "12345RT0001", "00100",
                 "FAKE Private Visit", new BigDecimal("5.00"), new BigDecimal("105.00"), new BigDecimal("20.00"));
         when(statementRepository.findUnpaidLineItems(101, "7")).thenReturn(List.of(line));
-        when(statementRepository.findRecipientById(7)).thenReturn(Optional.of(
+        when(statementRepository.findRecipientForPatient(101, 7)).thenReturn(Optional.of(
                 new BcPrivateBillingRecipient("7", "FAKE Insurer", "200 Oak St", "Vancouver", "BC", "V6B 2B2")));
 
         BillingPreference pref = new BillingPreference();

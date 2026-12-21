@@ -165,14 +165,21 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
                     + "  AND COALESCE(br.name, '') = ("
                     + "      SELECT COALESCE(br2.name, '') "
                     + "      FROM bill_recipients br2 "
-                    + "      WHERE br2.id = :recipientId"
+                    + "      INNER JOIN billing b2 ON b2.billing_no = br2.billingNo "
+                    + "      WHERE br2.id = :recipientId "
+                    + "        AND b2.demographic_no = :demographicNo"
                     + "  ) "
                     + "ORDER BY b.billing_date DESC, b.billing_no DESC";
 
-    private static final String SQL_RECIPIENT_BY_ID =
-            "SELECT id, name, address, city, province, postal "
-                    + "FROM bill_recipients "
-                    + "WHERE id = :recipientId";
+    // A recipient row belongs to the bill its billingNo names, and so to that bill's patient. The
+    // recipient id comes from the request, so both lookups take it only from the patient's own bills:
+    // an id from another patient's bill then finds nothing, exactly like an id that does not exist.
+    private static final String SQL_RECIPIENT_FOR_PATIENT =
+            "SELECT br.id, br.name, br.address, br.city, br.province, br.postal "
+                    + "FROM bill_recipients br "
+                    + "INNER JOIN billing b ON b.billing_no = br.billingNo "
+                    + "WHERE br.id = :recipientId "
+                    + "  AND b.demographic_no = :demographicNo";
 
     /**
      * Finds unpaid private billing statement summaries grouped by patient and recipient.
@@ -216,7 +223,8 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
      * Finds unpaid private billing line items for a single patient and optional recipient.
      *
      * @param demographicNo patient demographic number
-     * @param recipientId optional recipient ID; null or blank matches rows without a third-party recipient
+     * @param recipientId optional recipient ID; null or blank matches rows without a third-party recipient, and an
+     *                    ID that no bill of this patient carries matches nothing
      * @return immutable list of {@link BcPrivateBillingLineItem} entries ordered by billing date and invoice number descending
      */
     @SuppressWarnings("unchecked")
@@ -254,15 +262,17 @@ public class BcPrivateBillingStatementRepository extends AbstractJpaDao {
     }
 
     /**
-     * Looks up a third-party billing recipient by primary key.
+     * Looks up a third-party billing recipient carried by one of the patient's own bills.
      *
+     * @param demographicNo patient demographic number the statement is for
      * @param recipientId recipient primary key
-     * @return matching {@link BcPrivateBillingRecipient}, or empty if not found
+     * @return matching {@link BcPrivateBillingRecipient}, or empty if no bill of this patient carries it
      */
     @SuppressWarnings("unchecked")
-    public Optional<BcPrivateBillingRecipient> findRecipientById(int recipientId) {
-        Query query = entityManager().createNativeQuery(SQL_RECIPIENT_BY_ID);
+    public Optional<BcPrivateBillingRecipient> findRecipientForPatient(int demographicNo, int recipientId) {
+        Query query = entityManager().createNativeQuery(SQL_RECIPIENT_FOR_PATIENT);
         query.setParameter("recipientId", recipientId);
+        query.setParameter("demographicNo", demographicNo);
         List<Object[]> rows = query.getResultList();
         if (rows == null || rows.isEmpty() || rows.get(0) == null || rows.get(0).length < 6) {
             return Optional.empty();
