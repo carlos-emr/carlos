@@ -26,11 +26,11 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 
 /**
- * Closing the editor reloads its opener (the editor's own window.opener.location.reload), and the chart
- * sends its note-lock release as a beacon from pagehide, which Chromium reports as an aborted "ping" once
- * the document is gone. That is the browser abandoning a load, not an application failure. Excuse exactly
- * those entries recorded since `mark` (a ping to CaseManagementEntry, ERR_ABORTED), and only after the
- * caller saw the chart reload; every other failure stays a finding.
+ * Opening the editor reloads its opener (the editor's init() calls window.opener.location.reload), and
+ * the chart sends its note-lock release as a beacon from pagehide, which Chromium reports as an aborted
+ * "ping" once the document is gone. That is the browser abandoning a load, not an application failure.
+ * Excuse exactly those entries recorded since `mark` (a ping to CaseManagementEntry, ERR_ABORTED), and
+ * only after the caller saw the chart reload; every other failure stays a finding.
  */
 function consumeUnloadBeacons(recorder, mark) {
   for (let i = recorder.requestFailures.length - 1; i >= mark; i--) {
@@ -45,8 +45,8 @@ function consumeUnloadBeacons(recorder, mark) {
 const ADD_BILLING = 'input[type="button"][value="add billing"]';
 
 /**
- * Opens the classic note editor from the chart window, runs `use(editor)`, then closes the editor and
- * waits for the chart reload its unload handler starts.
+ * Opens the classic note editor from the chart window, waits for the chart reload the editor's init()
+ * starts, runs `use(editor)`, then closes the editor and lets the chart settle.
  */
 async function withEditor(s, use) {
   const { patient, provider, context, config, recorder } = s;
@@ -63,15 +63,17 @@ async function withEditor(s, use) {
     chart.evaluate(url => { window.open(url, '_blank'); }, editorUrl),
   ]);
   try {
-    await editor.waitForLoadState('domcontentloaded');
+    await editor.waitForLoadState('load');
+    // init() runs from the editor's body onload; nothing reloads the chart when the editor closes.
+    for (let waited = 0; chartReloads === 0 && waited < 20000; waited += 250) await editor.waitForTimeout(250);
+    h.assert(chartReloads > 0, 'Opening the classic editor did not reload the chart window that opened it');
+    await chart.waitForLoadState('load');
     await use(editor);
   } finally {
     if (!editor.isClosed()) await editor.close().catch(() => {});
-    // The editor reloads the chart on close; let that settle before judging the page's failures.
     await chart.waitForLoadState('load').catch(() => {});
     await chart.waitForTimeout(2000);
-    h.assert(chartReloads > 0, 'Closing the classic editor did not reload the chart window that opened it');
-    consumeUnloadBeacons(recorder, mark);
+    if (chartReloads > 0) consumeUnloadBeacons(recorder, mark);
   }
 }
 
