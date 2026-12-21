@@ -121,8 +121,8 @@ public class DSGuidelineFactory {
         XmlDocument doc;
         try {
             doc = parser.parse(new StringReader(xml));
-        } catch (SAXException jdome) {
-            throw new DecisionSupportParseException("Failed to read the xml string for parsing", jdome);
+        } catch (SAXException saxException) {
+            throw new DecisionSupportParseException("Failed to read the xml string for parsing", saxException);
         } catch (IOException ioe) {
             throw new DecisionSupportParseException("Failed to read the xml string for parsing", ioe);
         }
