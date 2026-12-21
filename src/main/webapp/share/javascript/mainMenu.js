@@ -320,6 +320,10 @@ var mainMenuPage = (function() {
  * data-menu-url from the context path, so an address that leaves this origin or uses a scheme
  * other than http(s), such as javascript:, can only be a tampered entry: it is refused, never
  * followed or opened.
+ *
+ * The result always starts with exactly one '/'. A same-origin address can still have a path
+ * that starts with '//' (for example '/.//other.example/'), and such a path, followed on its own,
+ * is a protocol-relative address on another host.
  */
 function mainMenuOwnPage(text) {
     if (!text || !mainMenuPage) {
@@ -328,7 +332,7 @@ function mainMenuOwnPage(text) {
     try {
         var address = new window.URL(text, mainMenuPage.href);
         if ((address.protocol === 'https:' || address.protocol === 'http:') && address.origin === mainMenuPage.origin) {
-            return address.pathname + address.search + address.hash;
+            return '/' + address.pathname.replace(/^\/+/, '') + address.search + address.hash;
         }
     } catch (unreadableEntry) { /* An entry whose address cannot be read is not opened. */ }
     return null;

@@ -50,7 +50,8 @@ const LEGACY = {
 function menuEntries() {
   // Each alternative starts differently ('<%', '<fmt:', '${', a lone '<' or '$', anything else),
   // so a long tag is read one way only and the match cannot backtrack exponentially.
-  const anchors = markup.match(/<a\b(?:<%[\s\S]*?%>|<fmt:[^>]*\/>|\$\{[^}]*\}|\$(?!\{)|<(?!%|fmt:)|[^>$<])*>/gi) || [];
+  // A '<%=' expression ends at its first '%>': its body never contains one.
+  const anchors = markup.match(/<a\b(?:<%(?:[^%]|%(?!>))*%>|<fmt:[^>]*\/>|\$\{[^}]*\}|\$(?!\{)|<(?!%|fmt:)|[^>$<])*>/gi) || [];
   return anchors.filter(tag => /\sdata-menu-url=/.test(tag)).map(tag => {
     const attributes = {};
     for (const [, name, value] of tag.matchAll(/\s(data-menu-[\w-]+)(?:="([^"]*)")?/g)) {
@@ -238,6 +239,16 @@ test('an entry whose address leaves this site is neither followed nor opened', (
     assert.equal(menu.sandbox.location.href, before);
     assert.deepEqual(menu.calls, []);
     assert.deepEqual(menu.opened, []);
+  }
+});
+
+test('an entry on this site whose path starts with // stays on this site', () => {
+  for (const url of ['/.//elsewhere.invalid/carlos/x?y=1#z', 'https://clinic.invalid//elsewhere.invalid/x']) {
+    const menu = loadMainMenu({scheduleNav: true});
+    menu.click({'data-menu-url': url, 'data-menu-section': '', 'data-menu-popup': 'page2',
+      'data-menu-window': 'ticklerPage'});
+    assert.ok(menu.sandbox.location.href.startsWith('/elsewhere.invalid/'),
+      'followed as a path on this site, not a protocol-relative address: ' + menu.sandbox.location.href);
   }
 });
 
