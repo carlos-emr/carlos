@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // rx-profile-reorder: the drug profile's up and down arrows (ListDrugs.jsp; moveDrugUp/moveDrugDown in
 // SearchDrug3.jsp), which post rx/reorderDrug method=update to swap the position of two of the patient's drugs and
 // then refresh the profile. rx-favorites-choose-drug checks only that rx/reorderDrug refuses GET; no check pressed

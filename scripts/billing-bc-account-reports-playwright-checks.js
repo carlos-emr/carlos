@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC Administration ▸ Billing ▸ Accounting Reports: the Write-Off, Payments and Refunds, and Payments and Refunds
  * summary reports, as PDFs and CSV spreadsheets, for one provider and one payee. Nothing else drives

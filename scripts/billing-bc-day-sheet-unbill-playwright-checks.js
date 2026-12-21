@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC day sheet: bill an appointment with B, then unbill it with -B. No check unbilled a BC
  * appointment: billing-on-correction-delete and csrf-runtime-form-day-sheet-unbill drive the

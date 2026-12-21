@@ -1,4 +1,4 @@
-/** Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
+/** Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 
 // Exercise the shipped pad and jQuery in Chromium: a rejected/redirected upload must

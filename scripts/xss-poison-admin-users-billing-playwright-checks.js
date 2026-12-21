@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Stored-markup walk of the Administration panel, part 1 of 2 (Administration (users, billing, labs, forms)).
 // User path: Schedule > Administration > every item of this half of the menu (the same click catalogue as
 // admin-index-links). Implementation, fixtures and cleanup: scripts/lib/xss-poison-admin-walk.js.

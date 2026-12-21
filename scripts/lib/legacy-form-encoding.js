@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Encode the saved values that legacy encounter-form pages print back into their boxes (issue #5090).
 //
 // The older BC form pages print each saved value straight into the page:

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // The Print, Save and Save and Exit handlers of the three Mental Health pages (Referral, Assessment, Outcome),
 // run in node against a stand-in for the page's form. Like the real form, it has a hidden input named
 // `submit`, which shadows the form's own submit() method: calling document.forms[0].submit() on it throws,

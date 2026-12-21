@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Messenger Reply All, the Sent box, and Forward of a message with several lines. The other messenger
  * checks press Reply and Forward on a one-line message sent to the test login alone, and read only

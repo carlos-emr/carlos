@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The booking screen's patient search: order across pages and reaching every patient (wave 7, search-sort).
  * User path: Schedule > an empty slot > Add Appointment popup > type a street address (digits then a word, which the page

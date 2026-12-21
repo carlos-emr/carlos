@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // Issue #3336. Exercise the picker, bypass it with authenticated form POSTs, and
 // verify rejected creates/updates preserve entered clinical data without writing history.

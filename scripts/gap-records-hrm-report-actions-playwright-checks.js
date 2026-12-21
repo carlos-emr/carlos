@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * HRM report viewer actions that no other check drives (gap-records, HRM).
  * detached-delete-hrm covers Add Comment / Delete comment / (remove) provider and hrm-report-print-download

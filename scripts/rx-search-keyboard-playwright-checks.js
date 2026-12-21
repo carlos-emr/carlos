@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // rx-search-keyboard: the Rx page's drug search box (#searchString, SearchDrug3.jsp) from the keyboard. Typing
 // three or more letters opens a jQuery UI autocomplete list of DrugRef products. A keypress guard stops Enter from
 // submitting #drugForm, and the widget's own Enter picks the highlighted row: searchResultsHandler posts

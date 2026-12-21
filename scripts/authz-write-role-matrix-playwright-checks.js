@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Role matrix, write half: a role that may READ a chart and book appointments cannot WRITE
  * clinical, billing, demographic or provider data, and its UI does not offer what it cannot do.

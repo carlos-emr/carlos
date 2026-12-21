@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Move file-level "GPL version 2 or any later version" notices to version 3 or any later version.
 
 release/2026.08 is moving to AGPL-3.0-or-later. Its files that grant GPL version 2 *or any later

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Shared helpers for the xss-poison sweep (stored markup / output-encoding walk).
 //
 // Every fixture text field carries an INERT but detectable payload:

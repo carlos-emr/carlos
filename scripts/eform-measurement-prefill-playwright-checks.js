@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // eform-measurement-prefill: an eForm's measurement fields (oscarDB=m$<type>#<field>) open filled with
 // the patient's latest reading.
 // User path: E-Chart ▸ eForms "+" (efmformslistadd) ▸ the eForm ▸

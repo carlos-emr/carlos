@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Concurrency check: a stale demographics edit on a patient whose extension rows were never created.
  * Same user path and race as concurrency-demographic-edit (see that file), but the patient has never

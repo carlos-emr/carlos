@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Pins the fixture that lab-line-break-rendering-playwright-checks.js seeds (issue #3953).
  *

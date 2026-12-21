@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Upload from E-Chart Documents + and verify the redirect refreshes that module
  * through the live opener, without closing the popup or reloading the chart.
  * Owns a synthetic patient, one PDF, its document/link rows and generated note.

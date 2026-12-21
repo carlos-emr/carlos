@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Edit a custom card's name, or cancel then accept converting a DrugRef product
 // into a custom medication. Save and verify the identity on the patient profile.
 const h=require('./lib/playwright-harness');

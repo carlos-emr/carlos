@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The BC WCB form: opened from the bill form, filled in, saved, opened again, and billed (#4439 item 5).
  * billing-bc-two-window-isolation bills WCB with a form it seeds; nothing opened the WCB form page itself.

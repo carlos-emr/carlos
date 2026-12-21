@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Master Record > Edit > embedded Health Care Team. The existing team check
 // opens detached URLs and adds one internal provider. Here real patient controls
 // exercise two memberships, removal scoping, and the external search callback.

@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors.
- * SPDX-License-Identifier: GPL-3.0-or-later
- * This software is published under the GPL GNU General Public License.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * This software is published under the GNU Affero General Public License.
  * You may redistribute it and/or modify it under version 3 of the License,
  * or (at your option) any later version.
  */
