@@ -326,7 +326,8 @@ class FhirR4RestAndRetryUnitTest {
         bookedReq.setTaskStatus("accepted");
         bookedReq.setRevoked(false);
         when(reqDao.findByFhirServiceRequestId("fake-sr-booked")).thenReturn(Optional.of(bookedReq));
-        when(reqDao.findByDemographicNo(1001, 100)).thenReturn(List.of(bookedReq));
+        when(reqDao.searchActive(eq(1001), eq(null), eq(null), eq(null), eq(null), eq(0), eq(0)))
+                .thenReturn(List.of(bookedReq));
 
         var qrRow = new io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse();
         qrRow.setId(30L);
@@ -615,5 +616,193 @@ class FhirR4RestAndRetryUnitTest {
             assertThat(sharedLog.getNextRetryAt()).isEqualTo(now.plusSeconds(60));
             verify(msgLogDao, never()).findByMessageHeaderId(any());
         }
+    }
+
+    @Test
+    void shouldDeliverExactBoundOutboundCommunication_whenMultipleOutboundAndInboundMessagesExist() throws Exception {
+        SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
+        when(onAvail.isOntarioBillingRegion()).thenReturn(true);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq(null))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+
+        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        cfg.setId(1);
+        cfg.setEnabled(true);
+        cfg.setDirectMessagingEnabled(true);
+        cfg.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
+        cfg.setPccgEndpointUrl("https://pccg.example.test/fhir/r4/$process-message");
+        SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
+        when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
+
+        EReferralRequest reqRow = new EReferralRequest();
+        reqRow.setId(55L);
+        reqRow.setFhirServiceRequestId("fake-sr-multi-comm");
+        reqRow.setDemographicNo(1001);
+        reqRow.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        reqRow.setStatus("active");
+        reqRow.setRevoked(false);
+        EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
+        when(reqDao.findByFhirServiceRequestId("fake-sr-multi-comm")).thenReturn(Optional.of(reqRow));
+
+        java.util.List<io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication> persistedComms =
+                new java.util.ArrayList<>();
+        java.util.List<EReferralMessageLog> persistedLogs = new java.util.ArrayList<>();
+        EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
+        org.mockito.Mockito.doAnswer(inv -> {
+            var c = inv.getArgument(0, io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication.class);
+            persistedComms.add(c);
+            when(commDao.findByFhirCommunicationId(c.getFhirCommunicationId())).thenReturn(Optional.of(c));
+            return null;
+        }).when(commDao).persist(any());
+        EReferralMessageLogDao msgLogDao = mock(EReferralMessageLogDao.class);
+        org.mockito.Mockito.doAnswer(inv -> {
+            persistedLogs.add(inv.getArgument(0, EReferralMessageLog.class));
+            return null;
+        }).when(msgLogDao).persist(any());
+
+        io.github.carlos_emr.carlos.utility.LoggedInInfo staff = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        Provider prov = new Provider();
+        prov.setProviderNo("999998");
+        staff.setLoggedInProvider(prov);
+
+        try {
+            org.apache.struts2.ActionContext.of().bind();
+            for (String bodyText : List.of("FAKE first outbound note", "FAKE second outbound note")) {
+                MockHttpServletRequest sendReq = new MockHttpServletRequest("POST", "/carlos/ereferral/sendMessage");
+                sendReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
+                MockHttpServletResponse sendResp = new MockHttpServletResponse();
+                org.apache.struts2.ServletActionContext.setRequest(sendReq);
+                org.apache.struts2.ServletActionContext.setResponse(sendResp);
+                var sendAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action(
+                        sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
+                sendAction.setServiceRequestId("fake-sr-multi-comm");
+                sendAction.setMessageText(bodyText);
+                sendAction.execute();
+                assertThat(sendResp.getStatus()).isEqualTo(303);
+            }
+        } finally {
+            org.apache.struts2.ActionContext.clear();
+        }
+
+        assertThat(persistedComms).hasSize(2);
+        assertThat(persistedLogs).hasSize(2);
+        assertThat(persistedLogs.get(0).getMessageHeaderId())
+                .isEqualTo("mh-" + persistedComms.get(0).getFhirCommunicationId());
+        assertThat(persistedLogs.get(1).getMessageHeaderId())
+                .isEqualTo("mh-" + persistedComms.get(1).getFhirCommunicationId());
+
+        // Interleave a newer INBOUND communication on the same referral
+        var inbound = new io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication();
+        inbound.setFhirCommunicationId("comm-inbound-latest");
+        inbound.setEreferralRequestId(55L);
+        inbound.setDirection(EReferralMessageLog.DIRECTION_INBOUND);
+        inbound.setMessageText("FAKE inbound partner reply");
+        persistedComms.add(inbound);
+        when(commDao.findByEReferralRequestId(55L)).thenReturn(persistedComms);
+
+        java.util.List<String> sentPayloads = new java.util.ArrayList<>();
+        var transport = mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport.class);
+        when(transport.redeliverViaDirectPartnerWithoutLogging(any(), any(), any(), any())).thenAnswer(inv -> {
+            org.hl7.fhir.r4.model.Bundle b = inv.getArgument(2);
+            sentPayloads.add(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(b));
+            return new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport.DeliveryResult(
+                    true, 200, "mh-ok", "corr", null, null, false);
+        });
+
+        var handler = new io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler(
+                transport, cfgDao, reqDao, commDao);
+
+        assertThat(handler.attemptRedelivery(persistedLogs.get(0)).delivered()).isTrue();
+        assertThat(handler.attemptRedelivery(persistedLogs.get(1)).delivered()).isTrue();
+        assertThat(sentPayloads).hasSize(2);
+        assertThat(sentPayloads.get(0))
+                .contains("FAKE first outbound note")
+                .doesNotContain("FAKE second outbound note")
+                .doesNotContain("FAKE inbound partner reply");
+        assertThat(sentPayloads.get(1))
+                .contains("FAKE second outbound note")
+                .doesNotContain("FAKE first outbound note")
+                .doesNotContain("FAKE inbound partner reply");
+
+        // Legacy untagged messageHeaderId skips INBOUND communications and uses only OUTBOUND
+        EReferralMessageLog legacyLog = new EReferralMessageLog();
+        legacyLog.setMessageHeaderId("mh-legacy-untagged");
+        legacyLog.setEventCode(EReferralEventCode.SEND_COMMUNICATION_FROM_REQUESTER.getCode());
+        legacyLog.setServiceRequestRef("fake-sr-multi-comm");
+        legacyLog.setCorrelationId("corr-legacy");
+        assertThat(handler.attemptRedelivery(legacyLog).delivered()).isTrue();
+        assertThat(sentPayloads.get(2))
+                .contains("FAKE second outbound note")
+                .doesNotContain("FAKE inbound partner reply");
+    }
+
+    @Test
+    void shouldPreserveSearchFiltersInPaginationLinks_andApplyDaoPredicatesBeforeLimit() throws Exception {
+        SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
+        when(onAvail.isOntarioBillingRegion()).thenReturn(true);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+
+        EReferralRequest olderMatch1 = new EReferralRequest();
+        olderMatch1.setId(121L);
+        olderMatch1.setFhirServiceRequestId("fake-sr-old-121");
+        olderMatch1.setPlacerIdentifier("EXT-OLD-150");
+        olderMatch1.setDemographicNo(1001);
+        olderMatch1.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        olderMatch1.setStatus("active");
+        olderMatch1.setRevoked(false);
+
+        EReferralRequest olderMatch2 = new EReferralRequest();
+        olderMatch2.setId(122L);
+        olderMatch2.setFhirServiceRequestId("fake-sr-old-122");
+        olderMatch2.setPlacerIdentifier("EXT-OLD-150");
+        olderMatch2.setDemographicNo(1001);
+        olderMatch2.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        olderMatch2.setStatus("active");
+        olderMatch2.setRevoked(false);
+
+        EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
+        when(reqDao.countActive(1001, "active", null, null, "EXT-OLD-150")).thenReturn(125L);
+        when(reqDao.searchActive(1001, "active", null, null, "EXT-OLD-150", 120, 2))
+                .thenReturn(List.of(olderMatch1, olderMatch2));
+
+        FhirR4RestService rest = new FhirR4RestService(
+                onAvail, mock(DemographicDao.class), mock(ProviderDao.class), mock(DocumentDao.class),
+                reqDao, mock(EReferralCommunicationDao.class), mock(EReferralQuestionnaireResponseDao.class),
+                sec, null);
+        FhirR4RestEndpointDispatcher dispatcher = new FhirR4RestEndpointDispatcher(rest);
+
+        SmartAuthorizationService.SmartPrincipal userToken = new SmartAuthorizationService.SmartPrincipal(
+                "g-user", "smart-app", "999998", 1, null, null, null,
+                "user/ServiceRequest.rs", null, "NATIVE_MFA");
+
+        // POST /ServiceRequest/_search with filters and offset past 100 rows
+        MockHttpServletRequest postReq = new MockHttpServletRequest("POST", "/carlos/fhir/r4/ServiceRequest/_search");
+        postReq.setScheme("https");
+        postReq.setServerName("emr.example.test");
+        postReq.setServerPort(443);
+        postReq.setContextPath("/carlos");
+        postReq.setContentType("application/x-www-form-urlencoded");
+        postReq.setParameter("patient", "Patient/1001");
+        postReq.setParameter("status", "active");
+        postReq.setParameter("identifier", "urn:fake|EXT-OLD-150");
+        postReq.setParameter("_count", "2");
+        postReq.setParameter("_offset", "120");
+        MockHttpServletResponse postResp = new MockHttpServletResponse();
+        dispatcher.handle(postReq, postResp, userToken, "/ServiceRequest/_search", "corr-page-1");
+        assertThat(postResp.getStatus()).isEqualTo(200);
+
+        String body = postResp.getContentAsString();
+        assertThat(body)
+                .contains("\"total\": 125")
+                .contains("fake-sr-old-121")
+                .contains("fake-sr-old-122")
+                .contains("identifier=urn%3Afake%7CEXT-OLD-150&patient=Patient%2F1001&status=active&_count=2&_offset=120")
+                .contains("identifier=urn%3Afake%7CEXT-OLD-150&patient=Patient%2F1001&status=active&_count=2&_offset=122");
+        verify(reqDao).countActive(1001, "active", null, null, "EXT-OLD-150");
+        verify(reqDao).searchActive(1001, "active", null, null, "EXT-OLD-150", 120, 2);
+        verify(reqDao, never()).findByDemographicNo(anyInt(), anyInt());
+        verify(reqDao, never()).findRecent(anyInt());
     }
 }

@@ -150,6 +150,42 @@ class ApplicationContextEReferralWiringUnitTest {
                 "eReferralRetryBootstrap");
     }
 
+    @Test
+    void shouldDeclareSinglePrimaryClockBean_whenAllIntegrationContextsLoadTogether() throws Exception {
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        dbf.setNamespaceAware(true);
+        DocumentBuilder db = dbf.newDocumentBuilder();
+
+        List<String> allClockIds = new ArrayList<>();
+        List<String> primaryClockIds = new ArrayList<>();
+        try (Stream<Path> files = Files.list(RESOURCES_DIR)) {
+            List<Path> xmls = files
+                    .filter(p -> p.getFileName().toString().startsWith("applicationContext")
+                            && p.getFileName().toString().endsWith(".xml"))
+                    .toList();
+            for (Path xml : xmls) {
+                Document doc = db.parse(xml.toFile());
+                NodeList nodes = doc.getElementsByTagName("*");
+                for (int i = 0; i < nodes.getLength(); i++) {
+                    if (nodes.item(i) instanceof Element el
+                            && "bean".equals(el.getLocalName())
+                            && "java.time.Clock".equals(el.getAttribute("class"))) {
+                        String id = el.getAttribute("id");
+                        allClockIds.add(id);
+                        if ("true".equals(el.getAttribute("primary"))) {
+                            primaryClockIds.add(id);
+                        }
+                    }
+                }
+            }
+        }
+        assertThat(allClockIds).contains("oneIdClock", "hrmClock", "olisClock", "smartClock");
+        assertThat(primaryClockIds)
+                .as("Exactly one java.time.Clock bean must be primary=true so unqualified Clock autowiring never throws NoUniqueBeanDefinitionException")
+                .containsExactly("oneIdClock");
+    }
+
     private static Map<String, Class<?>> indexAllSpringBeans(DocumentBuilder db) throws Exception {
         Map<String, Class<?>> map = new HashMap<>();
 

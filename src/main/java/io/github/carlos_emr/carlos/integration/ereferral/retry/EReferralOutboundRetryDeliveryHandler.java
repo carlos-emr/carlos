@@ -135,15 +135,11 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
             if (communicationDao == null || req.getId() == null) {
                 return null;
             }
-            List<EReferralCommunication> comms = communicationDao.findByEReferralRequestId(req.getId());
-            if (comms == null || comms.isEmpty()) {
+            EReferralCommunication target = resolveOutboundCommunication(headerId, req.getId());
+            if (target == null || target.isPayloadRedacted()) {
                 return null;
             }
-            EReferralCommunication latest = comms.getLast();
-            if (latest.isPayloadRedacted()) {
-                return null;
-            }
-            Communication comm = FhirR4RestResourceMapper.toFhirCommunication(latest, req);
+            Communication comm = FhirR4RestResourceMapper.toFhirCommunication(target, req);
             return EReferralMessageBundleBuilder.buildCommunicationBundle(
                     eventCode, headerId, sourceEndpoint, targetUrl, req.getFhirServiceRequestId(), comm, null);
         }
@@ -166,6 +162,34 @@ public class EReferralOutboundRetryDeliveryHandler implements EReferralRetryWork
                 req.getWorkflowKind(),
                 "Outbound status delivery",
                 false);
+    }
+
+    private EReferralCommunication resolveOutboundCommunication(String headerId, Long requestId) {
+        if (headerId != null && headerId.startsWith("mh-comm-")) {
+            String boundCommId = headerId.substring("mh-".length());
+            Optional<EReferralCommunication> boundOpt = communicationDao.findByFhirCommunicationId(boundCommId);
+            if (boundOpt.isEmpty()) {
+                return null;
+            }
+            EReferralCommunication bound = boundOpt.get();
+            if (!Objects.equals(requestId, bound.getEreferralRequestId())
+                    || !EReferralMessageLog.DIRECTION_OUTBOUND.equals(bound.getDirection())) {
+                return null;
+            }
+            return bound;
+        }
+        List<EReferralCommunication> comms = communicationDao.findByEReferralRequestId(requestId);
+        if (comms == null || comms.isEmpty()) {
+            return null;
+        }
+        for (int i = comms.size() - 1; i >= 0; i--) {
+            EReferralCommunication candidate = comms.get(i);
+            if (candidate != null
+                    && EReferralMessageLog.DIRECTION_OUTBOUND.equals(candidate.getDirection())) {
+                return candidate;
+            }
+        }
+        return null;
     }
 
     private static String resolveDirectPartnerEndpoint(SmartPlatformConfig config) {

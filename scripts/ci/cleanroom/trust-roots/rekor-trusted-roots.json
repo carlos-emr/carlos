@@ -136,8 +136,9 @@
     },
     "track2-ereferral-roleb-pubkey.pem": {
       "sha256": "e3d455d329bb5f55d4cf1aefa3ab7b809815fe2ae50849faeabd0259d4fbdc17",
-      "status": "active",
+      "status": "retired",
       "enrolledAt": "2026-12-21T06:05:20Z",
+      "retiredAt": "2026-12-21T18:25:00Z",
       "allowedPackageDirs": [
         "track2-ereferral"
       ],
