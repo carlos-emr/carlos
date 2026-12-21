@@ -26,6 +26,8 @@ const path = require('node:path');
 
 const BASE = 'https://carlos-emr.github.io/native-forms/';
 const LAYOUT = BASE + 'StructureDefinition/native-layout';
+const QUESTIONNAIRE_PROFILE = BASE + 'StructureDefinition/native-questionnaire';
+const SPECIFICATION = QUESTIONNAIRE_PROFILE + '|1.0.0';
 const VERSION_ALGORITHM = 'http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm';
 const ALGORITHM_SYSTEM = 'http://hl7.org/fhir/version-algorithm';
 const CRITICAL = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension';
@@ -154,6 +156,14 @@ function checkIdentity(resource, manifest, suffix) {
         'Unexpected Questionnaire URL or version');
 }
 
+// Release qualification is stricter than inspection of an already verified historical screen.
+function checkSpecification(resource) {
+    const meta = resource?.meta;
+    check(meta && Object.keys(meta).length === 1 && Array.isArray(meta.profile)
+        && meta.profile.length === 1 && meta.profile[0] === SPECIFICATION,
+        'Expected exactly one supported CARLOS Questionnaire profile (' + SPECIFICATION + ')');
+}
+
 function inventory(roots) {
     const files = [];
     const packages = new Set();
@@ -195,16 +205,21 @@ function main([schemaPath, forms, rourke, ...extra]) {
     const validate = validators(read(schemaPath));
     const definition = validate(DEFINITION, 'StructureDefinition');
     check(definition.url === LAYOUT && definition.fhirVersion === '4.0.1', 'Unexpected native layout definition');
+    const profile = validate(path.join(path.dirname(DEFINITION), 'native-questionnaire.json'), 'StructureDefinition');
+    check(profile.url === QUESTIONNAIRE_PROFILE && profile.url + '|' + profile.version === SPECIFICATION
+        && profile.fhirVersion === '4.0.1' && profile.type === 'Questionnaire' && profile.derivation === 'constraint',
+        'Unexpected native Questionnaire profile');
     for (const {file, manifest, suffix} of files) {
         const resource = validate(file, 'Questionnaire');
         try {
             checkIdentity(resource, manifest, suffix);
+            checkSpecification(resource);
             checkLayout(resource);
         } catch (error) {
             throw new Error(`${file}: ${error.message}`);
         }
     }
-    console.log(`R4 JSON Schema passed for one StructureDefinition and ${files.length} Questionnaires `
+    console.log(`R4 JSON Schema passed for two StructureDefinitions and ${files.length} Questionnaires `
         + `from ${packageCount} packages, including ${files.length - packageCount} alternate layouts. `
         + 'Checked CARLOS layout attachments and SDC markers. Full profile validation is separate.');
 }
@@ -217,4 +232,4 @@ if (require.main === module) {
         process.exitCode = 1;
     }
 }
-module.exports = {checkOptions, checkIdentity, layoutSources};
+module.exports = {checkOptions, checkIdentity, checkSpecification, layoutSources};

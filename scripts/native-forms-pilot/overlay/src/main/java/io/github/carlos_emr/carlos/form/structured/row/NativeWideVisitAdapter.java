@@ -82,7 +82,7 @@ public final class NativeWideVisitAdapter implements NativeFormAdapter, NativeFo
         var bindings = definition.bindings();
         var layout = definition.asset("assets/geometry.json");
         var workflow = definition.asset("assets/workflow.json");
-        if (!"bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0".equals(definition.digest())
+        if (!"7a66fcd1d8f9ad9ea6b2216c973c41d6ed059b2ad9648bbf82608f5e70a7c03b".equals(definition.digest())
                 || !"rourke-2009".equals(bindings.id()) || !"2009".equals(bindings.edition())
                 || !List.of(VIEW).equals(definition.views()) || layout == null || workflow == null
                 || !"spread".equals(layout.at("/navigation/mode").asText()) || layout.path("pages").size() != 4

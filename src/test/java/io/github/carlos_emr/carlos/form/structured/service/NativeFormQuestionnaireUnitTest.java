@@ -45,13 +45,19 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @Tag("form")
 class NativeFormQuestionnaireUnitTest {
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final String PROFILE =
+            "https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0";
+    private static final String RELEASE = "1.0.0";
+    private static final String META = "meta";
+    private static final String PROFILE_FIELD = "profile";
+    private static final String PROFILE_PATH = "meta.profile";
     private static final String TEMPLATE = """
             {"format":1,"template":{"id":"sample","fields":{
              "a":{"type":"text","page":1},"b":{"type":"select","page":1,"emptyOption":0}},
              "pages":[{"items":["Question"]}]}}
             """;
     private static final String RESOURCE = """
-            {"resourceType":"Questionnaire","language":"en","title":"Example","version":"1.0",
+            {"resourceType":"Questionnaire","language":"en","title":"Example","version":"1.0.0",
              "url":"https://carlos-emr.github.io/native-forms/Questionnaire/sample",
              "status":"draft","experimental":true,"copyright":"Test only",
              "implicitRules":"http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension",
@@ -70,14 +76,30 @@ class NativeFormQuestionnaireUnitTest {
              "pages":[{"label":"First","items":["Question"]}]}
             """;
 
-    private static ObjectNode resource(String template) throws IOException {
+    private static ObjectNode original(String template) throws IOException {
         var encoded = Base64.getEncoder().encodeToString(template.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         return (ObjectNode) JSON.readTree(RESOURCE.replace("DATA", encoded));
     }
 
+    private static ObjectNode profiled(String template) throws IOException {
+        var form = original(template);
+        form.putObject(META).putArray(PROFILE_FIELD).add(PROFILE);
+        return form;
+    }
+
+    private static ObjectNode resource(String template) throws IOException {
+        var form = profiled(template);
+        form.withArray("extension").addObject()
+                .put("url", "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm")
+                .putObject("valueCoding").put("system", "http://hl7.org/fhir/version-algorithm").put("code", "semver");
+        ((ObjectNode) form.at("/item/0/item/1/answerOption/0/valueCoding"))
+                .put("system", "https://carlos-emr.github.io/native-forms/CodeSystem/sample/b");
+        return form;
+    }
+
     private static ObjectNode project(ObjectNode questionnaire) throws IOException {
         var assets = new HashMap<>(Map.of(NativeFormRequirements.ASSET, "{}"));
-        return (ObjectNode) NativeQuestionnaire.project("sample", "1.0", JSON.readTree(LEGACY), assets,
+        return (ObjectNode) NativeQuestionnaire.project("sample", RELEASE, JSON.readTree(LEGACY), assets,
                 Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(questionnaire)));
     }
 
@@ -85,10 +107,10 @@ class NativeFormQuestionnaireUnitTest {
     void alternateGeometryMustBePresentAndBoundToAVerifiedPrimaryLayout() throws IOException {
         var legacy = JSON.readTree(LEGACY);
         var assets = new HashMap<>(Map.of("assets/numeric-pages.json", "{}"));
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy, assets, Map.of()))
                 .isInstanceOf(IOException.class).hasMessageContaining("numeric");
         assets.put("assets/geometry-numeric.json", "{}");
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy, assets, Map.of()))
                 .isInstanceOf(IOException.class).hasMessageContaining("primary");
     }
 
@@ -110,13 +132,13 @@ class NativeFormQuestionnaireUnitTest {
         var primary = resource(TEMPLATE);
         var alternate = primary.deepCopy().put("url", primary.path("url").asText() + "-" + suffix);
         var resources = new HashMap<>(Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(primary)));
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, resources))
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy, assets, resources))
                 .isInstanceOf(IOException.class).hasMessageContaining("Missing");
         resources.put(resourcePath, resources.get(NativeQuestionnaire.PRIMARY));
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, resources))
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy, assets, resources))
                 .isInstanceOf(IOException.class).hasMessageContaining("identity");
         resources.put(resourcePath, JSON.writeValueAsBytes(alternate));
-        assertThat(NativeQuestionnaire.project("sample", "1.0", legacy, assets, resources)).isEqualTo(legacy);
+        assertThat(NativeQuestionnaire.project("sample", RELEASE, legacy, assets, resources)).isEqualTo(legacy);
         assertThat(JSON.readTree(assets.get(history))).isEqualTo(legacy);
     }
 
@@ -125,7 +147,7 @@ class NativeFormQuestionnaireUnitTest {
     void rejectsReservedOrMalformedHistoricalSuffixes(String suffix) throws IOException {
         var legacy = JSON.readTree(LEGACY);
         var assets = Map.of("assets/history-" + suffix + ".json", LEGACY, NativeFormRequirements.ASSET, "{}");
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy, assets, Map.of()))
                 .isInstanceOf(IOException.class).hasMessageContaining("historical layout name");
     }
 
@@ -133,19 +155,20 @@ class NativeFormQuestionnaireUnitTest {
     void requiresAnExactWorkflowAndPresentationInventoryWithoutRequiringItOfEarlyArchives() throws IOException {
         var legacy = JSON.readTree(LEGACY);
         var assets = new HashMap<>(Map.of("assets/history-unmarked.json", LEGACY));
-        assertThat(NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of())).isSameAs(legacy);
+        assertThat(NativeQuestionnaire.project("sample", RELEASE, legacy, assets, Map.of(),
+                NativeQuestionnaire.Source.PRE_PROFILE)).isSameAs(legacy);
         assets.put(NativeFormRequirements.ASSET, "{}");
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy, assets, Map.of()))
                 .isInstanceOf(IOException.class).hasMessageContaining("unbound alternate");
         assets.remove("assets/history-unmarked.json");
         assets.put("assets/presentation-unmarked.json", "{}");
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy, assets, Map.of()))
                 .isInstanceOf(IOException.class).hasMessageContaining("presentation");
         assets.remove("assets/presentation-unmarked.json");
         assets.put("assets/workflow.json", """
                 {"storedPages":{"1":"assets/numeric-pages.json"}}
                 """);
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy, assets, Map.of()))
                 .isInstanceOf(IOException.class).hasMessageContaining("unbound alternate");
     }
 
@@ -153,30 +176,31 @@ class NativeFormQuestionnaireUnitTest {
     void rejectsUnboundAlternateGeometryAndIgnoresUnrelatedImageNames() throws IOException {
         var legacy = JSON.readTree(LEGACY);
         var assets = new HashMap<>(Map.of("assets/geometry-unmarked.json", "{}", NativeGeometry.ASSET, "{}"));
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy, assets, Map.of()))
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy, assets, Map.of()))
                 .isInstanceOf(IOException.class).hasMessageContaining("Unbound Questionnaire geometry");
         var images = Map.of("assets/history-logo.png", "history", "assets/geometry-icon.png", "geometry");
-        assertThat(NativeQuestionnaire.project("sample", "1.0", legacy, images, Map.of())).isSameAs(legacy);
+        assertThat(NativeQuestionnaire.project("sample", RELEASE, legacy, images, Map.of(),
+                NativeQuestionnaire.Source.PRE_PROFILE)).isSameAs(legacy);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"0.4.0", "0.4.1", "2.1.0"})
-    void onlyDistinctVerifiedArchivePinsPermitEarlyQuestionnaires(String release, @TempDir Path root) throws Exception {
+    void aSelfRehashedArchiveCannotAuthorizeAnUnversionedQuestionnaire(String release, @TempDir Path root) throws Exception {
         var folder = root.resolve("sample");
-        var digest = writeArchive(folder, release);
+        var digest = writeSample(folder, release, false);
         var active = "1".repeat(64);
         var route = route(digest, active);
         var service = new InstalledFormService();
-        var archived = service.load(root, route, digest);
-        assertThat(archived.manifestDigest()).isEqualTo(digest);
-        assertThat(archived.form().release()).isEqualTo(release);
-        assertThat(archived.definition()).isEqualTo(JSON.readTree(folder.resolve("form.json").toFile()));
-
-        assertThatThrownBy(() -> service.discover(root)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> service.load(root, route, digest))
+                .isInstanceOf(NativeQuestionnaire.ProfileException.class).hasMessageContaining(PROFILE_PATH);
+        assertThat(service.inspect(root).failures()).containsEntry("sample", "Missing Questionnaire meta.profile");
+        assertThatThrownBy(() -> service.discover(root)).isInstanceOf(IOException.class).hasMessageContaining(PROFILE_PATH);
         assertThatThrownBy(() -> service.load(root, route.id())).isInstanceOf(IOException.class);
         assertThatThrownBy(() -> service.load(root, route, null)).isInstanceOf(IOException.class);
-        assertThatThrownBy(() -> service.load(root, route(digest, digest), digest)).isInstanceOf(IOException.class);
-        assertThatThrownBy(() -> service.load(root, route(digest, null), digest)).isInstanceOf(IOException.class);
+        var same = route(digest, digest);
+        var unpinned = route(digest, null);
+        assertThatThrownBy(() -> service.load(root, same, digest)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> service.load(root, unpinned, digest)).isInstanceOf(IOException.class);
         assertThatThrownBy(() -> service.load(root, route, "2".repeat(64)))
                 .isInstanceOf(IOException.class).hasMessageContaining("Unreviewed");
         var manifest = folder.resolve("manifest.json");
@@ -196,7 +220,7 @@ class NativeFormQuestionnaireUnitTest {
                 active, true, null, List.of("formSample"));
     }
 
-    private static String writeArchive(Path folder, String release) throws Exception {
+    private static String writeSample(Path folder, String release, boolean versioned) throws Exception {
         Files.createDirectories(folder.resolve("assets"));
         var template = (ObjectNode) JSON.readTree(TEMPLATE);
         var legacy = (ObjectNode) JSON.readTree(LEGACY);
@@ -205,7 +229,8 @@ class NativeFormQuestionnaireUnitTest {
             var items = ((ObjectNode) data.at("/pages/0")).putArray("items");
             for (String key : List.of("a", "b")) items.addObject().put("kind", "field").put("key", key);
         }
-        var form = resource(template.toString()).put("version", release);
+        var form = versioned ? resource(template.toString()) : original(template.toString());
+        form.put("version", release);
         ((ObjectNode) form.at("/item/0/item/1")).remove("readOnly");
         ((ObjectNode) legacy.at("/fields/b")).remove("readOnly");
         Files.writeString(folder.resolve("LICENSE.md"), "AGPL-3.0-only");
@@ -232,7 +257,7 @@ class NativeFormQuestionnaireUnitTest {
     @ValueSource(strings = {"version", "geometry", "coded", "algorithm", "duplicate", "drift", "critical", "external"})
     void archiveCompatibilityDoesNotRelaxOtherChecks(String change) throws Exception {
         var assets = new HashMap<>(Map.of(NativeFormRequirements.ASSET, "{}"));
-        var form = resource(TEMPLATE).put("version", "2.1.0");
+        var form = original(TEMPLATE).put("version", "2.1.0");
         var extensions = form.withArray("extension");
         switch (change) {
             case "version" -> form.put("version", "02.1.0");
@@ -253,6 +278,19 @@ class NativeFormQuestionnaireUnitTest {
         String version = form.required("version").textValue();
         assertThatThrownBy(() -> NativeQuestionnaire.project("sample", version, legacy, assets, resources,
                 NativeQuestionnaire.Source.VERIFIED_ARCHIVE)).isInstanceOf(IOException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0.4.0", "0.4.1", "2.1.0"})
+    void earlyCodingConcessionsStayLimitedToVerifiedHistoricalReads(String release) throws IOException {
+        var legacy = JSON.readTree(LEGACY);
+        var assets = new HashMap<>(Map.of(NativeFormRequirements.ASSET, "{}"));
+        var form = original(TEMPLATE).put("version", release);
+        var resources = Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form));
+        assertThat(NativeQuestionnaire.project("sample", release, legacy, assets, resources,
+                NativeQuestionnaire.Source.VERIFIED_ARCHIVE)).isEqualTo(legacy);
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", release, legacy, assets, resources,
+                NativeQuestionnaire.Source.PRE_PROFILE)).isInstanceOf(IOException.class).hasMessageContaining("extensions");
     }
 
     @Test
@@ -277,7 +315,7 @@ class NativeFormQuestionnaireUnitTest {
     @Test
     void currentSimpleLayoutRequiresVersionAlgorithmAndAnswerSystems() throws Exception {
         var legacy = JSON.readTree(LEGACY);
-        var form = resource(TEMPLATE).put("version", "1.2.1");
+        var form = profiled(TEMPLATE).put("version", "1.2.1");
         var assets = new HashMap<>(Map.of(NativeFormRequirements.ASSET, "{}"));
         var missingAlgorithm = Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(form));
         assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.2.1", legacy, assets, missingAlgorithm))
@@ -297,7 +335,7 @@ class NativeFormQuestionnaireUnitTest {
     @Test
     void geometricLayoutRequiresSdcCodeSystemEvenWhenLegacyCodesMatch() throws Exception {
         var legacy = JSON.readTree(LEGACY);
-        var form = resource(TEMPLATE.replace("\"format\":1", "\"format\":1,\"geometry\":{}"));
+        var form = profiled(TEMPLATE.replace("\"format\":1", "\"format\":1,\"geometry\":{}"));
         form.put("version", "1.0.0");
         var marker = form.withArray("extension").addObject();
         marker.put("url", "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm");
@@ -366,8 +404,150 @@ class NativeFormQuestionnaireUnitTest {
         var duplicate = resource(TEMPLATE.replace("\"format\":1", "\"format\":1,\"format\":1"));
         assertThatThrownBy(() -> project(duplicate)).isInstanceOf(IOException.class);
         var legacy = JSON.readTree(LEGACY);
-        assertThat(NativeQuestionnaire.project("sample", "1.0", legacy, Map.of(), Map.of())).isSameAs(legacy);
-        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", "1.0", legacy,
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy, Map.of(), Map.of()))
+                .isInstanceOf(NativeQuestionnaire.ProfileException.class).hasMessageContaining("Missing");
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy,
                 Map.of(NativeFormRequirements.ASSET, "{}"), Map.of())).isInstanceOf(IOException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2.3.4", "0.4.0", "1.2.0", "1.0.0"})
+    void profileSelectionIsIndependentOfPackageRelease(String release, @TempDir Path root) throws Exception {
+        var folder = root.resolve("sample");
+        var digest = writeSample(folder, release, true);
+        var service = new InstalledFormService();
+        var route = route(digest, "1".repeat(64));
+        assertThat(service.discover(root).get("sample").release()).isEqualTo(release);
+        var archive = service.load(root, route, digest);
+        assertThat(archive.manifestDigest()).isEqualTo(digest);
+        assertThat(archive.form().release()).isEqualTo(release);
+        assertThat(archive.definition()).isEqualTo(JSON.readTree(folder.resolve("form.json").toFile()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"null", "{}", "true", "45", "[]", "[null]", "[1]", "[{}]", "[true]",
+            "[\"\"]", "[\" \"]", "[\"one\",\"two\"]"})
+    void profileRequiresExactlyOneNonblankCanonicalString(String value) throws IOException {
+        var form = resource(TEMPLATE);
+        form.putObject(META).set(PROFILE_FIELD, JSON.readTree(value));
+        assertThatThrownBy(() -> project(form)).isInstanceOf(NativeQuestionnaire.ProfileException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "|", "|1", "|1.0", "|1.0.1", "|2.0.0", "|01.0.0", "|1.0.0 ",
+            "|1.0.0#part", "|1.0.0|2.0.0"})
+    void neverGuessesAnUnsupportedProfileVersion(String suffix) throws IOException {
+        var form = resource(TEMPLATE);
+        var name = PROFILE.substring(0, PROFILE.indexOf('|'));
+        form.putObject(META).putArray(PROFILE_FIELD).add(name + suffix);
+        assertThatThrownBy(() -> project(form)).isInstanceOf(NativeQuestionnaire.ProfileException.class)
+                .hasMessageContaining("Unsupported").hasMessageContaining(PROFILE);
+    }
+
+    @Test
+    void rejectsOtherProfilesAndUnknownMetadata() throws IOException {
+        var form = resource(TEMPLATE);
+        form.remove(META);
+        assertThatThrownBy(() -> project(form)).hasMessageContaining("Missing");
+        form.putNull(META);
+        assertThatThrownBy(() -> project(form)).hasMessageContaining("Malformed");
+        form.putObject(META);
+        assertThatThrownBy(() -> project(form)).hasMessageContaining("Missing");
+        form.putObject(META).putArray(PROFILE_FIELD).add("https://example.org/other|1.0.0");
+        assertThatThrownBy(() -> project(form)).hasMessageContaining("Unsupported").hasMessageNotContaining("example.org");
+        form.putObject(META).putArray(PROFILE_FIELD).add(PROFILE).add(PROFILE);
+        assertThatThrownBy(() -> project(form)).hasMessageContaining("exactly one");
+        form.putObject(META).put("versionId", "1.0.0").putArray(PROFILE_FIELD).add(PROFILE);
+        assertThatThrownBy(() -> project(form)).hasMessageContaining("Malformed");
+    }
+
+    @Test
+    void rejectsDuplicateProfileKeysBeforeProjection() throws IOException {
+        var bytes = JSON.writeValueAsString(resource(TEMPLATE))
+                .replace("\"meta\":{", "\"meta\":{\"profile\":[],")
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        var legacy = JSON.readTree(LEGACY);
+        var assets = Map.of(NativeFormRequirements.ASSET, "{}");
+        var resources = Map.of(NativeQuestionnaire.PRIMARY, bytes);
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy, assets, resources))
+                .isInstanceOf(NativeQuestionnaire.ProfileException.class).hasMessageContaining("duplicate");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void eachLayoutMustDeclareItsOwnProfile(boolean omitPrimary) throws IOException {
+        var primary = resource(TEMPLATE);
+        var alternate = primary.deepCopy().put("url", primary.path("url").asText() + "-previous");
+        var assets = new HashMap<>(Map.of(NativeFormRequirements.ASSET, "{}", "assets/history-previous.json", LEGACY,
+                "assets/workflow.json", """
+                {"sourceSpecificHistory":{"previous":"assets/history-previous.json"}}
+                """));
+        (omitPrimary ? primary : alternate).remove(META);
+        var legacy = JSON.readTree(LEGACY);
+        var resources = Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(primary),
+                "assets/questionnaire-previous.json", JSON.writeValueAsBytes(alternate));
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, legacy, assets, resources))
+                .isInstanceOf(NativeQuestionnaire.ProfileException.class).hasMessageContaining(PROFILE_PATH);
+    }
+
+    @Test
+    void cannotUseAnEarlyReleaseToBypassSdcInAVersionedForm() throws IOException {
+        var versioned = profiled(TEMPLATE);
+        assertThatThrownBy(() -> project(versioned)).isInstanceOf(IOException.class).hasMessageContaining("extensions");
+    }
+
+    @Test
+    void rejectsANewFormOnlyPackageEvenWithARecomputedManifest(@TempDir Path root) throws Exception {
+        var folder = root.resolve("sample");
+        writeSample(folder, RELEASE, true);
+        var file = folder.resolve("manifest.json");
+        var manifest = (ObjectNode) JSON.readTree(file.toFile());
+        var files = (ObjectNode) manifest.required("sha256");
+        for (String path : List.of(NativeQuestionnaire.PRIMARY, NativeFormRequirements.ASSET)) {
+            Files.delete(folder.resolve(path));
+            files.remove(path);
+        }
+        byte[] raw = JSON.writeValueAsBytes(manifest);
+        Files.write(file, raw);
+        var digest = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(raw));
+        var approved = route(digest, "2".repeat(64));
+        var service = new InstalledFormService();
+        assertThat(service.inspect(root).failures())
+                .containsEntry("sample", "Missing native Questionnaire or capability specification");
+        assertThatThrownBy(() -> service.load(root, approved, digest))
+                .isInstanceOf(NativeQuestionnaire.ProfileException.class);
+    }
+
+    @Test
+    void frozenReleaseIsAvailableOnlyByDistinctHistoricalLookup() throws IOException {
+        var id = "rourke-2017";
+        var release = "2.1.0";
+        var digest = "d006832ebdc966fb29c3737cb08126af6cebd6dba5510c9bdba82ebb50850137";
+        assertThat(InstalledFormService.questionnaireSource(id, release, digest, true))
+                .isEqualTo(NativeQuestionnaire.Source.VERIFIED_ARCHIVE);
+        assertThatThrownBy(() -> InstalledFormService.questionnaireSource(id, release, digest, false))
+                .isInstanceOf(NativeQuestionnaire.ProfileException.class)
+                .hasMessageContaining("Historical package cannot be active");
+        assertThat(InstalledFormService.questionnaireSource("another", release, digest, true))
+                .isEqualTo(NativeQuestionnaire.Source.V1);
+        assertThat(InstalledFormService.questionnaireSource(id, RELEASE, digest, true))
+                .isEqualTo(NativeQuestionnaire.Source.V1);
+    }
+
+    @Test
+    void verifiedPriorLayoutsRetainTheirContractWithoutGivingItToNewSubmissions() throws Exception {
+        var primary = original(TEMPLATE);
+        var alternate = primary.deepCopy().put("url", primary.path("url").asText() + "-prior");
+        var assets = new HashMap<>(Map.of(NativeFormRequirements.ASSET, "{}", "assets/history-prior.json", LEGACY,
+                "assets/workflow.json", """
+                {"sourceSpecificHistory":{"prior":"assets/history-prior.json"}}
+                """));
+        var template = JSON.readTree(LEGACY);
+        var resources = Map.of(NativeQuestionnaire.PRIMARY, JSON.writeValueAsBytes(primary),
+                "assets/questionnaire-prior.json", JSON.writeValueAsBytes(alternate));
+        assertThat(NativeQuestionnaire.project("sample", RELEASE, template, assets, resources,
+                NativeQuestionnaire.Source.VERIFIED_ARCHIVE)).isEqualTo(template);
+        assertThatThrownBy(() -> NativeQuestionnaire.project("sample", RELEASE, template, assets, resources))
+                .isInstanceOf(NativeQuestionnaire.ProfileException.class).hasMessageContaining(PROFILE_PATH);
     }
 }

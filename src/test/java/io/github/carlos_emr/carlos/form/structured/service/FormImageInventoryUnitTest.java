@@ -41,6 +41,8 @@ import static org.assertj.core.api.Assertions.assertThatIOException;
 class FormImageInventoryUnitTest {
     private static final String ASSET = "assets/scale.png";
     private static final String RESOURCE = "/io/github/carlos_emr/carlos/form/structured/layout-features.json";
+    private static final String QUESTIONNAIRE =
+            "/io/github/carlos_emr/carlos/form/structured/layout-features-questionnaire.json";
     private static final String PIXEL =
             "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
@@ -64,10 +66,24 @@ class FormImageInventoryUnitTest {
                 .put("license", "AGPL-3.0-only").put("release", "1.0.0");
         var hashes = manifest.putObject("sha256").put("form.json", digest(form))
                 .put("LICENSE.md", digest(Files.writeString(folder.resolve("LICENSE.md"), "AGPL-3.0-only")));
+        Files.createDirectory(folder.resolve("assets"));
+        // Generated from layout-features.json by scripts/native-form-questionnaire.py.
+        var profile = folder.resolve(NativeQuestionnaire.PRIMARY);
+        try (var input = getClass().getResourceAsStream(QUESTIONNAIRE)) {
+            assertThat(input).isNotNull();
+            Files.copy(input, profile);
+        }
+        hashes.put(NativeQuestionnaire.PRIMARY, digest(profile));
+        var requirements = folder.resolve(NativeFormRequirements.ASSET);
+        Files.writeString(requirements, """
+                {"format":1,"form":"feature-sample","edition":"1","scope":"review","requires":["shared-grid"],
+                 "checks":[{"feature":"shared-grid","event":"open","fields":["note"],"when":"Open","expect":"Visible"}],
+                 "gaps":[]}
+                """);
+        hashes.put(NativeFormRequirements.ASSET, digest(requirements));
         var metadata = folder.resolve("manifest.json").toFile();
         json.writeValue(metadata, manifest);
         assertThatIOException().isThrownBy(() -> loader.discover(root));
-        Files.createDirectory(folder.resolve("assets"));
         var asset = folder.resolve(ASSET);
         byte[] png = Base64.getDecoder().decode(PIXEL);
         var oversized = png.clone();

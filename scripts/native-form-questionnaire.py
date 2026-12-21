@@ -133,7 +133,9 @@ def compile_form(directory, filename, suffix, release, rourke):
         raise ValueError(f'Expected a numeric semantic version for {directory.name}')
     extensions.append({'url': VERSION_ALGORITHM,
                        'valueCoding': {'system': ALGORITHM_SYSTEM, 'code': 'semver'}})
-    return {'resourceType': 'Questionnaire', 'implicitRules': CRITICAL, 'language': language,
+    return {'resourceType': 'Questionnaire',
+            'meta': {'profile': [BASE + 'StructureDefinition/native-questionnaire|1.0.0']},
+            'implicitRules': CRITICAL, 'language': language,
             'extension': extensions,
             'modifierExtension': [{'url': CRITICAL, 'valueCanonical': LAYOUT}],
             'url': BASE + 'Questionnaire/' + directory.name + suffix,

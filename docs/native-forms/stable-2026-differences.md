@@ -25,7 +25,7 @@ Keep the IDs stable. For every new intentional exception, record the edition, or
 | R05 · 2009 BC, isolated pilot | The BC table lacks the 347 default fields submitted and displayed on both original saves. Ontario stored them. Requesting the four JSP fragments directly returned 500 in both profiles. The combined editor opened. | Direct fragment access is a routing limitation. The pilot serves each guide and preserves the exact provincial source. Never treat a displayed default as a recorded choice. Keep the nine uncertain BC mappings available without guessing their meaning. | Reopen all four guides and the combined visit in each profile. Compare all 813 BC and 1,227 Ontario columns per visit. [Pilot scope](../../scripts/native-forms-pilot/README.md) |
 | R06 · 2017 choices | A SQL null in one stored choice caused HTTP 500. | Keep the visit readable. Preserve nulls, missing children, explicit negatives and unknown codes through unrelated edits. A null is insufficient evidence to write Not Discussed. | [Read and append contract](rourke-2017.md#read-and-append-contract). Compare the parent and child rows after manual save, autosave and stale submission. |
 | R07 · 2017 report | Both original Jasper templates used three misspelled concern keys on Guide IV. The two-month formula mark and two supplemental notes also lacked independent coverage. | Use the submitted keys at the original coordinates and give each additional answer its own placement. A recorded concern must reach the correct printed mark. | [Print coverage](rourke-2017.md#print-coverage-for-204). Of 565 original placements, 562 are unchanged. Three retain their positions with corrected names. Verify print warnings for answers lacking a symbol. Rechecking all four paper guides found four more reversed pairs. Test each side independently, including bath safety versus pacifier, pointing versus recognising a name, self-feeding versus walking backwards and eyes versus hearing. Reprint archived editions with 2.2.1. Verify all 54 previously unplaced visit notes on continuations of the selected guides. |
-| R08 · 2009 BC, mixed imported answers | In a separate Stable 2026 trial an edit to birth remarks returned HTTP 200 and wrote zero to all 288 BC-only fields in the new row. It lost 72 nulls, 72 ones and 72 sevens. The other 72 values were already zero. | The screen supplies no controls for these columns. A note edit cannot establish 288 negative answers. Preserve the exact source values, including unfamiliar codes, across each appended visit. The BC replacement is an isolated pilot. | Seed four equal groups on a copy, change only birth remarks and compare every cell of the new and prior rows. All 2,439 cells in the three earlier Stable rows survived. Check the 216 overwritten values separately from history. [Procedure](release-2026.08.md#rourke-answer-preservation) |
+| R08 · 2009 BC, mixed imported answers | In a separate Stable 2026 trial an edit to birth remarks returned HTTP 200 and wrote zero to all 288 BC-only fields in the new row. It lost 72 nulls, 72 ones and 72 sevens. The other 72 values were already zero. | The screen supplies no controls for these columns. A note edit cannot establish 288 negative answers. Preserve the exact source values, including unfamiliar codes, across each appended visit. The BC replacement is an isolated pilot. | Seed four equal groups on a copy, change only birth remarks and compare every cell of the new and prior rows. All 2,439 cells in the three earlier Stable rows survived. The isolated CARLOS replay kept the 288 original states in source history through a birth-only append. Compare the six displays and three PDFs with all 72 examples of each state. Keep the nine unresolved identifiers visible without assigning a clinical label. [Procedure](release-2026.08.md#rourke-answer-preservation) |
 
 The standalone Guide III PDF in Stable is damaged. A separate pilot check uses the intact same-edition guide from the combined copy with matching drawing instructions and 214 retained positions. Verify the additional 414 placements independently before approval. Keep the original asset available.
 
@@ -97,11 +97,13 @@ The published Stable WAR supplies the maps for N01, N05, N06 and N07. For N01 th
 
 ### Legacy CARLOS corrections
 
-The following defect was reproduced in the CARLOS source path. Its classification does not assume that every OSCAR fork has the same behaviour.
+These findings concern CARLOS. The comparison identifies the affected path for each edition.
 
 | ID | Observed behaviour | Correction and evidence to retain |
 |---|---|---|
 | C01 · Rourke 2017 notes | Guides III and IV post immunization text, but the legacy parent entity has neither column and the two textareas reopen empty. | Store both fields on the exact new revision in the existing supplemental note table. Reload from the same patient and visit. Confirm the two values independently through manual and timed saves, print and export. Test cached blank submissions, intentional clears, missing storage and a failed second insert. Preserve the original visit on failure. |
+| C02 · 2020 exported identity | An imported visit without a package ledger entry used the current chart name, date of birth and postal area in a clinical export. Gestation could change when the chart was corrected. | Use the saved identity and birth information for both report paths. Blank historical fields remain blank. Compare the chart and the exported PDF before and after a change in demographics. |
+| C03 · 2017 and 2020 report marks | The original Jasper templates test whether a parameter exists. A stored false or null could produce an empty parameter that selected the positive mark or hid a concern. | Supply only selected mark parameters. Preserve the original value and all text fields. Exercise empty, null, positive and concern states in rendered PDFs. Unsupported captured flags must stop the affected print and leave the raw export available. |
 
 ## Rourke 2020 and the secondary OSCAR Pro reference
 
@@ -178,8 +180,8 @@ Each numbered column counts opening screens. “Size” counts a dimension misma
 | rourke-2000 | 0 | 0 | 3 | A06 |
 | rourke-2006 | 0 | 0 | 4 | No specific finding recorded |
 | rourke-2009 | — | — | — | Separate trial · R01–R05, R08 |
-| rourke-2017 | — | — | — | Separate trial · R06, R07, C01, A05, D03, D09 |
-| rourke-2020 | — | — | — | D08, D09, P01–P05 · No Stable native equivalent |
+| rourke-2017 | — | — | — | Separate trial · R06, R07, C01, C03, A05, D03, D09 |
+| rourke-2020 | — | — | — | D08, D09, C02, C03, P01–P05 · No Stable native equivalent |
 | satisfaction-scale | — | — | — | Separate trial · S01 · 6 unchecked |
 | self-assessment | 1 | 0 | 0 | No specific finding recorded |
 | self-efficacy | 8 | 0 | 0 | No specific finding recorded |

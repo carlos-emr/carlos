@@ -1,6 +1,14 @@
-# Offline FHIR profile validation
+# Offline validation of native form definitions
 
-Use this optional release check for form definitions only. It validates the [CARLOS layout extension](native-layout.json) against FHIR R4 4.0.1, then checks each Questionnaire against R4 and [SDC Advanced Rendering 4.0.0](https://hl7.org/fhir/uv/sdc/STU4/StructureDefinition-sdc-questionnaire-render.html). The validator runs outside CARLOS. It disables HL7 HTTP access and external terminology services.
+Use this optional release check to validate [the layout extension](native-layout.json) and [the CARLOS Questionnaire profile](native-questionnaire.json) against FHIR R4 4.0.1. The standalone runner then validates every supplied Questionnaire three times.
+
+| Check | What the HL7 validator applies |
+| --- | --- |
+| R4 4.0.1 | The core rules and applicable declarations in the resource, including `meta.profile` |
+| [SDC Advanced Rendering 4.0.0](https://hl7.org/fhir/uv/sdc/STU4/StructureDefinition-sdc-questionnaire-render.html) | The SDC rendering profile and its parent profiles |
+| CARLOS 1.0.0 | The explicit versioned CARLOS profile, including the required layout and the SDC rendering-critical marker |
+
+The runner requires exactly one `meta.profile` entry, `https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0`. This identifies the specification. `Questionnaire.version` identifies the independent clinical form release. Use the original release checker for archived definitions that predate this declaration. Keep the archived bytes unchanged.
 
 ## Prepare the tools
 
@@ -16,7 +24,7 @@ Use a prepared FHIR package cache. Extract each [HL7 package](https://packages2.
 | hl7.fhir.uv.extensions.r4 | 5.2.0 and 5.3.0-ballot-tc1 |
 | hl7.fhir.uv.sdc | 4.0.0 |
 
-The script loads the rendering profile, its parent profiles and three related SDC extensions directly from the SDC package. The validator uses the terminology and extension packages above. This check covers the selected profiles only, with no full implementation guide dependency or terminology audit.
+The runner disables HL7 HTTP access and external terminology services. It reads the rendering profile, its parents and three related SDC extensions directly from the SDC package. The CARLOS differential references the version algorithm extension from `hl7.fhir.uv.extensions.r4#5.3.0-ballot-tc1`. The extension URL in a Questionnaire remains unversioned.
 
 ## Run from the CARLOS repository
 
@@ -30,6 +38,8 @@ java -Xmx1400m -Duser.home="$FHIR_HOME" -cp "$VALIDATOR_JAR" \
   ../carlos-forms/bc-ar-2020/assets/questionnaire.json
 ```
 
-The script prints every issue and a summary per resource and profile. Errors, fatal issues and setup failures return a nonzero status. Review warnings and information, including missing narrative (`dom-6`), unverified language, MIME and local answer codes, and the CARLOS extension falling outside SDC's named open slices.
+Keep `native-questionnaire.json` beside `native-layout.json`. The first path selects the layout extension and the runner resolves the Questionnaire profile in that directory. Pass each primary and alternate Questionnaire as a separate argument. The two examples yield eight checks. For 67 resources, the two StructureDefinitions and the three checks per Questionnaire yield 203 results.
 
-The validator treats the layout attachment as bytes. Run the CARLOS package checks separately to verify layout data, critical rendering markers, field bindings and workflow actions. Clinical behaviour, persistence and visual parity require application tests.
+The script prints the issues and a summary for every completed check. Setup failures, unexpected profile declarations, errors and fatal issues cause a nonzero exit. Review warnings and information, including missing narratives (`dom-6`), unverified language tags, MIME types, local answer codes and the CARLOS extension falling outside SDC’s named open slices. Keep the raw diagnostics with the exact input checksums.
+
+The validator treats the layout attachment as bytes. Run the CARLOS package checks separately to verify the decoded layout, critical rendering markers, field bindings and workflow actions. Clinical behaviour, persistence and visual parity require application tests.

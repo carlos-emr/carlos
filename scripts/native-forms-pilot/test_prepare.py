@@ -10,7 +10,8 @@ from unittest.mock import patch
 
 from fixture import CONTRACT, fixture, partitions, schema, synthetic
 from prepare import (KIT, PATCH, PILOT, VIEW_JSP, VIEW_SCRIPT, VIEW_SCRIPTS, copy_build_inputs, digest, integrity,
-                     new_tree, pinned_data, regular, update_integrity, verify_inventory, verify_shared_tools)
+                     new_tree, pinned_data, regular, update_integrity, verify_inventory, verify_questionnaire,
+                     verify_shared_tools)
 from profiles import BC_CONTRACT, BC_SCHEMA, PROFILES, rehearsal, source_rows
 
 
@@ -106,6 +107,35 @@ class PilotPreparationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unknown physical schema"):
             schema(b"bad")
         self.assertEqual(PATCH, digest(regular(KIT / "wiring.patch")))
+
+    def test_rehearsal_requires_the_reviewed_questionnaire_release_and_profile(self):
+        profile = "https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire"
+        versioned = profile + "|1.0.0"
+        valid = {"resourceType": "Questionnaire", "version": "2.0.1", "meta": {"profile": [versioned]}}
+        verify_questionnaire(valid, "2.0.1")
+        for meta in (None, {}, {"profile": []}, {"profile": versioned}, {"profile": [profile]},
+                     {"profile": [versioned, versioned]}, {"profile": [profile + "|2.0.0"]}):
+            with self.subTest(meta=meta), self.assertRaisesRegex(ValueError, "Questionnaire version"):
+                verify_questionnaire(dict(valid, meta=meta), "2.0.1")
+        for version, release in (("2.0.0", "2.0.1"), ("2.0.1", "2.0.0"), ("2.0.0", "2.0.0")):
+            with self.subTest(version=version, release=release), self.assertRaisesRegex(ValueError, "Questionnaire version"):
+                verify_questionnaire(dict(valid, version=version), release)
+
+    def test_pilot_catalog_and_optional_cds_reader_share_the_exact_manifest(self):
+        from cds import APPEND, GUARD, JAVA
+        from prepare import CATALOG, configure
+
+        configure(self.temp, {})
+        catalog = regular(self.temp / "catalog.json")
+        self.assertEqual(CATALOG, digest(catalog))
+        route, = json.loads(catalog)["releases"]
+        self.assertEqual([PILOT], route["manifests"])
+        self.assertEqual(PILOT, route["active"])
+        for name, expected in ((JAVA.name, GUARD), ("append-fixture.sql", APPEND)):
+            with self.subTest(name=name):
+                payload = regular(KIT / "cds" / name)
+                self.assertEqual(expected, digest(payload))
+                self.assertIn(PILOT.encode(), payload)
 
     def test_integrity_refuses_stale_or_missing_markup(self):
         script = self.temp / VIEW_SCRIPT

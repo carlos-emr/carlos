@@ -21,6 +21,9 @@
  */
 package io.github.carlos_emr.carlos.form.util;
 
+import io.github.carlos_emr.carlos.form.model.FormRourke2017Constants;
+import io.github.carlos_emr.carlos.form.model.FormRourke2020Constants;
+
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -28,10 +31,12 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
@@ -126,8 +131,7 @@ public final class Rourke2020PdfReport {
     public static void write(OutputStream output, Properties recordData, List<Integer> pagesToPrint)
             throws JRException {
         FontFamily family = fontFamily();
-        Map<String, Object> parameters = new HashMap<>();
-        recordData.forEach((key, value) -> parameters.put((String) key, value));
+        var parameters = Edition.GUIDE_2020.parameters(recordData);
         parameters.put("check_image", Rourke2020PdfReport.class.getResource(RESOURCE_PATH + "check.png").toString());
         parameters.put("cross_image", Rourke2020PdfReport.class.getResource(RESOURCE_PATH + "cross.png").toString());
         List<JasperPrint> pages = new ArrayList<>();
@@ -189,12 +193,28 @@ public final class Rourke2020PdfReport {
     }
 
     enum Edition {
-        GUIDE_2017("2017"), GUIDE_2020("2020");
+        GUIDE_2017("2017", FormRourke2017Constants.BOOLEAN_FIELD_NAMES, FormRourke2017Constants.BOOLEAN_FIELD_SUFFIXES),
+        GUIDE_2020("2020", FormRourke2020Constants.BOOLEAN_FIELD_NAMES, FormRourke2020Constants.BOOLEAN_FIELD_SUFFIXES);
 
         private final String year;
+        private final Set<String> choices;
 
-        Edition(String year) {
+        Edition(String year, String[] names, String[] suffixes) {
             this.year = year;
+            var keys = new HashSet<String>();
+            for (String name : names) {
+                for (String suffix : suffixes) keys.add(name + suffix);
+            }
+            choices = Set.copyOf(keys);
+        }
+
+        /** The editor uses empty strings for false and SQL NULL. Jasper marks any non-null choice. */
+        Map<String, Object> parameters(Properties values) {
+            var result = new HashMap<String, Object>();
+            values.forEach((key, value) -> {
+                if (!"".equals(value) || !choices.contains(key)) result.put((String) key, value);
+            });
+            return result;
         }
     }
 

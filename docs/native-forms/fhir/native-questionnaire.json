@@ -1,0 +1,198 @@
+{
+  "resourceType": "StructureDefinition",
+  "id": "native-questionnaire",
+  "text": {
+    "status": "generated",
+    "div": "<div xmlns=\"http://www.w3.org/1999/xhtml\"><p>CARLOS native form Questionnaire, specification 1.0.0</p><p>This draft FHIR R4 profile requires one versioned CARLOS profile declaration, a semantic form release, and a required inline native layout identified by the SDC rendering-critical modifier. Each page is a group of questions or a display item. The CARLOS host verifies the layout, package identity and behavior before rendering.</p></div>"
+  },
+  "url": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire",
+  "version": "1.0.0",
+  "name": "CarlosNativeQuestionnaire",
+  "title": "CARLOS native form Questionnaire",
+  "status": "draft",
+  "experimental": true,
+  "publisher": "CARLOS Contributors",
+  "description": "FHIR R4 profile for a CARLOS native form definition. The versioned canonical in meta.profile identifies this specification. Questionnaire.version identifies the independent release of the clinical form.",
+  "purpose": "Allow a compatible renderer to recognize the form definition and its required layout. The CARLOS host also verifies each attachment, binding and action against the installed package. A renderer that cannot honor the required layout must withhold the form from clinical display and data capture.",
+  "copyright": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "fhirVersion": "4.0.1",
+  "kind": "resource",
+  "abstract": false,
+  "type": "Questionnaire",
+  "baseDefinition": "http://hl7.org/fhir/StructureDefinition/Questionnaire",
+  "derivation": "constraint",
+  "differential": {
+    "element": [
+      {
+        "id": "Questionnaire",
+        "path": "Questionnaire",
+        "short": "CARLOS native form definition",
+        "constraint": [
+          {
+            "key": "carlos-nq-1",
+            "severity": "error",
+            "human": "The rendering-critical extension must identify the CARLOS native layout.",
+            "expression": "modifierExtension.where(url = 'http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension' and value.ofType(canonical) = 'https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout').count() = 1"
+          },
+          {
+            "key": "carlos-nq-2",
+            "severity": "error",
+            "human": "The form release must use the semantic version algorithm.",
+            "expression": "extension.where(url = 'http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm').value.ofType(Coding).where(system = 'http://hl7.org/fhir/version-algorithm' and code = 'semver').count() = 1"
+          },
+          {
+            "key": "carlos-nq-3",
+            "severity": "error",
+            "human": "Each page requires a page number, a label and either a group of questions or a display item.",
+            "expression": "item.all(linkId.matches('^page-[1-9][0-9]*$') and text.exists() and ((type = 'group' and item.exists()) or (type = 'display' and item.empty())))"
+          },
+          {
+            "key": "carlos-nq-4",
+            "severity": "error",
+            "human": "Questions must be direct children of a page with a supported answer type.",
+            "expression": "item.item.all(item.empty() and (type = 'boolean' or type = 'string' or type = 'text' or type = 'date' or type = 'decimal' or type = 'choice'))"
+          },
+          {
+            "key": "carlos-nq-5",
+            "severity": "error",
+            "human": "Each answer option must be a coded choice with a system, code and display.",
+            "expression": "item.item.where(answerOption.exists()).all(type = 'choice' and answerOption.all(value.ofType(Coding).where(system.exists() and code.exists() and display.exists()).exists()))"
+          }
+        ]
+      },
+      {
+        "id": "Questionnaire.meta",
+        "path": "Questionnaire.meta",
+        "min": 1
+      },
+      {
+        "id": "Questionnaire.meta.profile",
+        "path": "Questionnaire.meta.profile",
+        "short": "Versioned CARLOS specification",
+        "min": 1,
+        "max": "1",
+        "fixedCanonical": "https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0"
+      },
+      {
+        "id": "Questionnaire.implicitRules",
+        "path": "Questionnaire.implicitRules",
+        "min": 1,
+        "fixedUri": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension"
+      },
+      {
+        "id": "Questionnaire.language",
+        "path": "Questionnaire.language",
+        "min": 1
+      },
+      {
+        "id": "Questionnaire.contained",
+        "path": "Questionnaire.contained",
+        "max": "0"
+      },
+      {
+        "id": "Questionnaire.extension",
+        "path": "Questionnaire.extension",
+        "slicing": {
+          "discriminator": [{"type": "value", "path": "url"}],
+          "ordered": false,
+          "rules": "closed"
+        },
+        "min": 2,
+        "max": "2"
+      },
+      {
+        "id": "Questionnaire.extension:layout",
+        "path": "Questionnaire.extension",
+        "sliceName": "layout",
+        "min": 1,
+        "max": "1",
+        "type": [{
+          "code": "Extension",
+          "profile": ["https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout"]
+        }]
+      },
+      {
+        "id": "Questionnaire.extension:versionAlgorithm",
+        "path": "Questionnaire.extension",
+        "sliceName": "versionAlgorithm",
+        "min": 1,
+        "max": "1",
+        "type": [{
+          "code": "Extension",
+          "profile": ["http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm|5.3.0-ballot-tc1"]
+        }]
+      },
+      {
+        "id": "Questionnaire.modifierExtension",
+        "path": "Questionnaire.modifierExtension",
+        "slicing": {
+          "discriminator": [{"type": "value", "path": "url"}],
+          "ordered": false,
+          "rules": "closed"
+        },
+        "min": 1,
+        "max": "1"
+      },
+      {
+        "id": "Questionnaire.modifierExtension:renderingCritical",
+        "path": "Questionnaire.modifierExtension",
+        "sliceName": "renderingCritical",
+        "min": 1,
+        "max": "1",
+        "type": [{
+          "code": "Extension",
+          "profile": ["http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension"]
+        }]
+      },
+      {
+        "id": "Questionnaire.url",
+        "path": "Questionnaire.url",
+        "min": 1,
+        "constraint": [{
+          "key": "carlos-nq-6",
+          "severity": "error",
+          "human": "Use a canonical URL in the CARLOS Questionnaire namespace.",
+          "expression": "$this.matches('^https://carlos-emr[.]github[.]io/native-forms/Questionnaire/[A-Za-z0-9][A-Za-z0-9_.-]*$')"
+        }]
+      },
+      {
+        "id": "Questionnaire.version",
+        "path": "Questionnaire.version",
+        "short": "Release of this clinical form package",
+        "min": 1,
+        "constraint": [{
+          "key": "carlos-nq-7",
+          "severity": "error",
+          "human": "The form release must contain three dot-separated nonnegative integers without leading zeroes.",
+          "expression": "$this.matches('^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$')"
+        }]
+      },
+      {
+        "id": "Questionnaire.title",
+        "path": "Questionnaire.title",
+        "min": 1
+      },
+      {
+        "id": "Questionnaire.status",
+        "path": "Questionnaire.status",
+        "fixedCode": "draft"
+      },
+      {
+        "id": "Questionnaire.experimental",
+        "path": "Questionnaire.experimental",
+        "min": 1,
+        "fixedBoolean": true
+      },
+      {
+        "id": "Questionnaire.copyright",
+        "path": "Questionnaire.copyright",
+        "min": 1
+      },
+      {
+        "id": "Questionnaire.item",
+        "path": "Questionnaire.item",
+        "min": 1
+      }
+    ]
+  }
+}

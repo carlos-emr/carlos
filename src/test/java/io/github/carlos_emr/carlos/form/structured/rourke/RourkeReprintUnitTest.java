@@ -64,8 +64,8 @@ class RourkeReprintUnitTest {
     private static final String OLD_2017 = "444ef275cb2059b693a7b64632dec67ad474a59824873d040869d06c936e737d";
     private static final String LABELS = "unplacedLabels";
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final String FIXED_2017 = "34db3eda5bf615cba2934fba81d26cd7711c53a82204bd1b904185a0e1e0ee4e";
-    private static final String FIXED_2020 = "1df5097bc366613dafeb763cab4d33ec3a12c4e0a22d5d66cf52756f17ac400a";
+    private static final String FIXED_2017 = "e460c687322c9d80c339816719e5a0c2adbe6db0cc55cb650743fc06bd6ebfd2";
+    private static final String FIXED_2020 = "debc931ffd6be991187a0353a9dd36306b6fbe06ccd37a2fac744b775e4bc707";
     private static final String OLD_2020 = "43f7b3c6a80732aea7b50eb7ed0b702e7d68727f771429a746c2dbb9171d1fa2";
 
     private record Example(String edition, String before, String repair) {}

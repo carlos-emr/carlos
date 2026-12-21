@@ -124,7 +124,7 @@ final class CdsExportPartitionReadSupport {
         CdsExportSourceReadLock.requirePinned();
         if (CdsExportPatientTableReadSupport.query(manager, COMPLETE)
                 .setParameter("schema", "22e129ae8cf9562382509ec5b2a7d9db364380509b2f6e6d64debb8cb079b68a")
-                .setParameter("release", "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0")
+                .setParameter("release", "7a66fcd1d8f9ad9ea6b2216c973c41d6ed059b2ad9648bbf82608f5e70a7c03b")
                 .setParameter("patient", patient).getResultList().size() != 1)
             throw new CdsExportReviewException(CdsExportReviewException.Reason.CLINICAL_SOURCE_UNREVIEWED);
     }

@@ -25446,10 +25446,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/structured/service/InstalledFormService.java": {
-      "reason": "Installation tests reject missing or oversized images, removed packages and locally rehashed definitions.",
+      "reason": "Installation tests reject missing or oversized images, removed packages and locally rehashed definitions. Require the exact v1 profile for every current presentation. Restrict pre-profile compatibility to an explicitly requested, previously issued archive.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormImageInventoryUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeInstalledPackageIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeInstalledPackageIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormQuestionnaireUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -25614,9 +25615,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/structured/service/NativeQuestionnaire.java": {
-      "reason": "Questionnaire tests reconstruct the controls and inline layout, verify the historical package inventory and reject an unbound alternate display.",
+      "reason": "Questionnaire tests reconstruct the controls and inline layout, verify the historical package inventory and reject an unbound alternate display. Require the exact v1 profile for every current presentation. Restrict pre-profile compatibility to an explicitly requested, previously issued archive.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormQuestionnaireUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormQuestionnaireUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormImageInventoryUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -26762,10 +26764,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReport.java": {
-      "reason": "Print each selected nonempty Rourke note once with its guide and patient identifiers. Preserve long text and the original guide order.",
+      "reason": "Print each selected nonempty Rourke note once with its guide and patient identifiers. Preserve long text and the original guide order. Compare rendered marks for a false or null answer paired with a confirmed concern. Preserve blank text.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/util/RourkeJasperChoicesIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -26775,10 +26778,11 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReport.java": {
-      "reason": "Print each selected nonempty Rourke note once with its guide and patient identifiers. Preserve long text and the original guide order.",
+      "reason": "Print each selected nonempty Rourke note once with its guide and patient identifiers. Preserve long text and the original guide order. Compare rendered marks for a false or null answer paired with a confirmed concern. Preserve blank text.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/util/RourkeJasperChoicesIntegrationTest.java"
       ],
       "checks": [
         "java-all"
@@ -26886,7 +26890,20 @@
       "checks": [
         "java-all"
       ],
-      "reason": "Require transactional note storage and verify unmounted 2017 exports include exactly the saved visit notes. Reject wrong edition, patient, visit, missing text or duplicate keys."
+      "reason": "Require transactional note storage and verify unmounted 2017 exports include exactly the saved visit notes. Reject wrong edition, patient, visit, missing text or duplicate keys. Keep saved identity, dates and notes on unmarked exports and avoid false-positive marks."
+    },
+    "src/main/resources/native-forms/pre-profile-manifests.sha256": {
+      "reason": "Require the exact v1 profile for every current presentation. Restrict pre-profile compatibility to an explicitly requested, previously issued archive.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormQuestionnaireUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/FormImageInventoryUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
     }
   },
   "lifecycleBaselineManifest": "docs/testing/release-2026.08-lifecycle-baselines.json",

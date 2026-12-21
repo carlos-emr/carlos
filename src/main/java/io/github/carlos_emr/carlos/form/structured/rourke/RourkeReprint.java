@@ -49,9 +49,9 @@ record RourkeReprint(JsonNode layout, String correction, boolean unavailable) {
     // These pins identify reviewed manifests, including when the repair has itself been archived.
     // No package can opt itself into this policy, nominate a successor or chain to a later edition.
     private static final Release GUIDE_2017 = new Release("rourke-2017", "2017",
-            "34db3eda5bf615cba2934fba81d26cd7711c53a82204bd1b904185a0e1e0ee4e"); // 2.2.1
+            "e460c687322c9d80c339816719e5a0c2adbe6db0cc55cb650743fc06bd6ebfd2"); // 2.2.2
     private static final Release GUIDE_2020 = new Release("rourke-2020", "2020",
-            "1df5097bc366613dafeb763cab4d33ec3a12c4e0a22d5d66cf52756f17ac400a"); // 2.0.1
+            "debc931ffd6be991187a0353a9dd36306b6fbe06ccd37a2fac744b775e4bc707"); // 2.0.2
     private static final Map<String, Release> REPAIRS = Map.of(
             "f103eec9cab21a6076ba3f0cf9bacdf5cf9937dbfddb7534e013ca327a3a0df7", GUIDE_2017, // 2.0.4
             "d006832ebdc966fb29c3737cb08126af6cebd6dba5510c9bdba82ebb50850137", GUIDE_2017, // 2.1.0

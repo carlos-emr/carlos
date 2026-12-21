@@ -29,13 +29,11 @@ import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.Release;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeReport;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
-import io.github.carlos_emr.carlos.form.FrmRourke2020Record;
 import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
 import io.github.carlos_emr.carlos.form.model.FormRourke2017;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.util.Rourke2017PdfReport;
 import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport;
-import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import jakarta.persistence.Column;
 import jakarta.persistence.Transient;
 import java.io.ByteArrayOutputStream;
@@ -66,8 +64,8 @@ import org.springframework.stereotype.Service;
  *
  * <p>The form's values are the captured revision row and its captured checkbox rows ({@code
  * form_boolean_value}), read into the form's own entity so {@code toProperties()} fills the pages
- * exactly as the clinician's print does. The 2017 edition uses the stored name, date
- * of birth, FSA and both captured revision notes. Nothing is read from the form table again.
+ * exactly as the clinician's print does. Both editions use the saved name, date of birth,
+ * FSA and immunization notes. Nothing is read from the form table again.
  * Text with no stored value prints blank. A value the pages
  * cannot print completely (a character DejaVu lacks, text that would be clipped) refuses the
  * printed chart with its category; the data summary still carries every value exactly.
@@ -178,7 +176,7 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         return Optional.of(selected);
     }
 
-    /** Bundled 2017 prints the historical demographics. Bundled 2020 preserves its chart defaults. */
+    /** A Jasper export uses the identity recorded on the visit, even for an imported, unpinned form. */
     static Properties properties(CdsExportDataSummaryPlanner.Group group, Map<String, String> demographic)
             throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
         return properties(group, demographic, null);
@@ -200,16 +198,11 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             // arbitrary Jasper parameters, especially names that also denote captured scalars.
             if (!printableFlag(root, key, mounted, allowed)) continue;
             String value = row.text("value");
-            // A checkbox with no stored value prints as an empty box (the form's own properties
-            // cannot hold it); the data summary still shows it as SQL NULL.
-            if (value == null || (mounted && "0".equals(value))) continue;
-            if (mounted) requireCapturedFlag(group, row, value);
-            booleans.put(key,
-                    new FormBooleanValue(
-                            group.table(),
-                            Integer.valueOf(group.id()),
-                            key,
-                            !"0".equals(value)));
+            // The fixed templates mark a choice whenever its parameter is non-null, even
+            // for an empty string. Only an explicit, valid positive may supply that parameter.
+            if (value == null || "0".equals(value)) continue;
+            requireCapturedFlag(group, row, value);
+            booleans.put(key, new FormBooleanValue(group.table(), Integer.valueOf(group.id()), key, true));
         }
         return booleans;
     }
@@ -258,41 +251,19 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
         }
         var booleans = capturedFlags(group, root, bindings);
-        Properties props;
-        Date startOfGestation;
         if (edition2017) {
             var form = entity(FormRourke2017.class, root);
             form.setBooleanValueMap(booleans);
-            props = form.toProperties();
-            startOfGestation = form.getStartOfGestation();
+            var props = form.toProperties();
             addCapturedNotes(group, root, props);
-            setSavedAge(props, startOfGestation, form.getC_birthDate());
+            setSavedAge(props, form.getStartOfGestation(), form.getC_birthDate());
             return props;
-        } else {
-            if (hasNotes) throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
-            var form = entity(FormRourke2020.class, root);
-            form.setBooleanValueMap(booleans);
-            props = form.toProperties();
-            startOfGestation = form.getStartOfGestation();
-            if (mounted) {
-                setSavedAge(props, startOfGestation, form.getC_birthDate());
-                return props;
-            }
         }
-        props.setProperty("c_pName", CdsExportConsultationLetterComposer.name(demographic));
-        Date dob =
-                UtilDateUtilities.calcDate(
-                        demographic.get("year_of_birth"),
-                        demographic.get("month_of_birth"),
-                        demographic.get("date_of_birth"));
-        props.setProperty("c_birthDate", dob == null ? "" : UtilDateUtilities.DateToString(dob, "dd/MM/yyyy"));
-        String gestationalAge = "";
-        if (startOfGestation != null && dob != null)
-            gestationalAge = FrmRourke2020Record.calculateGestationalAgeInWeeks(startOfGestation, dob) + " weeks";
-        props.setProperty("c_gestationalAge", gestationalAge);
-        String postal = demographic.get("postal");
-        if (postal != null && postal.length() >= 6)
-            props.setProperty("c_fsa", postal.replaceAll("\\s+", "").substring(0, 3));
+        if (hasNotes) throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
+        var form = entity(FormRourke2020.class, root);
+        form.setBooleanValueMap(booleans);
+        var props = form.toProperties();
+        setSavedAge(props, form.getStartOfGestation(), form.getC_birthDate());
         return props;
     }
 

@@ -17,10 +17,11 @@ from fixture import fixture
 from profiles import PROFILES, rehearsal
 
 KIT = Path(__file__).resolve().parent
-REVIEW = "a0121b608931c8bae939538d31217d1a51f7d016b981d4466499b56f2f852ab9"
-PILOT = "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0"
+REVIEW = "e66e3881d9c118861df388c8668abd354b27897557fa2c63d8fcfc2c09278818"
+PILOT = "7a66fcd1d8f9ad9ea6b2216c973c41d6ed059b2ad9648bbf82608f5e70a7c03b"
 PATCH = "06470c9efd58c6bf8439a07017e476ff4dd78bba4a1fb1d089361235d13dfc90"
-CATALOG = "7d2b34c5dbbe9e1d84647d3d11f1ef649ab763a661bb393b75da12fe779a794e"
+CATALOG = "945c10be33f9b62e7e38a9206d13955d9ad112c9db1347559faa7cb1ce076737"
+QUESTIONNAIRE_PROFILE = "https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0"
 BUILD_INPUTS = (
     "pom.xml", "dependencies-lock.json", "jspc.xml", "src", "local_repo", "database/mysql/migration",
     "database/mysql/schema-contract", "scripts/fixtures/phone", "utils/checkstyle.xml",
@@ -66,10 +67,20 @@ def verify_inventory(storage):
                         else row[7] is None for row in source), "Host and source schema inventories differ")
 
 
+def verify_questionnaire(questionnaire, release):
+    """Bind a fresh rehearsal to a single versioned profile and the reviewed package release."""
+    meta = questionnaire.get("meta")
+    require(questionnaire.get("resourceType") == "Questionnaire"
+            and questionnaire.get("version") == release == "2.0.1"
+            and isinstance(meta, dict) and meta.get("profile") == [QUESTIONNAIRE_PROFILE],
+            "Expected the reviewed Questionnaire version and native profile")
+
+
 def pinned_data(package):
     manifest = regular(package / "manifest.json")
     require(digest(manifest) == REVIEW, "Use the exact review-only Ontario package with continuation labels")
-    hashes = json.loads(manifest)["sha256"]
+    metadata = json.loads(manifest)
+    hashes = metadata["sha256"]
     content = {}
     for item in package.rglob("*"):
         require(not item.is_symlink(), "Unexpected link in form package")
@@ -80,6 +91,7 @@ def pinned_data(package):
         content[name] = regular(item)
         require(digest(content[name]) == hashes[name], f"Unverified form file {name}")
     require(content.keys() == hashes.keys(), "Incomplete review package")
+    verify_questionnaire(json.loads(content["assets/questionnaire.json"]), metadata["release"])
     verify_inventory(content["assets/storage.json"])
 
     # The source package stays in review. The canonical guide uses a distinct, pinned candidate contract.
@@ -99,7 +111,6 @@ def pinned_data(package):
                 expect="Preserve raw values and source evidence across an immutable archive and transactional revisions.",
             )
     content[name] = indented(capabilities)
-    metadata = json.loads(manifest)
     metadata["sha256"][name] = digest(content[name])
     content["manifest.json"] = indented(metadata)
     require(digest(content["manifest.json"]) == PILOT, "Pilot manifest differs from the verified digest")

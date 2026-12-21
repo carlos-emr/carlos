@@ -74,8 +74,7 @@ public final class Rourke2017PdfReport {
     public static void write(OutputStream output, Properties recordData, List<Integer> pagesToPrint)
             throws JRException {
         FontFamily family = Rourke2020PdfReport.fontFamily(FORM);
-        Map<String, Object> parameters = new HashMap<>();
-        recordData.forEach((key, value) -> parameters.put((String) key, value));
+        var parameters = Rourke2020PdfReport.Edition.GUIDE_2017.parameters(recordData);
         parameters.put("check_image", resourceUrl("check.png"));
         parameters.put("cross_image", resourceUrl("cross.png"));
         List<JasperPrint> pages = new ArrayList<>();

@@ -17,7 +17,7 @@ BEGIN NOT ATOMIC
      OR (SELECT COUNT(*) FROM native_form_ledger WHERE native_table='formRourke2009'
          AND record_id IN (734001,734009,734017) AND demographic_no=IF(record_id=734009,555006,555005)
          AND origin IN ('CARLOS','OSCAR19') AND form_key='rourke-2009' AND edition='2009'
-         AND manifest_sha256=UNHEX('bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0')) <> 3
+         AND manifest_sha256=UNHEX('7a66fcd1d8f9ad9ea6b2216c973c41d6ed059b2ad9648bbf82608f5e70a7c03b')) <> 3
      OR (SELECT COUNT(*) FROM native_rourke2009) <> 0 THEN
     SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Unexpected CDS rehearsal fixture';
   END IF;

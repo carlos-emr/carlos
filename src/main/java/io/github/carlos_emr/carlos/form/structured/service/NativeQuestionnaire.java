@@ -30,6 +30,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.structured.assembler.NativeScreenSpecification;
 
 import java.io.IOException;
+import java.io.Serial;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.HashMap;
@@ -45,7 +46,24 @@ import java.util.regex.Pattern;
  * permits a large string, for the inline attachment. Decoded data uses normal form limits.
  */
 final class NativeQuestionnaire {
-    enum Source { STANDARD, VERIFIED_ARCHIVE }
+    enum Source {
+        V1, PRE_PROFILE, VERIFIED_ARCHIVE;
+
+        // Multiple layouts were never eligible for the pre-geometry SDC exception.
+        Source ordinary() {
+            return this == VERIFIED_ARCHIVE ? PRE_PROFILE : this;
+        }
+    }
+
+    /** Install-time diagnostics contain only host-defined text. */
+    static final class ProfileException extends IOException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
+        ProfileException(String message) {
+            super(message);
+        }
+    }
 
     private static final String GEOMETRY = "geometry";
     private static final String PRESENTATION = "presentation";
@@ -66,6 +84,12 @@ final class NativeQuestionnaire {
 
     static final String PRIMARY = "assets/questionnaire.json";
     private static final String BASE = "https://carlos-emr.github.io/native-forms/";
+    private static final String INVALID_STRUCTURE = "Invalid Questionnaire structure";
+    private static final String META = "meta";
+    private static final String PROFILE = "profile";
+    private static final String SPECIFICATION = BASE + "StructureDefinition/native-questionnaire|1.0.0";
+    private static final Set<String> REQUIRED = Set.of("resourceType", "implicitRules", "language", EXTENSION,
+            "modifierExtension", "url", "version", TITLE, "status", EXPERIMENTAL, COPYRIGHT, "item");
     private static final String LAYOUT = BASE + "StructureDefinition/native-layout";
     private static final String VERSION_ALGORITHM = "http://hl7.org/fhir/StructureDefinition/artifact-versionAlgorithm";
     private static final String ALGORITHM_SYSTEM = "http://hl7.org/fhir/version-algorithm";
@@ -87,29 +111,33 @@ final class NativeQuestionnaire {
 
     private NativeQuestionnaire() {}
 
-    /** Old pinned releases have neither a capability contract nor any Questionnaires. */
+    /** A new package must declare the same supported profile on every layout. */
     static JsonNode project(String id, String release, JsonNode legacy, Map<String, String> assets,
                             Map<String, byte[]> resources) throws IOException {
-        return project(id, release, legacy, assets, resources, Source.STANDARD);
+        return project(id, release, legacy, assets, resources, Source.V1);
     }
 
     static JsonNode project(String id, String release, JsonNode legacy, Map<String, String> assets,
                             Map<String, byte[]> resources, Source source) throws IOException {
+        require(source != null, "Missing Questionnaire source");
         var variants = alternateLayouts(assets);
-        if (resources.isEmpty() && !assets.containsKey(NativeFormRequirements.ASSET)) return legacy;
-        require(assets.containsKey(NativeFormRequirements.ASSET), "Missing Questionnaire requirements");
+        if (!assets.containsKey(NativeFormRequirements.ASSET)) {
+            if (source != Source.V1 && resources.isEmpty()) return legacy;
+            throw new ProfileException("Missing native Questionnaire or capability specification");
+        }
         verifyLayoutInventory(assets, variants);
         var expected = new HashSet<>(Set.of(PRIMARY));
         for (var entry : variants.entrySet()) {
             String name = "assets/questionnaire" + entry.getValue() + JSON_SUFFIX;
             expected.add(name);
             var historical = parse(assets.get(entry.getKey()));
-            var definition = decode(resources.get(name), id, entry.getValue(), release, historical, assets, Source.STANDARD);
+            var definition = decode(resources.get(name), id, entry.getValue(), release,
+                    historical, assets, source.ordinary());
             assets.put(entry.getKey(), definition.toString());
         }
-        require(resources.keySet().equals(expected), "Missing or unexpected Questionnaire");
+        if (!resources.keySet().equals(expected)) throw new ProfileException("Missing or unexpected Questionnaire");
         return decode(resources.get(PRIMARY), id, "", release, legacy, assets,
-                expected.size() == 1 ? source : Source.STANDARD);
+                expected.size() == 1 ? source : source.ordinary());
     }
 
     // Each historical layout in the verified manifest needs its own Questionnaire.
@@ -184,17 +212,47 @@ final class NativeQuestionnaire {
         }
     }
 
+    /** The profile, package release and inline layout format have independent version contracts. */
+    private static void verifyProfile(JsonNode form, Source source) throws IOException {
+        require(form != null && form.isObject(), INVALID_STRUCTURE);
+        if (source == Source.V1) requireV1(form);
+        int expected = REQUIRED.size() + (source == Source.V1 ? 1 : 0);
+        require(form.size() == expected && REQUIRED.stream().allMatch(form::has),
+                INVALID_STRUCTURE);
+    }
+
+    private static void requireV1(JsonNode form) throws ProfileException {
+        var meta = form.path(META);
+        var profiles = meta.path(PROFILE);
+        if (meta.isMissingNode() || (meta.isObject() && profiles.isMissingNode())) {
+            throw new ProfileException("Missing Questionnaire meta.profile");
+        }
+        if (!meta.isObject() || meta.size() != 1 || !profiles.isArray()) {
+            throw new ProfileException("Malformed Questionnaire meta.profile");
+        }
+        if (profiles.size() != 1) {
+            throw new ProfileException("Expected exactly one Questionnaire meta.profile");
+        }
+        if (!profiles.get(0).isTextual() || profiles.get(0).textValue().isBlank()) {
+            throw new ProfileException("Malformed Questionnaire profile canonical");
+        }
+        if (!SPECIFICATION.equals(profiles.get(0).textValue())) {
+            throw new ProfileException("Unsupported Questionnaire profile or version. Expected " + SPECIFICATION);
+        }
+    }
+
     private static JsonNode decode(byte[] bytes, String id, String suffix, String release,
                                    JsonNode compatibility, Map<String, String> assets, Source source) throws IOException {
-        require(bytes != null && bytes.length <= FormBindingParser.BYTE_LIMIT, "Missing or oversized Questionnaire");
+        if (bytes == null || bytes.length > FormBindingParser.BYTE_LIMIT) {
+            throw new ProfileException("Missing or oversized Questionnaire");
+        }
         JsonNode form;
         try {
             form = RESOURCE.readTree(bytes);
         } catch (IOException _) {
-            throw new IOException("Malformed or duplicate Questionnaire data");
+            throw new ProfileException("Malformed or duplicate Questionnaire data");
         }
-        exact(form, "resourceType", "implicitRules", "language", EXTENSION, "modifierExtension",
-                "url", "version", TITLE, "status", EXPERIMENTAL, COPYRIGHT, "item");
+        verifyProfile(form, source);
         require("Questionnaire".equals(form.path("resourceType").textValue())
                 && (BASE + "Questionnaire/" + id + suffix).equals(form.path("url").textValue())
                 && release.equals(form.path("version").textValue())
@@ -341,7 +399,7 @@ final class NativeQuestionnaire {
     }
 
     private static boolean allowsSingleExtension(Source source, String release, boolean geometry, boolean withSystems) {
-        if (geometry) return false;
+        if (source == Source.V1 || geometry) return false;
         if (EARLY_RELEASES.contains(release)) return true;
         return source == Source.VERIFIED_ARCHIVE && !withSystems && SEMANTIC_VERSION.matcher(release).matches();
     }
@@ -394,7 +452,7 @@ final class NativeQuestionnaire {
 
     private static void exact(JsonNode object, String... names) throws IOException {
         require(object != null && object.isObject() && object.size() == names.length
-                && List.of(names).stream().allMatch(object::has), "Invalid Questionnaire structure");
+                && List.of(names).stream().allMatch(object::has), INVALID_STRUCTURE);
     }
 
     private static JsonNode single(JsonNode array) throws IOException {

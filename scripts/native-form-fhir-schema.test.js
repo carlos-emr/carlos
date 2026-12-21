@@ -21,7 +21,7 @@
 
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const {checkOptions, layoutSources} = require('./native-form-fhir-schema.cjs');
+const {checkOptions, checkIdentity, checkSpecification, layoutSources} = require('./native-form-fhir-schema.cjs');
 const {guideVariants, projectGeometry} = require('./lib/native-form-browser-checks.cjs');
 
 test('validates every nested choice against its own code system and the FHIR choice constraint', () => {
@@ -37,6 +37,28 @@ test('validates every nested choice against its own code system and the FHIR cho
     assert.throws(() => checkOptions(pages, 'form'), /one coded answer/);
 });
 
+const v1 = 'https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0';
+
+test('the CARLOS v1 specification is independent of the Questionnaire release and layout format', () => {
+    for (const suffix of ['', '-numeric', '-unmarked']) {
+        const resource = questionnaire(suffix, primary);
+        checkIdentity(resource, manifest, suffix);
+        checkSpecification(resource);
+        assert.throws(() => checkIdentity({...resource, version: '1.0.0'}, manifest, suffix), /URL or version/);
+    }
+});
+
+test('release checks refuse missing, ambiguous or unsupported CARLOS profiles without downgrade', () => {
+    const resource = questionnaire('', primary);
+    const url = v1.split('|')[0];
+    const invalid = [undefined, null, {}, {profile: v1}, {profile: [v1], versionId: '1'},
+        ...[[], [null], [url], [v1, v1], [v1, url + '|2.0.0'], [url + '|2.0.0'], [url + '|1.0.1'],
+            [url + '|1'], [v1 + ' '], ['https://example.org/other|1.0.0']].map(profile => ({profile}))];
+    for (const meta of invalid) {
+        assert.throws(() => checkSpecification({...resource, meta}), /supported CARLOS Questionnaire profile/);
+    }
+});
+
 const manifest = {id: 'example', edition: 'current', release: '1.2.3'};
 const primary = {id: manifest.id, edition: manifest.edition, pages: [{}]};
 const history = 'assets/history-local_1.json';
@@ -45,7 +67,7 @@ const workflow = {current: 'form.json', selection: 'verified-origin-only', sourc
 function questionnaire(suffix, template, components = {}) {
     const data = Buffer.from(JSON.stringify({format: 1, template, ...components})).toString('base64');
     return {
-        resourceType: 'Questionnaire', version: manifest.release,
+        resourceType: 'Questionnaire', meta: {profile: [v1]}, version: manifest.release,
         url: 'https://carlos-emr.github.io/native-forms/Questionnaire/' + manifest.id + suffix,
         extension: [{url: 'https://carlos-emr.github.io/native-forms/StructureDefinition/native-layout',
             valueAttachment: {contentType: 'application/json', data}}]

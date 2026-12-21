@@ -4,6 +4,22 @@ A package carries a [FHIR R4 Questionnaire](https://hl7.org/fhir/R4/questionnair
 
 Clinical approval remains separate. A valid resource can still display the wrong wording, put an answer in the wrong column or fail to preserve a historic record. See the [page-by-page comparison](visual-parity.md) and [per-form requirements](specifications.md).
 
+## CARLOS specification v1
+
+A new definition declares the exact [CARLOS native Questionnaire profile](fhir/native-questionnaire.json) in the FHIR R4 [Meta.profile](https://hl7.org/fhir/R4/resource.html#Meta) array. CARLOS uses the versioned canonical to select the rules for reading the whole definition before decoding its layout. The only supported version is **1.0.0**. The server resolves it locally. It never downloads instructions from a package URL.
+
+| Value | Purpose |
+|---|---|
+| `meta.profile[0]` ending in `\|1.0.0` | Selects the CARLOS v1 specification for every primary and alternate Questionnaire. |
+| `Questionnaire.version` | Identifies this release of the individual form. It must equal the package manifest release, such as `2.0.2` for Rourke 2020. |
+| `Questionnaire.url` | Identifies this form and presentation independently of the release. |
+| `format` inside the attachment | Chooses the layout encoding. v1 requires layout format 1. |
+| `manifest.json` and the clinical ledger | Bind exact bytes to an approved release and recorded visit. A profile declaration provides no authority to install, read or write. |
+
+This is a versioned FHIR profile. The exact-one rule and the closed set of supported elements are CARLOS requirements. An unversioned canonical, a second profile, a duplicate profile, a different namespace or a different version fails installation. A release number, filename, SDC marker or recognized layout cannot substitute for the declaration. The server checks all alternate presentations, even if the clinician opens only the primary one. A failed definition must never switch a saved visit to another edition.
+
+To publish an update, retain the complete old package, increment the individual release, generate each Questionnaire, verify the package and approve the new manifest digest separately. Preserve the old ledger entries. A frozen server inventory identifies the previously issued packages by exact manifest digest, form and release after all file checks. These definitions predate profile declarations. Only an explicit historical lookup, with a different active digest in a format 2 catalogue, may use one of these definitions. A new installation or a current root must supply v1. A captured visit may use its own archived bytes when the current definition is unavailable. Editing any file, recomputing a manifest or adding a catalogue entry cannot grant that exception. Never rewrite an archive or add the profile to a stored visit.
+
 ## What travels in the Questionnaire
 
 | Location in the resource | Meaning |
@@ -17,10 +33,13 @@ Clinical approval remains separate. A valid resource can still display the wrong
 | `artifact-versionAlgorithm` and `answerOption.valueCoding.system` | Every current package declares semantic versioning. Every coded choice has a project URI scoped to its form and linkId. Codes preserve the existing stored values. Older R4 packages remain readable. |
 | `modifierExtension[0]` and `implicitRules` | The HL7 SDC rendering-critical marker. CARLOS rejects resources that omit or change these markers or declare extra modifiers. |
 
-The following fragment shows the two distinct identifiers. The ordinary extension carries the layout. The modifier identifies which ordinary extension must be understood.
+The following fragment separates the specification version from the rendering requirement. The ordinary extension carries the layout. The modifier identifies which ordinary extension must be understood.
 
 ```json
 {
+  "meta": {
+    "profile": ["https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0"]
+  },
   "implicitRules": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension",
   "modifierExtension": [{
     "url": "http://hl7.org/fhir/uv/sdc/StructureDefinition/sdc-rendering-criticalExtension",
@@ -35,7 +54,7 @@ The [SDC rendering guide](https://hl7.org/fhir/uv/sdc/en/rendering.html) and [re
 
 ## Inspect the actual screen data
 
-For [Rourke 2017](https://github.com/carlos-emr/carlos-forms-rourke/blob/8033b2fd262c175c84fbee63d7c1eac3566d538a/rourke-2017/assets/questionnaire.json), run the following from the Rourke repository. It reads no patient data and makes no network requests.
+For [Rourke 2017](https://github.com/carlos-emr/carlos-forms-rourke/blob/6eaf92d4b97bdfc32ecc1fd0df931f6353db48a2/rourke-2017/assets/questionnaire.json), run the following from the Rourke repository. It reads no patient data and makes no network requests.
 
 ```sh
 python3 - <<'PY'
@@ -45,7 +64,8 @@ url = 'https://carlos-emr.github.io/native-forms/StructureDefinition/native-layo
 attachment = next(e['valueAttachment'] for e in q['extension'] if e['url'] == url)
 assert attachment['contentType'] == 'application/json'
 layout = json.loads(base64.b64decode(attachment['data'], validate=True))
-print(q['title'], q['version'])
+assert q['meta'] == {'profile': ['https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0']}
+print(q['title'], q['version'], q['meta']['profile'][0])
 print(layout['geometry']['navigation'])
 print(len(layout['geometry']['pages']))
 print(layout['presentation']['layout'])

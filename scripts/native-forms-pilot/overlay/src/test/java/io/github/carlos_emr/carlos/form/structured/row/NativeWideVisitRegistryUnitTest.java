@@ -59,7 +59,7 @@ class NativeWideVisitRegistryUnitTest {
     private static final String ROOT = "carlos.forms.root";
     private static final String CATALOG = "carlos.forms.catalog";
     private static final String VIEW = "formrourke2009complete";
-    private static final String DIGEST = "bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0";
+    private static final String DIGEST = "7a66fcd1d8f9ad9ea6b2216c973c41d6ed059b2ad9648bbf82608f5e70a7c03b";
     private static final String FIRST_CHOICE = "p1_breastFeeding1wOk";
     private static final String FIRST_DEFAULT = "p1_breastFeeding1wNotDiscussed";
     private static final String SECOND_DEFAULT = "p2_breastFeeding2mNotDiscussed";

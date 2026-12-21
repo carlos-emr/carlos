@@ -52,6 +52,9 @@ public final class InstalledFormService {
     private static final String DEFINITION_FILE = "form.json";
     private static final String JSON_SUFFIX = ".json";
 
+    private static final String PRE_PROFILE_MANIFESTS = "/native-forms/pre-profile-manifests.sha256";
+    private static final String PRE_PROFILE_SHA256 =
+            "e03f3622b8fa7e038c1351a95aa4ea7bece52818a5419dea72a7bb2c475a98c7";
     private static final int MAX_FORMS = 512;
     private static final int MAX_FILES = 128;
     private static final int MAX_PACKAGE_BYTES = 64 * 1024 * 1024;
@@ -207,7 +210,7 @@ public final class InstalledFormService {
                 && edition.equals(definition.path(EDITION).textValue())
                 && language.equals(definition.path("locale").textValue())
                 && license.equals(definition.path(MANIFEST_LICENSE).textValue()), "Manifest and form metadata differ");
-        var source = archiveDigest == null ? NativeQuestionnaire.Source.STANDARD : NativeQuestionnaire.Source.VERIFIED_ARCHIVE;
+        var source = questionnaireSource(id, release, manifestDigest, archiveDigest != null);
         definition = NativeQuestionnaire.project(id, release, definition, assets, resources, source);
         var bindings = loader.project(definition);
         verifyGeometry(assets, resources, definition, images);
@@ -220,10 +223,37 @@ public final class InstalledFormService {
                 license, verified), definition, manifestDigest, Map.copyOf(assets));
     }
 
+    /**
+     * Only a distinct archive request for an exact, frozen manifest can use pre-profile layouts.
+     * A catalog entry, release number or archive directory alone never grants the exception.
+     */
+    static NativeQuestionnaire.Source questionnaireSource(String id, String release, String digest,
+                                                         boolean verifiedArchive) throws IOException {
+        try (var input = InstalledFormService.class.getResourceAsStream(PRE_PROFILE_MANIFESTS)) {
+            if (input == null) throw new NativeQuestionnaire.ProfileException("Missing historical form inventory");
+            var inventory = input.readNBytes(MAX_MANIFEST_BYTES);
+            if (!PRE_PROFILE_SHA256.equals(HexFormat.of().formatHex(sha256().digest(inventory)))) {
+                throw new NativeQuestionnaire.ProfileException("Invalid historical form inventory");
+            }
+            String entry = digest + "  " + id + "/" + release;
+            if (new String(inventory, StandardCharsets.US_ASCII).lines().noneMatch(entry::equals)) {
+                return NativeQuestionnaire.Source.V1;
+            }
+            if (!verifiedArchive) {
+                throw new NativeQuestionnaire.ProfileException(
+                        "Historical package cannot be active. Install a v1 Questionnaire and archive the old release.");
+            }
+            return NativeQuestionnaire.Source.VERIFIED_ARCHIVE;
+        }
+    }
+
     private void discoverPackage(Path dir, String id, Map<String, InstalledForm> forms, Map<String, String> failures) {
         try {
             require(attributes(dir).isDirectory(), "Invalid package directory");
             forms.put(id, readPackage(dir, id, null).form());
+        } catch (NativeQuestionnaire.ProfileException failure) {
+            // Fixed diagnostics only. Never surface filenames or untrusted profile text.
+            failures.put(id, failure.getMessage());
         } catch (IllegalArgumentException | IOException | DirectoryIteratorException _) {
             failures.put(id, "Invalid or unreadable package");
         }

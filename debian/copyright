@@ -26,6 +26,7 @@ Files: database/mysql/migration/common/V1.0.59.90__native_form_ledger.sql
        database/mysql/migration/on/V1.0.59.91__preserve_labreq07_order_fields.sql
        database/mysql/migration/on/V1.0.59.93__preserve_antenatal_2020_history.sql
        docs/native-forms/bc-wcb.md
+       docs/native-forms/fhir/native-questionnaire.json
        docs/native-forms/schema/*.schema.json
        docs/native-forms/stable-2026-differences.md
        docs/native-forms/storage/contracts.py
@@ -82,6 +83,7 @@ Files: database/mysql/migration/common/V1.0.59.90__native_form_ledger.sql
        src/main/java/io/github/carlos_emr/carlos/util/FormXmlChecksum.java
        src/main/webapp/WEB-INF/jsp/form/structured/*.jsp
        src/main/webapp/WEB-INF/tags/legacyGrowthGraphs.tag
+       src/main/resources/native-forms/pre-profile-manifests.sha256
        src/main/webapp/WEB-INF/tags/legacyRourkeAge.tag
        src/main/webapp/css/native-forms/*.css
        src/main/webapp/js/native-forms/*.js
@@ -112,10 +114,12 @@ Files: database/mysql/migration/common/V1.0.59.90__native_form_ledger.sql
        src/test/java/io/github/carlos_emr/carlos/form/structured/*.java
        src/test/java/io/github/carlos_emr/carlos/form/util/JasperTextGuardUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/RourkeJasperChoicesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplay2ActionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollingDaoUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactoryUnitTest.java
+       src/test/resources/io/github/carlos_emr/carlos/form/structured/layout-features-questionnaire.json
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-only
 

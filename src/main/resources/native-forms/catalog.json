@@ -10,6 +10,7 @@
       "table": "form2MinWalk",
       "family": "rehab",
       "manifests": [
+        "39835e8dc028dccf56b13058a44c246fcf27e0bb534722317cdc2c9f822bde6f",
         "7dc7c58073526a8e9bf321749d58e7f74cb542bdec0f55af00c8e0420e0146e4",
         "fa98631296f8b848d9e5980061c3ecb485f693756752d1c5d35b8355beebbbcc",
         "f8020f8e2ed7f16ae4fd46c87318feb1c2b7db5d64cf4da69f0abc9b4ecd884f",
@@ -27,6 +28,7 @@
       "table": "formInternetAccess",
       "family": "rehab",
       "manifests": [
+        "64808860bef582834f2d729de16d0c41b2909b8ecc5bf08ff1317277fd5d6ad7",
         "d1a91f7b4ea9489a32e432753e0447da74a14b8dbc414b7bb62f410e920f7991",
         "ba20ad8510ad2dcf8ab1fb0cf33dc9368266d60da7d39e67376ddeaa89d4d4e5",
         "fb0add9a38fe5d5efb2154aa7257fe869c62b55ee5c403b08f987f8f31685ce9",
@@ -44,6 +46,7 @@
       "table": "formTreatmentPref",
       "family": "rehab",
       "manifests": [
+        "85a7244505ecae22b05c0bf71b102619cf8b4d6d1ecaec22e8ecb9b7e6d267a2",
         "bf6c2c80e083308f639bb0fbca9e96dea07bb01d0956eb170ef7794470f84834",
         "27d8ff5af7f179c416a699b1534c02095e3b5a64c87c61102d56d48922f6bf72",
         "be82cff9715c29fdc50fd69770c8bcf7336b9be5bf13b81ce9946c85403f6387",

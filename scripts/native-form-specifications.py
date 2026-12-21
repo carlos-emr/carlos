@@ -537,9 +537,20 @@ def candidate_assets(payload, features):
                 'Unresolved score bindings')
 
 
+def verify_profiles(payload, release):
+    require('assets/questionnaire.json' in payload, 'Missing primary Questionnaire')
+    expected_profile = 'https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0'
+    for name, resource in payload.items():
+        if name.startswith('assets/questionnaire') and name.endswith('.json'):
+            require(isinstance(resource, dict) and resource.get('resourceType') == 'Questionnaire'
+                    and resource.get('version') == release and resource.get('meta') == {'profile': [expected_profile]},
+                    f'{name} must declare specification v1 and the form release')
+
+
 def audit(directory, title, count, schemas, qualification, bootstrap):
     key = directory.name
     manifest, digest, payload = package(directory, schemas)
+    verify_profiles(payload, manifest['release'])
     form = payload['form.json']
     contract = payload['assets/capabilities.json']
     routes = payload['assets/routes.json']

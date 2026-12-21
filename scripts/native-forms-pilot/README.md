@@ -28,11 +28,14 @@ The detached copy includes the tracked `dependencies-lock.json`. Maven checks th
 
 The preparer has no database connection. It refuses an existing target, a changed wiring patch or an unverified release. It checks the review manifest and every listed file, adjusts the Ontario pilot capabilities in the staged copy, updates only their manifest digest, and verifies the exact pilot manifest and catalog. The source package remains in review. A later release needs a fresh compatibility review and new test vectors.
 
+Package release `2.0.1` declares the version 1 native Questionnaire profile in `meta.profile` as `https://carlos-emr.github.io/native-forms/StructureDefinition/native-questionnaire|1.0.0`. The Questionnaire version follows the package release. The clinical edition remains 2009. A fresh rehearsal accepts only this versioned package. Keep prior detached results bound to their original builds. Leave their ledgers unchanged. Historical OSCAR records are still read from the original table with their original values.
+
 | Verified input or output | SHA-256 |
 | --- | --- |
-| Review manifest | `a0121b608931c8bae939538d31217d1a51f7d016b981d4466499b56f2f852ab9` |
-| Pilot manifest | `bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0` |
-| Pilot catalog | `7d2b34c5dbbe9e1d84647d3d11f1ef649ab763a661bb393b75da12fe779a794e` |
+| Review manifest | `e66e3881d9c118861df388c8668abd354b27897557fa2c63d8fcfc2c09278818` |
+| Questionnaire in both packages | `dc118fe6b7a2e163af502e35cc55b62a1abdf5c15ee4e1a0615c9fbef5abc8a7` |
+| Pilot manifest | `7a66fcd1d8f9ad9ea6b2216c973c41d6ed059b2ad9648bbf82608f5e70a7c03b` |
+| Pilot catalog | `945c10be33f9b62e7e38a9206d13955d9ad112c9db1347559faa7cb1ce076737` |
 | Ordered SQL contract | `22e129ae8cf9562382509ec5b2a7d9db364380509b2f6e6d64debb8cb079b68a` |
 | BC OSCAR 19 physical contract | `2c4e10915db3370d58b84a536bb091133d58ffacd5f9b5cd4dda55715a164a84` |
 
@@ -73,7 +76,7 @@ In the original browser trials, editing only the birth remarks on a fresh form s
 
 The detached 2009 adapter restores the first-save behaviour only for the pinned package and a new visit (`source == 0`). The earlier pilot treated every initial selection as a visual hint and lost these choices on reopening a new record. The preview and the first save now use the same copy of the draft. The package identifies one initial radio in 347 of its 351 groups. A replacement or explicit clear takes priority over the initial choice. The other four groups remain unanswered unless edited.
 
-Every existing record, including one created by an earlier pilot, opens from its stored values. Reopening or saving an unrelated edit must preserve absent columns, SQL nulls, cleared groups, conflicts and unrecognized values. A missing historical choice is never inferred from the current screen. This adapter never backfills historical rows. The shared renderer keeps its existing treatment of visual hints. A storage adapter must explicitly opt in to first-save initial choices.
+Each verified historical record in the current rehearsal opens from its stored values. Reopening or saving an unrelated edit must preserve absent columns, SQL nulls, cleared groups, conflicts and unrecognized values. A missing historical choice is never inferred from the current screen. This adapter never backfills historical rows. The shared renderer keeps its existing treatment of visual hints. A storage adapter must explicitly opt in to first-save initial choices.
 
 Keep the original rows, generated revisions, screenshots and reports inside the protected synthetic trial. A save receipt identifies the chart and revision. Keep it with the trial evidence and never include patient details, draft text, credentials or request bodies in diagnostics.
 
@@ -175,7 +178,7 @@ For the visual baseline, capture the blank stock form from the unmodified CARLOS
 * Root metadata files `rourke-2009--p2.json`, `--p3.json` and `--p4.json` with HTTP status and actual scroll coordinates. For the original reference these held `{"status":200,"scroll":[1101,2]}`, `[1943,2]` and `[2512,2]` respectively.
 
 ```sh
-node --test "$KIT/single-chart.test.cjs"
+node --test "$CARLOS/scripts/native-forms-pilot-single-chart.test.js"
 node "$KIT/acceptance.cjs" "$RUN" "$LOCAL_READ_OPTIONS" "$STOCK_REFERENCE"
 ```
 
@@ -200,7 +203,20 @@ Two separate trials imported revisions 1 and 2 from fresh OSCAR 19.5036 Ontario 
 * The earlier pilot omitted the conditional Growth Chart shortcut and kept `Reviewed after import` on one stored line. Stock Ontario CARLOS inserted a carriage return and line feed before `import` with `wrap="physical"` and 17 columns. These are regression cases for the combined guide checks above.
 * Across the three trials, Poppler 25.03.0 extracted all 33 PDFs (196 pages) without warnings. All 264 nonblank Guide III template lines appeared in every full report and preview. MuPDF 1.26.11 reported `invalid marked content and clip nesting` when extracting and rendering each of the 12 graph PDFs and each unchanged `GrowthChartRourke2009*.pdf` template. The eight added graph points in the two import trials were within 0.08 PDF points of expected positions. The graph warnings remain open.
 
+## Recovery after two-chart browser testing
+
+The isolated pilot on CARLOS `90186d0ffb` retained both original visits from each province. Save and Save and Exit returned HTTP 200. A concurrent edit based on an obsolete revision returned HTTP 409. The checks below include a subsequent save and its report. Visible comparisons count repeated observations across visits and actions.
+
+| Province | Imported cells unchanged | Visible answer comparisons | PDFs / pages | Physical cells restored | Cells read through the view |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| ON | 2,454 | 14,604 | 7 / 39 | 6,228 | 6,135 |
+| BC | 1,626 | 14,604 | 7 / 36 | 5,400 | 6,135 |
+
+The same-name restore retained five ledger entries, all 13 write denials, the next archive ID of 3 and the next revision ID of 6 in each province. This evidence predates the v1 metadata update.
+
 ## Limits and disposal
+
+For a bounded recovery test, stop the application before taking a consistent backup across storage engines. Restore to an isolated MariaDB instance under the original database name. On MariaDB 11.8 the parsed projection includes database qualifiers. Restoring under a different name changes the projection digest even when all stored rows and the unqualified view SQL match. Keep the original profile and digest intact. Verify the archive, header, four guides, profile, ledger, notes, projection, sequence counters, foreign keys and revision guards before any use. This exercise covers only the partition.
 
 The first live synthetic rehearsal used the prior integrated test WAR. A [second rehearsal](../../docs/native-forms/release-2026.08.md) used the detached kit and repeated the screen, save, conflict, storage and report checks. The results apply to the builds identified in the report. Re-run the acceptance procedure with each host revision. Do not infer PDF identity from the screen comparison. The historical report lacks direct placements for 414 keys. Continuations, old help targets, a fontanelle label and the corrected Guide III printout still need clinical and rights review.
 

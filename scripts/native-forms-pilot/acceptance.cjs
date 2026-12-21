@@ -31,7 +31,7 @@ const base = 'http://127.0.0.1:13657/carlos';
 const origin = new URL(base).origin;
 const klass = 'Rourke2009',
   table = 'formRourke2009';
-const release = 'bce7169ba20efb66e995d2f77acbcf642f5e5addabedc46abb2d4b9c315d0da0';
+const release = '7a66fcd1d8f9ad9ea6b2216c973c41d6ed059b2ad9648bbf82608f5e70a7c03b';
 assert.equal(process.argv.length, 5, 'Pass fresh pilot directory, protected MariaDB client options and same-day stock reference directory');
 const [root, client, stock] = process.argv.slice(2).map(p => fs.realpathSync(p));
 const output = path.join(root, 'evidence');
@@ -47,7 +47,7 @@ const hash = b => createHash('sha256').update(b).digest('hex');
 const original = JSON.parse(fs.readFileSync(path.join(root, 'expected.json'), 'utf8'));
 assert.equal(hash(JSON.stringify(original)), 'e5ab85bd97a1c060e71d7a25cdbc2e41b7f33911afe1b4abe1c8beb842e46276');
 assert.equal(hash(fs.readFileSync(path.join(root, 'stage/rourke-2009/manifest.json'))), release);
-assert.equal(hash(fs.readFileSync(path.join(root, 'catalog.json'))), '7d2b34c5dbbe9e1d84647d3d11f1ef649ab763a661bb393b75da12fe779a794e');
+assert.equal(hash(fs.readFileSync(path.join(root, 'catalog.json'))), '945c10be33f9b62e7e38a9206d13955d9ad112c9db1347559faa7cb1ce076737');
 const keys = Object.keys(original);
 assert.equal(keys.length, 1227);
 assert.equal(fs.statSync(client).mode & 0o077, 0, 'Use a private MariaDB options file');
