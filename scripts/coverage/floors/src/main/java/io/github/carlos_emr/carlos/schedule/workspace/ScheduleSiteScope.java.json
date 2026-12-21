@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleSiteScope.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 11,
+    "executableLines": 12,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "c7bdce6bb31688d4df15aa884888f29f476b26bb"
+    "sourceBlob": "26d28dd036a4c017caef442964a792a73a45330d"
   },
-  "evidenceSha256": "b66c9760fd2ded50604d65fa8b8f89237102a49d5aa407f9b5c06632c8d18566"
+  "evidenceSha256": "9b6eb190c1970bdb53ccf5b83aca466d66d3ac95ac3ed740c17b89bcc25faa7a"
 }

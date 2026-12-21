@@ -1,0 +1,138 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "3afbf636338ea8846134104a829817e38a170f92",
+  "comparisonSha256": "0da372062fa52ab2f80b0cc472ebf9d93685af51ae3c30b8a0ff944c653efdbb",
+  "baselineCommit": "36420fa083cbf82384e8e812ff9298764d6d7906",
+  "baselineSourceTree": "3afbf636338ea8846134104a829817e38a170f92",
+  "baselineReportSha256": "50123bc50266c7bd14ba261ccd563d2849c533c23934399af81748fa34fac068",
+  "baselineLane": "focused JaCoCo measurement: the 298 test classes that reference the Schedule Workspace (#7452) branch sources, H2 lane, 7012 tests, 0 failures, 49 MariaDB-only skips",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/provider/web/ProviderPropertyAction.java": {
+      "executableLines": 143,
+      "lines": 82.52,
+      "instructions": 86.89,
+      "branches": 94.0,
+      "sourceBlob": "be700c08cdaf4e63cacfa45bbf5b6875b356bcb1"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleAppointmentComposer.java": {
+      "executableLines": 269,
+      "lines": 99.26,
+      "instructions": 98.33,
+      "branches": 85.38,
+      "sourceBlob": "0ba43042334f99d68593839a917c3c1e381d9822"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleDayDataLoader.java": {
+      "executableLines": 131,
+      "lines": 92.37,
+      "instructions": 92.55,
+      "branches": 76.32,
+      "sourceBlob": "8ac7c4fbeb0c1b288518e81d60f850df01211c37"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleMovePersister.java": {
+      "executableLines": 45,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "b006dd91990073db0c5239338c856fad05d86294"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleMoveValidator.java": {
+      "executableLines": 111,
+      "lines": 97.3,
+      "instructions": 98.16,
+      "branches": 98.11,
+      "sourceBlob": "a31ba3533d65047a1a519f82f7ad07115d8f3bfb"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleRangeComposer.java": {
+      "executableLines": 165,
+      "lines": 98.18,
+      "instructions": 98.39,
+      "branches": 97.44,
+      "sourceBlob": "7a7e22754f28b58e36ffe28a1a5a676682ca589b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleReferenceLoader.java": {
+      "executableLines": 34,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.43,
+      "sourceBlob": "4d10f66c58205545fa32ac8a9813f5bb8cba1927"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleResourceResolver.java": {
+      "executableLines": 168,
+      "lines": 99.4,
+      "instructions": 99.68,
+      "branches": 92.76,
+      "sourceBlob": "93100a4304fd64e280bc19f47ea2ca52c42bf1ac"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleSiteScope.java": {
+      "executableLines": 12,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "26d28dd036a4c017caef442964a792a73a45330d"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleTemplateComposer.java": {
+      "executableLines": 67,
+      "lines": 98.51,
+      "instructions": 99.41,
+      "branches": 92.11,
+      "sourceBlob": "bd56e7618693c9d2c1cb404846dfb482bcd7b0ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleViewRoute.java": {
+      "executableLines": 91,
+      "lines": 97.8,
+      "instructions": 99.39,
+      "branches": 90.48,
+      "sourceBlob": "1dd04a6e5a2ed687ce6f9e723539f361674572dc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWallClock.java": {
+      "executableLines": 46,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.39,
+      "sourceBlob": "70f4a2426ad7334e24925cb3bc1655721581551a"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceContextAction.java": {
+      "executableLines": 76,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.28,
+      "sourceBlob": "8ac547644f7a05206de313a4a480ff777d987e9e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceEventsAction.java": {
+      "executableLines": 28,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "84c307c421f828890ed5df242766b38b3dd1e326"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceMoveAction.java": {
+      "executableLines": 46,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 94.74,
+      "sourceBlob": "2666a4c40ddc240aff04c795e0ff0ab2073aca1c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspacePreferenceResolver.java": {
+      "executableLines": 16,
+      "lines": 100.0,
+      "instructions": 95.7,
+      "branches": 87.5,
+      "sourceBlob": "57b06e81ef536a0afa962bf09c94d30278cc6592"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceViewModelAssembler.java": {
+      "executableLines": 158,
+      "lines": 93.67,
+      "instructions": 98.26,
+      "branches": 92.63,
+      "sourceBlob": "7201ef870290de1c86b7815d942456a60d1ec1ed"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ViewScheduleWorkspaceAction.java": {
+      "executableLines": 43,
+      "lines": 95.35,
+      "instructions": 95.21,
+      "branches": 100.0,
+      "sourceBlob": "06f0c3aaf8c2d4714cd1b50ae1eb8ed4ec476688"
+    }
+  }
+}

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleAppointmentComposer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 266,
-    "lines": 99.25,
+    "executableLines": 269,
+    "lines": 99.26,
     "instructions": 98.38,
-    "branches": 84.76,
-    "sourceBlob": "9f75f148a11d60836cf9410816a5caf4f1fb937c"
+    "branches": 85.38,
+    "sourceBlob": "0ba43042334f99d68593839a917c3c1e381d9822"
   },
-  "evidenceSha256": "397045b4c60f8adbbce69bac3aac2f00ed6622886812441c7b302631d12c15eb"
+  "evidenceSha256": "9b6eb190c1970bdb53ccf5b83aca466d66d3ac95ac3ed740c17b89bcc25faa7a"
 }
