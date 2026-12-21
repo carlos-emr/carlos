@@ -42,8 +42,8 @@ import org.xml.sax.SAXParseException;
 
 /**
  * Temporary differential proof: the new tree, writer and parser against JDOM 2.0.6.1, the library
- * they replace. Every case is run through both; the outputs in four formats, a structural dump of
- * both trees, or the failure each one reports must be the same. Deleted in Task 7 with JDOM.
+ * they replace. Every case is run through both; the outputs in all eight formats, a structural dump
+ * of both trees, or the failure each one reports must be the same. Deleted in Task 7 with JDOM.
  *
  * <p>JDOM is used only through its public API. All inputs are synthetic or files already in the
  * source tree; nothing is logged.
@@ -54,17 +54,44 @@ class XmlTreeJdomParityUnitTest {
 
     private static final int LONG_OUTPUT = 100_000;
     private static final int MISMATCHES_SHOWN = 10;
+    /** Reparsed generated trees that are not well-formed, refused by both parsers alike (measured). */
+    private static final int REPARSE_REFUSED = 438;
+    /** Generated switch documents refused by both parsers, all for Appendix D's {@code ]]>} rule (measured). */
+    private static final int SWITCH_DOCUMENTS_REFUSED = 249;
+    /** TrAX escaping switches in the 20,000 generated switch documents (measured). */
+    private static final int GENERATED_SWITCHES = 140_745;
+    /** Generated trees holding at least one TrAX escaping switch, and the switches in them (measured). */
+    private static final int TREES_WITH_SWITCHES = 1_821;
+    private static final int SWITCHES_IN_TREES = 5_836;
 
     private record Style(String name, XmlFormat ours, Supplier<Format> jdom) {
     }
 
-    private static final List<Style> STYLES = List.of(
-            new Style("raw", XmlFormat.raw(), Format::getRawFormat),
-            new Style("raw+expandEmpty", XmlFormat.raw().withExpandedEmptyElements(),
-                    () -> Format.getRawFormat().setExpandEmptyElements(true)),
-            new Style("raw+literalSupplementary", XmlFormat.raw().withLiteralSupplementaryCharacters(),
-                    () -> Format.getRawFormat().setEscapeStrategy(c -> false)),
-            new Style("pretty", XmlFormat.pretty(), Format::getPrettyFormat));
+    /** Every {@link XmlFormat}: raw and pretty, each with and without expanded empty elements and literal supplementary characters. */
+    private static final List<Style> STYLES = styles();
+
+    private static final String DISABLE = "javax.xml.transform.disable-output-escaping";
+    private static final String ENABLE = "javax.xml.transform.enable-output-escaping";
+
+    private static List<Style> styles() {
+        List<Style> styles = new ArrayList<>();
+        for (boolean pretty : new boolean[] {false, true}) {
+            for (boolean expand : new boolean[] {false, true}) {
+                for (boolean literal : new boolean[] {false, true}) {
+                    String name = (pretty ? "pretty" : "raw") + (expand ? "+expandEmpty" : "") + (literal ? "+literalSupplementary" : "");
+                    styles.add(new Style(name, new XmlFormat(pretty, expand, literal), () -> {
+                        Format format = pretty ? Format.getPrettyFormat() : Format.getRawFormat();
+                        format.setExpandEmptyElements(expand);
+                        if (literal) {
+                            format.setEscapeStrategy(c -> false);
+                        }
+                        return format;
+                    }));
+                }
+            }
+        }
+        return List.copyOf(styles);
+    }
 
     /** What one side did with one case: the outputs and the tree, or how it failed. */
     private record Outcome(String failure, List<String> results) {
@@ -123,6 +150,8 @@ class XmlTreeJdomParityUnitTest {
     void shouldMatchJdom_forGeneratedTrees() {
         Parity parity = new Parity();
         int operationsRefusedByBoth = 0;
+        int treesWithSwitches = 0;
+        int switches = 0;
         for (long seed = 1; seed <= 3_000; seed++) {
             Twin twin = Twin.generate(seed);
             operationsRefusedByBoth += twin.refusedByBoth;
@@ -130,11 +159,16 @@ class XmlTreeJdomParityUnitTest {
             if (twin.mismatches.isEmpty()) {
                 parity.compare("seed " + seed, describe(twin.ourDocument), describe(twin.jdomDocument));
             }
+            int inTree = countSwitches(twin.ourDocument.getContent());
+            switches += inTree;
+            treesWithSwitches += inTree > 0 ? 1 : 0;
         }
 
         parity.assertNoMismatches();
         assertThat(parity.compared).isEqualTo(3_000);
         assertThat(operationsRefusedByBoth).isPositive();
+        assertThat(treesWithSwitches).isEqualTo(TREES_WITH_SWITCHES);
+        assertThat(switches).isEqualTo(SWITCHES_IN_TREES);
     }
 
     @Test
@@ -148,9 +182,37 @@ class XmlTreeJdomParityUnitTest {
             parity.compareParse("seed " + seed, () -> new ByteArrayInputStream(xml));
         }
 
+        // Text, attribute values and namespace URIs written after a disable-output-escaping switch
+        // are not escaped, so some of these documents are not well-formed: both parsers must refuse
+        // those at the same place with the same message.
         parity.assertNoMismatches();
         assertThat(parity.compared).isEqualTo(3_000);
-        assertThat(parity.refusedByBoth).isZero();
+        assertThat(parity.refusedByBoth).isEqualTo(REPARSE_REFUSED);
+    }
+
+    @Test
+    @DisplayName("20,000 generated documents with TrAX escaping switches parse and write as JDOM's do (Appendix A rule 10)")
+    void shouldMatchJdom_forGeneratedDocumentsWithEscapingSwitches() throws Exception {
+        Parity parity = new Parity();
+        int switches = 0;
+        int refusedUnchecked = 0;
+        for (long seed = 1; seed <= 20_000; seed++) {
+            StringBuilder xml = new StringBuilder();
+            switches += switchDocument(new Random(seed), xml);
+            byte[] bytes = xml.toString().getBytes(UTF_8);
+            Outcome jdom = parity.compareParse("seed " + seed, () -> new ByteArrayInputStream(bytes));
+            if (jdom.refused() && jdom.failure().equals(IllegalArgumentException.class.getName())) {
+                refusedUnchecked++;
+            }
+        }
+
+        // The only refusals are text ending in "]]>" followed by an empty CDATA section, which both
+        // build into one CDATA node and refuse (Appendix D); every other document is accepted.
+        parity.assertNoMismatches();
+        assertThat(parity.compared).isEqualTo(20_000);
+        assertThat(parity.refusedByBoth).isEqualTo(SWITCH_DOCUMENTS_REFUSED);
+        assertThat(refusedUnchecked).isEqualTo(SWITCH_DOCUMENTS_REFUSED);
+        assertThat(switches).isEqualTo(GENERATED_SWITCHES);
     }
 
     @Test
@@ -436,7 +498,8 @@ class XmlTreeJdomParityUnitTest {
         "<", ">", "&", "\"", "'", "\n", "\r", "\t", " ", "\u00a0", "\u0085", "\u2028", "\uD83D\uDE00", "\u00e9"};
     private static final String[] WHITESPACE = {" ", "\t", "\r", "\n"};
     private static final String[] XML_SPACE_VALUES = {"preserve", "default", "PRESERVE", "foo"};
-    private static final String[] PI_TARGETS = {"p", "x-y", "_z", "item"};
+    private static final String[] PI_TARGETS = {"p", "x-y", "_z", "item", DISABLE, ENABLE};
+    private static final String[] SWITCH_TARGETS = {DISABLE, ENABLE};
 
     /** One tree built twice from one operation list: once through the new API, once through JDOM. */
     private static final class Twin {
@@ -513,7 +576,7 @@ class XmlTreeJdomParityUnitTest {
             int index = random.nextInt(ours.size());
             XmlElement our = ours.get(index);
             Element their = jdom.get(index);
-            switch (random.nextInt(16)) {
+            switch (random.nextInt(17)) {
                 case 0, 1 -> {
                     if (depths.get(index) >= 6) {
                         return;
@@ -595,6 +658,20 @@ class XmlTreeJdomParityUnitTest {
                 }
                 case 14 -> both("space=preserve", () -> our.setAttribute("space", "preserve"),
                         () -> their.setAttribute("space", "preserve"));
+                case 15 -> {
+                    // a sequence of TrAX escaping switches, with and without data, some with text between them
+                    int count = 1 + random.nextInt(3);
+                    for (int i = 0; i < count; i++) {
+                        String target = pick(SWITCH_TARGETS);
+                        String data = random.nextBoolean() ? "" : text();
+                        both("addContent(" + target + ")", () -> our.addContent(new XmlProcessingInstruction(target, data)),
+                                () -> their.addContent(new ProcessingInstruction(target, data)));
+                        if (random.nextBoolean()) {
+                            String text = text();
+                            both("addContent(text)", () -> our.addContent(new XmlText(text)), () -> their.addContent(new Text(text)));
+                        }
+                    }
+                }
                 default -> {
                     // replace a prefixed attribute through setAttribute(XmlAttribute) with another prefix for its URI
                     List<XmlAttribute> prefixed = our.getAttributes().stream()
@@ -711,6 +788,98 @@ class XmlTreeJdomParityUnitTest {
         xml.append("</e").append(depth).append('>');
     }
 
+    // ------------------------------------------------------------------ documents with TrAX escaping switches
+
+    private static int countSwitches(List<XmlContent> content) {
+        int switches = 0;
+        for (XmlContent node : content) {
+            if (node instanceof XmlProcessingInstruction pi && (pi.target().equals(DISABLE) || pi.target().equals(ENABLE))) {
+                switches++;
+            } else if (node instanceof XmlElement element) {
+                switches += countSwitches(element.getContent());
+            }
+        }
+        return switches;
+    }
+
+    private static final String[] SWITCHES = {
+        "<?" + DISABLE + "?>", "<?" + ENABLE + "?>", "<?" + DISABLE + " d?>", "<?" + ENABLE + "  x y?>"};
+    private static final String[] SWITCH_TEXT = {
+        "&lt;t&gt;", "a&amp;b", " ", "  ", "\n", "\r\n", "x\ty", "&#13;", "&quot;'", "&#x1F600;", "\u00e9", "]]&gt;", "z"};
+    private static final String[] SWITCH_ATTRIBUTE_VALUES = {"", "&lt;", "&amp;&quot;", "&#10;&#13;&#9;", "&#x1F600;", "'", "v"};
+    private static final String[] SWITCH_NAMESPACE_URIS = {"urn:a&amp;b", "urn:&quot;q&lt;", "urn:x"};
+    private static final String[] TOP_LEVEL_MISC = {"<!--c-->", "<?p d?>", " ", "\n"};
+
+    /**
+     * A document with switches before, inside and after the root, alone and in runs, among text,
+     * CDATA, comments, other instructions, elements with attributes and namespace URIs that need
+     * escaping, and {@code xml:space}.
+     *
+     * @return the number of switches written
+     */
+    private static int switchDocument(Random random, StringBuilder xml) {
+        int switches = topLevelMisc(random, xml);
+        switches += switchElement(random, xml, 0);
+        return switches + topLevelMisc(random, xml);
+    }
+
+    private static int topLevelMisc(Random random, StringBuilder xml) {
+        int switches = 0;
+        int count = random.nextInt(3);
+        for (int i = 0; i < count; i++) {
+            if (random.nextBoolean()) {
+                xml.append(SWITCHES[random.nextInt(SWITCHES.length)]);
+                switches++;
+            } else {
+                xml.append(TOP_LEVEL_MISC[random.nextInt(TOP_LEVEL_MISC.length)]);
+            }
+        }
+        return switches;
+    }
+
+    /** Element {@code e<depth>}, perhaps prefixed, with up to 8 parts; a child element only below depth 3. */
+    private static int switchElement(Random random, StringBuilder xml, int depth) {
+        int switches = 0;
+        String name = (random.nextInt(4) == 0 ? "p:e" : "e") + depth;
+        xml.append('<').append(name);
+        if (name.startsWith("p:") || random.nextInt(4) == 0) {
+            xml.append(" xmlns:p=\"").append(SWITCH_NAMESPACE_URIS[random.nextInt(SWITCH_NAMESPACE_URIS.length)]).append('"');
+        }
+        int attributes = random.nextInt(3);
+        for (int i = 0; i < attributes; i++) {
+            xml.append(" a").append(i).append("=\"").append(SWITCH_ATTRIBUTE_VALUES[random.nextInt(SWITCH_ATTRIBUTE_VALUES.length)]).append('"');
+        }
+        switch (random.nextInt(8)) {
+            case 0 -> xml.append(" xml:space=\"preserve\"");
+            case 1 -> xml.append(" xml:space=\"default\"");
+            default -> {
+                // no xml:space
+            }
+        }
+        xml.append('>');
+        int parts = random.nextInt(9);
+        for (int i = 0; i < parts; i++) {
+            switch (random.nextInt(8)) {
+                case 0, 1, 2 -> {
+                    xml.append(SWITCHES[random.nextInt(SWITCHES.length)]);
+                    switches++;
+                }
+                case 3 -> xml.append(SWITCH_TEXT[random.nextInt(SWITCH_TEXT.length)]);
+                case 4 -> xml.append(random.nextBoolean() ? "<![CDATA[ <c> ]]>" : "<![CDATA[]]>");
+                case 5 -> xml.append(random.nextBoolean() ? "<!--m-->" : "<?p d?>");
+                default -> {
+                    if (depth < 3) {
+                        switches += switchElement(random, xml, depth + 1);
+                    } else {
+                        xml.append(SWITCH_TEXT[random.nextInt(SWITCH_TEXT.length)]);
+                    }
+                }
+            }
+        }
+        xml.append("</").append(name).append('>');
+        return switches;
+    }
+
     // ------------------------------------------------------------------ listed edge documents
 
     private static List<String> edgeDocuments() {
@@ -778,7 +947,18 @@ class XmlTreeJdomParityUnitTest {
                 "<?xml version='1.1'?><a>&#x85;</a>", "<?xml version='1.1'?><a>\u2028</a>",
                 // namespace URIs and attribute values that need escaping
                 "<a xmlns:p='urn:a&amp;b&quot;c&lt;d' p:x='1'/>", "<a xmlns='urn:&#9;x'/>",
-                "<a b='&#xD;&#xA;&#x9;' c='\uD83D\uDE00'>\uD83D\uDE00&#x10FFFF;</a>"));
+                "<a b='&#xD;&#xA;&#x9;' c='\uD83D\uDE00'>\uD83D\uDE00&#x10FFFF;</a>",
+                // TrAX escaping switches (Appendix A rule 10)
+                "<?" + DISABLE + "?><z a='&lt;'>&lt;z&gt;</z>",
+                "<z/><?" + DISABLE + "?><!--m-->",
+                "<r xml:space='preserve'><?" + DISABLE + "?> &lt;a&gt; <k> &lt;b&gt; </k><?" + ENABLE + "?> &lt;c&gt; </r>",
+                "<r><?" + DISABLE + "?>&lt;p&gt;<?" + ENABLE + " x?>&lt;q&gt;</r>",
+                "<r><?" + DISABLE + "?></r>", "<r><?" + ENABLE + "?></r>", "<r><?" + DISABLE + "?><?" + ENABLE + "?></r>",
+                "<r>\n  <?" + DISABLE + "?>\n  &lt;p&gt;\n  <k/>\n</r>",
+                "<?" + ENABLE + "?><?" + DISABLE + " d?>\n<r a='&quot;&#10;'><k b='&amp;'>&#x1F600;&#13;</k></r><?" + ENABLE + "?>",
+                "<r><?javax.xml.transform.Disable-output-escaping?>&lt;a&gt;<?" + DISABLE + "x?>&lt;b&gt;</r>",
+                "<r><k><?" + DISABLE + "?>&lt;k&gt;</k>&lt;a&gt;<?" + DISABLE + "?><p:m xmlns:p='urn:a&amp;&quot;'/><n xmlns='urn:&lt;'/></r>",
+                "<r><?" + DISABLE + "?><![CDATA[ c ]]>  &lt;a&gt;  <!--m--><?" + DISABLE + "?> <?" + ENABLE + "?>&lt;b&gt;<k/></r>"));
         documents.add(withAttributes(200));
         documents.add(withAttributes(201));
         documents.add("<e>".repeat(100) + "</e>".repeat(100));

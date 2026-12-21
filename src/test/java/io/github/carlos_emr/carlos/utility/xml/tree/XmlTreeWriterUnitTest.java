@@ -33,6 +33,8 @@ class XmlTreeWriterUnitTest {
     private static final XmlFormat RAW_EXPAND = XmlFormat.raw().withExpandedEmptyElements();
     private static final XmlFormat PRETTY_EXPAND = XmlFormat.pretty().withExpandedEmptyElements();
     private static final XmlFormat RAW_LITERAL = XmlFormat.raw().withLiteralSupplementaryCharacters();
+    private static final String DISABLE = "javax.xml.transform.disable-output-escaping";
+    private static final String ENABLE = "javax.xml.transform.enable-output-escaping";
 
     private static final String A2 = "<flowsheet xmlns=\"flowsheets.oscarehr.org\" name=\"n\" display_name=\"d\" zeta=\"1\" "
             + "alpha=\"2\" xmlns:x=\"urn:x\" x:b=\"3\"><item value_name=\"v\" measurement_type=\"A1C\" display_name=\"dd\"/></flowsheet>";
@@ -46,6 +48,13 @@ class XmlTreeWriterUnitTest {
             + "<!--before--><?pi x?><r a=\"1\"/><!--after-->";
     private static final String A18 = "<b:e xmlns:z='urn:z' xmlns:b='urn:b' xmlns:a='urn:a' c:p='1' xmlns:c='urn:c' q='2'>"
             + "<b:k xmlns:b='urn:b' a:r='1'/><k xmlns:b='urn:other'><b:m/></k><n xmlns='urn:d'><o/></n></b:e>";
+    private static final String A42_TEXT = "<&\"'\t\r\n\uD83D\uDE00x";
+    private static final String A42_RAW = "<r v=\"&lt;\">" + A42_TEXT + "<k v=\"" + A42_TEXT + "\" /><p:m xmlns:p=\"urn:a&b<\"c\" />"
+            + "<n xmlns=\"urn:d&\"\" />&lt;b&gt;<k v=\"&lt;\" /></r>";
+    private static final String A44 = "<?" + DISABLE + "?><z a='&lt;'>&lt;z&gt;</z>";
+    private static final String A44_AFTER = "<z/><?" + DISABLE + "?><!--m-->";
+    private static final String A48 = "<r xml:space='preserve'><?" + DISABLE + "?> &lt;a&gt; <k> &lt;b&gt; </k><?" + ENABLE + "?> &lt;c&gt; </r>";
+    private static final String A49 = "<r><?" + DISABLE + "?>&lt;p&gt;<?" + ENABLE + " x?>&lt;q&gt;</r>";
 
     @FunctionalInterface
     interface Output {
@@ -227,7 +236,58 @@ class XmlTreeWriterUnitTest {
                 row("A39 3", () -> root("<a xmlns='urn:d'><b xmlns='urn:d'/><c xmlns=''><d xmlns=''/></c></a>").toXml(RAW),
                         "<a xmlns=\"urn:d\"><b /><c xmlns=\"\"><d /></c></a>"),
                 row("A40 first", () -> a40s().toXml(RAW), "<s xmlns:p=\"u\" xmlns:q=\"u\" />"),
-                row("A40 second", () -> a40q().toXml(RAW), "<q xmlns:p=\"u1\" xmlns:q=\"u1\" q:x=\"2\" />"));
+                row("A40 second", () -> a40q().toXml(RAW), "<q xmlns:p=\"u1\" xmlns:q=\"u1\" q:x=\"2\" />"),
+                row("A41 1", () -> r(disable(), t("<a>")).toXml(RAW), "<r><a></r>"),
+                row("A41 2", () -> r(new XmlProcessingInstruction(DISABLE, "x y"), t("<a>")).toXml(RAW), "<r><a></r>"),
+                row("A41 3", () -> r(new XmlProcessingInstruction("javax.xml.transform.Disable-output-escaping", ""), t("<a>")).toXml(RAW),
+                        "<r><?javax.xml.transform.Disable-output-escaping?>&lt;a&gt;</r>"),
+                row("A41 4", () -> r(enable(), t("<a>")).toXml(RAW), "<r>&lt;a&gt;</r>"),
+                row("A42 raw", () -> a42().toXml(RAW), A42_RAW),
+                row("A42 raw + literal", () -> a42().toXml(RAW_LITERAL), A42_RAW),
+                row("A42 pretty", () -> a42().toXml(PRETTY),
+                        "<r v=\"&lt;\">\r\n  " + A42_TEXT + "\r\n  <k v=\"" + A42_TEXT + "\" />\r\n  <p:m xmlns:p=\"urn:a&b<\"c\" />\r\n"
+                                + "  <n xmlns=\"urn:d&\"\" />\r\n  &lt;b&gt;\r\n  <k v=\"&lt;\" />\r\n</r>"),
+                row("A43 1", () -> r(new XmlElement("k").addContent(disable()).addContent(t("<k>")), t("<a>")).toXml(RAW),
+                        "<r><k><k></k>&lt;a&gt;</r>"),
+                row("A43 2", () -> r(disable(), new XmlElement("k").addContent(enable()).addContent(t("<k>")), t("<a>")).toXml(RAW),
+                        "<r><k>&lt;k&gt;</k><a></r>"),
+                row("A43 3", () -> r(disable(), new XmlElement("k").addContent(t("<k>")), t("<a>")).toXml(RAW),
+                        "<r><k><k></k><a></r>"),
+                row("A44 raw", () -> parse(A44).toXml(RAW), DECLARATION + "<z a=\"<\"><z></z>\r\n"),
+                row("A44 pretty", () -> parse(A44).toXml(PRETTY), DECLARATION + "\r\n<z a=\"<\"><z></z>\r\n"),
+                row("A44 root", () -> root(A44).toXml(RAW), "<z a=\"&lt;\">&lt;z&gt;</z>"),
+                row("A44 after raw", () -> parse(A44_AFTER).toXml(RAW), DECLARATION + "<z /><!--m-->\r\n"),
+                row("A44 after pretty", () -> parse(A44_AFTER).toXml(PRETTY), DECLARATION + "<z />\r\n\r\n<!--m-->\r\n"),
+                row("A45 1 raw", () -> r(disable()).toXml(RAW), "<r></r>"),
+                row("A45 1 raw + expand", () -> r(disable()).toXml(RAW_EXPAND), "<r></r>"),
+                row("A45 1 pretty", () -> r(disable()).toXml(PRETTY), "<r>\r\n  \r\n</r>"),
+                row("A45 1 pretty + expand", () -> r(disable()).toXml(PRETTY_EXPAND), "<r>\r\n  \r\n</r>"),
+                row("A45 2 raw", () -> r(disable(), enable()).toXml(RAW), "<r></r>"),
+                row("A45 2 raw + expand", () -> r(disable(), enable()).toXml(RAW_EXPAND), "<r></r>"),
+                row("A45 2 pretty", () -> r(disable(), enable()).toXml(PRETTY), "<r>\r\n  \r\n  \r\n</r>"),
+                row("A45 2 pretty + expand", () -> r(disable(), enable()).toXml(PRETTY_EXPAND), "<r>\r\n  \r\n  \r\n</r>"),
+                row("A46 1", () -> r(disable(), t("<a>")).toXml(PRETTY), "<r>\r\n  <a>\r\n</r>"),
+                row("A46 2", () -> r(enable(), t("<a>")).toXml(PRETTY), "<r>\r\n  \r\n  &lt;a&gt;\r\n</r>"),
+                row("A46 3", () -> r(disable(), disable(), t("<a>")).toXml(PRETTY), "<r>\r\n  \r\n  \r\n  <a>\r\n</r>"),
+                row("A46 4", () -> r(disable(), enable(), t("<a>")).toXml(PRETTY), "<r>\r\n  \r\n  &lt;a&gt;\r\n</r>"),
+                row("A46 5", () -> r(disable(), t("<a>"), enable(), t("<b>")).toXml(PRETTY), "<r>\r\n  <a>\r\n  &lt;b&gt;\r\n</r>"),
+                row("A46 6", () -> r(t("a"), disable()).toXml(PRETTY), "<r>\r\n  a\r\n  \r\n</r>"),
+                row("A46 7", () -> r(disable(), t(" "), new XmlElement("k")).toXml(PRETTY), "<r>\r\n  \r\n  <k />\r\n</r>"),
+                row("A46 8", () -> r(disable(), new XmlComment("m"), t("<a>")).toXml(PRETTY),
+                        "<r>\r\n  \r\n  <!--m-->\r\n  <a>\r\n</r>"),
+                row("A46 9", () -> r(disable(), new XmlCdata("c"), t("<a>")).toXml(PRETTY), "<r>\r\n  <![CDATA[c]]><a>\r\n</r>"),
+                row("A46 10", () -> r(disable(), t("  a\nb\r\nc\rd  ")).toXml(PRETTY), "<r>\r\n  a\nb\r\nc\rd\r\n</r>"),
+                row("A47 1", () -> r(disable(), new XmlElement("k").addContent(t("<k>")), t("<a>")).toXml(PRETTY),
+                        "<r>\r\n  \r\n  <k><k></k>\r\n  <a>\r\n</r>"),
+                row("A47 2", () -> r(new XmlElement("k").addContent(disable()).addContent(t("<k>")), t("<a>")).toXml(PRETTY),
+                        "<r>\r\n  <k>\r\n    <k>\r\n  </k>\r\n  &lt;a&gt;\r\n</r>"),
+                row("A47 3", () -> r(disable(), new XmlElement("k").addContent(disable()).addContent(t("<k>"))).toXml(PRETTY),
+                        "<r>\r\n  \r\n  <k>\r\n    \r\n    <k>\r\n  </k>\r\n</r>"),
+                row("A47 4", () -> r(disable(), new XmlElement("k").addContent(enable()).addContent(t("<k>")), t("<a>")).toXml(PRETTY),
+                        "<r>\r\n  \r\n  <k>\r\n    &lt;k&gt;\r\n  </k>\r\n  <a>\r\n</r>"),
+                row("A48", () -> root(A48).toXml(PRETTY), "<r xml:space=\"preserve\"> <a> <k> <b> </k> &lt;c&gt; </r>"),
+                row("A49 raw", () -> root(A49).toXml(RAW), "<r><p>&lt;q&gt;</r>"),
+                row("A49 pretty", () -> root(A49).toXml(PRETTY), "<r>\r\n  <p>\r\n  &lt;q&gt;\r\n</r>"));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -315,6 +375,13 @@ class XmlTreeWriterUnitTest {
     }
 
     @Test
+    @DisplayName("A49: the parser keeps the TrAX escaping switches as ordinary processing instructions")
+    void shouldKeepEscapingSwitches_asProcessingInstructions() throws Exception {
+        assertThat(root(A49).getContent()).containsExactly(new XmlProcessingInstruction(DISABLE, ""), new XmlText("<p>"),
+                new XmlProcessingInstruction(ENABLE, "x"), new XmlText("<q>"));
+    }
+
+    @Test
     @DisplayName("a processing instruction's data is written after one space, verbatim")
     void shouldWriteInstructionDataVerbatim_afterOneSpace() {
         assertThat(new XmlElement("r").addContent(new XmlProcessingInstruction("p", " d")).toXml(RAW))
@@ -397,6 +464,39 @@ class XmlTreeWriterUnitTest {
             i.addContent(node);
         }
         return i;
+    }
+
+    private static XmlElement r(XmlContent... content) {
+        XmlElement r = new XmlElement("r");
+        for (XmlContent node : content) {
+            r.addContent(node);
+        }
+        return r;
+    }
+
+    private static XmlText t(String text) {
+        return new XmlText(text);
+    }
+
+    private static XmlProcessingInstruction disable() {
+        return new XmlProcessingInstruction(DISABLE, "");
+    }
+
+    private static XmlProcessingInstruction enable() {
+        return new XmlProcessingInstruction(ENABLE, "");
+    }
+
+    /** A42: values written while escaping is off, then on again; the start tag of {@code r} precedes the switch. */
+    private static XmlElement a42() {
+        return new XmlElement("r").setAttribute("v", "<")
+                .addContent(disable())
+                .addContent(t(A42_TEXT))
+                .addContent(new XmlElement("k").setAttribute("v", A42_TEXT))
+                .addContent(new XmlElement("m", XmlNamespace.of("p", "urn:a&b<\"c")))
+                .addContent(new XmlElement("n", XmlNamespace.of("urn:d&\"")))
+                .addContent(enable())
+                .addContent(t("<b>"))
+                .addContent(new XmlElement("k").setAttribute("v", "<"));
     }
 
     private static XmlElement a37(Consumer<XmlElement> edit) {

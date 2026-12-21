@@ -154,7 +154,9 @@ to D. Those appendices are normative.
   line and column.
 - **Tree nodes are not thread-safe.** Never store an `XmlDocument`, `XmlElement` or
   `XmlTreeParser` in a static field or in a field of a shared (Spring singleton) object.
-- **Toolchain:** `export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 PATH=$JAVA_HOME/bin:$PATH`.
+- **Toolchain:** `export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64`, then
+  `export PATH="$JAVA_HOME/bin:$PATH"` (two commands: in one `export`, `$JAVA_HOME` would expand
+  before it is set).
   Baseline `mvn -B -ntp -DskipTests test-compile` passes at `4c13d85459`.
 
 ## Review Focus
@@ -1101,6 +1103,35 @@ Rules:
      - Exactly `default`: back to `pretty`.
      - Any other value, another letter case (`PRESERVE`), or a `space` attribute in no namespace:
        no change (A34).
+10. **TrAX output-escaping switches** (`javax.xml.transform.Result.PI_DISABLE_OUTPUT_ESCAPING`
+    and `PI_ENABLE_OUTPUT_ESCAPING`). JDOM's outputter honours them by default, so the old writer
+    did. In rows A41 to A49, `D` and `E` are processing instructions with these two targets and
+    empty data, `r[...]` is a built element `r` with that content in order, and a quoted string
+    is a text node.
+    - A processing instruction whose target is exactly `javax.xml.transform.disable-output-escaping`
+      or `javax.xml.transform.enable-output-escaping` (letter case matters; any data) is never
+      written. It turns escaping off or on. Any other target, `Disable-output-escaping` included,
+      is an ordinary instruction (A41).
+    - While escaping is off, text, attribute values and namespace declaration URIs are written
+      exactly as stored: no entities, no character references, no line-end conversion, and
+      characters above U+FFFF literal whatever the format (rules 5 to 7 do not apply). The output
+      need not be well-formed. Names, CDATA, comments and other instructions are unaffected (A42).
+    - Escaping is on at the start of every `toXml` call, an element written alone included. The
+      state flows through the document's top-level nodes into the root. An element's start tag
+      and content are written in the state in force where the element starts, and that state is
+      restored after its end tag: a switch inside an element reaches its descendants but not its
+      later siblings (A43, A44).
+    - An element whose content is only switches is not empty: `<r></r>` in `raw`, with or without
+      `expandEmptyElements` (A45).
+    - **`pretty`.** A switch is an "other node" of rule 9: never part of a run, so content holding
+      one is never on one line, and it gets its own line (line break and indentation, then
+      nothing). When the switch changed the state (a disable while escaping is on, an enable while
+      it is off), a run that comes right after it is written on that same line. After a switch
+      that changed nothing, or after any other node, the next node starts its own line (A46, A47).
+      Runs are trimmed and dropped as in rule 9. At document level a switch is followed by CRLF
+      like any top-level node, which leaves an empty line (A44). Content under
+      `xml:space="preserve"` is written as in `raw`, switches applied and not written (A48).
+    - The parser keeps both as ordinary processing instructions, as JDOM's builder does (A49).
 
 | Row | Input | Format | Expected |
 |---|---|---|---|
@@ -1144,6 +1175,15 @@ Rules:
 | A38 | parse, each a root: `<i>x<![CDATA[]]>y</i>`; `<i><![CDATA[]]>y</i>`; `<i>  <![CDATA[]]>  </i>` | raw / pretty | `<i><![CDATA[x]]>y</i>` / the same; `<i><![CDATA[]]>y</i>` / `<i>y</i>`; `<i><![CDATA[  ]]>  </i>` / `<i />` (the trees are those of Appendix D) |
 | A39 | parse, each a root: `<a xmlns:xml='http://www.w3.org/XML/1998/namespace'><b xml:lang='en'/></a>`; `<a xmlns:p='urn:p'><p:b xmlns:p='urn:p'/><c xmlns:p='urn:p' p:x='1'/></a>`; `<a xmlns='urn:d'><b xmlns='urn:d'/><c xmlns=''><d xmlns=''/></c></a>` | raw | `<a><b xml:lang="en" /></a>`; `<a xmlns:p="urn:p"><p:b /><c p:x="1" /></a>`; `<a xmlns="urn:d"><b /><c xmlns=""><d /></c></a>` |
 | A40 | built `s`: `addNamespaceDeclaration(of("p","u"))` then `(of("q","u"))`, both `true`; built `q`: declare `p=u1`, attribute `x="1"` in `p=u1`, then `setAttribute(new XmlAttribute("x","2", of("q","u1")))` | raw | `<s xmlns:p="u" xmlns:q="u" />`; `<q xmlns:p="u1" xmlns:q="u1" q:x="2" />` |
+| A41 | built `r[D, "<a>"]`; `r[disable target with data "x y", "<a>"]`; `r[instruction "javax.xml.transform.Disable-output-escaping", "<a>"]`; `r[E, "<a>"]` | raw | `<r><a></r>`; `<r><a></r>`; `<r><?javax.xml.transform.Disable-output-escaping?>&lt;a&gt;</r>`; `<r>&lt;a&gt;</r>` |
+| A42 | built `r` with attribute `v="<"` and content: `D`; text T; `k` with attribute `v` = T; `m` in `p=urn:a&b<"c`; `n` in default namespace `urn:d&"`; `E`; `"<b>"`; `k` with attribute `v="<"`. T is `<&"'\t\r\n\uD83D\uDE00x` | raw, and raw + literal / pretty | `<r v="&lt;"><&"'\t\r\n\uD83D\uDE00x<k v="<&"'\t\r\n\uD83D\uDE00x" /><p:m xmlns:p="urn:a&b<"c" /><n xmlns="urn:d&"" />&lt;b&gt;<k v="&lt;" /></r>` / `<r v="&lt;">\r\n  <&"'\t\r\n\uD83D\uDE00x\r\n  <k v="<&"'\t\r\n\uD83D\uDE00x" />\r\n  <p:m xmlns:p="urn:a&b<"c" />\r\n  <n xmlns="urn:d&"" />\r\n  &lt;b&gt;\r\n  <k v="&lt;" />\r\n</r>` |
+| A43 | built `r[k[D, "<k>"], "<a>"]`; `r[D, k[E, "<k>"], "<a>"]`; `r[D, k["<k>"], "<a>"]` | raw | `<r><k><k></k>&lt;a&gt;</r>`; `<r><k>&lt;k&gt;</k><a></r>`; `<r><k><k></k><a></r>` |
+| A44 | parse `<?javax.xml.transform.disable-output-escaping?><z a='&lt;'>&lt;z&gt;</z>`; parse `<z/><?javax.xml.transform.disable-output-escaping?><!--m-->` | raw / pretty; the first root alone, raw | `<?xml version="1.0" encoding="UTF-8"?>\r\n<z a="<"><z></z>\r\n` and `<?xml version="1.0" encoding="UTF-8"?>\r\n<z /><!--m-->\r\n` / `<?xml version="1.0" encoding="UTF-8"?>\r\n\r\n<z a="<"><z></z>\r\n` and `<?xml version="1.0" encoding="UTF-8"?>\r\n<z />\r\n\r\n<!--m-->\r\n`; `<z a="&lt;">&lt;z&gt;</z>` |
+| A45 | built `r[D]`; `r[D, E]` | raw and raw + expand / pretty and pretty + expand | `<r></r>`; `<r></r>` / `<r>\r\n  \r\n</r>`; `<r>\r\n  \r\n  \r\n</r>` |
+| A46 | built `r[D, "<a>"]`; `r[E, "<a>"]`; `r[D, D, "<a>"]`; `r[D, E, "<a>"]`; `r[D, "<a>", E, "<b>"]`; `r["a", D]`; `r[D, " ", k]`; `r[D, comment "m", "<a>"]`; `r[D, CDATA "c", "<a>"]`; `r[D, "  a\nb\r\nc\rd  "]` | pretty | `<r>\r\n  <a>\r\n</r>`; `<r>\r\n  \r\n  &lt;a&gt;\r\n</r>`; `<r>\r\n  \r\n  \r\n  <a>\r\n</r>`; `<r>\r\n  \r\n  &lt;a&gt;\r\n</r>`; `<r>\r\n  <a>\r\n  &lt;b&gt;\r\n</r>`; `<r>\r\n  a\r\n  \r\n</r>`; `<r>\r\n  \r\n  <k />\r\n</r>`; `<r>\r\n  \r\n  <!--m-->\r\n  <a>\r\n</r>`; `<r>\r\n  <![CDATA[c]]><a>\r\n</r>`; `<r>\r\n  a\nb\r\nc\rd\r\n</r>` |
+| A47 | built `r[D, k["<k>"], "<a>"]`; `r[k[D, "<k>"], "<a>"]`; `r[D, k[D, "<k>"]]`; `r[D, k[E, "<k>"], "<a>"]` | pretty | `<r>\r\n  \r\n  <k><k></k>\r\n  <a>\r\n</r>`; `<r>\r\n  <k>\r\n    <k>\r\n  </k>\r\n  &lt;a&gt;\r\n</r>`; `<r>\r\n  \r\n  <k>\r\n    \r\n    <k>\r\n  </k>\r\n</r>`; `<r>\r\n  \r\n  <k>\r\n    &lt;k&gt;\r\n  </k>\r\n  <a>\r\n</r>` |
+| A48 | parse `<r xml:space='preserve'><?javax.xml.transform.disable-output-escaping?> &lt;a&gt; <k> &lt;b&gt; </k><?javax.xml.transform.enable-output-escaping?> &lt;c&gt; </r>`, root | pretty | `<r xml:space="preserve"> <a> <k> <b> </k> &lt;c&gt; </r>` |
+| A49 | parse `<r><?javax.xml.transform.disable-output-escaping?>&lt;p&gt;<?javax.xml.transform.enable-output-escaping x?>&lt;q&gt;</r>`, root | raw / pretty | `<r><p>&lt;q&gt;</r>` / `<r>\r\n  <p>\r\n  &lt;q&gt;\r\n</r>`; the content is the disable instruction (data `""`), `"<p>"`, the enable instruction (data `x`), `"<q>"` |
 
 ## Appendix B: Tree semantics (normative)
 

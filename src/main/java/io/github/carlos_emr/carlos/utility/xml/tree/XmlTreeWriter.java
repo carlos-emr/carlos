@@ -4,12 +4,14 @@
  */
 package io.github.carlos_emr.carlos.utility.xml.tree;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
+import javax.xml.transform.Result;
 
 /**
  * The only code that turns a tree into text. Its output is part of what CARLOS stores, downloads
@@ -34,6 +36,14 @@ import java.util.TreeMap;
  *     content stays on the element's line, otherwise every run and node gets its own line.
  *     {@code xml:space="preserve"} switches an element's content to raw output and
  *     {@code xml:space="default"} switches it back.</li>
+ * <li>The TrAX processing instructions {@code javax.xml.transform.disable-output-escaping} and
+ *     {@code javax.xml.transform.enable-output-escaping} ({@link Result#PI_DISABLE_OUTPUT_ESCAPING},
+ *     {@link Result#PI_ENABLE_OUTPUT_ESCAPING}; exact target, any data) are never written; they
+ *     turn escaping off and on, as they did in the previous writer. While it is off, text,
+ *     attribute values and namespace URIs are written exactly as stored. Each output starts with
+ *     escaping on; an element's content starts in the state its start tag was written in, and the
+ *     state is restored after its end tag. In pretty output a switch takes a line of its own, and
+ *     a run right after a switch that changed the state stays on that line.</li>
  * </ul>
  */
 final class XmlTreeWriter {
@@ -44,6 +54,8 @@ final class XmlTreeWriter {
 
     private final XmlFormat format;
     private final StringBuilder out = new StringBuilder();
+    /** Off between a TrAX disable-output-escaping instruction and the next enable (Appendix A rule 10). */
+    private boolean escaping = true;
 
     private XmlTreeWriter(XmlFormat format) {
         this.format = Objects.requireNonNull(format, "An XML format is required");
@@ -89,11 +101,22 @@ final class XmlTreeWriter {
             case XmlText text -> text(text.text());
             case XmlCdata cdata -> cdata(cdata.text());
             case XmlComment comment -> out.append("<!--").append(comment.text()).append("-->");
+            case XmlProcessingInstruction instruction when isEscapingSwitch(instruction) -> switchEscaping(instruction);
             case XmlProcessingInstruction instruction -> instruction(instruction);
         }
     }
 
     private void element(XmlElement element, int level, Scope scope, boolean pretty) {
+        // A switch inside the element's content reaches its descendants but not its later siblings.
+        boolean escapingOfParent = escaping;
+        try {
+            elementAndContent(element, level, scope, pretty);
+        } finally {
+            escaping = escapingOfParent;
+        }
+    }
+
+    private void elementAndContent(XmlElement element, int level, Scope scope, boolean pretty) {
         String name = element.getQualifiedName();
         out.append('<').append(name);
         Scope inner = declarations(element, scope);
@@ -122,10 +145,17 @@ final class XmlTreeWriter {
             if (segments.size() == 1 && segments.getFirst() instanceof Run run) {
                 run(run);
             } else {
+                // A run right after a switch that changed the state continues the switch's line.
+                boolean sameLine = false;
                 for (Segment segment : segments) {
-                    lineBreak(level + 1);
+                    if (!(sameLine && segment instanceof Run)) {
+                        lineBreak(level + 1);
+                    }
+                    sameLine = false;
                     switch (segment) {
                         case Run run -> run(run);
+                        case Single single when single.node() instanceof XmlProcessingInstruction instruction
+                                && isEscapingSwitch(instruction) -> sameLine = switchEscaping(instruction);
                         case Single single -> node(single.node(), level + 1, inner, true);
                     }
                 }
@@ -185,6 +215,10 @@ final class XmlTreeWriter {
         out.append('"');
     }
 
+    // FindSecBugs POTENTIAL_XML_INJECTION: name is the element's qualified name, whose prefix and local name XmlNamespace and XmlElement accept only as NCNames, so it cannot carry markup.
+    @SuppressFBWarnings(value = "POTENTIAL_XML_INJECTION",
+            justification = "name is the element's qualified name, whose prefix and local name XmlNamespace and XmlElement accept "
+                    + "only as NCNames, so it cannot carry markup")
     private void emptyElementEnd(String name) {
         if (format.expandEmptyElements()) {
             out.append("></").append(name).append('>');
@@ -273,6 +307,24 @@ final class XmlTreeWriter {
         out.append("<![CDATA[").append(text).append("]]>");
     }
 
+    private static boolean isEscapingSwitch(XmlProcessingInstruction instruction) {
+        return instruction.target().equals(Result.PI_DISABLE_OUTPUT_ESCAPING)
+                || instruction.target().equals(Result.PI_ENABLE_OUTPUT_ESCAPING);
+    }
+
+    /**
+     * Applies a TrAX escaping switch, which is never written.
+     *
+     * @return whether escaping changed: {@code false} for a disable while escaping is already off,
+     *         or an enable while it is on
+     */
+    private boolean switchEscaping(XmlProcessingInstruction instruction) {
+        boolean wanted = instruction.target().equals(Result.PI_ENABLE_OUTPUT_ESCAPING);
+        boolean changed = escaping != wanted;
+        escaping = wanted;
+        return changed;
+    }
+
     private void instruction(XmlProcessingInstruction instruction) {
         out.append("<?").append(instruction.target());
         if (!instruction.data().isEmpty()) {
@@ -282,6 +334,10 @@ final class XmlTreeWriter {
     }
 
     private void text(String text) {
+        if (!escaping) {
+            unescaped(text);
+            return;
+        }
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             switch (c) {
@@ -296,6 +352,10 @@ final class XmlTreeWriter {
     }
 
     private void attributeValue(String value) {
+        if (!escaping) {
+            unescaped(value);
+            return;
+        }
         for (int i = 0; i < value.length(); i++) {
             char c = value.charAt(i);
             switch (c) {
@@ -309,6 +369,19 @@ final class XmlTreeWriter {
                 default -> i = character(value, i);
             }
         }
+    }
+
+    /**
+     * Writes text, an attribute value or a namespace URI while a TrAX disable-output-escaping
+     * instruction is in force: as stored, without entities, character references or line-end
+     * conversion, as the previous writer did. The result need not be well-formed.
+     */
+    // FindSecBugs POTENTIAL_XML_INJECTION: reproduces JDOM's TrAX escaping switch; a value written while a disable-output-escaping instruction is in force goes out exactly as stored, not escaped and not validated as markup, as the previous writer wrote it.
+    @SuppressFBWarnings(value = "POTENTIAL_XML_INJECTION",
+            justification = "Reproduces JDOM's TrAX escaping switch; a value written while a disable-output-escaping instruction is "
+                    + "in force goes out exactly as stored, not escaped and not validated as markup, as the previous writer wrote it")
+    private void unescaped(String value) {
+        out.append(value);
     }
 
     /**
