@@ -1,0 +1,262 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+    This software is published under the GNU Affero General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU Affero General Public License
+    as published by the Free Software Foundation; version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU Affero General Public License for more details.
+
+    You should have received a copy of the GNU Affero General Public License
+    along with this program; if not, see <https://www.gnu.org/licenses/>.
+
+    SPDX-License-Identifier: AGPL-3.0-or-later
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+
+    Purpose:
+    Clinician OntarioMD OLIS v4.4 Patient Lab Search, Consent Override (PCOI/CMS + HL7 inline),
+    Result Viewer, Chart/Inbox Import, and PDF Print interface.
+
+    Parameters:
+    Populated by ViewOlisSearch2Action (GET olis/search) after enforcing _lab r, Ontario region,
+    and OLIS enabled status. Emits PcoiFramePolicyResolver CSP frame-src headers.
+
+    Security:
+    Zero JSP scriptlets; all dynamic outputs encoded via carlos taglib; query/import/consent
+    submissions travel over POST with CSRFGuard protection.
+
+    @since 2026-12-20
+--%>
+<%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
+<%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
+<%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<c:set var="ctx" value="${pageContext.request.contextPath}"/>
+<!DOCTYPE html>
+<html lang="${carlos:forHtmlAttribute(pageContext.request.locale.language)}">
+<head>
+    <meta charset="UTF-8"/>
+    <title><fmt:message key="olis.search.title"/></title>
+    <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/share/css/olis.css"/>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/olis-resume.js"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/share/javascript/olis-search.js"></script>
+</head>
+<body class="bg-light">
+<main id="olisSearchApp" class="container-fluid py-3 olis-shell"
+      data-context-path="${carlos:forHtmlAttribute(ctx)}"
+      data-query-url="${carlos:forHtmlAttribute(ctx)}/olis/query"
+      data-import-url="${carlos:forHtmlAttribute(ctx)}/olis/import"
+      data-pdf-url="${carlos:forHtmlAttribute(ctx)}/olis/pdf"
+      data-consent-decision-url="${carlos:forHtmlAttribute(ctx)}/olis/consentDecision"
+      data-consent-context-url="${carlos:forHtmlAttribute(ctx)}/olis/consentContext"
+      data-viewlet-attempt-url="${carlos:forHtmlAttribute(ctx)}/olis/viewletAttempt"
+      data-viewlet-outcome-url="${carlos:forHtmlAttribute(ctx)}/olis/viewletOutcome"
+      data-oneid-connect-url="${carlos:forHtmlAttribute(ctx)}/oneId/connect?returnTo=olis_resume"
+      data-can-import="${olisCanImport ? 'true' : 'false'}"
+      data-demographic-no="${carlos:forHtmlAttribute(olisDemographicNo)}">
+
+    <header class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <h1 class="h4 mb-0">
+            <i class="fa-solid fa-flask-vial me-2" aria-hidden="true"></i>
+            <fmt:message key="olis.search.heading"/>
+        </h1>
+        <c:if test="${not empty olisPatient}">
+            <div class="olis-patient-pill small px-3 py-1 rounded border bg-white">
+                <strong><fmt:message key="olis.search.patientBanner"/>:</strong>
+                <carlos:encode value="${olisPatient.lastName}"/>, <carlos:encode value="${olisPatient.firstName}"/>
+                <c:if test="${not empty olisPatient.hin}">
+                    &middot; <span class="font-monospace"><carlos:encode value="${olisPatient.hin}"/></span>
+                </c:if>
+            </div>
+        </c:if>
+    </header>
+
+    <div id="olisStatusBanner" class="alert d-none" role="status" aria-live="polite"></div>
+
+    <div id="olisReauthBanner" class="alert alert-warning d-none" role="alert">
+        <i class="fa-solid fa-key me-2" aria-hidden="true"></i>
+        <span><fmt:message key="olis.search.reauth.notice"/></span>
+        <button id="olisConnectOneIdBtn" type="button" class="btn btn-sm btn-warning ms-3">
+            <fmt:message key="olis.search.reauth.btn"/>
+        </button>
+    </div>
+
+    <section class="card mb-3" aria-labelledby="olisQueryFormHeading">
+        <div class="card-header">
+            <h2 id="olisQueryFormHeading" class="h6 mb-0"><fmt:message key="olis.search.title"/></h2>
+        </div>
+        <div class="card-body">
+            <form id="olisQueryForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/olis/query"
+                  class="row g-3" autocomplete="off" novalidate>
+                <div class="col-md-2">
+                    <label for="olisDemographicNo" class="form-label small mb-1"><fmt:message key="olis.search.label.demographicNo"/></label>
+                    <input id="olisDemographicNo" name="demographicNo" type="text" class="form-control form-control-sm"
+                           value="${carlos:forHtmlAttribute(olisDemographicNo)}"/>
+                </div>
+                <div class="col-md-3">
+                    <label for="olisHin" class="form-label small mb-1"><fmt:message key="olis.search.label.hin"/></label>
+                    <input id="olisHin" name="hin" type="text" class="form-control form-control-sm font-monospace"
+                           value="${carlos:forHtmlAttribute(olisPatient.hin)}"/>
+                </div>
+                <div class="col-md-2">
+                    <label for="olisBirthDate" class="form-label small mb-1"><fmt:message key="olis.search.label.birthDate"/></label>
+                    <input id="olisBirthDate" name="birthDate" type="date" class="form-control form-control-sm"/>
+                </div>
+                <div class="col-md-3">
+                    <label for="olisTransport" class="form-label small mb-1"><fmt:message key="olis.search.label.transport"/></label>
+                    <select id="olisTransport" name="transport" class="form-select form-select-sm">
+                        <c:if test="${olisConfig.fhirEnabled}">
+                            <option value="FHIR_R4"><fmt:message key="olis.search.transport.fhir"/></option>
+                        </c:if>
+                        <c:if test="${olisConfig.hl7SoapEnabled}">
+                            <option value="HL7_SOAP"><fmt:message key="olis.search.transport.hl7"/></option>
+                        </c:if>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="olisDateAxis" class="form-label small mb-1"><fmt:message key="olis.search.label.dateAxis"/></label>
+                    <select id="olisDateAxis" name="dateAxis" class="form-select form-select-sm">
+                        <option value="specimen.collected"><fmt:message key="olis.search.dateAxis.observation"/></option>
+                        <option value="issued"><fmt:message key="olis.search.dateAxis.lastUpdated"/></option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="olisStartDate" class="form-label small mb-1"><fmt:message key="olis.search.label.startDate"/></label>
+                    <input id="olisStartDate" name="startDate" type="date" class="form-control form-control-sm"/>
+                </div>
+                <div class="col-md-2">
+                    <label for="olisEndDate" class="form-label small mb-1"><fmt:message key="olis.search.label.endDate"/></label>
+                    <input id="olisEndDate" name="endDate" type="date" class="form-control form-control-sm"/>
+                </div>
+                <div class="col-md-2">
+                    <label for="olisStatus" class="form-label small mb-1"><fmt:message key="olis.search.label.status"/></label>
+                    <select id="olisStatus" name="status" class="form-select form-select-sm">
+                        <option value=""><fmt:message key="olis.search.status.any"/></option>
+                        <option value="final"><fmt:message key="olis.search.status.final"/></option>
+                        <option value="preliminary"><fmt:message key="olis.search.status.preliminary"/></option>
+                        <option value="amended"><fmt:message key="olis.search.status.amended"/></option>
+                        <option value="cancelled"><fmt:message key="olis.search.status.cancelled"/></option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="olisAbnormalFlag" class="form-label small mb-1"><fmt:message key="olis.search.label.abnormalFlag"/></label>
+                    <select id="olisAbnormalFlag" name="abnormalFlag" class="form-select form-select-sm">
+                        <option value=""><fmt:message key="olis.search.abnormal.any"/></option>
+                        <option value="AB"><fmt:message key="olis.search.abnormal.abnormal"/></option>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="olisRequestCodes" class="form-label small mb-1"><fmt:message key="olis.search.label.requestCodes"/></label>
+                    <select id="olisRequestCodes" name="requestCodes" class="form-select form-select-sm" multiple size="3">
+                        <c:forEach var="rc" items="${olisRequestCodes}">
+                            <option value="${carlos:forHtmlAttribute(rc.code)}">
+                                <carlos:encode value="${rc.code}"/> - <carlos:encode value="${rc.name}"/>
+                            </option>
+                        </c:forEach>
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label for="olisResultCodes" class="form-label small mb-1"><fmt:message key="olis.search.label.resultCodes"/></label>
+                    <select id="olisResultCodes" name="resultCodes" class="form-select form-select-sm" multiple size="3">
+                        <c:forEach var="res" items="${olisResultCodes}">
+                            <option value="${carlos:forHtmlAttribute(res.code)}">
+                                <carlos:encode value="${res.code}"/> - <carlos:encode value="${res.name}"/>
+                            </option>
+                        </c:forEach>
+                    </select>
+                </div>
+                <div class="col-12 d-flex gap-2">
+                    <button id="olisSearchSubmitBtn" type="submit" class="btn btn-primary btn-sm">
+                        <i class="fa-solid fa-magnifying-glass me-1" aria-hidden="true"></i>
+                        <fmt:message key="olis.search.btn.search"/>
+                    </button>
+                    <button id="olisSearchResetBtn" type="reset" class="btn btn-outline-secondary btn-sm">
+                        <fmt:message key="olis.search.btn.reset"/>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </section>
+
+    <section id="olisConsentPanel" class="card border-warning mb-3 d-none" aria-labelledby="olisConsentHeading">
+        <div class="card-header bg-warning-subtle">
+            <h2 id="olisConsentHeading" class="h6 mb-0">
+                <i class="fa-solid fa-shield-halved me-2" aria-hidden="true"></i>
+                <fmt:message key="olis.search.consent.heading"/>
+            </h2>
+        </div>
+        <div class="card-body">
+            <p id="olisConsentNotice" class="small mb-3"></p>
+            <div class="row g-2 mb-3">
+                <div class="col-md-4">
+                    <label for="olisConsentBasis" class="form-label small mb-1"><fmt:message key="olis.search.consent.label.basis"/></label>
+                    <select id="olisConsentBasis" class="form-select form-select-sm">
+                        <option value="PATIENT_EXPRESS"><fmt:message key="olis.search.consent.basis.express"/></option>
+                        <option value="EMERGENCY"><fmt:message key="olis.search.consent.basis.emergency"/></option>
+                    </select>
+                </div>
+                <div class="col-md-8">
+                    <label for="olisConsentReason" class="form-label small mb-1"><fmt:message key="olis.search.consent.label.reason"/></label>
+                    <input id="olisConsentReason" type="text" maxlength="500" class="form-control form-control-sm"/>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <button id="olisConsentContinueBtn" type="button" class="btn btn-warning btn-sm">
+                    <fmt:message key="olis.search.consent.btn.continue"/>
+                </button>
+                <button id="olisConsentRefuseBtn" type="button" class="btn btn-outline-danger btn-sm">
+                    <fmt:message key="olis.search.consent.btn.refuse"/>
+                </button>
+                <button id="olisConsentCancelBtn" type="button" class="btn btn-outline-secondary btn-sm">
+                    <fmt:message key="olis.search.consent.btn.cancel"/>
+                </button>
+            </div>
+            <div id="olisPcoiFrameContainer" class="olis-pcoi-frame-wrap d-none">
+                <iframe id="olisPcoiFrame" title="Ontario Health PCOI Viewlet" class="olis-pcoi-frame"
+                        sandbox="allow-scripts allow-forms allow-same-origin" referrerpolicy="no-referrer"></iframe>
+            </div>
+        </div>
+    </section>
+
+    <section class="card" aria-labelledby="olisResultsHeading">
+        <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <h2 id="olisResultsHeading" class="h6 mb-0"><fmt:message key="olis.search.resultsHeading"/></h2>
+            <div class="d-flex gap-2">
+                <c:if test="${olisCanImport}">
+                    <button id="olisImportBtn" type="button" class="btn btn-success btn-sm" disabled>
+                        <i class="fa-solid fa-file-import me-1" aria-hidden="true"></i>
+                        <fmt:message key="olis.search.btn.import"/>
+                    </button>
+                </c:if>
+                <button id="olisPrintPdfBtn" type="button" class="btn btn-outline-primary btn-sm" disabled>
+                    <i class="fa-solid fa-file-pdf me-1" aria-hidden="true"></i>
+                    <fmt:message key="olis.search.btn.pdf"/>
+                </button>
+            </div>
+        </div>
+        <div class="card-body">
+            <div id="olisResultsContainer" class="small text-body-secondary">
+                <fmt:message key="olis.search.empty"/>
+            </div>
+        </div>
+    </section>
+
+    <form id="olisPdfPostForm" method="post" action="${carlos:forHtmlAttribute(ctx)}/olis/pdf" target="_blank" class="d-none">
+        <input type="hidden" name="demographicNo" id="olisPdfDemographicNo" value="${carlos:forHtmlAttribute(olisDemographicNo)}"/>
+        <input type="hidden" name="format" id="olisPdfFormat" value=""/>
+        <input type="hidden" name="payload" id="olisPdfPayload" value=""/>
+        <input type="hidden" name="overrideApplied" id="olisPdfOverrideApplied" value="false"/>
+    </form>
+</main>
+</body>
+</html>
