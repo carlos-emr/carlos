@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/TextSpan.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 1,
+    "sourceBlob": "53918de4d3aab86e3875de47b04cba23a52cb829"
+  },
+  "evidenceSha256": "d477e99e790b5f3ea620b2bc5831ed99ea9402741d128135da48cabda4c04f94"
+}

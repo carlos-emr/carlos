@@ -1,19 +1,5 @@
 {
   "schemaVersion": 1,
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigClause.java",
-  "kind": "floor",
-  "floor": {
-    "lines": 100.0,
-    "instructions": 95.04132231404958,
-    "branches": 75.0,
-    "missedLines": [],
-    "missedBranchLines": [
-      79,
-      80,
-      81
-    ],
-    "executableLines": 17,
-    "sourceBlob": "4e8eea619e1094453a91412b2f976a57e2462d54"
-  },
-  "evidenceSha256": "8f08f5af7df15afc1cd6a6e33b7e2d4d69d73115fed66bcb774352ca13a29b7f"
+  "kind": "remove"
 }

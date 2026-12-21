@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/LexContext.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 10,
+    "sourceBlob": "3826635985b3305f1be4eee9cba185d722e86f63"
+  },
+  "evidenceSha256": "d477e99e790b5f3ea620b2bc5831ed99ea9402741d128135da48cabda4c04f94"
+}

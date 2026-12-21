@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/DoseConditionParser.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 99.23664122137404,
+    "instructions": 99.68701095461658,
+    "branches": 97.77777777777777,
+    "missedLines": [
+      342
+    ],
+    "missedBranchLines": [
+      320,
+      341
+    ],
+    "executableLines": 131,
+    "sourceBlob": "8fb2bc8f37f1800d206a49d464cd59bd21ac2208"
+  },
+  "evidenceSha256": "d477e99e790b5f3ea620b2bc5831ed99ea9402741d128135da48cabda4c04f94"
+}

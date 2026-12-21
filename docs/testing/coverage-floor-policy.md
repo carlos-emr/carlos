@@ -1399,3 +1399,26 @@ branches; `ParsedSig` is unchanged at 100% lines, 87.06% instructions and
 50.00% branches. No floor is lowered and no waiver is added. This focused
 measurement does not qualify release coverage.
 [Measured evidence](../../scripts/coverage/evidence/97c6356e2694a9143cf2c17a6bec218dd83afc9f5f28bbe664f36ff1a1bd4f5a.json)
+
+The SIG parser pipeline restructuring of PR #7327 changed or added every
+`prescript.sig` source except `ExactAmount`, and changed `RxUtil`. They were re-measured at
+`f18bfe0b8f` in the same focused lane, on OpenJDK 25.0.5.1 in an Ubuntu 24.04
+container: 123 Surefire reports recording 6,313 test cases (6,318 in Maven's
+console summary) with zero failures, errors or skips. The importer binds 23
+sources to their new blobs: it writes first floors for the eleven new classes
+at their measured values (lines from 98.89% for `RouteResolver` to 100%,
+branches from 76.92% for `RouteResolver` to 100%), binds the new
+`package-info.java` as a documented nonexecutable exclusion, and records the
+deleted `SigClause` as removed. It raises at least one metric of
+`DispenseCalculator`, `DoseParser`, `EyeSiteResolver`, `ParsedSig`,
+`ProductContext`, `ScheduleParser`, `SigClauseSplitter`, `SigLexer` and
+`SigParser`. Six sources
+measure below a metric of their existing floor in this run and retain the
+higher floor, which the release-lane union must still meet: `DispenseCalculator`
+(98.86% lines, 99.50% instructions), `SigClauseSplitter` (90.91% branches),
+`SigLexer` (96.79% lines, 97.51% instructions), `SigToken` (92.50% lines, 84.78%
+instructions, 70.69% branches), `SigVocabulary` (96.76% lines, 86.71% branches)
+and `RxUtil` (96.79% lines, 96.39% instructions, 89.30% branches). No floor is
+lowered, no waiver is added, and the 54 unreviewed zero floors are unchanged.
+This focused measurement does not qualify release coverage.
+[Measured evidence](../../scripts/coverage/evidence/d452763364da92cee57912ff87d01fac6289e14fc93f9f5461159c6fbff968fb.json)

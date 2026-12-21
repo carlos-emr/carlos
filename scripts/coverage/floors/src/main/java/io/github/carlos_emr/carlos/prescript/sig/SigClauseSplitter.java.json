@@ -3,39 +3,39 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigClauseSplitter.java",
   "kind": "floor",
   "floor": {
-    "lines": 99.41520467836257,
-    "instructions": 99.73282442748092,
+    "lines": 99.47916666666667,
+    "instructions": 99.80685659101883,
     "branches": 93.61233480176212,
     "missedLines": [
-      296,
-      359,
-      937
+      285,
+      288
     ],
     "missedBranchLines": [
+      243,
+      254,
       284,
-      295,
-      358,
-      385,
+      287,
+      290,
+      293,
+      326,
+      337,
+      377,
+      388,
       406,
-      448,
-      465,
-      502,
-      521,
-      593,
-      594,
-      931,
-      936,
-      1032,
-      1046,
-      1070,
-      1087,
-      1115,
-      1119,
-      1125,
-      1128
+      600,
+      661,
+      734,
+      735,
+      749,
+      773,
+      790,
+      818,
+      822,
+      828,
+      831
     ],
-    "executableLines": 513,
-    "sourceBlob": "328ef2cd5df7194666f86ec63428bd33be5f4dd5"
+    "executableLines": 384,
+    "sourceBlob": "83aadb1c64836c196e8a369335d1e0158960e96b"
   },
-  "evidenceSha256": "d875ae841e8a19129db98fe9668ee0933c5a9d73056c95d46fbfae039c82dc6e"
+  "evidenceSha256": "d477e99e790b5f3ea620b2bc5831ed99ea9402741d128135da48cabda4c04f94"
 }

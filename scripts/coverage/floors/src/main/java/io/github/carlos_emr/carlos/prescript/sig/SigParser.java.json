@@ -3,36 +3,25 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigParser.java",
   "kind": "floor",
   "floor": {
-    "lines": 99.26470588235294,
-    "instructions": 98.2562038900067,
-    "branches": 92.36641221374046,
-    "missedLines": [
-      131,
-      442
-    ],
+    "lines": 100.0,
+    "instructions": 99.19232710752145,
+    "branches": 95.91836734693878,
+    "missedLines": [],
     "missedBranchLines": [
-      83,
-      84,
-      85,
-      86,
-      87,
-      98,
-      99,
-      104,
-      130,
-      170,
-      204,
-      402,
-      424,
-      441,
-      449,
-      450,
-      462,
-      492,
-      502
+      131,
+      144,
+      272,
+      315,
+      348,
+      417,
+      490,
+      725,
+      790,
+      791,
+      851
     ],
-    "executableLines": 272,
-    "sourceBlob": "02f7a0c73f2e5bf56378289733e9ee29f7d82c40"
+    "executableLines": 383,
+    "sourceBlob": "6cd3232f94d84839cc8c05e714b5f35251947947"
   },
-  "evidenceSha256": "97c6356e2694a9143cf2c17a6bec218dd83afc9f5f28bbe664f36ff1a1bd4f5a"
+  "evidenceSha256": "d477e99e790b5f3ea620b2bc5831ed99ea9402741d128135da48cabda4c04f94"
 }

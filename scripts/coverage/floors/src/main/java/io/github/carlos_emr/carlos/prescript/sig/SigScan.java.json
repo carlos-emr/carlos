@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/sig/SigScan.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 99.40119760479043,
+    "branches": 93.33333333333333,
+    "missedLines": [],
+    "missedBranchLines": [
+      43,
+      51,
+      55,
+      126
+    ],
+    "executableLines": 60,
+    "sourceBlob": "00fc5c0a39db5a5d05693447b3a6dd484a592b0c"
+  },
+  "evidenceSha256": "d477e99e790b5f3ea620b2bc5831ed99ea9402741d128135da48cabda4c04f94"
+}
