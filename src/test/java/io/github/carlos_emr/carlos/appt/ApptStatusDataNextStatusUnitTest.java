@@ -124,6 +124,37 @@ class ApptStatusDataNextStatusUnitTest {
         assertThat(nextOf("t")).isEqualTo("H");
     }
 
+    @Test
+    void shouldReturnHexColour_forNumericShortLetterColour() {
+        assertThat(shortLetterColourOf("16711680")).isEqualTo("#FF0000");
+    }
+
+    @Test
+    void shouldReturnNoColour_whenShortLetterColourIsNullBlankOrNotANumber() {
+        // The column is nullable; a NULL used to throw NumberFormatException from Integer.valueOf
+        // and fail every schedule showing an appointment in that status.
+        assertThat(shortLetterColourOf(null)).isNull();
+        assertThat(shortLetterColourOf(" ")).isNull();
+        assertThat(shortLetterColourOf("red")).isNull();
+    }
+
+    private String shortLetterColourOf(String stored) {
+        AppointmentStatus status = row("t", 1);
+        status.setShortLetters("TD");
+        status.setShortLetterColour(stored);
+        statusMgr = mockStatic(AppointmentStatusMgrImpl.class);
+        statusMgr.when(AppointmentStatusMgrImpl::getCachedActiveStatuses).thenReturn(List.of(status));
+        statusMgr.when(AppointmentStatusMgrImpl::getCachedAllStatuses).thenReturn(List.of(status));
+        try {
+            ApptStatusData data = new ApptStatusData();
+            data.setApptStatus("t");
+            return data.getShortLetterColour();
+        } finally {
+            statusMgr.close();
+            statusMgr = null;
+        }
+    }
+
     private void serve(String... codes) {
         List<AppointmentStatus> rows = Arrays.stream(codes).map(code -> row(code, 1)).toList();
         statusMgr = mockStatic(AppointmentStatusMgrImpl.class);

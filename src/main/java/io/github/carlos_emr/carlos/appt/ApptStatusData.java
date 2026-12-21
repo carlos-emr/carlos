@@ -337,10 +337,17 @@ public final class ApptStatusData {
             // get the short letter colour.  It comes back as an int.
             if (kind.equals("short_letter_colour")) {
                 if (strStatus.equals(s.getStatus())) {
-                    Integer colour = Integer.valueOf(s.getShortLetterColour());
-
-                    // return null if it's null
-                    if (colour == null) {
+                    // The column is nullable and free text: a status row with short letters but no
+                    // (or no numeric) colour has none, rather than failing every schedule that
+                    // draws an appointment in that status.
+                    String stored = s.getShortLetterColour();
+                    if (stored == null || stored.isBlank()) {
+                        return null;
+                    }
+                    int colour;
+                    try {
+                        colour = Integer.parseInt(stored.trim());
+                    } catch (NumberFormatException notANumber) {
                         return null;
                     }
 
