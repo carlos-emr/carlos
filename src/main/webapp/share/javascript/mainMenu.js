@@ -135,13 +135,13 @@ function openScheduleRootSection(url, popupAction, clickEvent) {
         openScheduleMenuPlainTab(url);
         return false;
     }
-    var target = scheduleMenuRootMode === 'popup' ? url : scheduleMenuSectionAddress(url);
     if (scheduleMenuRootMode === 'focused') {
-        window.location.href = target;
+        // Only the shell address, built on this page's own URL, is ever navigated to here.
+        window.location.href = scheduleMenuSectionAddress(url);
         return false;
     }
     if (typeof popupAction === 'function') {
-        popupAction(target);
+        popupAction(scheduleMenuRootMode === 'popup' ? url : scheduleMenuSectionAddress(url));
     }
     return false;
 }

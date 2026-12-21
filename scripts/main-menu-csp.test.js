@@ -283,8 +283,14 @@ test('clicks that are not on a menu entry are left alone', () => {
 });
 
 test('an entry whose address leaves this site is neither followed nor opened', () => {
-  for (const scheduleNav of [true, false]) {
-    const menu = loadMainMenu({scheduleNav});
+  const pages = [{scheduleNav: true}, {scheduleNav: false},
+    ...['popup', 'tab', 'focused'].map((mode) => ({scheduleRoot: true, mode,
+      href: 'https://clinic.invalid/carlos/schedule/workspace'}))];
+  for (const page of pages) {
+    const menu = loadMainMenu(page);
+    if (page.mode) {
+      menu.sandbox.applyScheduleNavigationPreference(page.mode);
+    }
     const before = menu.sandbox.location.href;
     for (const url of ['javascript:alert(1)', 'https://elsewhere.invalid/carlos/tickler/ViewTicklerMain',
       '//elsewhere.invalid/carlos/x', 'data:text/html,<p>x</p>', '']) {

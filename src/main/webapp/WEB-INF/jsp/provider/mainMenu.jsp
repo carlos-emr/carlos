@@ -432,7 +432,7 @@
     </tr>
 </table>
 
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/mainMenu.js" integrity="sha384-LSEr9+ryQ+WbguSsqJnnAONETFALLYgET2a0VrWAaFNNTH/i8ekcQnovFb4ugUZm"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/mainMenu.js" integrity="sha384-5trCFKs+s/gCDc9PbUiYcemAjg1YaTJOkUumu6LonYzZxyQaNsp0sfWcTdTYpeOq"
         nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"
         data-schedule-nav="${mainMenuScheduleNav}"
         data-schedule-root="${mainMenuScheduleRoot}"></script>
