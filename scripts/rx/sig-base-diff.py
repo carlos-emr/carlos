@@ -1229,7 +1229,9 @@ def gram_count(index):
 rule('R1', 'A bare `ou` or `os` word on a product that is not an eye product, or in lower case on a '
      'blank drug form, is read as an eye site: the sites multiplier rises or an eye clarification '
      'appears',
-     'Regression: outside eye directions `ou` is French "or" and `os` is "mouth". Fixed.',
+     'Regression: outside eye directions `ou` is French "or" and `os` is "mouth". Fixed in `SigLexer`, '
+     'which decides whether the word is an eye site; `EyeSiteResolver.hasCapitalSite` decides whether a '
+     'capital site is counted on a blank drug form.',
      '#7327 (fixed)',
      lambda row: not EYE_PRODUCT.search(row.sig) and not eye_code_read_as_a_word(row)
      and ((row.form != '' and not is_eye_product(row) and bool(BARE_OU_OS.search(outside_french_or(row))))
