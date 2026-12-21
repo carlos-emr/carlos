@@ -32,9 +32,11 @@ the font bytes.
    Chromium on a host with any of those fonts, importing a Helvetica/Arial PDF made **zero** requests
    for the vendored faces. The existing browser check therefore never loads them.
 2. **pdf.js handles 2.1.5 the same way it handles 1.07.4.** With `useSystemFonts: false`, both sets
-   load all four faces over HTTP 200 with no console warning. In the fixture of Task 1 the ink extents
-   of all four lines are identical, and the ink pixel counts differ by under 0.4%. Chromium's
-   `FontFace` (the production `url()` fallback) loads all four 2.1.5 files.
+   load all four faces over HTTP 200 with no console warning. In the fixture of Task 1, on the
+   Chromium that CI installs for the repo's Playwright 1.61.1 (headless shell build 1228), the ink
+   extents of all four lines are identical before and after the swap, and the ink pixel counts differ
+   by under 1% (largest: 0.65%, F3). Playwright 1.63's Chromium (build 1243) draws extents within 1 px
+   of build 1228's. Chromium's `FontFace` (the production `url()` fallback) loads all four 2.1.5 files.
 3. **Metrics are kept.** All 218 WinAnsi code points have a glyph in every 2.1.5 face. Advance widths
    (1/1000 em) equal 1.07.4's for every one except U+00B7 MIDDLE DOT: 278 becomes 333 in all four faces.
    Text does not move: pdf.js places each glyph of a non-embedded standard font with its own Helvetica
@@ -60,6 +62,21 @@ the font bytes.
    `docs/testing/release-2026.08-node-cases.json` pins the SHA-256 and every case of each
    `scripts/*.test.js`, so it must be regenerated after the test changes.
 9. **Size.** Each 2.1.5 face is about 410 KB (1.07.4: about 140 KB), so the WAR grows by about 1.1 MB uncompressed.
+   No WAR or package size budget exists. `scripts/ci/run-main-release-wire-compatibility.py` reads only
+   `WEB-INF/classes` and `WEB-INF/lib`.
+10. **No stale faces after an upgrade.** The URLs stay the same. The packaged nginx sends
+    `Cache-Control: no-store` on every response (`debian/assets/nginx/snippets/carlos-emr-headers.conf`),
+    so a browser cannot keep serving itself a 1.07.4 face.
+11. **The bytes ship unchanged.** `.gitattributes` marks `*.ttf` binary and the vendor files `-text`, so
+    git never rewrites them. `maven-war-plugin` copies `src/main/webapp` without filtering.
+12. **Dry run.** On 2026-12-21 every step of Tasks 1 to 3 was run, uncommitted, in a throwaway worktree
+    of this plan's commit. The expected outputs below are what that run produced:
+    - Characterization tests 8/8, then 10/10 after the swap.
+    - The browser check passed before and after the swap. With the Bold face truncated, it failed.
+    - All five file hashes and both archive hashes matched.
+    - The clean-room gate passed with 0 detections.
+    - The full Node release suite passed (9392 cases), and the inventory diff was as predicted.
+    - The five files in `target/carlos-2026.08.0-beta11-SNAPSHOT.war` matched their hashes.
 
 ## Decisions
 
@@ -81,9 +98,10 @@ the font bytes.
   `release/2026.08`. #7220 landed the PDF import there, and the GPL-3 relicensing (#7424) is on that line.
   Maintainers forward-merge it (`docs/release-process.md`, "Forward and back merges"). Keep the
   `2026.08.0-beta11-SNAPSHOT` version and the SCM tag as they are.
-- Session branch `claude/elegant-rubin-grnhjh` currently points at `main` on the remote and holds no
-  commits of its own. Restarting it from `release/2026.08` needs a force-with-lease push, or the owner
-  names another branch.
+- Session branch `claude/elegant-rubin-grnhjh` is on the remote, branched from `release/2026.08`
+  (`dac400d406`), and holds only this plan. Implement on it, or on a branch the owner names. If
+  `release/2026.08` has moved on, merge it in (`git merge origin/release/2026.08`); never rebase or
+  force-push.
 - The fonts and licence are byte-for-byte unmodified copies with these SHA-256 values:
   - `LiberationSans-Regular.ttf` `075e71be4c58beda172ecb574a799308f04c3d054c6a5b7434954d3b0f1b28d8`
   - `LiberationSans-Bold.ttf` `b72c65e551d653b54217ffad0d1454ce0657e4e8d4a28bcc79e0acd2598f4bf3`
@@ -100,7 +118,8 @@ the font bytes.
 - New source files carry the short header from `docs/copyright-header-carlos.md`
   (`SPDX-License-Identifier: GPL-3.0-or-later`, `Copyright (C) 2026 CARLOS Contributors`). Existing
   files keep their headers. JSON fixtures carry none.
-- Node 22. Conventional Commits, signed off (`git commit -s`), ending with the session's attribution trailers.
+- Node 22, and JDK 25 for Task 3, as CI's `setup-java` provides. Conventional Commits, signed off
+  (`git commit -s`), ending with the session's attribution trailers.
 - Use "CARLOS EMR" in user-facing text. Name no patient and no real person in fixtures.
 
 ## Review Focus
@@ -244,7 +263,8 @@ Run: `node --test scripts/eform-pdf-import.test.js`. Expected: PASS (8 tests).
     - No console warning or error.
     - Every line has `ink > 0`.
     - `minX` and `maxX` are within 2 px of
-      `{ F1: [44, 540], F2: [43, 383], F3: [43, 413], F4: [41, 376] }`.
+      `{ F1: [44, 541], F2: [43, 382], F3: [43, 413], F4: [41, 376] }`. These are build 1228's values,
+      the Chromium CI installs. Build 1243 draws `[44, 540]` and `[43, 383]`, inside the tolerance.
     - All four `FontFace` loads succeed.
 
   The existing route handler already serves these files: it intercepts the worker's font fetches,
@@ -256,16 +276,23 @@ Run: `node --test scripts/eform-pdf-import.test.js`. Expected: PASS (8 tests).
 
 - [ ] **Step 5: Run both checks on the unchanged 1.07.4 faces**
 
-Run: `npm ci --ignore-scripts && node --test scripts/eform-pdf-import.test.js && node scripts/eform-pdf-import-browser-check.js`.
+Run, as CI's `script-regressions.yml` does:
+`npm ci --ignore-scripts --no-audit --no-fund && npx --no-install playwright install chromium`,
+then `node --test scripts/eform-pdf-import.test.js && node scripts/eform-pdf-import-browser-check.js`.
+The install step fetches the pinned Playwright 1.61.1's Chromium (headless shell build 1228). Without
+it, the check stops with `Executable doesn't exist at .../chromium_headless_shell-1228/...`. If the
+default browsers path is read-only, point `PLAYWRIGHT_BROWSERS_PATH` at a writable directory for both
+commands. Another Chromium can be used with `CHROMIUM_PATH=<binary>` (the script passes it as
+`executablePath`), but the expected extents are build 1228's.
 Expected: the tests PASS, and the browser check ends with
-`Import, detection, OCR, undo, serialization and reopen passed.`
-The extents were measured with Playwright 1.63 Chromium. If the pinned 1.61.1 Chromium differs by more
-than 2 px, replace the expected values with that build's measurement, taken here on 1.07.4, and say so in the commit message.
+`Import, detection, OCR, undo, serialization and reopen passed.` If build 1228 draws an extent more
+than 2 px from the expected values, stop and report the measurement; do not widen the tolerance.
 
 - [ ] **Step 6: Prove the browser step can fail.** Truncate one face, keeping its name:
-  `f=src/main/webapp/library/eforms/pdf/vendor/standard_fonts/LiberationSans-Bold.ttf; head -c 20000 "$f" > /tmp/bold.ttf && cp /tmp/bold.ttf "$f"`.
-  Run `node scripts/eform-pdf-import-browser-check.js`. Expected: FAIL in `checkStandardFontFallback`
-  (a console warning, zero ink on F2, or the Bold `FontFace` failure). Restore with `git checkout -- "$f"`
+  `f=src/main/webapp/library/eforms/pdf/vendor/standard_fonts/LiberationSans-Bold.ttf; t=$(mktemp); head -c 20000 "$f" > "$t" && cp "$t" "$f"`.
+  Run `node scripts/eform-pdf-import-browser-check.js`. Expected: exit 1 with an `AssertionError` from
+  `checkStandardFontFallback`. In the dry run, the console assertion failed first, on
+  `Warning: Unknown/unsupported post table version -16843009`. Restore with `git checkout -- "$f"`
   and confirm `git status --short` shows no change under `vendor/`.
 
 - [ ] **Step 7: Commit**
@@ -383,8 +410,8 @@ archive hash differs, stop: the pool file is not the one this plan was written a
 ```
 
 - [ ] **Step 5: Update `src/main/webapp/library/eforms/pdf/README.md`.** Change "from the following npm
-  distributions" to "from the following packages", and "Use `npm pack` with the exact versions below to
-  refresh them" to "Use `npm pack` with the exact versions below to refresh the npm packages". Change the
+  distributions" to "from the following packages". Change "refresh them," (it starts line 10; "Use
+  `npm pack` with the exact versions below to" ends line 9) to "refresh the npm packages,". Change the
   pdfjs-dist bullet's "standard_fonts and wasm except QuickJS" to "standard_fonts except the Liberation
   Sans files, and wasm except QuickJS". Append:
 
@@ -397,10 +424,12 @@ archive hash differs, stop: the pool file is not the one this plan was written a
   `vendor/manifest.json`. The same package supplies the Liberation Mono faces in
   `src/main/resources/fonts/liberation/`.
 
-pdfjs-dist ships Liberation Sans 1.07.4 under GPL-2.0 with a font exception, which cannot be
-upgraded to CARLOS's GPL-3.0-or-later (#7427). When refreshing pdfjs-dist, do not copy its
-LiberationSans-*.ttf or LICENSE_LIBERATION. `scripts/eform-pdf-import.test.js` reads each face's
-version and licence and fails if a 1.x face or a GPL licence text returns.
+pdfjs-dist ships Liberation Sans 1.07.4 under GPL-2.0 only, with a font exception. That licence
+cannot be upgraded to the GPL-3.0-or-later and AGPL-3.0-or-later licences CARLOS is moving to
+(#7427), so Liberation Sans 2.1.5 under the SIL Open Font License 1.1 replaces it. When
+refreshing pdfjs-dist, do not copy its LiberationSans-*.ttf or LICENSE_LIBERATION.
+`scripts/eform-pdf-import.test.js` reads each face's version and licence and fails if a 1.x
+face or a GPL licence text returns.
 
 pdf.js uses these faces only for PDFs that do not embed Helvetica or Arial, and only when the
 browser has none of the substitutes it tries first (Helvetica, Arial, Liberation Sans, Arimo,
@@ -435,10 +464,19 @@ git commit -s -m "fix(eform): ship OFL Liberation Sans 2.1.5 with the PDF import
 **Files:**
 - Modify: `docs/testing/release-2026.08-node-cases.json` (generated)
 
-- [ ] **Step 1: Run the full Node release suite.** With `CARLOS_CTL_SRC` pointing at a checkout of
-  the `carlos-ctl` release pinned in `debian/carlos-ctl.pin`, run
-  `node scripts/run-node-release-tests.js --output target/node-ci-results.json`.
-  Expected: zero failures, cancellations, skips or todos (about 10 minutes).
+- [ ] **Step 1: Run the full Node release suite.** It needs what CI's `script-regressions.yml` sets up:
+  - Node 22.
+  - JDK 25 first on `PATH`. `scripts/deb-upgrade-snapshot.test.js` compiles with `javac --release 25`;
+    under JDK 21 all 66 of its cases fail with `error: release version 25 not supported`.
+  - The Step 5 Chromium from Task 1.
+  - `CARLOS_CTL_SRC` set to a `carlos-ctl` checkout at the release in `debian/carlos-ctl.pin`
+    (`tag=1.5.1`, `fallback=445f11d2a45ed9b7ee2cb09123eb6a5b4f7d09de`), for example
+    `git -C <carlos-ctl clone> worktree add --detach <dir> 1.5.1`.
+
+  Run `node scripts/run-node-release-tests.js --output target/node-ci-results.json`.
+  Expected: `Node release tests: all cases passed`, with zero failures, cancellations, skips or todos
+  (9392 cases, about 3 minutes in the dry run). On any failure the script exits 1 with
+  `Node release readiness incomplete`, and Step 2 then refuses the report.
 
 - [ ] **Step 2: Regenerate the inventory**
 
@@ -449,13 +487,18 @@ python3 -m venv /tmp/inv && /tmp/inv/bin/pip install --require-hashes -r scripts
 git diff --stat docs/testing/release-2026.08-node-cases.json
 ```
 
-Expected: the diff touches only `scripts/eform-pdf-import.test.js` entries. Its file hash changes,
-three cases are added (the width, identity and licence tests), and no other file's entries move.
+Expected: the generator prints its file and case counts (`{"files": 655, "cases": 9392}` in the dry
+run). The diff touches only `scripts/eform-pdf-import.test.js` entries. Its file hash changes, three
+cases are added (the width, identity and licence tests), the seven existing cases keep their names
+with new line numbers, and no other file's entries move. CI's "Verify the CARLOS EMR 2026.08 Node
+case inventory" step regenerates this file and fails on any difference, so commit exactly what the
+generator wrote.
 
-- [ ] **Step 3: Check the packaged WAR.** Run `mvn -q -DskipTests package`. Then, for each of the
-  five files, compare `unzip -p target/*.war library/eforms/pdf/vendor/standard_fonts/<file> | sha256sum`
-  with the Global Constraints hash. Expected: all five match. Run
-  `git diff --stat origin/release/2026.08`. Expected: only the files in the File Map.
+- [ ] **Step 3: Check the packaged WAR.** Run `mvn -q -DskipTests package` (JDK 25; about 6 minutes
+  in the dry run, starting from an empty `~/.m2`). Then, for each of the five files, compare
+  `unzip -p target/carlos-*.war library/eforms/pdf/vendor/standard_fonts/<file> | sha256sum` with the
+  Global Constraints hash. Expected: all five match. Run `git diff --stat origin/release/2026.08...HEAD`.
+  Expected: only the files in the File Map, plus this plan.
 
 - [ ] **Step 4: Commit and hand off**
 
