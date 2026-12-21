@@ -240,6 +240,18 @@ async function checkElFunctions(context, recorder, config) {
   assert(await page.locator('Ltd, y').count() === 0, 'A parameter value was rendered as markup');
   console.log(`  ${label}: carlos:forJavaScript and carlos:forHtmlAttribute round-trip ${JSON.stringify(KEYWORD)}`);
   await page.close();
+
+  // The work-phone base follows the contact type: a specialist (3) joins its phone fields to
+  // pcontact.workPhone, a professional contact (2) does not. A non-numeric type above must not
+  // break that comparison (it made EL throw and the page answer 500, #7425).
+  for (const [type, base] of [['3', 'pcontact.workPhone'], ['2', '']]) {
+    const typed = new URLSearchParams({ method: 'addProContact', keyword: KEYWORD, contactType: type });
+    const opened = await openPage(context, recorder, config, `${label} (type ${type})`, `/demographic/Contact?${typed}`);
+    await assertRendered(opened.page, opened.response, `${label} (type ${type})`);
+    const joined = await opened.page.locator('[data-carlos-phone-joined-base]').first().getAttribute('data-carlos-phone-joined-base');
+    assert(joined === base, `contactType ${type} gave the phone fields the base ${JSON.stringify(joined)}, not ${JSON.stringify(base)}`);
+    await opened.page.close();
+  }
 }
 
 async function main() {
