@@ -538,9 +538,9 @@
 
                 <c:if test="${param.from=='casemgmt' || requestScope.from=='casemgmt'}">
                     <c:url value="${requestScope.billing_url}" var="url"/>
-                    <caisirole:SecurityAccess accessName="billing" accessType="access"
-                                              providerNo="${carlos:forHtmlAttribute(param.providerNo)}"
-                                              demoNo="${carlos:forHtmlAttribute(param.demographicNo)}" programId="<%=pId%>">
+                    <%-- Gated on _billing read, what the billing route itself requires. The CAISI
+                         caisirole:SecurityAccess check used here before has rendered nothing since #7199. --%>
+                    <security:oscarSec roleName="<%=roleName$%>" objectName="_billing" rights="r">
                         <tr>
                             <td class="fieldTitle"><fmt:message key="casemanagementEntry.billing"/></td>
 
@@ -550,7 +550,7 @@
                                        onclick="self.open('<carlos:encode value='<%= StringUtils.noNull((String)request.getAttribute("billing_url")) %>' context="javaScriptAttribute"/>','','scrollbars=yes,menubars=no,toolbars=no,resizable=yes');return false;">
                             </td>
                         </tr>
-                    </caisirole:SecurityAccess>
+                    </security:oscarSec>
                 </c:if>
 
 
