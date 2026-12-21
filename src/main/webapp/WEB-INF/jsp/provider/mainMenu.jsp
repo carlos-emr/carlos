@@ -91,7 +91,8 @@
     String encodedUserName = URLEncoder.encode(StringUtils.trim(userfirstname + " " + userlastname), StandardCharsets.UTF_8);
     boolean scheduleNavActive = "1".equals(request.getParameter("scheduleNav"));
     boolean scheduleTabActive = NavPath.requestPathMatches(request, "/provider/providercontrol",
-            "/provider/appointmentprovideradmin", "/provider/appointmentprovideradminday");
+            "/provider/appointmentprovideradmin", "/provider/appointmentprovideradminday",
+            "/schedule/workspace");
     boolean searchTabActive = NavPath.requestPathMatches(request, "/demographic/ViewSearch");
     boolean inboxTabActive = NavPath.requestPathMatches(request, "/web/inboxhub",
             "/documentManager/ViewInbox");

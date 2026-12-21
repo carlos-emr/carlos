@@ -188,6 +188,22 @@ public class UserProperty extends AbstractModel<Integer> implements Serializable
 
     public static final String SCHEDULE_WEEK_VIEW_WEEKENDS = "schedule.week_view_weekends";
 
+    /**
+     * Provider preference key (Preferences &gt; Schedule, #7452): {@code "true"} opens the schedule in
+     * the Schedule Workspace ({@code /schedule/workspace}) instead of the legacy day and month pages,
+     * {@code "false"} keeps the legacy pages. With no saved value the clinic default
+     * ({@code SystemPreferences.SCHEDULE_PREFERENCE_KEYS.schedule_workspace_default_enabled}) applies,
+     * and that is off unless an administrator turned it on.
+     */
+    public static final String SCHEDULE_WORKSPACE_ENABLED = "schedule_open_workspace";
+
+    /**
+     * Provider preference key (Preferences &gt; Schedule, #7452): {@code "false"} lets the Schedule
+     * Workspace move a billed appointment, or move one to another provider, without asking first.
+     * Any other value, including none, asks.
+     */
+    public static final String SCHEDULE_CONFIRM_RISKY_DRAG = "schedule_confirm_risky_drag";
+
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

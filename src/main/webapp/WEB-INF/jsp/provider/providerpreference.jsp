@@ -248,6 +248,13 @@
         weekendsEnabled = Boolean.parseBoolean(showWeekendsProp.getValue());
     }
 
+    // Schedule Workspace choices (#7452), resolved exactly as the schedule's routing resolves them
+    io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences
+            scheduleWorkspacePrefs = SpringUtils.getBean(
+            io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.class).resolve(providerNo);
+    pageContext.setAttribute("scheduleWorkspaceOpen", scheduleWorkspacePrefs.openWorkspace());
+    pageContext.setAttribute("scheduleConfirmRiskyDrag", scheduleWorkspacePrefs.confirmRiskyDrag());
+
     // eForm groups for the favourite group dropdown
     ArrayList<HashMap<String, String>> eformGroups = EFormUtil.getEFormGroups();
 
@@ -633,6 +640,32 @@
                     <input type="checkbox" class="form-check-input" role="switch"
                            name="<%=UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS%>"
                            value="true" <%=weekendsEnabled ? "checked" : ""%>>
+                </div>
+            </div>
+
+            <%-- Schedule Workspace (#7452). Yes/No radios post "true"/"false"; ProviderPropertyAction saves
+                 them from the full form only, and saves the workspace choice only when it differs from
+                 the value shown (schedule_open_workspace_shown), so the clinic default keeps applying
+                 to a provider who never chose. --%>
+            <div class="pref-row">
+                <div class="pref-label" id="schedule_open_workspace-label"><fmt:message key="provider.providerpreference.label.scheduleWorkspace"/>:
+                    <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleWorkspace"/></span></div>
+                <div class="pref-value" role="radiogroup" aria-labelledby="schedule_open_workspace-label">
+                    <input type="hidden" name="schedule_open_workspace_shown" value="${scheduleWorkspaceOpen}">
+                    <label class="pref-yesno" for="schedule_open_workspace-true"><input type="radio" id="schedule_open_workspace-true"
+                           name="schedule_open_workspace" value="true" ${scheduleWorkspaceOpen ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
+                    <label class="pref-yesno" for="schedule_open_workspace-false"><input type="radio" id="schedule_open_workspace-false"
+                           name="schedule_open_workspace" value="false" ${scheduleWorkspaceOpen ? '' : 'checked'}> <fmt:message key="global.no"/></label>
+                </div>
+            </div>
+            <div class="pref-row">
+                <div class="pref-label" id="schedule_confirm_risky_drag-label"><fmt:message key="provider.providerpreference.label.scheduleConfirmRiskyDrag"/>:
+                    <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleConfirmRiskyDrag"/></span></div>
+                <div class="pref-value" role="radiogroup" aria-labelledby="schedule_confirm_risky_drag-label">
+                    <label class="pref-yesno" for="schedule_confirm_risky_drag-true"><input type="radio" id="schedule_confirm_risky_drag-true"
+                           name="schedule_confirm_risky_drag" value="true" ${scheduleConfirmRiskyDrag ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
+                    <label class="pref-yesno" for="schedule_confirm_risky_drag-false"><input type="radio" id="schedule_confirm_risky_drag-false"
+                           name="schedule_confirm_risky_drag" value="false" ${scheduleConfirmRiskyDrag ? '' : 'checked'}> <fmt:message key="global.no"/></label>
                 </div>
             </div>
 

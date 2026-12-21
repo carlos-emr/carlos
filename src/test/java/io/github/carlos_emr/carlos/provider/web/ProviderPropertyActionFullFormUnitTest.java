@@ -226,6 +226,75 @@ class ProviderPropertyActionFullFormUnitTest {
         verify(storedLayouts).deleteProvider("999998");
     }
 
+    @Test
+    @DisplayName("Save stores the Schedule Workspace choice the provider changed on this page (#7452)")
+    void shouldSaveScheduleWorkspaceChoice_whenProviderChangedIt() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, "true");
+        request.setParameter(ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER, "false");
+        request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "false");
+
+        save();
+
+        verify(dao).saveProp("999998", UserProperty.SCHEDULE_WORKSPACE_ENABLED, "true");
+        verify(dao).saveProp("999998", UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "false");
+    }
+
+    @Test
+    @DisplayName("Save leaves the clinic default in charge when the workspace choice was not changed (#7452)")
+    void shouldNotPinClinicDefault_whenScheduleWorkspaceChoiceUnchanged() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, "false");
+        request.setParameter(ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER, "false");
+        request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "true");
+
+        save();
+
+        verify(dao, never()).saveProp(eq("999998"), eq(UserProperty.SCHEDULE_WORKSPACE_ENABLED), anyString());
+        verify(dao).saveProp("999998", UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "true");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "yes", "on", "TRUE"})
+    @DisplayName("Save ignores a malformed or missing Schedule Workspace value instead of turning it off (#7452)")
+    void shouldLeaveScheduleWorkspaceSettings_whenValueMalformed(String value) {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, value);
+        request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, value);
+
+        save();
+
+        verify(dao, never()).saveProp(eq("999998"), eq(UserProperty.SCHEDULE_WORKSPACE_ENABLED), anyString());
+        verify(dao, never()).saveProp(eq("999998"), eq(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG), anyString());
+    }
+
+    @Test
+    @DisplayName("a schedule group switch never touches the Schedule Workspace choices (#6911, #7452)")
+    void shouldNotSaveScheduleWorkspace_whenPartialPost() {
+        request.setParameter("mygroup_no", "Group A");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, "true");
+        request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "false");
+
+        save();
+
+        verifyNoInteractions(dao);
+    }
+
+    @Test
+    @DisplayName("the Preferences page posts both Schedule Workspace radios and the shown value inside the form")
+    void shouldPostScheduleWorkspaceFields_fromFullPreferencesForm() throws Exception {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp"),
+                StandardCharsets.UTF_8);
+        int form = page.indexOf("<form name=\"UPDATEPRE\"");
+        String body = page.substring(form, page.indexOf("</form>", form));
+        assertThat(body)
+                .contains("name=\"" + UserProperty.SCHEDULE_WORKSPACE_ENABLED + "\" value=\"true\"")
+                .contains("name=\"" + UserProperty.SCHEDULE_WORKSPACE_ENABLED + "\" value=\"false\"")
+                .contains("name=\"" + ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER + "\"")
+                .contains("name=\"" + UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG + "\" value=\"true\"")
+                .contains("name=\"" + UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG + "\" value=\"false\"");
+    }
+
     private void save() {
         try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class)) {
             spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);

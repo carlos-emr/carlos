@@ -1,0 +1,198 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.providers.gate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import java.util.List;
+
+import jakarta.servlet.http.HttpServletRequest;
+
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.model.security.Secuserrole;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * The legacy schedule sends a provider who chose the Schedule Workspace there, and only for a plain
+ * day or month view (#7452). Every other request renders the legacy page exactly as before.
+ */
+@Tag("unit")
+@Tag("schedule")
+@DisplayName("ViewProviderControl2Action workspace routing")
+class ViewProviderControlWorkspaceRoutingUnitTest {
+
+    private MockedStatic<ServletActionContext> servletActionContext;
+    private MockedStatic<LoggedInInfo> loggedInInfoStatic;
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
+    private SecurityInfoManager security;
+    private LoggedInInfo viewer;
+    private ScheduleWorkspacePreferenceResolver preferences;
+
+    @BeforeEach
+    void setUp() {
+        request = new MockHttpServletRequest("GET", "/carlos/provider/providercontrol");
+        request.setContextPath("/carlos");
+        request.getSession(true).setAttribute("user", "999998");
+        response = new MockHttpServletResponse();
+        security = mock(SecurityInfoManager.class);
+        viewer = mock(LoggedInInfo.class);
+        preferences = mock(ScheduleWorkspacePreferenceResolver.class);
+        when(viewer.getLoggedInProviderNo()).thenReturn("999998");
+        when(security.hasPrivilege(viewer, "_appointment", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(viewer, "_day", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(viewer, "_month", "r", null)).thenReturn(true);
+        when(security.getRoles(viewer)).thenReturn(List.of(role("doctor")));
+        when(preferences.resolve("999998")).thenReturn(new ScheduleWorkspacePreferences(true, true, true));
+
+        servletActionContext = mockStatic(ServletActionContext.class);
+        servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+        loggedInInfoStatic = mockStatic(LoggedInInfo.class);
+        loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(viewer);
+    }
+
+    @AfterEach
+    void tearDown() {
+        loggedInInfoStatic.close();
+        servletActionContext.close();
+    }
+
+    private static Secuserrole role(String name) {
+        Secuserrole role = new Secuserrole();
+        role.setRoleName(name);
+        role.setActiveyn(1);
+        return role;
+    }
+
+    private String execute() throws Exception {
+        return new ViewProviderControl2Action(security, preferences).execute();
+    }
+
+    @Test
+    @DisplayName("the post-login landing opens the workspace for a provider who chose it")
+    void shouldRedirectToWorkspace_whenLandingAndPreferenceOn() throws Exception {
+        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/schedule/workspace?mode=day");
+    }
+
+    @Test
+    @DisplayName("a month request carries its date to the workspace month view")
+    void shouldRedirectMonth_withDate() throws Exception {
+        request.setParameter("displaymode", "month");
+        request.setParameter("dboperation", "searchappointmentmonth");
+        request.setParameter("year", "2026");
+        request.setParameter("month", "12");
+        request.setParameter("day", "1");
+
+        assertThat(execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl())
+                .isEqualTo("/carlos/schedule/workspace?mode=month&year=2026&month=12&day=1");
+    }
+
+    @Test
+    @DisplayName("with the preference off the legacy page renders and nothing else is read")
+    void shouldRenderLegacy_whenPreferenceOff() throws Exception {
+        when(preferences.resolve("999998")).thenReturn(new ScheduleWorkspacePreferences(false, true, false));
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @ParameterizedTest(name = "displaymode={0}")
+    @ValueSource(strings = {"addstatus", "updatepreference", "displaymygroup", "newgroup",
+            "savedemographicaccessory", "encountersingle", "ar1", "unknown"})
+    @DisplayName("every other display mode stays on the legacy page")
+    void shouldRenderLegacy_forOtherDisplayModes(String displayMode) throws Exception {
+        request.setParameter("displaymode", displayMode);
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+        verify(preferences, never()).resolve(any());
+    }
+
+    @Test
+    @DisplayName("a POST stays on the legacy page")
+    void shouldRenderLegacy_forPost() throws Exception {
+        request.setMethod("POST");
+        request.setParameter("displaymode", "day");
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("Open legacy schedule (scheduleView=legacy) stays on the legacy page")
+    void shouldRenderLegacy_whenLegacyRequested() throws Exception {
+        request.setParameter("scheduleView", "legacy");
+        request.setParameter("displaymode", "day");
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("the mobile and archive views stay on the legacy page")
+    void shouldRenderLegacy_forMobileAndArchiveViews() throws Exception {
+        request.getSession().setAttribute("mobileOptimized", "true");
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        request.getSession().removeAttribute("mobileOptimized");
+        request.getSession().setAttribute("archiveView", "true");
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("an ER clerk keeps the legacy landing (which sends them to the ER clerk page)")
+    void shouldRenderLegacy_forErClerk() throws Exception {
+        when(security.getRoles(viewer)).thenReturn(List.of(role("er_clerk")));
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("a caller without the day or month schedule privilege stays on the legacy page")
+    void shouldRenderLegacy_withoutViewPrivilege() throws Exception {
+        when(security.hasPrivilege(viewer, "_day", "r", null)).thenReturn(false);
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        when(security.hasPrivilege(viewer, "_day", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(viewer, "_month", "r", null)).thenReturn(false);
+        request.setParameter("displaymode", "month");
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("an action built without a resolver (the test constructor) never redirects")
+    void shouldRenderLegacy_whenNoResolver() throws Exception {
+        assertThat(new ViewProviderControl2Action(security).execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+}

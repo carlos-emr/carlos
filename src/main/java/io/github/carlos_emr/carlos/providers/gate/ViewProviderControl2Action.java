@@ -15,10 +15,21 @@ package io.github.carlos_emr.carlos.providers.gate;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
+import java.io.IOException;
+
+import jakarta.servlet.http.HttpSession;
+
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
+
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
+import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
+import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 
 import org.apache.logging.log4j.Logger;
 
@@ -50,12 +61,83 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
 
     private static final Logger LOGGER = MiscUtils.getLogger();
 
+    /**
+     * Decides whether this schedule request opens in the Schedule Workspace (#7452); {@code null}
+     * only in tests built with {@link #ViewProviderControl2Action(SecurityInfoManager)}, which
+     * always render the legacy schedule.
+     */
+    private final ScheduleWorkspacePreferenceResolver workspacePreferences;
+
     public ViewProviderControl2Action() {
         super();
+        this.workspacePreferences = SpringUtils.getBean(ScheduleWorkspacePreferenceResolver.class);
     }
 
     ViewProviderControl2Action(SecurityInfoManager securityInfoManager) {
+        this(securityInfoManager, null);
+    }
+
+    ViewProviderControl2Action(SecurityInfoManager securityInfoManager,
+                               ScheduleWorkspacePreferenceResolver workspacePreferences) {
         super(securityInfoManager);
+        this.workspacePreferences = workspacePreferences;
+    }
+
+    /**
+     * Sends a provider who chose the Schedule Workspace (Preferences &gt; Schedule) to
+     * {@code /schedule/workspace}, carrying the date, view and group (#7452).
+     *
+     * <p>Only a plain schedule view moves: a {@code GET} or {@code HEAD} that lands on the
+     * schedule ({@code displaymode} absent) or asks for the day or month page. Every other display
+     * mode (status changes, preference saves, group pages) and every {@code POST} stays on the
+     * legacy page exactly as before. The mobile and archive views, the ER clerk landing,
+     * {@code scheduleView=legacy} (the workspace's "Open legacy schedule" link) and a caller
+     * without the day ({@code _day r}) or month ({@code _month r}) schedule privilege stay too.
+     * With the preference off, which is the default, nothing here changes the legacy page.</p>
+     */
+    // FindSecBugs UNVALIDATED_REDIRECT: the redirect goes to this application's own workspace route
+    // (ScheduleViewRoute.workspaceUrl: context path, fixed path, fixed mode, re-encoded parameters
+    // that each passed a fixed shape), never to a URL taken from the request.
+    @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT", justification = "same-origin redirect to this application's /schedule/workspace route built by ScheduleViewRoute from validated, re-encoded parameters, never to a URL taken from the request")
+    @Override
+    protected String checkRequest(HttpServletRequest request, HttpServletResponse response,
+                                  LoggedInInfo loggedInInfo) throws IOException {
+        if (workspacePreferences == null || !opensInWorkspace(request, loggedInInfo)) {
+            return null;
+        }
+        response.sendRedirect(ScheduleViewRoute.workspaceUrl(request.getContextPath(), request));
+        return NONE;
+    }
+
+    private boolean opensInWorkspace(HttpServletRequest request, LoggedInInfo loggedInInfo) {
+        String method = request.getMethod();
+        if (!"GET".equals(method) && !"HEAD".equals(method)) {
+            return false;
+        }
+        if (ScheduleViewRoute.legacyRequested(request)) {
+            return false;
+        }
+        String displayMode = request.getParameter("displaymode");
+        boolean month = "month".equals(displayMode);
+        if (displayMode != null && !displayMode.isEmpty() && !"day".equals(displayMode) && !month) {
+            return false;
+        }
+        HttpSession session = request.getSession(false);
+        if (session == null || session.getAttribute("mobileOptimized") != null
+                || "true".equals(String.valueOf(session.getAttribute("archiveView")))) {
+            return false;
+        }
+        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
+            return false;
+        }
+        if (OscarRoleObjectPrivilege.hasExactActiveRole(
+                securityInfoManager(), loggedInInfo, UserRoleUtils.Roles.er_clerk.name())) {
+            return false;
+        }
+        if (!securityInfoManager().hasPrivilege(loggedInInfo, month ? "_month" : "_day", "r", null)) {
+            return false;
+        }
+        return workspacePreferences.resolve(loggedInInfo.getLoggedInProviderNo()).openWorkspace();
     }
 
     @Override

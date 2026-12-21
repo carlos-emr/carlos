@@ -42,7 +42,13 @@ public class SystemPreferences extends AbstractModel<Integer> {
         rx_show_refill_quantity, rx_methadone_end_date_calc, save_rx_signature
     }
 
-    public enum SCHEDULE_PREFERENCE_KEYS {schedule_display_type, schedule_display_custom_roster_status}
+    /**
+     * Clinic-wide schedule settings. {@code schedule_workspace_default_enabled} ({@code "true"} or
+     * {@code "false"}, off when absent) is the Schedule Workspace choice for a provider who never
+     * chose one in Preferences &gt; Schedule (#7452).
+     */
+    public enum SCHEDULE_PREFERENCE_KEYS {schedule_display_type, schedule_display_custom_roster_status,
+        schedule_workspace_default_enabled}
 
     public enum ECHART_PREFERENCE_KEYS {echart_hide_timer,
         // The enum name is the persisted OSCAR-compatible preference key.

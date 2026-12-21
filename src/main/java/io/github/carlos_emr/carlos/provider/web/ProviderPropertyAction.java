@@ -174,6 +174,9 @@ public class ProviderPropertyAction {
 
         // Schedule preferences
         saveBoolean(request, propertyDAO, providerNo, UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS);
+        // Schedule Workspace (#7452): Yes/No radios; an absent or malformed value leaves the stored one.
+        saveScheduleWorkspaceChoice(request, propertyDAO, providerNo);
+        saveTrueFalseIfPresent(request, propertyDAO, providerNo, UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG);
 
         // Prescription preferences (rx_page_size and rx_default_quantity can be cleared, so use saveAllowEmpty)
         saveAllowEmpty(request, propertyDAO, providerNo, UserProperty.RX_PAGE_SIZE, FULL_FORM_ONLY_FIELD);
@@ -387,6 +390,54 @@ public class ProviderPropertyAction {
      * @param propName  String property key (also used as the HTML parameter name)
      * @throws PersistenceException if the save operation fails
      */
+    /**
+     * Request parameter carrying the Schedule Workspace choice the page showed (the provider's own
+     * choice, or the clinic default when they never made one).
+     */
+    static final String SCHEDULE_WORKSPACE_SHOWN_PARAMETER = UserProperty.SCHEDULE_WORKSPACE_ENABLED + "_shown";
+
+    /**
+     * Saves the "Open Schedule in Modern Calendar" choice (#7452) only when the provider changed it
+     * on this page. The page shows the clinic default to a provider who never chose, and saving that
+     * shown value would pin today's default for them: a clinic that later turns the workspace on (or
+     * off) for everyone would no longer reach a provider who merely saved some other preference.
+     * A page from before this field, or a malformed value, leaves the stored choice as it is.
+     *
+     * @throws PersistenceException if the save fails
+     */
+    private static void saveScheduleWorkspaceChoice(HttpServletRequest request, UserPropertyDAO dao,
+                                                    String providerNo) throws PersistenceException {
+        String chosen = request.getParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED);
+        if (!"true".equals(chosen) && !"false".equals(chosen)) {
+            return;
+        }
+        if (chosen.equals(request.getParameter(SCHEDULE_WORKSPACE_SHOWN_PARAMETER))) {
+            return;
+        }
+        saveTrueFalseIfPresent(request, dao, providerNo, UserProperty.SCHEDULE_WORKSPACE_ENABLED);
+    }
+
+    /**
+     * Saves a Yes/No radio pair that posts {@code "true"} or {@code "false"} under the property name.
+     * Unlike {@link #saveBoolean}, an absent or malformed value leaves the stored value as it is, so a
+     * page opened before the field existed never turns the setting off.
+     *
+     * @throws PersistenceException if the save fails
+     */
+    private static void saveTrueFalseIfPresent(HttpServletRequest request, UserPropertyDAO dao,
+                                               String providerNo, String propName) throws PersistenceException {
+        String value = request.getParameter(propName);
+        if (!"true".equals(value) && !"false".equals(value)) {
+            return;
+        }
+        try {
+            dao.saveProp(providerNo, propName, value);
+        } catch (PersistenceException e) {
+            MiscUtils.getLogger().error("Failed to save preference '{}' for provider {}", propName, providerNo, e);
+            throw e;  // Propagate to caller
+        }
+    }
+
     private static void saveBoolean(HttpServletRequest request, UserPropertyDAO dao,
                                     String providerNo, String propName) throws PersistenceException {
         String value = StringUtils.trimToNull(request.getParameter(propName));
