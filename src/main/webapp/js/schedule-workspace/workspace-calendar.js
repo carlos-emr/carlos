@@ -121,6 +121,8 @@
     var activeDrags = 0;
     var pendingMoves = 0;
     var pendingReload = false;
+    // A reason or cancelled-visibility change made during a drag or a move, drawn once it settles.
+    var pendingRedraw = false;
     var stopped = false;
     var pollTimer = null;
     var shownNotices = {};
@@ -777,9 +779,18 @@
     }
 
     function redraw() {
-      if (range) {
-        apply(true);
+      if (!range) {
+        return;
       }
+      if (interacting()) {
+        // Rebuilding the event source now would drop the definitions FullCalendar keeps to undo the
+        // drop: a refused move's revert would then put the appointment back beside its rebuilt
+        // copy. Draw the change once the drag or the move is over (flushReload, or the load).
+        pendingRedraw = true;
+        return;
+      }
+      pendingRedraw = false;
+      apply(true);
     }
 
     // -------------------------------------------------------------- loads
@@ -821,11 +832,23 @@
       return activeDrags > 0 || pendingMoves > 0;
     }
 
-    /** Runs the load asked for during a drag or a move, once none is left. */
+    /** Runs the load or the redraw asked for during a drag or a move, once none is left. */
     function flushReload() {
-      if (pendingReload && !interacting()) {
+      if (interacting()) {
+        return;
+      }
+      if (pendingReload) {
+        // The load draws the waiting redraw with its range.
         pendingReload = false;
         load();
+      } else if (pendingRedraw) {
+        // Never inside eventDragStop itself: FullCalendar reports the drop right after it, and a
+        // source rebuilt in between would hold a copy of the appointment being dropped.
+        Promise.resolve().then(function () {
+          if (pendingRedraw && !interacting()) {
+            redraw();
+          }
+        });
       }
     }
 
@@ -866,7 +889,9 @@
           return;
         }
         range = answer;
-        apply(false);
+        var force = pendingRedraw;
+        pendingRedraw = false;
+        apply(force);
         clearNotice('loadFailed');
         clearNotice('networkError');
       }).catch(function (failure) {

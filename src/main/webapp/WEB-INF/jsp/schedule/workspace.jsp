@@ -258,8 +258,8 @@
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-y3skJ/sHsnG+Z27RJFA5XOhIHcODDDskQ0tgNc1S82419myb7nmrgdjU+KiXs3sa"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-sync.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-mcCez+JiN4Ukg1fNzcoEcfZpeC6l22MgHPkN4VC4Yb27+Nc6xohO3aCNZqlHqhPp"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-z+Wdj/LUwZHLPRZ0208DZaadJr21dLaj/OKm0EJtNPaaBUyEVhHxL46oYTb+VZVC"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-LR42ftPj0aX6IeU8XDzYmIMgaKCZrP/6hjTl1Znk+TQwiMPF1P3fHMRAet7oZbhP"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-xSZIUMu5sfLhGtkJ3z9m1kFzIuJJAV/Ve3hbu/Pd44PW53bb+clcMaSnCRXiztz0"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-89o1vqJfXsQO35u6wcr54ZqPDvVrBY0rxI4IuoH8Eg4a5T/+Od93kwaPVdWQdolI"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-WtTZGp4fuB5bX3GxONKv2K8510f5BFAejdJ7S7hgxqDobD7Uxg4w0ngiT6q8fquH"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-9kFzKrLZ6WQ0EUDaNIJXcFkb0tmA+qFXG0epLA3g0OdEStRFJj6cSHFdyMhUnDcV"></script>
 </body>
 </html>

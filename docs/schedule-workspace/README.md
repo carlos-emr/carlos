@@ -102,7 +102,9 @@ time only: no name, no reason and no links.
   saved to your preferences when you have `_pref` write, so the legacy schedule opens on it too.
   Without `_pref` write it applies to this session only, and the page says so.
 - **View all**: show providers who are not scheduled that day.
-- **Quick search**: find a patient, then book their next available slot.
+- **Quick search**: find a patient, then book their next available slot. The arrow keys and Enter
+  pick a patient; Tab moves on into the results, to their Rx and Appt buttons and Add New Patient,
+  and Escape closes them. The results close when you move on to anything outside the search.
 - **Refresh** reloads the schedule. The page also refreshes on the clinic's
   `refresh.appointmentprovideradminday.jsp` interval. A background refresh does not keep an idle
   session alive.
@@ -129,7 +131,8 @@ time only: no name, no reason and no links.
   in the month view; Ctrl+Q logs out). Shortcuts do nothing while you type in a field.
 - `*` shows or hides the reasons, when the clinic has
   `TOGGLE_REASON_BY_PROVIDER` on. The choice is remembered per provider in the browser, as on the
-  legacy page.
+  legacy page. A change made while you drag an appointment, or while a move is being saved, shows
+  once the move is done.
 
 ### Open legacy schedule
 

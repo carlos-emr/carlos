@@ -86,6 +86,96 @@ test('a declined confirmation puts the appointment back and runs the load that w
   assert.equal(page.unanswered().length, 1);
 });
 
+/** The calendar of shown(), with the shortcut actions and a count of resource redraws. */
+async function shownWithActions() {
+  const shortcuts = {install(options) { shortcuts.actions = options.actions; }};
+  const stored = {};
+  const storage = {getItem: (key) => (key in stored ? stored[key] : null), setItem: (key, value) => { stored[key] = value; }};
+  const page = await shown({shortcuts, storage});
+  const setOption = page.calendar.setOption.bind(page.calendar);
+  page.resourceSets = 0;
+  page.calendar.setOption = (name, value) => {
+    if (name === 'resources') page.resourceSets++;
+    setOption(name, value);
+  };
+  page.actions = shortcuts.actions;
+  page.reasonHidden = () => {
+    const cell = page.calendar.options.eventContent({event: {extendedProps: {kind: 'appointment', sw: appointment()}}});
+    return all({childNodes: cell.domNodes}, (node) => node.classList.contains('sw-appt-reason'))[0].hidden;
+  };
+  return page;
+}
+
+test('a reason or cancelled change during a refused move is drawn after the revert, never under it', async () => {
+  const page = await shownWithActions();
+  page.calendar.options.eventDragStart();
+  page.calendar.options.eventDragStop();
+  const adds = page.calendar.sourceAdds;
+  let addsAtRevert = null;
+  page.calendar.options.eventDrop({
+    event: {start: new Date('2026-12-21T10:00:00'), end: new Date('2026-12-21T10:15:00'),
+      extendedProps: {kind: 'appointment', sw: appointment()}},
+    newResource: null,
+    revert: () => { addsAtRevert = page.calendar.sourceAdds; }
+  });
+  page.actions.toggleReasons();
+  page.controller.setHideCancelled(true);
+  await page.settle();
+  assert.equal(page.calendar.sourceAdds, adds, 'the events being moved are not rebuilt while the move is unanswered');
+
+  page.posts[0].reject({kind: 'failed', status: 409});
+  await page.settle();
+  assert.equal(addsAtRevert, adds, 'the revert restores the events it was dropped from, not a rebuilt copy');
+  assert.equal(page.calendar.sourceAdds, adds + 1, 'then both changes are drawn, in one rebuild');
+  assert.equal(page.reasonHidden(), false, 'with the reason shown');
+  assert.equal(page.unanswered().length, 0, 'nothing else is loaded');
+});
+
+test('a reason change during an accepted move is drawn with the range loaded after it', async () => {
+  const page = await shownWithActions();
+  drop(page, appointment());
+  const adds = page.calendar.sourceAdds;
+  page.actions.toggleReasons();
+  await page.settle();
+  assert.equal(page.calendar.sourceAdds, adds);
+
+  page.posts[0].resolve({appointmentNo: 1});
+  await page.settle();
+  const sets = page.resourceSets;
+  await page.answer(rangeAnswer({appointments: [appointment({start: '2026-12-21T10:00:00'})]}));
+  assert.equal(page.calendar.sourceAdds, adds + 1, 'the loaded range is drawn once');
+  assert.equal(page.resourceSets, sets + 1, 'with the provider headings redrawn for the reason change');
+  assert.equal(page.reasonHidden(), false);
+});
+
+test('a reason change during a drag waits past the drop that ends it', async () => {
+  const page = await shownWithActions();
+  const adds = page.calendar.sourceAdds;
+  page.calendar.options.eventDragStart();
+  page.actions.toggleReasons();
+  page.calendar.options.eventDragStop();
+  // FullCalendar reports the drop straight after the stop, before any queued work runs.
+  drop(page, appointment());
+  await page.settle();
+  assert.equal(page.calendar.sourceAdds, adds, 'nothing is rebuilt between the stop and the drop, nor under the move');
+
+  page.posts[0].reject({kind: 'failed', status: 409});
+  await page.settle();
+  assert.equal(page.calendar.sourceAdds, adds + 1);
+});
+
+test('a reason change during a drag that is let go without a drop is drawn when it ends', async () => {
+  const page = await shownWithActions();
+  const adds = page.calendar.sourceAdds;
+  page.calendar.options.eventDragStart();
+  page.actions.toggleReasons();
+  assert.equal(page.calendar.sourceAdds, adds);
+  page.calendar.options.eventDragStop();
+  await page.settle();
+  assert.equal(page.calendar.sourceAdds, adds + 1);
+  assert.equal(page.reasonHidden(), false);
+});
+
 test('a status click is sent once while the first is unanswered', async () => {
   const page = await shown();
   const cell = page.calendar.options.eventContent({event: {extendedProps: {kind: 'appointment', sw: appointment()}}});
@@ -207,4 +297,29 @@ test('a redraw hides a tooltip whose cell it replaces', async () => {
   page.controller.refresh();
   await page.answer(rangeAnswer({appointments: [appointment()]}));
   assert.equal(tooltip.hidden, true);
+});
+
+test('a range that crosses a clock change runs from midnight to midnight', async () => {
+  // The stand-in FullCalendar counts calendar days, as the real one does: the day the clocks go
+  // back is 25 hours long, and a 24-hour step from its midnight ends at 23:00 the same day.
+  const zone = process.env.TZ;
+  process.env.TZ = 'America/Toronto';
+  try {
+    for (const [mode, date, start, end] of [
+      ['day', '2026-11-01', '2026-11-01', '2026-11-02'],
+      ['day', '2026-03-08', '2026-03-08', '2026-03-09'],
+      ['week', '2026-11-04', '2026-11-01', '2026-11-08'],
+      ['month', '2026-11-15', '2026-11-01', '2026-12-13']
+    ]) {
+      const page = startCalendar({config: {mode, date, today: date, weekProvider: '999998'}});
+      const url = new URL(page.unanswered()[0].url, 'https://clinic.invalid');
+      assert.deepEqual([url.searchParams.get('start'), url.searchParams.get('end')], [start, end], mode + ' ' + date);
+    }
+  } finally {
+    if (zone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = zone;
+    }
+  }
 });

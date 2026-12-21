@@ -21,8 +21,6 @@ const api = require(path.join(moduleDir, 'workspace-api.js'));
 const render = require(path.join(moduleDir, 'workspace-renderers.js'));
 const toolbar = require(path.join(moduleDir, 'workspace-toolbar.js'));
 
-const DAY = 86400000;
-
 /** Elements with just what the calendar and the renderers touch. */
 function element(tag) {
   const attributes = {};
@@ -66,19 +64,27 @@ function startOfDay(date) {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
 }
 
+/**
+ * Local midnight a number of calendar days away. Counted in days, not in 24-hour steps: a day
+ * that changes the clocks is 23 or 25 hours long.
+ */
+function addDays(date, days) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+}
+
 /** The dates FullCalendar would show for a view and a date (weeks start on Sunday here). */
 function viewRange(type, date) {
   const day = startOfDay(date);
   if (type === 'timeGridWeek') {
-    const start = new Date(day.getTime() - day.getDay() * DAY);
-    return {start, end: new Date(start.getTime() + 7 * DAY), currentStart: start};
+    const start = addDays(day, -day.getDay());
+    return {start, end: addDays(start, 7), currentStart: start};
   }
   if (type === 'dayGridMonth') {
     const first = new Date(day.getFullYear(), day.getMonth(), 1);
-    const start = new Date(first.getTime() - first.getDay() * DAY);
-    return {start, end: new Date(start.getTime() + 42 * DAY), currentStart: first};
+    const start = addDays(first, -first.getDay());
+    return {start, end: addDays(start, 42), currentStart: first};
   }
-  return {start: day, end: new Date(day.getTime() + DAY), currentStart: day};
+  return {start: day, end: addDays(day, 1), currentStart: day};
 }
 
 /** A FullCalendar that keeps the options and the view, and reports date changes as the real one does. */

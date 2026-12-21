@@ -450,8 +450,18 @@
       }
       // Escape and Tab dismiss even while the list is hidden: typing hides it until the debounced
       // search answers, and that answer must not open it after the user has dismissed it.
-      if (event.key === 'Escape' || event.key === 'Tab') {
+      if (event.key === 'Escape') {
         hide();
+        return;
+      }
+      if (event.key === 'Tab') {
+        // Shown results keep their place, so Tab can reach their Rx, Appt and Add New Patient
+        // buttons; focus leaving the search closes them (focusout below).
+        if (dropdown.hidden) {
+          hide();
+        } else {
+          cancelPending();
+        }
         return;
       }
       // The rows of a hidden dropdown stay in the DOM until the next search; never let the keys
@@ -471,6 +481,22 @@
       } else if (event.key === 'Enter' && activeIndex >= 0 && rows[activeIndex]) {
         event.preventDefault();
         rows[activeIndex].click();
+      }
+    });
+    // Escape from a result's button closes the list and gives the search box its focus back.
+    dropdown.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && !event.isComposing && event.keyCode !== 229) {
+        hide();
+        input.focus();
+      }
+    });
+    // Focus moving on to a control outside the search closes the results. Focus going nowhere (a
+    // press on a result row, which takes no focus, or another window) is left to the click rule:
+    // hiding the list then would take the row away before its click.
+    wrapper.addEventListener('focusout', function (event) {
+      var next = event.relatedTarget;
+      if (next && !wrapper.contains(next)) {
+        hide();
       }
     });
     doc.addEventListener('click', function (event) {

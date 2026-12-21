@@ -169,24 +169,62 @@ test('the arrow and Enter keys do nothing while the results are hidden', (t) => 
 });
 
 test('dismissing the results cancels a search still waiting out its debounce', (t) => {
-  for (const dismiss of [
-    (elements) => elements.quickSearch.fire('keydown', {key: 'Escape'}),
-    (elements) => elements.quickSearch.fire('keydown', {key: 'Tab'}),
-    (elements, doc) => doc.fire('click', {target: 'FAKE-outside'})
+  for (const [name, dismiss, whenShown] of [
+    ['Escape', (elements) => elements.quickSearch.fire('keydown', {key: 'Escape'}), true],
+    ['Tab', (elements) => elements.quickSearch.fire('keydown', {key: 'Tab'}), false],
+    ['a click outside', (elements, doc) => doc.fire('click', {target: 'FAKE-outside'}), true],
+    ['focus moving outside', (elements) => elements.quickSearchWrapper.fire('focusout',
+      {relatedTarget: 'FAKE-outside'}), true]
   ]) {
     // Typing hides the list until the search answers, so a dismissal while it is hidden counts too.
-    for (const shown of [true, false]) {
+    for (const shown of whenShown ? [true, false] : [false]) {
       const {elements, timers, searched} = installed(t, []);
       elements.quickSearch.value = 'FAKE';
       elements.quickSearch.fire('input');
       elements.quickSearchDropdown.hidden = !shown;
       assert.equal(timers.size, 1);
       dismiss(elements, globalThis.document);
-      assert.equal(timers.size, 0, 'the debounced search cannot reopen the dropdown (shown: ' + shown + ')');
-      assert.equal(elements.quickSearchDropdown.hidden, true);
+      assert.equal(timers.size, 0, name + ': the debounced search cannot reopen the dropdown (shown: ' + shown + ')');
+      assert.equal(elements.quickSearchDropdown.hidden, true, name);
       assert.deepEqual(searched, []);
     }
   }
+});
+
+test('Tab moves on into shown results, and focus leaving the search closes them', (t) => {
+  const {elements, timers} = installed(t, []);
+  const dropdown = elements.quickSearchDropdown;
+  elements.quickSearch.value = 'FAKE';
+  elements.quickSearch.fire('input');
+  dropdown.hidden = false;
+  let prevented = 0;
+  elements.quickSearch.fire('keydown', {key: 'Tab', preventDefault: () => prevented++});
+  assert.equal(dropdown.hidden, false, 'the Rx, Appt and Add New Patient buttons stay reachable');
+  assert.equal(prevented, 0, 'Tab still moves the focus');
+  assert.equal(timers.size, 0, 'no search still coming can replace the rows being tabbed through');
+
+  const wrapper = elements.quickSearchWrapper;
+  wrapper.fire('focusout', {relatedTarget: 'FAKE-result-button'});
+  assert.equal(dropdown.hidden, false, 'focus moving within the search keeps the results');
+  wrapper.fire('focusout', {relatedTarget: null});
+  assert.equal(dropdown.hidden, false, 'a press on a row, which takes no focus, keeps them for its click');
+  wrapper.fire('focusout', {relatedTarget: 'FAKE-outside'});
+  assert.equal(dropdown.hidden, true, 'focus on a control outside the search closes them');
+});
+
+test('Escape from a result button closes the results and returns to the search box', (t) => {
+  const {elements} = installed(t, []);
+  let focused = 0;
+  elements.quickSearch.focus = () => focused++;
+  const dropdown = elements.quickSearchDropdown;
+  dropdown.hidden = false;
+  dropdown.fire('keydown', {key: 'Escape', isComposing: true});
+  assert.equal(dropdown.hidden, false, 'Escape cancelling a composition keeps the list');
+  dropdown.fire('keydown', {key: 'Enter'});
+  assert.equal(dropdown.hidden, false);
+  dropdown.fire('keydown', {key: 'Escape'});
+  assert.equal(dropdown.hidden, true);
+  assert.equal(focused, 1);
 });
 
 test('typing again drops the search in flight and hides the rows of the old text', async (t) => {
