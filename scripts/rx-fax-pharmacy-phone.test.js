@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 'use strict';
 
 // Issue #3974 (port of Open-O PR #2494): the "[Rx faxed to ...]" encounter note carries the

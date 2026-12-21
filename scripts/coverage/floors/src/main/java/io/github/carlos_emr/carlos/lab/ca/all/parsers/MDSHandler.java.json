@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/MDSHandler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 568,
+    "lines": 16.37,
+    "instructions": 15.53,
+    "branches": 100.0,
+    "sourceBlob": "e698846f0688c7e72bdd113a224f2f54ba0b53ef"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

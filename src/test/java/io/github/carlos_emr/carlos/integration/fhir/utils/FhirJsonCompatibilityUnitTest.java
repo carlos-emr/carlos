@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.integration.fhir.utils;
 
 import ca.uhn.fhir.context.FhirContext;
@@ -228,5 +228,43 @@ class FhirJsonCompatibilityUnitTest {
         assertThat(encoded.contains(java.util.Base64.getEncoder().encodeToString(content))).isTrue();
         assertThat(encoded.contains("\"title\"")).isFalse();
         assertThat(request.getPayloadFirstRep().getContentAttachment().getTitle()).isEqualTo(" ");
+    }
+
+    @Test
+    void shouldOmitBlankPrimitivesAndPreservePrecision_forR4Resources() {
+        FhirContext r4 = FhirContext.forR4();
+        var observation = new org.hl7.fhir.r4.model.Observation();
+        observation.setStatus(org.hl7.fhir.r4.model.Observation.ObservationStatus.FINAL);
+        observation.getCode().setText("   ");
+        observation.setValue(new org.hl7.fhir.r4.model.Quantity()
+                .setValue(new BigDecimal("0.0000010"))
+                .setUnit("mg/L"));
+
+        String encoded = FhirJsonCompatibility.encode(r4, observation);
+
+        assertThat(encoded)
+                .doesNotContain("\"text\"")
+                .contains("\"value\": 0.0000010")
+                .contains("\"unit\": \"mg/L\"");
+        assertThat(observation.getCode().getText()).isEqualTo("   ");
+    }
+
+    @Test
+    void shouldPreservePrimitiveExtensionAlignment_forR4Arrays() throws Exception {
+        FhirContext r4 = FhirContext.forR4();
+        var patient = new org.hl7.fhir.r4.model.Patient();
+        var name = patient.addName();
+        name.addGiven("   ");
+        var secondGiven = name.addGivenElement();
+        secondGiven.setValue("  ");
+        secondGiven.addExtension(new org.hl7.fhir.r4.model.Extension(
+                "https://example.invalid/origin", new org.hl7.fhir.r4.model.StringType("source")));
+        name.addGiven("FAKE");
+
+        JsonNode encoded = JSON.readTree(FhirJsonCompatibility.encode(r4, patient)).path("name").get(0);
+
+        assertThat(encoded.path("given")).isEqualTo(JSON.readTree("[null,\"FAKE\"]"));
+        assertThat(encoded.path("_given")).isEqualTo(JSON.readTree(
+                "[{\"extension\":[{\"url\":\"https://example.invalid/origin\",\"valueString\":\"source\"}]},null]"));
     }
 }

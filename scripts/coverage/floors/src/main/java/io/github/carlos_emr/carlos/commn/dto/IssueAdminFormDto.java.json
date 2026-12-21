@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dto/IssueAdminFormDto.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 20,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 50.0,
-    "sourceBlob": "faa2477ed0aebde0bb5c2f16d3363e111ec1fef1"
+    "sourceBlob": "b66a808886375059311e7b29062a434245176339"
   },
-  "evidenceSha256": "b8641bc6a552aae5a7b288999e53bc10e5f3399552bdf0859575f39e804815db"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

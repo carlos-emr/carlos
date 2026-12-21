@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileProof.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 88.24,
+    "instructions": 94.97,
+    "branches": 73.91,
+    "sourceBlob": "491a5f2914a2a858bb7de2bc04c8f27eef991352"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

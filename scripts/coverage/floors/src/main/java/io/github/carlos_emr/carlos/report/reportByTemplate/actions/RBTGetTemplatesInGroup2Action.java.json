@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/reportByTemplate/actions/RBTGetTemplatesInGroup2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "0d402a8de5414871890454b0fe35d4bbdf607391"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

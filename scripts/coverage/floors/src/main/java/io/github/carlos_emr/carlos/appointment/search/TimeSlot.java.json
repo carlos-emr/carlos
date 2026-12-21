@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/search/TimeSlot.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 54,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 10,
-    "sourceBlob": "02c1ddbd6f254dad153bf9dfd55378e16531e68b"
+    "sourceBlob": "f28244ba2b03d3a84eb83578fae632dff2d9a9fc"
   },
-  "evidenceSha256": "e6aed229f55d727be9965ee74114f11f9c76f6d73c0b716ac3f0ef64c337fc32"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

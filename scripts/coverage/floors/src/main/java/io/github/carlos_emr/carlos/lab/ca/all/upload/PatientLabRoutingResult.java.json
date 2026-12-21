@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/PatientLabRoutingResult.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 11,
+    "lines": 72.73,
+    "instructions": 74.07,
+    "branches": 100.0,
+    "sourceBlob": "8fba2df8d7d8bd617d836010fe925f3452d31f5d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

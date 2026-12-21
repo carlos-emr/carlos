@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """Keep the build container's Maven runs behind the Maven Central rate-limit wrapper.
 
 Maven Central answers GitHub-hosted runners with HTTP 429. Plain Maven then backs off for

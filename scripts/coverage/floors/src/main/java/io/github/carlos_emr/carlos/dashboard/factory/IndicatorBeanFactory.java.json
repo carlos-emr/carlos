@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/factory/IndicatorBeanFactory.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 55,
     "lines": 100.0,
-    "sourceBlob": "0b09241ebc619dc13201812394d3b15cc1119133",
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "4e8a35cfb434f8f529c24f76554e575ca426b9a0"
   },
-  "evidenceSha256": "ae329f6b7503098b8629e04f31649d0fc33fd699aed5f175b1057963271d6d3e"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

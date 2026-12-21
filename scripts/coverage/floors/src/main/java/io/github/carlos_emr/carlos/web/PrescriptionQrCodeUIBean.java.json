@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/web/PrescriptionQrCodeUIBean.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 35,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "696a99c7a6ef3030842997924a219b94806b4000"
+    "sourceBlob": "ef8a97477715238d4a0b472018466e34c2117936"
   },
-  "evidenceSha256": "08b2279c40a1432692e47411810aac5abc1081d0bd937f659027b1f8870d981f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

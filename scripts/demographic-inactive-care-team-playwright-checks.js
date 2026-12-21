@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Master Record: a patient whose MRP, nurse, midwife, resident and "enrolled to" provider are no
  * longer active keeps them through a save (issue #7003).

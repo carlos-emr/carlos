@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 // #4477: preparation failures must show a dedicated error page, preserve the saved letter and
 // retry this window's draft. Reach Email through E-Chart > eForms > the owned form's toolbar.
 // Remove an owned selected attachment just before compose to reproduce a preparation failure;

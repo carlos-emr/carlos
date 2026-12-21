@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -76,11 +76,15 @@ class UploadActionBindingSecurityUnitTest {
 
         for (String sourcePath : multipartUploadActionSources().toList()) {
             String source = Files.readString(Path.of(sourcePath));
+            String filenameValidationSource = sourcePath.endsWith("DocumentIntakeUpload2Action.java")
+                    ? source + "\n" + Files.readString(Path.of(
+                            "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java"))
+                    : source;
 
             assertThat(source)
                     .as("%s must validate uploaded temp files through PathValidationUtils", sourcePath)
                     .containsPattern("PathValidationUtils\\.(validateUpload|validateUploadContent)");
-            assertThat(source)
+            assertThat(filenameValidationSource)
                     .as("%s must validate client filenames through approved filename validators", sourcePath)
                     .containsPattern("PathValidationUtils\\.(validateStrictFileName|validateFileName|validateGeneratedFileName)");
         }
@@ -91,7 +95,7 @@ class UploadActionBindingSecurityUnitTest {
                 "src/main/java/io/github/carlos_emr/carlos/admin/web/ManageFlowsheetsUpload2Action.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/BillingDocumentErrorReportUpload2Action.java",
                 "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ScheduleOfBenefitsUpload2Action.java",
-                "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentUpload2Action.java",
+                "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/DocumentIntakeUpload2Action.java",
                 "src/main/java/io/github/carlos_emr/carlos/eform/upload/HtmlUpload2Action.java",
                 "src/main/java/io/github/carlos_emr/carlos/eform/upload/ImageUpload2Action.java",
                 "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmXmlUpload2Action.java",

@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: GPL-2.0-or-later
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (c) 2026 CARLOS Contributors
 -- Synthetic #7277 controls for a fresh disposable OSCAR 19 Ontario database.
 -- Use only with an empty demographic table. A second run leaves the existing rows alone.

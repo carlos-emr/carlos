@@ -3,25 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/CLSHandler.java",
   "kind": "floor",
   "floor": {
-    "lines": 15.384615384615385,
-    "instructions": 24.65753424657534,
+    "executableLines": 297,
+    "lines": 46.13,
+    "instructions": 49.56,
     "branches": 100.0,
-    "missedLines": [
-      94,
-      105,
-      162,
-      297,
-      377,
-      467,
-      541,
-      560,
-      579,
-      599,
-      677
-    ],
-    "missedBranchLines": [],
-    "executableLines": 13,
-    "sourceBlob": "ee4dd8d03dfedd6b3bb3bc17441d32643662d235"
+    "sourceBlob": "15be84329b0788b8679cd55ec517b17fb0c0759c"
   },
-  "evidenceSha256": "317ab43088bc4f60def0abfe9d6c31543a5eda9780a6af767d9efeac16fd3cbe"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

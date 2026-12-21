@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Coverage plan §2.5 decision-support-alerts. User path: Schedule ▸ Search ▸ Master
 // Record ▸ E-Chart ▸ right nav "Decision Support Alerts" (heading opens the guideline
 // list, each warning opens the guideline detail) and Chart ▸ Dx Registry ▸ Resolve.

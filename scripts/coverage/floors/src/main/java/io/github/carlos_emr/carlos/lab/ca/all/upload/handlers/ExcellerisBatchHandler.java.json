@@ -3,20 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/upload/handlers/ExcellerisBatchHandler.java",
   "kind": "floor",
   "floor": {
-    "lines": 100.0,
-    "instructions": 98.90710382513662,
-    "branches": 71.05263157894737,
-    "missedLines": [],
-    "missedBranchLines": [
-      58,
-      60,
-      65,
-      69,
-      70,
-      73
-    ],
     "executableLines": 37,
-    "sourceBlob": "bd5081d7f90b67ddf4f4267a9a7563170d5a70c8"
+    "lines": 100.0,
+    "instructions": 98.91,
+    "branches": 71.05263157894737,
+    "sourceBlob": "1fe03232f8c4ce3b5653801746cd7104ede98d49"
   },
-  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

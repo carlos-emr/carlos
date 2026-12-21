@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dto/CdsExportRawRowDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 7,
+    "lines": 71.43,
+    "instructions": 83.02,
+    "branches": 50.0,
+    "sourceBlob": "992160573bb9e05a1d2de7b8184cf953b2b8f4df"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

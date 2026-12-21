@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/Groups.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 69.23,
+    "instructions": 65.71,
+    "branches": 50.0,
+    "sourceBlob": "b62ccc8aaf860522c0f5a3ce6e5a1e94215a6bf9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

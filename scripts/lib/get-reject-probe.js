@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Shared plumbing for the get-reject-* checks: "does a state-changing route refuse
  * the same request when it arrives as a GET?"

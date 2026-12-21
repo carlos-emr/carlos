@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // eform-template-document-provider: the provider documents an eForm's action template files when the eForm is
 // submitted (a <document> with no belong="patient" in the <!-- <template> ... </template> --> block that
 // AddEForm2Action ▸ EFormUtil.writeEformTemplate runs). eform-template-outputs covers a patient's document.

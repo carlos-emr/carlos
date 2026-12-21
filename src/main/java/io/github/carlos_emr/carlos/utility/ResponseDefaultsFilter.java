@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -215,10 +215,14 @@ public final class ResponseDefaultsFilter implements Filter {
      * Resolves the invariant baseline directives that downstream {@code setHeader} calls cannot weaken.
      * On {@code GET}/{@code HEAD} requests to {@code /ws/oauth/authorize}, {@code AuthorizeResource}
      * may scope {@code form-action} to the registered OAuth 1.0a client callback origin while keeping
-     * framing, base-URI, and object-src locked. All other methods (including {@code POST}) retain
+     * framing, base-URI, and object-src locked. The mobile consent GET may do the same
+     * for its one registered HTTPS origin. All other methods (including {@code POST}) retain
      * {@code form-action 'self'} as invariant.
      */
     static String invariantContentSecurityPolicyFor(String requestPath, String method, String baselineCsp) {
+        if ("/oauth2/consent".equals(requestPath) && asciiEqualsIgnoreCase(method, "GET")) {
+            return BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
+        }
         if (isOAuthAuthorizePath(requestPath)
                 && (asciiEqualsIgnoreCase(method, "GET") || asciiEqualsIgnoreCase(method, "HEAD"))) {
             return BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
@@ -303,8 +307,10 @@ public final class ResponseDefaultsFilter implements Filter {
      * @param permissionsPolicy the request's {@code Permissions-Policy} ({@link #permissionsPolicyFor})
      */
     private void setFixedSecurityHeaders(HttpServletResponse response, String permissionsPolicy) {
-        // Clickjack protection (replaces ESAPI ClickjackFilter)
-        response.setHeader("X-Frame-Options", "SAMEORIGIN");
+        // Clickjack protection (replaces ESAPI ClickjackFilter); preserve stricter DENY if set downstream
+        if (!asciiEqualsIgnoreCase(response.getHeader("X-Frame-Options"), "DENY")) {
+            response.setHeader("X-Frame-Options", "SAMEORIGIN");
+        }
 
         // Prevent Adobe Flash/Acrobat cross-domain data loading
         response.setHeader("X-Permitted-Cross-Domain-Policies", "none");
@@ -312,8 +318,10 @@ public final class ResponseDefaultsFilter implements Filter {
         // Restrict browser features not used by this application
         response.setHeader("Permissions-Policy", permissionsPolicy);
 
-        // Prevent EMR URL paths/query parameters from being sent to cross-origin resources
-        response.setHeader("Referrer-Policy", "same-origin");
+        // Prevent EMR URL paths/query parameters from being sent to cross-origin resources; preserve stricter no-referrer
+        if (!asciiEqualsIgnoreCase(response.getHeader("Referrer-Policy"), "no-referrer")) {
+            response.setHeader("Referrer-Policy", "same-origin");
+        }
 
         // Prevent MIME type sniffing (defense-in-depth for content-type handling)
         response.setHeader("X-Content-Type-Options", "nosniff");

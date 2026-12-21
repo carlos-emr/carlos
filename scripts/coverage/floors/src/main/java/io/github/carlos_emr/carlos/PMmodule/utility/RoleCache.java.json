@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/utility/RoleCache.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 43,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "4fbcdc87b0685934199f45fed1b0cf85783a56eb"
+    "sourceBlob": "1b48318373f4fc0eab8e36b74c43fcba3734138b"
   },
-  "evidenceSha256": "f755970f411b0ac096c337a665b6d94d61c6576249f5517c7857006ea54a71f7"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

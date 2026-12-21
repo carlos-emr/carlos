@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/web/OneIdAdminRecovery2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 66,
+    "lines": 96.97,
+    "instructions": 94.83,
+    "branches": 95.0,
+    "sourceBlob": "4b0990fd8323dc6fd91b866dcd89efe29574dec4"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

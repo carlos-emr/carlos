@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/model/OneIdGatewayTransactionLog.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 76,
+    "lines": 68.42,
+    "instructions": 62.78,
+    "branches": 100.0,
+    "sourceBlob": "0eff7a21055d46a0e3fc0c5cd9c862fa707886f9"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

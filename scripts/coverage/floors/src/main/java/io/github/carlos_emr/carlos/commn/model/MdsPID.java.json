@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/MdsPID.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 4.0,
+    "instructions": 5.08,
+    "branches": 100.0,
+    "sourceBlob": "cff13149d4df1e75114dda4b4a777314dda42b8a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

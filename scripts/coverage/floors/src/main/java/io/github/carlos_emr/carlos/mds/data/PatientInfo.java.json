@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mds/data/PatientInfo.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 75.0,
+    "instructions": 86.36,
+    "branches": 81.25,
+    "sourceBlob": "ae8aeb22f5a8eec1e9705a6f7ce512aa4300fd22"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/config/OneIdRegistrationProfileValidator.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 203,
+    "lines": 76.85,
+    "instructions": 75.91,
+    "branches": 61.86,
+    "sourceBlob": "0d04401594b997d14a5c6ac2aecad5633468766f"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

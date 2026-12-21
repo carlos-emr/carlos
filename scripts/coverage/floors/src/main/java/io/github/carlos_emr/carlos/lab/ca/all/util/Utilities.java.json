@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/Utilities.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 112,
+    "lines": 78.57,
+    "instructions": 85.5,
+    "branches": 100.0,
+    "sourceBlob": "e0621cebcb7b6ca01789e6a57607ce16986cd7d0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Records fetched BY ID (lab, HRM report, document, consultation, tickler, patient lists) against
  * the role matrix (coverage-plan area: authorization, "authz-read" sweep).

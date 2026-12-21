@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/RenderBrowser.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 112,
+    "lines": 94.64285714285714,
+    "instructions": 94.11,
+    "branches": 81.48148148148148,
+    "sourceBlob": "d071424355ad4096acd9b2693caf1c547302e656"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

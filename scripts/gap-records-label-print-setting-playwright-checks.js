@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Legacy "Print Label" sheet (gap-records, §2.4 master record labels).
  * User path: Schedule ▸ Search ▸ Master Record ▸ Print / Labels ▸ "Print Label" (popup

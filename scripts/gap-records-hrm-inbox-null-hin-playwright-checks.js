@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * An HRM report matched to a patient who has no health number must not break the Inbox (gap-records, HRM).
  * User path: Schedule ▸ Inbox (the Inboxhub list, any provider, all statuses).

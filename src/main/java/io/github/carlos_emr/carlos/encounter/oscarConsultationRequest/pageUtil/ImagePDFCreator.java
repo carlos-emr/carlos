@@ -1,214 +1,345 @@
 /**
- * Copyright (c) 2008-2012 Indivica Inc.
- * <p>
- * This software is made available under the terms of the
- * GNU General Public License, Version 2, 1991 (GPLv2).
- * License details are available via "indivica.ca/gplv2"
- * and "gnu.org/licenses/gpl-2.0.html".
- 
- * <p>
- * Now maintained by the CARLOS EMR Project (2026+).
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
- * CARLOS has no affiliation with OSCAR or McMaster University.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
-
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
-import java.awt.image.BufferedImage;
-import java.io.File;
-import java.io.IOException;
-import java.io.OutputStream;
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
-import jakarta.servlet.http.HttpServletRequest;
-import java.util.Iterator;
-
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
-import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PathValidationUtils;
-
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Iterator;
+import java.util.Locale;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+import org.apache.logging.log4j.Logger;
+import org.openpdf.text.BadElementException;
 import org.openpdf.text.Document;
 import org.openpdf.text.DocumentException;
+import org.openpdf.text.Element;
+import org.openpdf.text.Font;
 import org.openpdf.text.Image;
 import org.openpdf.text.PageSize;
-import org.openpdf.text.FontFactory;
-import org.openpdf.text.pdf.PdfContentByte;
-import org.openpdf.text.pdf.PdfPageEventHelper;
+import org.openpdf.text.Paragraph;
+import org.openpdf.text.pdf.BaseFont;
 import org.openpdf.text.pdf.PdfWriter;
 
 /**
- * Converts image files to PDF documents for inclusion in consultation request attachments.
+ * Converts a stored raster image (JPEG, PNG, GIF, BMP) or multi-page TIFF file
+ * located inside {@code DOCUMENT_DIR} into a US Letter PDF document.
  *
- * <p>Supports standard image formats (JPEG, PNG, GIF, BMP) via OpenPDF's {@link Image} class,
- * and multi-page TIFF files via the TwelveMonkeys ImageIO TIFF plugin. The built-in TiffImage
- * codec was removed in OpenPDF 3.x, so TIFF handling uses {@link javax.imageio.ImageIO} with
- * the TwelveMonkeys plugin to read individual pages and convert them to PDF pages.</p>
+ * <p>All paths are confined to {@code DOCUMENT_DIR} via {@link PathValidationUtils}
+ * and image inputs are checked against file size, pixel dimension, total pixel, and
+ * TIFF frame count bounds prior to decoding.</p>
  *
- * <p>Extends {@link PdfPageEventHelper} to participate in OpenPDF page lifecycle events.
- * File path security is enforced via {@link PathValidationUtils} to prevent path traversal
- * attacks against the configured document directory.</p>
- *
- * @see ConsultationPDFCreator
- * @see PathValidationUtils
- * @since 2012-04-09
+ * @since 2026-12-19
  */
-public class ImagePDFCreator extends PdfPageEventHelper {
+public class ImagePDFCreator {
 
-    private static Logger logger = MiscUtils.getLogger();
-    private OutputStream os;
-    private String imagePath;
-    private String imageTitle;
-    private Document document;
+    private static final Logger logger = MiscUtils.getLogger();
 
-    /**
-     * Constructs an ImagePDFCreator from an HTTP request containing image path attributes.
-     *
-     * <p>Expects the following request attributes:</p>
-     * <ul>
-     *   <li>{@code imagePath} - absolute path to the image file</li>
-     *   <li>{@code imageTitle} - descriptive title for the image in the PDF</li>
-     * </ul>
-     *
-     * @param request HttpServletRequest containing {@code imagePath} and {@code imageTitle} attributes
-     * @param os      OutputStream where the generated PDF will be written
-     */
-    public ImagePDFCreator(HttpServletRequest request, OutputStream os) {
-        this.imagePath = (String) request.getAttribute("imagePath");
-        this.imageTitle = (String) request.getAttribute("imageTitle");
-        this.os = os;
-    }
+    private static final long MAX_IMAGE_FILE_BYTES = 50L * 1024L * 1024L;
+    private static final int MAX_IMAGE_DIMENSION_PX = 16_384;
+    private static final long MAX_IMAGE_TOTAL_PIXELS = 100_000_000L;
+    private static final int MAX_TIFF_FRAMES = 500;
+
+    private static final float PAGE_MARGIN_PT = 36f;
+    private static final float HEADER_RESERVED_HEIGHT_PT = 28f;
+    private static final String DOCUMENT_CREATOR = "CARLOS EMR";
+
+    private final String imagePath;
+    private final String imageTitle;
+    private final OutputStream outputStream;
 
     /**
-     * Constructs an ImagePDFCreator with explicit image path and title.
+     * Creates a converter for a stored document image.
      *
-     * @param imagePath  String absolute filesystem path to the image file
-     * @param imageTitle String descriptive title displayed in the PDF for each page
-     * @param os         OutputStream where the generated PDF will be written
+     * @param imagePath  String path to the image file within {@code DOCUMENT_DIR}
+     * @param imageTitle String optional human-readable title rendered on each page
+     * @param os         OutputStream destination stream for the generated PDF
      */
     public ImagePDFCreator(String imagePath, String imageTitle, OutputStream os) {
         this.imagePath = imagePath;
         this.imageTitle = imageTitle;
-        this.os = os;
+        this.outputStream = os;
     }
 
     /**
-     * Generates a PDF document from the configured image file.
+     * Validates the image path and resource bounds, decodes the raster or TIFF image,
+     * and writes a Letter-sized PDF document to the configured {@link OutputStream}.
      *
-     * <p>For TIFF files (detected by {@code .tif} or {@code .tiff} extension), each page in the
-     * multi-page TIFF is rendered as a separate PDF page using the TwelveMonkeys ImageIO TIFF
-     * plugin. For all other image formats, OpenPDF's {@link Image#getInstance(String)} handles
-     * the conversion directly.</p>
-     *
-     * <p>Images exceeding 500x700 points are scaled to fit within those bounds.
-     * The image path is validated against the configured {@code DOCUMENT_DIR} property
-     * using {@link PathValidationUtils} before any file access occurs.</p>
-     *
-     * @throws IOException       when an I/O error occurs reading the image or writing the PDF
-     * @throws DocumentException when OpenPDF encounters an error constructing the PDF document
+     * @throws IOException       if an underlying I/O error occurs while reading or writing
+     * @throws DocumentException if the path is invalid or outside {@code DOCUMENT_DIR},
+     *                           the image exceeds safety bounds, no renderable pages exist,
+     *                           or OpenPDF fails to render the document
      */
-    // FindSecBugs PATH_TRAVERSAL_IN: path validated for directory containment via PathValidationUtils before use
-    @SuppressFBWarnings(value = "PATH_TRAVERSAL_IN", justification = "path validated for directory containment via PathValidationUtils before use")
     public void printPdf() throws IOException, DocumentException {
-
-        // Validate imagePath against the configured document directory to prevent path traversal
-        if (imagePath == null || imagePath.isEmpty()) {
-            throw new DocumentException("Image path is null or empty");
+        if (outputStream == null) {
+            throw new DocumentException("Output stream is required");
         }
-        String documentDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
-        if (documentDir == null || documentDir.isEmpty()) {
-            logger.error("DOCUMENT_DIR property is not configured");
+        File validatedFile = resolveAndValidateImageFile();
+        Path filePath = validatedFile.toPath();
+        long fileSize = Files.size(filePath);
+        if (fileSize <= 0L || fileSize > MAX_IMAGE_FILE_BYTES) {
+            throw new DocumentException("Image file size is outside permitted bounds");
+        }
+
+        if (isTiffFile(validatedFile.getName())) {
+            renderMultiPageTiff(validatedFile);
+        } else {
+            renderSingleRasterImage(validatedFile);
+        }
+    }
+
+    private File resolveAndValidateImageFile() throws DocumentException {
+        if (imagePath == null || imagePath.isBlank()) {
+            throw new DocumentException("Image path is required");
+        }
+        String configuredDocDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        if (configuredDocDir == null || configuredDocDir.isBlank()) {
             throw new DocumentException("Document directory is not configured");
         }
-        File imageFile;
+
+        final File validated;
         try {
-            imageFile = PathValidationUtils.validateExistingPath(new File(imagePath), new File(documentDir));
+            File allowedDir = new File(configuredDocDir);
+            validated = PathValidationUtils.validateExistingPath(new File(imagePath), allowedDir);
         } catch (SecurityException e) {
-            logger.error("Image path validation failed - access outside document directory blocked");
-            throw new DocumentException("Invalid image path");
+            logger.error("Rejected image PDF conversion outside configured document directory");
+            throw new DocumentException("Image path is outside the permitted document directory");
         }
 
-        // Create the document we are going to write to
-        document = new Document();
-        PdfWriter writer = PdfWriter.getInstance(document, os);
+        Path path = validated.toPath();
+        if (!Files.isRegularFile(path) || !Files.isReadable(path)) {
+            throw new DocumentException("Image file is not readable");
+        }
+        return validated;
+    }
 
-        document.setPageSize(PageSize.LETTER);
-        document.addCreator("CARLOS EMR");
-        document.open();
+    private static boolean isTiffFile(String filename) {
+        String lower = filename.toLowerCase(Locale.ROOT);
+        return lower.endsWith(".tif") || lower.endsWith(".tiff");
+    }
 
-        try {
-            // Detect TIFF by extension before calling Image.getInstance(), which throws
-            // for TIFF files in OpenPDF 3.x (built-in TiffImage codec was removed)
-            String lowerPath = imageFile.getName().toLowerCase(java.util.Locale.ROOT);
-            boolean isTiff = lowerPath.endsWith(".tif") || lowerPath.endsWith(".tiff");
+    private void renderMultiPageTiff(File tiffFile) throws IOException, DocumentException {
+        Document document = null;
+        int pagesWritten = 0;
+        Throwable primaryFailure = null;
+        ImageReader reader = null;
 
-            if (isTiff) {
-                // Multi-page TIFF handling via ImageIO + TwelveMonkeys TIFF plugin
-                // (OpenPDF 3.0 removed built-in TiffImage codec)
-                try (ImageInputStream iis = ImageIO.createImageInputStream(imageFile)) {
-                    if (iis == null) {
-                        throw new DocumentException("Unable to read image input stream");
-                    }
-                    Iterator<ImageReader> readers = ImageIO.getImageReaders(iis);
-                    if (!readers.hasNext()) {
-                        throw new DocumentException("No TIFF ImageReader found for supplied image");
-                    }
-                    ImageReader reader = readers.next();
-                    try {
-                        reader.setInput(iis);
-                        int comps = reader.getNumImages(true);
-                        if (comps <= 0) {
-                            throw new DocumentException("TIFF image contains no readable pages");
-                        }
-                        PdfContentByte cb = writer.getDirectContent();
-                        for (int c = 0; c < comps; c++) {
-                            BufferedImage bufferedImage = reader.read(c);
-                            if (bufferedImage == null) {
-                                logger.warn("Skipping unreadable TIFF page {}", c + 1);
-                                continue;
-                            }
-                            Image img = Image.getInstance(bufferedImage, null);
-                            if (img.getScaledWidth() > 500 || img.getScaledHeight() > 700) {
-                                img.scaleToFit(500, 700);
-                            }
-                            img.setAbsolutePosition(20, 20);
-                            document.newPage();
-                            // The title is the document's description, which can be in any script (#5046).
-                            document.add(PdfFonts.paragraph(imageTitle + " - page " + (c + 1),
-                                    PdfFonts.getFont(FontFactory.HELVETICA, 12)));
-                            cb.addImage(img);
-                        }
-                    } finally {
-                        reader.dispose();
-                    }
-                }
-            } else {
-                Image image;
-                try {
-                    image = Image.getInstance(imageFile.getAbsolutePath());
-                } catch (Exception e) {
-                    logger.error("Unexpected error loading image");
-                    throw new DocumentException(e);
-                }
-                PdfContentByte cb = writer.getDirectContent();
-                if (image.getScaledWidth() > 500 || image.getScaledHeight() > 700) {
-                    image.scaleToFit(500, 700);
-                }
-                image.setAbsolutePosition(20, 20);
-                cb.addImage(image);
+        try (ImageInputStream input = ImageIO.createImageInputStream(tiffFile)) {
+            if (input == null) {
+                throw new DocumentException("Unable to open image input stream for TIFF document");
             }
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) {
+                throw new DocumentException("No TIFF image reader available");
+            }
+            reader = readers.next();
+            reader.setInput(input, false, true);
+
+            int frameCount = reader.getNumImages(true);
+            if (frameCount <= 0) {
+                throw new DocumentException("TIFF image contains no renderable frames");
+            }
+            if (frameCount > MAX_TIFF_FRAMES) {
+                throw new DocumentException("TIFF image exceeds maximum permitted page count");
+            }
+
+            for (int frameIndex = 0; frameIndex < frameCount; frameIndex++) {
+                int width = reader.getWidth(frameIndex);
+                int height = reader.getHeight(frameIndex);
+                validateDimensions(width, height);
+
+                BufferedImage decodedFrame = reader.read(frameIndex);
+                if (decodedFrame == null) {
+                    logger.warn("Skipping null TIFF frame at index {}", frameIndex);
+                    continue;
+                }
+                validateDimensions(decodedFrame.getWidth(), decodedFrame.getHeight());
+                Image pdfImage = toOpenPdfImage(decodedFrame);
+
+                if (document == null) {
+                    document = openLetterDocument();
+                } else {
+                    document.newPage();
+                }
+                appendPageContent(document, pdfImage, pagesWritten + 1, frameCount);
+                pagesWritten++;
+            }
+
+            if (pagesWritten == 0) {
+                throw new DocumentException("TIFF image produced zero renderable pages");
+            }
+        } catch (IOException | RuntimeException e) {
+            primaryFailure = e;
+            if (e instanceof IOException ioe) {
+                throw ioe;
+            }
+            if (e instanceof DocumentException de) {
+                throw de;
+            }
+            throw new DocumentException("Failed to render TIFF image to PDF");
         } finally {
-            try {
-                if (document.isOpen()) {
-                    document.close();
-                }
-            } finally {
-                if (writer != null) {
-                    writer.close();
-                }
+            if (reader != null) {
+                reader.dispose();
+            }
+            closeDocumentSafely(document, primaryFailure);
+        }
+    }
+
+    private void renderSingleRasterImage(File imageFile) throws IOException, DocumentException {
+        validateRasterMetadataBounds(imageFile);
+
+        byte[] rawBytes = Files.readAllBytes(imageFile.toPath());
+        Image pdfImage;
+        try {
+            pdfImage = Image.getInstance(rawBytes);
+        } catch (IOException | RuntimeException e) {
+            throw new DocumentException("Unable to decode image content for PDF conversion");
+        }
+        validateDimensions(Math.round(pdfImage.getPlainWidth()), Math.round(pdfImage.getPlainHeight()));
+
+        Document document = null;
+        Throwable primaryFailure = null;
+        try {
+            document = openLetterDocument();
+            appendPageContent(document, pdfImage, 1, 1);
+        } catch (RuntimeException e) {
+            primaryFailure = e;
+            if (e instanceof DocumentException de) {
+                throw de;
+            }
+            throw new DocumentException("Failed to write image PDF document");
+        } finally {
+            closeDocumentSafely(document, primaryFailure);
+        }
+    }
+
+    private void validateRasterMetadataBounds(File imageFile) throws IOException, DocumentException {
+        ImageReader reader = null;
+        try (ImageInputStream input = ImageIO.createImageInputStream(imageFile)) {
+            if (input == null) {
+                throw new DocumentException("Unable to open image input stream");
+            }
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) {
+                throw new DocumentException("Unsupported or unreadable image format");
+            }
+            reader = readers.next();
+            reader.setInput(input, true, true);
+            int width = reader.getWidth(0);
+            int height = reader.getHeight(0);
+            validateDimensions(width, height);
+        } catch (IOException | DocumentException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            throw new DocumentException("Unable to read image metadata bounds");
+        } finally {
+            if (reader != null) {
+                reader.dispose();
+            }
+        }
+    }
+
+    private static void validateDimensions(int width, int height) throws DocumentException {
+        if (width <= 0 || height <= 0) {
+            throw new DocumentException("Image dimensions must be positive");
+        }
+        if (width > MAX_IMAGE_DIMENSION_PX || height > MAX_IMAGE_DIMENSION_PX) {
+            throw new DocumentException("Image dimensions exceed maximum permitted bounds");
+        }
+        long totalPixels = (long) width * (long) height;
+        if (totalPixels > MAX_IMAGE_TOTAL_PIXELS) {
+            throw new DocumentException("Image pixel area exceeds maximum permitted bounds");
+        }
+    }
+
+    private static Image toOpenPdfImage(BufferedImage frame) throws IOException, DocumentException {
+        ByteArrayOutputStream pngOut = new ByteArrayOutputStream();
+        if (!ImageIO.write(frame, "png", pngOut)) {
+            throw new DocumentException("Unable to encode image frame for PDF embedding");
+        }
+        try {
+            return Image.getInstance(pngOut.toByteArray());
+        } catch (BadElementException e) {
+            throw new DocumentException("Unable to construct PDF image element from decoded frame");
+        }
+    }
+
+    private Document openLetterDocument() throws DocumentException {
+        Document document = new Document(
+                PageSize.LETTER, PAGE_MARGIN_PT, PAGE_MARGIN_PT, PAGE_MARGIN_PT, PAGE_MARGIN_PT);
+        PdfWriter.getInstance(document, outputStream);
+        document.addCreator(DOCUMENT_CREATOR);
+        if (imageTitle != null && !imageTitle.isBlank()) {
+            document.addTitle(imageTitle.trim());
+        }
+        document.open();
+        return document;
+    }
+
+    private void appendPageContent(Document document, Image pdfImage, int pageNumber, int totalPages)
+            throws DocumentException {
+        boolean hasHeader = imageTitle != null && !imageTitle.isBlank();
+        if (hasHeader) {
+            Font headerFont = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 10, Font.NORMAL, Color.DARK_GRAY);
+            String headerText = totalPages > 1
+                    ? imageTitle.trim() + " (" + pageNumber + " / " + totalPages + ")"
+                    : imageTitle.trim();
+            Paragraph header = PdfFonts.paragraph(headerText, headerFont);
+            header.setAlignment(Element.ALIGN_LEFT);
+            header.setSpacingAfter(8f);
+            document.add(header);
+        }
+
+        float printableWidth = PageSize.LETTER.getWidth() - (PAGE_MARGIN_PT * 2f);
+        float printableHeight = PageSize.LETTER.getHeight() - (PAGE_MARGIN_PT * 2f)
+                - (hasHeader ? HEADER_RESERVED_HEIGHT_PT : 0f);
+        pdfImage.scaleToFit(printableWidth, printableHeight);
+        pdfImage.setAlignment(Element.ALIGN_CENTER);
+        document.add(pdfImage);
+    }
+
+    private static void closeDocumentSafely(Document document, Throwable primaryFailure) {
+        if (document == null || !document.isOpen()) {
+            return;
+        }
+        try {
+            document.close();
+        } catch (RuntimeException closeError) {
+            if (primaryFailure != null) {
+                primaryFailure.addSuppressed(closeError);
+            } else {
+                throw closeError;
             }
         }
     }

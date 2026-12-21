@@ -1,0 +1,399 @@
+openapi: 3.0.3
+info:
+  title: CARLOS EMR mobile access
+  version: 1.0.0
+  description: Synthetic clinic. Use HTTPS. All mobile and exchange responses are no-store. Each protected request
+    needs a new ES256 proof with htu, htm, iat, jti and ath. Never send patient identifiers.
+servers:
+- url: https://clinic.example/carlos
+paths:
+  /mobile/v1/capabilities:
+    get:
+      operationId: getCapabilities
+      description: Public installation features when enabled.
+      security: []
+      responses:
+        '200':
+          description: Successful read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Capabilities'
+        '400':
+          $ref: '#/components/responses/Failure400'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
+        '503':
+          $ref: '#/components/responses/Failure503'
+  /mobile/v1/me:
+    get:
+      operationId: getProfile
+      description: Requires profile.read. Returns the current provider and the grant context.
+      security:
+      - Grant: []
+        Proof: []
+      responses:
+        '200':
+          description: Successful read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/Failure400'
+        '401':
+          $ref: '#/components/responses/Failure401'
+        '403':
+          $ref: '#/components/responses/Failure403'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
+        '503':
+          $ref: '#/components/responses/Failure503'
+  /mobile/v1/logout:
+    post:
+      operationId: logout
+      description: Revoke only this grant and retain the website session. No body. A second call is unauthorized.
+      security:
+      - Grant: []
+        Proof: []
+      responses:
+        '204':
+          description: Grant invalidation committed
+        '400':
+          $ref: '#/components/responses/Failure400'
+        '401':
+          $ref: '#/components/responses/Failure401'
+        '403':
+          $ref: '#/components/responses/Failure403'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
+        '503':
+          $ref: '#/components/responses/Failure503'
+  /oauth2/authorize:
+    get:
+      operationId: authorize
+      description: Browser entry. The staff site handles MFA, shows the facility assigned to the device and takes the CSRF-protected approval. Both
+        registered callback outcomes include state and iss. A parameter not listed here is ignored and one sent without a value counts as
+        omitted (RFC 6749 section 3.1); a listed parameter sent more than once is refused as invalid_request.
+      parameters:
+      - name: client_id
+        in: query
+        required: true
+        schema:
+          $ref: '#/components/schemas/ClientId'
+      - name: redirect_uri
+        in: query
+        required: true
+        schema:
+          type: string
+          format: uri
+          example: https://app.example/callback
+      - name: response_type
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - code
+      - name: state
+        in: query
+        required: true
+        schema:
+          type: string
+          maxLength: 512
+          minLength: 1
+      - name: scope
+        in: query
+        required: true
+        schema:
+          type: string
+          example: profile.read
+      - name: code_challenge_method
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+          - S256
+      - name: response_mode
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - query
+      - name: code_challenge
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 43
+          maxLength: 43
+      - name: dpop_jkt
+        in: query
+        required: true
+        schema:
+          type: string
+          minLength: 43
+          maxLength: 43
+      responses:
+        '303':
+          description: Continue in the staff website or return to the registered callback
+          headers:
+            Location:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Failure400'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
+        '503':
+          $ref: '#/components/responses/Failure503'
+  /oauth2/token:
+    post:
+      operationId: exchange
+      security:
+      - Proof: []
+      description: Public client with DPoP proof (without ath). Supports authorization_code exchange (with S256
+        code_verifier) and DPoP-bound rotating refresh_token grants (2h idle, 12h absolute shift ceiling).
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - client_id
+              - grant_type
+              oneOf:
+              - type: object
+                properties:
+                  grant_type:
+                    type: string
+                    enum: [authorization_code]
+                required: [redirect_uri, code, code_verifier]
+              - type: object
+                properties:
+                  grant_type:
+                    type: string
+                    enum: [refresh_token]
+                required: [refresh_token]
+              properties:
+                client_id:
+                  $ref: '#/components/schemas/ClientId'
+                redirect_uri:
+                  type: string
+                  format: uri
+                  example: https://app.example/callback
+                grant_type:
+                  type: string
+                  enum:
+                  - authorization_code
+                  - refresh_token
+                code:
+                  type: string
+                  pattern: '^[A-Za-z0-9_-]{43}$'
+                code_verifier:
+                  type: string
+                  pattern: '^[A-Za-z0-9._~-]{43,128}$'
+                  minLength: 43
+                  maxLength: 128
+                refresh_token:
+                  type: string
+                  minLength: 43
+                  maxLength: 43
+      responses:
+        '200':
+          description: Grant committed or refreshed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '400':
+          $ref: '#/components/responses/Failure400'
+        '404':
+          $ref: '#/components/responses/Failure404'
+        '429':
+          $ref: '#/components/responses/Failure429'
+        '500':
+          $ref: '#/components/responses/Failure500'
+        '503':
+          $ref: '#/components/responses/Failure503'
+components:
+  securitySchemes:
+    Grant:
+      type: apiKey
+      name: Authorization
+      description: DPoP followed by a space and the opaque grant
+      in: header
+    Proof:
+      type: apiKey
+      name: DPoP
+      in: header
+      description: Signed proof using the enrolled public key
+  schemas:
+    ClientId:
+      type: string
+      pattern: '^[A-Za-z0-9._-]{1,64}$'
+      example: carlos-mobileapp
+    Capabilities:
+      type: object
+      additionalProperties: false
+      required:
+      - issuer
+      - features
+      - protocol
+      - minimumBuild
+      properties:
+        issuer:
+          type: string
+          format: uri
+          example: https://clinic.example/carlos
+        features:
+          type: array
+          items:
+            type: string
+            enum:
+            - profile.read
+          uniqueItems: true
+        protocol:
+          type: string
+          enum:
+          - OAuth 2.0
+        minimumBuild:
+          type: integer
+          example: 1
+    Profile:
+      type: object
+      additionalProperties: false
+      required:
+      - displayName
+      - facility
+      - expiresAt
+      - features
+      properties:
+        displayName:
+          type: string
+          example: Example, Robin
+        facility:
+          type: string
+          example: Example Clinic
+        expiresAt:
+          type: string
+          format: date-time
+        features:
+          type: array
+          items:
+            type: string
+            enum:
+            - profile.read
+          uniqueItems: true
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+      - error
+      - correlationId
+      properties:
+        error:
+          type: string
+          example: invalid_token
+        correlationId:
+          type: string
+          format: uuid
+    Token:
+      type: object
+      additionalProperties: false
+      required:
+      - token_type
+      - access_token
+      - refresh_token
+      - scope
+      - expires_in
+      properties:
+        token_type:
+          type: string
+          enum:
+          - DPoP
+        access_token:
+          type: string
+          description: Opaque access token, bound to the registered key (max 15 minutes).
+        refresh_token:
+          type: string
+          description: Single-use rotating refresh token bound to the registered key (2h idle, 12h shift ceiling).
+        scope:
+          type: string
+          example: profile.read
+        expires_in:
+          type: integer
+          minimum: 1
+          maximum: 900
+  responses:
+    Failure400:
+      description: Invalid or duplicate input
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Failure401:
+      description: A valid proof and grant are required
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+            example: DPoP error="invalid_token", algs="ES256"
+    Failure403:
+      description: Operation not permitted
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Failure404:
+      description: Unavailable record or route
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Failure429:
+      description: Rate limited
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+    Failure500:
+      description: Unexpected failure
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Failure503:
+      description: Service unavailable
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

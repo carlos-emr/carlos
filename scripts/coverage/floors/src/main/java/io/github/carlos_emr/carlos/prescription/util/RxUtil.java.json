@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescription/util/RxUtil.java",
   "kind": "floor",
   "floor": {
-    "branches": 100.0,
-    "instructions": 100.0,
+    "executableLines": 24,
     "lines": 100.0,
-    "sourceBlob": "fa015f2f86f53a800d6d435dab0e4a30aeaf63f9"
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "2b1c8dcbf95eb6dfd26a65797c859014cea4aecb"
   },
-  "evidenceSha256": "67568a9055996d368bc6045cec635c3cebbc6cd68eb3f168bc1910101f712c31"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

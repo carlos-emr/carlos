@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Stored-markup check of the Vascular Tracker (VT) form (issue #4681).
 // User path: the VT registration is hidden by default, so the form is opened the way the chart's form list
 // opens it, by its Setup route: /form/SetupForm?formName=VTForm&demographic_no=N&formId=ID.

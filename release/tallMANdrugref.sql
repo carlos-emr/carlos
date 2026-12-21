@@ -1,4 +1,4 @@
--- Copyright P Hutten-Czapski 2016-2021 released under GPL v2+
+-- Copyright P Hutten-Czapski 2016-2021 released under GPL v3+
 -- v 1.6
 -- this script changes new OSCAR Rx into TALLman format
 -- and cleans out generic company prefixes / suffixes

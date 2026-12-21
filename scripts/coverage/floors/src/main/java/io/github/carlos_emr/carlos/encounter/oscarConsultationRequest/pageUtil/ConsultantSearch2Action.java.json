@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultantSearch2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 91.89,
+    "instructions": 93.7,
+    "branches": 100.0,
+    "sourceBlob": "a9c5a300a600e8a19fcb35f1efdd5515d4deb98a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

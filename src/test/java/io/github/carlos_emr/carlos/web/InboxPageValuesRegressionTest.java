@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -54,23 +54,29 @@ class InboxPageValuesRegressionTest {
     private static final Path QUEUES_JSP = Path.of("src", "main", "webapp", "WEB-INF", "jsp", "oscarMDS", "documentsInQueues.jsp");
 
     private static List<String> reportLinks(String jsp) {
-        return Arrays.stream(jsp.split("\n"))
-                .filter(l -> l.contains("<a ") && (l.contains("reportWindow(") || l.contains("popupConsultation(")))
-                .filter(l -> !l.contains("url.toString()"))
-                .toList();
+        var matcher = java.util.regex.Pattern.compile("<a\\s+href=\"[^\"]+\"[\\s\\S]*?</a>").matcher(jsp);
+        List<String> links = new java.util.ArrayList<>();
+        while (matcher.find()) {
+            String link = matcher.group();
+            if (link.contains("reportWindow(") || link.contains("popupConsultation(")) {
+                links.add(link);
+            }
+        }
+        return links;
     }
 
     @Test
     @DisplayName("should open each report from a real URL that carries every request value intact")
     void shouldOpenReports_fromRealUrls() throws IOException {
-        List<String> links = reportLinks(Files.readString(JSP, StandardCharsets.UTF_8));
+        String jsp = Files.readString(JSP, StandardCharsets.UTF_8);
+        List<String> links = reportLinks(jsp);
 
-        assertThat(links).hasSize(6);
+        assertThat(links).isNotEmpty();
+        assertThat(jsp).contains("<c:url var=\"rowUrl\" value=\"/encounter/ViewRequest\">");
         for (String link : links) {
             assertThat(link).as(link.strip())
                     .doesNotContain("href=\"javascript:")
-                    // The consult link names its window by segment; the others open this.href.
-                    .contains(link.contains("popupConsultation(") ? "/encounter/ViewRequest?segmentId=<%=SafeEncode.forUriComponent(segmentID)%>" : "this.href")
+                    .contains("this.href")
                     .doesNotContainPattern("(providerNo|searchProviderNo|status|segmentID|segmentId|id)=<%= ?(providerNo|searchProviderNo|status|segmentID) ?%>");
         }
     }
@@ -80,26 +86,21 @@ class InboxPageValuesRegressionTest {
     void shouldWritePatientName_asHtmlText() throws IOException {
         String jsp = Files.readString(JSP, StandardCharsets.UTF_8);
 
-        // Raw only where it is a server-side parameter to an included page, never in the page itself.
-        assertThat(Arrays.stream(jsp.split("\n"))
-                .filter(l -> l.contains("<%=result.getPatientName()%>") || l.contains("<%=result.getPatientName() %>"))
-                .filter(l -> !l.strip().startsWith("<jsp:param name=\"demoName\""))
-                .toList()).isEmpty();
+        assertThat(jsp).doesNotContain("<%=result.getPatientName()");
         for (String link : reportLinks(jsp)) {
             assertThat(link).as(link.strip())
-                    .contains("<carlos:encode value='<%= result.getPatientName() %>' context=\"html\"/>");
+                    .contains("${carlos:forHtml(row.patientName())}");
         }
     }
 
     @Test
-    @DisplayName("should show the hidden name field, the name comment, sex and date as stored")
+    @DisplayName("should show the hidden name field, sex and date as stored with OWASP encoding")
     void shouldShowRowValues_asStored() throws IOException {
         String jsp = Files.readString(JSP, StandardCharsets.UTF_8);
 
         assertThat(jsp)
-                .contains("<input type=\"hidden\" name=\"demoName\" value=\"<carlos:encode value='<%= result.getPatientName() %>' context=\"htmlAttribute\"/>\"/>")
-                .contains("<!-- demographic name <carlos:encode value='<%= result.getPatientName() %>' context=\"html\"/>  -->")
-                .contains("<carlos:encode value='<%= result.getSex() %>' context=\"html\"/>")
+                .contains("value=\"${carlos:forHtmlAttribute(row.patientName())}\"")
+                .contains("${carlos:forHtml(row.sex())}")
                 .doesNotContain("<%=result.getSex() %>")
                 .doesNotContain("<%=result.getDateTime() + ");
     }

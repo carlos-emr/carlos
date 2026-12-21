@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/decision/DesAntenatalPlannerRisksHandler_99_12.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 84,
+    "lines": 86.9,
+    "instructions": 85.0,
+    "branches": 80.0,
+    "sourceBlob": "4337a19f12d088b1bed2b42db0f44ef11dfa23a8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

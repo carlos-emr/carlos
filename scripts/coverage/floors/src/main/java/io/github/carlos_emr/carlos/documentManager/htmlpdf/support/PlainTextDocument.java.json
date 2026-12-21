@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/support/PlainTextDocument.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 102,
+    "lines": 98.04,
+    "instructions": 98.93,
+    "branches": 88.54,
+    "sourceBlob": "d53249c6941663deb37b69dc6f03bb2d4aaff9ed"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

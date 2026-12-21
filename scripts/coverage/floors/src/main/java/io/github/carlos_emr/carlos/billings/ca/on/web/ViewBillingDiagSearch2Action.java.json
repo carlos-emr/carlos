@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewBillingDiagSearch2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 16,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 75.0,
-    "sourceBlob": "5ca47773f8153efcc06be73435658cc0e1725d2c"
+    "branches": 83.33,
+    "sourceBlob": "d07be9680d8cf8d0625f23bb380b8673ca8d38eb"
   },
-  "evidenceSha256": "dbf9962c95ad1572a60281b759ee8a48e7d2c9efca4504a131f70bdaa537df94"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

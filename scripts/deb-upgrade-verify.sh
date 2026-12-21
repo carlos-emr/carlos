@@ -4,7 +4,7 @@
 # This software is published under the GPL GNU General Public License.
 # This program is free software; you can redistribute it and/or
 # modify it under the terms of the GNU General Public License
-# as published by the Free Software Foundation; either version 2
+# as published by the Free Software Foundation; either version 3
 # of the License, or (at your option) any later version.
 #
 # CARLOS EMR Project
@@ -434,7 +434,7 @@ if [ "$EXPECT_SPLIT" = 1 ]; then
   fi
   grep -qFx "  carlos-emr $(g "$POST" pkg.carlos-emr)" "$CHECK_LOG" && ok "check names the carlos-emr version" || bad "check does not name carlos-emr $(g "$POST" pkg.carlos-emr)"
   grep -qFx "  carlos-ctl $ctlv" "$CHECK_LOG" && ok "check names the carlos-ctl version" || bad "check does not name carlos-ctl $ctlv"
-  grep -q '^ExecStart=/usr/sbin/carlos-ctl finish-install --boot$' /usr/lib/systemd/system/carlos-emr-provision.service 2>/dev/null && ok "carlos-emr-provision.service starts /usr/sbin/carlos-ctl" || bad "carlos-emr-provision.service ExecStart: $(grep ^ExecStart= /usr/lib/systemd/system/carlos-emr-provision.service 2>/dev/null)"
+  grep -q '^ExecStart=/usr/lib/carlos-emr/carlos-emr-properties-keeper -- /usr/sbin/carlos-ctl finish-install --boot$' /usr/lib/systemd/system/carlos-emr-provision.service 2>/dev/null && [ -x /usr/lib/carlos-emr/carlos-emr-properties-keeper ] && ok "carlos-emr-provision.service starts /usr/sbin/carlos-ctl through the properties keeper" || bad "carlos-emr-provision.service ExecStart: $(grep ^ExecStart= /usr/lib/systemd/system/carlos-emr-provision.service 2>/dev/null)"
   [ -x /usr/lib/carlos-ctl/carlos-ctl ] && grep -q '^export PYTHONDONTWRITEBYTECODE=1' /usr/lib/carlos-ctl/carlos-ctl && ok "the shim disables bytecode" || bad "the shim does not set PYTHONDONTWRITEBYTECODE"
   [ ! -d /usr/lib/carlos-ctl/carlos_ctl/__pycache__ ] && ok "check left no bytecode under /usr/lib/carlos-ctl" || bad "check wrote /usr/lib/carlos-ctl/carlos_ctl/__pycache__"
 fi

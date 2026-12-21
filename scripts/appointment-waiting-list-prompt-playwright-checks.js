@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // appointment-waiting-list-prompt: booking an appointment for a patient who is on a waiting list. After the
 // booking is saved, the result page (AppointmentAddRecord2Action ▸ appointmentaddarecord.jsp) asks "Click OK to
 // remove patient from the waiting list: <list name>"; OK posts waitinglist/RemoveFromWaitingList. The clinic can

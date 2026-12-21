@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * GET-rejection sweep, measurement groups. User path: Schedule ▸ Administration ▸ Customize
  * Measurements (admin iframe) ▸ Edit Measurement Group popup ▸ pick a group ▸ Modify

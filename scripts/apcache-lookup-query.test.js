@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 'use strict';
 // APCache.js's interactive lookup query: the patient it sends, run in a VM with jQuery.ajax captured.
 const assert = require('node:assert/strict');

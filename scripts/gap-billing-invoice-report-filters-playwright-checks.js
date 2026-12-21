@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Ontario Invoice Reports: bill type, service code, dx, visit type, visit location, RA error code
  * and claim number filters, the RA columns (paid, adjustment, messages), the footer totals, sorting

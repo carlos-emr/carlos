@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/actions/StoredDocumentPageMutation2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 106,
+    "lines": 56.6,
+    "instructions": 59.38,
+    "branches": 55.17,
+    "sourceBlob": "83a2cc7fd49cefda543b085e167770b6a6720e71"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

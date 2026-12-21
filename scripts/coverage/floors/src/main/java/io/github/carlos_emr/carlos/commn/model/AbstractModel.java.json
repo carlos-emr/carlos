@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/AbstractModel.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 31,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e7f40d001d5ba8588403d9e4d5a1561c3ab835a3"
+    "sourceBlob": "9c0c6fa0549ba3201cd56a13a1f130a2a3a4020d"
   },
-  "evidenceSha256": "433977c4a8cbb0be0c4df186bc29913164f33cf67ca2dc47547b83757b4eee23"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

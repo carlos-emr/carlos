@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/export/BcBillingCsv.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 110,
+    "lines": 98.18181818181819,
+    "instructions": 98.21428571428571,
+    "branches": 87.5,
+    "sourceBlob": "c852769ba0a166baf09ae2e08137eb6748bcb37b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

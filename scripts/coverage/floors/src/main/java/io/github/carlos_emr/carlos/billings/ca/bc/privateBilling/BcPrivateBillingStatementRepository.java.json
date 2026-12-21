@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingStatementRepository.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 80,
+    "lines": 2.5,
+    "instructions": 2.47,
+    "branches": 0.0,
+    "sourceBlob": "cadc2904cb975f74d69549bf9dd680f3a1e5bf21"
+  },
+  "evidenceSha256": "f348eae8c36348babcdc3fea90beb20bb5ca91a30e84cc74ce06335056bcbb32"
+}

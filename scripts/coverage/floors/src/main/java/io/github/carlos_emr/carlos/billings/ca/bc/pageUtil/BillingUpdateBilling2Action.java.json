@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BillingUpdateBilling2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 85,
+    "lines": 65.88,
+    "instructions": 75.5,
+    "branches": 77.78,
+    "sourceBlob": "81c6fec64a05d42d600dbad9a6ad429f5cbdda90"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/db/StatementClosingResultSet.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 61,
+    "lines": 80.33,
+    "instructions": 81.19,
+    "branches": 70.59,
+    "sourceBlob": "e74b19f5af51cb8062524268393bb956677c0acc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

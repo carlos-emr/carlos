@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ScheduleTemplateCodeDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 66,
+    "lines": 72.73,
+    "instructions": 69.49,
+    "branches": 80.0,
+    "sourceBlob": "8b2760707a3742390f3bf9a38f3d330edef619b1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/Util.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 426,
+    "lines": 60.0,
+    "instructions": 64.1891891891892,
+    "branches": 100.0,
+    "sourceBlob": "a8fed247489232332701bb5659376fa2f3bc59c8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

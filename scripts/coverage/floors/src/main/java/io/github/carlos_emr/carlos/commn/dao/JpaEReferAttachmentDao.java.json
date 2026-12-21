@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/JpaEReferAttachmentDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 41,
+    "lines": 87.8,
+    "instructions": 84.76,
+    "branches": 58.82,
+    "sourceBlob": "50c623f157b8285e6a433bd66b2f950e29d97419"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

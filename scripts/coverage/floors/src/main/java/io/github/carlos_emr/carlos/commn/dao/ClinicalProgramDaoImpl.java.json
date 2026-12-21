@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ClinicalProgramDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 25,
     "lines": 16.0,
     "instructions": 13.461538461538462,
     "branches": 7.142857142857143,
-    "sourceBlob": "5abbf56c8825d041b33b4a3eb9c3ee8c1089f8d5"
+    "sourceBlob": "68f5215ea889dcac09d3142d1184508ccf4fcccb"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

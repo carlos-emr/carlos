@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPdfHtmlPipeline.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 63,
+    "lines": 73.02,
+    "instructions": 74.04,
+    "branches": 60.71,
+    "sourceBlob": "9aba227785dcaa14f8ac6fdc1b21aeddb88f1557"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

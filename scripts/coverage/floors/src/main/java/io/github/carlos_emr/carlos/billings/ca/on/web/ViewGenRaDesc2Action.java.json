@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewGenRaDesc2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 22,
+    "lines": 81.82,
+    "instructions": 86.49,
+    "branches": 66.67,
+    "sourceBlob": "3ec356c5d2c835a758ed09a5d9ea377c6b5a1709"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

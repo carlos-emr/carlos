@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.lab.gate;
 
 import java.io.File;
@@ -12,7 +12,8 @@ import io.github.carlos_emr.carlos.commn.model.PatientLabRouting;
 import io.github.carlos_emr.carlos.lab.ca.all.Hl7textResultsData;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.LabPDFCreator;
 import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.PrintLabs2Action;
-import io.github.carlos_emr.carlos.lab.ca.all.pageUtil.CreateLabLabel2Action;
+import io.github.carlos_emr.carlos.lab.ca.all.web.CreateHl7LabLabel2Action;
+import io.github.carlos_emr.carlos.lab.service.Hl7LabLabelService;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.Factory;
 import io.github.carlos_emr.carlos.lab.ca.all.parsers.MessageHandler;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
@@ -144,21 +145,23 @@ class LabPatientReadSecurityUnitTest extends CarlosUnitTestBase {
         LabPatientAccess.requireLabs(security,routings,login,new String[]{"77","77","88"},"HL7");
         verify(routings,times(1)).findByLabNoAndLabType(77,"HL7");verify(routings,times(1)).findByLabNoAndLabType(88,"HL7");
     }
-    private CreateLabLabel2Action labelAction(String id){CreateLabLabel2Action action=new CreateLabLabel2Action();action.setLab_no(id);action.setLabel("new label");return action;}
+    private CreateHl7LabLabel2Action labelAction(String id,Hl7TextInfoDao labels){request.setParameter("lab_no",id);request.setParameter("label","new label");return new CreateHl7LabLabel2Action(security,routings,new Hl7LabLabelService(labels));}
     @ParameterizedTest @ValueSource(strings={"POST","HEAD"})
-    void directLabelMutationRefusesLockedActualOwnerBeforeItsDaoWriteAndViewForward(String method){
+    void directLabelMutationRefusesLockedActualOwnerBeforeItsDaoWriteAndViewForward(String method) throws Exception {
         request.setMethod(method);owner(77,"HL7",123);locked(123);request.setParameter("demographicNo","456");request.setParameter("providerNo","foreign");
         when(security.hasPrivilege(login,"_lab","w",null)).thenReturn(true);Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);registerMock(Hl7TextInfoDao.class,labels);
-        assertThatThrownBy(()->labelAction("77").execute()).isInstanceOf(SecurityException.class);verifyNoInteractions(labels);factory.verifyNoInteractions();audit.verifyNoInteractions();
+        if("POST".equals(method)){assertThatThrownBy(()->labelAction("77",labels).execute()).isInstanceOf(SecurityException.class);}
+        else{assertThat(labelAction("77",labels).execute()).isEqualTo(ActionSupport.NONE);assertThat(response.getStatus()).isEqualTo(405);}
+        verifyNoInteractions(labels);factory.verifyNoInteractions();audit.verifyNoInteractions();
     }
     @ParameterizedTest @ValueSource(ints={0,123})
-    void directLabelMutationPreservesTheAuthorizedNativeWriteAndForward(int patient){
+    void directLabelMutationPreservesTheAuthorizedNativeWriteAndForward(int patient) throws Exception {
         request.setMethod("POST");owner(77,"HL7",patient);when(security.hasPrivilege(login,"_lab","w",null)).thenReturn(true);Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);registerMock(Hl7TextInfoDao.class,labels);
-        assertThat(labelAction("77").execute()).isEqualTo("complete");verify(labels).createUpdateLabelByLabNumber("new label",77);
+        assertThat(labelAction("77",labels).execute()).isEqualTo("complete");verify(labels).createUpdateLabelByLabNumber("new label",77);
     }
-    @Test void directLabelGlobalDenialPrecedesIdentityParsingAndDaoAccess(){request.setMethod("POST");assertThatThrownBy(()->labelAction("not-a-lab").execute()).isInstanceOf(SecurityException.class);verifyNoInteractions(routings);}
-    @Test void directLabelInvalidIdentityIsAnExplicit400WithoutWritingOrForwarding(){request.setMethod("POST");when(security.hasPrivilege(login,"_lab","w",null)).thenReturn(true);Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);registerMock(Hl7TextInfoDao.class,labels);
-        assertThat(labelAction("2147483648").execute()).isEqualTo(ActionSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);verifyNoInteractions(routings,labels);}
+    @Test void directLabelGlobalDenialPrecedesIdentityParsingAndDaoAccess(){request.setMethod("POST");Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);assertThatThrownBy(()->labelAction("not-a-lab",labels).execute()).isInstanceOf(SecurityException.class);verifyNoInteractions(routings,labels);}
+    @Test void directLabelInvalidIdentityIsAnExplicit400WithoutWritingOrForwarding() throws Exception {request.setMethod("POST");when(security.hasPrivilege(login,"_lab","w",null)).thenReturn(true);Hl7TextInfoDao labels=mock(Hl7TextInfoDao.class);registerMock(Hl7TextInfoDao.class,labels);
+        assertThat(labelAction("2147483648",labels).execute()).isEqualTo(ActionSupport.NONE);assertThat(response.getStatus()).isEqualTo(400);verifyNoInteractions(routings,labels);}
     private String jspSource(String relative)throws Exception{
         String configured=System.getenv("LAB_PATIENT_READ_SOURCE_ROOT");
         java.nio.file.Path root=java.nio.file.Path.of(configured==null?System.getProperty("user.dir"):configured);

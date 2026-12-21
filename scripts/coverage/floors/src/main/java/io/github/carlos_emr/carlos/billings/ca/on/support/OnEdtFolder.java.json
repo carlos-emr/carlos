@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/support/OnEdtFolder.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 96.0,
+    "instructions": 98.18,
+    "branches": 76.92,
+    "sourceBlob": "b55af8a726608f5824238a2a7b136d1ef88da0a0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,50 @@
+{
+ "schemaVersion": 1,
+ "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+ "sourceTree": "8ed948a77b5a134a3a5196be841062265ee7dcbc",
+ "comparisonSha256": "a196cd3f2331d0469d12f510fc0662a5cd16e2745bd92c711a7f91b04e8ee698",
+ "exclusions": {},
+ "zeroCoverageWaivers": {},
+ "baselineCommit": "3b23e2a9fdeb982b8d7ba9b01ce7103d23c1b71c",
+ "baselineSourceTree": "8ed948a77b5a134a3a5196be841062265ee7dcbc",
+ "baselineReportSha256": "0edce69542b8d7310ec89bc5139ab9e1d8243ea1875bc0ef1d5afb16a56854c5",
+ "baselineLane": "Focused run, not a complete release lane: the 2 Java sources the coverage freshness check reported for the MCEDT resource-id fix on release/2026.08 (ActionUtils, bound to another blob, and the new McedtResourceIdException, which had no floor). Measured on commit 3b23e2a9fd, whose src/main/java tree is that of the fix commit b3cb4e484f and which adds only a test, run locally in a Claude Code cloud session and not in CI (OpenJDK 25.0.5.1, Maven 3.9.11, Surefire 3.5.6). Production and test classes were compiled from that commit, then: mvn -B -ntp -o -Dtest=<the 13 classes in baselineSelectedTestClasses> -Dtest.forkCount=2 -Dtest.reportsDirectory=<fresh>/surefire -Dtest.coverageDirectory=<fresh>/coverage -Djacoco.destFile=<fresh>/jacoco.exec -Djacoco.dataFile=<fresh>/jacoco.exec jacoco:prepare-agent surefire:test jacoco:report with the pom's JaCoCo 0.8.16 agent. The selection is every test class under the integration/mcedt test package (mailbox included), which also covers every test class that names McedtResourceIdException or this ActionUtils, and the Struts mapping tests StrutsModuleRefusalMappingUnitTest, CarlosExceptionMappingInterceptorUnitTest and StrutsGlobalConfigUnitTest, because the fix adds an exception mapping to struts-integration.xml (mocked unit tests only, no database). That gave 132 cases in 13 Surefire reports, no failures or errors, and 1 skipped: ActionUtilsOutboxTimestampUnitTest#shouldCopyNothing_whenTheLastOpenCannotBeRecorded, whose assumption needs a user that file permissions bind; this run was as root. Metrics are over the lines changed against the reviewed base, computed with check-coverage-floors.py's own measure(). ActionUtils: 4 of 5 changed lines and every changed branch ran; the missed line, [48], is the class declaration (the implicit constructor of a static utility class, never called), which changed from package-private to public before this fix. McedtResourceIdException: every line ran. Only these 2 sources are recorded, and the importer keeps any higher earlier floor.",
+ "baselineTestCounts": {
+  "tests": 132,
+  "skipped": 1,
+  "failures": 0,
+  "errors": 0
+ },
+ "baselineTestReportsSha256": "656a5ae84dcb264525ee2050b178a69b452708c0e304420a690a256ae4f1ce4d",
+ "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+ "baselineTestRunCommit": "3b23e2a9fdeb982b8d7ba9b01ce7103d23c1b71c",
+ "baselineSelectedTestClasses": [
+  "io.github.carlos_emr.carlos.app.CarlosExceptionMappingInterceptorUnitTest",
+  "io.github.carlos_emr.carlos.app.StrutsGlobalConfigUnitTest",
+  "io.github.carlos_emr.carlos.app.StrutsModuleRefusalMappingUnitTest",
+  "io.github.carlos_emr.carlos.integration.mcedt.McedtBaseHrefUnitTest",
+  "io.github.carlos_emr.carlos.integration.mcedt.McedtResourceIdUnitTest",
+  "io.github.carlos_emr.carlos.integration.mcedt.McedtSecurityTest",
+  "io.github.carlos_emr.carlos.integration.mcedt.MessageResourcesMcedtBundleUnitTest",
+  "io.github.carlos_emr.carlos.integration.mcedt.ResourceRefreshUnitTest",
+  "io.github.carlos_emr.carlos.integration.mcedt.Update2ActionUploadUnitTest",
+  "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Action2UtilsOutboxUnitTest",
+  "io.github.carlos_emr.carlos.integration.mcedt.mailbox.ActionUtilsOutboxTimestampUnitTest",
+  "io.github.carlos_emr.carlos.integration.mcedt.mailbox.DownloadMailboxSessionUnitTest",
+  "io.github.carlos_emr.carlos.integration.mcedt.mailbox.Upload2ActionOutboxReadUnitTest"
+ ],
+ "files": {
+  "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/ActionUtils.java": {
+   "lines": 80.0,
+   "instructions": 88.0,
+   "branches": 100.0,
+   "sourceBlob": "be7b98a05fc75d78cc641c0d01949cba6c05f370"
+  },
+  "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/McedtResourceIdException.java": {
+   "lines": 100.0,
+   "instructions": 100.0,
+   "branches": 100.0,
+   "sourceBlob": "113f8cb8335b5ebab7c9d3879a4618af13e3c7da"
+  }
+ }
+}

@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "639ffa9af9895333b98577b5b4baf146f2f116fb",
+  "comparisonSha256": "36b4b302e02c1a2faba7132545677bb4cb6152f6bfaf66fbe44509998883d7a8",
+  "baselineCommit": "4dea368fb538aa3b5fd5ad18c70d8a929d72a89d",
+  "baselineSourceTree": "639ffa9af9895333b98577b5b4baf146f2f116fb",
+  "baselineReportSha256": "0c4ea423498f9820b484b0c5fc8a100c827be41da5ddd7548ffa8361f16c0479",
+  "baselineLane": "Track 1 PR 1 focused JaCoCo run (306 tests)",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipClaimFileService.java": {
+      "executableLines": 936,
+      "lines": 87.18,
+      "instructions": 84.06,
+      "branches": 75.55,
+      "sourceBlob": "33457f9de07f6021e79c0f4313f1785352a343e5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/mcedt/mailbox/Download2Action.java": {
+      "executableLines": 269,
+      "lines": 21.56,
+      "instructions": 22.37,
+      "branches": 18.1,
+      "sourceBlob": "75e3d6033a7812e6e3365b6ca88a452498008d19"
+    }
+  }
+}

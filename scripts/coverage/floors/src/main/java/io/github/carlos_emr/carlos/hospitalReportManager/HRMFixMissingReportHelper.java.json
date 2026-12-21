@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HRMFixMissingReportHelper.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 169,
+    "lines": 33.333333333333336,
+    "instructions": 30.76923076923077,
+    "branches": 100.0,
+    "sourceBlob": "c4a31a0c660f9fd38f613936f307a1bec8794958"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

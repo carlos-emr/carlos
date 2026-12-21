@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 'use strict';
 /* Tickler fixture and navigation shared by the concurrency-tickler-* checks. */
 const h = require('./playwright-harness');

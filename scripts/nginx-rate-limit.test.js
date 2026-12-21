@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -28,6 +28,8 @@ const SERVER_CONF = path.join(NGINX_DIR, 'carlos-emr.conf');
 const LIMITS_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-limits.conf');
 // Declarations added after 2026.08.0-beta10 that the site needs (see its header).
 const SITE_HTTP_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-site-http.conf');
+// Declarations added after 2026.08.0-beta11 shipped carlos-emr-site-http.conf (see its header).
+const ONEID_HTTP_CONF = path.join(NGINX_DIR, 'conf.d', 'carlos-emr-oneid-http.conf');
 
 // ---------------------------------------------------------------------------------------------
 // A small nginx configuration reader
@@ -140,7 +142,7 @@ function limitRequests(server, location) {
 
 /** Names of the limit_req_zone zones declared in the http-level includes. */
 function declaredZones() {
-  return [LIMITS_CONF, SITE_HTTP_CONF].flatMap(parseFile).filter((node) => node.name === 'limit_req_zone')
+  return [LIMITS_CONF, SITE_HTTP_CONF, ONEID_HTTP_CONF].flatMap(parseFile).filter((node) => node.name === 'limit_req_zone')
     .map((node) => /^zone=([^:]+):/.exec(node.args.find((arg) => arg.startsWith('zone=')))[1]);
 }
 

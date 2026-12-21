@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """An nginx limits file kept from an earlier release, on upgrade.
 
@@ -38,6 +38,7 @@ NGINX_ASSETS = ROOT / "debian" / "assets" / "nginx"
 SITE = NGINX_ASSETS / "carlos-emr.conf"
 LIMITS = NGINX_ASSETS / "conf.d" / "carlos-emr-limits.conf"
 SITE_HTTP = NGINX_ASSETS / "conf.d" / "carlos-emr-site-http.conf"
+ONEID_HTTP = NGINX_ASSETS / "conf.d" / "carlos-emr-oneid-http.conf"
 GENERATED = "carlos-emr-limits-missing.conf"
 PACKAGED_DEFAULTS = "/usr/share/carlos-emr/skel/carlos-emr-limits.conf"
 
@@ -131,6 +132,8 @@ class NginxTree:
             self.limits.write_text(limits_text, encoding="utf-8")
         (self.confd / "carlos-emr-site-http.conf").write_text(
             SITE_HTTP.read_text(encoding="utf-8"), encoding="utf-8")
+        (self.confd / "carlos-emr-oneid-http.conf").write_text(
+            ONEID_HTTP.read_text(encoding="utf-8"), encoding="utf-8")
         site = self.root / "sites-available" / "carlos-emr"
         site.write_text(SITE.read_text(encoding="utf-8") if site_text is None else site_text,
                         encoding="utf-8")
@@ -200,7 +203,7 @@ class TestKeptLimitsFileGetsTheZonesItLacks(unittest.TestCase):
             self.assertEqual(stat.S_IMODE(tree.generated.stat().st_mode), 0o644)
             self.assertEqual(sorted(p.name for p in tree.confd.iterdir()),
                              ["carlos-emr-limits-missing.conf", "carlos-emr-limits.conf",
-                              "carlos-emr-site-http.conf"])
+                              "carlos-emr-oneid-http.conf", "carlos-emr-site-http.conf"])
             header = tree.generated.read_text(encoding="utf-8")
             self.assertIn("edits here are lost", header)
             self.assertIn("delete this file", header)

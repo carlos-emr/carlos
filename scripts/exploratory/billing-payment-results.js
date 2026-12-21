@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Compare every payment step, including attempts that the application declines.
 'use strict';

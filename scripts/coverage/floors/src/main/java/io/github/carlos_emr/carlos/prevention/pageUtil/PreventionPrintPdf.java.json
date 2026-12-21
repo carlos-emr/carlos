@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prevention/pageUtil/PreventionPrintPdf.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 262,
+    "lines": 97.71,
+    "instructions": 98.47,
+    "branches": 82.22,
+    "sourceBlob": "6d816bdf64ca65ff2ec7efbde7ff6e26d2ab8688"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

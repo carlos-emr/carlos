@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Routing rules of the packaged nginx front door (debian/assets/nginx).
 
@@ -43,7 +43,8 @@ LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.co
 # Declarations no published release shipped live here, not in the conffile
 # above, so an operator who kept an edited limits file still gets them.
 SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
-HTTP_FILES = (LIMITS, SITE_HTTP)
+ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
+HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP)
 
 
 def http_text():
@@ -740,6 +741,7 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             limits_path = Path(tmp) / "carlos-emr-limits.conf"
             site_http_path = Path(tmp) / "carlos-emr-site-http.conf"
+            oneid_http_path = Path(tmp) / "carlos-emr-oneid-http.conf"
             missing_path = Path(tmp) / "carlos-emr-limits-missing.conf"
             state_path = Path(tmp) / "preinst-nginx-limit-zones"
             env = {
@@ -747,6 +749,7 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                 "CARLOS_ALLOW_UPGRADE_DURING_CDS_IMPORT": "1",
                 "CARLOS_NGINX_LIMITS_CONF": str(limits_path),
                 "CARLOS_NGINX_SITE_HTTP_CONF": str(site_http_path),
+                "CARLOS_NGINX_ONEID_HTTP_CONF": str(oneid_http_path),
                 "CARLOS_NGINX_LIMITS_MISSING_CONF": str(missing_path),
                 "CARLOS_NGINX_LIMITS_STATE": str(state_path),
             }
@@ -811,6 +814,31 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
             )
             self.assertEqual(probe4.returncode, 0, "a zone generated during the upgrade restarts nginx")
             self.assertEqual(upgrade_then_probe(site_http), 1, "the same generated zones reload")
+
+            # Case 5: the zones in carlos-emr-oneid-http.conf are compared too.
+            # An upgrade that first installs that file restarts nginx: its zones are new.
+            oneid_http = ONEID_HTTP.read_text(encoding="utf-8")
+            self.assertFalse(oneid_http_path.exists())
+            pre5a = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.08.0"],
+                                   capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(pre5a.returncode, 0, pre5a.stderr)
+            oneid_http_path.write_text(oneid_http, encoding="utf-8")
+            probe5a = subprocess.run(
+                ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(probe5a.returncode, 0, "a new http-level file's zones restart nginx")
+            self.assertEqual(upgrade_then_probe(site_http), 1)
+            pre5 = subprocess.run(["/bin/sh", str(preinst), "upgrade", "2026.09.0"],
+                                  capture_output=True, text=True, env=env, check=False)
+            self.assertEqual(pre5.returncode, 0, pre5.stderr)
+            oneid_http_path.write_text(oneid_http.replace("$carlos_rate_limit_key", "$binary_remote_addr"),
+                                       encoding="utf-8")
+            probe5 = subprocess.run(
+                ["/bin/sh", "-c", fn_match.group(0) + "\nnginx_limit_zones_changed\n"],
+                capture_output=True, text=True, env=env, check=False,
+            )
+            self.assertEqual(probe5.returncode, 0, "a key change in carlos-emr-oneid-http.conf restarts nginx")
 
 
 if __name__ == "__main__":

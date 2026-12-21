@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileStaff.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 131,
+    "lines": 76.34,
+    "instructions": 67.45,
+    "branches": 63.333333333333336,
+    "sourceBlob": "b86ddd6eea052ed8553896f58f57cc542709c4b0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

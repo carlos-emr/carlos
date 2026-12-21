@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -61,11 +61,11 @@ class XssSinkEncodingJspRegressionTest {
                         "${param.savedDeleteSelection}\"",
                         "${carlos:forHtmlAttribute(param.savedDeleteSelection)}\""),
                 Arguments.of("oscarMDS/Page.jsp",
-                        "submitForward('${ searchProviderNo }', '${ param.status }')",
-                        "submitForward('${carlos:forJavaScriptAttribute(searchProviderNo)}', '${carlos:forJavaScriptAttribute(param.status)}')"),
+                        "submitForward('${vm.searchProviderNo()}', '${vm.ackStatus()}')",
+                        "submitForward('${carlos:forJavaScriptAttribute(vm.searchProviderNo())}', '${carlos:forJavaScriptAttribute(vm.ackStatus())}')"),
                 Arguments.of("oscarMDS/Page.jsp",
-                        "submitFile('${ searchProviderNo }', '${ param.status }')",
-                        "submitFile('${carlos:forJavaScriptAttribute(searchProviderNo)}', '${carlos:forJavaScriptAttribute(param.status)}')"),
+                        "submitFile('${vm.searchProviderNo()}', '${vm.ackStatus()}')",
+                        "submitFile('${carlos:forJavaScriptAttribute(vm.searchProviderNo())}', '${carlos:forJavaScriptAttribute(vm.ackStatus())}')"),
                 Arguments.of("demographic/manageHealthCareTeam.jsp",
                         "${ param.view }View",
                         "${carlos:forHtmlAttribute(param.view)}View"),

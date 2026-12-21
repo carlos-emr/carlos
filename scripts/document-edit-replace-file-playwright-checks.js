@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Replacing a stored document's file from its Edit popup. With ALLOW_UPDATE_DOCUMENT_CONTENT=true
  * (the shipped default) the popup offers a File field ("blank to keep file"); a file chosen there is

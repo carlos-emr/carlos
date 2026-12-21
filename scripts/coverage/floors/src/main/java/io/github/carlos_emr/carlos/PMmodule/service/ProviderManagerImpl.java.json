@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProviderManagerImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 20,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "45bcb9733c94086e0cea132ebafc83983325b961"
+    "sourceBlob": "f9414347bd5dfd99b2780f3d77a5156794e49be5"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

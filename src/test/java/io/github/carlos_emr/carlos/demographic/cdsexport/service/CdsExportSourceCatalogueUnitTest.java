@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -55,10 +55,16 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
-        assertThat(catalogue.tables()).hasSize(520);
+        assertThat(catalogue.tables()).hasSize(548);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
-                .containsExactly(467, 500);
+                .containsExactly(495, 505);
+        for (String table : List.of("mobile_authorization", "mobile_client", "mobile_device", "mobile_proof",
+                "mobile_revocation", "oneid_profile_config", "oneid_browser_grant",
+                "dhdr_config", "dhdr_transaction_log", "cms_context_session",
+                "hrm_sftp_config", "hrm_poll_lock", "hrm_poll_run", "hrm_poll_item", "hrm_alert_event")) {
+            assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
+        }
         assertThat(catalogue.tables())
                 .containsEntry("AppointmentSearch", CdsExportSourceCatalogue.Disposition.OPERATIONAL)
                 .containsEntry("chartspace_layout", CdsExportSourceCatalogue.Disposition.OPERATIONAL)

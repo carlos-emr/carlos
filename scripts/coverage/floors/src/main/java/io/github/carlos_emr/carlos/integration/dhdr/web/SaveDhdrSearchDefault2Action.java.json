@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/web/SaveDhdrSearchDefault2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 34,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 91.67,
+    "sourceBlob": "377e40cbcd0eec9a333f9d7a961fdc95563845dc"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

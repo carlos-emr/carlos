@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cds/contract/CdsDemographicCarrierContract.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 58,
+    "lines": 98.28,
+    "instructions": 97.72209567198178,
+    "branches": 83.93,
+    "sourceBlob": "500cf01c023f5d3ab3314d67e60959b3f9425696"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

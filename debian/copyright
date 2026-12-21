@@ -23,9 +23,9 @@ License: GPL-2+
 
 Files: debian/*
 Copyright: 2026 CARLOS Contributors
-License: AGPL-3.0-only
+License: AGPL-3.0-or-later
 Comment:
- The packaging is licensed AGPL-3.0-only to match the CARLOS deployment
+ The packaging is licensed AGPL-3.0-or-later to match the CARLOS deployment
  tooling (carlos-podman), from which several of the configuration decisions
  and their rationale are derived. It is combinable with the GPL-2+ application
  it packages because it is an aggregate, not a derived work: nothing in
@@ -44,36 +44,9 @@ Comment:
  application) with structure informed by the Apache-2.0 templates shipped with
  Apache Tomcat 11; the derivative as a whole is distributed under GPL-2+.
 
-License: GPL-2+
- This program is free software; you can redistribute it and/or modify it
- under the terms of the GNU General Public License as published by the Free
- Software Foundation; either version 2 of the License, or (at your option)
- any later version.
- .
- This program is distributed in the hope that it will be useful, but WITHOUT
- ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
- FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
- details.
- .
- On Debian systems, the complete text of the GNU General Public License
- version 2 can be found in "/usr/share/common-licenses/GPL-2".
-
-License: AGPL-3.0-only
- This program is free software: you can redistribute it and/or modify it
- under the terms of the GNU Affero General Public License version 3 as
- published by the Free Software Foundation.
- .
- This program is distributed in the hope that it will be useful, but WITHOUT
- ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
- FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
- details.
- .
- On Debian systems, the complete text of the GNU Affero General Public License
- version 3 can be found in "/usr/share/common-licenses/AGPL-3".
-
 Files: debian/chromium.pin debian/fetch-chromium.sh
 Copyright: 2026 CARLOS Contributors
-License: GPL-2.0-or-later
+License: GPL-2+
 Comment:
  These two files carry no upstream code; they pin and fetch it. The binary they
  produce is described below.
@@ -111,3 +84,31 @@ License: Statistics-Canada-Open-Licence and OGL-Yukon-2.0
  Use only as a reference for entering addresses. Do not link or merge the
  data with other databases to attempt to identify a person, business or
  organization. Third-party rights remain with their respective owners.
+
+License: GPL-2+
+ This program is free software; you can redistribute it and/or modify it
+ under the terms of the GNU General Public License as published by the Free
+ Software Foundation; either version 2 of the License, or (at your option)
+ any later version.
+ .
+ This program is distributed in the hope that it will be useful, but WITHOUT
+ ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ FOR A PARTICULAR PURPOSE. See the GNU General Public License for more
+ details.
+ .
+ On Debian systems, the complete text of the GNU General Public License
+ version 2 can be found in "/usr/share/common-licenses/GPL-2".
+
+License: AGPL-3.0-or-later
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License as published by
+ the Free Software Foundation, either version 3 of the License, or (at your
+ option) any later version.
+ .
+ This program is distributed in the hope that it will be useful, but WITHOUT
+ ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
+ details.
+ .
+ On Debian systems, the complete text of the GNU Affero General Public License
+ version 3 can be found in "/usr/share/common-licenses/AGPL-3".

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -39,7 +39,7 @@ import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
 import io.github.carlos_emr.carlos.eform.actions.DelEForm2Action;
 import io.github.carlos_emr.carlos.eform.actions.RestoreEForm2Action;
-import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.ERefer2Action;
+import io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachment2Action;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddMeasurementGroup2Action;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctDefineNewMeasurementGroup2Action;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.service.MeasurementGroupCreationService;
@@ -164,7 +164,25 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     static Stream<Arguments> unconditionalMutators() {
         return Stream.of(
-            Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action", "_con", "w"),
+                // Ontario DHDR (issue #3983): a search logs a transaction and keeps a printable
+                // result, a printout reads that result, and saving a default writes a preference.
+                // Search and print check _rx read for the named patient before the method, so a
+                // GET without one is refused with SecurityException; the default checks _rx read
+                // and then _pref write, so its declared tuple is the second.
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SearchDhdr2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.PrintDhdrHistory2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSearchDefault2Action", "_pref", "w"),
+                // DHDR consent override: each checks _rx read for the named patient and then
+                // refuses any method but POST. The session check writes nothing, but it is POST
+                // only like the other four, so it is listed with them.
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrConsentDecision2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SubmitDhdrConsentContext2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletAttempt2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.RecordDhdrViewletOutcome2Action", "_rx", "r"),
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.CheckDhdrConsentSession2Action", "_rx", "r"),
+                // DHDR administration: saving the settings checks _admin.dhdr.config write first.
+                Arguments.of("io.github.carlos_emr.carlos.integration.dhdr.web.SaveDhdrSettings2Action", "_admin.dhdr.config", "w"),
+                Arguments.of("io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationHrmDetach2Action", "_con", "w"),
                 // Invoice prints stamp a "Printed" comment on each bill, so all three routes are
                 // POST-only (#7154 F8); the two dedicated routes inherit BillingInvoice2Action's gate.
                 Arguments.of("io.github.carlos_emr.carlos.commn.web.BillingInvoice2Action", "_billing", "r"),
@@ -219,7 +237,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.encounter.oscarMeasurements.pageUtil.EctAddShortMeasurement2Action",
                         "_measurement", "w"),
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2Action",
+                        "io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUpload2Action",
                         "_edoc", "w"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.integration.dhir.SubmitImmunization2Action",
@@ -434,7 +452,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 // a method=cancel body param). Registered explicitly — the encounter package is not
                 // scanned.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2Action",
+                        "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmit2Action",
                         "_con",
                         "r"),
                 // Ocean eReferral attach/edit queues patient records for an external service;
@@ -442,7 +460,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 // GET/HEAD before auth. Registered explicitly (the encounter package is not
                 // scanned).
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.ERefer2Action",
+                        "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachment2Action",
                         "_con",
                         "w"),
                 // Legacy encounter editor save (#4673): appends an eChart revision and signs or
@@ -659,7 +677,7 @@ class MutatorActionGetRejectionContractUnitTest {
                 // CSRF
                 // token at all until the gate was added. The gate runs before authorization.
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.hospitalReportManager.HRMModifyDocument2Action",
+                        "io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModify2Action",
                         "_hrm",
                         "w"),
                 // --- lab ---
@@ -811,7 +829,7 @@ class MutatorActionGetRejectionContractUnitTest {
                         "w"),
                 // --- documentManager / demographic / casemgmt (#2415, #2654, #3059) ---
                 Arguments.of(
-                        "io.github.carlos_emr.carlos.documentManager.actions.SplitDocument2Action",
+                        "io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutation2Action",
                         "_edoc",
                         "w"),
                 Arguments.of(
@@ -1047,7 +1065,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     // params exist.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFiles2Action",
                     // Ontario third-party payments window (#7154 C1): listing and viewing payments
                     // permit GET; method=savePayment and method=deletePayment write and need POST,
                     // refused before any DAO call. Covered by conditionalMethodMutators() and
@@ -1287,7 +1305,10 @@ class MutatorActionGetRejectionContractUnitTest {
                     // restrictions. Read-only.
                     "io.github.carlos_emr.carlos.report.gate.ViewReportEChartHistory2Action",
                     // Inline PDF preview of a stored HTML letter template; reads no patient and writes nothing.
-                    "io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action");
+                    "io.github.carlos_emr.carlos.report.pageUtil.PreviewPatientLetter2Action",
+                    // DHDR consent unblock report: reads only. It accepts POST so that a patient's
+                    // last name is posted, never put in an address; other methods get 405.
+                    "io.github.carlos_emr.carlos.integration.dhdr.web.ViewDhdrConsentReport2Action");
 
     /**
      * Package prefixes for fully audited slices currently in scope for this
@@ -1309,6 +1330,11 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final List<String> IN_SCOPE_PACKAGE_PREFIXES =
             List.of(
+                    // DHDR (issue #3983): new slice; its nine POST actions (the search and its
+                    // printout among them) are registered above, the consent report is a read-only
+                    // gate, and its GET pages (history, resume, settings, transaction log, Rx links)
+                    // change nothing.
+                    "io.github.carlos_emr.carlos.integration.dhdr.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsimport.web.",
                     "io.github.carlos_emr.carlos.demographic.cdsexport.web.",
                     "io.github.carlos_emr.carlos.appointment.",
@@ -1419,7 +1445,7 @@ class MutatorActionGetRejectionContractUnitTest {
                     "io.github.carlos_emr.carlos.billings.ca.bc.quickbilling.QuickBillingBC2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BatchBill2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingDocumentErrorReportUpload2Action",
-                    "io.github.carlos_emr.carlos.billings.ca.on.web.MoveMohFiles2Action",
+                    "io.github.carlos_emr.carlos.billings.ca.on.web.OnMohFiles2Action",
                     // Ontario payments window (#7154 C1), conditional mutator above.
                     "io.github.carlos_emr.carlos.billings.ca.on.web.BillingOnPayments2Action",
                     "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpload2Action",
@@ -1455,14 +1481,14 @@ class MutatorActionGetRejectionContractUnitTest {
                     // POST-only
                     // (unconditional mutator, #4515).
                     "io.github.carlos_emr.carlos.providers.pageUtil.DeleteMyGroupMembers2Action",
-                    // encounter slice: EctConsultationFormFax2Action queues PHI faxes; the
+                    // encounter slice: ConsultationFaxSubmit2Action queues PHI faxes; the
                     // encounter package is
                     // not in IN_SCOPE_PACKAGE_PREFIXES, so this single migrated mutator registers
                     // explicitly.
-                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.EctConsultationFormFax2Action",
-                    // encounter slice: ERefer2Action queues attachments for Ocean eReferral (issue
+                    "io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.ConsultationFaxSubmit2Action",
+                    // encounter slice: OceanEReferralAttachment2Action queues attachments for Ocean eReferral (issue
                     // #3867).
-                    "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.ERefer2Action",
+                    "io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil.OceanEReferralAttachment2Action",
                     // encounter slice: EctSaveEncounter2Action writes the legacy editor's eChart
                     // revision (#4673).
                     "io.github.carlos_emr.carlos.encounter.pageUtil.EctSaveEncounter2Action",
@@ -1754,6 +1780,12 @@ class MutatorActionGetRejectionContractUnitTest {
      */
     private static final Map<String, String[]> FILTER_LISTED_ROUTE_PRIVILEGES =
             Map.ofEntries(
+                    Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdDirectChallenge2Action",
+                            new String[] {"", ""}),
+                    Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdLinkConfirm2Action",
+                            new String[] {"", ""}),
+                    Map.entry("io.github.carlos_emr.carlos.integration.oneid.web.OneIdUaoSelect2Action",
+                            new String[] {"", ""}),
                     Map.entry("io.github.carlos_emr.carlos.admin.web.AuditLogPurge2Action",
                             new String[] {"_admin.auditLogPurge", "w"}),
                     Map.entry("io.github.carlos_emr.carlos.dashboard.admin.DashboardManager2Action",
@@ -2158,6 +2190,21 @@ class MutatorActionGetRejectionContractUnitTest {
                     (BillingCorrectionSubmitService) autoMocks.computeIfAbsent(
                             BillingCorrectionSubmitService.class, Mockito::mock));
         }
+        if ("io.github.carlos_emr.carlos.integration.dhdr.web".equals(actionClass.getPackageName())) {
+            // DHDR actions take one constructor. The shared granting SecurityInfoManager stands
+            // in for theirs, so the declared tuple is checked on it; every other dependency is an
+            // auto-mock that the reject path must not touch.
+            var constructors = actionClass.getConstructors();
+            assertThat(constructors).as("one constructor for the DHDR action").hasSize(1);
+            Class<?>[] types = constructors[0].getParameterTypes();
+            Object[] arguments = new Object[types.length];
+            for (int index = 0; index < types.length; index++) {
+                arguments[index] = types[index].equals(SecurityInfoManager.class)
+                        ? securityInfoManager
+                        : autoMocks.computeIfAbsent(types[index], Mockito::mock);
+            }
+            return constructors[0].newInstance(arguments);
+        }
         if (actionClass.equals(DelEForm2Action.class)) {
             return new DelEForm2Action(securityInfoManager);
         }
@@ -2178,8 +2225,8 @@ class MutatorActionGetRejectionContractUnitTest {
                             autoMocks.computeIfAbsent(
                                     MeasurementGroupCreationService.class, Mockito::mock));
         }
-        if (actionClass.equals(ERefer2Action.class)) {
-            return new ERefer2Action(
+        if (actionClass.equals(OceanEReferralAttachment2Action.class)) {
+            return new OceanEReferralAttachment2Action(
                     securityInfoManager,
                     (DocumentAttachmentManager)
                             autoMocks.computeIfAbsent(

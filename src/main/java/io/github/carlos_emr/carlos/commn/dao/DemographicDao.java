@@ -5,7 +5,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -130,6 +130,17 @@ public interface DemographicDao {
 
     public List<Demographic> searchDemographicByName(String searchStr, int limit, int offset, String providerNo,
                                                      boolean outOfDomain);
+
+    /**
+     * Checks whether the patient's last name starts with {@code lastNameStart} using the same
+     * database {@code LIKE} comparison as {@link #searchDemographicByNameAndStatus}.
+     *
+     * @param demographicNo Integer the patient
+     * @param lastNameStart String the start of the last name; surrounding spaces are ignored
+     * @return boolean {@code true} when the patient exists and the name begins with the text
+     * @since 2026-12-08
+     */
+    boolean isLastNameStartingWith(Integer demographicNo, String lastNameStart);
 
     public List<Demographic> searchDemographicByNameAndNotStatus(String searchStr, List<String> statuses, int limit,
                                                                  int offset, String providerNo, boolean outOfDomain);

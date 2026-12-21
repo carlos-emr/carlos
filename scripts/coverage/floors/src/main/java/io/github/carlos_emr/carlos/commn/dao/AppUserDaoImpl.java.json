@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/AppUserDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 19,
+    "lines": 10.53,
+    "instructions": 4.55,
+    "branches": 0.0,
+    "sourceBlob": "19be0c5f90c3e442af523f3d1efb03ab56d4ad28"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/immunization/data/EctImmConfigData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 24,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "3311fcb9ce71de138611ff7ffcd37e7a0ee26c41"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

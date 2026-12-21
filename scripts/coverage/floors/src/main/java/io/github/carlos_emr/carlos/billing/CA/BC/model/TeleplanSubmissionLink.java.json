@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/model/TeleplanSubmissionLink.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 80.0,
+    "instructions": 83.33,
+    "branches": 100.0,
+    "sourceBlob": "a28fd165157044e35244538bebb203d8b2bb3c8c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

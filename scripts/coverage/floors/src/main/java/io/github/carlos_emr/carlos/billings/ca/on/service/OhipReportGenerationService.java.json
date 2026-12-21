@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OhipReportGenerationService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 204,
     "lines": 98.41269841269842,
     "instructions": 96.71641791044776,
     "branches": 76.3157894736842,
-    "sourceBlob": "36415736ce5ec2211d3933357e566ef0b6713e1e"
+    "sourceBlob": "2acab30525c6d73681725f4d2d912df33c733fa5"
   },
-  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

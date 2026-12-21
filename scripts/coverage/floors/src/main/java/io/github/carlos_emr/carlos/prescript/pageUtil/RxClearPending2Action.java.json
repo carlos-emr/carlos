@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxClearPending2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 92.0,
+    "instructions": 92.08,
+    "branches": 87.5,
+    "sourceBlob": "bae75c7fc899e737256bf418901ae6e68ca6a344"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

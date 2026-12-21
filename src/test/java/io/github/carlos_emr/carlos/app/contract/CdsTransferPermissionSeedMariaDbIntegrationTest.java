@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+ * Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
  */
 package io.github.carlos_emr.carlos.app.contract;
 
@@ -73,7 +73,7 @@ class CdsTransferPermissionSeedMariaDbIntegrationTest {
             assertThat(rows.next()).isTrue();
             assertThat(rows.getInt(1))
                     .as("all fresh Ontario permission rows, including conditional reference seeds")
-                    .isEqualTo(522);
+                    .isEqualTo(530);
         }
         for (String object : List.of("_cds_import", "_cds_export")) {
             var privileges = new Properties();

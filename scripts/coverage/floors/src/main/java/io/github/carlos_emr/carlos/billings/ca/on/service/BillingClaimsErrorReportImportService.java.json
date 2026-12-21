@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingClaimsErrorReportImportService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 153,
+    "lines": 98.69,
+    "instructions": 98.98,
+    "branches": 97.62,
+    "sourceBlob": "fdbe53e76ffabcb905b58271ba6f362a59bcea1d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

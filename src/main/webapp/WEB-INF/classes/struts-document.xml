@@ -6,7 +6,7 @@
   This software is published under the GPL GNU General Public License.
   This program is free software; you can redistribute it and/or
   modify it under the terms of the GNU General Public License
-  as published by the Free Software Foundation; either version 2
+  as published by the Free Software Foundation; either version 3
   of the License, or (at your option) any later version.
 
   This program is distributed in the hope that it will be useful,
@@ -138,10 +138,10 @@
         <!-- Receives the annotation model as JSON and files the composed result as a NEW
              document (POST, _edoc w). The source document is never modified. -->
         <action name="documentManager/SaveAnnotatedDocument" class="io.github.carlos_emr.carlos.documentManager.actions.SaveAnnotatedDocument2Action"/>
-        <action name="documentManager/SplitDocument" class="io.github.carlos_emr.carlos.documentManager.actions.SplitDocument2Action">
+        <action name="documentManager/SplitDocument" class="io.github.carlos_emr.carlos.documentManager.actions.StoredDocumentPageMutation2Action">
             <result name="success">/WEB-INF/jsp/oscarMDS/Splitclose.jsp</result>
         </action>
-        <action name="documentManager/documentUpload" class="io.github.carlos_emr.carlos.documentManager.actions.DocumentUpload2Action">
+        <action name="documentManager/documentUpload" class="io.github.carlos_emr.carlos.documentManager.actions.DocumentIntakeUpload2Action">
             <!-- "input": where the workflow interceptor lands when the multipart layer
                  rejects the upload (e.g. an empty file) before the action runs; without
                  it the request falls through to errorpage.jsp as a raw 500. The action
@@ -177,7 +177,7 @@
         <action name="documentManager/ViewAddEditHtml" class="io.github.carlos_emr.carlos.documentManager.gate.ViewDocumentWrite2Action">
             <result name="success">/WEB-INF/jsp/documentManager/addedithtmldocument.jsp</result>
         </action>
-        <action name="documentManager/ViewDocumentUploader" class="io.github.carlos_emr.carlos.documentManager.gate.ViewDocumentWrite2Action">
+        <action name="documentManager/ViewDocumentUploader" class="io.github.carlos_emr.carlos.documentManager.actions.ViewDocumentUploader2Action">
             <result name="success">/WEB-INF/jsp/documentManager/documentUploader.jsp</result>
         </action>
         <action name="documentManager/ViewHtml5AddDocuments" class="io.github.carlos_emr.carlos.documentManager.gate.ViewDocumentWrite2Action">
@@ -206,7 +206,7 @@
             /WEB-INF/jsp/hospitalReportManager/ so the container blocks
             direct GETs. Entry only via these action routes.
         -->
-        <action name="hospitalReportManager/Display" class="io.github.carlos_emr.carlos.hospitalReportManager.HRMDisplayReport2Action">
+        <action name="hospitalReportManager/Display" class="io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportDisplay2Action">
             <result name="display" type="dispatcher">/WEB-INF/jsp/hospitalReportManager/displayHRMReport.jsp</result>
         </action>
         <!--
@@ -215,9 +215,9 @@
             text/html, the response-decorating filters appended their script block to it and the
             viewer rendered that as literal JavaScript beside the comment box.
         -->
-        <action name="hospitalReportManager/Modify" class="io.github.carlos_emr.carlos.hospitalReportManager.HRMModifyDocument2Action"/>
-        <action name="hospitalReportManager/HRMDownloadFile" class="io.github.carlos_emr.carlos.hospitalReportManager.HRMDownloadFile2Action"/>
-        <action name="hospitalReportManager/hrm" class="io.github.carlos_emr.carlos.hospitalReportManager.v2018.HRM2Action"/>
+        <action name="hospitalReportManager/Modify" class="io.github.carlos_emr.carlos.hospitalReportManager.view.HrmReportModify2Action"/>
+        <action name="hospitalReportManager/HRMDownloadFile" class="io.github.carlos_emr.carlos.integration.hrm.web.HrmBinaryDownload2Action"/>
+        <action name="hospitalReportManager/hrm" class="io.github.carlos_emr.carlos.integration.hrm.web.HrmInboxListAndCategory2Action"/>
         <action name="hospitalReportManager/PrintHRMReport" class="io.github.carlos_emr.carlos.hospitalReportManager.PrintHRMReport2Action"/>
         <action name="hospitalReportManager/ViewDocList" class="io.github.carlos_emr.carlos.hospitalReportManager.gate.ViewHRMDocList2Action">
             <result name="success">/WEB-INF/jsp/hospitalReportManager/displayHRMDocList.jsp</result>

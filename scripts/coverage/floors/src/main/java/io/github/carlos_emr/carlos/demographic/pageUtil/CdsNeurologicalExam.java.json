@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/CdsNeurologicalExam.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 64,
+    "lines": 93.75,
+    "instructions": 95.6,
+    "branches": 76.09,
+    "sourceBlob": "0d95accc6e4c23e81ca8b77548ed222ecaa16f42"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

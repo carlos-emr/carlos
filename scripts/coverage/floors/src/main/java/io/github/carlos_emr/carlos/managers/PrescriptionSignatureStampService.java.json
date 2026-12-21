@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/PrescriptionSignatureStampService.java",
   "kind": "floor",
   "floor": {
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "cc0f44e8d66d81507b4b58d4b71beb975b596ca2"
+    "executableLines": 74,
+    "lines": 95.95,
+    "instructions": 97.94,
+    "branches": 85.19,
+    "sourceBlob": "5d6ac7d19e95cc0c2ccb6f476e5d2a7d33f685b2"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/dao/DhdrConsentOverrideDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 58,
+    "lines": 100.0,
+    "instructions": 99.59,
+    "branches": 88.1,
+    "sourceBlob": "bcc081fb4012ca0f15b502f5d0e365f0498f5e25"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

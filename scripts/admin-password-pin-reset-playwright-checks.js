@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * admin-password-pin-reset — coverage plan §2.2 (an administrator resets another user's
  * credentials, and the user is made to choose their own password at the next login).

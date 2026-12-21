@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/SpecialtyPK.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 55.56,
+    "instructions": 60.34,
+    "branches": 50.0,
+    "sourceBlob": "7d429b0c9bd8ceefa3eeeef19c1eec55c8b7ef13"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

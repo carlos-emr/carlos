@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/managers/ApplicationTempPurgeJob.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 161,
+    "lines": 50.31,
+    "instructions": 56.09,
+    "branches": 100.0,
+    "sourceBlob": "a0a5b77a5b031d21086ec0bd3e726237ebd294ea"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/ReadHRMFile.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 189,
+    "lines": 82.22222222222223,
+    "instructions": 81.01983002832861,
+    "branches": 78.57142857142857,
+    "sourceBlob": "5178710486b183c5319ce344939a6a2edeb909e9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

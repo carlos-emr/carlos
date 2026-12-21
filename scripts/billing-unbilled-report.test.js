@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Static contract for scripts/billing-unbilled-report-playwright-checks.js
  * (issue #3960): the browser check's scenario matrix must cover every

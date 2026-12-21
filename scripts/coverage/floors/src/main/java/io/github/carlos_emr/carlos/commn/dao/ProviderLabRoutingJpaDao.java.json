@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingJpaDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 113,
+    "lines": 91.15,
+    "instructions": 90.62,
+    "branches": 66.67,
+    "sourceBlob": "d386ae32a0c2d9e0f8d93c50b4515b3ebb53d41a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 'use strict';
 // Pins the verdicts of the eChart soft-wrap browser check (#3955): what it accepts as a
 // soft-wrapped editor, what it rejects, and that it refuses to pass vacuously in a browser

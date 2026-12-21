@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrSessionLimitResolver.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 94.64,
+    "instructions": 95.67,
+    "branches": 100.0,
+    "sourceBlob": "fc94c2de82e5404f7f0211ff8c1adcdd9c126cb9"
+  },
+  "evidenceSha256": "2f89726dc6215053c387da5fe8ac50b8f60e90befe0cf0742519f91d6e14044a"
+}

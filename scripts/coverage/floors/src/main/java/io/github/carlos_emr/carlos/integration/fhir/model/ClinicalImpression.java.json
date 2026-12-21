@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/fhir/model/ClinicalImpression.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 52,
+    "lines": 63.46,
+    "instructions": 64.33,
+    "branches": 40.0,
+    "sourceBlob": "f6197cfcf07dcc7cfc704ea8ac12e00a8f679b9c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

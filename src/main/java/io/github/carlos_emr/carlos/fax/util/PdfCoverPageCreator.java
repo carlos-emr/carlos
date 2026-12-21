@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -45,8 +45,8 @@ import org.openpdf.text.pdf.PdfPCell;
 import org.openpdf.text.pdf.PdfPTable;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.clinic.ClinicData;
+import io.github.carlos_emr.carlos.utility.ClinicLogoUtility;
 
-import static io.github.carlos_emr.carlos.utility.ClinicLogoUtility.createLogoHeader;
 
 
 /**
@@ -142,8 +142,6 @@ public class PdfCoverPageCreator {
      */
     public byte[] createCoverPage() {
         byte[] bytearray = new byte[]{};
-        float[] tableWidths = {1f, 1f};
-        PdfPTable border1;
 
         PdfPCell cell;
         CarlosProperties oscarProperties = CarlosProperties.getInstance();
@@ -166,27 +164,21 @@ public class PdfCoverPageCreator {
             maintable.setWidthPercentage(100f);
             maintable.setSplitLate(true);
 
-            // Set the letterhead
             if (oscarProperties.getProperty("faxLogoInCoverPage") != null) {
-                border1 = new PdfPTable(tableWidths);
-                addToTable(border1, createLogoHeader(), false);
-
-                // Adding clinic information to the border.
-                addToTable(border1, createClinicInfoHeader(), false);
-                // add the new header table to the main table.
-                addTable(maintable, border1);
+                PdfPTable letterhead = new PdfPTable(new float[]{1f, 1f});
+                letterhead.setWidthPercentage(100f);
+                appendSection(letterhead, ClinicLogoUtility.createLogoHeader());
+                appendSection(letterhead, createClinicInfoHeader());
+                appendSection(maintable, letterhead);
             } else {
-                // clinic address
-                cell = new PdfPCell(createClinicInfoHeader());
-                cell.setBorder(0);
-                maintable.addCell(cell);
+                appendSection(maintable, createClinicInfoHeader());
             }
 
             // title line
-            addTable(maintable, createTitleLine());
+            appendSection(maintable, createTitleLine());
 
             // info line
-            addToTable(maintable, createInfoLine(), new int[]{PdfPCell.TOP, PdfPCell.BOTTOM}, null);
+            appendSection(maintable, createInfoLine(), PdfPCell.TOP | PdfPCell.BOTTOM);
 
             // memo
             PdfPTable memoTable = new PdfPTable(1);
@@ -197,7 +189,7 @@ public class PdfCoverPageCreator {
             cell.setColspan(1);
             cell.setFixedHeight(491f);
             memoTable.addCell(cell);
-            addTable(maintable, memoTable);
+            appendSection(maintable, memoTable);
 
             // footer
             PdfPTable footerTable = new PdfPTable(1);
@@ -208,7 +200,7 @@ public class PdfCoverPageCreator {
             cell.enableBorderSide(PdfPCell.TOP);
             footerTable.addCell(cell);
 
-            addTable(maintable, footerTable);
+            appendSection(maintable, footerTable);
 
             document.add(maintable);
             document.close();
@@ -301,7 +293,7 @@ public class PdfCoverPageCreator {
         column1Cell.setPhrase(PdfFonts.phrase("Date: " + simpleDateFormat.format(today), body));
         column1Table.addCell(column1Cell);
 
-        addTable(infolineborder, column1Table);
+        appendSection(infolineborder, column1Table);
 
         // column 2
         PdfPTable column2Table = new PdfPTable(1);
@@ -315,7 +307,7 @@ public class PdfCoverPageCreator {
         column2Cell.setPaddingBottom(5f);
         column2Cell.setPhrase(PdfFonts.phrase("Total pages including fax cover: " + (numberPages + 1), body));
         column2Table.addCell(column2Cell);
-        addTable(infolineborder, column2Table);
+        appendSection(infolineborder, column2Table);
 
         return infolineborder;
     }
@@ -342,7 +334,7 @@ public class PdfCoverPageCreator {
         column1Cell.setPhrase(PdfFonts.phrase(sender.getSubText(), body));
         column1Table.addCell(column1Cell);
 
-        addTable(titlelineborder, column1Table);
+        appendSection(titlelineborder, column1Table);
 
         // column 2
         PdfPCell column2Cell = new PdfPCell();
@@ -362,71 +354,26 @@ public class PdfCoverPageCreator {
     }
 
     /**
-     * Add's the table 'add' to the table 'main' (with no border surrounding it.)
+     * Appends {@code child} as a borderless nested table cell inside {@code parent}.
      *
-     * @param main the host table
-     * @param add  the table being added
-     * @return the cell containing the table being added to the main table.
+     * @param parent PdfPTable target container table
+     * @param child  PdfPTable nested section table
      */
-    private PdfPCell addTable(PdfPTable main, PdfPTable add) {
-        return addToTable(main, add, false);
+    private void appendSection(PdfPTable parent, PdfPTable child) {
+        appendSection(parent, child, PdfPCell.NO_BORDER);
     }
 
     /**
-     * Add's the table 'add' to the table 'main'.
+     * Appends {@code child} as a nested table cell inside {@code parent} with the given OpenPDF border flags.
      *
-     * @param main   the host table
-     * @param add    the table being added
-     * @param border true if a border should surround the table being added
-     * @return the cell containing the table being added to the main table.	 *
+     * @param parent      PdfPTable target container table
+     * @param child       PdfPTable nested section table
+     * @param borderFlags int OpenPDF border bitmask (e.g., {@link PdfPCell#NO_BORDER})
      */
-    private PdfPCell addToTable(PdfPTable main, PdfPTable add, boolean border) {
-
-        // 0 is no border.
-        int[] borderarray = new int[]{0};
-
-        if (border) {
-            borderarray = new int[]{PdfPCell.LEFT, PdfPCell.TOP, PdfPCell.RIGHT, PdfPCell.BOTTOM};
-        }
-
-        return addToTable(main, add, borderarray, null);
-    }
-
-    /**
-     * Adds a table to a parent table cell with configurable borders and padding.
-     *
-     * <p>Unlike {@link #addToTable(PdfPTable, PdfPTable, boolean)} which sets a full border
-     * based on a boolean, this method allows individual border sides to be enabled selectively.</p>
-     *
-     * @param main PdfPTable the host table to add into
-     * @param add PdfPTable the table being added as a nested cell
-     * @param borderarray int[] array of {@link PdfPCell} border constants (e.g., {@code PdfPCell.TOP})
-     * @param paddingarray int[] padding values as {left, top, right, bottom}, or null for defaults
-     * @return PdfPCell the cell containing the nested table
-     */
-    private PdfPCell addToTable(PdfPTable main, PdfPTable add, int[] borderarray, int[] paddingarray) {
-
-        PdfPCell cell = new PdfPCell(add);
-        cell.setBorder(0);
-
-        for (int border : borderarray) {
-            if (border > 0) {
-                cell.enableBorderSide(border);
-            }
-        }
-
-        if (paddingarray != null) {
-            cell.setPaddingLeft(paddingarray[0]);
-            cell.setPaddingTop(paddingarray[1]);
-            cell.setPaddingRight(paddingarray[2]);
-            cell.setPaddingBottom(paddingarray[3]);
-        }
-
-        cell.setColspan(1);
-        main.addCell(cell);
-        main.getNumberOfColumns();
-
-        return cell;
+    private void appendSection(PdfPTable parent, PdfPTable child, int borderFlags) {
+        PdfPCell containerCell = new PdfPCell(child);
+        containerCell.setBorder(borderFlags);
+        parent.addCell(containerCell);
     }
 
 }

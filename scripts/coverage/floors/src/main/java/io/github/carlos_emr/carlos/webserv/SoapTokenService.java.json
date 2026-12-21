@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/SoapTokenService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 84,
     "lines": 85.71,
-    "sourceBlob": "4d942ffde4de77d60f631a19f6cba7a6bae0d80f",
     "instructions": 88.27,
-    "branches": 78.2
+    "branches": 78.21,
+    "sourceBlob": "9a3d8c33db7f76c3865eaa019f58e10c76eec409"
   },
-  "evidenceSha256": "fbcb8b7b7637d70aa24bb86ef094daa230babd2161df54a9f3496f3b4f36e0b3"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

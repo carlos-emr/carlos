@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /** Render the current tickler validation attempt as inert, separate message lines. */
 var CarlosTicklerValidation = (function () {
     'use strict';

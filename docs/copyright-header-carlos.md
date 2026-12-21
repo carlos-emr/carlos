@@ -11,7 +11,7 @@ Use this header for **new files** created as part of the CARLOS project:
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -35,7 +35,7 @@ holder in two lines and is what most files added since 2026 use:
 
 ```java
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 ```
@@ -60,7 +60,7 @@ When making **functional changes** (not just namespace changes) to existing file
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -97,9 +97,12 @@ When making **functional changes** (not just namespace changes) to existing file
 
 ## Guidelines
 
-1. **New files**: Use the CARLOS header (GPL2+ by default)
+1. **New files**: Use the CARLOS header (GPL-3.0-or-later by default)
 2. **Modified files**: Preserve copyright AND GPL version, update "written for", add modification notice
 3. **Namespace-only changes**: Do NOT add modification notices (documented in NOTICE.md)
 4. **Never remove**: Existing copyright notices (GPL requirement)
-5. **Never change**: The GPL version (GPL2, GPL2+, GPL3, etc.) - preserve exactly as-is
+5. **Never change**: The GPL version (GPL2, GPL3, GPL3+, etc.) - preserve exactly as-is. The one
+   exception was deliberate: on `release/2026.08` every GPL-2.0-or-later notice took up its "any later
+   version" option and now names version 3 (`scripts/legal/relicense_gpl3_headers.py --check` keeps it
+   that way). A GPL-2.0-only notice is never changed
 6. **Year**: Use the current year (2026+) for new contributions

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/RaHeaderDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 45,
     "lines": 88.23529411764706,
     "instructions": 90.0,
     "branches": 50.0,
-    "sourceBlob": "d766cae260a0e21e6463a6367b2c3af6439cf7ae"
+    "sourceBlob": "8c3ed8e9127a3f1612fd3c082b14d4b9e0ea3393"
   },
-  "evidenceSha256": "9411203d3eb3e3920b4666154859173ba413f233dfbc072a8133635e9d5b3b09"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

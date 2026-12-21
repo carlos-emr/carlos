@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Issue #5174: retain versioned provincial layouts without hiding new forms or security findings.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

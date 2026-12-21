@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/util/persistence/OscarMySQL5Dialect.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 5,
+    "lines": 80.0,
+    "instructions": 41.18,
+    "branches": 0.0,
+    "sourceBlob": "a289684eb3a0439d13f723e25770636c38a99c2b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -6,7 +6,7 @@
   This software is published under the GPL GNU General Public License.
   This program is free software; you can redistribute it and/or
   modify it under the terms of the GNU General Public License
-  as published by the Free Software Foundation; either version 2
+  as published by the Free Software Foundation; either version 3
   of the License, or (at your option) any later version.
 
   This program is distributed in the hope that it will be useful,
@@ -43,7 +43,9 @@
         <action name="eform/displayAttachedFiles" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2Action"/>
         <action name="eform/efmformadd_data" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormAddData2Action"/>
         <action name="eform/efmshowform_data" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormShowData2Action"/>
-        <action name="eform/efmformapconfig_lookup" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2Action"/>
+        <action name="eform/efmformapconfig_lookup" class="io.github.carlos_emr.carlos.eform.web.ApConfigLookup2Action">
+            <result name="success">/WEB-INF/jsp/eform/efmformapconfig_lookup.jsp</result>
+        </action>
         <action name="eform/efmformrtl_templates" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2Action"/>
         <action name="eform/efmformrtl_templates.jsp" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2Action"/>
         <action name="eform/efmformmanager" class="io.github.carlos_emr.carlos.eform.gate.ViewEFormPage2Action"/>

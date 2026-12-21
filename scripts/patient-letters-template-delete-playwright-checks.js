@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 // patient-letters-template-delete: deleting a letter template in Manage Letters (report/DeleteLetter). The page lists
 // the active templates (report_letters rows with archive '0'), each with a Download link and a Delete button. Delete
 // archives the template (archive '1'; the row and its file are kept), and the page then lists the others.

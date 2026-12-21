@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * gap-provider-appointment-type-booking — booking an appointment by choosing an Appointment TYPE in
  * the Add Appointment popup (the Type menu fills reason, notes, resources, location and duration

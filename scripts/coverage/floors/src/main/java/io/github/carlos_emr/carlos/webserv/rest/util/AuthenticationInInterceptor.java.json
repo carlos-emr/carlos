@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/util/AuthenticationInInterceptor.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 40,
     "lines": 100.0,
-    "sourceBlob": "184a528b6ec0ad010d8e12693d3ddbdbd901aeb6",
     "instructions": 100.0,
-    "branches": 100.0
+    "branches": 100.0,
+    "sourceBlob": "998b186e1c9dd2f5a6589149e4e29b240ea2ce4d"
   },
-  "evidenceSha256": "38eb99f25e3de69d1c9f22aa5112a62de59398b66b3dd301ac9139cd476a59ed"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

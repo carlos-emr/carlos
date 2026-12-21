@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileGrantsService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 214,
+    "lines": 88.32,
+    "instructions": 84.79,
+    "branches": 66.48351648351648,
+    "sourceBlob": "52626a35b831119695d2f6ac2a33704235e146b7"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

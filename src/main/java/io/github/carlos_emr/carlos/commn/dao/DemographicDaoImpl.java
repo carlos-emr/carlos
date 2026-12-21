@@ -6,7 +6,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -666,6 +666,20 @@ public class DemographicDaoImpl extends AbstractJpaDao implements ApplicationEve
     public List<Demographic> searchDemographicByName(String searchStr, int limit, int offset, String providerNo,
                                                      boolean outOfDomain) {
         return searchDemographicByNameAndStatus(searchStr, null, limit, offset, null, providerNo, outOfDomain, false);
+    }
+
+    @Override
+    public boolean isLastNameStartingWith(Integer demographicNo, String lastNameStart) {
+        if (demographicNo == null || lastNameStart == null) {
+            return false;
+        }
+        // The same comparison as searchDemographicByNameAndStatus: the database's LIKE and collation.
+        Long matches = entityManager().createQuery("select count(d) from Demographic d"
+                        + " where d.demographicNo = :demographicNo and d.lastName like :lastName", Long.class)
+                .setParameter("demographicNo", demographicNo)
+                .setParameter("lastName", lastNameStart.trim() + "%")
+                .getSingleResult();
+        return matches != null && matches > 0;
     }
 
     @Override

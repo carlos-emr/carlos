@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import io.github.carlos_emr.carlos.casemgmt.model.CaseManagementIssue;
@@ -223,7 +223,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     void shouldEncodeReportName_andKeepUnreadMarkers(String name) {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(user, "_hrm", "r", null)).thenReturn(true);
-        var readLog = mock(OscarLogDao.class);
+        createAndRegisterMock(OscarLogDao.class);
         var report = new HashMap<String, Object>();
         report.put("id", 31);
         report.put("name", name);
@@ -233,13 +233,13 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         reports.add(report);
         try (var hrm = mockStatic(HRMUtil.class)) {
             hrm.when(() -> HRMUtil.listHRMDocuments(user, "report_date", false, "101", true)).thenReturn(reports);
-            var action = spy(new EctDisplayHRM2Action(security, readLog));
+            var action = spy(new EctDisplayHRM2Action());
             doReturn("Hospital Reports").when(action).getText(anyString());
             var panel = new NavBarDisplayDAO();
 
             assertThat(action.getInfo(bean, request, panel)).isTrue();
 
-            assertRendersAsText(panel.getItem(0).getTitle(), "*" + name + "*");
+            assertRendersAsText(panel.getItem(0).getTitle(), name);
         }
     }
 

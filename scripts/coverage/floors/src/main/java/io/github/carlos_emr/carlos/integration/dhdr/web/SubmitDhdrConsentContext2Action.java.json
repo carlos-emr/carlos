@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/web/SubmitDhdrConsentContext2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 42,
+    "lines": 95.24,
+    "instructions": 98.04,
+    "branches": 100.0,
+    "sourceBlob": "e36d7d32b665f53cf34e7f4787edc41bf5986243"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

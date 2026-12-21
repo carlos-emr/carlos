@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // eform-template-outputs: what an eForm's action template sends out when the eForm is submitted (the
 // <!-- <template> ... </template> --> block that AddEForm2Action ▸ EFormUtil.writeEformTemplate runs): a message,
 // a tickler and a patient document. eform-template-provider covers the template's preventions and notes.

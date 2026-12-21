@@ -1,7 +1,7 @@
 <%-- Shared, localized qualifiers for controls that share a single visible field label. --%>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
-<script defer src="${pageContext.request.contextPath}/js/demographic/record-labels.js" integrity="sha384-isBJDbBDVUqOfKauP7IOIvRiRefBifBgYqcuEJrBpRTRSrR+oz7aMcLPZ86NyDkZ"></script>
+<script defer src="${pageContext.request.contextPath}/js/demographic/record-labels.js" integrity="sha384-EAIkaJxOMg+FzcbsW2vNYZm/ELeiPhcYMstnYo9X9x4HyQfdZMSjA6/Pg+cU+XxP"></script>
 <div hidden>
     <span id="record-year"><fmt:message key="global.year"/></span>
     <span id="record-month"><fmt:message key="admin.jobs.month"/></span>
@@ -43,5 +43,5 @@
     <span data-key="invalid"><fmt:message key="demographic.address.invalid"/></span>
     <span data-key="applied"><fmt:message key="demographic.address.applied"/></span>
 </div>
-<script defer src="${pageContext.request.contextPath}/js/demographic/record-address.js" integrity="sha384-KHja3DNW02yEz3Qnh+jn5GS2LnWaAxyEtNf0rjy3XrfoPjz0vJX0VK8QwzrL9hxb"
+<script defer src="${pageContext.request.contextPath}/js/demographic/record-address.js" integrity="sha384-4ECD2OnXzf1E8ooR7p38pTi67q3zOYCY23vsiHREu+h41uiyQknjPjds53ri7uop"
         data-endpoint="${pageContext.request.contextPath}/demographic/MasterRecordAddress"></script>

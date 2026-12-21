@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormBrowserRenderPageServlet.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 127,
+    "lines": 85.04,
+    "instructions": 88.76,
+    "branches": 68.09,
+    "sourceBlob": "7cc6e42823fae2c36e9b70fff2efd0275975aa62"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

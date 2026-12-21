@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 (function (config) {
     "use strict";
 
@@ -99,12 +99,18 @@
             // run loop for number of pages in PDF
             for (var i = 0; i < pageCount; i++) {
                 var imageItem = $("<li />");
+                var loadingBadge = $("<span />")
+                    .addClass("spinner-border spinner-border-sm text-secondary")
+                    .attr({role: "status", "aria-label": "Loading fax page"})
+                    .css("display", "inline-block");
                 var image = $("<img />")
                     .attr("src", url + "&pageNumber=" + (i + 1))
-                    .css("background-image", "url('" + config.contextPath + "/images/loader.gif')")
-                    .css("background-position", "50% 50%")
-                    .css("background-repeat", "no-repeat");
+                    .css("background-color", "#f8f9fa")
+                    .on("load error", function () {
+                        $(this).siblings(".spinner-border").remove();
+                    });
 
+                loadingBadge.appendTo(imageItem);
                 image.appendTo(imageItem);
                 imageItem.appendTo(imageContainer);
             }

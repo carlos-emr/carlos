@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/mutation/StoredDocumentPdfStagingService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 117,
+    "lines": 80.34,
+    "instructions": 84.6,
+    "branches": 64.29,
+    "sourceBlob": "b9f5b1be1349708beccc97d8216c16f3dea4e0cc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

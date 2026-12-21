@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """The committed rehabilitation-study entities are exactly the generator's output (issue #5693).
 
 RehabStudyEntitySchemaContractUnitTest checks the entities against the Flyway baseline in the

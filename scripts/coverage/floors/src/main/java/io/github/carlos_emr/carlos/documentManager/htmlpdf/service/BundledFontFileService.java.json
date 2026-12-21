@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/htmlpdf/service/BundledFontFileService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 149,
+    "lines": 93.29,
+    "instructions": 95.79,
+    "branches": 95.89,
+    "sourceBlob": "94990fe63cbb6d5c024cb239e6acf96233707cf6"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportAllergyFieldReconciler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 303,
+    "lines": 93.06930693069307,
+    "instructions": 92.3958961979481,
+    "branches": 74.1444866920152,
+    "sourceBlob": "0b2165ddea11da9ce7e4ee634ede8ff1e96ce9cb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -270,7 +270,7 @@ class SonarPathTraversalExclusionPolicyUnitTest {
             "lab/ca/all/util/Utilities.java",
             "form/pdfservlet/FrmPDFServlet.java",
             "integration/mcedt/mailbox/Upload2Action.java",
-            "billings/ca/on/web/MoveMohFiles2Action.java",
+            "billings/ca/on/service/OnMohFileTransferService.java",
             "utility/PathValidationUtils.java"})
     @DisplayName("should keep known PathValidationUtils-guarded files quiet")
     void shouldKeepKnownSafeFilesQuiet_whenGuardedByPathValidationUtils(String relativeToPackage) {

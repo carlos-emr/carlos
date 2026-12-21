@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.utility;
 
 /** ASCII protocol identifiers must not accept additional Unicode case-fold equivalents. */
@@ -17,4 +17,11 @@ public final class AsciiStrings {
         }
         return true;
     }
+    /** Parses a positive decimal ID from a form, returning null for invalid or out-of-range input. */
+    public static Integer positiveId(String value) {
+        if (value == null || !value.matches("[0-9]{1,10}")) return null;
+        long id = Long.parseLong(value);
+        return id > 0 && id <= Integer.MAX_VALUE ? (int) id : null;
+    }
+
 }

@@ -1,5 +1,5 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 'use strict';
 const assert = require('node:assert/strict');
 const test = require('node:test');
@@ -928,6 +928,11 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
     ['1071', ['encounter/IncomingEncounter', 'tickler/ListTicklers', 'casemgmt/ViewForward', 'CaseManagementEntry']],
     ['1072', ['encounter/Measurements']], ['1073', ['tickler/ListTicklers']],
     ['1143', ['casemgmt/ViewForward']], ['1144', ['CaseManagementEntry']],
+    // Ontario DHDR (#3983): the override reason, and the replies that repeat DHDR's messages.
+    ['1187', ['dhdr/consentDecision']], ['1300', ['dhdr/search']], ['1301', ['dhdr/consentDecision']],
+    ['1302', ['dhdr/consentContext']], ['1303', ['dhdr/viewletOutcome']],
+    ['1081', ['admin/dhdr/transactionLog']], ['1082', ['admin/dhdr/consentReport']],
+    ['1083', ['admin/dhdr/consentReport']],
   ]) {
     const rule = rules.find((entry) => entry.id === id);
     assert.ok(rule, `missing rule ${id}`);

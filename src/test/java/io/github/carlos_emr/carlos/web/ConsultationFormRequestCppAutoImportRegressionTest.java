@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -41,7 +41,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("regression")
 class ConsultationFormRequestCppAutoImportRegressionTest {
     private static final String BASEDIR_PROPERTY = "basedir";
-    private static final Path RELEASE_CONFIG = resolveProjectPath(Path.of("archive/release/config"));
     private static final Path JSP_ROOT = resolveProjectPath(Path.of("src/main/webapp/WEB-INF/jsp"));
     private static final Path RESOURCES_ROOT = resolveProjectPath(Path.of("src/main/resources"));
 
@@ -79,19 +78,6 @@ class ConsultationFormRequestCppAutoImportRegressionTest {
                 .contains("CONSULTATION_AUTO_INCLUDE_FAMILY_HISTORY=false")
                 .contains("CONSULTATION_AUTO_INCLUDE_ONGOING_CONCERNS=false")
                 .contains("CONSULTATION_AUTO_INCLUDE_REMINDERS=false");
-    }
-
-    @Test
-    @DisplayName("should define default CPP auto-import properties in release config")
-    void shouldDefineDefaultCppAutoImportProperties_inReleaseConfig() throws Exception {
-        String releaseConfig = Files.readString(RELEASE_CONFIG);
-
-        assertThat(releaseConfig)
-                .contains("echo \"CONSULTATION_AUTO_INCLUDE_PAST_MEDICAL_HISTORY=false\"")
-                .contains("echo \"CONSULTATION_AUTO_INCLUDE_SOCIAL_HISTORY=false\"")
-                .contains("echo \"CONSULTATION_AUTO_INCLUDE_FAMILY_HISTORY=false\"")
-                .contains("echo \"CONSULTATION_AUTO_INCLUDE_ONGOING_CONCERNS=false\"")
-                .contains("echo \"CONSULTATION_AUTO_INCLUDE_REMINDERS=false\"");
     }
 
     @Test

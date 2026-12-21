@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/phone/adapter/XtnPhoneParser.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 19,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 95.0,
-    "sourceBlob": "ca5ac940eaf258becd763634397f69d644ad4ec1"
+    "sourceBlob": "d8845dd03ba4c75de7446cd0946e400043986d82"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

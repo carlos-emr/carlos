@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /* Copyright (c) 2026 CARLOS Contributors. */
 /*
  * The Visual eForm Editor decides for itself whether a template it loads is one it wrote

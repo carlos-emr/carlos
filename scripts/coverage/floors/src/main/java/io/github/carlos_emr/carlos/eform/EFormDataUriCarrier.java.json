@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/EFormDataUriCarrier.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 60,
+    "lines": 96.67,
+    "instructions": 98.95,
+    "branches": 91.53,
+    "sourceBlob": "10253ca66eb4005fd06aa0c9a89dae3ee68e6019"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

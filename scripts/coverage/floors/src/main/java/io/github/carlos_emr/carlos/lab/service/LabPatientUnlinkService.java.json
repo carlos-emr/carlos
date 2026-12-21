@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/service/LabPatientUnlinkService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 96,
     "lines": 100.0,
     "instructions": 98.71244635193133,
-    "branches": 93.47826086956522,
-    "missedLines": [],
-    "missedBranchLines": [
-      179,
-      190,
-      286
-    ],
-    "executableLines": 96,
-    "sourceBlob": "068b9e07ab01865be10e41d34bcb58407d13884f"
+    "branches": 93.48,
+    "sourceBlob": "7c25951ad07004ea06f613e086bd1bc2a7c13dd7"
   },
-  "evidenceSha256": "b689167f459306942067002b68e8d1d62091b5b06be4e67bfd2b16d83cd6f970"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

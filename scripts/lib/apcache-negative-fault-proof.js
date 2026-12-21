@@ -1,11 +1,11 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -102,9 +102,9 @@ function verifyApNegativeFaultWindow(text,receipt,expectedSources,auditText){
   assert(!/HHH000099|hibernate\.AssertionFailure/.test(text));
   const events=errorRecords(text);
   const csrf=post.status===403;assert.equal(events.length,csrf?3:2,'Every ERROR must be this case exact measured negative event');
-  const jspEvents=events.filter(e=>e[2].startsWith('eform.efmformapconfig_005flookup_jsp '));assert.equal(jspEvents.length,2);
+  const jspEvents=events.filter(e=>e[2].startsWith('service.ApConfigLookupService '));assert.equal(jspEvents.length,2);
   for(let i=0;i<2;i++){
-    assert.match(jspEvents[i][2],/^eform\.efmformapconfig_005flookup_jsp \(efmformapconfig_005flookup_jsp\.java:\d+\) - AP config lookup requested an unconfigured key=renderer_missing_ap_\d{13} fid=[1-9]\d*$/);
+    assert.match(jspEvents[i][2],/^service\.ApConfigLookupService \(ApConfigLookupService\.java:\d+\) - AP config lookup requested an unconfigured key=renderer_missing_ap_\d{13} fid=[1-9]\d*$/);
     assert(jspEvents[i][2].endsWith('key='+receipt.missingKey+' fid='+receipt.fixture.negativeFid));
     assert.equal((jspEvents[i][3]||'').trim(),'');
     const at=Date.parse(jspEvents[i][1].replace(' ','T').replace(',','.')+'Z');assert(at>=Date.parse(receipt.requests[i].startedAt)&&at<=Date.parse(receipt.requests[i].finishedAt));
@@ -117,7 +117,7 @@ function verifyApNegativeFaultWindow(text,receipt,expectedSources,auditText){
   const auditLines=String(auditText).split(/\r?\n/).filter(line=>line.trim());
   assert(auditLines.every(line=>/^(?:UNKNOWN|KNOWN)\s/.test(line)||line.startsWith('FAIL server log audit:')||(csrf&&/^ {10}\(.+\)$/.test(line))), 'Unrecognized audit evidence is refused');
   const auditRows=String(auditText).split(/\r?\n/).filter(line=>/^(?:UNKNOWN|KNOWN)\s/.test(line));
-  assert.equal(auditRows.length,csrf?2:1);assert.match(auditRows[0],/^UNKNOWN\s+2\s+ERROR eform\.efmformapconfig_005flookup_jsp \(efmformapconfig_005flookup_jsp\.java:\d+\)$/);
+  assert.equal(auditRows.length,csrf?2:1);assert.match(auditRows[0],/^UNKNOWN\s+2\s+ERROR service\.ApConfigLookupService \(ApConfigLookupService\.java:\d+\)$/);
   if(csrf)assert.match(auditRows[1],/^KNOWN\s+1\s+ERROR action\.Log \(Log\.java:73\) csrf-method:POST csrf-error:The token should exist in the storage at this point$/);
   const summaries=String(auditText).split(/\r?\n/).filter(line=>line.startsWith('FAIL server log audit:'));
   assert.equal(summaries.length,1);assert.match(summaries[0],new RegExp('^FAIL server log audit: 1 unexplained signature\\(s\\), '+(csrf?1:0)+' known, '+(csrf?3:2)+' event\\(s\\) since [0-9 :\\-]+ UTC$'));

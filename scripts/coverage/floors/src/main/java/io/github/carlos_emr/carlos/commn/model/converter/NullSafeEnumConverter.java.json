@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/converter/NullSafeEnumConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 80.0,
+    "instructions": 87.88,
+    "branches": 83.33,
+    "sourceBlob": "f1dbe525a4509a2e09de759e7774071772d2fa51"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

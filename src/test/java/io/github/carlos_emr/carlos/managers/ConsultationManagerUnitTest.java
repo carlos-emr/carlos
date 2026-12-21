@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -59,9 +59,9 @@ import io.github.carlos_emr.carlos.consultations.ConsultationResponseSearchFilte
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentSubClassDao;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmFacilitySubClassRuleRepository;
+import io.github.carlos_emr.carlos.hospitalReportManager.dao.HrmReportSubClassAssignmentRepository;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
-import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMSubClassDao;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.webserv.rest.to.model.ConsultationRequestSearchResult;
@@ -218,8 +218,8 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         // get a chance to register them.
         registerMock(HRMDocumentDao.class, Mockito.mock(HRMDocumentDao.class));
         registerMock(HRMDocumentToDemographicDao.class, Mockito.mock(HRMDocumentToDemographicDao.class));
-        registerMock(HRMSubClassDao.class, Mockito.mock(HRMSubClassDao.class));
-        registerMock(HRMDocumentSubClassDao.class, Mockito.mock(HRMDocumentSubClassDao.class));
+        registerMock(HrmFacilitySubClassRuleRepository.class, Mockito.mock(HrmFacilitySubClassRuleRepository.class));
+        registerMock(HrmReportSubClassAssignmentRepository.class, Mockito.mock(HrmReportSubClassAssignmentRepository.class));
         registerMock(HRMCategoryDao.class, Mockito.mock(HRMCategoryDao.class));
         registerMock(NioFileManager.class, Mockito.mock(NioFileManager.class));
 

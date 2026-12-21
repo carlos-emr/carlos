@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/dxresearch/pageUtil/dxResearchLoadQuickListItems2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 20,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "60f5d90ffac8093bf90200ce6468e084ddba99db"
+    "sourceBlob": "df156b6ee52dbe65d92047adcf66b4957ea549a9"
   },
-  "evidenceSha256": "be80bf83094624e05e1694038902a2f9bf621ac75cd35c505fcbaffb8ed90f8c"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

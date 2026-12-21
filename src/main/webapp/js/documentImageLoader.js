@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 /**
  * Bounded, capacity-aware GETs for legacy document previews. Initial images use
  * data-document-image-src: a native src would start work before admission here.

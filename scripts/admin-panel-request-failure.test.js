@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 // #5842: the Administration panel hijacks the submit of the forms it loads (registerFormSubmit in
 // administration/index.jsp). A failed request (403 refusal, 500 error page, WAF block) must be shown
 // above the form, keep the admin's entries, never paint the failed response body, and make usable again

@@ -3,28 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxSessionBean.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 241,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 90.0,
-    "missedLines": [
-      72,
-      73,
-      74,
-      75,
-      76,
-      79,
-      513,
-      514,
-      515
-    ],
-    "missedBranchLines": [
-      72,
-      74,
-      377,
-      507
-    ],
-    "executableLines": 12,
-    "sourceBlob": "8182ade909492324649f46e3059eb70d13ee3af7"
+    "sourceBlob": "d4d82b3d4463012c1b8f764414d85db7cfe445ec"
   },
-  "evidenceSha256": "1ff01332e66146c3ffd6999c5b9f3908dd2996cc0d00a871d0273a5842061a70"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

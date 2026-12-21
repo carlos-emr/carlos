@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Issue #5090: the BC form pages print every saved value encoded for where it is printed, so a value with
 // a double quote, <, > or & comes back exactly as typed when the form is reopened. These tests pin that the
 // codemod (scripts/encode-legacy-form-values.js) reached every box on every page the issue names, and

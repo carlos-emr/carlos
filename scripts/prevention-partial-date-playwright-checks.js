@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // prevention-partial-date: preventions whose date is known only to the year, or the year and month,
 // as a CDS import stores them (PreventionData.setPreventionDate: preventions.prevention_date is the
 // first day of the period, and partial_date table 4 / field 7 holds YYYY or YYYY-MM).

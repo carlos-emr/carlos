@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/prescript/pageUtil/RxStash2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 108,
+    "lines": 94.44,
+    "instructions": 95.17,
+    "branches": 82.98,
+    "sourceBlob": "6cc9dab07fa964d484af4f653eba1abb8a394dfc"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

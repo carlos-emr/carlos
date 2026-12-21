@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/ImageIoUtils.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 80,
+    "lines": 68.75,
+    "instructions": 73.46,
+    "branches": 58.33,
+    "sourceBlob": "0d09174ade956a5fca6b936b0bd5623da96926f4"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

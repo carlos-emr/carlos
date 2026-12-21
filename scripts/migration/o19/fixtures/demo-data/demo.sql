@@ -1,6 +1,6 @@
 --
 --  demo.sql inserts fake data into an oscar database
---  Copyright Peter Hutten-Czapski 2012 released under the GPL v2
+--  Copyright Peter Hutten-Czapski 2012 released under the GNU General Public License version 3 or (at your option) any later version (SPDX-License-Identifier: GPL-3.0-or-later)
 --
 
 INSERT INTO `demographic` (`title`, `last_name`, `first_name`, `address`, `city`, `province`, `postal`, `phone`, `phone2`, `email`, `year_of_birth`, `month_of_birth`, `date_of_birth`, `hin`, `ver`, `roster_status`, `roster_date`, `patient_status`, `date_joined`, `chart_no`, `official_lang`, `sex`, `end_date`, `eff_date`, `pcn_indicator`, `hc_type`, `hc_renew_date`, `family_doctor`, `newsletter`, `anonymous`, `lastUpdateUser`, `lastUpdateDate`) VALUES

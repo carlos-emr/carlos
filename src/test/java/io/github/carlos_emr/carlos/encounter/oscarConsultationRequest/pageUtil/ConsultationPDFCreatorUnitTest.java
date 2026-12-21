@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -18,288 +18,395 @@
  *
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
  */
 package io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationRequestExtDao;
+import io.github.carlos_emr.carlos.commn.dao.ConsultationServiceDao;
+import io.github.carlos_emr.carlos.commn.dao.ContactDao;
+import io.github.carlos_emr.carlos.commn.dao.FaxClientLogDao;
+import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
+import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.ConsultationRequest;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
+import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType;
+import io.github.carlos_emr.carlos.managers.ConsultationSignatureService;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.awt.Color;
+import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
+import java.io.File;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import javax.imageio.ImageIO;
-
-import jakarta.servlet.http.HttpServletRequest;
-import io.github.carlos_emr.carlos.commn.model.DigitalSignature;
-import io.github.carlos_emr.carlos.managers.DigitalSignatureManager;
-import io.github.carlos_emr.carlos.test.logging.LogCapture;
-
-import org.openpdf.text.DocumentException;
-import org.openpdf.text.Image;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.openpdf.text.DocumentException;
+import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
- * Unit tests for {@link ConsultationPDFCreator#resolveSignatureBytes} — the signature-byte precedence
- * that decides whether a print preview renders the non-mutating override or the persisted signature.
+ * Unit tests for {@link ConsultationPDFCreator}, {@link ConsultationLetterDataAssembler},
+ * and {@link ConsultationLetterPdfRenderer}.
+ *
+ * @since 2026-12-19
  */
-@DisplayName("ConsultationPDFCreator signature byte resolution")
 @Tag("unit")
-class ConsultationPDFCreatorUnitTest {
+@DisplayName("ConsultationPDFCreator clean-room unit tests")
+class ConsultationPDFCreatorUnitTest extends CarlosUnitTestBase {
 
-    private static final byte[] OVERRIDE_BYTES = new byte[]{1, 2, 3};
-    private static final byte[] STORED_BYTES = new byte[]{9, 8, 7};
-    private static final int SIGNATURE_SOURCE_WIDTH = 500;
-    private static final int SIGNATURE_SOURCE_HEIGHT = 150;
-    private static final float SIGNATURE_MAX_WIDTH = 200f;
-    private static final float SIGNATURE_MAX_HEIGHT = 60f;
+    private ConsultationRequestDao consultationRequestDao;
+    private ConsultationRequestExtDao consultationRequestExtDao;
+    private ConsultationServiceDao consultationServiceDao;
+    private DemographicManager demographicManager;
+    private ContactDao contactDao;
+    private FaxClientLogDao faxClientLogDao;
+    private ClinicDAO clinicDao;
+    private DigitalSignatureManager digitalSignatureManager;
+    private ProviderDao providerDao;
+    private ProfessionalSpecialistDao professionalSpecialistDao;
 
-    @Test
-    @DisplayName("reports a stored-signature failure through the existing consultation print error path")
-    void shouldReportPrintError_whenStoredSignatureCannotBeRendered() {
-        HttpServletRequest request = mock(HttpServletRequest.class);
-        ConsultationPDFCreator.SignatureRenderingException failure =
-                new ConsultationPDFCreator.SignatureRenderingException("missing signature image", null);
-
-        DocumentException reported = ConsultationPDFCreator.reportSignaturePrintFailure(request, failure);
-
-        assertThat(reported).hasCause(failure);
-        verify(request).setAttribute(eq("errorMessage"),
-                argThat((String message) -> message.contains("stored signature could not be verified or rendered")));
+    @BeforeEach
+    void setUpMocks() {
+        consultationRequestDao = createAndRegisterMock(ConsultationRequestDao.class);
+        consultationRequestExtDao = createAndRegisterMock(ConsultationRequestExtDao.class);
+        consultationServiceDao = createAndRegisterMock(ConsultationServiceDao.class);
+        demographicManager = createAndRegisterMock(DemographicManager.class);
+        contactDao = createAndRegisterMock(ContactDao.class);
+        faxClientLogDao = createAndRegisterMock(FaxClientLogDao.class);
+        clinicDao = createAndRegisterMock(ClinicDAO.class);
+        digitalSignatureManager = createAndRegisterMock(DigitalSignatureManager.class);
+        providerDao = createAndRegisterMock(ProviderDao.class);
+        professionalSpecialistDao = createAndRegisterMock(ProfessionalSpecialistDao.class);
     }
 
     @Test
-    @DisplayName("prefers the non-mutating override and never loads the stored signature")
-    void shouldReturnOverrideBytes_whenOverridePresent() {
-        DigitalSignatureManager mgr = mock(DigitalSignatureManager.class);
+    void shouldPreferReqIdAttributeOverParameter_whenLoadingConsultation() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute("reqId", "42");
+        request.setParameter("reqId", "999");
 
-        byte[] result = ConsultationPDFCreator.resolveSignatureBytes(OVERRIDE_BYTES, "5", "42", mgr);
-
-        assertThat(result).containsExactly(OVERRIDE_BYTES);
-        verifyNoInteractions(mgr);
+        assertThat(ConsultationLetterDataAssembler.resolveRequestId(request)).isEqualTo("42");
     }
 
     @Test
-    @DisplayName("falls back to the stored signature when there is no override")
-    void shouldReturnStoredBytes_whenNoOverrideAndValidId() {
-        DigitalSignatureManager mgr = mock(DigitalSignatureManager.class);
-        DigitalSignature stored = new DigitalSignature();
-        stored.setSignatureImage(STORED_BYTES);
-        when(mgr.getDigitalSignature(5)).thenReturn(stored);
-        DigitalSignature metadata = new DigitalSignature();
-        metadata.setDemographicId(42);
-        metadata.setModuleType(io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType.CONSULTATION);
-        when(mgr.getDigitalSignatureMetadata(5)).thenReturn(metadata);
-
-        byte[] result = ConsultationPDFCreator.resolveSignatureBytes(null, "5", "42", mgr);
-
-        assertThat(result).containsExactly(STORED_BYTES);
-        verify(mgr).getDigitalSignature(5);
+    void shouldFormatTwelveHourTimeCleanly_forValidBlankAndOutOfRangeValues() {
+        assertThat(ConsultationLetterPdfRenderer.formatTwelveHourTime("4", "5", "PM")).isEqualTo("4:05 PM");
+        assertThat(ConsultationLetterPdfRenderer.formatTwelveHourTime("16", "5", "")).isEqualTo("4:05 PM");
+        assertThat(ConsultationLetterPdfRenderer.formatTwelveHourTime("", "5", "PM")).isEmpty();
+        assertThat(ConsultationLetterPdfRenderer.formatTwelveHourTime("99", "75", "PM")).isEqualTo("99:75 PM");
     }
 
     @Test
-    @DisplayName("trims whitespace around the stored signature id before loading it")
-    void shouldReturnStoredBytes_whenStoredIdHasIncidentalWhitespace() {
-        DigitalSignatureManager mgr = mock(DigitalSignatureManager.class);
-        DigitalSignature stored = new DigitalSignature();
-        stored.setSignatureImage(STORED_BYTES);
-        when(mgr.getDigitalSignature(5)).thenReturn(stored);
-        DigitalSignature metadata = new DigitalSignature();
-        metadata.setDemographicId(42);
-        metadata.setModuleType(io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType.CONSULTATION);
-        when(mgr.getDigitalSignatureMetadata(5)).thenReturn(metadata);
+    void shouldSuppressSignatureUnconditionally_whenSuppressAttributeIsTrue() throws Exception {
+        stubSimpleConsultation(101, 501, "77");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute("reqId", "101");
+        request.setAttribute(ConsultationSignatureService.SUPPRESS_SIGNATURE_ATTRIBUTE, Boolean.TRUE);
+        request.setAttribute(ConsultationSignatureService.SIGNATURE_IMAGE_OVERRIDE_ATTRIBUTE, pngBytes());
 
-        byte[] result = ConsultationPDFCreator.resolveSignatureBytes(null, " 5 \n", "42", mgr);
-
-        assertThat(result).containsExactly(STORED_BYTES);
-        verify(mgr).getDigitalSignature(5);
-    }
-
-    @Test
-    @DisplayName("returns null when an empty override and a blank id leave nothing to render")
-    void shouldReturnNull_whenNoOverrideAndBlankId() {
-        DigitalSignatureManager mgr = mock(DigitalSignatureManager.class);
-
-        byte[] result = ConsultationPDFCreator.resolveSignatureBytes(new byte[0], "", "42", mgr);
-
-        assertThat(result).isNull();
-        verify(mgr, never()).getDigitalSignature(anyInt());
-    }
-
-    @Test
-    @DisplayName("does not render a stored signature when preview rendering suppresses signatures")
-    void shouldNotRenderSignature_whenSuppressed() {
-        assertThat(ConsultationPDFCreator.shouldRenderSignature(true, null, "5")).isFalse();
-        assertThat(ConsultationPDFCreator.shouldRenderSignature(true, OVERRIDE_BYTES, "")).isFalse();
-    }
-
-    @Test
-    @DisplayName("renders either override bytes or a stored signature id when not suppressed")
-    void shouldRenderSignature_whenOverrideOrStoredIdPresentAndNotSuppressed() {
-        assertThat(ConsultationPDFCreator.shouldRenderSignature(false, OVERRIDE_BYTES, "")).isTrue();
-        assertThat(ConsultationPDFCreator.shouldRenderSignature(false, null, "5")).isTrue();
-        assertThat(ConsultationPDFCreator.shouldRenderSignature(false, new byte[0], "")).isFalse();
-    }
-
-    @Test
-    @DisplayName("returns null when the stored signature id contains only whitespace")
-    void shouldReturnNull_whenStoredIdWhitespaceOnly() {
-        DigitalSignatureManager mgr = mock(DigitalSignatureManager.class);
-
-        byte[] result = ConsultationPDFCreator.resolveSignatureBytes(null, " \n\t ", "42", mgr);
-
-        assertThat(result).isNull();
-        verify(mgr, never()).getDigitalSignature(anyInt());
-    }
-
-    @Test
-    @DisplayName("refuses a PDF when the stored signature id is not numeric")
-    void shouldRefuse_whenStoredIdNonNumeric() {
-        DigitalSignatureManager mgr = mock(DigitalSignatureManager.class);
-
-        assertThatThrownBy(() -> ConsultationPDFCreator.resolveSignatureBytes(null, "abc", "42", mgr))
-                .isInstanceOf(IllegalStateException.class);
-    }
-
-    @Test
-    @DisplayName("sanitizes malformed signature id before logging")
-    void shouldSanitizeSignatureImageId_whenMalformedIdLogged() {
-        DigitalSignatureManager mgr = mock(DigitalSignatureManager.class);
-
-        try (LogCapture capture = LogCapture.forLogger(ConsultationPDFCreator.class)) {
-            assertThatThrownBy(() -> ConsultationPDFCreator.resolveSignatureBytes(null, "12\r\nforged-id", "42", mgr))
-                    .isInstanceOf(IllegalStateException.class);
-            String logged = capture.messages().stream()
-                    .filter(message -> message.startsWith("Consultation signature id"))
-                    .findFirst()
-                    .orElseThrow();
-            assertThat(logged).doesNotContain("\r").doesNotContain("\n");
-            assertThat(logged).contains("12\\r\\nforged-id");
-        }
-    }
-
-    @Test
-    @DisplayName("refuses a PDF when the stored signature cannot be found")
-    void shouldRefuse_whenStoredSignatureMissing() {
-        DigitalSignatureManager mgr = mock(DigitalSignatureManager.class);
-
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                ConsultationPDFCreator.resolveSignatureBytes(null, "5", "42", mgr))
-                .isInstanceOf(IllegalStateException.class);
-    }
-
-    @Test
-    @DisplayName("never renders a signature inferred for another patient")
-    void shouldRefuse_whenHistoricalSignatureBelongsToAnotherPatient() {
-        DigitalSignatureManager mgr = mock(DigitalSignatureManager.class);
-        DigitalSignature metadata = new DigitalSignature();
-        metadata.setDemographicId(77);
-        metadata.setModuleType(io.github.carlos_emr.carlos.commn.model.enumerator.ModuleType.CONSULTATION);
-        when(mgr.getDigitalSignatureMetadata(5)).thenReturn(metadata);
-
-        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                ConsultationPDFCreator.resolveSignatureBytes(null, "5", "42", mgr))
-                .isInstanceOf(IllegalStateException.class);
-        verify(mgr, never()).getDigitalSignature(anyInt());
-    }
-
-    @Test
-    @DisplayName("should scale signature image to the compact right-aligned footprint")
-    void shouldScaleSignatureImage_toCompactFootprint() throws Exception {
-        Image image = ConsultationPDFCreator.createScaledSignatureImage(
-                createPng(SIGNATURE_SOURCE_WIDTH, SIGNATURE_SOURCE_HEIGHT));
-
-        assertThat(image.getScaledWidth()).isEqualTo(SIGNATURE_MAX_WIDTH);
-        assertThat(image.getScaledHeight()).isEqualTo(SIGNATURE_MAX_HEIGHT);
-        assertThat(image.getBorder()).isZero();
-    }
-
-    @Test
-    @DisplayName("should cap wide signature image at the compact footprint width")
-    void shouldCapSignatureImage_whenSourceIsWide() throws Exception {
-        Image image = ConsultationPDFCreator.createScaledSignatureImage(createPng(1000, SIGNATURE_SOURCE_HEIGHT));
-
-        assertThat(image.getScaledWidth()).isEqualTo(SIGNATURE_MAX_WIDTH);
-        assertThat(image.getScaledHeight()).isEqualTo(30f);
-        assertThat(image.getScaledWidth()).isLessThanOrEqualTo(SIGNATURE_MAX_WIDTH);
-        assertThat(image.getScaledHeight()).isLessThanOrEqualTo(SIGNATURE_MAX_HEIGHT);
-    }
-
-    @Test
-    @DisplayName("should cap tall signature image at the compact footprint height")
-    void shouldCapSignatureImage_whenSourceIsTall() throws Exception {
-        Image image = ConsultationPDFCreator.createScaledSignatureImage(createPng(300, 600));
-
-        assertThat(image.getScaledWidth()).isEqualTo(30f);
-        assertThat(image.getScaledHeight()).isEqualTo(SIGNATURE_MAX_HEIGHT);
-        assertThat(image.getScaledWidth()).isLessThanOrEqualTo(SIGNATURE_MAX_WIDTH);
-        assertThat(image.getScaledHeight()).isLessThanOrEqualTo(SIGNATURE_MAX_HEIGHT);
-    }
-
-    @Test
-    @DisplayName("should cap accepted provider stamp maximum dimensions within the compact footprint")
-    void shouldCapSignatureImage_whenSourceMatchesProviderStampLimit() throws Exception {
-        Image image = ConsultationPDFCreator.createScaledSignatureImage(createPng(1000, 400));
-
-        assertThat(image.getScaledWidth()).isEqualTo(150f);
-        assertThat(image.getScaledHeight()).isEqualTo(SIGNATURE_MAX_HEIGHT);
-        assertThat(image.getScaledWidth()).isLessThanOrEqualTo(SIGNATURE_MAX_WIDTH);
-        assertThat(image.getScaledHeight()).isLessThanOrEqualTo(SIGNATURE_MAX_HEIGHT);
-    }
-
-    @Test
-    @DisplayName("should not upscale small signature image")
-    void shouldNotUpscaleSignatureImage_whenSourceIsSmall() throws Exception {
-        Image image = ConsultationPDFCreator.createScaledSignatureImage(createPng(100, 30));
-
-        assertThat(image.getScaledWidth()).isEqualTo(40f);
-        assertThat(image.getScaledHeight()).isEqualTo(12f);
-    }
-
-    @Test
-    void shouldPreserveUnicodeLetterhead_whenRenderingClinicHeader() throws Exception {
-        var creator = mock(ConsultationPDFCreator.class, org.mockito.Mockito.CALLS_REAL_METHODS);
-        // The header draws the resolved letter: a clinic letterhead ("-1") resolves to the clinic name.
-        var letter = new ConsultationLetterDto(
-                java.util.Locale.ENGLISH,
-                new ConsultationLetterDto.Letterhead("Nguyễn Łukasz", "İstanbul", "", "", "Nguyễn Łukasz",
-                        null, null, null, null, null, null),
-                new ConsultationLetterDto.Request("0", "", "", "", "", true, false),
-                null,
-                new ConsultationLetterDto.Patient(null, null, null, null, null, null, null, null, null, null,
-                        null, null, null, null, null, null),
-                new ConsultationLetterDto.Clinical(null, null, null, null, null, "", ""),
-                new ConsultationLetterDto.Footer(false, null, "", false, null, ""),
-                new ConsultationLetterDto.Images(false, null, false, null, null));
-        org.springframework.test.util.ReflectionTestUtils.setField(creator, "letter", letter);
-        org.springframework.test.util.ReflectionTestUtils.setField(creator, "heading",
-                io.github.carlos_emr.carlos.commn.printing.PdfFonts.getFont("Helvetica", 12));
-        org.openpdf.text.pdf.PdfPTable table = org.springframework.test.util.ReflectionTestUtils.invokeMethod(
-                creator, "createClinicInfoHeader");
-        var output = new ByteArrayOutputStream();
-        var document = new org.openpdf.text.Document();
-        org.openpdf.text.pdf.PdfWriter.getInstance(document, output);
-        document.open();
-        document.add(table);
-        document.close();
-        try (var pdf = org.apache.pdfbox.Loader.loadPDF(output.toByteArray())) {
-            assertThat(new org.apache.pdfbox.text.PDFTextStripper().getText(pdf)).contains("Nguyễn Łukasz", "İstanbul");
-        }
-    }
-
-    private static byte[] createPng(int width, int height) throws IOException {
-        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        ImageIO.write(image, "png", out);
-        return out.toByteArray();
+        new ConsultationPDFCreator(request, out).printPdf(new LoggedInInfo());
+
+        verify(digitalSignatureManager, never()).getDigitalSignatureMetadata(anyInt());
+        verify(digitalSignatureManager, never()).getDigitalSignature(anyInt());
+        try (PDDocument pdf = Loader.loadPDF(out.toByteArray())) {
+            assertThat(pdf.getNumberOfPages()).isGreaterThanOrEqualTo(1);
+            assertThat(new PDFTextStripper().getText(pdf)).doesNotContain("Signature:");
+        }
+    }
+
+    @Test
+    void shouldUseOverrideSignatureWithoutDaoLookup_whenOverrideBytesPresent() throws Exception {
+        stubSimpleConsultation(102, 502, "88");
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute("reqId", "102");
+        request.setAttribute(ConsultationSignatureService.SIGNATURE_IMAGE_OVERRIDE_ATTRIBUTE, pngBytes());
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        new ConsultationPDFCreator(request, out).printPdf(new LoggedInInfo());
+
+        verify(digitalSignatureManager, never()).getDigitalSignatureMetadata(anyInt());
+        try (PDDocument pdf = Loader.loadPDF(out.toByteArray())) {
+            assertThat(new PDFTextStripper().getText(pdf)).contains("Signature:");
+        }
+    }
+
+    @Test
+    void shouldFailClosedWithErrorMessage_whenStoredSignatureBelongsToDifferentPatient() {
+        stubSimpleConsultation(103, 503, "99");
+        DigitalSignature wrongPatientMeta = new DigitalSignature();
+        wrongPatientMeta.setModuleType(ModuleType.CONSULTATION);
+        wrongPatientMeta.setDemographicId(9999);
+        when(digitalSignatureManager.getDigitalSignatureMetadata(99)).thenReturn(wrongPatientMeta);
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setAttribute("reqId", "103");
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        assertThatThrownBy(() -> new ConsultationPDFCreator(request, out).printPdf(new LoggedInInfo()))
+                .isInstanceOf(DocumentException.class);
+        assertThat(request.getAttribute("errorMessage")).isNotNull();
+        verify(digitalSignatureManager, never()).getDigitalSignature(99);
+    }
+
+    @Test
+    void shouldIncludeFaxFooterOnlyOnFaxRequests_andOmitOnRegularPrint() throws Exception {
+        stubSimpleConsultation(104, 504, null);
+
+        MockHttpServletRequest printRequest = new MockHttpServletRequest();
+        printRequest.setAttribute("reqId", "104");
+        ByteArrayOutputStream printOut = new ByteArrayOutputStream();
+        new ConsultationPDFCreator(printRequest, printOut).printPdf(new LoggedInInfo());
+        try (PDDocument printPdf = Loader.loadPDF(printOut.toByteArray())) {
+            assertThat(new PDFTextStripper().getText(printPdf)).doesNotContain("telecopy in error");
+        }
+
+        MockHttpServletRequest faxRequest = new MockHttpServletRequest();
+        faxRequest.setAttribute("reqId", "104");
+        faxRequest.setAttribute(ConsultationLetterDataAssembler.FAX_TRANSMISSION_ATTRIBUTE, Boolean.TRUE);
+        ByteArrayOutputStream faxOut = new ByteArrayOutputStream();
+        new ConsultationPDFCreator(faxRequest, faxOut).printPdf(new LoggedInInfo());
+        try (PDDocument faxPdf = Loader.loadPDF(faxOut.toByteArray())) {
+            assertThat(new PDFTextStripper().getText(faxPdf)).contains("telecopy in error");
+        }
+    }
+
+    @Test
+    void shouldRecordLogoOmission_whenLogoFileIsOutsidePermittedDirectories(@TempDir Path outsideDir) throws Exception {
+        Path externalLogo = outsideDir.resolve("external-logo.png");
+        Files.write(externalLogo, pngBytes());
+
+        ConsultationLetterDto dto = new ConsultationLetterDto(
+                Locale.ENGLISH,
+                new ConsultationLetterDto.Letterhead(
+                        "FAKE Clinic", "1 FAKE St", "555-0100", "555-0101",
+                        "FAKE Clinic", "1 FAKE St", "Toronto", "ON", "M5V 1A1", "555-0100", "555-0101"),
+                new ConsultationLetterDto.Request("0", "2026-12-19", "1", "Cardiology", "", false, false),
+                null,
+                new ConsultationLetterDto.Patient(
+                        "FAKE Patient", "2 FAKE St", "555-0102", "", "", "",
+                        "1980-01-01", "M", "ON", "1234567890", "AB", "", "", "", "", "C1"),
+                new ConsultationLetterDto.Clinical("FAKE reason", "", "", "", "", "", ""),
+                new ConsultationLetterDto.Footer(false, "", "", false, "", ""),
+                new ConsultationLetterDto.Images(false, null, true, new File(externalLogo.toString()), null));
+
+        String previousDocDir = CarlosProperties.getInstance().getProperty("DOCUMENT_DIR");
+        CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", outsideDir.resolve("other").toString());
+        try {
+            Set<ConsultationPDFCreator.Omission> omissions =
+                    new ConsultationPDFCreator(dto, new ByteArrayOutputStream()).printLetter();
+            assertThat(omissions).containsExactly(ConsultationPDFCreator.Omission.LOGO);
+        } finally {
+            if (previousDocDir == null) {
+                CarlosProperties.getInstance().remove("DOCUMENT_DIR");
+            } else {
+                CarlosProperties.getInstance().setProperty("DOCUMENT_DIR", previousDocDir);
+            }
+        }
+    }
+
+    @Test
+    void shouldSplitMultiPageClinicalNarrativeAcrossPages_whenContentExceedsSinglePage() throws Exception {
+        String longClinicalText = ("FAKE clinical note line detailing longitudinal care history.\n").repeat(90);
+        ConsultationLetterDto dto = new ConsultationLetterDto(
+                Locale.ENGLISH,
+                new ConsultationLetterDto.Letterhead(
+                        "FAKE Clinic", "1 FAKE St", "555-0100", "555-0101",
+                        "FAKE Clinic", "1 FAKE St", "Toronto", "ON", "M5V 1A1", "555-0100", "555-0101"),
+                new ConsultationLetterDto.Request("0", "2026-12-19", "2", "Internal Medicine", "", false, false),
+                new ConsultationLetterDto.Specialist("Dr. FAKE Specialist", "555-0110", "555-0111", "3 FAKE Ave"),
+                new ConsultationLetterDto.Patient(
+                        "FAKE Patient", "2 FAKE St", "555-0102", "", "", "",
+                        "1980-01-01", "F", "ON", "1234567890", "AB", "", "", "", "", "C1"),
+                new ConsultationLetterDto.Clinical("FAKE reason", longClinicalText, "", "", "", "", ""),
+                new ConsultationLetterDto.Footer(false, "", "", false, "", ""),
+                new ConsultationLetterDto.Images(false, null, false, null, null));
+
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        new ConsultationPDFCreator(dto, out).printLetter();
+
+        try (PDDocument pdf = Loader.loadPDF(out.toByteArray())) {
+            assertThat(pdf.getNumberOfPages()).isGreaterThanOrEqualTo(2);
+        }
+    }
+
+    @Test
+    void shouldUseProviderDaoOhipNoAndFormattedTitleAndIgnoreMrpXml_whenAssemblingConsultationLetter()
+            throws Exception {
+        ConsultationRequest cr = mock(ConsultationRequest.class);
+        when(cr.getId()).thenReturn(Integer.valueOf(205));
+        when(cr.getDemographicId()).thenReturn(Integer.valueOf(605));
+        when(cr.getSpecialistId()).thenReturn(Integer.valueOf(305));
+        when(cr.getServiceId()).thenReturn(Integer.valueOf(1));
+        when(cr.getProviderNo()).thenReturn("900101");
+        when(cr.getUrgency()).thenReturn("1");
+        when(cr.getReasonForReferral()).thenReturn("FAKE referral reason");
+        when(cr.getLetterheadName()).thenReturn("FAKE Clinic");
+
+        ProfessionalSpecialist specialist = mock(ProfessionalSpecialist.class);
+        when(specialist.getFormattedTitle()).thenReturn("Dr. FAKE Title, MD");
+        when(specialist.getFormattedName()).thenReturn("FAKE PlainName");
+        when(specialist.getPhoneNumber()).thenReturn("555-0200");
+        when(specialist.getFaxNumber()).thenReturn("555-0201");
+        when(specialist.getStreetAddress()).thenReturn("200 FAKE Ave");
+        when(professionalSpecialistDao.find(Integer.valueOf(305))).thenReturn(specialist);
+        when(cr.getProfessionalSpecialist()).thenReturn(specialist);
+
+        Demographic demo = new Demographic();
+        demo.setDemographicNo(605);
+        demo.setFirstName("FAKE");
+        demo.setLastName("Patient");
+        demo.setSex("M");
+        demo.setYearOfBirth("1982");
+        demo.setMonthOfBirth("04");
+        demo.setDateOfBirth("10");
+        // XML in familyDoctor (populated into form.mrp) MUST NEVER be passed to ProviderDao
+        demo.setFamilyDoctor("<rdohip>11111</rdohip><rd>FAKE, XmlDoc</rd>");
+        demo.setProviderNo("900202");
+
+        Provider referring = new Provider();
+        referring.setProviderNo("900101");
+        referring.setFirstName("FAKE-RefFirst");
+        referring.setLastName("FAKE-RefLast");
+        referring.setOhipNo("OHIP-REF-111");
+        referring.setPractitionerNo("CPSO-WRONG-999");
+
+        Provider mrp = new Provider();
+        mrp.setProviderNo("900202");
+        mrp.setFirstName("FAKE-MrpFirst");
+        mrp.setLastName("FAKE-MrpLast");
+        mrp.setOhipNo("OHIP-MRP-222");
+        mrp.setPractitionerNo("CPSO-WRONG-888");
+
+        when(providerDao.getProvider("900101")).thenReturn(referring);
+        when(providerDao.getProviderByPatientId(Integer.valueOf(605))).thenReturn(List.of(mrp));
+
+        Clinic clinic = mock(Clinic.class);
+        when(clinic.getClinicName()).thenReturn("FAKE Clinic");
+        when(clinic.getClinicAddress()).thenReturn("100 FAKE St");
+        when(clinic.getClinicCity()).thenReturn("Toronto");
+        when(clinic.getClinicProvince()).thenReturn("ON");
+        when(clinic.getClinicPostal()).thenReturn("M5V 1A1");
+        when(clinic.getClinicPhone()).thenReturn("555-0100");
+        when(clinic.getClinicFax()).thenReturn("555-0101");
+
+        when(consultationRequestDao.find(205)).thenReturn(cr);
+        when(consultationRequestDao.find(Integer.valueOf(205))).thenReturn(cr);
+        when(consultationRequestExtDao.getConsultationRequestExts(205)).thenReturn(List.of());
+        when(demographicManager.getDemographic(any(LoggedInInfo.class), eq(605))).thenReturn(demo);
+        when(faxClientLogDao.findConsultationFaxRows(205)).thenReturn(List.of());
+        when(clinicDao.getClinic()).thenReturn(clinic);
+
+        CarlosProperties props = CarlosProperties.getInstance();
+        String prevRef = props.getProperty("printPDF_referring_prac");
+        String prevMrp = props.getProperty("mrp_model");
+        props.setProperty("printPDF_referring_prac", "yes");
+        props.setProperty("mrp_model", "yes");
+        try {
+            MockHttpServletRequest request = new MockHttpServletRequest();
+            request.setAttribute("reqId", "205");
+            ConsultationLetterDataAssembler.AssembledLetter assembled =
+                    ConsultationLetterDataAssembler.assembleFromRequest(request, new LoggedInInfo());
+            ConsultationLetterDto dto = assembled.letter();
+
+            assertThat(dto.specialist()).isNotNull();
+            assertThat(dto.specialist().name()).isEqualTo("Dr. FAKE Title, MD");
+            assertThat(dto.footer().referringPractitioner()).isEqualTo("FAKE-RefFirst FAKE-RefLast");
+            assertThat(dto.footer().referringNumber()).isEqualTo("OHIP-REF-111");
+            assertThat(dto.footer().familyDoctor()).isEqualTo("FAKE-MrpFirst FAKE-MrpLast");
+            assertThat(dto.footer().familyDoctorNumber()).isEqualTo("OHIP-MRP-222");
+            verify(providerDao, never()).getProvider("<rdohip>11111</rdohip><rd>FAKE, XmlDoc</rd>");
+        } finally {
+            if (prevRef == null) {
+                props.remove("printPDF_referring_prac");
+            } else {
+                props.setProperty("printPDF_referring_prac", prevRef);
+            }
+            if (prevMrp == null) {
+                props.remove("mrp_model");
+            } else {
+                props.setProperty("mrp_model", prevMrp);
+            }
+        }
+    }
+
+    private void stubSimpleConsultation(int requestId, int demographicId, String signatureImg) {
+        ConsultationRequest cr = mock(ConsultationRequest.class);
+        when(cr.getId()).thenReturn(Integer.valueOf(requestId));
+        when(cr.getDemographicId()).thenReturn(Integer.valueOf(demographicId));
+        when(cr.getSpecialistId()).thenReturn(null);
+        when(cr.getServiceId()).thenReturn(Integer.valueOf(1));
+        when(cr.getUrgency()).thenReturn("1");
+        when(cr.getReasonForReferral()).thenReturn("FAKE reason");
+        when(cr.getSignatureImg()).thenReturn(signatureImg);
+        when(cr.getLetterheadName()).thenReturn("FAKE Clinic");
+
+        Demographic demo = new Demographic();
+        demo.setDemographicNo(demographicId);
+        demo.setFirstName("FAKE");
+        demo.setLastName("Patient");
+        demo.setSex("F");
+        demo.setYearOfBirth("1980");
+        demo.setMonthOfBirth("01");
+        demo.setDateOfBirth("15");
+
+        Clinic clinic = mock(Clinic.class);
+        when(clinic.getClinicName()).thenReturn("FAKE Clinic");
+        when(clinic.getClinicAddress()).thenReturn("100 FAKE St");
+        when(clinic.getClinicCity()).thenReturn("Toronto");
+        when(clinic.getClinicProvince()).thenReturn("ON");
+        when(clinic.getClinicPostal()).thenReturn("M5V 1A1");
+        when(clinic.getClinicPhone()).thenReturn("555-0100");
+        when(clinic.getClinicFax()).thenReturn("555-0101");
+
+        when(consultationRequestDao.find(requestId)).thenReturn(cr);
+        when(consultationRequestDao.find(Integer.valueOf(requestId))).thenReturn(cr);
+        when(consultationRequestExtDao.getConsultationRequestExts(requestId)).thenReturn(List.of());
+        when(demographicManager.getDemographic(any(LoggedInInfo.class), eq(demographicId))).thenReturn(demo);
+        when(faxClientLogDao.findConsultationFaxRows(requestId)).thenReturn(List.of());
+        when(clinicDao.getClinic()).thenReturn(clinic);
+    }
+
+    private static byte[] pngBytes() throws Exception {
+        BufferedImage img = new BufferedImage(30, 12, BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = img.createGraphics();
+        g.setColor(Color.BLACK);
+        g.fillRect(0, 0, 30, 12);
+        g.dispose();
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        ImageIO.write(img, "png", baos);
+        return baos.toByteArray();
     }
 }

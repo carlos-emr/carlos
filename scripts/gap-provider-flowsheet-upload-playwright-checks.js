@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * gap-provider-flowsheet-upload — Administration ▸ System Management ▸ Manage Flowsheets ▸ "Upload
  * custom flowsheet" (admin/ManageFlowsheetsUpload), the way a clinic installs a flowsheet definition

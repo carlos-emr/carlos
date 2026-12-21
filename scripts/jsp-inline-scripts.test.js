@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * Static guards for JSP inline scripts (issue #4131).
  *
@@ -44,7 +44,6 @@ const UNMODELLED = new Set([
   'WEB-INF/jsp/documentManager/incomingDocs.jsp',
   'WEB-INF/jsp/encounter/includes/encounter-head.jspf',
   'WEB-INF/jsp/lab/CA/ALL/labDisplay.jsp',
-  'WEB-INF/jsp/oscarMDS/Index.jsp',
   'WEB-INF/jsp/schedule/scheduletemplateapplying.jsp',
 ]);
 

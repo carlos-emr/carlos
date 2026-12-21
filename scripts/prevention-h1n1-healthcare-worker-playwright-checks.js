@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Issue #5279 section 3: the pandemic-flu (H1N1) form's healthcare-worker categories.
  * User path: E-Chart ▸ Preventions ▸ H1N1 ▸ Completed, date, lot, comment, a Health Care Worker category ▸ Save; then

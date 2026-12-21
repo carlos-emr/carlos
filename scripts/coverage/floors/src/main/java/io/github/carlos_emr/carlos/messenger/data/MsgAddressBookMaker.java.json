@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/messenger/data/MsgAddressBookMaker.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 36,
+    "lines": 83.33,
+    "instructions": 82.08,
+    "branches": 66.67,
+    "sourceBlob": "6398d538913688794044a22569b18105d2dc8af1"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

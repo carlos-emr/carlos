@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // eform-show-latest-only: an eForm set to "Show latest form only" (eForm manager ▸ edit ▸ the checkbox,
 // eform.showLatestFormOnly, copied onto each saved copy) lists only the patient's newest saved copy in the
 // E-Chart's eForms box, while the patient's eForm list keeps every copy.

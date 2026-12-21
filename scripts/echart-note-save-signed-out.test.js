@@ -1,5 +1,5 @@
 /*
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  * Copyright (C) 2026 CARLOS Contributors
  */
 // Encounter note Save and Sign & Save once the sign-in has ended (#5868). After the

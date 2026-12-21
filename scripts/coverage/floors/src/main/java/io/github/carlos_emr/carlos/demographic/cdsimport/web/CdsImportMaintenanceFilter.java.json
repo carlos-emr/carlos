@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsImportMaintenanceFilter.java",
   "kind": "floor",
   "floor": {
-    "lines": 86.0,
-    "instructions": 93.90243902439025,
-    "branches": 80.95238095238095,
-    "sourceBlob": "b1b6c621d2ca234097edf262a60a36157733e987"
+    "executableLines": 68,
+    "lines": 96.22641509433963,
+    "instructions": 98.00569800569801,
+    "branches": 86.15,
+    "sourceBlob": "4019e11415201dc6f985b142e6a2b2f353a5da19"
   },
-  "evidenceSha256": "7567600ccf0ef2f5b6223936c01e9980b64fd0f398297151287dfb25880b9c46"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

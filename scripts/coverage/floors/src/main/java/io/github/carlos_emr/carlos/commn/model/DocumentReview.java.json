@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/DocumentReview.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 35,
+    "lines": 45.71,
+    "instructions": 45.24,
+    "branches": 50.0,
+    "sourceBlob": "021958ac9f22c2c44e599c664e554ed44422ce08"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

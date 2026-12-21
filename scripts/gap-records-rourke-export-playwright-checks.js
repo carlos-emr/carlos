@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Rourke 2009 export (gap-records / coverage plan §2.4 data export).
  * User path: Schedule ▸ Administration ▸ Data Management ▸ Demographic Export (admin #myFrame

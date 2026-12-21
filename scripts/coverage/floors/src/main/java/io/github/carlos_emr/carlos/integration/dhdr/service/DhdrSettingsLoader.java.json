@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrSettingsLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 43,
+    "lines": 97.67,
+    "instructions": 97.63,
+    "branches": 86.36,
+    "sourceBlob": "cf24a5c9b1bce7e8d36c46b2adcfbcfc3861384c"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

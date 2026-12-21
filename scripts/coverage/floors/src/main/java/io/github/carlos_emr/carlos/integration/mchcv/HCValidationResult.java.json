@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/mchcv/HCValidationResult.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 99,
+    "lines": 10.1,
+    "instructions": 6.75,
+    "branches": 0.0,
+    "sourceBlob": "7daf6b9bae1e2a80feeb9e8cbee142ab277565b8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

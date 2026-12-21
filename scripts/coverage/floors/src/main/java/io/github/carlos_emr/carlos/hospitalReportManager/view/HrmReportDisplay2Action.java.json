@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplay2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 93,
+    "lines": 49.46,
+    "instructions": 43.6,
+    "branches": 22.0,
+    "sourceBlob": "4e8aebe218c8228952371efe2e034b79bd781f81"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

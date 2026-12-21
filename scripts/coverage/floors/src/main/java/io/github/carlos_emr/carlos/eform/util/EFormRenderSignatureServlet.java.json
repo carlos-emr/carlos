@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderSignatureServlet.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 107,
+    "lines": 84.11,
+    "instructions": 90.95,
+    "branches": 68.18,
+    "sourceBlob": "e4bf28fa7c9a6d6387edf5adc74ed61b002bd707"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

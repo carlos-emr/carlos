@@ -3,48 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.56862745098039,
-    "instructions": 96.38671875,
-    "branches": 71.32352941176471,
-    "missedLines": [
-      150,
-      393,
-      399,
-      411,
-      426,
-      486,
-      491
-    ],
-    "missedBranchLines": [
-      141,
-      143,
-      147,
-      149,
-      190,
-      199,
-      225,
-      233,
-      234,
-      244,
-      358,
-      360,
-      398,
-      408,
-      410,
-      416,
-      423,
-      425,
-      432,
-      434,
-      485,
-      490,
-      505,
-      507,
-      547,
-      550
-    ],
-    "executableLines": 204,
-    "sourceBlob": "18a841d46be08905785c2310a69a57f19e126729"
+    "executableLines": 254,
+    "lines": 98.27586206896552,
+    "instructions": 97.29957805907173,
+    "branches": 79.11392405063292,
+    "sourceBlob": "2c6c2c7e8a117507a579ecd3abfd4683209b1a3b"
   },
-  "evidenceSha256": "f0f3dba1a3487412112a1dd09b5a3568a37f8ca13352fffdacb10cfa4304d8e4"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

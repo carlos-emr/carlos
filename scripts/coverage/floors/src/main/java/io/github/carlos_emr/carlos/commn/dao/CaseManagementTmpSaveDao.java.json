@@ -3,13 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CaseManagementTmpSaveDao.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 0,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [],
-    "missedBranchLines": [],
-    "executableLines": 0,
-    "sourceBlob": "5c249962c502fc8f0999e680ff3ea54eed56ec9c"
+    "sourceBlob": "c9cccb76a8a48ae2da0d5cf6cee4a97bcbe45d34"
   },
-  "evidenceSha256": "d5c57688739a638eb69fa6d951480f2ec1f8c4871815bf68ede0f47e3cc1676a"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

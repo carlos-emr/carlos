@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/BC/dao/Hl7LinkDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 56,
+    "lines": 87.5,
+    "instructions": 88.1,
+    "branches": 100.0,
+    "sourceBlob": "02b8dbba39d9ca76d6197c8f5f386a46760ac3f9"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/report/FixedDaySheetReportService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 86,
     "lines": 100.0,
     "instructions": 94.8905109489051,
     "branches": 91.66666666666667,
-    "sourceBlob": "e615cbb9c3b5e5cea404d4c0c571756b7eb19181"
+    "sourceBlob": "175acc044ec2a29576655ef20077ca485d262c47"
   },
-  "evidenceSha256": "924b639c4c8049bc3fc8c25392ca67d4adbe7b35be5ade17aa74a3a1cd658958"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

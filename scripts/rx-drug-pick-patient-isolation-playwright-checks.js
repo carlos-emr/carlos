@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * A drug picked from the Rx search box is staged for the Rx page's own patient after another window
  * of the login showed another patient's allergies (issue #4673).

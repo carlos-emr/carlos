@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Regression tests for CATALINA_BASE ownership, ReadWritePaths, postinst
 symlink hardening, and carlos-emr-tomcat fail-closed guards (issue #6679).
@@ -100,6 +100,10 @@ class TestServiceReadWritePaths(unittest.TestCase):
         "/var/lib/carlos-emr/CarlosDocument",
         "/var/log/carlos-emr/tomcat",
         "/run/carlos-emr",
+        # The packaged ONE ID keystore directory, which the ONE ID administration
+        # page writes keystores into; "-" because an install that never made
+        # the directory must still start.
+        "-/etc/carlos-emr/oneid-keystores",
     ]
 
     def test_protect_system_strict_and_narrowed_read_write_paths(self):

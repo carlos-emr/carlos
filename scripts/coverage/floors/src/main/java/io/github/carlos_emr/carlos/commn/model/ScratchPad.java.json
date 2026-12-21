@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/ScratchPad.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 18,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 75.0,
-    "sourceBlob": "b767c668d07b8e50c255b5ea09767aa4476e7600"
+    "sourceBlob": "180f7725ea1a831f81cc18fb1e958a3fc0633182"
   },
-  "evidenceSha256": "9615d38ec2db1515adb809e19457e06260cef28a530f72ca287cac4cb4dabce0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

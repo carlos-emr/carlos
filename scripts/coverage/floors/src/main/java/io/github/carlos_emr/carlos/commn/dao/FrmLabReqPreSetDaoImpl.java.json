@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/FrmLabReqPreSetDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 12,
+    "lines": 16.67,
+    "instructions": 8.51,
+    "branches": 0.0,
+    "sourceBlob": "cbe8e1dd7369e5cc086456cfb75fc3c321ce2a06"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

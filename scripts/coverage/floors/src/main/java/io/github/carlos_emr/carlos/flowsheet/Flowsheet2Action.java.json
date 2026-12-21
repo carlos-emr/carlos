@@ -3,36 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/flowsheet/Flowsheet2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 932,
     "lines": 85.98130841121495,
     "instructions": 84.1845140032949,
     "branches": 100.0,
-    "missedLines": [
-      135,
-      136,
-      137,
-      418,
-      826,
-      870,
-      940,
-      1066,
-      1136,
-      1137,
-      1138,
-      1149,
-      1150,
-      1163,
-      1164,
-      1174,
-      1175,
-      1462,
-      1528
-    ],
-    "missedBranchLines": [
-      130,
-      134
-    ],
-    "executableLines": 111,
-    "sourceBlob": "bc90c44a46c4c505a242ca315da19e02b9102efc"
+    "sourceBlob": "216cfd5060808c4d11c331fff95f61ecd4a98209"
   },
-  "evidenceSha256": "1ff01332e66146c3ffd6999c5b9f3908dd2996cc0d00a871d0273a5842061a70"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

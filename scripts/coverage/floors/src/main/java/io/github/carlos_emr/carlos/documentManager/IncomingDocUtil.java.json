@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/IncomingDocUtil.java",
   "kind": "floor",
   "floor": {
-    "lines": 77.77777777777777,
-    "instructions": 78.37837837837837,
+    "executableLines": 548,
+    "lines": 80.29,
+    "instructions": 83.26,
     "branches": 100.0,
-    "sourceBlob": "fa78e070f03561b3b1b9b85a9c58d02cb22b1755"
+    "sourceBlob": "bf1948358e7ca95b2115becc5682be62a4e132cb"
   },
-  "evidenceSha256": "923e47e31f81640d370963ebc0957ffa747f069e010c390ec0e6c9e873e39607"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

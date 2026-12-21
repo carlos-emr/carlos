@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/web/CreateHl7LabLabel2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 51,
+    "lines": 92.16,
+    "instructions": 93.65,
+    "branches": 90.0,
+    "sourceBlob": "658d1ddb47a9e258f27d5147dbc44af7eae149b5"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdStepUpService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 281,
+    "lines": 81.14,
+    "instructions": 83.86,
+    "branches": 65.28,
+    "sourceBlob": "526e1ae12e532a3e13064414aa065fb089f14866"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

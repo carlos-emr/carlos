@@ -3,18 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/OtnEconsultConverter.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 44,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      98,
-      99
-    ],
-    "missedBranchLines": [
-      84
-    ],
-    "executableLines": 21,
-    "sourceBlob": "7de5c16c28060ef68d0d5ad98d135fdccbeadfb1"
+    "sourceBlob": "2b589835a8699864425aec20db51df9ef7ad3c4a"
   },
-  "evidenceSha256": "8a2a59c92238543665ffc25ca0cc6e826d2a325fa39b1ee42df41c211255134e"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

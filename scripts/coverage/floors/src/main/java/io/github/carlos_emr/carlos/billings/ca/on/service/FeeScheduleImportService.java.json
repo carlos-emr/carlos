@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/FeeScheduleImportService.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 248,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 96.05263157894737,
-    "sourceBlob": "7ce4c521fb7f66fd0dd3108f259a76c8b17e7b2f"
+    "sourceBlob": "6a26b3fc286d7398fdd43cb5e1008af7b314ee47"
   },
-  "evidenceSha256": "2463617f13dc20015c388393abe0ddd473f98cb59ba328b7b669fa8c15627415"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

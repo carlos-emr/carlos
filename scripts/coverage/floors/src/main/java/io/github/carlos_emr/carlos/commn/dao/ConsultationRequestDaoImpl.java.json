@@ -3,31 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ConsultationRequestDaoImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 171,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      120,
-      121,
-      127,
-      128,
-      138,
-      143,
-      150,
-      165,
-      177,
-      231,
-      232,
-      265
-    ],
-    "missedBranchLines": [
-      121,
-      128,
-      231,
-      468
-    ],
-    "executableLines": 19,
-    "sourceBlob": "3d88bffea3f2d5ab7e7b3e4ef9dc0487b4c45c95"
+    "sourceBlob": "8d7d2f174825953897315d1dfb5b30dfb0bccb46"
   },
-  "evidenceSha256": "5f59e9149c4e7b1fcdda59e1213e4ae9d50cfe1f5083f3b939178dfb94d72705"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

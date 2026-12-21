@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 2 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
 'use strict';
 // Pins that the eform-print-save browser check drives every branch of saveAfterPrint() on the real
 // page: no dirty detection (undefined), edited (truthy) and clean (falsy). Its flag helpers must

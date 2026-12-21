@@ -1,0 +1,405 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.eform.util;
+
+import io.github.carlos_emr.carlos.eform.actions.DisplayImage2Action;
+import java.io.File;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.jsoup.nodes.Attribute;
+import org.jsoup.nodes.DataNode;
+import org.jsoup.nodes.Document;
+import org.jsoup.nodes.Element;
+
+/**
+ * Stage 5 DOM-scoped legacy URL and image-marker rewriter for the eForm browser PDF pipeline.
+ *
+ * <p>Preserves document DOCTYPE (Quirks Mode vs Standards Mode) and rewrites asset markers and
+ * legacy display-image routes strictly inside HTML resource attributes and {@code <script>}/{@code <style>}
+ * {@link DataNode}s — never inside clinical text nodes, {@code <textarea>} bodies, or clinical
+ * {@code <input value>} fields. Encoded {@code $%7Boscar_image_path%7D} tokens inside
+ * {@code <script>} blocks are deliberately preserved for clinic JS replacement routines.</p>
+ *
+ * @since 2026-12-19
+ */
+final class EFormPdfAssetUrlRewriter {
+
+    static final String IMAGE_SERVLET_PATH = "/EFormImageViewForPdfGenerationServlet";
+    private static final String LITERAL_IMAGE_MARKER = "${oscar_image_path}";
+    private static final String ENCODED_IMAGE_MARKER = "$%7Boscar_image_path%7D";
+    private static final String IMAGEFILE_QUERY = "imagefile=";
+
+    /**
+     * Resource-bearing attributes rewritten by Stage 5. Clinical form-value attributes such as
+     * {@code value} are deliberately excluded so patient data can never inject asset URLs into
+     * render grants.
+     */
+    static final Set<String> RESOURCE_ATTRIBUTES = Set.of(
+            "background", "data", "href", "poster", "src", "style");
+
+    /**
+     * Filename characters percent-encoded after {@code ?imagefile=} so Tomcat request-target
+     * parsing, CSS {@code url(...)} parsing, and query-string {@code +} decoding round-trip cleanly.
+     */
+    private static final String HOSTILE_FILENAME_CHARS = "+[]{}|\\^ ()\"'";
+
+    private static final Pattern RELATIVE_DISPLAY_IMAGE_DO =
+            Pattern.compile("\\.\\./eform/displayImage\\.do", Pattern.CASE_INSENSITIVE);
+    private static final Pattern RELATIVE_DISPLAY_IMAGE =
+            Pattern.compile("\\.\\./eform/displayImage(?![A-Za-z0-9._-])", Pattern.CASE_INSENSITIVE);
+    private static final Pattern RELATIVE_SHARE =
+            Pattern.compile("\\.\\./share/", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LEGACY_CONTEXT_DISPLAY_IMAGE = Pattern.compile(
+            "(?<![A-Za-z0-9._~:/-])(?:/[A-Za-z0-9._~-]+)?/eform/displayImage(?:\\.do)?(?=\\?|$|[\"'\\s)&;#])",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern LITERAL_MARKER_PATTERN =
+            Pattern.compile("\\$\\{oscar_image_path\\}", Pattern.CASE_INSENSITIVE);
+    private static final Pattern ENCODED_MARKER_PATTERN =
+            Pattern.compile("\\$%7Boscar_image_path%7D", Pattern.CASE_INSENSITIVE);
+
+    private EFormPdfAssetUrlRewriter() {
+    }
+
+    /**
+     * Applies Stage 5 DOM-scoped rewrites, {@code .DoNotPrint} hiding, and optional missing
+     * {@code stamps.js} pruning onto a parsed JSoup {@link Document}.
+     *
+     * @param document             parsed eForm document (preserving original DOCTYPE presence)
+     * @param effectiveContextPath normalized effective context path ({@code ""} or {@code "/ctx"})
+     */
+    static void rewriteDocument(Document document, String effectiveContextPath) {
+        String imageServletBase = effectiveContextPath + IMAGE_SERVLET_PATH;
+        String imageServletPrefix = imageServletBase + "?" + IMAGEFILE_QUERY;
+        String shareBase = effectiveContextPath + "/share/";
+
+        for (Element element : document.getAllElements()) {
+            rewriteResourceAttributes(element, imageServletBase, imageServletPrefix, shareBase);
+            String tag = element.tagName().toLowerCase(Locale.ROOT);
+            if ("script".equals(tag) || "style".equals(tag)) {
+                boolean isStyle = "style".equals(tag);
+                rewriteDataNodes(element, imageServletBase, imageServletPrefix, shareBase, isStyle);
+            }
+        }
+
+        hideDoNotPrintElements(document);
+        pruneMissingStampsScript(document);
+    }
+
+    private static void rewriteResourceAttributes(
+            Element element, String imageServletBase, String imageServletPrefix, String shareBase) {
+        for (Attribute attr : element.attributes()) {
+            String key = attr.getKey();
+            String lowerKey = key.toLowerCase(Locale.ROOT);
+            if (!RESOURCE_ATTRIBUTES.contains(lowerKey)) {
+                continue;
+            }
+            String original = attr.getValue();
+            if (original == null || original.isEmpty()) {
+                continue;
+            }
+            String rewritten = EFormAssetReferences.foldMarkerLeadingSlash(original);
+            rewritten = replaceRelativePaths(rewritten, imageServletBase, shareBase);
+            rewritten = LITERAL_MARKER_PATTERN.matcher(rewritten)
+                    .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
+            rewritten = ENCODED_MARKER_PATTERN.matcher(rewritten)
+                    .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
+            rewritten = replaceLegacyDisplayImagePaths(rewritten, imageServletBase);
+            if ("style".equals(lowerKey)) {
+                rewritten = encodeImageFileParametersInCss(rewritten, imageServletBase);
+            } else {
+                rewritten = encodeImageFileParametersInUrl(rewritten, imageServletBase);
+            }
+            if (!rewritten.equals(original)) {
+                element.attr(key, rewritten);
+            }
+        }
+    }
+
+    private static void rewriteDataNodes(
+            Element element,
+            String imageServletBase,
+            String imageServletPrefix,
+            String shareBase,
+            boolean isStyle) {
+        for (DataNode dataNode : element.dataNodes()) {
+            String original = dataNode.getWholeData();
+            if (original == null || original.isEmpty()) {
+                continue;
+            }
+            // Deliberately use literal-only leading-slash folding and literal-only marker rewriting:
+            // $%7Boscar_image_path%7D inside <script> must stay intact for clinic JS routines.
+            String rewritten = EFormAssetReferences.foldLiteralMarkerLeadingSlash(original);
+            rewritten = replaceRelativePaths(rewritten, imageServletBase, shareBase);
+            rewritten = LITERAL_MARKER_PATTERN.matcher(rewritten)
+                    .replaceAll(Matcher.quoteReplacement(imageServletPrefix));
+            rewritten = replaceLegacyDisplayImagePaths(rewritten, imageServletBase);
+            if (isStyle) {
+                rewritten = encodeImageFileParametersInCss(rewritten, imageServletBase);
+            } else {
+                rewritten = encodeImageFileParametersInScript(rewritten, imageServletBase);
+            }
+            if (!rewritten.equals(original)) {
+                dataNode.setWholeData(rewritten);
+            }
+        }
+    }
+
+    private static String replaceRelativePaths(String input, String imageServletBase, String shareBase) {
+        String out = RELATIVE_DISPLAY_IMAGE_DO.matcher(input)
+                .replaceAll(Matcher.quoteReplacement(imageServletBase));
+        out = RELATIVE_DISPLAY_IMAGE.matcher(out)
+                .replaceAll(Matcher.quoteReplacement(imageServletBase));
+        out = RELATIVE_SHARE.matcher(out)
+                .replaceAll(Matcher.quoteReplacement(shareBase));
+        return out;
+    }
+
+    private static String replaceLegacyDisplayImagePaths(String input, String imageServletBase) {
+        return LEGACY_CONTEXT_DISPLAY_IMAGE.matcher(input)
+                .replaceAll(Matcher.quoteReplacement(imageServletBase));
+    }
+
+    /**
+     * Percent-encodes hostile filename characters following {@code imagefile=} in a whole-URL
+     * attribute ({@code src}, {@code href}, {@code background}, etc.), stopping at {@code &} or
+     * {@code #}.
+     */
+    static String encodeImageFileParametersInUrl(String url, String imageServletBase) {
+        String marker = imageServletBase + "?";
+        int idx = indexOfIgnoreCase(url, marker, 0);
+        if (idx < 0) {
+            return url;
+        }
+        StringBuilder out = new StringBuilder(url);
+        int searchFrom = 0;
+        while ((idx = indexOfIgnoreCase(out, marker, searchFrom)) >= 0) {
+            int paramStart = findImageFileValueStart(out, idx + marker.length(), out.length());
+            if (paramStart < 0) {
+                searchFrom = idx + marker.length();
+                continue;
+            }
+            int paramEnd = findUrlValueEnd(out, paramStart);
+            int delta = encodeHostileSlice(out, paramStart, paramEnd, true);
+            searchFrom = paramEnd + delta;
+        }
+        return out.toString();
+    }
+
+    /**
+     * Percent-encodes hostile filename characters following {@code imagefile=} inside CSS
+     * {@code url(...)} values, respecting quoted vs unquoted delimiters.
+     */
+    static String encodeImageFileParametersInCss(String css, String imageServletBase) {
+        String marker = imageServletBase + "?";
+        if (indexOfIgnoreCase(css, marker, 0) < 0) {
+            return css;
+        }
+        StringBuilder out = new StringBuilder(css);
+        int searchFrom = 0;
+        int idx;
+        while ((idx = indexOfIgnoreCase(out, marker, searchFrom)) >= 0) {
+            char quote = detectOpeningQuote(out, idx);
+            int paramStart = findImageFileValueStart(out, idx + marker.length(), out.length());
+            if (paramStart < 0) {
+                searchFrom = idx + marker.length();
+                continue;
+            }
+            int paramEnd = findCssValueEnd(out, paramStart, quote);
+            int delta = encodeHostileSlice(out, paramStart, paramEnd, quote != 0);
+            searchFrom = paramEnd + delta;
+        }
+        return out.toString();
+    }
+
+    /**
+     * Percent-encodes hostile filename characters following {@code imagefile=} inside JS string
+     * literals, stopping immediately at the closing quote so runtime concatenations such as
+     * {@code '...imagefile=' + name} are untouched.
+     */
+    private static String encodeImageFileParametersInScript(String script, String imageServletBase) {
+        String marker = imageServletBase + "?";
+        if (indexOfIgnoreCase(script, marker, 0) < 0) {
+            return script;
+        }
+        StringBuilder out = new StringBuilder(script);
+        int searchFrom = 0;
+        int idx;
+        while ((idx = indexOfIgnoreCase(out, marker, searchFrom)) >= 0) {
+            char quote = detectOpeningQuote(out, idx);
+            int paramStart = findImageFileValueStart(out, idx + marker.length(), out.length());
+            if (paramStart < 0) {
+                searchFrom = idx + marker.length();
+                continue;
+            }
+            int paramEnd = findCssValueEnd(out, paramStart, quote);
+            int delta = encodeHostileSlice(out, paramStart, paramEnd, quote != 0);
+            searchFrom = paramEnd + delta;
+        }
+        return out.toString();
+    }
+
+    private static char detectOpeningQuote(CharSequence text, int markerIndex) {
+        for (int i = markerIndex - 1; i >= 0; i--) {
+            char c = text.charAt(i);
+            if (c == '"' || c == '\'') {
+                return c;
+            }
+            if (c == '(' || c == '=' || c == ';' || c == '\n' || c == '\r') {
+                return 0;
+            }
+        }
+        return 0;
+    }
+
+    private static int findImageFileValueStart(CharSequence text, int queryStart, int limit) {
+        int pos = queryStart;
+        while (pos < limit) {
+            if (regionMatchesIgnoreCase(text, pos, IMAGEFILE_QUERY)) {
+                return pos + IMAGEFILE_QUERY.length();
+            }
+            char c = text.charAt(pos);
+            if (c == '#' || c == '"' || c == '\'' || c == ')' || Character.isWhitespace(c)) {
+                return -1;
+            }
+            if (c == '&') {
+                if (regionMatchesIgnoreCase(text, pos, "&amp;")) {
+                    pos += 5;
+                } else {
+                    pos += 1;
+                }
+            } else {
+                pos++;
+            }
+        }
+        return -1;
+    }
+
+    private static int findUrlValueEnd(CharSequence text, int start) {
+        for (int i = start; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '&' || c == '#') {
+                return i;
+            }
+        }
+        return text.length();
+    }
+
+    private static int findCssValueEnd(CharSequence text, int start, char quote) {
+        for (int i = start; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (quote != 0) {
+                if (c == quote || c == '&' || c == '#') {
+                    return i;
+                }
+            } else {
+                if (c == '"' || c == '\'' || c == ')' || c == '&' || c == '#'
+                        || Character.isWhitespace(c)) {
+                    return i;
+                }
+            }
+        }
+        return text.length();
+    }
+
+    private static int encodeHostileSlice(
+            StringBuilder out, int start, int end, boolean encodeParens) {
+        int delta = 0;
+        for (int i = start; i < end + delta; i++) {
+            char c = out.charAt(i);
+            if (!encodeParens && (c == '(' || c == ')')) {
+                continue;
+            }
+            if (HOSTILE_FILENAME_CHARS.indexOf(c) >= 0) {
+                String encoded = String.format(Locale.ROOT, "%%%02X", (int) c);
+                out.replace(i, i + 1, encoded);
+                delta += encoded.length() - 1;
+                i += encoded.length() - 1;
+            }
+        }
+        return delta;
+    }
+
+    private static void hideDoNotPrintElements(Document document) {
+        for (Element element : document.select(".DoNotPrint")) {
+            String existing = element.attr("style").trim();
+            if (existing.isEmpty()) {
+                element.attr("style", "display:none !important;");
+            } else if (!existing.toLowerCase(Locale.ROOT).contains("display:none")) {
+                String sep = existing.endsWith(";") ? " " : "; ";
+                element.attr("style", existing + sep + "display:none !important;");
+            }
+        }
+    }
+
+    private static void pruneMissingStampsScript(Document document) {
+        List<Element> stampScripts = new ArrayList<>();
+        for (Element script : document.select("script[src]")) {
+            String src = script.attr("src");
+            if (src.toLowerCase(Locale.ROOT).contains("stamps.js")) {
+                stampScripts.add(script);
+            }
+        }
+        if (stampScripts.isEmpty()) {
+            return;
+        }
+        try {
+            File stampsFile = DisplayImage2Action.getImageFile("stamps.js");
+            if (stampsFile != null && !stampsFile.isFile()) {
+                for (Element script : stampScripts) {
+                    script.remove();
+                }
+            }
+        } catch (Exception _) {
+            // Directory absent or lookup unavailable — leave HTML untouched per specification.
+        }
+    }
+
+    static int indexOfIgnoreCase(CharSequence haystack, String needle, int fromIndex) {
+        int max = haystack.length() - needle.length();
+        for (int i = Math.max(0, fromIndex); i <= max; i++) {
+            if (regionMatchesIgnoreCase(haystack, i, needle)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    static boolean regionMatchesIgnoreCase(CharSequence text, int offset, String needle) {
+        if (offset < 0 || offset + needle.length() > text.length()) {
+            return false;
+        }
+        for (int i = 0; i < needle.length(); i++) {
+            char a = text.charAt(offset + i);
+            char b = needle.charAt(i);
+            if (a != b && Character.toLowerCase(a) != Character.toLowerCase(b)) {
+                return false;
+            }
+        }
+        return true;
+    }
+}

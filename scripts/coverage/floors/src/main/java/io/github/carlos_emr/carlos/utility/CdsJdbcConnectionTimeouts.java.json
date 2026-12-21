@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/CdsJdbcConnectionTimeouts.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 107,
+    "lines": 98.11320754716981,
+    "instructions": 96.06481481481481,
+    "branches": 77.14285714285714,
+    "sourceBlob": "8b80cda989f64986da3bebd2107a367e0c54fa79"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

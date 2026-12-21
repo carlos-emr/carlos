@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -283,7 +283,10 @@ class JspJavaScriptEncodingRegressionTest {
         String jsp = readJsp("billing/CA/ON/viewMOHFiles.jsp");
 
         assertThat(jsp)
-                .contains("WebUtils.popErrorAndInfoMessagesAsHtml(session)")
+                .contains("${mohFilesViewModel.errorMessages}")
+                .contains("${mohFilesViewModel.infoMessages}")
+                .contains("<carlos:encode value=\"${errMsg}\" context=\"html\"/>")
+                .contains("<carlos:encode value=\"${infoMsg}\" context=\"html\"/>")
                 .doesNotContain("WebUtils.popErrorMessagesAsAlert(session)");
     }
 

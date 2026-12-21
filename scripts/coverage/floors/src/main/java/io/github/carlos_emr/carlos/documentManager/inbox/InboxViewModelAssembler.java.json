@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/inbox/InboxViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 180,
+    "lines": 86.67,
+    "instructions": 92.33,
+    "branches": 72.5,
+    "sourceBlob": "1739bbad5b8cc3a927637007b1013c5bd4dcbe6a"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

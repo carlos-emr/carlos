@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Query by Example least privilege (issue #3372). User path: Schedule ▸ Administration ▸ Reports ▸
  * Query By Example (the /administration shell loads oscarReport/RptByExample into #myFrame).

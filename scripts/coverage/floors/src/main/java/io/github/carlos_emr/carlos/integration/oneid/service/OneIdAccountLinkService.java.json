@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdAccountLinkService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 236,
+    "lines": 73.73,
+    "instructions": 71.4,
+    "branches": 36.67,
+    "sourceBlob": "3a2da05f3623b549b3f25482f0672448414bbb65"
+  },
+  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+}

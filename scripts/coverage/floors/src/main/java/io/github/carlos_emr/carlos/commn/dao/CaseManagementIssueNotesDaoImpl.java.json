@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CaseManagementIssueNotesDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 21,
+    "lines": 28.57,
+    "instructions": 22.45,
+    "branches": 0.0,
+    "sourceBlob": "85e2cd0ccaabb282547258506ce35bd46da9f8ae"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

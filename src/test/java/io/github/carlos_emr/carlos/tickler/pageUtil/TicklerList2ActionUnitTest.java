@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later. */
 package io.github.carlos_emr.carlos.tickler.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.model.CustomFilter;

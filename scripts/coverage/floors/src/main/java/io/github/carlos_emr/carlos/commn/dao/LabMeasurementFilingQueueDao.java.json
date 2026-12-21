@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/LabMeasurementFilingQueueDao.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 24,
     "lines": 100.0,
-    "instructions": 93.44262295081967,
-    "branches": 56.25,
-    "sourceBlob": "898320a05669136342946ef13988ebda0228f133"
+    "instructions": 98.36,
+    "branches": 81.25,
+    "sourceBlob": "0705471568702439fc2cd59264ad4fa16bb7483c"
   },
-  "evidenceSha256": "8d78b81a9fe1e5ca3838a8f45ae762af2909ea29ba05b71eef3514f02c65adc0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

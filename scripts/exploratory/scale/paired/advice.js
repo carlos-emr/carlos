@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Reconcile only the dedicated local, exported family month. The parent
 // CARLOS run has already settled it. Use fresh controls for a clean replay.

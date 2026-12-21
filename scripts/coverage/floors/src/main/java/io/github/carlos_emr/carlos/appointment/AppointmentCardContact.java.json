@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/appointment/AppointmentCardContact.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 34,
     "lines": 100.0,
-    "instructions": 90.9090909090909,
-    "branches": 91.66666666666667,
-    "sourceBlob": "e5c40591de7a3a08433add1d11992892882a953c"
+    "instructions": 97.3,
+    "branches": 95.45,
+    "sourceBlob": "9f2db4603039986d9027bc1e40f0379bad4a94e1"
   },
-  "evidenceSha256": "c2d2c9f4bc9bda0e7179e408251ae22d6e93d49f3a0b4c9fb57445cb3ab50ca0"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

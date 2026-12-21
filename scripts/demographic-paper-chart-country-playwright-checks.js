@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Master Record edit: the "Archived paper chart" indicator with its date, and the country of origin. Both are shown on
  * every install (the Aboriginal box next to them needs FIRST_NATIONS_MODULE) and no other check saves or re-reads them;

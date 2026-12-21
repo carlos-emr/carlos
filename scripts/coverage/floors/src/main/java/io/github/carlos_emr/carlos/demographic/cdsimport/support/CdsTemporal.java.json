@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsTemporal.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 89.36,
+    "instructions": 88.32,
+    "branches": 89.47,
+    "sourceBlob": "3e02c37e86e5c6095128049052cf7921f84b7398"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

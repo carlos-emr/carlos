@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnMohFilesViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 96,
+    "lines": 70.21,
+    "instructions": 77.6,
+    "branches": 58.62,
+    "sourceBlob": "86978e965d912fe1f619e244830a522a58d3f54e"
+  },
+  "evidenceSha256": "f348eae8c36348babcdc3fea90beb20bb5ca91a30e84cc74ce06335056bcbb32"
+}

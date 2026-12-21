@@ -1,0 +1,132 @@
+# CARLOS EMR Clean-Room v2 Read-Only Pull Request Verification Workflow
+# Maintainer template — apply to .github/workflows/cleanroom-pr-verify.yml
+# Licensed under GPL-3.0-or-later.
+name: CARLOS EMR Clean-Room v2 PR Verification
+
+on:
+  pull_request:
+    branches:
+      - release/2026.08
+
+permissions:
+  contents: read
+
+jobs:
+  gpl2-compliance-and-provenance:
+    name: CARLOS EMR GPL-2.0-only Gate & Clean-Room v2 Verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out PR head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out trusted verifier and trust roots strictly from PR base SHA
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/base-cleanroom"
+          git archive "$PR_BASE_SHA" \
+            scripts/ci/check_gpl2_only_compliance.py \
+            scripts/ci/cleanroom/ | tar -xf - -C "$RUNNER_TEMP/base-cleanroom"
+
+      - name: Run Clean-Room v2 unit tests
+        run: python3 -I -m unittest discover -s "$RUNNER_TEMP/base-cleanroom/scripts/ci/cleanroom/tests" -p 'test_*.py' -v
+
+      - name: Enforce monotonic shrinking GPL-2.0-only compliance allowlist and Clean-Room provenance
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_CLEANROOM: ${{ runner.temp }}/base-cleanroom
+        run: |
+          python3 -I "$BASE_CLEANROOM/scripts/ci/check_gpl2_only_compliance.py" \
+            --repo . \
+            --base-allowlist "$BASE_CLEANROOM/scripts/ci/cleanroom/gpl2_only_allowlist.json" \
+            --allowlist scripts/ci/cleanroom/gpl2_only_allowlist.json \
+            --json > "$RUNNER_TEMP/gpl2-report.json"
+          cat "$RUNNER_TEMP/gpl2-report.json"
+
+      - name: Verify pr_base_immutability, newly introduced Clean-Room v2 packages, backport manifests, and removed Track 1 provenance
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_CLEANROOM: ${{ runner.temp }}/base-cleanroom
+        run: |
+          python3 -I - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+
+          base_dir = Path(os.environ["BASE_CLEANROOM"])
+          pr_base = os.environ["PR_BASE_SHA"]
+          sys.path.insert(0, str(base_dir / "scripts/ci"))
+
+          from cleanroom.inventory import TARGET_TO_BATCH
+          from cleanroom.verify_provenance import (
+              parse_subject_sha256,
+              verify_backport_manifest,
+              verify_package_dir,
+              verify_pr_base_immutability,
+          )
+
+          repo = Path(".")
+          trust_roots = base_dir / "scripts/ci/cleanroom/trust-roots"
+          errors = verify_pr_base_immutability(repo, pr_base, "HEAD")
+
+          diff_out = subprocess.check_output(
+              ["git", "diff", "--name-status", "--no-renames", f"{pr_base}..HEAD"],
+              text=True,
+          )
+          deleted_paths = set()
+          added_manifests = []
+          added_backports = []
+          for line in diff_out.splitlines():
+              if not line.strip():
+                  continue
+              status, rel = line.split("\t", 1)
+              if status == "D":
+                  deleted_paths.add(rel)
+              if rel.startswith("docs/security/cleanroom/"):
+                  if rel.endswith("/cleanroom-manifest.json") and not rel.startswith("docs/security/cleanroom/oneid-6440/"):
+                      added_manifests.append(Path(rel).parent)
+                  elif rel.endswith("/backport-manifest.json"):
+                      added_backports.append(Path(rel))
+
+          verified_sealed_paths = set()
+          verified_batches = set()
+          for pkg_dir in sorted(set(added_manifests)):
+              pkg_errs = verify_package_dir(
+                  pkg_dir, trust_roots, repo_root=repo, pr_base_sha=pr_base, head_ref="HEAD"
+              )
+              errors.extend(pkg_errs)
+              if not pkg_errs:
+                  m = json.loads((pkg_dir / "cleanroom-manifest.json").read_text(encoding="utf-8"))
+                  for s in m.get("seals", []):
+                      stem = s["stem"]
+                      post = pkg_dir / "seals" / f"{stem}-postflight-subject.sha256"
+                      verified_sealed_paths.update(parse_subject_sha256(post).keys())
+                      if stem.startswith("batch-"):
+                          parts = stem.split("-")
+                          if len(parts) >= 2:
+                              verified_batches.add(parts[1])
+
+          for bp in sorted(set(added_backports)):
+              errors.extend(verify_backport_manifest(bp, repo, trust_roots, pr_base, "HEAD"))
+
+          gpl_rep = json.loads((Path(os.environ["RUNNER_TEMP"]) / "gpl2-report.json").read_text(encoding="utf-8"))
+          for rem in gpl_rep.get("removedTrack1Entries", []):
+              if rem in deleted_paths:
+                  batch = TARGET_TO_BATCH.get(rem)
+                  if batch not in verified_batches:
+                      errors.append(f"Removed Track 1 deleted target '{rem}' (batch {batch}) lacks verified Clean-Room v2 batch provenance")
+              elif rem not in verified_sealed_paths:
+                  errors.append(f"Removed Track 1 in-place target '{rem}' lacks verified Clean-Room v2 postflight seal")
+
+          if errors:
+              for e in errors:
+                  print("ERROR:", e)
+              sys.exit(1)
+          print("cleanroom-pr-verify: OK")
+          PY

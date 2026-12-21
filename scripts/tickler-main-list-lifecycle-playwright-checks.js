@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Provider-wide task list (tickler/ViewTicklerMain) status lifecycle, issue #4993:
  *   1. The footer follows the status filter in place. Active and Completed offer Complete and

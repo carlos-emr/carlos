@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/TicklerCategoryDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 6,
+    "lines": 33.33,
+    "instructions": 25.0,
+    "branches": 100.0,
+    "sourceBlob": "c7bcd990e1ce44cfc46d35dae77c0417736967da"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

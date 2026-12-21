@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/BillingReportControlViewModelAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 29,
+    "lines": 89.66,
+    "instructions": 84.85,
+    "branches": 66.67,
+    "sourceBlob": "c795eb6b5234d7a7818786aae68adb3690fc8586"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oscarConsultationRequest/pageUtil/ConsultationLetterDataAssembler.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 309,
+    "lines": 60.52,
+    "instructions": 61.42,
+    "branches": 39.47,
+    "sourceBlob": "e27c9ee17721d81aa99549f298b06b4a228c9e48"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

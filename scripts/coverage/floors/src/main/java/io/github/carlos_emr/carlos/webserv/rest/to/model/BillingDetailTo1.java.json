@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/BillingDetailTo1.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 85,
+    "lines": 100.0,
+    "instructions": 97.25,
+    "branches": 66.67,
+    "sourceBlob": "747297b88e9fced4c5fa78cad609410b7c7c2b84"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

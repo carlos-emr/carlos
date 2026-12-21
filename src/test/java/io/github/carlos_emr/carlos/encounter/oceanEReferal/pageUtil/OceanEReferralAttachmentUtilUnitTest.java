@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -30,7 +30,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.Date;
 
-import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
 import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDaoImpl;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.AfterEach;
@@ -52,27 +52,15 @@ import org.springframework.test.util.ReflectionTestUtils;
 class OceanEReferralAttachmentUtilUnitTest extends CarlosUnitTestBase {
 
     private EReferAttachmentDataDaoImpl dataDao;
-    private EReferAttachmentDaoImpl attachmentDao;
-    private Object originalDataDao;
-    private Object originalAttachmentDao;
+    private EReferAttachmentDao attachmentDao;
 
     @BeforeEach
     void setUp() {
         dataDao = mock(EReferAttachmentDataDaoImpl.class);
-        attachmentDao = mock(EReferAttachmentDaoImpl.class);
+        attachmentDao = mock(EReferAttachmentDao.class);
+        registerMock(io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao.class, dataDao);
         registerMock(EReferAttachmentDataDaoImpl.class, dataDao);
-        registerMock(EReferAttachmentDaoImpl.class, attachmentDao);
-        // The DAOs are static fields resolved once at class load; swap them for this test only.
-        originalDataDao = ReflectionTestUtils.getField(OceanEReferralAttachmentUtil.class, "eReferAttachmentDataDao");
-        originalAttachmentDao = ReflectionTestUtils.getField(OceanEReferralAttachmentUtil.class, "eReferAttachmentDao");
-        ReflectionTestUtils.setField(OceanEReferralAttachmentUtil.class, "eReferAttachmentDataDao", dataDao);
-        ReflectionTestUtils.setField(OceanEReferralAttachmentUtil.class, "eReferAttachmentDao", attachmentDao);
-    }
-
-    @AfterEach
-    void tearDown() {
-        ReflectionTestUtils.setField(OceanEReferralAttachmentUtil.class, "eReferAttachmentDataDao", originalDataDao);
-        ReflectionTestUtils.setField(OceanEReferralAttachmentUtil.class, "eReferAttachmentDao", originalAttachmentDao);
+        registerMock(EReferAttachmentDao.class, attachmentDao);
     }
 
     @Test

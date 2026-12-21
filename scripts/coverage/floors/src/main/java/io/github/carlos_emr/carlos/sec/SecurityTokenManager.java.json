@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/sec/SecurityTokenManager.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 27,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "b7d7cb0ddd8c6ce5ddf38aa08b83a8cb85b8455c"
+    "sourceBlob": "ffada3130044ba6c8059d1dd608b1e5266cefb8c"
   },
-  "evidenceSha256": "f755970f411b0ac096c337a665b6d94d61c6576249f5517c7857006ea54a71f7"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

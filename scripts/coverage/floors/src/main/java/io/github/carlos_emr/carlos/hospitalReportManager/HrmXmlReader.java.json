@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/HrmXmlReader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 117,
+    "lines": 88.03,
+    "instructions": 89.58,
+    "branches": 67.86,
+    "sourceBlob": "75b4bfe2de2087c653afb288d43e9b9bce0d89d0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

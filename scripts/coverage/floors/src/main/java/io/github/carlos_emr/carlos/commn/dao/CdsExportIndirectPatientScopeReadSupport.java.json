@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportIndirectPatientScopeReadSupport.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 269,
+    "lines": 95.65217391304348,
+    "instructions": 96.875,
+    "branches": 88.79310344827586,
+    "sourceBlob": "13b0aac52cd7fbec14500d972e9d6737941ba9fa"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

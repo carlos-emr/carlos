@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRawValueInputStream.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 53,
+    "lines": 90.57,
+    "instructions": 91.95402298850574,
+    "branches": 87.5,
+    "sourceBlob": "72f1e716950a06984ac7a4cd5932efe8beef0cf3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

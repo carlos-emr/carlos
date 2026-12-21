@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/mobile/MobileIdentity.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 37,
+    "lines": 97.3,
+    "instructions": 96.74418604651163,
+    "branches": 78.0,
+    "sourceBlob": "5a11e2109e8758c7aea277bb153f17359a7fb43c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

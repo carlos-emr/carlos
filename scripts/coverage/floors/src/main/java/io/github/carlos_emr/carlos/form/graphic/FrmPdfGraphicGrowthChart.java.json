@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/form/graphic/FrmPdfGraphicGrowthChart.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 48,
+    "lines": 16.67,
+    "instructions": 9.74,
+    "branches": 0.0,
+    "sourceBlob": "52eb191c3f2a92fc01f17ff3287249b10e3251ae"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

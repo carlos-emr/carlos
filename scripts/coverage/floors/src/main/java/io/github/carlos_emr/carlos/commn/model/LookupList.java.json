@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/LookupList.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 51,
+    "lines": 90.2,
+    "instructions": 91.48,
+    "branches": 87.5,
+    "sourceBlob": "055b20d293b85f5f8bba4aa226e69598f4c3b7c2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

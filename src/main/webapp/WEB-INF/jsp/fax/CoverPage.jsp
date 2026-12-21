@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -639,18 +639,24 @@
     var PREVIEW_INITIAL_PAGE_CAP = 25;
 
     function appendPreviewImage(container, faxFilePath, pageNumber) {
+        var spinner = $("<div />")
+            .addClass("d-flex align-items-center gap-2 text-muted small py-2 preview-loading-indicator")
+            .append($("<span />").addClass("spinner-border spinner-border-sm").attr({role: "status", "aria-hidden": "true"}))
+            .append($("<span />").text("Loading page " + pageNumber + "..."));
+
         var image = $("<img />")
             .attr("src", ctx + "/fax/faxAction?method=getPreview&showAs=image&faxFilePath=" + encodeURIComponent(faxFilePath) + "&pageNumber=" + pageNumber)
             .attr("alt", "Fax preview page " + pageNumber)
             .attr("loading", "lazy")
             .addClass("img-fluid border rounded bg-white")
-            .css("background-image", "url('" + ctx + "/images/loader.gif')")
-            .css("background-position", "50% 50%")
-            .css("background-repeat", "no-repeat")
+            .on("load", function () {
+                spinner.remove();
+            })
             // A user without the _edoc privilege gets a 403 from getPreview for every page image;
             // without this handler each broken <img> sits on the page captioned
             // "Showing N pages", which reads as a successful preview instead of a degraded one.
             .on("error", function () {
+                spinner.remove();
                 $(this).remove();
                 var previewStatus = $("#previewStatus");
                 if (!previewStatus.data("degraded")) {
@@ -662,6 +668,7 @@
         $("<div />")
             .addClass("mb-3")
             .append($("<div />").addClass("small text-muted mb-1").text("Page " + pageNumber))
+            .append(spinner)
             .append(image)
             .appendTo(container);
     }

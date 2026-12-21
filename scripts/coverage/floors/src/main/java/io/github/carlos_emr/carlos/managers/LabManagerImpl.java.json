@@ -3,19 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/managers/LabManagerImpl.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 52,
     "lines": 92.85714285714286,
     "instructions": 89.65517241379311,
     "branches": 80.0,
-    "missedLines": [
-      155
-    ],
-    "missedBranchLines": [
-      190,
-      204,
-      205
-    ],
-    "executableLines": 14,
-    "sourceBlob": "0e05a5fcc0c9851d3803b34b4c6d7baac1caae9c"
+    "sourceBlob": "a64571ac2240ba14a163dab60674ccec7a7379f6"
   },
-  "evidenceSha256": "023715b905e646d0d8515701ab5ab2c1484a67f04f6efd796e8493ba4cc2a14a"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

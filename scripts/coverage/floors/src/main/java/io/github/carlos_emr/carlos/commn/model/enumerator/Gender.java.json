@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/enumerator/Gender.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 13.33,
+    "instructions": 8.82,
+    "branches": 100.0,
+    "sourceBlob": "944ac661af2356fe33404a3edf8e9dfe1963a454"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

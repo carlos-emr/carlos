@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * MCEDT mailbox, the LOCAL half (Ontario): the OHIP claim file staged into the EDT outbox, the
  * Upload tab's Add and Delete, and Change Password. Nothing here talks to the Ministry.

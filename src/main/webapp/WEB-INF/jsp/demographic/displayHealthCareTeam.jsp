@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -93,13 +93,13 @@
     <%-- END DETACHED VIEW ENABLED  --%>
 
     <c:if test="${ param.view ne 'detached' }">
-        <script src="${pageContext.request.contextPath}/js/demographic/team-display.js" integrity="sha384-k68h6RNRdIWGW1iNKAwJXWbI4FW2VpgYYDiNeFQQlO3CxLA/6jbjsXk3xgRGnQVR"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/team-display.js" integrity="sha384-FCA8v6Y7LDZuQl4+KaJUcJih/q+Qa3fLLSp6x67lwLYL4n3v8pBIWprLjnosLnZO"></script>
     </c:if>
 
     <%-- DETACHED VIEW ENABLED  --%>
     <c:if test="${ param.view eq 'detached' }">
 
-        <script src="${pageContext.request.contextPath}/js/demographic/team-details.js" integrity="sha384-ON/MFZy9OlXQCCDsHmGE9YdGiWUngBYaqNI4Y7GU6OxggXJu6ejl78S3i78tij9e"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/team-details.js" integrity="sha384-VFV9/w05aOmWjv1xnO+/N2DKCkf3sPK16WWAQPfDRXYHXw6ssh7RWb2Pemd31Ake"></script>
 
         </head>
 

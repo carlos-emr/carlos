@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/dhdr/service/DhdrConsentReportLoader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 80,
+    "lines": 97.5,
+    "instructions": 96.84,
+    "branches": 95.59,
+    "sourceBlob": "2d91702f8aea007317491e467446f041aaf3e0fa"
+  },
+  "evidenceSha256": "2f89726dc6215053c387da5fe8ac50b8f60e90befe0cf0742519f91d6e14044a"
+}

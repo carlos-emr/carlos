@@ -8,7 +8,7 @@
         "scripts/chart-draw-playwright-checks.js"
       ],
       "source": "scripts/chart-draw-playwright-checks.js",
-      "sourceSha256": "840c0a4297df9552ba56a91c66f28266c62ce4bc489f639e9b6a373f37e94d45",
+      "sourceSha256": "ccc9f3e358e2c38934526a7e5b74f9a342bfb358084b7c5d55ff2002ec40ff17",
       "minimumAssertions": 1775
     },
     {
@@ -18,7 +18,7 @@
         "scripts/dependency-tables-playwright-checks.js"
       ],
       "source": "scripts/dependency-tables-playwright-checks.js",
-      "sourceSha256": "c7b88bd763a2593e8ff6dbcd1421248f2c73d84bc3273153e672d22bdf5699db",
+      "sourceSha256": "2700d45695659300a5af97905abf61c52f811e9f4b536a233ad6c5c01ed359be",
       "minimumAssertions": 47
     },
     {
@@ -28,7 +28,7 @@
         "scripts/server-table-page-playwright-checks.js"
       ],
       "source": "scripts/server-table-page-playwright-checks.js",
-      "sourceSha256": "c5a5b6535272a4ed5f19bdbbe78f0494434a256d086006a7de3c68e48c34767f",
+      "sourceSha256": "ce183ab6cdce0d71d88459dec8a6bfe7a5e5cb7bc21c8303cd80cd83136bc1e7",
       "minimumAssertions": 64
     },
     {
@@ -39,7 +39,7 @@
         "scripts/navigation-cancellation-browser-checks.js"
       ],
       "source": "scripts/navigation-cancellation-browser-checks.js",
-      "sourceSha256": "48e9f0dd3497cdfecd8a2f20e9965cbe771fd36ab04c054e8c41dc0de13fd587",
+      "sourceSha256": "7b65987407351e0bfeda1d378441fb0e666820d1511840142eada349ab9a4084",
       "minimumAssertions": 88,
       "requiredCases": [
         "goto retains qualified XHR, font and image aborts without a strict failure",
@@ -57,7 +57,7 @@
         "scripts/measurement-whtr-browser-check.js"
       ],
       "source": "scripts/measurement-whtr-browser-check.js",
-      "sourceSha256": "0f067131e50837c854ebc651c7e09604aa586cb94b659ab71ff8357511df2c53",
+      "sourceSha256": "a52bf2eb2bbc2604a3c76c5cd2cb0430344b6ae526ded800b3b6776e0b6b0a4b",
       "minimumAssertions": 31
     },
     {
@@ -67,7 +67,7 @@
         "scripts/clinical-risk-browser-check.js"
       ],
       "source": "scripts/clinical-risk-browser-check.js",
-      "sourceSha256": "0088332c7eee6edb172d7dde8905f415e00a5e564e4f6f82d95f122bff10eccb",
+      "sourceSha256": "8ec955211551d86e159042af1bfd89cb5e6950e441ec6473618bfa32c9c24e38",
       "minimumAssertions": 145
     },
     {
@@ -77,7 +77,7 @@
         "scripts/rtl-measurement-browser-check.js"
       ],
       "source": "scripts/rtl-measurement-browser-check.js",
-      "sourceSha256": "56b105440495989754cbdd25f84576e6870ddd5a952eda92083fae3fe1ca1c15",
+      "sourceSha256": "42025e8f1be7b5e19d92801a6ba2e3914934f239f90e92938ed9268ad127aad9",
       "minimumAssertions": 202
     },
     {
@@ -87,7 +87,7 @@
         "scripts/eform-toolbar-browser-check.js"
       ],
       "source": "scripts/eform-toolbar-browser-check.js",
-      "sourceSha256": "87ffb768908786fff2e34d0b077c376bcf511f6d065a5498add30813b846ee15",
+      "sourceSha256": "46ae81141d77ea6f4d7e7eb44f90b045bf40732872a859a284b0c4ab5d658576",
       "minimumAssertions": 1398
     },
     {
@@ -97,7 +97,7 @@
         "scripts/tablet-signature-browser-check.js"
       ],
       "source": "scripts/tablet-signature-browser-check.js",
-      "sourceSha256": "d7af4329c73ee3e8eeac934ba078b5f13c7e8b5e7881b3aa9eeef8c2c3826e94",
+      "sourceSha256": "d40a8ba0855d0d95c2833d0e1d0aa8e07446aa2e2e3ec7ca69ebe9fcf249d6b4",
       "minimumAssertions": 43
     },
     {
@@ -107,7 +107,7 @@
         "scripts/eform-select-prefill-fixture-check.js"
       ],
       "source": "scripts/eform-select-prefill-fixture-check.js",
-      "sourceSha256": "4df6caf619aae62aa43c28360207228479edd3d69d1e8c73acb61f031faecbf1",
+      "sourceSha256": "54686b7b91154edf448b3586e7c85d065e4d80648b48ee5365c321678915fd19",
       "minimumAssertions": 87
     },
     {
@@ -117,7 +117,7 @@
         "scripts/eform-pdf-import-browser-check.js"
       ],
       "source": "scripts/eform-pdf-import-browser-check.js",
-      "sourceSha256": "393ef22c8062c5fc1db8820e588ec6e95de8e8a692a9d52f5910895bf69cc891",
+      "sourceSha256": "94a3d639aaa2e2e70470025cf83d445d64c2f14827030295de3771642b920439",
       "minimumAssertions": 147
     },
     {
@@ -127,7 +127,7 @@
         "scripts/dashboard-tickler-picker-browser-check.js"
       ],
       "source": "scripts/dashboard-tickler-picker-browser-check.js",
-      "sourceSha256": "2baca8498457900f458c6c68ce9d68f278a9cbceea1584ba8ed6bed81bf3be48",
+      "sourceSha256": "b180457417b5d58bbd3924e95c97ad07410548a3bc4c8bf2a9afdc58e59e6c77",
       "minimumAssertions": 314
     },
     {
@@ -137,7 +137,7 @@
         "scripts/calendar-eform-browser-check.js"
       ],
       "source": "scripts/calendar-eform-browser-check.js",
-      "sourceSha256": "2243bd9edbcd9aa03385d786f6aa022313cada5dfcc92833e7a5d40112313e0f",
+      "sourceSha256": "07c9ba95e46e64e206e7363709af5c63dc69e3c102e713bbdec75f90e05d4285",
       "minimumAssertions": 86
     },
     {
@@ -147,7 +147,7 @@
         "scripts/prevention-print-popup-browser-check.js"
       ],
       "source": "scripts/prevention-print-popup-browser-check.js",
-      "sourceSha256": "946ce9b071fd55c02e540a5218b7bc4d9905d60b5e4f0f066cb71a1ebbe68f2e",
+      "sourceSha256": "ba10f7e8dd3d04126e7df054030e65f1610335678b6f3ee865e9ad24fe9d2814",
       "minimumAssertions": 12
     },
     {
@@ -157,7 +157,7 @@
         "scripts/echart-note-lifecycle-browser-check.js"
       ],
       "source": "scripts/echart-note-lifecycle-browser-check.js",
-      "sourceSha256": "410ac1bf03f0e06af4623797ffd807bcb931c9716589cbd7cfdee67083b00471",
+      "sourceSha256": "f83237b4227f429b18ac6dde14492e31badc96c475176715323a9e767382337c",
       "minimumAssertions": 20
     },
     {
@@ -167,7 +167,7 @@
         "scripts/hrm-report-list-browser-check.js"
       ],
       "source": "scripts/hrm-report-list-browser-check.js",
-      "sourceSha256": "2932e0dc637ab5bb655312356e4e6f289476a17ff42bec63244bf9ee3538fb6a",
+      "sourceSha256": "5af9ab64e498068ef6410530e1c9c5ebcc038c37220cb21b1f6c36a3abd9ce9d",
       "minimumAssertions": 8
     },
     {
@@ -177,7 +177,7 @@
         "scripts/messenger-reply-form-browser-check.js"
       ],
       "source": "scripts/messenger-reply-form-browser-check.js",
-      "sourceSha256": "7c5518d2de132ae380d86efe603ca335df07306a0558e1ff620d5647b132612f",
+      "sourceSha256": "44a413c83bb5567ffdb0f7d079ca43d34612d121b57df295b0b27faa6096c3c8",
       "minimumAssertions": 12
     },
     {
@@ -187,7 +187,7 @@
         "scripts/search-sort-messenger-inbox-browser-check.js"
       ],
       "source": "scripts/search-sort-messenger-inbox-browser-check.js",
-      "sourceSha256": "645250d058a8ea6684cbc94b7f0f3d9ec8278b3743abc1964876587b8bd9a6bb",
+      "sourceSha256": "e43075c45c5e962eea9c6c6ba12ee1dcd00bfcb03d549abc5cb59f87bf3f3e52",
       "minimumAssertions": 76
     },
     {
@@ -197,7 +197,7 @@
         "scripts/tickler-crud-browser-check.js"
       ],
       "source": "scripts/tickler-crud-browser-check.js",
-      "sourceSha256": "d457413ad92911f10cbd7627de8d001e0fed4d63a5ee8fc8c86477600e077d69",
+      "sourceSha256": "8da6eef7c0c6dd791732a9cff5b388ecdaf2504023a88128b17cb9e244373b64",
       "minimumAssertions": 44
     },
     {
@@ -207,7 +207,7 @@
         "scripts/ui-scroll-quick-pick-browser-check.js"
       ],
       "source": "scripts/ui-scroll-quick-pick-browser-check.js",
-      "sourceSha256": "430d6db01861dead2c080de2bf50f85ceeef3d70c75a4ce38466245096dd561f",
+      "sourceSha256": "75ff8fdf4e0f48710c7f5c8cfbaa3c1563a585f77204d2258c876c19f12a266a",
       "minimumAssertions": 61
     },
     {
@@ -218,7 +218,7 @@
         "scripts/facility-disable-browser-checks.js"
       ],
       "source": "scripts/facility-disable-browser-checks.js",
-      "sourceSha256": "55d386b49c22251b287918903ae6486a454a72979ac18d0934f44223c319134c",
+      "sourceSha256": "f26970caad1ffb9af48613b04a317d2d1c63682a4e9ad5830b0652496eccc430",
       "minimumAssertions": 10,
       "requiredCases": [
         "retired ListFacilities.jsp is removed",
@@ -234,7 +234,7 @@
         "scripts/job-types-datatable-browser-check.js"
       ],
       "source": "scripts/job-types-datatable-browser-check.js",
-      "sourceSha256": "0bc46bfb85b6521d75ccd670c13c631ff630d7f47f4c20eb29ad30d32e319fb2",
+      "sourceSha256": "4ad51154e1b19364fe1fb610835422d83e82c4de8efe21d4369eac6d5a3f1ba1",
       "minimumAssertions": 139
     },
     {
@@ -245,7 +245,7 @@
         "scripts/admin-jobs-save-browser-checks.js"
       ],
       "source": "scripts/admin-jobs-save-browser-checks.js",
-      "sourceSha256": "50d5eb22654db38c45f578b2ead8bcd4eef96d5fce09d940c9c4ca83716b3ec8",
+      "sourceSha256": "c6f4cc99730792292bfda7275ea18b2b2590967c897a2ce76846badd6c86caaa",
       "minimumAssertions": 98,
       "requiredCases": [
         "shouldKeepJobDialogOpen_whileItsSaveIsPending",
@@ -273,7 +273,7 @@
         "scripts/phone-input-browser-check.js"
       ],
       "source": "scripts/phone-input-browser-check.js",
-      "sourceSha256": "addc229cfd14b27625a4530ffff0384c932f6e29e41487114f143d38bb7eb67b",
+      "sourceSha256": "738a41bb5d2d953782748c922b0cea830b220ef0ba2b6862f677cd9852fc6816",
       "minimumAssertions": 160
     }
   ],

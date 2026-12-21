@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/BillingCdmServiceCodes.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 15,
+    "lines": 33.33,
+    "instructions": 30.3,
+    "branches": 100.0,
+    "sourceBlob": "8a882cefd8279b9c740f3ef02f22141a4c3bdcef"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/www/tld/programExclusiveViewTag.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 18,
+    "lines": 83.33,
+    "instructions": 86.21,
+    "branches": 100.0,
+    "sourceBlob": "0138afc128a3f15ecb3dcbae87fc1805c640544c"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

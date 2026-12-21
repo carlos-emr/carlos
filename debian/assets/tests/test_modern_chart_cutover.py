@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Run the shipped postinst cutover against retained operator configuration."""
 
@@ -242,7 +242,7 @@ class TestModernChartCutover(unittest.TestCase):
         source = POSTINST.read_text(encoding="utf-8")
         cutover = source.index("# BEGIN MODERN_CHART_CUTOVER")
         self.assertGreater(cutover, source.index("carlos-ctl init-config ||"))
-        self.assertGreater(cutover, source.index("if ! carlos-ctl db-users; then"))
+        self.assertGreater(cutover, source.index("if ! with_kept_properties carlos-ctl db-users; then"))
         self.assertLess(cutover, source.index('emr_verb=start', cutover))
         self.assertNotIn('if [ "${PROVISION_LOCK_HELD}" = 1 ]', migration_block())
         service = (ROOT / "debian/carlos-emr.carlos-emr.service").read_text()

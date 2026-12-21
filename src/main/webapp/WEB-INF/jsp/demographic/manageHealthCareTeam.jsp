@@ -4,7 +4,7 @@
     This software is published under the GPL GNU General Public License.
     This program is free software; you can redistribute it and/or
     modify it under the terms of the GNU General Public License
-    as published by the Free Software Foundation; either version 2
+    as published by the Free Software Foundation; either version 3
     of the License, or (at your option) any later version.
 
     This program is distributed in the hope that it will be useful,
@@ -106,7 +106,7 @@
     <%-- END DETACHED VIEW ENABLED  --%>
 
     <fmt:message key="demographic.manageHealthCareTeam.searchPlaceholder" var="teamSearchPlaceholder"/>
-    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-t4nTEHZopy8b8HmEpxi4HJP/f7K6FYTfWSTLXE/Fzc2eC05hh+Wxdqy79OQk8G7R"
+    <script src="${pageContext.request.contextPath}/js/demographic/team-editor.js" integrity="sha384-eeiH8Mfp9oHPAYeLJIkY1A+GPAnMnIi1vGj9GVveuYdzIdG37IDi06FeHjZOSdT9"
                 data-placeholder="${carlos:forHtmlAttribute(teamSearchPlaceholder)}"
                 data-patient="${carlos:forHtmlAttribute(demographicNoString)}"
                 data-context-path="${pageContext.request.contextPath}"></script>

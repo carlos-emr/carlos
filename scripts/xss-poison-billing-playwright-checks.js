@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Stored-markup walk of the Ontario billing screens.
 // User path: Master Record > Billing History; Master Record > Create Invoice (billing form); Administration >
 // Invoice Reports (Create Report) > an invoice > Billing Correction > Payer (third-party payer search) and the

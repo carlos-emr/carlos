@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-2.0-or-later
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Export/check the physical contract of a freshly migrated CARLOS database.
 
 Use only a disposable reference DB created by the complete Flyway chain, never

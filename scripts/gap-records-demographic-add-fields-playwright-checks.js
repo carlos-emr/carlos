@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Add a patient with every section filled, and the guards on the way in (gap-records, §2.4).
  * User path: Schedule ▸ Search ▸ a no-match search ▸ Create Demographic (demographic/DemographicAdd) ▸

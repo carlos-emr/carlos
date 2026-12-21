@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/web/ViewSearchRefDocAjax2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 91,
+    "lines": 90.11,
+    "instructions": 91.34,
+    "branches": 71.88,
+    "sourceBlob": "ef4fb2e97ee761d22f0c7fc2ea18e9956f63afe2"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

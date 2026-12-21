@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 """Own an ephemeral installed CLI/runtime/database for one mandatory resource profile.
 
 The import profiles run run-cds-performance.py or run-cds-disk-failures.py. The export

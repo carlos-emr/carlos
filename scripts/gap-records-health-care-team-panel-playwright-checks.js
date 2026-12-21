@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Health Care Team panel inside the Master Record edit form (gap-records, §2.4 master record).
  * health-care-team drives the detached editor (view=detached); this check enters the way a clinician does:

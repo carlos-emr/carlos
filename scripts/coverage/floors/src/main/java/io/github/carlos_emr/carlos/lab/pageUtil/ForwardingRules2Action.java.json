@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/pageUtil/ForwardingRules2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 108,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 93.75,
-    "sourceBlob": "560a762fb30313e0866085f785897cc4e0ce2e76"
+    "sourceBlob": "e05a3d87ba88dca7b56eeb69669dc48e76820647"
   },
-  "evidenceSha256": "4af3515372e1f6db7aeae9c428326087af12b13867d827d5d311c0faa741ecbc"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

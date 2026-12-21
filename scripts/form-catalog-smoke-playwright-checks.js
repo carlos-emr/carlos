@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 // Coverage plan Phase 3 (Ontario): the encounter forms no other check saves. User path: Schedule ▸
 // Search ▸ Master Record ▸ E-Chart ▸ Forms menu ▸ <form> ▸ type ▸ Save (form/formname) ▸ the saved
 // record redisplayed in the same window ▸ a fresh E-Chart's saved-form entry ▸ Print.

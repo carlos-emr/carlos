@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-2.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Software regression checks against the demo's own arithmetic and display
 // contract only. No prescription is saved, sent, printed or dispensed.

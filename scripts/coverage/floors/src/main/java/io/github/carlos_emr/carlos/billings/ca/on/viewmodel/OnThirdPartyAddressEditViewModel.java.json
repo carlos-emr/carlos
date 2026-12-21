@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/OnThirdPartyAddressEditViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 33,
+    "lines": 66.67,
+    "instructions": 62.83,
+    "branches": 57.14,
+    "sourceBlob": "f849f05892d61916fb73ce5b990cfc94fc4c095d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

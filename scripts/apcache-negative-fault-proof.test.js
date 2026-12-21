@@ -1,11 +1,11 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: GPL-2.0-or-later
+ * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * CARLOS EMR Project
@@ -23,9 +23,9 @@ function valid(csrf=true){return {schemaVersion:1,...intent,intentWrittenAt:'202
   requests:[31,41].map(second=>({method:'GET',path:'/eform/efmformapconfig_lookup',key:intent.missingKey,fid:'5',patient:'55',status:200,failureMarkerPresent:true,responseSha256:'c'.repeat(64),startedAt:`2026-10-19T20:08:${second}.000Z`,finishedAt:`2026-10-19T20:08:${second+2}.000Z`})),
   directPost:{method:'POST',path:'/EFormApCacheForPdfGenerationServlet',status:csrf?403:405,startedAt:'2026-10-19T20:08:44.000Z',finishedAt:'2026-10-19T20:08:45.000Z'},
   positiveWorkflowCompleted:true,negativeWorkflowCompleted:true,browserClosed:true,cleanupAcknowledged:true};}
-function errors(csrf=true){return [32,42].map(second=>`2026-10-19 20:08:${second},000 ERROR eform.efmformapconfig_005flookup_jsp (efmformapconfig_005flookup_jsp.java:335) - AP config lookup requested an unconfigured key=${intent.missingKey} fid=5\n`).join('')
+function errors(csrf=true){return [32,42].map(second=>`2026-10-19 20:08:${second},000 ERROR service.ApConfigLookupService (ApConfigLookupService.java:109) - AP config lookup requested an unconfigured key=${intent.missingKey} fid=5\n`).join('')
  +(csrf?'2026-10-19 20:08:44,500 ERROR action.Log (Log.java:73) - CSRF violation: (user:<anonymous>, ip:127.0.0.1, method:POST, error:The token should exist in the storage at this point)\n':'');}
-function audit(csrf=true){return 'UNKNOWN     2  ERROR eform.efmformapconfig_005flookup_jsp (efmformapconfig_005flookup_jsp.java:335)\n'
+function audit(csrf=true){return 'UNKNOWN     2  ERROR service.ApConfigLookupService (ApConfigLookupService.java:109)\n'
  +(csrf?'KNOWN       1  ERROR action.Log (Log.java:73) csrf-method:POST csrf-error:The token should exist in the storage at this point\n          (Existing baseline note remains untouched)\n':'')
  +`FAIL server log audit: 1 unexplained signature(s), ${csrf?1:0} known, ${csrf?3:2} event(s) since 2026-10-19 20:08:10 UTC\n`;}
 const clone=x=>structuredClone(x);

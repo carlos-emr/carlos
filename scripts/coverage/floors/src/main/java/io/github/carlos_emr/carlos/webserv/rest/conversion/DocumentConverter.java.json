@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/conversion/DocumentConverter.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 69,
+    "lines": 97.1,
+    "instructions": 94.12,
+    "branches": 75.0,
+    "sourceBlob": "9ea25a0dad49a3bdbacd76e43cd69653573f298b"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

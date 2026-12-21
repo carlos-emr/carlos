@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -157,8 +157,11 @@ class UntestedBillingActionPrivilegeUnitTest extends CarlosUnitTestBase {
                         (Callable<String>) () -> new EditBillingPaymentType2Action(
                                 mockSecurity, mock(EditBillingPaymentTypeViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
-                        "BillingLegacyReport2Action",
-                        (Callable<String>) () -> new BillingLegacyReport2Action(mockSecurity).execute()),
+                        "OnMohLReport2Action",
+                        (Callable<String>) () -> new OnMohLReport2Action(
+                                mockSecurity,
+                                mock(io.github.carlos_emr.carlos.billings.ca.on.validator.OnMohFilenameValidator.class),
+                                mock(io.github.carlos_emr.carlos.billings.ca.on.assembler.OnMohLReportViewModelAssembler.class)).execute()),
                 org.junit.jupiter.params.provider.Arguments.of(
                         "ManageBillingLocation2Action",
                         (Callable<String>) () -> new ManageBillingLocation2Action(

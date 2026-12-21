@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * inbox-date-mode-counts changes the clinic-wide inboxDateSearchType preference. Its cleanup must put the
  * SystemPreferences rows back exactly, including the original absence of the row when the INSERT committed

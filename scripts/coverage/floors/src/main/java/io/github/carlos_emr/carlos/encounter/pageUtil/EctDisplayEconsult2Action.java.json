@@ -3,20 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEconsult2Action.java",
   "kind": "floor",
   "floor": {
-    "lines": 85.71428571428571,
-    "instructions": 82.85714285714286,
+    "executableLines": 56,
+    "lines": 96.43,
+    "instructions": 97.98,
     "branches": 100.0,
-    "missedLines": [
-      57,
-      58,
-      59
-    ],
-    "missedBranchLines": [
-      94,
-      127
-    ],
-    "executableLines": 15,
-    "sourceBlob": "802cb22ad1573709bc30885ded3279468795a811"
+    "sourceBlob": "e557d79b9394aa2fd305d61e21c15d3e743fc78d"
   },
-  "evidenceSha256": "e03836b8c350d4fed640df5bc858dc9a3401e6a73dbdb4c944333c1fcfa66273"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

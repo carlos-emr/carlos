@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/data/ProvinceNames.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 69.23,
+    "instructions": 44.9,
+    "branches": 16.67,
+    "sourceBlob": "7ab09dcee76ef2a4fa2366622752f3a93047a4de"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/lab/gate/ViewDemographicLab2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 14,
+    "lines": 85.71,
+    "instructions": 91.23,
+    "branches": 70.0,
+    "sourceBlob": "6021a493986bc37ebaf15892d90e429e286adb21"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

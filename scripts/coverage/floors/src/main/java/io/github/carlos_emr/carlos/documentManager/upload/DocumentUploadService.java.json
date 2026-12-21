@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/documentManager/upload/DocumentUploadService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 213,
+    "lines": 69.01,
+    "instructions": 69.69,
+    "branches": 55.45,
+    "sourceBlob": "0214c60da94744a0719199295c3c4ddf29c093d0"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

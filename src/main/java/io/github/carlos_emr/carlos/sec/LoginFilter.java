@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -28,6 +28,8 @@
  */
 
 package io.github.carlos_emr.carlos.sec;
+
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 
 import java.io.IOException;
 import java.util.ArrayDeque;
@@ -254,7 +256,19 @@ public class LoginFilter implements Filter {
 		"/mfa/",
 		// Heartbeat endpoint must be reachable without an active session so windows
 		// can detect server-side logout/timeout even after the session has been destroyed
-		"/status/SessionHeartbeat"
+		"/status/SessionHeartbeat",
+		// Public/pre-auth Ontario ONE ID protocol endpoints (each enforces Ontario region,
+		// HTTP method allowlist, and single-use attempt/pre-auth grant state internally;
+		// authenticated routes /oneId/connect, /oneId/linkStart, /oneId/linkConfirm remain protected).
+		"/oneId/login",
+		"/oneId/callback",
+		"/oneId/callbackContinue",
+		"/oneId/directChallenge",
+		"/oneId/uaoSelect",
+		"/oneId/jwks",
+		"/oneId/status",
+		"/oneId/logoutReturn",
+		"/oneId/backchannelLogout"
     };
 
     /**
@@ -722,6 +736,9 @@ public class LoginFilter implements Filter {
     private static boolean hasAuthenticatedUser(HttpSession session) {
         Object user;
         try {
+            if (Boolean.TRUE.equals(session.getAttribute(SessionConstants.PENDING_PRIMARY_COMPLETION))) {
+                return false;
+            }
             user = session.getAttribute("user");
         } catch (IllegalStateException e) {
             logger.debug("Session already invalidated while reading user attribute");

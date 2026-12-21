@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billing/CA/dao/WcbBpCodeDaoImpl.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 22.22,
+    "instructions": 7.84,
+    "branches": 0.0,
+    "sourceBlob": "b8065c16052ced14e56ec2e1738b2cace5e86ddb"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

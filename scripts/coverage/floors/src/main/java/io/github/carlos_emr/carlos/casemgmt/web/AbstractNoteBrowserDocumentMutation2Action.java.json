@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/AbstractNoteBrowserDocumentMutation2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 63,
+    "lines": 90.48,
+    "instructions": 93.45,
+    "branches": 86.67,
+    "sourceBlob": "8e24360c9d0ac5284f007b85dcc3db71a7d3c25d"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

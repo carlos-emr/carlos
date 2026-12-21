@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/encounter/oceanEReferal/pageUtil/OceanEReferralAttachment2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 163,
+    "lines": 85.89,
+    "instructions": 91.65,
+    "branches": 75.53,
+    "sourceBlob": "e732a12cc12406772d73ea3d749ff06ab168cf94"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

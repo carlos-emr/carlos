@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-2.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
 /*
  * Dashboard ▸ indicator ▸ Drill Down ▸ Export: the CSV a clinic hands to a quality program, against the rows SQL returns.
  * User path: Schedule ▸ Dashboard (#dashboardList) ▸ owned dashboard ▸ indicator "options" ▸ Drill Down ▸ Export

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDao.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 208,
+    "lines": 84.62,
+    "instructions": 84.7,
+    "branches": 68.66,
+    "sourceBlob": "e709dd13ed974288a59cba48560c1f21bebd5761"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

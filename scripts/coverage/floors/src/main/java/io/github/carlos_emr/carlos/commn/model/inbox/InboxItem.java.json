@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/inbox/InboxItem.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 79,
+    "lines": 36.71,
+    "instructions": 42.7,
+    "branches": 100.0,
+    "sourceBlob": "57a6527a6f13bc994a3d3f6fb6041dfe5ff353fe"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

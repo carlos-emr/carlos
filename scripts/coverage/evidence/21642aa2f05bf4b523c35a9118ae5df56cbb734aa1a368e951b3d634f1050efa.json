@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c775c9ffee6cb1a29b60f60b8dcf132e8b7af57e",
+  "comparisonSha256": "cdfa58ce4d62bb7178bbd91cfa38f490288cd8fe28fd8a760f5474e997a7f2bd",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordPhoneForm.java": {
+      "lines": 95.1923076923077,
+      "instructions": 94.88950276243094,
+      "branches": 90.27777777777777,
+      "sourceBlob": "91257642d6fcaa4d0c6c45a48b87d198910b454f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/app/RateLimitFilter.java": {
+      "lines": 99.41176470588235,
+      "instructions": 99.74587039390089,
+      "branches": 97.95918367346938,
+      "sourceBlob": "cec7055bb49f9b913052a8cd80c4a871afe5f7b5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/model/OscarLog.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "7f6ec64627c3a8f5762ac2ee8e7d46766df98863"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/support/CdsJdbcAdmissionGuard.java": {
+      "lines": 53.98009950248756,
+      "instructions": 61.72839506172839,
+      "branches": 52.63157894736842,
+      "sourceBlob": "23e11c5f84cf16b696eda57de2987fe479b416c6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/web/CdsImportMaintenanceFilter.java": {
+      "lines": 96.22641509433963,
+      "instructions": 97.69452449567723,
+      "branches": 82.0,
+      "sourceBlob": "46ad81b26abba765ad3391eb4c0e9d8202e30bdf"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/log/LogAction.java": {
+      "lines": 85.71428571428571,
+      "instructions": 84.57142857142857,
+      "branches": 100.0,
+      "sourceBlob": "9128bfc6c8387930bbc7ecf7e41bb9c3f4168d61"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/login/Login2Action.java": {
+      "lines": 100.0,
+      "instructions": 99.4550408719346,
+      "branches": 97.43589743589743,
+      "sourceBlob": "0cba090ea63b0cd1b5156ae66712be8e98ac208f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileAdministrationService.java": {
+      "lines": 86.06060606060606,
+      "instructions": 87.5,
+      "branches": 70.0,
+      "sourceBlob": "b50426ea76cc2cdfdbfd334b3cffc5d71d37cd1b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileBrowser.java": {
+      "lines": 92.6829268292683,
+      "instructions": 95.16129032258064,
+      "branches": 78.125,
+      "sourceBlob": "65f9712a03de556a735b3220f878bea7464e286b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileDao.java": {
+      "lines": 99.1304347826087,
+      "instructions": 98.41605068637804,
+      "branches": 80.55555555555556,
+      "sourceBlob": "6c7f50b8cdf1882b3a5593aeae67204d7acd5203"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileError.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "5406d3afa7aebca9fec2e886656491db33506a77"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileGrantsService.java": {
+      "lines": 86.25592417061611,
+      "instructions": 81.58473954512105,
+      "branches": 57.95454545454545,
+      "sourceBlob": "d2d723c242cae7f7873f6acf9f6e941ee07169a4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileIdentity.java": {
+      "lines": 79.41176470588235,
+      "instructions": 78.21782178217822,
+      "branches": 52.17391304347826,
+      "sourceBlob": "1c3124719314e4a85496971ae963fb837e85da87"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileMetrics.java": {
+      "lines": 88.88888888888889,
+      "instructions": 90.95477386934674,
+      "branches": 50.0,
+      "sourceBlob": "2d5897fd53eac6fe31d121ddfcb798fde6a512ee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileOAuthEndpoint.java": {
+      "lines": 70.66666666666667,
+      "instructions": 72.04819277108433,
+      "branches": 61.53846153846154,
+      "sourceBlob": "f218b1c645cb9620889588f3801db30964d5b87c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileProof.java": {
+      "lines": 88.23529411764706,
+      "instructions": 93.96984924623115,
+      "branches": 67.3913043478261,
+      "sourceBlob": "d290ea38248d53343283429d50c40fd5e3d09ac8"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileProtocol.java": {
+      "lines": 94.87179487179488,
+      "instructions": 91.38755980861244,
+      "branches": 75.71428571428571,
+      "sourceBlob": "816c48f5a9eb5a331111f73a10b4c247fa181325"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileRedirect.java": {
+      "lines": 96.29629629629629,
+      "instructions": 94.53125,
+      "branches": 68.18181818181819,
+      "sourceBlob": "7b404fd4403d1d68dbf8437b025f829dfd841cb3"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileResourceEndpoint.java": {
+      "lines": 89.04109589041096,
+      "instructions": 86.89024390243902,
+      "branches": 75.0,
+      "sourceBlob": "d250954151afd2ba7ea84aacfb2405c12ebe3c19"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileSettings.java": {
+      "lines": 88.67924528301887,
+      "instructions": 88.04347826086956,
+      "branches": 64.86486486486487,
+      "sourceBlob": "fb97658746035cfb9e4c87ff203470343a04bb84"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/mobile/MobileStaff.java": {
+      "lines": 73.98373983739837,
+      "instructions": 64.41176470588235,
+      "branches": 58.53658536585366,
+      "sourceBlob": "af904cdb1b3f40c3d96faa1f1aad3b729b8dd790"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "lines": 93.91304347826087,
+      "instructions": 92.89617486338798,
+      "branches": 75.5813953488372,
+      "sourceBlob": "28b8ab682036f422f1bd39068e57e8662fd645f6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/security/AccountAccessRevocationService.java": {
+      "lines": 96.08695652173913,
+      "instructions": 96.0,
+      "branches": 72.72727272727273,
+      "sourceBlob": "30e1492b6788ae1d1c2456d7ba73620f6feb5f6e"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/AsciiStrings.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 96.66666666666667,
+      "sourceBlob": "cd7853ae845126d64b9989955f80c1482eecac72"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/utility/ResponseDefaultsFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "3ded3156fdb848b189da8828f1bd37d99abb7567"
+    }
+  },
+  "baselineCommit": "4b17670451e5379a2588c64f3e7a452f2d5d2e8a",
+  "baselineSourceTree": "c775c9ffee6cb1a29b60f60b8dcf132e8b7af57e",
+  "baselineReportSha256": "41cda3a0e395483221aa9bd0128e697214341b27c5daa75e5752c6f7e81a0fc6",
+  "baselineLane": "OAuth 2.0 carve-out of PR #7219 (issue #7217): focused OpenJDK 25 H2 run with Maven 3.9.11 and JaCoCo 0.8.16 on commit 4b17670451e5379a2588c64f3e7a452f2d5d2e8a, -Dtest=Mobile*Test,Login2Action*Test,LoginJspMigrationRegressionTest,LogAction*Test,OscarLogDaoIntegrationTest,RateLimitFilterTest,ResponseDefaultsFilterUnitTest,CdsJdbcAdmissionGuard*Test,CdsImportMaintenanceFilterUnitTest,QueryByExampleSqlValidatorUnitTest,QueryByExampleReportingClassificationUnitTest,ReportingGrantListUnitTest,AccountAccessRevocation*Test,ProviderUpdate2ActionUnitTest,ProviderAddARecord2ActionUnitTest,AsciiStringsUnitTest,SpringXmlClassReferenceUnitTest,CdsExportSourceCatalogueUnitTest,JspOutputEncodingPolicyUnitTest,OscarResourcesBundleParseTest,WebXml*Test,RequestBoundaryFilterOrderIntegrationTest,MutatorActionGetRejectionContractUnitTest,OscarSpringContextLoaderUnitTest,DependencyConvergenceUnitTest,ShippedSecurityDefaultsUnitTest,CarlosPropertiesRuntimeDefaultsTest,MfaActions2ActionUnitTest,CredentialLoggingRegressionTest,PhoneWriterInventoryUnitTest,FlywaySchemaValidatorUnitTest,CdsExportImplementationIdentityServiceUnitTest,CdsExportDemographicCaptureContractUnitTest,CdsLegacyProjectionDaoUnitTest,PhoneMigrationUnitTest,RehabStudyEntitySchemaContractUnitTest,RptByExampleDataReportingAccountIntegrationTest (46 Surefire reports, 1041 tests, 0 failures, 0 errors, 0 skips). Run in a development container that cannot reach build.shibboleth.net, so the org.opensaml and net.shibboleth jars were excluded from the local class path (no CARLOS source imports them) and ContainerApiPackagingUnitTest, which inspects those jars, was left out. Measured with check-coverage-floors.py measure() from target/site/jacoco/jacoco.xml; import_sources retains higher existing floors. Full release coverage remains separate.",
+  "baselineTestCounts": {
+    "tests": 1041,
+    "skipped": 0,
+    "errors": 0,
+    "failures": 0
+  },
+  "exclusions": {},
+  "exclusionSourceBlobs": {},
+  "zeroCoverageWaivers": {}
+}

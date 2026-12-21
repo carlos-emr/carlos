@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/admin/web/ProviderRecordPhoneForm.java",
   "kind": "floor",
   "floor": {
-    "lines": 95.0,
-    "instructions": 94.82517482517483,
-    "branches": 90.0,
-    "sourceBlob": "b32471fd1d927dc9901cbc2670a568c4dce6f4bd"
+    "executableLines": 104,
+    "lines": 95.1923076923077,
+    "instructions": 94.89,
+    "branches": 90.28,
+    "sourceBlob": "332366f7a3c90c39822d2a75bc614ad0bfe5b47b"
   },
-  "evidenceSha256": "ec80cf2e59795c8d2f61aea752fa9ff599278d5b4cd1e17bf7ca1700896d1e9f"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

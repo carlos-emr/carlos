@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-only
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """The postinst's one-time rewrite of the old stock HL7_LAB_MEASUREMENT_FILTER.
 

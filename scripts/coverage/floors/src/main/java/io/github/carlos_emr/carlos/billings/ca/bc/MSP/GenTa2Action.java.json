@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/GenTa2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 857,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "d6246786060089630dd22ea01e0462dbf60a3b24"
+    "sourceBlob": "8764d0ca3190443c2c6833ae9383d2a28feffd3f"
   },
-  "evidenceSha256": "4228a6a332674d95ee6170f1f34bd3a52a2a65bfc3b2f6128c5f29084b3a5a15"
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
 }

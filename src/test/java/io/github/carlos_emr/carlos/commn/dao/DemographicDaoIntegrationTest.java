@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -100,6 +100,25 @@ public class DemographicDaoIntegrationTest extends CarlosTestBase {
         demo4 = createDemographic("Bob", "Johnson", "ON", uniquePrefix + "3", "IN");  // Inactive
     }
 
+
+    @Test
+    @Tag("read")
+    @DisplayName("should compare one patient's last name start in the database, as the name search does")
+    void shouldMatchLastNameStart_onlyForNumberedPatient() {
+        hibernateTemplate.flush();
+        Integer smith = demo1.getDemographicNo();
+
+        assertThat(demographicDao.isLastNameStartingWith(smith, "Smi")).isTrue();
+        assertThat(demographicDao.isLastNameStartingWith(smith, " Smith ")).isTrue();
+        assertThat(demographicDao.isLastNameStartingWith(smith, "mith")).isFalse();
+        assertThat(demographicDao.isLastNameStartingWith(demo2.getDemographicNo(), "Smi")).isFalse();
+        assertThat(demographicDao.isLastNameStartingWith(Integer.MAX_VALUE, "Smi")).isFalse();
+        assertThat(demographicDao.isLastNameStartingWith(null, "Smi")).isFalse();
+        assertThat(demographicDao.isLastNameStartingWith(smith, null)).isFalse();
+        // The name search finds the same patient with the same text.
+        assertThat(demographicDao.searchDemographicByName("Smi", 100, 0, null, true))
+                .extracting(Demographic::getDemographicNo).contains(smith);
+    }
 
     @Test
     void shouldOrderSearchTiesByPatientId_forSoapNamesAttributesAndRestPages() {

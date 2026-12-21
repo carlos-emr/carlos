@@ -3,7 +3,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  * <p>
  * This program is distributed in the hope that it will be useful,
@@ -30,6 +30,7 @@
 
 package io.github.carlos_emr.carlos.login;
 
+import org.springframework.web.util.WebUtils;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.model.*;
@@ -57,6 +58,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.util.AlertTimer;
 import io.github.carlos_emr.carlos.webserv.oauth.OAuthAuthorizationSessionState;
+import io.github.carlos_emr.carlos.mobile.MobileBrowser;
 
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -73,7 +75,6 @@ import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.Objects;
 import java.util.Properties;
@@ -92,6 +93,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  *   <li>Session management and invalidation</li>
  *   <li>Provider preference initialization</li>
  *   <li>Facility selection and assignment</li>
+ *   <li>Resuming a mobile consent request after staff authentication</li>
  *   <li>Mobile device detection and optimization</li>
  *   <li>AJAX response handling</li>
  *   <li>IP-based account lockout for failed login attempts</li>
@@ -366,6 +368,36 @@ public final class Login2Action extends ActionSupport {
     // FindSecBugs UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL.
     @SuppressFBWarnings(value = {"XSS_SERVLET", "IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "XSS_SERVLET: response is JSON/encoded/static/binary/text content, not an HTML XSS sink. case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     public String execute() throws ServletException, IOException {
+        String result = null;
+        try {
+            result = executeLogin();
+            return result;
+        } finally {
+            // The handler retains a live challenge on an incorrect OTP below the retry limit.
+            if (!mobileLoginCompleted && !"mfaHandler".equals(result)) {
+                MobileBrowser.discard(request);
+            }
+        }
+    }
+
+    /** Serialize the snapshot and invalidation with mobile staging on the original session. */
+    private HttpSession rotateStaffSession() {
+        HttpSession old = request.getSession(false);
+        if (old == null) return request.getSession();
+        synchronized (WebUtils.getSessionMutex(old)) {
+            var mobileRequests = MobileBrowser.pending(old);
+            var nonces = OAuthAuthorizationSessionState.snapshotNonces(old);
+            old.invalidate();
+            var replacement = request.getSession();
+            OAuthAuthorizationSessionState.restoreNonces(replacement, nonces);
+            MobileBrowser.restore(replacement, mobileRequests);
+            return replacement;
+        }
+    }
+
+    private boolean mobileLoginCompleted;
+
+    private String executeLogin() throws ServletException, IOException {
 
         if (!"POST".equals(request.getMethod())) {
             MiscUtils.getLogger().info("Rejected non-POST login request: method={}, remote={}, uri={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
@@ -725,7 +757,7 @@ public final class Login2Action extends ActionSupport {
             }
 
             return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType,
-                    ajaxResponse, authStartEpoch);
+                    ajaxResponse, authStartEpoch, false);
 
         }
         // Authentication failure handling.
@@ -793,14 +825,7 @@ public final class Login2Action extends ActionSupport {
                                             String verifiedPasswordHash,
                                             String pendingUpgradeExpectedHash, String pendingUpgradeNewHash,
                                             long authStartEpoch) {
-        HttpSession session = request.getSession(false);
-        Map<String, String> oauthAuthorizationNonces =
-                OAuthAuthorizationSessionState.snapshotNonces(session);
-        if (session != null) {
-            session.invalidate();
-        }
-        session = request.getSession();
-        OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
+        HttpSession session = rotateStaffSession();
         session.setMaxInactiveInterval(300);
         if (security.recentMfaFailures(System.currentTimeMillis()) >= MAX_PENDING_MFA_ATTEMPTS) {
             session.invalidate();
@@ -1092,7 +1117,7 @@ public final class Login2Action extends ActionSupport {
         // when the OTP was correct but the new secret could not be stored.
         LogAction.addLog(security.getProviderNo(), "login", "mfa_success", "mfa", ip);
         return completeAuthenticatedLogin(security, strAuth, ip, isMobileOptimized, submitType,
-                ajaxResponse, terminalChallenge.authStartEpoch());
+                ajaxResponse, terminalChallenge.authStartEpoch(), true);
     }
 
     /**
@@ -1321,16 +1346,17 @@ public final class Login2Action extends ActionSupport {
      * @param isMobileOptimized whether mobile session flags should be applied
      * @param submitType mobile/full-site submit mode
      * @param ajaxResponse whether to write the final provider JSON response directly
+     * @param mfaVerified whether the staff challenge succeeded in this login
      * @param authStartEpoch revocation epoch captured before password verification
      * @return the result of {@link #populateAuthenticatedSession}
      * @throws IOException if redirecting or writing the response fails
      */
     private String completeAuthenticatedLogin(Security security, String[] strAuth, String ip,
                                               boolean isMobileOptimized, String submitType,
-                                              boolean ajaxResponse, long authStartEpoch) throws IOException {
+                                              boolean ajaxResponse, long authStartEpoch, boolean mfaVerified) throws IOException {
         try {
             return populateAuthenticatedSession(security, strAuth, ip, isMobileOptimized, submitType,
-                    ajaxResponse, authStartEpoch);
+                    ajaxResponse, authStartEpoch, mfaVerified);
         } catch (RuntimeException | IOException failure) {
             if (!signInAudited) {
                 try {
@@ -1370,6 +1396,7 @@ public final class Login2Action extends ActionSupport {
      * @param isMobileOptimized whether mobile session flags should be applied
      * @param submitType mobile/full-site submit mode
      * @param ajaxResponse whether to write the final provider JSON response directly
+     * @param mfaVerified whether the staff challenge succeeded in this login
      * @param authStartEpoch revocation epoch captured before password verification
      * @return Struts result name, {@link #NONE} after redirect, {@code error}, or null for AJAX
      * @throws IOException if redirecting or writing the response fails
@@ -1379,87 +1406,47 @@ public final class Login2Action extends ActionSupport {
     @SuppressFBWarnings(value = {"IMPROPER_UNICODE", "UNVALIDATED_REDIRECT"}, justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision. UNVALIDATED_REDIRECT: redirect target is a same-origin application path or validated internal path, not an attacker-controlled external URL")
     private String populateAuthenticatedSession(Security security, String[] strAuth, String ip,
                                                 boolean isMobileOptimized, String submitType,
-                                                boolean ajaxResponse, long authStartEpoch) throws IOException {
-        HttpSession session = request.getSession(false);
-        Map<String, String> oauthAuthorizationNonces =
-                OAuthAuthorizationSessionState.snapshotNonces(session);
-        if (session != null) {
-            session.invalidate();
-        }
-        session = request.getSession();
-        OAuthAuthorizationSessionState.restoreNonces(session, oauthAuthorizationNonces);
-        session.setMaxInactiveInterval(7200);
+                                                boolean ajaxResponse, long authStartEpoch, boolean mfaVerified) throws IOException {
+        io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService completionService =
+                new io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionService(
+                        providerManager,
+                        providerPreferenceDao,
+                        providerDao,
+                        propDao,
+                        userSessionManager);
 
-        if (security != null) {
-            this.userSessionManager.registerUserSession(security.getSecurityNo(), session);
-            if (accountAccessRevocationService.wasRevokedSince(
-                    security.getSecurityNo(), security.getProviderNo(), authStartEpoch)) {
-                this.userSessionManager.unregisterUserSession(security.getSecurityNo(), session);
-                session.invalidate();
-                logger.warn("Rejected in-flight login invalidated by concurrent revocation: securityId={}",
-                        security.getSecurityNo());
-                response.sendRedirect(loginFailedRedirectUrl(message("login.errorAccountInactive")));
-                return NONE;
-            }
-        }
+        io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest completionRequest =
+                io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionRequest
+                        .builder(request, response, security, strAuth)
+                        .remoteIp(ip)
+                        .mobileOptimized(isMobileOptimized)
+                        .submitType(submitType)
+                        .ajaxResponse(ajaxResponse)
+                        .mfaVerified(mfaVerified)
+                        .nativeAuditRecorder(data -> auditSignIn(strAuth[0], data, ip))
+                        .revokedSinceAuthentication(() -> security != null && accountAccessRevocationService.wasRevokedSince(
+                                security.getSecurityNo(), security.getProviderNo(), authStartEpoch))
+                        .diagnosticLogger(logger)
+                        .build();
 
-        logger.debug("Assigned new session for: {} : {} : {}", LogSafe.sanitize(strAuth[0]), LogSafe.sanitize(strAuth[3]), LogSafe.sanitize(strAuth[4])); // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-        // The sign-in is audited once, below, when its facility is known: a second bare
-        // "log in" row here made every sign-in read as two audit events.
-
-        Properties pvar = CarlosProperties.getInstance();
-
-        String providerNo = strAuth[0] != null ? strAuth[0].trim() : "";
-        // Session values stay as raw domain data. JSP, JSON, and redirect sinks must apply the
-        // correct context-specific encoding when these values are rendered.
-        session.setAttribute("user", providerNo); // nosemgrep: tainted-session-from-http-request -- provider number is the authenticated LoginCheckLogin result
-        session.setAttribute("userfirstname", strAuth[1] != null ? strAuth[1].trim() : ""); // nosemgrep: tainted-session-from-http-request -- display name comes from authenticated LoginCheckLogin result
-        session.setAttribute("userlastname", strAuth[2] != null ? strAuth[2].trim() : ""); // nosemgrep: tainted-session-from-http-request -- display name comes from authenticated LoginCheckLogin result
-        session.setAttribute("userrole", strAuth[4] != null ? strAuth[4].trim() : ""); // nosemgrep: tainted-session-from-http-request -- role comes from authenticated LoginCheckLogin result
-        session.setAttribute("oscar_context_path", ContainerRequestPath.contextPath(request)); // nosemgrep: tainted-session-from-http-request -- servlet context path is container-provided routing state
-        session.setAttribute("expired_days", strAuth[5] != null ? strAuth[5].trim() : ""); // nosemgrep: tainted-session-from-http-request -- password-expiry metadata comes from authenticated LoginCheckLogin result
-        if (isMobileOptimized) {
-            if ("Full".equalsIgnoreCase(submitType)) {
-                session.setAttribute("fullSite", "true"); // nosemgrep: tainted-session-from-http-request -- constant session mode marker selected by validated mobile flow
-            } else {
-                session.setAttribute("mobileOptimized", "true"); // nosemgrep: tainted-session-from-http-request -- constant session mode marker selected by validated mobile flow
-            }
-        }
-
-        ProviderPreference providerPreference = providerPreferenceDao.find(providerNo);
-
-        if (providerPreference == null) {
-            providerPreference = new ProviderPreference();
-        }
-
-        session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER_PREFERENCE, providerPreference); // nosemgrep: tainted-session-from-http-request -- provider preferences are DAO-loaded server-side state
-
-        session.setAttribute("starthour", providerPreference.getStartHour().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
-        session.setAttribute("endhour", providerPreference.getEndHour().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
-        session.setAttribute("everymin", providerPreference.getEveryMin().toString()); // nosemgrep: tainted-session-from-http-request -- schedule preference is DAO-loaded server-side state
-        session.setAttribute("groupno", providerPreference.getMyGroupNo()); // nosemgrep: tainted-session-from-http-request -- group preference is DAO-loaded server-side state
-
-        String where = "provider";
-
-        startBcAlertTimerIfConfigured(pvar);
-
-        Provider provider = providerManager.getProvider(providerNo);
-        if (provider == null) {
-            logger.error("Authenticated login could not load provider record: providerNo={}, remote={}", // NOSONAR javasecurity:S5145 - sanitized with LogSafe
-                    LogSafe.sanitize(providerNo), LogSafe.sanitize(ip));
-            // The credentials were accepted: keep that on the audit trail although the session ends here.
-            auditSignIn(strAuth[0], "", ip);
-            session.invalidate();
+        io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome outcome =
+                completionService.completePrimarySession(completionRequest);
+        if (outcome.getStatus() == io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome.Status.MISSING_PROVIDER) {
             return loginFailureResult(message("login.errorUnableToProcess"));
         }
-        session.setAttribute("provider", provider); // nosemgrep: tainted-session-from-http-request -- provider entity is DAO-loaded after successful authentication
-        session.setAttribute(SessionConstants.LOGGED_IN_PROVIDER, provider); // nosemgrep: tainted-session-from-http-request -- provider entity is DAO-loaded after successful authentication
-        session.setAttribute(SessionConstants.LOGGED_IN_SECURITY, security); // nosemgrep: tainted-session-from-http-request -- security entity is DAO-loaded after successful authentication
+        if (outcome.getStatus() == io.github.carlos_emr.carlos.integration.oneid.session.PrimarySessionCompletionOutcome.Status.REVOKED) {
+            logger.warn("Rejected in-flight login invalidated by concurrent revocation: securityId={}",
+                    security != null ? security.getSecurityNo() : null);
+            response.sendRedirect(loginFailedRedirectUrl(message("login.errorAccountInactive")));
+            return NONE;
+        }
 
-        auditSignIn(strAuth[0], "", ip);
+        String where = outcome.getLandingTarget();
+        Provider provider = outcome.getProvider();
+        String providerNo = strAuth[0] != null ? strAuth[0].trim() : "";
 
-        LoggedInInfo loggedInInfo = LoggedInUserFilter.generateLoggedInInfoFromSession(request);
-        LoggedInInfo.setLoggedInInfoIntoSession(session, loggedInInfo);
+        String mobileRequest = MobileBrowser.current(request);
+        mobileLoginCompleted = true;
 
         String oauthToken = request.getParameter("oauth_token");
         if (oauthToken != null && !isValidOauthTokenId(oauthToken)) {
@@ -1469,8 +1456,14 @@ public final class Login2Action extends ActionSupport {
             return buildPostAuthenticationResponse(provider, ajaxResponse, where);
         }
 
+        if (mobileRequest != null) {
+            completionService.deliverPostCommitRedirect(
+                    response, ContainerRequestPath.localPath(request, MobileBrowser.CONSENT + "?request=" + mobileRequest), logger);
+            return NONE;
+        }
         if ("provider".equals(where) && !ajaxResponse) {
-            response.sendRedirect(buildDefaultProviderSchedulePath());
+            completionService.deliverPostCommitRedirect(
+                    response, buildDefaultProviderSchedulePath(), logger);
             return NONE;
         }
 

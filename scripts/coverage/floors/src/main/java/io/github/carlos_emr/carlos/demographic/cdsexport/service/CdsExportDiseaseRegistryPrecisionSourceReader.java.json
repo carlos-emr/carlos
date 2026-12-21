@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportDiseaseRegistryPrecisionSourceReader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 9,
+    "lines": 88.88888888888889,
+    "instructions": 74.28571428571429,
+    "branches": 100.0,
+    "sourceBlob": "37da9c52cdbe74a3b45d0f6366c0d0995c6f02a8"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

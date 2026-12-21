@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 package io.github.carlos_emr.carlos.util.persistence;
 
 import io.github.carlos_emr.carlos.commn.model.ProviderLabRoutingModel;

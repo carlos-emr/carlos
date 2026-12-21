@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -197,7 +197,7 @@ class AbstractDaoFindAllOrderingIntegrationTest extends CarlosTestBase {
 
             // When
             List<String> visited = traverse(dao, row -> {
-                Integer attachmentId = row.geteReferAttachment().getId();
+                Integer attachmentId = row.getEReferAttachment().getId();
                 String owner = attachmentId.equals(firstId) ? "first" : attachmentId.equals(secondId) ? "second" : "other";
                 return owner + "/" + row.getLabId() + "/" + row.getLabType();
             });
@@ -217,7 +217,7 @@ class AbstractDaoFindAllOrderingIntegrationTest extends CarlosTestBase {
             row.setCreated(previous.getCreated());
             entityManager.flush();
             entityManager.clear();
-            var dao = new EReferAttachmentDaoImpl();
+            var dao = new JpaEReferAttachmentDao();
             org.springframework.test.util.ReflectionTestUtils.setField(dao, "entityManager", entityManager);
             var start = new java.util.Date(0L);
             assertThat(dao.getRecentByDemographic(971398, start).getId()).isEqualTo(row.getId());

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsimport/service/CdsPreflightIdentityService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 66,
+    "lines": 98.24561403508773,
+    "instructions": 98.18840579710145,
+    "branches": 70.45454545454545,
+    "sourceBlob": "329ec81670f982727fc06b53199a4d26750400c3"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

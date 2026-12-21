@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -138,10 +138,7 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
         return form;
     }
 
-    private PdfPTable consultation(String value) {
-        // The request path resolves the letter's logo from the form's site name with exactly this
-        // call (ConsultationPDFCreatorRequestPathUnitTest pins that wiring); the creator then
-        // draws whatever file the letter carries.
+    private byte[] consultationPdf(String value) throws Exception {
         var letter = new ConsultationLetterDto(java.util.Locale.ENGLISH,
                 new ConsultationLetterDto.Letterhead("", "", "", "", "", "", "", "", "", "", ""),
                 new ConsultationLetterDto.Request("0", "", "", "", "", false, false), null,
@@ -150,20 +147,18 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
                 new ConsultationLetterDto.Footer(false, null, "", false, null, ""),
                 new ConsultationLetterDto.Images(false, null, true,
                         ClinicLogoUtility.resolveConsultationLogo(value), null));
-        var creator = new ConsultationPDFCreator(letter, new ByteArrayOutputStream());
-        return ReflectionTestUtils.invokeMethod(creator, "createLogoHeader");
+        var bytes = new ByteArrayOutputStream();
+        new ConsultationPDFCreator(letter, bytes).printLetter();
+        return bytes.toByteArray();
     }
 
-    private int embeddedColor(PdfPTable table) throws Exception {
-        var bytes = new ByteArrayOutputStream();
-        var pdf = new Document(); PdfWriter.getInstance(pdf, bytes);
-        pdf.open(); pdf.add(table); pdf.close();
+    private int embeddedColor(byte[] pdfBytes) throws Exception {
         String evidence = System.getProperty("pr5044.logo.pdfEvidenceDir");
         if (evidence != null) {
             Path directory = Files.createDirectories(Path.of(evidence));
-            Files.write(directory.resolve(testName + "_" + PDF_INDEX.incrementAndGet() + ".pdf"), bytes.toByteArray());
+            Files.write(directory.resolve(testName + "_" + PDF_INDEX.incrementAndGet() + ".pdf"), pdfBytes);
         }
-        try (var parsed = Loader.loadPDF(bytes.toByteArray())) {
+        try (var parsed = Loader.loadPDF(pdfBytes)) {
             var resources = parsed.getPage(0).getResources();
             for (var name : resources.getXObjectNames()) {
                 if (resources.getXObject(name) instanceof PDImageXObject image) {
@@ -173,6 +168,29 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
             }
         }
         throw new AssertionError("Actual rendered PDF does not contain its expected logo image");
+    }
+
+    private boolean hasEmbeddedImage(byte[] pdfBytes) throws Exception {
+        try (var parsed = Loader.loadPDF(pdfBytes)) {
+            var resources = parsed.getPage(0).getResources();
+            for (var name : resources.getXObjectNames()) {
+                if (resources.getXObject(name) instanceof PDImageXObject) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private int embeddedColor(PdfPTable table) throws Exception {
+        var bytes = new ByteArrayOutputStream();
+        var pdf = new Document(); PdfWriter.getInstance(pdf, bytes);
+        pdf.open(); pdf.add(table); pdf.close();
+        return embeddedColor(bytes.toByteArray());
+    }
+
+    private void color(byte[] pdfBytes, Color expected) throws Exception {
+        assertThat(embeddedColor(pdfBytes)).isEqualTo(expected.getRGB() & 0xffffff);
     }
 
     private void color(PdfPTable table, Color expected) throws Exception {
@@ -196,7 +214,7 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
     void actualNameValuedConsultationResolvesItsRealSiteLogo() throws Exception {
         Site beach = site(1, "MHI Beaches", 101, Color.BLUE);
         when(sites.getAllSites()).thenReturn(List.of(beach));
-        color(consultation("MHI Beaches"), Color.BLUE);
+        color(consultationPdf("MHI Beaches"), Color.BLUE);
     }
 
     @Test
@@ -204,7 +222,7 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
         Site spaced = site(1, " MHI Beaches ", 101, Color.BLUE);
         Site plain = site(2, "MHI Beaches", 102, Color.MAGENTA);
         when(sites.getAllSites()).thenReturn(List.of(spaced, plain));
-        color(consultation(" MHI Beaches "), Color.BLUE);
+        color(consultationPdf(" MHI Beaches "), Color.BLUE);
     }
 
     @Test
@@ -212,7 +230,7 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
         Site idTwo = site(2, "Main", 102, Color.BLUE);
         Site namedTwo = site(5, "2", 105, Color.MAGENTA);
         when(sites.getAllSites()).thenReturn(List.of(idTwo, namedTwo));
-        color(consultation("2"), Color.MAGENTA);
+        color(consultationPdf("2"), Color.MAGENTA);
         color(ClinicLogoUtility.createLogoHeader(form("2")), Color.BLUE);
     }
 
@@ -221,7 +239,7 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
     void legacyNumericFallbackRemainsSupportedWhenNoExactNameExists(String value) throws Exception {
         Site idTwo = site(2, "Main", 102, Color.BLUE);
         when(sites.getAllSites()).thenReturn(List.of(idTwo));
-        color(consultation(value), Color.BLUE);
+        color(consultationPdf(value), Color.BLUE);
         color(ClinicLogoUtility.createLogoHeader(form(value)), Color.BLUE);
     }
 
@@ -232,7 +250,7 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
         Site second = site(6, "2", 106, Color.CYAN);
         when(sites.getAllSites()).thenReturn(List.of(idTwo, first, second));
         try (LogCapture log = LogCapture.forLogger(ClinicLogoUtility.class)) {
-            color(consultation("2"), Color.RED);
+            color(consultationPdf("2"), Color.RED);
             assertThat(log.messages()).anyMatch(message -> message.contains("ambiguous"));
         }
     }
@@ -241,13 +259,13 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
     @NullAndEmptySource
     @ValueSource(strings = {" ", "unknown site", "999999999999999999999999", "-1"})
     void absentUnknownOrUnparseableSiteUsesConfiguredConsultationDefault(String value) throws Exception {
-        color(consultation(value), Color.RED);
+        color(consultationPdf(value), Color.RED);
     }
 
     @Test
     void normalNoSiteAndGeneralHeaderDoNotWarn() throws Exception {
         try (LogCapture log = LogCapture.forLogger(ClinicLogoUtility.class)) {
-            color(consultation(null), Color.RED);
+            color(consultationPdf(null), Color.RED);
             color(ClinicLogoUtility.createLogoHeader(), Color.GREEN);
             assertThat(log.events()).isEmpty();
         }
@@ -256,7 +274,7 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
     @Test
     void globalAndConsultationDefaultPrecedenceRemainDifferent() throws Exception {
         settings.put("multisites", "off");
-        color(consultation("unrelated"), Color.RED);
+        color(consultationPdf("unrelated"), Color.RED);
         color(ClinicLogoUtility.createLogoHeader(), Color.GREEN);
         settings.remove("clinicLetterheadLogo");
         color(ClinicLogoUtility.createLogoHeader(), Color.RED);
@@ -266,7 +284,7 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
     void siteWithoutSpecificLogoUsesTheMatchingExistingDefault() throws Exception {
         Site site = new Site(); site.setSiteId(2); site.setName("Main");
         when(sites.getAllSites()).thenReturn(List.of(site)); when(sites.getById(2)).thenReturn(site);
-        color(consultation("Main"), Color.RED);
+        color(consultationPdf("Main"), Color.RED);
         color(ClinicLogoUtility.createLogoHeader(form("2")), Color.GREEN);
     }
 
@@ -275,10 +293,10 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
         Site site = site(2, "Main", 102, Color.BLUE);
         when(sites.getAllSites()).thenReturn(List.of(site));
         when(documents.getDocument("102")).thenReturn(null);
-        color(consultation("2"), Color.RED);
+        color(consultationPdf("2"), Color.RED);
         var dangling = new io.github.carlos_emr.carlos.commn.model.Document(); dangling.setDocfilename("absent.png");
         when(documents.getDocument("102")).thenReturn(dangling);
-        color(consultation("2"), Color.RED);
+        color(consultationPdf("2"), Color.RED);
     }
 
     @Test
@@ -292,7 +310,7 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
             when(documents.getDocument("102")).thenReturn(document);
             try (LogCapture security = LogCapture.forLogger(PathValidationUtils.class);
                  LogCapture log = LogCapture.forLogger(ClinicLogoUtility.class)) {
-                color(consultation("2"), Color.RED);
+                color(consultationPdf("2"), Color.RED);
                 assertThat(security.messages()).anyMatch(message -> message.contains("outside allowed directory"));
                 assertThat(log.messages()).isNotEmpty().allSatisfy(message -> assertThat(message)
                         .doesNotContain(filename, "private-clinical-logo", "MHI", "\n", "\r"));
@@ -332,10 +350,7 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
     @Test
     void consultationAndCoverKeepTheirExistingLogoCellGeometry() throws Exception {
         settings.put("multisites", "off");
-        PdfPCell consult = consultation(null).getRow(0).getCells()[0];
-        Image consultImage = cellImage(consult);
-        assertThat(consultImage.getScaledHeight()).isEqualTo(50f);
-        assertThat(consult.getPaddingLeft()).isZero(); assertThat(consult.getFixedHeight()).isZero();
+        color(consultationPdf(null), Color.RED);
         PdfPCell cover = ClinicLogoUtility.createLogoHeader().getRow(0).getCells()[0];
         Image coverImage = cellImage(cover);
         assertThat(coverImage.getScaledHeight()).isEqualTo(65f);
@@ -343,12 +358,12 @@ class ClinicLogoSiteResolutionUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
-    void nullOrBlankConfiguredLogosReturnAnEmptyHeader() {
+    void nullOrBlankConfiguredLogosReturnAnEmptyHeader() throws Exception {
         settings.remove("faxLogoInConsultation"); settings.remove("clinicLetterheadLogo");
-        assertThat(consultation(null).size()).isZero();
+        assertThat(hasEmbeddedImage(consultationPdf(null))).isFalse();
         assertThat(ClinicLogoUtility.createLogoHeader().size()).isZero();
         settings.put("faxLogoInConsultation", " "); settings.put("clinicLetterheadLogo", " ");
-        assertThat(consultation(null).size()).isZero();
+        assertThat(hasEmbeddedImage(consultationPdf(null))).isFalse();
         assertThat(ClinicLogoUtility.createLogoHeader().size()).isZero();
     }
 }

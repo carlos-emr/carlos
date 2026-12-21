@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
 # Shared by all six CDS workflows. Python fnmatch patterns: * also spans /.
 # Keep CDS dependencies here instead of selecting every src/main or Java change.
 # The coordinated test-class inventory is also included by select-cds-tests.py.

@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/dto/CdsExportPatientNoteMappingDto.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 46,
+    "lines": 93.48,
+    "instructions": 89.67391304347827,
+    "branches": 59.375,
+    "sourceBlob": "2502e512c807e9eb9e9309774128b3009a08d814"
+  },
+  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+}

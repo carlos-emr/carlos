@@ -4,7 +4,7 @@
  * This software is published under the GPL GNU General Public License.
  * This program is free software; you can redistribute it and/or
  * modify it under the terms of the GNU General Public License
- * as published by the Free Software Foundation; either version 2
+ * as published by the Free Software Foundation; either version 3
  * of the License, or (at your option) any later version.
  *
  * This program is distributed in the hope that it will be useful,
@@ -216,4 +216,28 @@ class LogActionReadOnlyTransactionIntegrationTest extends CarlosUnitTestBase {
             return new OscarLogDaoImpl();
         }
     }
+
+    @Test
+    void shouldReportDelayedWithdrawalOnTheEventDay_outsideTheSignInReport() {
+        var midnight = java.time.LocalDate.of(2026, 6, 2).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant();
+        var occurred = midnight.minusSeconds(5);
+        var tx = new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status -> LogAction.addLogStrict("-1", "Mobile.revoke",
+                "mobile.login_withdrawal", "synthetic-event", null, null, "revoked", occurred, null));
+        tx.executeWithoutResult(status -> LogAction.addLogStrict("77", "Mobile.revoke",
+                "device", "admin-event", null, null, "revoked", occurred, 7));
+        var start = java.util.Date.from(midnight.minusSeconds(60));
+        var end = java.util.Date.from(midnight);
+        tx.executeWithoutResult(status -> {
+            assertThat(logDao.findForReport(start, end, "%", "77", null))
+                    .anyMatch(row -> "admin-event".equals(row.getContentId()) && Integer.valueOf(7).equals(row.getSecurityId()));
+            assertThat(logDao.findForReport(start, end, "%", "-1", null))
+                    .anyMatch(row -> "synthetic-event".equals(row.getContentId())
+                            && row.getSecurityId() == null && occurred.equals(row.getCreated().toInstant()));
+            assertThat(logDao.findForReport(start, end, "login", "-1", null)).isEmpty();
+            assertThat(logDao.findForReport(end, java.util.Date.from(midnight.plusSeconds(60)), "%", "-1", null))
+                    .isEmpty();
+        });
+    }
+
 }
