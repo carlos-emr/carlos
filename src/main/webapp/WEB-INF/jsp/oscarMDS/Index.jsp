@@ -31,6 +31,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="vm" value="${requestScope.inboxIndexViewModel}"/>
 <c:set var="ctxPath" value="${pageContext.request.contextPath}"/>
@@ -120,6 +121,12 @@
                 onclick="popupStart(600, 900, '${carlos:forJavaScriptAttribute(ctxPath)}/oscarMDS/ViewSearch?providerNo=${carlos:forUriComponent(vm.providerNo())}', 'search'); return false;">
             <fmt:message key="oscarMDS.index.btnSearch"/>
         </button>
+        <oscar:oscarPropertiesCheck property="billregion" value="ON">
+            <button type="button" id="carlos-inbox-olis-search" class="btn btn-sm btn-light"
+                    onclick="popupStart(800, 1100, '${carlos:forJavaScriptAttribute(ctxPath)}/olis/search', 'olisSearch'); return false;">
+                <fmt:message key="olis.inbox.btnSearch"/>
+            </button>
+        </oscar:oscarPropertiesCheck>
         <c:choose>
             <c:when test="${vm != null && vm.legacyDocumentUploadEnabled()}">
                 <button type="button" class="btn btn-sm btn-light"

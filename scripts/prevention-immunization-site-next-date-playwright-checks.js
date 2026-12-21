@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Immunization site and next date. The injection layout's Site box (location), its "Other" site text (location2,
  * shown by changeSite()) and the next date's value are saved by no other check: prevention-brand-picker covers the

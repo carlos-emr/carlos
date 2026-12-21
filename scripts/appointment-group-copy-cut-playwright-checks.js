@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Group booking, copy/paste, cut/paste and the appointment card, driven from the day sheet.
  * Implements coverage plan §2.3 `appointment-group-copy-cut`.

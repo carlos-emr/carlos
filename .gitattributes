@@ -55,7 +55,6 @@ dependencies-lock-modern.json -diff linguist-generated
 *.min.css linguist-vendored
 
 # Generated documentation — exclude from language stats
-docs/static/javadoc/** linguist-generated
 .docusaurus/** linguist-generated
 
 # Database SQL — exclude from language stats (large reference data, not application code)

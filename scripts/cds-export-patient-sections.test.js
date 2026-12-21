@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 // Pins the section assertions cds-export-patient-sections-playwright-checks.js makes on a live export, so a
 // weakened assertion fails here without a deployment.
 const test = require('node:test');

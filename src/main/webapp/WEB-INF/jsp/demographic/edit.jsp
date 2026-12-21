@@ -1,4 +1,35 @@
 <%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 2
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
+
+--%>
+<%-- Modifications by CARLOS Contributors, 2026. --%>
+<%--
     edit.jsp - Patient Demographic Edit Form (Master Page)
 
     Served by DemographicEdit2Action which loads all data into request attributes.
@@ -99,15 +130,15 @@
 
         <link rel="stylesheet" href="${pageContext.request.contextPath}/demographic/master-record-forms.css?v=202608-2"/>
         <!-- main calendar program -->
-        <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>
-        <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar.js" integrity="sha384-jRfsgCDR3DW0N6FyUgjv4PlJ2Z7AFV5qUsaV9DD4/94YFmfYIrfDomSuOJIPNnrl"></script>
+        <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js" integrity="sha384-0DtMdCQCFL8O5lXJYl4eGBuRsCtqCfnkUr/L//e5gjGSBLG5U2ITNQ4YJq1pD1mE"></script>
+        <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar.js" integrity="sha384-60uRzsSJmOa61IeRhpvfrK4aurAGKFw9gbvkgzOdWr1BhqmRYkELNs0khcLeq+UR"></script>
 
         <!-- language for the calendar -->
         <%@ include file="record-calendar-language.jspf" %>
 
         <!-- the following script defines the Calendar.setup helper function, which makes
        adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar-setup.js" integrity="sha384-p79JAlrz6shqNfeOrxvD51N45bVn1xEjJK0frlpYC9ScIStMJw3vOmtD+yRekl17"></script>
+        <script type="text/javascript" src="<%=request.getContextPath()%>/share/calendar/calendar-setup.js" integrity="sha384-w+BNKTwnJXzI5dy9kycGxSQIj6N/IQhzrSVS7SSCXjzjqSt6lOugDCRKE9SAv/VV"></script>
 
         <script type="text/javascript" src="<%=request.getContextPath()%>/library/jquery/jquery-ui-1.14.2.min.js" integrity="sha384-tBcEcHGtNy7/Mx08+YxuvQ6v6s0N2jgehtFiT+bLtGwTj/txXtB/L5GqXfggm5sS"></script>
         <script defer src="${carlos:forHtmlAttribute(ctx)}/demographic/eligibilityDialog.js" integrity="sha384-E+O92F53hvPwKLhCrOvOw+iKRaS5mVwdUAuW6nox6Im+t/VdjIZtw2jekFTGiOOs"></script>

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // prevention-print-selection: what the Preventions page prints is what the clinician picks.
 // User path: E-Chart ▸ Preventions ▸ Enable Print ▸ untick / tick each prevention's box ▸ Print, or
 // Print Immunizations Only (the button Enable Print adds).

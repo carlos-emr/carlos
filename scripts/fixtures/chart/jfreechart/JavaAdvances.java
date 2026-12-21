@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Prints Java's integer glyph advances for the fonts the former measurement charts drew with
  * ("SansSerif", which "Tahoma" and "helvetica" resolve to as well: DejaVu Sans in the renderer's

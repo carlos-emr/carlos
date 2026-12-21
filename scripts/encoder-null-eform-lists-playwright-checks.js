@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The patient eForm lists opened from the Master Record, where no parentAjaxId is passed.
  * User path: Schedule > Search > Master Record > eForms (efmpatientformlist, same window) >

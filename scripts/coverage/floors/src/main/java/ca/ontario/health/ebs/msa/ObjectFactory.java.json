@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/ca/ontario/health/ebs/msa/ObjectFactory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 5,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 100.0,
+    "sourceBlob": "4ca57000ce254b3a03240dd883c743e32fc886aa"
+  },
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
+}

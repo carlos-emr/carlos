@@ -117,6 +117,9 @@
 	<!-- OntarioMD HRM SFTP transport beans; default-lazy-init="true" so non-Ontario deployments
 	     never instantiate or query hrm_sftp_* tables at startup. -->
 	<import resource="classpath:applicationContextHrmSftp.xml" />
+	<!-- OntarioMD OLIS dual-transport beans; default-lazy-init="true" so non-Ontario deployments
+	     never instantiate or query olis_* tables at startup. -->
+	<import resource="classpath:applicationContextOlis.xml" />
 	<!-- <context:component-scan base-package="io.github.carlos_emr.carlos.commn.dao" /> -->
 	
 	<!-- hibernated DAO -->

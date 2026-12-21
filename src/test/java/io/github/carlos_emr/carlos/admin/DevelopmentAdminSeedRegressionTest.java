@@ -1,8 +1,9 @@
 /**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
  *
- * This software is published under the GPL GNU General Public License;
- * you can redistribute it and/or modify it under the terms of the GPL.
+ * This software is published under the GNU Affero General Public License, version 3 or any later version;
+ * you can redistribute it and/or modify it under the terms of the AGPL.
  */
 package io.github.carlos_emr.carlos.admin;
 

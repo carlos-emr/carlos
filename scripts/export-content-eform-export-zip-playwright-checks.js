@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Manage eForms ▸ Export (the .zip a clinic shares between installs): the archive's CONTENT against the library row.
  * User path: Schedule ▸ Administration ▸ Forms ▸ Manage eForms ▸ the row's download (Export) icon.

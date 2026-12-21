@@ -260,7 +260,7 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label" for="hrm-max-size"><fmt:message key="hrm.admin.config.label.maxFileSizeBytes"/></label>
-                                <input id="hrm-max-size" name="maxFileSizeBytes" type="number" min="1048576" max="52428800"
+                                <input id="hrm-max-size" name="maxFileSizeBytes" type="number" min="1048576" max="26214400"
                                        class="form-control form-control-sm" value="${carlos:forHtmlAttribute(vault.maxFileSizeBytes())}"/>
                             </div>
                             <div class="col-md-4 d-flex align-items-end">

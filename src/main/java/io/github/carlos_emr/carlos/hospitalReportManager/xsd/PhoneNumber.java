@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import java.util.ArrayList;
@@ -9,31 +14,49 @@ import jakarta.xml.bind.annotation.XmlAttribute;
 import jakarta.xml.bind.annotation.XmlElementRef;
 import jakarta.xml.bind.annotation.XmlElementRefs;
 import jakarta.xml.bind.annotation.XmlType;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PhoneNumberType;
 
-/*
- * This class specifies class file version 49.0 but uses Java 6 signatures.  Assumed Java 6.
+
+/**
+ * A phone number and its type ({@code phoneNumberType}). The number is given either whole
+ * ({@code phoneNumber}) or in parts ({@code areaCode}, {@code number} and {@code exchange}), with
+ * an optional {@code extension} in either form.
  */
-@XmlAccessorType(value=XmlAccessType.FIELD)
-@XmlType(name="phoneNumber", propOrder={"content"})
+@XmlAccessorType(XmlAccessType.FIELD)
+@XmlType(name = "phoneNumber", propOrder = {
+    "content"
+})
 public class PhoneNumber {
-    @XmlElementRefs(value={@XmlElementRef(name="number", namespace="cds_dt", type=JAXBElement.class), @XmlElementRef(name="phoneNumber", namespace="cds_dt", type=JAXBElement.class), @XmlElementRef(name="exchange", namespace="cds_dt", type=JAXBElement.class), @XmlElementRef(name="areaCode", namespace="cds_dt", type=JAXBElement.class), @XmlElementRef(name="extension", namespace="cds_dt", type=JAXBElement.class)})
+
+    @XmlElementRefs({
+        @XmlElementRef(name = "phoneNumber", namespace = "cds_dt", type = JAXBElement.class, required = false),
+        @XmlElementRef(name = "extension", namespace = "cds_dt", type = JAXBElement.class, required = false),
+        @XmlElementRef(name = "areaCode", namespace = "cds_dt", type = JAXBElement.class, required = false),
+        @XmlElementRef(name = "number", namespace = "cds_dt", type = JAXBElement.class, required = false),
+        @XmlElementRef(name = "exchange", namespace = "cds_dt", type = JAXBElement.class, required = false)
+    })
     protected List<JAXBElement<String>> content;
-    @XmlAttribute(required=true)
+    @XmlAttribute(name = "phoneNumberType", required = true)
     protected PhoneNumberType phoneNumberType;
 
+    /**
+     * Returns the number's elements in document order, as a live list: {@code phoneNumber}, or
+     * {@code areaCode}, {@code number} and {@code exchange}, each form with an optional
+     * {@code extension}. xjc keeps them in one list because {@code extension} belongs to both
+     * forms.
+     */
     public List<JAXBElement<String>> getContent() {
-        if (this.content == null) {
-            this.content = new ArrayList<JAXBElement<String>>();
+        if (content == null) {
+            content = new ArrayList<>();
         }
         return this.content;
     }
 
     public PhoneNumberType getPhoneNumberType() {
-        return this.phoneNumberType;
+        return phoneNumberType;
     }
 
     public void setPhoneNumberType(PhoneNumberType value) {
         this.phoneNumberType = value;
     }
+
 }

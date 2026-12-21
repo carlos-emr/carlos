@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL version 3 or later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // Pins the pure parts of the provider-linking-rules browser check (issue #3971): the synthetic
 // CML message the lab upload parses, and the cleanup statements that put a shared database back.

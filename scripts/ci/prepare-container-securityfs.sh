@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Run inside the privileged disposable validation container before package installation.
 set -euo pipefail
 if [ "${CARLOS_DISPOSABLE_HOST:-}" != true ]; then

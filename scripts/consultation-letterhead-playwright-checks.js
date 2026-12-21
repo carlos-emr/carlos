@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // consultation-letterhead: the letterhead a referral goes out on.
 // User path:
 //   1. E-Chart ▸ Consultations "+" (a new request) ▸ Letterhead: choosing a provider shows that

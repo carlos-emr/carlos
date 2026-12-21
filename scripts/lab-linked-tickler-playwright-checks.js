@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * lab-linked-tickler — a lab result with ticklers attached to it still opens, and lists them (#4722):
  *   Schedule ▸ Inbox ▸ the lab's row ▸ the lab display ▸ Tickler (tickler/ForwardDemographicTickler

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * BC Invoice List: a claim's sequence-number link, which opens that claim's MSP remittance lines (teleplanS00, the
  * S00 records of the MSP remittance) in the RecValues window. billing-bc-remittance-upload opens the remittance by RA

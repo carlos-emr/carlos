@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/Weight.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 10.0,
+    "instructions": 12.5,
+    "branches": 100.0,
+    "sourceBlob": "a1c197213b1b94867dd7fbc5b80bb4d0562d493a"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

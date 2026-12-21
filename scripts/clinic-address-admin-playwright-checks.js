@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * clinic-address-admin — the clinic's own name and address, edited the way an administrator does:
  *   Schedule ▸ Administration ▸ System Management ▸ Clinic/Agency Address (admin/ManageClinic, in the

@@ -3,10 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/util/LabVersionComparator.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 48,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "08d8105eefe872495d8729f7324e58cf35403ddb"
+    "sourceBlob": "2d845c732f60bb800aa356a8175fb207b580ee7e"
   },
-  "evidenceSha256": "dbf9962c95ad1572a60281b759ee8a48e7d2c9efca4504a131f70bdaa537df94"
+  "evidenceSha256": "18ce80fd384d94223750e1a263dd2e9cf706fa1de2fe00ff8221073c28b666fa"
 }

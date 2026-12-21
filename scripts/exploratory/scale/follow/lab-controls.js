@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // Independent replay. Read the saved CARLOS results, and create the same
 // two-test reports in the 2026 Ontario OSCAR 19 demo for selected cases.

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (c) 2026 CARLOS Contributors
 // One synthetic correction per published explanatory code. Keep the original
 // submitted family month intact. No import, posting or save in this probe.

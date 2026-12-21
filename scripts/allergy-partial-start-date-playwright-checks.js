@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // allergy-partial-start-date: an allergy whose start is known only to the year, or the year and month.
 // The Start Date box says "(yyyy-mm-dd OR yyyy-mm OR yyyy)". The date lives in allergies.start_date
 // (the first day of the period) and its precision in partial_date (table_name 1 = allergies,

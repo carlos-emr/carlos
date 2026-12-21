@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // #5813: a lone empty text parameter survives upload/edit/reopen/run.
 // #5725: four native report instances in ONE context/login, including two
 // additional instances of the same template. Never intercept the clear beacon.

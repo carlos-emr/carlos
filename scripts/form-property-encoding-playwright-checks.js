@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Rendered-output check for FormPropertyEncoder (#6630, #6878). formInvoice.jsp and formGrowthChart.jsp
 // write stored values into HTML attributes and a textarea. This check stores a hostile synthetic value where
 // each page reads it, opens both pages through their real form routes, and asserts that the browser shows the

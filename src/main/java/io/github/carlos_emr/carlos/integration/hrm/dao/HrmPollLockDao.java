@@ -116,6 +116,44 @@ public class HrmPollLockDao extends AbstractDaoImpl<HrmPollLock> {
     }
 
     /**
+     * Renews an active lease lock only if it is currently owned by {@code ownerNode} and has not
+     * expired or been reclaimed by another worker.
+     *
+     * @param lockName      String lock name
+     * @param ownerNode     String owning lease token
+     * @param now           Instant current UTC timestamp
+     * @param leaseDuration Duration new lease extension from {@code now}
+     * @param auditUser     String audit user identifier
+     * @return boolean {@code true} if the lease was still owned by {@code ownerNode} and renewed
+     */
+    public boolean renewLease(
+            String lockName,
+            String ownerNode,
+            Instant now,
+            Duration leaseDuration,
+            String auditUser) {
+        if (lockName == null || lockName.isBlank()
+                || ownerNode == null || ownerNode.isBlank()
+                || now == null
+                || leaseDuration == null || leaseDuration.isZero() || leaseDuration.isNegative()) {
+            return false;
+        }
+        Instant newExpiresAt = now.plus(leaseDuration);
+        Query query = entityManager.createQuery(
+                "UPDATE HrmPollLock l "
+                        + "SET l.expiresAt = :expiresAt, "
+                        + "l.lastUpdateUser = :auditUser, l.lastUpdateDate = :now "
+                        + "WHERE l.lockName = :lockName AND l.ownerNode = :ownerNode "
+                        + "AND l.expiresAt > :now");
+        query.setParameter("expiresAt", newExpiresAt);
+        query.setParameter("auditUser", auditUser);
+        query.setParameter("now", now);
+        query.setParameter("lockName", lockName);
+        query.setParameter("ownerNode", ownerNode);
+        return query.executeUpdate() > 0;
+    }
+
+    /**
      * Releases a lease lock only if it is currently owned by {@code ownerNode}.
      *
      * @param lockName  String lock name

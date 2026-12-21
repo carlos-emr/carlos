@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Coverage plan §2.4 patient identification, health card swipe. User paths:
 // Schedule ▸ Search ▸ type an Ontario health card track into the keyword box (any mode) ▸ Search,
 // and the same track swiped with no field focused (the search page's global card listener);

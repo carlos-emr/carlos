@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 package io.github.carlos_emr.carlos.utility.xml;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -75,6 +75,7 @@ public final class XmlBaselineAssertions {
                 expected = expected.replace("<" + property + ">2026-07-15T13:14:15</" + property + ">",
                         "<" + property + ">2026-07-15T13:14:15-04:00</" + property + ">");
         }
+        if (HRM_PACKAGE.equals(type.getPackageName())) expected = withRegeneratedHrmDateForms(expected);
         if (!java.util.Set.of("FilterDefinitionTransfer", "AppointmentExtTo").contains(type.getSimpleName())) return expected;
         var factory = XmlUtils.createSecureDocumentBuilderFactory();
         factory.setNamespaceAware(true);
@@ -88,6 +89,38 @@ public final class XmlBaselineAssertions {
             var field = root.getElementsByTagName("hPhoneExt").item(0);
             var status = root.getElementsByTagName("status").item(0);
             if (field != null && status != null) root.insertBefore(field, status.getNextSibling());
+        }
+        var output = new StringWriter();
+        XmlUtils.createSecureTransformerFactory().newTransformer().transform(
+                new javax.xml.transform.dom.DOMSource(document), new javax.xml.transform.stream.StreamResult(output));
+        return output.toString();
+    }
+
+    private static final String HRM_PACKAGE = "io.github.carlos_emr.carlos.hospitalReportManager.xsd";
+    private static final String CAPTURED_STAMP = "2026-07-15T13:14:15.000-04:00";
+    private static final java.util.Map<String, String> HRM_SCHEMA_DATE_FORMS = java.util.Map.of(
+            "Date", "2026-07-15-04:00", "Expirydate", "2026-07-15-04:00",
+            "YearOnly", "2026-04:00", "YearMonth", "2026-07-04:00");
+
+    /**
+     * The one output change of the HRM report classes regenerated with xjc 4.0.9 from the bundled
+     * HRM 1.1.2 schema. The classes they replaced were decompiled from a 2013 jar built with a JAXB
+     * 2.1-era xjc, which gave a field its XML Schema type only where the schema named a built-in
+     * type directly. From JAXB 2.2.10 on, xjc also types a field declared with a schema-defined
+     * restriction of one, such as {@code cds_dt:dateYYYY} (an {@code xs:gYear}), and Glassfish
+     * prints a typed calendar value in its type's lexical form. So the captured timestamp in these
+     * date, year and year-month elements is now written as the schema requires; element order and
+     * every other value are unchanged. The frozen MOXy bytes stay unchanged as reader input.
+     */
+    private static String withRegeneratedHrmDateForms(String legacyXml) throws Exception {
+        var factory = XmlUtils.createSecureDocumentBuilderFactory();
+        factory.setNamespaceAware(true);
+        var document = factory.newDocumentBuilder().parse(new InputSource(new StringReader(legacyXml)));
+        var elements = document.getElementsByTagNameNS("cds_dt", "*");
+        for (int i = 0; i < elements.getLength(); i++) {
+            Node element = elements.item(i);
+            String form = HRM_SCHEMA_DATE_FORMS.get(element.getLocalName());
+            if (form != null && CAPTURED_STAMP.equals(element.getTextContent())) element.setTextContent(form);
         }
         var output = new StringWriter();
         XmlUtils.createSecureTransformerFactory().newTransformer().transform(

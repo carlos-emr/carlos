@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Issue #4992, the Rh immune globulin (RH) workflow around the RH form. Finding numbers are the findings log's
 // (docs/ui-tests/app-findings-log.md); the issue numbers the same findings 284 to 290.
 //   287  the WorkFlow queue's RH link left the application (../form/... against a context-root base) and named a

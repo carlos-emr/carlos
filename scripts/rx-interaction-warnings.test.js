@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. Licensed under GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {render, create, watch, UNAVAILABLE, NOT_CHECKED} = require('../src/main/webapp/share/javascript/rx-interaction-warnings');

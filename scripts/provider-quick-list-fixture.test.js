@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),{validateRows}=require('./lib/provider-quick-list-fixture');
 const options={provider:'999998',names:['native'],start:'2026-11-01 06:00:00',end:'2026-11-01 06:10:00'},before=[['1','999998','previous',null]],native=['2','999998','native','2026-11-01 06:05:00'];

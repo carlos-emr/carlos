@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Copyright (c) 2026 CARLOS Contributors. */
 // Real Chromium companion to note-format-toolbar.test.js: a formatting button must be one step on
 // the note box's own undo stack. Setting textarea.value would drop every edit typed before it from

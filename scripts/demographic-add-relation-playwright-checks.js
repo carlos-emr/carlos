@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Issue #3352: open/search/select is read-only; saving a relation requires POST.
  * Owns two synthetic patients and their relationships. Run exclusively.
  * Uses the common BASE_URL, TEST_*, CHROME_PATH and MYSQL_* harness contract.

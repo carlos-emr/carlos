@@ -490,7 +490,7 @@ class HrmBatch9dHardeningUnitTest extends CarlosUnitTestBase {
                 Path.of("src/main/webapp/WEB-INF/jsp/hospitalReportManager/adminHrmConfig.jsp"),
                 StandardCharsets.UTF_8);
         assertThat(adminConfigJsp)
-                .contains("min=\"1048576\" max=\"52428800\"")
+                .contains("min=\"1048576\" max=\"26214400\"")
                 .contains("name=\"clearKnownHosts\"");
 
         String leftNavJspf = Files.readString(

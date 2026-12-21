@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Issue #4674, the Vascular Tracker (VT) save. The validation result was overwritten by each later check, so an
 // invalid value was saved whenever the visit date was valid; a refused save then redirected to a fresh form that had
 // lost both the typed values and the reason; and Save & Exit committed its measurements before the form row.
