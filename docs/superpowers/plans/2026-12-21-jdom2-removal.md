@@ -991,7 +991,8 @@ No step here changes code. A failure goes back to the task that owns the code.
   ```bash
   python3 scripts/legal/relicense_gpl3_headers.py --check
   bash scripts/lint/check-encoder-null-safety.sh
-  bash scripts/lint/check-bdd-test-naming.sh $(git diff --name-only --diff-filter=A origin/release/2026.08 -- 'src/test/*.java')   # its default roots do not include these packages
+  T=src/test/java/io/github/carlos_emr/carlos
+  bash scripts/lint/check-bdd-test-naming.sh $T/billing/CA $T/billings/ca $T/commn/dao $T/commn/model $T/demographic/cdsimport $T/documentManager/htmlpdf $(git diff --name-only --diff-filter=A origin/release/2026.08 -- 'src/test/*.java')   # the script's six default roots plus the added tests: its default roots do not include these packages, and it fails below 100 scanned files
   git grep -n "org\.jdom" -- src dependencies-lock.json   # only JdomRemovalPolicyUnitTest
   git grep -n -i "jdom" -- pom.xml                         # only the ban-obsolete-jdom enforcer execution
   git grep -n -i "jdom" -- 'src/*.java' 'src/*.jsp'         # only JdomRemovalPolicyUnitTest
