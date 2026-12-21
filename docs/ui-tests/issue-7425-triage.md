@@ -9,8 +9,8 @@ These checks pass on debs built from that branch (`dpkg-buildpackage` in Ubuntu 
 | el-jstl-pages | `addEditProfessionalContact.jsp` compares `phoneContactType eq '3'`, so a non-numeric type no longer throws. The check also reads the keyword from `data-keyword`; #7212 moved it there from an inline script string. |
 | session-state-two-window-isolation | `MsgDisplayDemographicMessages2Action` answers 404 for a missing or malformed `demographic_no` and logs it at WARN. |
 | classic-note-editor-billing-link | The classic editor's "add billing" row is gated on `_billing` read. The 18 other `caisirole:SecurityAccess` blocks are #7448. |
-| billing-on-reports-inr-eoy | `BillingMohReportHtmlComposer` transforms ES/OU reports on the server, with the DOCTYPE refused and secure processing on. The browser script is gone. The check's INR-edit step now excuses its self-closing popup's abandoned `logoutBroadcast.js` load. |
-| boundary-messaging-text | `messengerMarkdown.js` escapes entity-shaped `&` outside code before the viewer and the reply quote load a body. |
+| billing-on-reports-inr-eoy | `BillingMohReportHtmlComposer` transforms ES/OU reports on the server, with the DOCTYPE refused and secure processing on. A file saved with a byte order mark is still read. The browser script is gone. The check's INR-edit step now excuses its self-closing popup's abandoned `logoutBroadcast.js` load. |
+| boundary-messaging-text | When a message is sent, the compose page escapes each entity-shaped `&` outside code (`messengerMarkdown.js`), so the viewer shows `&amp;` as typed. The viewer itself transforms nothing, so an eForm's HTML-encoded message body is still shown decoded; the check now pins that case too. |
 | billing-on-7154-claims (A14) | The single-click assertion moved to `billing-on-single-click`, which runs under the new `on-billing-single-click` property profile. |
 
 How it was run:
