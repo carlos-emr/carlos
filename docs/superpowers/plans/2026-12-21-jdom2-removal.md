@@ -1000,7 +1000,7 @@ No step here changes code. A failure goes back to the task that owns the code.
   bash scripts/lint/check-bdd-test-naming.sh $T/billing/CA $T/billings/ca $T/commn/dao $T/commn/model $T/demographic/cdsimport $T/documentManager/htmlpdf $(git diff --name-only --diff-filter=A origin/release/2026.08 -- 'src/test/*.java')   # the script's six default roots plus the added tests: its default roots do not include these packages, and it fails below 100 scanned files
   git grep -n "org\.jdom" -- src dependencies-lock.json   # only JdomRemovalPolicyUnitTest
   git grep -n -i "jdom" -- pom.xml                         # only the ban-obsolete-jdom enforcer execution
-  git grep -n -i "jdom" -- 'src/*.java' 'src/*.jsp'         # only JdomRemovalPolicyUnitTest and provenance notes saying the output contract was frozen from JDOM 2.0.6.1: utility/xml/tree package-info and XmlTreeWriter, XmlGoldens, ArchiveDeletedRecordsXmlUnitTest, XmlCharactersUnitTest
+  git grep -n -i "jdom" -- 'src/*.java' 'src/*.jsp'         # only JdomRemovalPolicyUnitTest and provenance notes saying the output contract was frozen from JDOM 2.0.6.1: utility/xml/tree package-info and XmlTreeWriter, XmlGoldens, ArchiveDeletedRecordsXmlUnitTest, XmlCharactersUnitTest, XmlDocumentUnitTest, XmlElementUnitTest, XmlTreeParserSecurityUnitTest, XmlTreeParserUnitTest, XmlTreeWriterUnitTest
   for f in $(git diff --name-only --diff-filter=A origin/release/2026.08 -- '*.java'); do sed -n 2p "$f" | grep -q "AGPL-3.0-or-later" || echo "MISSING AGPL: $f"; done   # no output
   git diff --stat origin/release/2026.08 -- .github database docs/static   # no output
   ```

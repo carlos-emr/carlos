@@ -238,8 +238,9 @@ The save and execution paths validate report criteria, including criteria loaded
   `src/test/resources/xml/tree-parity/`. Never edit a golden to pass a test; fix the code. Do not use the
   JDK DOM to write such text: it sorts attributes.
 - Tree nodes and parsers are not thread-safe: never keep an `XmlDocument`, `XmlElement` or `XmlTreeParser`
-  in a static or shared field (`JdomRemovalPolicyUnitTest`). Never log XML content.
-- No JDOM: the `ban-obsolete-jdom` enforcer rule and `JdomRemovalPolicyUnitTest` fail the build on it.
+  in a static or shared field. `JdomRemovalPolicyUnitTest` fails a one-line field with a modifier (generics
+  included); reviewers check package-private fields and JSP `<%! %>` declarations. Never log XML content.
+- No JDOM: the `ban-obsolete-jdom` enforcer rule and `JdomRemovalPolicyUnitTest` (`src/main/java`, JSPs, `src/test/java`, `pom.xml`) fail the build on it.
   See `docs/xml-tree.md`.
 
 ## Generic DAO Paging Order

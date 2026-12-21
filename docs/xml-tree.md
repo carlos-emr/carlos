@@ -30,7 +30,7 @@ XmlElement root = document.getRootElement();
 
 The parser is the JDK's own SAX parser, taken from
 `SAXParserFactory.newDefaultInstance()` and never from a provider found on the
-class path (`JdkXmlProviderUnitTest` pins this). It builds the tree from SAX
+class path (`XmlTreeParserSecurityUnitTest.shouldUseTheJdkParser_notADiscoveredProvider` pins this). It builds the tree from SAX
 content and lexical events. Its protections:
 
 - **Every `DOCTYPE` is refused**, before any entity is resolved.
@@ -167,7 +167,12 @@ Nothing in a tree is thread-safe, and neither is `XmlTreeParser`. Create a parse
 and its trees where they are used. **Never store an `XmlDocument`, an `XmlElement`
 or an `XmlTreeParser` in a static field or in a field of a shared (Spring
 singleton) object.** `JdomRemovalPolicyUnitTest.shouldHoldNoXmlTreeNode_inAField`
-fails the build on a field declaration of that kind. `XmlNamespace`, the leaf
+fails the build on a single-line field in `src/main/java` (outside the tree package) that
+is declared with a modifier (`private`, `protected`, `public`, `static` or `final`, after any
+same-line annotations) and whose type is or contains one of those three types, generic holders such
+as `Map<String, XmlDocument>` included. It does not see a package-private field (no modifier), a
+declaration split over several lines or a JSP `<%! %>` declaration, so a reviewer checks those by
+hand. `XmlNamespace`, the leaf
 records, `XmlAttribute` and `XmlFormat` are immutable and may be shared.
 
 ## How equivalence with JDOM was proven
@@ -199,16 +204,20 @@ before any caller was ported, and then checked a second way.
 
 Output that is allowed to differ from JDOM's is limited to server log lines that
 print the exception from a failed parse or a refused value (now
-`SAXParseException` and `IllegalArgumentException`), and the CDS ruleset
-fingerprint, which included the JDOM jar. See the
+`SAXParseException` and `IllegalArgumentException`), the CDS ruleset
+fingerprint, an identity value rather than output, which included the JDOM jar,
+and line endings when a site set the `org.jdom2.output.LineSeparator` system
+property, which JDOM read and nothing reads now. See the
 [2026.08 release notes](release-notes-2026.08.md).
 
 ## Never add JDOM back
 
 JDOM is banned: the `ban-obsolete-jdom` enforcer execution in `pom.xml` fails the
 build on `org.jdom:jdom2` anywhere in the dependency graph, and
-`JdomRemovalPolicyUnitTest` fails on any reference to the library in source, JSP,
-test, `pom.xml` or `dependencies-lock.json`. Use the tree. If it lacks something a
+`JdomRemovalPolicyUnitTest` fails on a reference to the library's package in
+`src/main/java`, `src/main/webapp` (JSPs included) or `src/test/java`, on the
+dependency in `pom.xml` and on any mention in `dependencies-lock.json`. It does not
+read `src/main/resources`. Use the tree. If it lacks something a
 caller needs, add the smallest method and pin its output with a test; the package
 documentation explains why it stays small. The history and the reason for an
 ordered tree rather than the DOM are in [JDOM2 removal](jdom2-maintenance.md).
