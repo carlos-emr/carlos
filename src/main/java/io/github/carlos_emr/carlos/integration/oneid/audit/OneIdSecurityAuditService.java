@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdSecurityAuditDao;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdExactBytes;
 import io.github.carlos_emr.carlos.integration.oneid.model.OneIdSecurityAudit;
 import io.github.carlos_emr.carlos.integration.oneid.protocol.OneIdTokenValidator;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,10 +56,14 @@ public class OneIdSecurityAuditService {
     /**
      * Constructs the audit service with its single-entity DAO and UTC clock.
      *
+     * <p>The clock is named: the HRM, OLIS and ONE ID contexts each define a {@link Clock} bean, so an
+     * unqualified one leaves Spring three candidates and the whole application context fails to
+     * start.</p>
+     *
      * @param auditDao OneIdSecurityAuditDao audit table DAO
-     * @param clock    Clock injectable UTC clock
+     * @param clock    Clock injectable UTC clock ({@code oneIdClock})
      */
-    public OneIdSecurityAuditService(OneIdSecurityAuditDao auditDao, Clock clock) {
+    public OneIdSecurityAuditService(OneIdSecurityAuditDao auditDao, @Qualifier("oneIdClock") Clock clock) {
         this.auditDao = Objects.requireNonNull(auditDao, "auditDao");
         this.clock = Objects.requireNonNull(clock, "clock");
     }
