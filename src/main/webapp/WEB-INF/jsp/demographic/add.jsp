@@ -139,8 +139,8 @@
         <script src="${pageContext.request.contextPath}/js/demographic/registration-jquery.js" integrity="sha384-6j5osSCgcaCyfekf/224AGyKQd6L001nMuOICtir8FkklodJQBu0ncLylQ3GAgpe"></script>
 
         <!-- main calendar program -->
-        <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js" integrity="sha384-5JqMv4L/Xa0hfvtF06qboNdhvuYXUku9ZrhZh3bSk8VXF0A/RuSLHpLsSV9Zqhl6"></script>
-        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js" integrity="sha384-Z4OMhlZkDA+kRAdEBUa52ZxJBZpSwg9TG9wTe58PolFdoSJyqP54aBuvVs27d9IS"></script>
+        <script src="${pageContext.request.contextPath}/library/flatpickr/flatpickr.min.js" integrity="sha384-0DtMdCQCFL8O5lXJYl4eGBuRsCtqCfnkUr/L//e5gjGSBLG5U2ITNQ4YJq1pD1mE"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar.js" integrity="sha384-60uRzsSJmOa61IeRhpvfrK4aurAGKFw9gbvkgzOdWr1BhqmRYkELNs0khcLeq+UR"></script>
 
         <!-- language for the calendar -->
         <%@ include file="record-calendar-language.jspf" %>
