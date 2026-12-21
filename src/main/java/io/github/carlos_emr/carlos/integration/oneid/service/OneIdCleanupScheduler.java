@@ -206,6 +206,21 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
+    private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartRevocationProvider;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSmartGrantRevocation(
+            org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> provider) {
+        this.smartRevocationProvider = provider;
+    }
+
+    private io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator resolveSmartRevocationIfOntario() {
+        if (smartRevocationProvider == null || !availability.isOntarioBillingRegion()) {
+            return null;
+        }
+        return smartRevocationProvider.getIfAvailable();
+    }
+
     /**
      * Adapts Spring's {@link JavaMailSender} to {@link OneIdNotificationOutboxService.NotificationSender},
      * returning {@code null} whenever SMTP host configuration is absent or blank so outbox rows remain
@@ -354,6 +369,7 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
     }
 
     private int reconcileDenyLatches(Instant now) {
+        var smart = resolveSmartRevocationIfOntario();
         List<String> handles = denyLatch.snapshotPendingGrantReconciliations();
         List<String> handlesToClear = new ArrayList<>();
         for (String handleSha : handles) {
@@ -367,6 +383,9 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
                     browserGrantDao.merge(grant);
                     cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
                 }
+                if (smart != null) {
+                    smart.revokeByOneIdBrowserGrantId(grant.getId(), "ONEID_DENY_LATCH_RECONCILED");
+                }
             }
             handlesToClear.add(handleSha);
         }
@@ -376,6 +395,9 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
         for (Integer secNo : securityNos) {
             browserGrantDao.revokeActiveBySecurityNo(secNo, now);
             cleanupQueueDao.transitionHeldToPendingBySecurityNo(secNo, now);
+            if (smart != null) {
+                smart.revokeBySecurityNo(secNo, "ONEID_DENY_LATCH_RECONCILED");
+            }
             securityNosToClear.add(secNo);
         }
 

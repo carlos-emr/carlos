@@ -106,6 +106,22 @@ public class AccountAccessRevocationService {
         return oneIdLifecycleProvider.getIfAvailable();
     }
 
+    private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartGrantRevocationProvider;
+
+    @Autowired(required = false)
+    void setSmartGrantRevocation(
+            org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> provider) {
+        this.smartGrantRevocationProvider = provider;
+    }
+
+    private io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator resolveSmartRevocationIfOntario() {
+        if (smartGrantRevocationProvider == null
+                || !new io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability().isOntarioBillingRegion()) {
+            return null;
+        }
+        return smartGrantRevocationProvider.getIfAvailable();
+    }
+
     /** Monotonic revocation sequence counter used to fence in-flight logins against concurrent revocations. */
     private final AtomicLong revocationSequence = new AtomicLong(0L);
     private final ConcurrentHashMap<Integer, Long> loginRevocationEpoch = new ConcurrentHashMap<>();
@@ -401,6 +417,10 @@ public class AccountAccessRevocationService {
 
     private Revoked deleteLoginGrants(Integer securityNo, String providerNo) {
         if (mobile != null && securityNo != null) mobile.withdrawLogin(securityNo);
+        var smart = resolveSmartRevocationIfOntario();
+        if (smart != null && securityNo != null) {
+            smart.revokeBySecurityNo(securityNo, "ACCOUNT_LOGIN_REVOKED");
+        }
         int revokedSoap = securityNo != null && securityNo > 0 ? soapTokens.revokeAllForAccountChange(securityNo) : 0;
         int revokedOAuth = 0;
         if (providerNo != null && !providerNo.isBlank()) {
@@ -451,6 +471,10 @@ public class AccountAccessRevocationService {
         List<Security> logins = null;
         try {
             if (mobile != null) mobile.withdrawProvider(providerNo);
+            var smart = resolveSmartRevocationIfOntario();
+            if (smart != null) {
+                smart.revokeByProviderNo(providerNo, reason.name());
+            }
             var oneId = resolveOneIdLifecycleIfOntario();
             if (oneId != null && (reason == Reason.PROVIDER_DEACTIVATED || reason == Reason.PROVIDER_REACTIVATED)) {
                 oneId.onProviderOrRoleChanged(providerNo, resolveAuditProviderNo(actor, providerNo), null);

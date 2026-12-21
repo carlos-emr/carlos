@@ -342,5 +342,39 @@
             <result name="success">/WEB-INF/jsp/admin/olis/consentReport.jsp</result>
         </action>
 
+        <!-- OntarioMD Contextual Launch ONE ID step-up resume endpoint (/econsult/resume). -->
+        <action name="econsult/resume" class="io.github.carlos_emr.carlos.integration.ereferral.web.ResumeEConsultLaunch2Action">
+            <result name="success">/WEB-INF/jsp/launch/econsultResume.jsp</result>
+        </action>
+
+        <!-- Ontario eReferral/eConsult clinician workqueue, detail, PDF packet & POST-only mutators (_con r/w). -->
+        <action name="ereferral/viewWorkqueue" class="io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action">
+            <result name="success">/WEB-INF/jsp/integration/ereferral/workqueue.jsp</result>
+        </action>
+        <action name="ereferral/viewDetail" class="io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralDetail2Action">
+            <result name="success">/WEB-INF/jsp/integration/ereferral/detail.jsp</result>
+        </action>
+        <action name="ereferral/printPacket" class="io.github.carlos_emr.carlos.integration.ereferral.web.PrintEReferralPacket2Action"/>
+        <action name="ereferral/downloadPdf" class="io.github.carlos_emr.carlos.integration.ereferral.web.EReferralPdfDownload2Action"/>
+        <action name="ereferral/sendMessage" class="io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action"/>
+        <action name="ereferral/revokeRequest" class="io.github.carlos_emr.carlos.integration.ereferral.web.RevokeEReferralRequest2Action"/>
+        <action name="ereferral/reconcileCorrection" class="io.github.carlos_emr.carlos.integration.ereferral.web.ReconcileEReferralCorrection2Action"/>
+        <action name="ereferral/convertToReferral" class="io.github.carlos_emr.carlos.integration.ereferral.web.ConvertEConsultToReferral2Action"/>
+
+        <!-- Ontario eReferral/eConsult admin routes (_admin.ereferral r/w). -->
+        <action name="admin/ereferral/viewSettings" class="io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralSettings2Action">
+            <result name="success">/WEB-INF/jsp/integration/ereferral/adminSettings.jsp</result>
+        </action>
+        <action name="admin/ereferral/saveSettings" class="io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action"/>
+        <action name="admin/ereferral/requeueMessage" class="io.github.carlos_emr.carlos.integration.ereferral.web.RequeueEReferralMessage2Action"/>
+
+        <!-- SMART-on-FHIR v2.0 client & signing key admin routes (_admin.smart r/w). -->
+        <action name="admin/smart/viewClients" class="io.github.carlos_emr.carlos.integration.smart.web.ViewSmartClients2Action">
+            <result name="success">/WEB-INF/jsp/integration/smart/adminClients.jsp</result>
+        </action>
+        <action name="admin/smart/saveClient" class="io.github.carlos_emr.carlos.integration.smart.web.SaveSmartClient2Action"/>
+        <action name="admin/smart/rotateKey" class="io.github.carlos_emr.carlos.integration.smart.web.RotateSmartSigningKey2Action"/>
+        <action name="admin/smart/revokeGrants" class="io.github.carlos_emr.carlos.integration.smart.web.RevokeSmartGrants2Action"/>
+
     </package>
 </struts>
