@@ -73,8 +73,10 @@ class CdsTransferPermissionSeedMariaDbIntegrationTest {
             assertThat(rows.next()).isTrue();
             assertThat(rows.getInt(1))
                     .as("all fresh Ontario permission rows, including conditional reference seeds")
-                    // 530 before V1.0.59.89, which seeds _admin.olis (admin) and _olis (admin, doctor).
-                    .isEqualTo(533);
+                    // 530, then 533 from V1.0.59.89 (_admin.olis for admin, _olis for admin and doctor),
+                    // then 537 from V1.0.59.90 (_admin.ereferral and _admin.smart for admin, _ereferral
+                    // for admin and doctor).
+                    .isEqualTo(537);
         }
         for (String object : List.of("_cds_import", "_cds_export")) {
             var privileges = new Properties();

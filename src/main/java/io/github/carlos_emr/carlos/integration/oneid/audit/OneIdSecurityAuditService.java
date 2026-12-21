@@ -56,9 +56,9 @@ public class OneIdSecurityAuditService {
     /**
      * Constructs the audit service with its single-entity DAO and UTC clock.
      *
-     * <p>The clock is named: the HRM, OLIS and ONE ID contexts each define a {@link Clock} bean, so an
-     * unqualified one leaves Spring three candidates and the whole application context fails to
-     * start.</p>
+     * <p>The clock is named: the HRM, OLIS, ONE ID and eReferral contexts each define a {@link Clock}
+     * bean, so an unqualified one leaves Spring several candidates and the whole application context
+     * fails to start.</p>
      *
      * @param auditDao OneIdSecurityAuditDao audit table DAO
      * @param clock    Clock injectable UTC clock ({@code oneIdClock})
