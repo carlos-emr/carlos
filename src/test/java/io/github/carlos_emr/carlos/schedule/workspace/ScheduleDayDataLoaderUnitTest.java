@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
@@ -107,8 +108,10 @@ class ScheduleDayDataLoaderUnitTest {
         when(access.hasPrivilege(eq("_tickler"), eq("r"), anyString())).thenReturn(true);
         when(ticklerDao.findActiveByDemographicNosAndDate(any(), any())).thenAnswer(call -> {
             Map<Integer, List<Tickler>> found = new HashMap<>();
+            // The message names the date asked for, so a date's ticklers cannot pass for another's.
+            LocalDate asked = ScheduleWallClock.localDate(call.getArgument(1));
             for (Integer patient : call.<List<Integer>>getArgument(0)) {
-                found.put(patient, List.of(tickler("FAKE tickler " + patient), tickler(null)));
+                found.put(patient, List.of(tickler("FAKE tickler " + patient + " " + asked), tickler(null)));
             }
             return found;
         });
@@ -189,8 +192,8 @@ class ScheduleDayDataLoaderUnitTest {
 
         assertThat(data.demographics()).containsOnlyKeys(ANNA, BOB);
         assertThat(data.custom()).containsOnlyKeys(ANNA);
-        assertThat(data.ticklers()).containsEntry(new TicklerKey(ANNA, TODAY), List.of("FAKE tickler 6001"))
-                .containsEntry(new TicklerKey(BOB, TODAY), List.of("FAKE tickler 6002"));
+        assertThat(data.ticklers()).containsEntry(new TicklerKey(ANNA, TODAY), List.of("FAKE tickler 6001 " + TODAY))
+                .containsEntry(new TicklerKey(BOB, TODAY), List.of("FAKE tickler 6002 " + TODAY));
         assertThat(data.preventions()).containsExactly(Map.entry(ANNA, "[flu=FAKE flu due]"));
         assertThat(data.doctorColours()).containsExactly(Map.entry(SELF, "#112233"));
         assertThat(data.pregnancyForms()).containsExactly(Map.entry(ANNA, "ON AR Enhanced"));
@@ -374,8 +377,14 @@ class ScheduleDayDataLoaderUnitTest {
 
             verify(ticklerDao, times(2)).findActiveByDemographicNosAndDate(any(), any());
             verify(ticklerDao).findActiveByDemographicNosAndDate(eq(List.of(ANNA)), eq(ScheduleWallClock.date(TODAY)));
+            verify(ticklerDao).findActiveByDemographicNosAndDate(
+                    argThat(patients -> patients.size() == 2 && patients.containsAll(List.of(ANNA, BOB))),
+                    eq(ScheduleWallClock.date(TOMORROW)));
             assertThat(data.ticklers()).containsOnlyKeys(new TicklerKey(ANNA, TODAY), new TicklerKey(ANNA, TOMORROW),
                     new TicklerKey(BOB, TOMORROW));
+            assertThat(data.ticklers()).containsEntry(new TicklerKey(ANNA, TODAY), List.of("FAKE tickler 6001 " + TODAY))
+                    .containsEntry(new TicklerKey(ANNA, TOMORROW), List.of("FAKE tickler 6001 " + TOMORROW))
+                    .containsEntry(new TicklerKey(BOB, TOMORROW), List.of("FAKE tickler 6002 " + TOMORROW));
         }
     }
 

@@ -33,10 +33,16 @@ import jakarta.servlet.http.HttpServletResponse;
  * archives the old row, checks the caller's write access to the patient, and publishes the change
  * after the commit.</p>
  *
+ * <p>The change is held to what the workspace draws for the caller, as a move is
+ * ({@link ScheduleMoveValidator}): the provider column must be one the caller may open
+ * ({@link ScheduleResourceResolver#mayView}), and the locked appointment's site one the view draws
+ * ({@link ScheduleSiteScope#shows}). An appointment outside that view is refused even when its
+ * number, provider and status are known and the caller may write its patient.</p>
+ *
  * <p>POST only (405 otherwise), {@code _appointment w}. Answers 200 with the stored status, 400 for
- * malformed fields, 403 without access to the patient, 404 for a missing appointment, 409 when the
- * status or provider changed since the page drew it, and 422 when the offered status is no longer
- * the configured next one.</p>
+ * malformed fields, 403 without access to the patient or outside the caller's schedule, 404 for a
+ * missing appointment, 409 when the status or provider changed since the page drew it, and 422 when
+ * the offered status is no longer the configured next one.</p>
  *
  * @since 2026-12-21
  */
@@ -51,6 +57,9 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient AppointmentStatusTransitionService transitions;
+    private final transient ScheduleWorkspaceSettingsLoader settingsLoader;
+    private final transient ScheduleResourceResolver resourceResolver;
+    private final transient ScheduleViewContextLoader viewContextLoader;
 
     /**
      * Creates the action; Struts asks Spring for a new one per request.
@@ -58,12 +67,21 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
      * @param securityInfoManager checks the caller's {@code _appointment} write privilege
      * @param transitions         locks the appointment, checks the page's view of it and stores the
      *                            next status
+     * @param settingsLoader      the caller's schedule settings
+     * @param resourceResolver    the providers and sites the caller's workspace draws
+     * @param viewContextLoader   the session's site and schedule view, read as one snapshot
      */
     @Autowired
     public ScheduleWorkspaceStatusAction(SecurityInfoManager securityInfoManager,
-                                         AppointmentStatusTransitionService transitions) {
+                                         AppointmentStatusTransitionService transitions,
+                                         ScheduleWorkspaceSettingsLoader settingsLoader,
+                                         ScheduleResourceResolver resourceResolver,
+                                         ScheduleViewContextLoader viewContextLoader) {
         this.securityInfoManager = securityInfoManager;
         this.transitions = transitions;
+        this.settingsLoader = settingsLoader;
+        this.resourceResolver = resourceResolver;
+        this.viewContextLoader = viewContextLoader;
     }
 
     /**
@@ -106,10 +124,22 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
             return NONE;
         }
 
+        // The scope a move is held to: the column must be one the caller may open, and the locked
+        // row's site one the view draws (asked under the lock, so a row moved away since is refused).
+        ScheduleRangeComposer.ViewContext view = viewContextLoader.load(request, loggedInInfo.getLoggedInProviderNo());
+        ScheduleWorkspaceSettings settings = settingsLoader.load(loggedInInfo.getLoggedInProviderNo())
+                .withMyGroupNo(view.group());
+        ScheduleSiteScope sites = resourceResolver.siteScope(loggedInInfo, view.rememberedSite(), settings.multisites());
+        if (!resourceResolver.mayView(loggedInInfo, settings, sites, view.mobile(), providerNo)) {
+            ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
+            return NONE;
+        }
+
         TransitionResult result;
         try {
             result = transitions.transition(Integer.parseInt(appointmentNo), providerNo, currentStatus, nextStatus,
-                    loggedInInfo.getLoggedInProviderNo(), loggedInInfo);
+                    loggedInInfo.getLoggedInProviderNo(), loggedInInfo,
+                    appointment -> sites.shows(appointment.getLocation()));
         } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
             return NONE;

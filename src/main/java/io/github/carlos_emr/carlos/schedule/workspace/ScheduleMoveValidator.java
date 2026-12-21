@@ -166,7 +166,10 @@ public class ScheduleMoveValidator {
         }
         LocalDate date = start.toLocalDate();
         List<String> confirm = new ArrayList<>();
-        String refused = templateRule(templateComposer.codeAt(providerNo, date, start.toLocalTime()), date,
+        // The rule as stored, past this server's cache: a code an administrator has relaxed (here or on
+        // another server, which never evicts this one's copy) must not be refused or asked about here,
+        // since a refusal or an unneeded prompt ends the move before the persister reads the rule again.
+        String refused = templateRule(templateComposer.codeInForceAt(providerNo, date, start.toLocalTime()), date,
                 LocalDate.now(clock), confirm);
         if (refused != null) {
             return Result.refused(UNPROCESSABLE, refused);

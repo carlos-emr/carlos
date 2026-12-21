@@ -107,10 +107,17 @@ class ScheduleContextPersisterIntegrationTest {
     @AfterEach
     void cleanup() throws Exception {
         try {
-            otherSession.shutdownNow();
-            assertThat(otherSession.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
-            if (factory != null) {
-                factory.close();
+            // Setup may have failed before either was made; a worker that will not stop must still
+            // leave the factory closed.
+            try {
+                if (otherSession != null) {
+                    otherSession.shutdownNow();
+                    assertThat(otherSession.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+                }
+            } finally {
+                if (factory != null) {
+                    factory.close();
+                }
             }
         } finally {
             if (server != null && database != null) {

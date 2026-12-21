@@ -17,8 +17,10 @@ appointments as the legacy day sheet, and adds a provider week view, a timeline,
 moves and resizing. It is built on FullCalendar 7.2.0, which is shipped inside CARLOS: the page
 loads nothing from any other site.
 
-The legacy schedule stays the default. Nothing changes for a provider until they turn the
-workspace on, and every workspace page has an **Open legacy schedule** link.
+The legacy schedule stays the default unless the clinic changes it. Nothing changes for a provider
+until they turn the workspace on, or, if the clinic makes the workspace its default, until they open
+the schedule without having chosen either way ([Clinic default](#clinic-default)).
+Every workspace page has an **Open legacy schedule** link.
 
 | I want to… | Start here |
 | --- | --- |
@@ -196,8 +198,10 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   longer names when only one or two providers of a group are scheduled, and its two-letter names
   for five or more, are not copied: a cell clips a name that does not fit, and hovering shows the
   whole name.
-- **Strict Content Security Policy.** The page runs no inline script and loads nothing from
-  another site. See [Design](design.md#content-security-policy).
+- **Strict Content Security Policy.** The page's own code is in script files; the only inline
+  script the policy admits is the two nonce-carrying blocks of the shared CSRF bootstrap and the
+  logout broadcast. It loads nothing from another site. See
+  [Design](design.md#content-security-policy).
 
 The appointment popups themselves (add, edit, search, group records, repeat booking) are the
 legacy ones, unchanged.

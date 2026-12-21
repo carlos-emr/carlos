@@ -71,25 +71,12 @@ public class ScheduleTemplateComposer {
     }
 
     /**
-     * The template code that covers one minute of a provider's day, for the booking rules of a move,
-     * from the shared code cache: the first look, before any lock is taken.
-     *
-     * @param providerNo the provider
-     * @param date       the date
-     * @param time       the minute
-     * @return the defined code there, or empty when the day has no template or the letter is not a
-     *         defined code
-     */
-    public java.util.Optional<ScheduleReferenceLoader.TemplateCode> codeAt(String providerNo, LocalDate date,
-                                                                          LocalTime time) {
-        return letterAt(providerNo, date, time).flatMap(letter ->
-                java.util.Optional.ofNullable(references.templateCodes().get(letter)));
-    }
-
-    /**
-     * The same code as {@link #codeAt}, with its definition read from the database rather than the
-     * shared cache ({@link ScheduleReferenceLoader#templateCodeInForce}): the rule a move decides on
-     * under the provider lock, inside the transaction that stores it.
+     * The template code that covers one minute of a provider's day, for the booking rules of a move:
+     * the letter the strip draws there ({@link #events}), with its definition read from the database
+     * rather than the shared cache ({@link ScheduleReferenceLoader#templateCodeInForce}). Both looks at
+     * a move use it: the validator's, so a rule an administrator has relaxed is not refused from a
+     * cached copy, and the persister's, under the provider lock, inside the transaction that stores
+     * the move.
      *
      * @param providerNo the provider
      * @param date       the date

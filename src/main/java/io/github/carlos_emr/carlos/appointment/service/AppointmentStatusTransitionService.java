@@ -17,6 +17,8 @@ import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
+import java.util.function.Predicate;
+
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -71,6 +73,36 @@ public class AppointmentStatusTransitionService {
             String requestedStatus,
             String updatedBy,
             LoggedInInfo actor) {
+        return transition(appointmentNo, submittedProviderNo, submittedCurrentStatus, requestedStatus, updatedBy,
+                actor, appointment -> true);
+    }
+
+    /**
+     * The same transition, for a caller whose page draws only part of the schedule: {@code inScope}
+     * is asked about the locked row, before anything else is checked or changed, so an appointment
+     * moved out of the caller's view since the page drew it cannot be changed from there.
+     *
+     * @param appointmentNo appointment primary key
+     * @param submittedProviderNo provider rendered into the schedule link
+     * @param submittedCurrentStatus status rendered into the schedule link
+     * @param requestedStatus requested next status
+     * @param updatedBy authenticated provider applying the transition
+     * @param actor the authenticated operator whose chart access is checked under lock
+     * @param inScope whether the caller's schedule draws the locked appointment (its provider and
+     *                site, for example)
+     * @return authoritative provider and updated status
+     * @throws SecurityException when {@code inScope} refuses the locked appointment
+     * @throws AppointmentStatusTransitionException when a precondition fails
+     */
+    @Transactional
+    public TransitionResult transition(
+            int appointmentNo,
+            String submittedProviderNo,
+            String submittedCurrentStatus,
+            String requestedStatus,
+            String updatedBy,
+            LoggedInInfo actor,
+            Predicate<Appointment> inScope) {
         if (actor == null || updatedBy == null || !updatedBy.equals(actor.getLoggedInProviderNo())
                 || !security.hasPrivilege(actor, "_appointment", "w", null)) {
             throw new SecurityException("Missing appointment write privilege");
@@ -80,6 +112,9 @@ public class AppointmentStatusTransitionService {
             throw failure(
                     AppointmentStatusTransitionException.Reason.APPOINTMENT_NOT_FOUND,
                     "Appointment " + appointmentNo + " does not exist");
+        }
+        if (!inScope.test(appointment)) {
+            throw new SecurityException("Appointment outside the caller's schedule");
         }
 
         AppointmentPatientAccess.require(actor, security, appointment.getDemographicNo(), "w");

@@ -62,7 +62,7 @@ All routes are in `struts-scheduling.xml`. Each action is a Spring prototype bea
 | `/schedule/workspace` | GET, HEAD | `_appointment r`, then the view's object | `ViewScheduleWorkspaceAction` | `WEB-INF/jsp/schedule/workspace.jsp` |
 | `/schedule/workspace/events` | GET, HEAD | as above | `ScheduleWorkspaceEventsAction` | `ScheduleRangeDto` JSON |
 | `/schedule/workspace/poll` | GET, HEAD | as above | `ScheduleWorkspaceEventsAction` | the same JSON; not counted as activity by `LoginFilter` |
-| `/schedule/workspace/status` | POST | `_appointment w` | `ScheduleWorkspaceStatusAction` | the stored status |
+| `/schedule/workspace/status` | POST | `_appointment w`, and the column and site in the caller's view | `ScheduleWorkspaceStatusAction` | the stored status |
 | `/schedule/workspace/move` | POST | `_appointment w` | `ScheduleWorkspaceMoveAction` | the new version |
 | `/schedule/workspace/context` | POST | `_appointment r` (and `_pref w` to save) | `ScheduleWorkspaceContextAction` | the context now |
 
@@ -79,7 +79,7 @@ each action returns `NONE` after writing it.
 | --- | --- | --- |
 | 400 | malformed fields | shows the failure |
 | 401 | no session (AJAX) | offers **Sign in** |
-| 403 | missing privilege, a column not offered, or a CSRF refusal | shows the failure; a CSRF refusal asks to reload |
+| 403 | missing privilege, a column or site not offered, or a CSRF refusal | shows the failure; a CSRF refusal asks to reload |
 | 404 | the appointment is gone | reloads the range |
 | 409 | stale: the version, status or provider changed | reloads the range |
 | 422 | refused by a rule (`crossesMidnight`, `templateSameDay`, `templateSameWeek`, `invalidTransition`) | names the rule |
@@ -241,7 +241,7 @@ The scripts in `src/main/webapp/js/schedule-workspace/` are plain browser module
 | `workspace-api.js` | `fetch` for GET and POST, the CSRF header, and the failure kinds (`session`, `csrf`, `forbidden`, `notFound`, `stale`, `invalid`, `badRequest`, `confirm`, `failed`) |
 | `workspace-renderers.js` | builds every cell, header, tooltip and the month strip's small months (`miniMonthGrid`) from DOM nodes and text only; never `innerHTML` with data |
 | `workspace-toolbar.js` | dates, jumps, the multiplier, the calendar popup, the legacy link, and the queue that sends group and site choices one at a time (a refused choice rolls its selector back only if no later choice was made there) |
-| `workspace-calendar.js` | the FullCalendar instance, loading, polling, drag and drop, status clicks and booking. While a drag, a resize or a move the server has not answered is under way, no range replaces the events (a poll is skipped, any other load runs once they end), so a refused move puts back the one appointment it moved; a status click is sent once until it is answered. A click books one slot and a drag over free time (`select`, within one day) books the minutes selected, each through the legacy template prompts (reserved, on call, same day, same week). The month view is the legacy sheet, through FullCalendar's `dayCell*Class` and `dayHeaderClass` hooks, with the last-month and next-month strip below it (`#sw-mini-months`). Printing is FullCalendar's adaptive plugin: on `beforeprint`, while the page still has its screen layout, it measures the calendar and lays it out for paper at its natural height; the page's `@media print` rules leave the toolbar, the links and the tooltip off |
+| `workspace-calendar.js` | the FullCalendar instance, loading, polling, drag and drop, status clicks and booking. While a drag, a resize or a move the server has not answered is under way, no range replaces the events (a poll is skipped, any other load runs once they end), so a refused move puts back the one appointment it moved, and that appointment cannot be dragged again until its move is answered. A move with no answer, a server error or an unreadable answer may have been stored after all, so the range is read again whatever the polling setting (a failed read says so and offers Retry); a refusal with a reason stored nothing and is not read again. A status click is sent once until it is answered. A slot clicked before the range for the view on screen has arrived books nothing and says the schedule is still loading. **Today** goes to the clinic date the server last gave; when that answer names a newer date (a page left open past midnight), the page moves on to it, unless another date was chosen meanwhile. A click books one slot and a drag over free time (`select`, within one day) books the minutes selected, each through the legacy template prompts (reserved, on call, same day, same week). The month view is the legacy sheet, through FullCalendar's `dayCell*Class` and `dayHeaderClass` hooks, with the last-month and next-month strip below it (`#sw-mini-months`). Printing is FullCalendar's adaptive plugin: on `beforeprint`, while the page still has its screen layout, it measures the calendar and lays it out for paper at its natural height; the page's `@media print` rules leave the toolbar, the links and the tooltip off |
 | `workspace-quicksearch.js` | patient search and next available slot |
 | `workspace-sync.js` | the main menu's tab counts and alerts, and the schedule navigation mode (the pages that report back through `window.opener`, booking and editing among them, always open as windows; the menu's sections open from here as they do from the legacy day page) |
 | `workspace-shortcuts.js` | the legacy Alt-key shortcuts and the `*` reason toggle |
@@ -261,8 +261,8 @@ Browsers apply it together with the baseline policy every response carries. The 
 the two inline blocks the shared CSRF bootstrap (`csrf-token.jspf`) and the logout broadcast
 write; the page publishes it as the `cspNonce` request attribute before the include, as
 `docs/csrf-protection-architecture.md` requires. FullCalendar positions events with `style`
-attributes, so `style-src-attr` allows them; no `<style>` element and no inline script is
-allowed.
+attributes, so `style-src-attr` allows them. No `<style>` element is allowed, and no inline script
+besides those two blocks.
 
 ### FullCalendar
 

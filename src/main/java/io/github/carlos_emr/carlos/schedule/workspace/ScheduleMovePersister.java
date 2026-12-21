@@ -41,13 +41,16 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *
  * <p>The template code definitions (a letter's confirm rule) are shared by every provider and are
  * saved without the provider lock, so they are read here from the database, past the shared cache
- * ({@link ScheduleTemplateComposer#codeInForceAt}). A definition committed before that read is the
- * one applied. One committed after it, while this transaction is still open, is ordered after the
- * move: the move takes effect as if it had been stored just before the save, which reads and writes
- * nothing the move touches. Reading past the cache also sees a save made through another server on
- * the same database, which never evicts this server's cache, and keeps this transaction from
- * caching a definition when it commits, after a newer save has evicted it (the cache defers a
- * {@code put} to the reader's commit).</p>
+ * ({@link ScheduleTemplateComposer#codeInForceAt}). That read sees the transaction's snapshot, which
+ * MariaDB takes at the first plain read: the template's own rows, read just before the definition,
+ * after every lock above is held. A definition committed before that snapshot is the one applied.
+ * One committed after it, while this transaction is still open, is ordered after the move: the move
+ * takes effect as if it had been stored just before the save, which reads and writes nothing the
+ * move touches. A locking read of the definition would not order it the other way: on MariaDB it
+ * fails ("Record has changed since last read") for exactly that save. Reading past the cache also
+ * sees a save made through another server on the same database, which never evicts this server's
+ * cache, and keeps this transaction from caching a definition when it commits, after a newer save
+ * has evicted it (the cache defers a {@code put} to the reader's commit).</p>
  *
  * <p>A move between columns locks both providers, in one order (by provider number), so two users
  * swapping appointments between the same two columns wait for each other instead of deadlocking.

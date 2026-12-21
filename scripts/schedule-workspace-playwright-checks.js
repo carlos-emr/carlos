@@ -255,11 +255,14 @@ async function workflow(s) {
       const mark = { responses: recorder.badResponses.length, console: recorder.consoleIssues.length };
       let response;
       const dialogs = await h.withExpectedDialogs(page, async () => {
+        // Wait for the confirm itself, not a fixed delay: the page opens it only after reading the
+        // 428, and one that opened after this body returned would reach the strict handler instead.
+        const asked = page.waitForEvent('dialog', { timeout: 15000 });
         [response] = await Promise.all([
           page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST')),
           dragTo(page, event(seeded.second), '09:00am'),
         ]);
-        await page.waitForTimeout(300);
+        await asked;
       }, { accept: false });
       h.assert(response.status() === 428, `A move onto a booked slot was answered ${response.status()}, not 428`);
       excuse(recorder, response, 428, mark);
@@ -500,6 +503,9 @@ async function workflow(s) {
       await plain.close();
       h.assert(page.url() === workspaceUrl, 'Alt-click on Tickler moved the workspace page');
 
+      // This document's collector goes with it on the navigation below, and Back may load a new one,
+      // so check what every step so far may have reported before leaving it.
+      await assertNoViolations(page, 'the workspace before Tickler navigation');
       // A click opens the section in place inside the schedule shell, its top menu and all.
       await Promise.all([
         page.waitForURL(url => new URL(String(url)).pathname.includes('/tickler/'), { timeout: 30000 }),

@@ -272,6 +272,50 @@ class AppointmentStatusTransitionServiceUnitTest {
     }
 
     @Test
+    void shouldRefuseBeforeAnyChange_whenLockedAppointmentIsOutsideTheCallersSchedule() {
+        Appointment appointment = appointment("T", "7");
+        appointment.setLocation("FAKE South");
+        when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
+        TransactionSynchronizationManager.initSynchronization();
+
+        // The page drew the appointment at FAKE North; it has been moved to FAKE South since.
+        assertThatThrownBy(() -> service.transition(42, "7", "T", "H", "9", actor,
+                locked -> "FAKE North".equals(locked.getLocation())))
+                .isInstanceOf(SecurityException.class);
+
+        assertThat(appointment.getStatus()).isEqualTo("T");
+        verify(appointmentArchiveDao, never()).archiveAppointment(appointment);
+        verify(appointmentDao, never()).merge(appointment);
+        assertThat(TransactionSynchronizationManager.getSynchronizations()).isEmpty();
+    }
+
+    @Test
+    void shouldAskTheScopeAboutTheLockedRow_whenTransitionIsScoped() {
+        Appointment appointment = appointment("T", "7");
+        appointment.setLocation("FAKE North");
+        when(appointmentDao.findForUpdate(42)).thenReturn(appointment);
+        TransactionSynchronizationManager.initSynchronization();
+        List<Appointment> asked = new java.util.ArrayList<>();
+
+        AppointmentStatusTransitionService.TransitionResult result = service.transition(42, "7", "T", "H", "9", actor,
+                locked -> asked.add(locked) && "FAKE North".equals(locked.getLocation()));
+
+        assertThat(asked).containsExactly(appointment);
+        assertThat(result.appointmentStatus()).isEqualTo("H");
+        verify(appointmentDao).merge(appointment);
+    }
+
+    @Test
+    void shouldDeclareTransactionBoundary_onTheScopedStatusTransition() throws Exception {
+        // The workspace status route calls this overload through the Spring proxy.
+        Method transition = AppointmentStatusTransitionService.class.getMethod(
+                "transition", int.class, String.class, String.class, String.class, String.class,
+                LoggedInInfo.class, java.util.function.Predicate.class);
+
+        assertThat(transition.getAnnotation(Transactional.class)).isNotNull();
+    }
+
+    @Test
     void shouldDeclareTransactionBoundary_onTheAuditedStatusTransition() throws Exception {
         // The day sheet calls this overload: the lock, the archive and the update must share one
         // transaction, and the audit row and the event wait for its commit.

@@ -125,7 +125,7 @@ test('a reason or cancelled change during a refused move is drawn after the reve
   await page.settle();
   assert.equal(page.calendar.sourceAdds, adds, 'the events being moved are not rebuilt while the move is unanswered');
 
-  page.posts[0].reject({kind: 'failed', status: 409});
+  page.posts[0].reject({kind: 'invalid', status: 422, error: 'overlap'});
   await page.settle();
   assert.equal(addsAtRevert, adds, 'the revert restores the events it was dropped from, not a rebuilt copy');
   assert.equal(page.calendar.sourceAdds, adds + 1, 'then both changes are drawn, in one rebuild');
@@ -161,7 +161,7 @@ test('a reason change during a drag waits past the drop that ends it', async () 
   await page.settle();
   assert.equal(page.calendar.sourceAdds, adds, 'nothing is rebuilt between the stop and the drop, nor under the move');
 
-  page.posts[0].reject({kind: 'failed', status: 409});
+  page.posts[0].reject({kind: 'invalid', status: 422, error: 'overlap'});
   await page.settle();
   assert.equal(page.calendar.sourceAdds, adds + 1);
 });
@@ -537,4 +537,116 @@ test('a shift is text in its own month\'s cells and never in the grey days eithe
   assert.deepEqual(shifts.map((event) => event.title), ['FAKE-SHIFT-DEC']);
   assert.equal(shifts[0].color, 'transparent', 'FullCalendar 7 colours an event from color alone');
   assert.equal(shifts[0].contrastColor, '#00283c');
+});
+
+/** The notice kinds the page shows now. */
+function noticesShown(page) {
+  return page.byId('sw-notices').childNodes.map((node) => node.getAttribute('data-sw-notice'));
+}
+
+test('a move without an answer reads the range again, even with polling off, and says so if that fails too', async () => {
+  const page = await shown();
+  const reverted = drop(page, appointment());
+  page.posts[0].reject({kind: 'network', status: 0});
+  await page.settle();
+  assert.deepEqual(reverted, ['a-1'], 'the drag is put back where it started');
+  assert.equal(page.unanswered().length, 1, 'the server may have stored the move: its range is read once');
+
+  const read = page.unanswered()[0];
+  read.done = true;
+  read.reject({kind: 'network', status: 0});
+  await page.settle();
+  assert.ok(noticesShown(page).includes('networkError'), 'a failed read is shown, with its Retry');
+});
+
+test('a move answered with a server error reads the range again, so the appointment is drawn where the server has it', async () => {
+  const page = await shown();
+  drop(page, appointment());
+  page.posts[0].reject({kind: 'failed', status: 500});
+  await page.settle();
+  assert.equal(page.unanswered().length, 1, 'a server error may come after the move was stored');
+  await page.answer(rangeAnswer({appointments: [appointment({start: '2026-12-21T09:30:00', end: '2026-12-21T09:45:00'})]}));
+  const drawn = page.calendar.events().find((event) => event.extendedProps.kind === 'appointment');
+  assert.equal(drawn.start, '2026-12-21T09:30:00');
+});
+
+test('a move refused for a reason reads nothing again: the server stored nothing', async () => {
+  for (const refusal of [
+    {kind: 'invalid', status: 422, error: 'templateSameDay'},
+    {kind: 'forbidden', status: 403},
+    {kind: 'badRequest', status: 400}
+  ]) {
+    const page = await shown();
+    const reverted = drop(page, appointment());
+    page.posts[0].reject(refusal);
+    await page.settle();
+    assert.deepEqual(reverted, ['a-1'], refusal.kind + ': the drag is put back');
+    assert.equal(page.unanswered().length, 0, refusal.kind + ': nothing is loaded');
+  }
+});
+
+test('a stale move is read again once, not twice', async () => {
+  const page = await shown();
+  drop(page, appointment());
+  page.posts[0].reject({kind: 'stale', status: 409});
+  await page.settle();
+  assert.equal(page.unanswered().length, 1);
+});
+
+test('an appointment whose move is unanswered cannot be dragged or resized again until it is', async () => {
+  const page = await shown();
+  const first = appointment();
+  const other = appointment({id: 'a-2', appointmentNo: 2});
+  const allow = page.calendar.options.eventAllow;
+  const dragged = (dto) => ({extendedProps: {kind: 'appointment', sw: dto}});
+  assert.equal(allow({}, dragged(first)), true);
+  drop(page, first);
+  assert.equal(allow({}, dragged(first)), false, 'the dropped appointment waits for its answer');
+  assert.equal(allow({}, dragged(other)), true, 'every other appointment can still be moved');
+  page.posts[0].reject({kind: 'invalid', status: 422, error: 'templateSameDay'});
+  await page.settle();
+  assert.equal(allow({}, dragged(first)), true, 'once answered it can be moved again');
+});
+
+test('a slot of a view whose range has not arrived, or failed, books nothing until it has', async () => {
+  const page = await shownWithTemplates([template('2026-12-21T09:00', '2026-12-21T09:15', 'Day')]);
+  page.controller.step(1);
+  assert.equal(page.unanswered().length, 1, 'the next day is being read');
+  page.calendar.options.dateClick({date: new Date(2026, 11, 22, 9, 0), resource: {id: '999998'}});
+  page.calendar.options.select(selection('2026-12-22T09:00:00', '2026-12-22T09:30:00'));
+  assert.equal(page.popups.length, 0, 'the previous day\'s templates are never used for this one');
+  assert.ok(noticesShown(page).includes('rangeLoading'));
+
+  const read = page.unanswered()[0];
+  read.done = true;
+  read.reject({kind: 'failed', status: 500});
+  await page.settle();
+  page.calendar.options.dateClick({date: new Date(2026, 11, 22, 9, 0), resource: {id: '999998'}});
+  assert.equal(page.popups.length, 0, 'nor after the read failed');
+
+  page.controller.refresh();
+  await page.answer(rangeAnswer({start: '2026-12-22', end: '2026-12-23',
+    templates: [template('2026-12-22T09:00', '2026-12-22T09:15', '', {duration: 30})]}));
+  page.calendar.options.dateClick({date: new Date(2026, 11, 22, 9, 0), resource: {id: '999998'}});
+  assert.equal(page.popups.length, 1, 'once this day\'s range is in, the slot books');
+  assert.equal(new URL(page.popups[0].url, 'https://clinic.invalid').searchParams.get('duration'), '30');
+});
+
+test('Today on a page left open past midnight reads the range and goes to the clinic\'s new day', async () => {
+  const page = startCalendar({config: {date: '2026-12-21', today: '2026-12-21'}});
+  await page.answer(rangeAnswer({today: '2026-12-21'}));
+  page.controller.today();
+  assert.equal(page.unanswered().length, 1, 'the day shown is the page\'s today, so the range is read for the server\'s');
+  await page.answer(rangeAnswer({today: '2026-12-22'}));
+  assert.equal(page.controller.state().date, '2026-12-22');
+  assert.equal(page.unanswered().length, 1, 'and the new day is read');
+});
+
+test('Today does not pull the page back when another date was chosen before its answer came', async () => {
+  const page = startCalendar({config: {date: '2026-12-21', today: '2026-12-21'}});
+  await page.answer(rangeAnswer({today: '2026-12-21'}));
+  page.controller.today();
+  page.controller.step(3);
+  await page.answer(rangeAnswer({start: '2026-12-24', end: '2026-12-25', today: '2026-12-22'}));
+  assert.equal(page.controller.state().date, '2026-12-24');
 });

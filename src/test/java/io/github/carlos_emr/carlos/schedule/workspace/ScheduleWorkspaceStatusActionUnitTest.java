@@ -8,18 +8,23 @@ import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFi
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.grant;
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.json;
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.loggedIn;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.settings;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -31,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -38,13 +44,15 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionException;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
 import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService.TransitionResult;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * {@code POST /schedule/workspace/status} (#7452) refuses every other method before any work, needs
- * a session and {@code _appointment w}, checks its fields, maps each refusal of the transition
- * service to a fixed status and token, and answers only with Jackson-written, uncached JSON.
+ * a session and {@code _appointment w}, checks its fields, holds the change to the provider columns
+ * and sites the caller's workspace draws, maps each refusal of the transition service to a fixed
+ * status and token, and answers only with Jackson-written, uncached JSON.
  *
  * @since 2026-12-21
  */
@@ -55,6 +63,8 @@ class ScheduleWorkspaceStatusActionUnitTest {
 
     private SecurityInfoManager security;
     private AppointmentStatusTransitionService transitions;
+    private ScheduleWorkspaceSettingsLoader settingsLoader;
+    private ScheduleResourceResolver resourceResolver;
     private ScheduleWorkspaceStatusAction action;
     private LoggedInInfo info;
     private MockHttpServletRequest request;
@@ -65,7 +75,13 @@ class ScheduleWorkspaceStatusActionUnitTest {
     void setUp() {
         security = mock(SecurityInfoManager.class);
         transitions = mock(AppointmentStatusTransitionService.class);
-        action = new ScheduleWorkspaceStatusAction(security, transitions);
+        settingsLoader = mock(ScheduleWorkspaceSettingsLoader.class);
+        resourceResolver = mock(ScheduleResourceResolver.class);
+        when(settingsLoader.load(SELF)).thenReturn(settings().build());
+        when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(ScheduleSiteScope.SINGLE_SITE);
+        when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), anyString())).thenReturn(true);
+        action = new ScheduleWorkspaceStatusAction(security, transitions, settingsLoader, resourceResolver,
+                new ScheduleViewContextLoader(settingsLoader));
         info = loggedIn(SELF);
         response = new MockHttpServletResponse();
         use(post());
@@ -97,7 +113,7 @@ class ScheduleWorkspaceStatusActionUnitTest {
 
     private void refuseWith(RuntimeException failure) {
         grant(security, "_appointment", "w");
-        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any()))
+        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any()))
                 .thenThrow(failure);
     }
 
@@ -159,7 +175,8 @@ class ScheduleWorkspaceStatusActionUnitTest {
     @DisplayName("a transition answers 200 with the stored provider and status, never cached or sniffed")
     void shouldAnswerStoredStatus_whenTransitionSucceeds() throws Exception {
         grant(security, "_appointment", "w");
-        when(transitions.transition(42, SELF, "t", "T", SELF, info)).thenReturn(new TransitionResult(SELF, "T"));
+        when(transitions.transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), any()))
+                .thenReturn(new TransitionResult(SELF, "T"));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
@@ -168,7 +185,66 @@ class ScheduleWorkspaceStatusActionUnitTest {
         assertThat(response.getContentType()).startsWith("application/json");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-        verify(transitions).transition(42, SELF, "t", "T", SELF, info);
+        verify(transitions).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), any());
+    }
+
+    @Test
+    @DisplayName("a column the caller may not open is 403 forbidden before the transition is tried")
+    void shouldAnswerForbidden_whenColumnIsOutsideTheCallersSchedule() throws Exception {
+        grant(security, "_appointment", "w");
+        request.setParameter("providerNo", "FAKE-OTHER");
+        when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), eq("FAKE-OTHER"))).thenReturn(false);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(json(response)).isEqualTo(Map.of("error", "forbidden"));
+        verifyNoInteractions(transitions);
+    }
+
+    @Test
+    @DisplayName("the column check uses the session's group, site and mobile flag, as a move's does")
+    void shouldCheckColumn_withSessionViewContext() throws Exception {
+        grant(security, "_appointment", "w");
+        request.getSession().setAttribute("site_selected", "FAKE North");
+        request.getSession().setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, "FAKE Group");
+        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+                .thenReturn(new TransitionResult(SELF, "T"));
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        verify(resourceResolver).siteScope(info, "FAKE North", false);
+        verify(resourceResolver).mayView(eq(info), org.mockito.ArgumentMatchers.argThat(
+                chosen -> "FAKE Group".equals(chosen.myGroupNo())), eq(ScheduleSiteScope.SINGLE_SITE),
+                anyBoolean(), eq(SELF));
+    }
+
+    @Test
+    @DisplayName("the locked appointment must be at a site the view draws")
+    @SuppressWarnings("unchecked")
+    void shouldHoldLockedAppointment_toSitesTheViewDraws() throws Exception {
+        grant(security, "_appointment", "w");
+        when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(new ScheduleSiteScope(true,
+                List.of("FAKE North"), null, Map.of(), Map.of(), List.of(), List.of()));
+        when(transitions.transition(anyInt(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+                .thenReturn(new TransitionResult(SELF, "T"));
+
+        action.execute();
+
+        ArgumentCaptor<Predicate<Appointment>> inScope = ArgumentCaptor.forClass(Predicate.class);
+        verify(transitions).transition(eq(42), eq(SELF), eq("t"), eq("T"), eq(SELF), eq(info), inScope.capture());
+        assertThat(inScope.getValue().test(at("FAKE North"))).isTrue();
+        assertThat(inScope.getValue().test(at("FAKE South"))).isFalse();
+        assertThat(inScope.getValue().test(at(null))).isFalse();
+    }
+
+    private static Appointment at(String location) {
+        Appointment appointment = new Appointment();
+        appointment.setId(42);
+        appointment.setProviderNo(SELF);
+        appointment.setLocation(location);
+        return appointment;
     }
 
     @Test

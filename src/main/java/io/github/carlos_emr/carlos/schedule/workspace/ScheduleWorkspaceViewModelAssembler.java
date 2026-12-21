@@ -135,6 +135,8 @@ public class ScheduleWorkspaceViewModelAssembler {
             {"tabAlertsFailed", "schedule.workspace.tabAlertsFailed", "Inbox counts could not be refreshed."},
             {"dismiss", "schedule.workspace.dismiss", "Dismiss"},
             {"noProviders", "schedule.workspace.noProviders", "No provider in this view is scheduled on this day."},
+            {"rangeLoading", "schedule.workspace.rangeLoading",
+                    "The schedule is still loading. Try again in a moment."},
             {"groupView", "provider.appointmentProviderAdminDay.viewAllProv", "View all providers in the group"},
             {"multiplierError", "provider.appointmentProviderAdminDay.multiplierError",
                     "Please enter a valid number between 1 and 99"},

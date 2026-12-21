@@ -87,7 +87,7 @@ class ScheduleMoveValidatorUnitTest {
         when(settingsLoader.load(SELF)).thenReturn(settings().build());
         when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(ScheduleSiteScope.SINGLE_SITE);
         when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), anyString())).thenReturn(true);
-        when(templateComposer.codeAt(anyString(), any(), any())).thenReturn(Optional.empty());
+        when(templateComposer.codeInForceAt(anyString(), any(), any())).thenReturn(Optional.empty());
         when(appointmentDao.findDayForAvailability(anyString(), any())).thenReturn(sameDay);
         when(appointmentDao.find(anyInt())).thenAnswer(call -> stored(call.getArgument(0), SELF, 1_766_300_000_000L));
     }
@@ -123,7 +123,7 @@ class ScheduleMoveValidatorUnitTest {
     }
 
     private void templateRule(String confirm) {
-        when(templateComposer.codeAt(anyString(), any(), any())).thenReturn(Optional.of(
+        when(templateComposer.codeInForceAt(anyString(), any(), any())).thenReturn(Optional.of(
                 new TemplateCode('X', "FAKE Rule", 15, "#ffffff", confirm)));
     }
 
@@ -282,7 +282,7 @@ class ScheduleMoveValidatorUnitTest {
     void shouldReadTemplate_atTargetSlot() {
         validator.validate(move("start", "2026-12-23T14:30", "end", "2026-12-23T14:45"), info, VIEW);
 
-        verify(templateComposer).codeAt(OTHER, LocalDate.of(2026, 12, 23), LocalTime.of(14, 30));
+        verify(templateComposer).codeInForceAt(OTHER, LocalDate.of(2026, 12, 23), LocalTime.of(14, 30));
     }
 
     @Test
@@ -431,7 +431,8 @@ class ScheduleMoveValidatorUnitTest {
     @DisplayName("a template refusal comes before an overlap confirmation")
     void shouldRefuseTemplate_beforeOverlap() {
         templateRule("Day");
-        existing(7, "t", LocalTime.of(9, 0), LocalTime.of(9, 14));
+        // On the requested date, so the move does overlap it: only the order of the checks decides.
+        existing(7, "t", TODAY.plusDays(2), LocalTime.of(9, 0), LocalTime.of(9, 14));
 
         ScheduleMoveValidator.Result result = validator.validate(move("start", day(TODAY.plusDays(2), "09:00"),
                 "end", day(TODAY.plusDays(2), "09:15")), info, VIEW);

@@ -34,7 +34,7 @@
   };
 
   /** Notices that stay until dismissed or replaced; the others clear themselves. */
-  var TRANSIENT = {moved: 4000};
+  var TRANSIENT = {moved: 4000, rangeLoading: 4000};
 
   function minutes(count) {
     var value = Math.max(1, Math.min(240, Number(count) || 15));
@@ -109,6 +109,11 @@
       extra: extra
     };
     var range = null;
+    // The request the range on screen answers (rangeParameters as JSON). Booking reads the
+    // range's templates, so it waits until the range of the view now shown has arrived.
+    var rangeKey = null;
+    // The load Today started and the date it went to, until that load brings the server's today.
+    var todayCheck = null;
     var resourcesKey = '';
     var slotKey = '';
     var sequence = 0;
@@ -120,6 +125,9 @@
     // beside the reverted one. A load asked for meanwhile runs once both are back to zero.
     var activeDrags = 0;
     var pendingMoves = 0;
+    // Appointments whose move the server has not answered: held where they were dropped, so a
+    // second drag cannot start from a position the first move's revert would undo.
+    var moving = {};
     var pendingReload = false;
     // A reason or cancelled-visibility change made during a drag or a move, drawn once it settles.
     var pendingRedraw = false;
@@ -391,6 +399,12 @@
       if (!config.canEdit || !resourceId) {
         return;
       }
+      if (!range || rangeKey !== JSON.stringify(rangeParameters())) {
+        // The range on screen is another view's, or this one's has not arrived (or failed): its
+        // templates would book this slot without the rule, prompt or length that apply to it.
+        notice('rangeLoading', {level: 'info'});
+        return;
+      }
       var slot = range ? range.slotMinutes : config.everyMin;
       var templates;
       var duration;
@@ -592,10 +606,12 @@
         end: render.isoMinute(moveEnd(event, appointment))
       };
       pendingMoves++;
+      moving[appointment.id] = true;
       send([]);
 
       function settled() {
         pendingMoves = Math.max(0, pendingMoves - 1);
+        delete moving[appointment.id];
       }
 
       // The server names what needs confirming (a Yes or on-call template code, an overlap) and
@@ -627,6 +643,15 @@
           info.revert();
           settled();
           report(failure, 'move');
+          // The revert shows where the drag started, which need not be where the server has it: a
+          // failure without a reason (no answer, a server error, an answer that could not be read)
+          // may have stored the move after all. Read the range again, whatever the polling
+          // setting; a failed read says so and offers Retry. A reasoned refusal (a rule, the
+          // CSRF guard, a lost session, a missing right) stored nothing, and a stale or missing
+          // appointment has already been reloaded by report().
+          if (!failure || failure.kind === 'network' || failure.kind === 'failed') {
+            pendingReload = true;
+          }
           flushReload();
         });
       }
@@ -908,7 +933,8 @@
       var controller = new root.AbortController();
       inFlight = controller;
       var mine = ++sequence;
-      var url = api.appUrl(ctx, poll ? '/schedule/workspace/poll' : '/schedule/workspace/events', rangeParameters());
+      var parameters = rangeParameters();
+      var url = api.appUrl(ctx, poll ? '/schedule/workspace/poll' : '/schedule/workspace/events', parameters);
       if (!poll) {
         setBusy(1);
       }
@@ -922,12 +948,25 @@
           return;
         }
         range = answer;
+        rangeKey = JSON.stringify(parameters);
         var force = pendingRedraw;
         pendingRedraw = false;
         apply(force);
         clearNotice('loadFailed');
         clearNotice('networkError');
+        clearNotice('rangeLoading');
+        if (todayCheck && todayCheck.sequence === mine) {
+          var asked = todayCheck.date;
+          todayCheck = null;
+          if (answer.today && answer.today !== asked) {
+            // The date Today went to was the page's, and the clinic's day has turned since.
+            unzoomTo(answer.today, dateMode());
+          }
+        }
       }).catch(function (failure) {
+        if (todayCheck && todayCheck.sequence === mine) {
+          todayCheck = null;
+        }
         if (mine === sequence) {
           report(failure, 'load');
         }
@@ -1090,6 +1129,7 @@
         resourcesKey = '';
         slotKey = '';
         range = null;
+        rangeKey = null;
         calendar.batchRendering(function () {
           calendar.removeAllEventSources();
           calendar.setOption('weekends', mode === 'week' ? !!config.weekends : true);
@@ -1251,8 +1291,17 @@
       },
       changeMode: changeMode,
       today: function () {
-        // The page's own today goes stale past midnight; each range brings the server's.
-        unzoomTo((range && range.today) || config.today, dateMode());
+        // The page's own today goes stale past midnight, and so does the last range's when nothing
+        // has been loaded since. Go to the latest one known at once, and read the range in any case
+        // (even when that date is already shown): its answer brings the clinic's today, and goes
+        // there if the day has turned.
+        var target = (range && range.today) || config.today;
+        var before = sequence;
+        unzoomTo(target, dateMode());
+        if (sequence === before) {
+          load();
+        }
+        todayCheck = sequence !== before ? {sequence: sequence, date: target} : null;
       },
       setViewAll: setViewAll,
       setAllProviders: setAllProviders,
@@ -1548,6 +1597,11 @@
       eventResizeStop: function () {
         activeDrags = Math.max(0, activeDrags - 1);
         flushReload();
+      },
+      // A second drag or resize of an appointment whose move is unanswered is not let go.
+      eventAllow: function (span, dragged) {
+        var dto = dragged && dragged.extendedProps ? dragged.extendedProps.sw : null;
+        return !(dto && moving[dto.id]);
       },
       eventDrop: move,
       eventResize: move,

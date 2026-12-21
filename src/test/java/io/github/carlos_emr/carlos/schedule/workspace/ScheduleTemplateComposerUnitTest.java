@@ -61,7 +61,10 @@ class ScheduleTemplateComposerUnitTest {
     void setUp() {
         scheduleDateDao = mock(ScheduleDateDao.class);
         references = mock(ScheduleReferenceLoader.class);
-        when(references.templateCodes()).thenReturn(Map.of('1', VISIT, 'B', BREAK, 'D', SAME_DAY));
+        Map<Character, TemplateCode> codes = Map.of('1', VISIT, 'B', BREAK, 'D', SAME_DAY);
+        when(references.templateCodes()).thenReturn(codes);
+        when(references.templateCodeInForce(org.mockito.ArgumentMatchers.anyChar()))
+                .thenAnswer(call -> Optional.ofNullable(codes.get(call.<Character>getArgument(0))));
         composer = new ScheduleTemplateComposer(scheduleDateDao, references);
     }
 
@@ -188,13 +191,13 @@ class ScheduleTemplateComposerUnitTest {
 
     @Test
     @DisplayName("the code at a minute is slice minuteOfDay * length / 1440")
-    void shouldReadSlice_forCodeAt() {
+    void shouldReadSlice_forCodeInForceAt() {
         stubTimecodes(SELF, quarterHours(36, 37, 'D'));
 
-        assertThat(composer.codeAt(SELF, TODAY, LocalTime.of(9, 0))).contains(SAME_DAY);
-        assertThat(composer.codeAt(SELF, TODAY, LocalTime.of(9, 14))).contains(SAME_DAY);
-        assertThat(composer.codeAt(SELF, TODAY, LocalTime.of(9, 15))).isEmpty();
-        assertThat(composer.codeAt(SELF, TODAY, LocalTime.of(8, 59))).isEmpty();
+        assertThat(composer.codeInForceAt(SELF, TODAY, LocalTime.of(9, 0))).contains(SAME_DAY);
+        assertThat(composer.codeInForceAt(SELF, TODAY, LocalTime.of(9, 14))).contains(SAME_DAY);
+        assertThat(composer.codeInForceAt(SELF, TODAY, LocalTime.of(9, 15))).isEmpty();
+        assertThat(composer.codeInForceAt(SELF, TODAY, LocalTime.of(8, 59))).isEmpty();
     }
 
     @Test
@@ -221,14 +224,6 @@ class ScheduleTemplateComposerUnitTest {
     }
 
     @Test
-    @DisplayName("a day without a template has no code at any minute")
-    void shouldReturnEmpty_whenDayHasNoTemplate() {
-        when(scheduleDateDao.search_appttimecode(any(Date.class), eq(SELF))).thenReturn(List.of());
-
-        assertThat(composer.codeAt(SELF, TODAY, LocalTime.of(9, 0))).isEmpty();
-    }
-
-    @Test
     @DisplayName("the code a move checks is the code the strip draws at every minute, for an uneven slice length")
     void shouldAgreeWithStrip_forEveryMinute() {
         String timecode = "1BD_1D1";
@@ -241,7 +236,8 @@ class ScheduleTemplateComposerUnitTest {
             String drawn = strip.stream()
                     .filter(event -> event.start().compareTo(at) <= 0 && event.end().compareTo(at) > 0)
                     .map(TemplateEventDto::code).findFirst().orElse(null);
-            String checked = composer.codeAt(SELF, TODAY, time).map(code -> String.valueOf(code.code())).orElse(null);
+            String checked = composer.codeInForceAt(SELF, TODAY, time).map(code -> String.valueOf(code.code()))
+                    .orElse(null);
             assertThat(checked).as("minute %s", time).isEqualTo(drawn);
         }
     }
