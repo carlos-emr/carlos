@@ -70,6 +70,24 @@ class ArchiveDeletedRecordsXmlUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldWriteEmptyElement_whenPropertyTextIsNullOrEmpty() {
+        // A Date whose text form is null reaches the writer as a null value; an empty comment as "".
+        java.util.Date unprintable = new java.util.Date(0L) {
+            private static final long serialVersionUID = 1L;
+
+            @Override
+            public String toString() {
+                return null;
+            }
+        };
+        ProviderLabRoutingModel nullText = new ProviderLabRoutingModel("999998", 4242, "N", "", unprintable, "HL7");
+
+        String xml = archive(nullText);
+
+        assertThat(xml).contains("<timestamp />").contains("<comment />").contains("<lab_type>HL7</lab_type>");
+    }
+
+    @Test
     void shouldEscapeMarkup_whenPropertyHoldsXmlCharacters() {
         String xml = archive(record("a<b>&\"c"));
 
