@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleTemplateComposer.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 67,
-    "lines": 98.51,
-    "instructions": 99.41,
+    "executableLines": 70,
+    "lines": 98.57,
+    "instructions": 99.45,
     "branches": 92.11,
-    "sourceBlob": "bd56e7618693c9d2c1cb404846dfb482bcd7b0ed"
+    "sourceBlob": "15a282399a0369ac60028b195488a82ce146e39c"
   },
-  "evidenceSha256": "9b6eb190c1970bdb53ccf5b83aca466d66d3ac95ac3ed740c17b89bcc25faa7a"
+  "evidenceSha256": "b31d0e6c58a64989673c1443e4cf1c7ce45a9f5de378b9e85c62753448452abd"
 }
