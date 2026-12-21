@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import jakarta.xml.bind.annotation.XmlEnum;
@@ -6,21 +11,10 @@ import jakarta.xml.bind.annotation.XmlType;
 
 
 /**
- * 
- * 
- * <p>Java class for auditFormat</p>.
- * 
- * <p>The following schema fragment specifies the expected content contained within this class.</p>
- * <pre>{@code
- * <simpleType name="auditFormat">
- *   <restriction base="{http://www.w3.org/2001/XMLSchema}token">
- *     <maxLength value="40"/>
- *     <enumeration value="Text"/>
- *     <enumeration value="File"/>
- *   </restriction>
- * </simpleType>
- * }</pre>
- * 
+ * Whether audit information is carried as text or as a file.
+ *
+ * <p>An HRM file never contains this type: xjc generates it because the shared data-type schema
+ * declares it.
  */
 @XmlType(name = "auditFormat")
 @XmlEnum
@@ -37,24 +31,16 @@ public enum AuditFormat {
     }
 
     /**
-     * Gets the value associated to the enum constant.
-     * 
-     * @return
-     *     The value linked to the enum.
+     * Returns the code as an HRM file writes it.
      */
     public String value() {
         return value;
     }
 
     /**
-     * Gets the enum associated to the value passed as parameter.
-     * 
-     * @param v
-     *     The value to get the enum from.
-     * @return
-     *     The enum which corresponds to the value, if it exists.
-     * @throws IllegalArgumentException
-     *     If no value matches in the enum declaration.
+     * Returns the constant for a code as an HRM file writes it.
+     *
+     * @throws IllegalArgumentException if no constant has that code
      */
     public static AuditFormat fromValue(String v) {
         for (AuditFormat c: AuditFormat.values()) {

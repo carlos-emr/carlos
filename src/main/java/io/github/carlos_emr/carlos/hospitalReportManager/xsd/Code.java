@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import jakarta.xml.bind.annotation.XmlAccessType;
@@ -9,41 +14,15 @@ import jakarta.xml.bind.annotation.adapters.CollapsedStringAdapter;
 import jakarta.xml.bind.annotation.adapters.XmlJavaTypeAdapter;
 
 
-/**
- * <p>Java class for code complex type</p>.
- * 
- * <p>The following schema fragment specifies the expected content contained within this class.</p>
- * 
- * <pre>{@code
- * <complexType name="code">
- *   <complexContent>
- *     <restriction base="{http://www.w3.org/2001/XMLSchema}anyType">
- *       <all>
- *         <element name="CodingSystem">
- *           <simpleType>
- *             <restriction base="{cds_dt}text">
- *               <maxLength value="250"/>
- *             </restriction>
- *           </simpleType>
- *         </element>
- *         <element name="value" type="{cds_dt}codeValue"/>
- *         <element name="Description" minOccurs="0">
- *           <simpleType>
- *             <restriction base="{cds_dt}codeDescription">
- *             </restriction>
- *           </simpleType>
- *         </element>
- *       </all>
- *     </restriction>
- *   </complexContent>
- * </complexType>
- * }</pre>
- * 
- * 
- */
 @XmlAccessorType(XmlAccessType.FIELD)
 @XmlType(name = "code", propOrder = {
 
+/**
+ * A coded value: the coding system, the code and an optional description.
+ *
+ * <p>An HRM file never contains this type: xjc generates it because the shared data-type schema
+ * declares it.
+ */
 })
 public class Code {
 
@@ -57,74 +36,26 @@ public class Code {
     @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
     protected String description;
 
-    /**
-     * Gets the value of the codingSystem property.
-     * 
-     * @return
-     *     possible object is
-     *     {@link String }
-     *     
-     */
     public String getCodingSystem() {
         return codingSystem;
     }
 
-    /**
-     * Sets the value of the codingSystem property.
-     * 
-     * @param value
-     *     allowed object is
-     *     {@link String }
-     *     
-     */
     public void setCodingSystem(String value) {
         this.codingSystem = value;
     }
 
-    /**
-     * Gets the value of the value property.
-     * 
-     * @return
-     *     possible object is
-     *     {@link String }
-     *     
-     */
     public String getValue() {
         return value;
     }
 
-    /**
-     * Sets the value of the value property.
-     * 
-     * @param value
-     *     allowed object is
-     *     {@link String }
-     *     
-     */
     public void setValue(String value) {
         this.value = value;
     }
 
-    /**
-     * Gets the value of the description property.
-     * 
-     * @return
-     *     possible object is
-     *     {@link String }
-     *     
-     */
     public String getDescription() {
         return description;
     }
 
-    /**
-     * Sets the value of the description property.
-     * 
-     * @param value
-     *     allowed object is
-     *     {@link String }
-     *     
-     */
     public void setDescription(String value) {
         this.description = value;
     }

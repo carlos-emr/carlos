@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import java.util.ArrayList;
@@ -12,36 +17,11 @@ import jakarta.xml.bind.annotation.adapters.XmlJavaTypeAdapter;
 
 
 /**
- * <p>Java class for residualInformation complex type</p>.
- * 
- * <p>The following schema fragment specifies the expected content contained within this class.</p>
- * 
- * <pre>{@code
- * <complexType name="residualInformation">
- *   <complexContent>
- *     <restriction base="{http://www.w3.org/2001/XMLSchema}anyType">
- *       <sequence>
- *         <element name="DataElement" maxOccurs="unbounded">
- *           <complexType>
- *             <complexContent>
- *               <restriction base="{http://www.w3.org/2001/XMLSchema}anyType">
- *                 <sequence>
- *                   <element name="Name" type="{http://www.w3.org/2001/XMLSchema}token"/>
- *                   <element name="Description" type="{http://www.w3.org/2001/XMLSchema}string" minOccurs="0"/>
- *                   <element name="DataType" type="{http://www.w3.org/2001/XMLSchema}token"/>
- *                   <element name="Content" type="{http://www.w3.org/2001/XMLSchema}token"/>
- *                 </sequence>
- *               </restriction>
- *             </complexContent>
- *           </complexType>
- *         </element>
- *       </sequence>
- *     </restriction>
- *   </complexContent>
- * </complexType>
- * }</pre>
- * 
- * 
+ * Data elements that fit no other part of the schema, each with a name, description, data type and
+ * content.
+ *
+ * <p>An HRM file never contains this type: xjc generates it because the shared data-type schema
+ * declares it.
  */
 @XmlAccessorType(XmlAccessType.FIELD)
 @XmlType(name = "residualInformation", propOrder = {
@@ -53,29 +33,8 @@ public class ResidualInformation {
     protected List<ResidualInformation.DataElement> dataElement;
 
     /**
-     * Gets the value of the dataElement property.
-     * 
-     * <p>This accessor method returns a reference to the live list,
-     * not a snapshot. Therefore, any modification you make to the
-     * returned list will be present inside the Jakarta XML Binding object.
-     * This is why there is not a {@code set} method for the dataElement property.</p>
-     * 
-     * <p>
-     * For example, to add a new item, do as follows:
-     * </p>
-     * <pre>
-     * getDataElement().add(newItem);
-     * </pre>
-     * 
-     * 
-     * <p>
-     * Objects of the following type(s) are allowed in the list
-     * {@link ResidualInformation.DataElement }
-     * </p>
-     * 
-     * 
-     * @return
-     *     The value of the dataElement property.
+     * Returns the live list of these elements, created on first use. There is no setter: change the
+     * list itself.
      */
     public List<ResidualInformation.DataElement> getDataElement() {
         if (dataElement == null) {
@@ -86,26 +45,7 @@ public class ResidualInformation {
 
 
     /**
-     * <p>Java class for anonymous complex type</p>.
-     * 
-     * <p>The following schema fragment specifies the expected content contained within this class.</p>
-     * 
-     * <pre>{@code
-     * <complexType>
-     *   <complexContent>
-     *     <restriction base="{http://www.w3.org/2001/XMLSchema}anyType">
-     *       <sequence>
-     *         <element name="Name" type="{http://www.w3.org/2001/XMLSchema}token"/>
-     *         <element name="Description" type="{http://www.w3.org/2001/XMLSchema}string" minOccurs="0"/>
-     *         <element name="DataType" type="{http://www.w3.org/2001/XMLSchema}token"/>
-     *         <element name="Content" type="{http://www.w3.org/2001/XMLSchema}token"/>
-     *       </sequence>
-     *     </restriction>
-     *   </complexContent>
-     * </complexType>
-     * }</pre>
-     * 
-     * 
+     * One data element: its name, description, data type and content.
      */
     @XmlAccessorType(XmlAccessType.FIELD)
     @XmlType(name = "", propOrder = {
@@ -131,98 +71,34 @@ public class ResidualInformation {
         @XmlSchemaType(name = "token")
         protected String content;
 
-        /**
-         * Gets the value of the name property.
-         * 
-         * @return
-         *     possible object is
-         *     {@link String }
-         *     
-         */
         public String getName() {
             return name;
         }
 
-        /**
-         * Sets the value of the name property.
-         * 
-         * @param value
-         *     allowed object is
-         *     {@link String }
-         *     
-         */
         public void setName(String value) {
             this.name = value;
         }
 
-        /**
-         * Gets the value of the description property.
-         * 
-         * @return
-         *     possible object is
-         *     {@link String }
-         *     
-         */
         public String getDescription() {
             return description;
         }
 
-        /**
-         * Sets the value of the description property.
-         * 
-         * @param value
-         *     allowed object is
-         *     {@link String }
-         *     
-         */
         public void setDescription(String value) {
             this.description = value;
         }
 
-        /**
-         * Gets the value of the dataType property.
-         * 
-         * @return
-         *     possible object is
-         *     {@link String }
-         *     
-         */
         public String getDataType() {
             return dataType;
         }
 
-        /**
-         * Sets the value of the dataType property.
-         * 
-         * @param value
-         *     allowed object is
-         *     {@link String }
-         *     
-         */
         public void setDataType(String value) {
             this.dataType = value;
         }
 
-        /**
-         * Gets the value of the content property.
-         * 
-         * @return
-         *     possible object is
-         *     {@link String }
-         *     
-         */
         public String getContent() {
             return content;
         }
 
-        /**
-         * Sets the value of the content property.
-         * 
-         * @param value
-         *     allowed object is
-         *     {@link String }
-         *     
-         */
         public void setContent(String value) {
             this.content = value;
         }

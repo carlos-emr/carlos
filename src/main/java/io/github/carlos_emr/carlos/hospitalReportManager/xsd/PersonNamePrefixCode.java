@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import jakarta.xml.bind.annotation.XmlEnum;
@@ -6,31 +11,8 @@ import jakarta.xml.bind.annotation.XmlType;
 
 
 /**
- * HISCA - Stakeholder Client Data Set v1.0
- * 
- * <p>Java class for personNamePrefixCode</p>.
- * 
- * <p>The following schema fragment specifies the expected content contained within this class.</p>
- * <pre>{@code
- * <simpleType name="personNamePrefixCode">
- *   <restriction base="{http://www.w3.org/2001/XMLSchema}token">
- *     <maxLength value="6"/>
- *     <enumeration value="Miss"/>
- *     <enumeration value="Mr"/>
- *     <enumeration value="Mssr"/>
- *     <enumeration value="Mrs"/>
- *     <enumeration value="Ms"/>
- *     <enumeration value="Prof"/>
- *     <enumeration value="Reeve"/>
- *     <enumeration value="Rev"/>
- *     <enumeration value="RtHon"/>
- *     <enumeration value="Sen"/>
- *     <enumeration value="Sgt"/>
- *     <enumeration value="Sr"/>
- *   </restriction>
- * </simpleType>
- * }</pre>
- * 
+ * A title before a name, such as {@code Mr}, {@code Ms} or {@code Prof}. The constants are upper
+ * case; {@link #value()} gives the code as an HRM file writes it.
  */
 @XmlType(name = "personNamePrefixCode")
 @XmlEnum
@@ -67,24 +49,16 @@ public enum PersonNamePrefixCode {
     }
 
     /**
-     * Gets the value associated to the enum constant.
-     * 
-     * @return
-     *     The value linked to the enum.
+     * Returns the code as an HRM file writes it.
      */
     public String value() {
         return value;
     }
 
     /**
-     * Gets the enum associated to the value passed as parameter.
-     * 
-     * @param v
-     *     The value to get the enum from.
-     * @return
-     *     The enum which corresponds to the value, if it exists.
-     * @throws IllegalArgumentException
-     *     If no value matches in the enum declaration.
+     * Returns the constant for a code as an HRM file writes it.
+     *
+     * @throws IllegalArgumentException if no constant has that code
      */
     public static PersonNamePrefixCode fromValue(String v) {
         for (PersonNamePrefixCode c: PersonNamePrefixCode.values()) {

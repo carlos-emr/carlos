@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import java.math.BigInteger;
@@ -10,24 +15,10 @@ import jakarta.xml.bind.annotation.XmlType;
 
 
 /**
- * <p>Java class for hypoglycemicEpisodes complex type</p>.
- * 
- * <p>The following schema fragment specifies the expected content contained within this class.</p>
- * 
- * <pre>{@code
- * <complexType name="hypoglycemicEpisodes">
- *   <complexContent>
- *     <restriction base="{http://www.w3.org/2001/XMLSchema}anyType">
- *       <sequence>
- *         <element name="NumOfReportedEpisodes" type="{http://www.w3.org/2001/XMLSchema}integer"/>
- *         <element name="Date" type="{cds_dt}dateYYYYMMDD"/>
- *       </sequence>
- *     </restriction>
- *   </complexContent>
- * </complexType>
- * }</pre>
- * 
- * 
+ * The number of hypoglycemic episodes the patient reported, and the date.
+ *
+ * <p>An HRM file never contains this type: xjc generates it because the shared data-type schema
+ * declares it.
  */
 @XmlAccessorType(XmlAccessType.FIELD)
 @XmlType(name = "hypoglycemicEpisodes", propOrder = {
@@ -42,50 +33,18 @@ public class HypoglycemicEpisodes {
     @XmlSchemaType(name = "date")
     protected XMLGregorianCalendar date;
 
-    /**
-     * Gets the value of the numOfReportedEpisodes property.
-     * 
-     * @return
-     *     possible object is
-     *     {@link BigInteger }
-     *     
-     */
     public BigInteger getNumOfReportedEpisodes() {
         return numOfReportedEpisodes;
     }
 
-    /**
-     * Sets the value of the numOfReportedEpisodes property.
-     * 
-     * @param value
-     *     allowed object is
-     *     {@link BigInteger }
-     *     
-     */
     public void setNumOfReportedEpisodes(BigInteger value) {
         this.numOfReportedEpisodes = value;
     }
 
-    /**
-     * Gets the value of the date property.
-     * 
-     * @return
-     *     possible object is
-     *     {@link XMLGregorianCalendar }
-     *     
-     */
     public XMLGregorianCalendar getDate() {
         return date;
     }
 
-    /**
-     * Sets the value of the date property.
-     * 
-     * @param value
-     *     allowed object is
-     *     {@link XMLGregorianCalendar }
-     *     
-     */
     public void setDate(XMLGregorianCalendar value) {
         this.date = value;
     }

@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import java.util.ArrayList;
@@ -12,39 +17,9 @@ import jakarta.xml.bind.annotation.XmlType;
 
 
 /**
- * <p>Java class for phoneNumber complex type</p>.
- * 
- * <p>The following schema fragment specifies the expected content contained within this class.</p>
- * 
- * <pre>{@code
- * <complexType name="phoneNumber">
- *   <complexContent>
- *     <restriction base="{http://www.w3.org/2001/XMLSchema}anyType">
- *       <choice>
- *         <sequence>
- *           <element name="phoneNumber">
- *             <simpleType>
- *               <restriction base="{http://www.w3.org/2001/XMLSchema}string">
- *                 <maxLength value="25"/>
- *               </restriction>
- *             </simpleType>
- *           </element>
- *           <element name="extension" type="{cds_dt}phoneExtension" minOccurs="0"/>
- *         </sequence>
- *         <sequence>
- *           <element name="areaCode" type="{http://www.w3.org/2001/XMLSchema}token"/>
- *           <element name="number" type="{http://www.w3.org/2001/XMLSchema}token"/>
- *           <element name="extension" type="{cds_dt}phoneExtension" minOccurs="0"/>
- *           <element name="exchange" type="{http://www.w3.org/2001/XMLSchema}token" minOccurs="0"/>
- *         </sequence>
- *       </choice>
- *       <attribute name="phoneNumberType" use="required" type="{cds_dt}phoneNumberType" />
- *     </restriction>
- *   </complexContent>
- * </complexType>
- * }</pre>
- * 
- * 
+ * A phone number and its type ({@code phoneNumberType}). The number is given either whole
+ * ({@code phoneNumber}) or in parts ({@code areaCode}, {@code number} and {@code exchange}), with
+ * an optional {@code extension} in either form.
  */
 @XmlAccessorType(XmlAccessType.FIELD)
 @XmlType(name = "phoneNumber", propOrder = {
@@ -52,19 +27,6 @@ import jakarta.xml.bind.annotation.XmlType;
 })
 public class PhoneNumber {
 
-    /**
-     * Gets the rest of the content model. 
-     * 
-     * &lt;p&gt;
-     * You are getting this "catch-all" property because of the following reason: 
-     * The field name "Extension" is used by two different parts of a schema. See: 
-     * line 546 of src/main/resources/xsd/hrm/1.1.2/ontariomd_hrm_dt.xsd
-     * line 541 of src/main/resources/xsd/hrm/1.1.2/ontariomd_hrm_dt.xsd
-     * &lt;p&gt;
-     * To get rid of this property, apply a property customization to one 
-     * of both of the following declarations to change their names:
-     * 
-     */
     @XmlElementRefs({
         @XmlElementRef(name = "phoneNumber", namespace = "cds_dt", type = JAXBElement.class, required = false),
         @XmlElementRef(name = "extension", namespace = "cds_dt", type = JAXBElement.class, required = false),
@@ -77,44 +39,10 @@ public class PhoneNumber {
     protected PhoneNumberType phoneNumberType;
 
     /**
-     * Gets the rest of the content model. 
-     * 
-     * &lt;p&gt;
-     * You are getting this "catch-all" property because of the following reason: 
-     * The field name "Extension" is used by two different parts of a schema. See: 
-     * line 546 of src/main/resources/xsd/hrm/1.1.2/ontariomd_hrm_dt.xsd
-     * line 541 of src/main/resources/xsd/hrm/1.1.2/ontariomd_hrm_dt.xsd
-     * &lt;p&gt;
-     * To get rid of this property, apply a property customization to one 
-     * of both of the following declarations to change their names:
-     * 
-     * Gets the value of the content property.
-     * 
-     * <p>This accessor method returns a reference to the live list,
-     * not a snapshot. Therefore, any modification you make to the
-     * returned list will be present inside the Jakarta XML Binding object.
-     * This is why there is not a {@code set} method for the content property.</p>
-     * 
-     * <p>
-     * For example, to add a new item, do as follows:
-     * </p>
-     * <pre>
-     * getContent().add(newItem);
-     * </pre>
-     * 
-     * 
-     * <p>
-     * Objects of the following type(s) are allowed in the list
-     * {@link JAXBElement }{@code <}{@link String }{@code >}
-     * {@link JAXBElement }{@code <}{@link String }{@code >}
-     * {@link JAXBElement }{@code <}{@link String }{@code >}
-     * {@link JAXBElement }{@code <}{@link String }{@code >}
-     * {@link JAXBElement }{@code <}{@link String }{@code >}
-     * </p>
-     * 
-     * 
-     * @return
-     *     The value of the content property.
+     * Returns the number's elements in document order, as a live list: {@code phoneNumber}, or
+     * {@code areaCode}, {@code number} and {@code exchange}, each form with an optional
+     * {@code extension}. xjc keeps them in one list because {@code extension} belongs to both
+     * forms.
      */
     public List<JAXBElement<String>> getContent() {
         if (content == null) {
@@ -123,26 +51,10 @@ public class PhoneNumber {
         return this.content;
     }
 
-    /**
-     * Gets the value of the phoneNumberType property.
-     * 
-     * @return
-     *     possible object is
-     *     {@link PhoneNumberType }
-     *     
-     */
     public PhoneNumberType getPhoneNumberType() {
         return phoneNumberType;
     }
 
-    /**
-     * Sets the value of the phoneNumberType property.
-     * 
-     * @param value
-     *     allowed object is
-     *     {@link PhoneNumberType }
-     *     
-     */
     public void setPhoneNumberType(PhoneNumberType value) {
         this.phoneNumberType = value;
     }

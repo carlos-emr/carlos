@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import java.util.ArrayList;
@@ -10,25 +15,8 @@ import jakarta.xml.bind.annotation.XmlType;
 
 
 /**
- * <p>Java class for anonymous complex type</p>.
- * 
- * <p>The following schema fragment specifies the expected content contained within this class.</p>
- * 
- * <pre>{@code
- * <complexType>
- *   <complexContent>
- *     <restriction base="{http://www.w3.org/2001/XMLSchema}anyType">
- *       <sequence>
- *         <element ref="{cds}Demographics"/>
- *         <element ref="{cds}ReportsReceived" maxOccurs="unbounded" minOccurs="0"/>
- *         <element ref="{cds}TransactionInformation" maxOccurs="unbounded" minOccurs="0"/>
- *       </sequence>
- *     </restriction>
- *   </complexContent>
- * </complexType>
- * }</pre>
- * 
- * 
+ * Everything an HRM file carries about one patient: the {@link Demographics}, the reports
+ * ({@link ReportsReceived}) and the delivery details ({@link TransactionInformation}).
  */
 @XmlAccessorType(XmlAccessType.FIELD)
 @XmlType(name = "", propOrder = {
@@ -46,54 +34,17 @@ public class PatientRecord {
     @XmlElement(name = "TransactionInformation", namespace = "cds")
     protected List<TransactionInformation> transactionInformation;
 
-    /**
-     * Gets the value of the demographics property.
-     * 
-     * @return
-     *     possible object is
-     *     {@link Demographics }
-     *     
-     */
     public Demographics getDemographics() {
         return demographics;
     }
 
-    /**
-     * Sets the value of the demographics property.
-     * 
-     * @param value
-     *     allowed object is
-     *     {@link Demographics }
-     *     
-     */
     public void setDemographics(Demographics value) {
         this.demographics = value;
     }
 
     /**
-     * Gets the value of the reportsReceived property.
-     * 
-     * <p>This accessor method returns a reference to the live list,
-     * not a snapshot. Therefore, any modification you make to the
-     * returned list will be present inside the Jakarta XML Binding object.
-     * This is why there is not a {@code set} method for the reportsReceived property.</p>
-     * 
-     * <p>
-     * For example, to add a new item, do as follows:
-     * </p>
-     * <pre>
-     * getReportsReceived().add(newItem);
-     * </pre>
-     * 
-     * 
-     * <p>
-     * Objects of the following type(s) are allowed in the list
-     * {@link ReportsReceived }
-     * </p>
-     * 
-     * 
-     * @return
-     *     The value of the reportsReceived property.
+     * Returns the live list of these elements, created on first use. There is no setter: change the
+     * list itself.
      */
     public List<ReportsReceived> getReportsReceived() {
         if (reportsReceived == null) {
@@ -103,29 +54,8 @@ public class PatientRecord {
     }
 
     /**
-     * Gets the value of the transactionInformation property.
-     * 
-     * <p>This accessor method returns a reference to the live list,
-     * not a snapshot. Therefore, any modification you make to the
-     * returned list will be present inside the Jakarta XML Binding object.
-     * This is why there is not a {@code set} method for the transactionInformation property.</p>
-     * 
-     * <p>
-     * For example, to add a new item, do as follows:
-     * </p>
-     * <pre>
-     * getTransactionInformation().add(newItem);
-     * </pre>
-     * 
-     * 
-     * <p>
-     * Objects of the following type(s) are allowed in the list
-     * {@link TransactionInformation }
-     * </p>
-     * 
-     * 
-     * @return
-     *     The value of the transactionInformation property.
+     * Returns the live list of these elements, created on first use. There is no setter: change the
+     * list itself.
      */
     public List<TransactionInformation> getTransactionInformation() {
         if (transactionInformation == null) {

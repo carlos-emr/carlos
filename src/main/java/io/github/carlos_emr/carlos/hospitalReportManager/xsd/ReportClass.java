@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import jakarta.xml.bind.annotation.XmlEnum;
@@ -6,25 +11,8 @@ import jakarta.xml.bind.annotation.XmlType;
 
 
 /**
- * 
- * 
- * <p>Java class for reportClass</p>.
- * 
- * <p>The following schema fragment specifies the expected content contained within this class.</p>
- * <pre>{@code
- * <simpleType name="reportClass">
- *   <restriction base="{http://www.w3.org/2001/XMLSchema}token">
- *     <maxLength value="50"/>
- *     <enumeration value="Diagnostic Imaging Report"/>
- *     <enumeration value="Diagnostic Test Report"/>
- *     <enumeration value="Other Letter"/>
- *     <enumeration value="Consultant Report"/>
- *     <enumeration value="Medical Records Report"/>
- *     <enumeration value="Cardio Respiratory Report"/>
- *   </restriction>
- * </simpleType>
- * }</pre>
- * 
+ * The class of an HRM report, such as {@code Diagnostic Imaging Report} or
+ * {@code Consultant Report}. {@link #value()} gives the class as an HRM file writes it.
  */
 @XmlType(name = "reportClass")
 @XmlEnum
@@ -49,24 +37,16 @@ public enum ReportClass {
     }
 
     /**
-     * Gets the value associated to the enum constant.
-     * 
-     * @return
-     *     The value linked to the enum.
+     * Returns the code as an HRM file writes it.
      */
     public String value() {
         return value;
     }
 
     /**
-     * Gets the enum associated to the value passed as parameter.
-     * 
-     * @param v
-     *     The value to get the enum from.
-     * @return
-     *     The enum which corresponds to the value, if it exists.
-     * @throws IllegalArgumentException
-     *     If no value matches in the enum declaration.
+     * Returns the constant for a code as an HRM file writes it.
+     *
+     * @throws IllegalArgumentException if no constant has that code
      */
     public static ReportClass fromValue(String v) {
         for (ReportClass c: ReportClass.values()) {

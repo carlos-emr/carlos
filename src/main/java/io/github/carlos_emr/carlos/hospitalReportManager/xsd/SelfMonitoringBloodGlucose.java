@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import javax.xml.datatype.XMLGregorianCalendar;
@@ -11,24 +16,10 @@ import jakarta.xml.bind.annotation.adapters.XmlJavaTypeAdapter;
 
 
 /**
- * <p>Java class for selfMonitoringBloodGlucose complex type</p>.
- * 
- * <p>The following schema fragment specifies the expected content contained within this class.</p>
- * 
- * <pre>{@code
- * <complexType name="selfMonitoringBloodGlucose">
- *   <complexContent>
- *     <restriction base="{http://www.w3.org/2001/XMLSchema}anyType">
- *       <sequence>
- *         <element name="SelfMonitoring" type="{cds_dt}ynIndicatorsimple"/>
- *         <element name="Date" type="{cds_dt}dateYYYYMMDD"/>
- *       </sequence>
- *     </restriction>
- *   </complexContent>
- * </complexType>
- * }</pre>
- * 
- * 
+ * Whether the patient monitors their own blood glucose, and the date.
+ *
+ * <p>An HRM file never contains this type: xjc generates it because the shared data-type schema
+ * declares it.
  */
 @XmlAccessorType(XmlAccessType.FIELD)
 @XmlType(name = "selfMonitoringBloodGlucose", propOrder = {
@@ -45,50 +36,18 @@ public class SelfMonitoringBloodGlucose {
     @XmlSchemaType(name = "date")
     protected XMLGregorianCalendar date;
 
-    /**
-     * Gets the value of the selfMonitoring property.
-     * 
-     * @return
-     *     possible object is
-     *     {@link String }
-     *     
-     */
     public String getSelfMonitoring() {
         return selfMonitoring;
     }
 
-    /**
-     * Sets the value of the selfMonitoring property.
-     * 
-     * @param value
-     *     allowed object is
-     *     {@link String }
-     *     
-     */
     public void setSelfMonitoring(String value) {
         this.selfMonitoring = value;
     }
 
-    /**
-     * Gets the value of the date property.
-     * 
-     * @return
-     *     possible object is
-     *     {@link XMLGregorianCalendar }
-     *     
-     */
     public XMLGregorianCalendar getDate() {
         return date;
     }
 
-    /**
-     * Sets the value of the date property.
-     * 
-     * @param value
-     *     allowed object is
-     *     {@link XMLGregorianCalendar }
-     *     
-     */
     public void setDate(XMLGregorianCalendar value) {
         this.date = value;
     }

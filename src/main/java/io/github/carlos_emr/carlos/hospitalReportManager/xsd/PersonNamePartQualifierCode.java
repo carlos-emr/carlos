@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import jakarta.xml.bind.annotation.XmlEnum;
@@ -5,23 +10,8 @@ import jakarta.xml.bind.annotation.XmlType;
 
 
 /**
- * Continuing Care eHealth Standards Code Tables: Name Part Qualifier
- * 
- * <p>Java class for personNamePartQualifierCode</p>.
- * 
- * <p>The following schema fragment specifies the expected content contained within this class.</p>
- * <pre>{@code
- * <simpleType name="personNamePartQualifierCode">
- *   <restriction base="{http://www.w3.org/2001/XMLSchema}token">
- *     <maxLength value="2"/>
- *     <enumeration value="BR"/>
- *     <enumeration value="SP"/>
- *     <enumeration value="CL"/>
- *     <enumeration value="IN"/>
- *   </restriction>
- * </simpleType>
- * }</pre>
- * 
+ * Qualifies a name part as a birth name ({@code BR}), a spouse's name ({@code SP}), a preferred
+ * name ({@code CL}) or an initial ({@code IN}).
  */
 @XmlType(name = "personNamePartQualifierCode")
 @XmlEnum
@@ -32,10 +22,18 @@ public enum PersonNamePartQualifierCode {
     CL,
     IN;
 
+    /**
+     * Returns the code as an HRM file writes it.
+     */
     public String value() {
         return name();
     }
 
+    /**
+     * Returns the constant for a code as an HRM file writes it.
+     *
+     * @throws IllegalArgumentException if no constant has that code
+     */
     public static PersonNamePartQualifierCode fromValue(String v) {
         return valueOf(v);
     }
