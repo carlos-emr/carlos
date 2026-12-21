@@ -1090,7 +1090,7 @@
                         </tr>
                         <tr>
                             <td></td>
-                            <td>OBVIOUS ANOMALY(descibe below):</td>
+                            <td>OBVIOUS ANOMALY(describe below):</td>
                             <td><input type="checkbox" name="pg1_stillObviN"
                                     <%= props.getProperty("pg1_stillObviN", "") %> @oscar.formDB
                                        dbType="tinyint(1)"/></td>
@@ -1100,7 +1100,7 @@
                         </tr>
                         <tr>
                             <td></td>
-                            <td colspan="4" align="right">umblical cord length <input
+                            <td colspan="4" align="right">umbilical cord length <input
                                     type="text" name="pg1_stillUmbCordLen" size="6" maxlength="10"
                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_stillUmbCordLen", "")) %>"
                                     @oscar.formDB/> cm
@@ -1314,7 +1314,7 @@
                                                          value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_phyHistWk", "")) %>"
                                                          @oscar.formDB/> wks.
                             </td>
-                            <td>GESTATIONAL AGE FROM<br>
+                            <td>GESTATIONAL AGE<br>
                                 BY EXAM <i>(see reverse)</i> <input type="text" name="pg1_phyAgeWk"
                                                                     size="6" maxlength="6"
                                                                     value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_phyAgeWk", "")) %>"

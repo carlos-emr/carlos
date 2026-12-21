@@ -25,6 +25,7 @@ const assert = require('node:assert/strict');
 const {readFileSync, writeFileSync} = require('node:fs');
 const {join} = require('node:path');
 const {iconPath, pinnedAssets} = require('./native-form-browser-checks.cjs');
+const {renderCsrfGuardTemplate} = require('./csrfguard-template.js');
 const root = join(__dirname, '../../src/main/webapp');
 
 function frame(formClass, action) {
@@ -46,7 +47,11 @@ function frame(formClass, action) {
         lines.push(script ? '<script defer src="/' + url + '" integrity="' + integrity + '"></script>' :
             '<link rel="stylesheet" href="/' + url + '" integrity="' + integrity + '">');
     }
-    assert(assets.has('/js/native-forms/specialized.js'));
+    assert(assets.has('/js/native-forms/specialized.js?v=2'));
+    if (formClass === 'VTForm') {
+        assert(assets.has('/js/native-forms/observations.js?v=2'));
+        assert(assets.has('/form/form-completion.js?v=3'));
+    }
     return {assets, html: '<!doctype html><html lang="en"><head><meta charset="UTF-8">' +
             lines.join('\n') + '</head>' + body + '</body></html>'};
 }
@@ -59,6 +64,7 @@ async function mountSpecialized(browser, formClass, action, payload, {capturePos
     page.on('pageerror', e => errors.push(e.message));
     page.setDefaultTimeout(15000);
     await page.addInitScript(({data, capturePosts}) => {
+        if (location.pathname !== '/form/launch') return;
         document.addEventListener('DOMContentLoaded', () => {
             document.getElementById('structured-data').dataset.payload = data;
             const form = document.getElementById('native-form');
@@ -170,9 +176,9 @@ async function checkVascularSubmission(page) {
     await expectRetry(/Review the form/);
     await plan.evaluate(field => field.setCustomValidity(''));
     await form.evaluate(node => {
-        node.requestSubmit = () => {
-            delete node.requestSubmit;
-            throw new Error('Synthetic submission failure');
+        node.reportValidity = () => {
+            delete node.reportValidity;
+            throw new Error('Synthetic validation failure');
         };
     });
     await expectRetry(/Could not submit/);
@@ -182,18 +188,216 @@ async function checkVascularSubmission(page) {
 
     const latest = 'Edited after retry & reviewed';
     await plan.fill(latest);
-    const target = 'http://fixture.invalid/form/SubmitForm';
-    await page.route(target, route => route.fulfill({status: 204}), {times: 1});
-    const [request] = await Promise.all([page.waitForRequest(target), save.click()]);
-    assert.equal(request.method(), 'POST');
-    const values = new URLSearchParams(request.postData());
-    for (const [key, value] of Object.entries({
-        structuredEditor: 'synthetic', 'value(formName)': 'VTForm', demographic_no: '555005',
-        formId: '1', submit: 'save', nativeRevision: '1', nativePatch: JSON.stringify({value_plan_: latest})
-    })) assert.deepEqual(values.getAll(key), [value], key);
-    assert.equal(await dirty(), false);
-    assert.equal(await form.evaluate(node => node.inert), true);
-    assert.equal(await form.evaluate(node => node.dispatchEvent(new Event('submit', {cancelable: true}))), false);
+    await prepareVascularPost(page);
+    await postVascular(page, 'save', latest, {status: 204});
+    await blockedVascular(page, latest);
+}
+
+const vtOrigin = 'http://fixture.invalid';
+const vtTarget = vtOrigin + '/form/SubmitForm';
+const vtSaved = {patient: 555005, source: 1, action: 'save', formId: 73};
+const vtExited = {...vtSaved, action: 'exit', reference: 'See Vascular Tracker Template'};
+const vtDraft = 'Pending & reviewed É';
+const vtMarkup = '<em id="vt-response-markup">plain text</em>';
+const vtDirty = page => page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', {cancelable: true})));
+
+async function prepareVascularPost(page) {
+    // Install the production capture hook after load. Its token must accompany the sparse patch.
+    const content = renderCsrfGuardTemplate({host: 'fixture.invalid', token: 'vt-token'});
+    await page.addScriptTag({content});
+    await page.evaluate(() => {
+        window.worksheetCloses = 0;
+        window.close = () => window.worksheetCloses++;
+    });
+}
+
+async function postVascular(page, action, plan, reply, pending) {
+    const form = page.locator('#native-form');
+    const control = action === 'exit' ? 'saveExit' : 'save';
+    const button = page.locator('button[data-action=' + control + ']:visible').first();
+    const confirmations = [];
+    if (action === 'exit') page.once('dialog', dialog => {
+        confirmations.push(dialog.type());
+        return dialog.accept();
+    });
+    await page.evaluate(() => {
+        window.worksheetHook = null;
+        window.addEventListener('submit', event => {
+            window.worksheetHook = [event instanceof SubmitEvent, event.bubbles, event.cancelable, event.target.id];
+        }, {once: true});
+    });
+    const {promise, resolve} = Promise.withResolvers();
+    await page.route(vtTarget, async route => {
+        await promise;
+        return route.fulfill(reply);
+    }, {times: 1});
+    try {
+        const [request] = await Promise.all([page.waitForRequest(vtTarget), button.click()]);
+        assert.deepEqual(confirmations, action === 'exit' ? ['confirm'] : []);
+        assert.equal(request.method(), 'POST');
+        assert.equal(request.resourceType(), 'xhr');
+        assert.equal(request.headers()['x-native-manual'], '1');
+        assert.equal(request.headers()['x-native-autosave'], undefined);
+        assert.equal(request.headers()['csrf-token'], 'vt-token');
+        assert.match(request.headers()['content-type'], /^application\/x-www-form-urlencoded/i);
+        const values = new URLSearchParams(request.postData());
+        for (const [key, value] of Object.entries({
+            structuredEditor: 'synthetic', 'value(formName)': 'VTForm', demographic_no: '555005',
+            formId: '1', submit: action, nativeRevision: '1', nativePatch: JSON.stringify({value_plan_: plan}),
+            'CSRF-TOKEN': 'vt-token'
+        })) assert.deepEqual(values.getAll(key), [value], key);
+        assert.deepEqual(await page.evaluate(() => window.worksheetHook), [true, true, true, 'native-form']);
+        assert.equal(await form.evaluate(node => node.inert), true);
+        assert.equal(await form.evaluate(node => node.dispatchEvent(new Event('submit', {cancelable: true}))), false);
+        if (pending) await pending();
+    } finally {
+        resolve();
+    }
+}
+
+async function blockedVascular(page, value, reason = /could not confirm/i) {
+    const warning = page.locator('#status.alert-danger');
+    await warning.filter({hasText: reason}).waitFor();
+    assert.doesNotMatch(await warning.textContent(), /vt-response-markup|Saved revision/);
+    assert.equal(page.url(), vtOrigin + '/form/launch');
+    assert.equal(await page.locator('#native-form').evaluate(form => form.inert), false);
+    const plan = page.locator('#item-value_plan_');
+    assert(await plan.isVisible());
+    assert.equal(await plan.inputValue(), value);
+    assert.equal(await plan.evaluate(field => {
+        field.select();
+        return field.selectionStart === 0 && field.selectionEnd === field.value.length;
+    }), true);
+    assert.equal(await vtDirty(page), true);
+    for (const action of ['save', 'saveExit']) {
+        const controls = page.locator('button[data-action=' + action + ']');
+        assert(await controls.evaluateAll(buttons => buttons.length > 0 && buttons.every(button => button.disabled)));
+    }
+    // A scripted submit cannot bypass the disabled actions. Any second POST is an unapproved request.
+    assert.equal(await page.locator('#native-form').evaluate(form =>
+        form.dispatchEvent(new SubmitEvent('submit', {bubbles: true, cancelable: true}))), false);
+    assert.equal(await page.locator('#encounterFormRecovery').isVisible(), false);
+    assert.equal(await page.evaluate(() => window.worksheetCloses), 0);
+}
+
+async function vascularEditor(browser, path, open, check) {
+    const {page, close} = await mountSpecialized(browser, 'VTForm', path, open, {capturePosts: false});
+    try {
+        await page.locator('[data-region=showDetailTitle] button').click();
+        await page.locator('#item-value_plan_').fill(vtDraft);
+        await prepareVascularPost(page);
+        await check(page);
+        assert.equal(await page.locator('#vt-response-markup').count(), 0);
+    } finally {
+        await close();
+    }
+}
+
+async function vascularValidation(page) {
+    const errors = ['Corrigez la date de visite.', 'Vérifiez le poids ' + vtMarkup];
+    const validation = {patient: 555005, source: 1, action: 'save', errors};
+    await postVascular(page, 'save', vtDraft, {status: 422, json: validation});
+    const warning = page.locator('#status.alert-danger');
+    await warning.filter({hasText: errors[0]}).waitFor();
+    assert((await warning.textContent()).includes(errors[1]));
+    assert.equal(await page.locator('#vt-response-markup').count(), 0);
+    assert.equal(await vtDirty(page), true);
+    const plan = page.locator('#item-value_plan_');
+    assert(await plan.isVisible() && await plan.isEditable());
+    assert.equal(await plan.inputValue(), vtDraft);
+    const corrected = 'Corrected after validation';
+    await plan.fill(corrected);
+    const next = vtOrigin + '/form/SetupForm?formName=VTForm&formId=73&demographic_no=555005';
+    await page.route(next, route => route.fulfill({contentType: 'text/html', body: '<p>Reopened</p>'}), {times: 1});
+    await postVascular(page, 'save', corrected, {json: vtSaved});
+    await page.waitForURL(next);
+    assert.equal(await page.locator('p').innerText(), 'Reopened');
+}
+
+async function vascularExit(page, chart) {
+    if (chart !== 'missing') await page.evaluate(() => {
+        const doc = document.implementation.createHTMLDocument();
+        const note = doc.createElement('textarea');
+        note.name = 'caseNote_note';
+        note.value = 'Chart note';
+        const visit = doc.createElement('input');
+        visit.name = 'noteId';
+        visit.value = '1';
+        doc.body.append(note, visit);
+        window.opener = {closed: false, document: doc, Event, demographicNo: '555005',
+            location: new URL('/encounter/encounter?demographicNo=555005', location.href)};
+    });
+    await postVascular(page, 'exit', vtDraft, {json: vtExited}, async () => {
+        if (chart === 'changed') await page.evaluate(() => {
+            window.opener.document.querySelector('input').value = '2';
+        });
+    });
+    if (chart === 'matching') {
+        await page.waitForFunction(() => window.worksheetCloses === 1);
+        assert.equal(await page.evaluate(() => window.opener.document.querySelector('textarea').value),
+            'Chart note\n' + vtExited.reference);
+        assert.equal(await page.locator('#encounterFormRecovery').isVisible(), false);
+    } else {
+        await page.locator('#encounterFormRecovery').waitFor();
+        assert.equal(await page.locator('#encounterFormReference').inputValue(), vtExited.reference);
+        assert.equal(await page.evaluate(() => window.worksheetCloses), 0);
+        if (chart === 'changed') assert.equal(
+            await page.evaluate(() => window.opener.document.querySelector('textarea').value), 'Chart note');
+    }
+    assert.equal(await vtDirty(page), false);
+    assert.equal(await page.locator('#native-form').evaluate(form => form.inert), true);
+}
+
+async function vascularDelayedEdit(page, receipt) {
+    const later = 'Later edit É & ' + vtMarkup;
+    const plan = page.locator('#item-value_plan_');
+    await postVascular(page, receipt.action, vtDraft, {json: receipt}, () =>
+        plan.evaluate((field, value) => { field.value = value; }, later));
+    const status = page.locator('#status');
+    const answer = status.locator('dd pre');
+    await answer.waitFor();
+    assert.match(await status.textContent(), /Saved revision 73.*Later changes/i);
+    assert.equal(await status.locator('dt').count(), 1);
+    assert.equal(await answer.textContent(), later);
+    assert.equal(await answer.evaluate(node => {
+        const selection = window.getSelection();
+        selection.selectAllChildren(node);
+        return selection.toString();
+    }), later);
+    assert.equal(await plan.inputValue(), later);
+    assert.equal(await page.locator('#native-form').evaluate(form => form.inert), true);
+    assert.equal(await vtDirty(page), true);
+    assert.equal(await page.locator('#encounterFormRecovery').isVisible(), false);
+    assert.equal(await page.evaluate(() => window.worksheetCloses), 0);
+    assert.equal(page.url(), vtOrigin + '/form/launch');
+}
+
+async function checkVascularReceipts(browser, path, open) {
+    const check = run => vascularEditor(browser, path, open, run);
+    await check(vascularValidation);
+    for (const chart of ['matching', 'changed', 'missing']) await check(page => vascularExit(page, chart));
+    for (const receipt of [vtSaved, vtExited]) await check(page => vascularDelayedEdit(page, receipt));
+    for (const [action, reply, reason] of [
+        ['save', {status: 400, body: vtMarkup}, /could not accept/i],
+        ['exit', {status: 409, body: vtMarkup}, /changed|latest saved/i],
+        ['save', {status: 503, body: vtMarkup}],
+        ['save', {contentType: 'application/json', body: '{'}],
+        ['save', {contentType: 'text/html', body: JSON.stringify(vtSaved)}],
+        ['exit', {json: {...vtExited, patient: 555006}}],
+        ['save', {json: {...vtSaved, source: 2}}],
+        ['save', {json: vtExited}],
+        ['save', {json: {...vtSaved, formId: 1}}],
+        ['save', {json: {...vtSaved, formId: 0}}],
+        ['save', {json: {...vtSaved, reference: vtExited.reference}}],
+        ['exit', {json: {...vtSaved, action: 'exit'}}],
+        ['exit', {json: {...vtExited, reference: vtMarkup}}],
+        ['save', {status: 422, json: {patient: 555006, source: 1, action: 'save', errors: [vtMarkup]}}]
+    ]) {
+        await check(async page => {
+            await postVascular(page, action, vtDraft, reply);
+            await blockedVascular(page, vtDraft, reason);
+        });
+    }
 }
 
 async function checkMedicationReview(page) {
@@ -484,6 +688,7 @@ async function checkSpecialized(browser, data, workflow, {preview, artifact} = {
                 await checkVascularExamDetails(browser, path, open, false);
                 await checkVascularExamDetails(browser, path, open, true);
                 await checkVascularSubmission(page);
+                await checkVascularReceipts(browser, path, open);
             }
             if (formClass === 'RhImmuneGlobulin' && index !== 2) await checkRhHistory(browser, path, open);
             if (formClass === 'BPMH') {

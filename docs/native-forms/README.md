@@ -15,7 +15,7 @@ For native-form comparisons, **OSCAR 19** means **OSCAR 19 Stable 2026**, build 
 | Input | Purpose |
 |---|---|
 | [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) | Unmodified baseline, ON and BC migrations, billing and native form services |
-| [carlos-forms be43212](https://github.com/carlos-emr/carlos-forms/tree/be43212e16174d39886c6dc24d1c2e43bfbd05f4) | 56 non-Rourke package directories |
+| [carlos-forms 6252007](https://github.com/carlos-emr/carlos-forms/tree/6252007b1486955679c16587f1ad622b33416b16) | 56 non-Rourke package directories |
 | [carlos-forms-rourke 29d9db1](https://github.com/carlos-emr/carlos-forms-rourke/tree/29d9db1f065d4521e1e1a799f37873a1b73aba03) | Five separately licensed Rourke packages |
 | OSCAR 19 Stable 2026 | Reference source, native JSPs, report resources and Ontario and BC database profiles |
 | OSCAR EMR 19.5036 | Earlier browser captures and imported records retained for regression testing |

@@ -14116,12 +14116,13 @@
       ]
     },
     "src/main/resources/oscarResources_en.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Check for one pair of parentheses on the transfer note in each locale. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
-        "scripts/form-bc-newborn-labels.test.js"
+        "scripts/form-bc-newborn-labels.test.js",
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "java-all",
@@ -14137,12 +14138,13 @@
       ]
     },
     "src/main/resources/oscarResources_fr.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
-        "scripts/form-bc-newborn-labels.test.js"
+        "scripts/form-bc-newborn-labels.test.js",
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "java-all",
@@ -14158,12 +14160,13 @@
       ]
     },
     "src/main/resources/oscarResources_es.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
-        "scripts/form-bc-newborn-labels.test.js"
+        "scripts/form-bc-newborn-labels.test.js",
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "java-all",
@@ -14179,12 +14182,13 @@
       ]
     },
     "src/main/resources/oscarResources_pl.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
-        "scripts/form-bc-newborn-labels.test.js"
+        "scripts/form-bc-newborn-labels.test.js",
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "java-all",
@@ -14200,12 +14204,13 @@
       ]
     },
     "src/main/resources/oscarResources_pt_BR.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
-        "scripts/form-bc-newborn-labels.test.js"
+        "scripts/form-bc-newborn-labels.test.js",
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "java-all",
@@ -25848,10 +25853,11 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/structured/specialized.jsp": {
-      "reason": "The specialized host must pin its assets in order and encode the title and heading. The vascular tracker test checks the billing warning within its guard.",
+      "reason": "The specialized host must pin its assets in order and encode the title and heading. The vascular tracker test checks the billing warning within its guard. Check the worksheet completion helper and the recovery field for a changed encounter editor.",
       "tests": [
         "scripts/vt-form.test.js",
-        "scripts/native-form-integrity.test.js"
+        "scripts/native-form-integrity.test.js",
+        "scripts/native-vascular-submission.test.js"
       ],
       "checks": [
         "node-all",
@@ -25878,7 +25884,7 @@
       ]
     },
     "src/main/webapp/js/native-forms/observations.js": {
-      "reason": "The specialized host must load js/native-forms/observations.js in the declared order and verify its integrity against the packaged resource. The vascular tracker tests keep failed edits until acceptance and preserve untouched details.",
+      "reason": "The specialized host must load js/native-forms/observations.js in the declared order and verify its integrity against the packaged resource. The vascular tracker tests keep failed edits until acceptance and preserve untouched details. A stale or unconfirmed save must leave the plan visible. Prevent duplicate saves and show edits received during a request.",
       "tests": [
         "scripts/native-form-integrity.test.js",
         "scripts/native-vascular-submission.test.js"
@@ -26204,9 +26210,10 @@
       ]
     },
     "src/main/webapp/js/native-forms/specialized.js": {
-      "reason": "The specialized host must load js/native-forms/specialized.js in the declared order and verify its integrity against the packaged resource.",
+      "reason": "The specialized host must load js/native-forms/specialized.js in the declared order and verify its integrity against the packaged resource. Check the worksheet identity, returned action, validation errors and committed revision before leaving the editor.",
       "tests": [
-        "scripts/native-form-integrity.test.js"
+        "scripts/native-form-integrity.test.js",
+        "scripts/native-vascular-submission.test.js"
       ],
       "checks": [
         "node-all"
@@ -26243,9 +26250,10 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg1.jsp": {
-      "reason": "The 2008 BC Newborn page 1 uses the shared labels. The physical examination keeps 12 numbered observations.",
+      "reason": "The 2008 BC Newborn page 1 uses the shared labels. The physical examination keeps 12 numbered observations. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
       "tests": [
-        "scripts/form-bc-newborn-labels.test.js"
+        "scripts/form-bc-newborn-labels.test.js",
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "node-all",
@@ -26257,9 +26265,10 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg2.jsp": {
-      "reason": "The 2008 BC Newborn page 2 uses the shared labels. The transfer and screening choices must stay distinct from examination item 12.",
+      "reason": "The 2008 BC Newborn page 2 uses the shared labels. The transfer and screening choices must stay distinct from examination item 12. The follow-up label must match the printed Public Health Nurse referral on both 2008 pages.",
       "tests": [
-        "scripts/form-bc-newborn-labels.test.js"
+        "scripts/form-bc-newborn-labels.test.js",
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "node-all",
@@ -26285,9 +26294,10 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg1.jsp": {
-      "reason": "The original BC Newborn page 1 uses the shared labels. The physical examination keeps 12 numbered observations.",
+      "reason": "The original BC Newborn page 1 uses the shared labels. The physical examination keeps 12 numbered observations. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
       "tests": [
-        "scripts/form-bc-newborn-labels.test.js"
+        "scripts/form-bc-newborn-labels.test.js",
+        "scripts/native-form-integrity.test.js"
       ],
       "checks": [
         "node-all",
@@ -26324,6 +26334,30 @@
       "workstreams": [
         "T27",
         "T40"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/pageUtil/FrmForm2Action.java": {
+      "reason": "Verify that a Vascular Tracker save responds only after the form and its selected measurements commit. Check stale and refused requests, rollback, and ordinary submissions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/pageUtil/FrmVtSaveIntegrityIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/form/prop/bcNB2008PrintCfgPg1.txt": {
+      "reason": "Render both 2008 BC Newborn report copies with each combination of checked and blank answers. Check each Yes and No mark against the printed Section 7 columns.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
       ]
     }
   },

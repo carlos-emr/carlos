@@ -1283,7 +1283,7 @@
 
 
                         <tr>
-                            <td colspan="1" style="font-size: 14; "><b><fmt:message key='form.bcnewborn.routineProcedures'/></b></td>
+                            <td colspan="1" style="font-size: 14; "><b>5. <fmt:message key='form.bcnewborn.routineProcedures'/></b></td>
                         </tr>
                         <tbody>
                         <tr>

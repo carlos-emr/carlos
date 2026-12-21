@@ -22,14 +22,19 @@ package io.github.carlos_emr.carlos.form.structured.row;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.time.LocalDate;
 import java.time.Month;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageIntegrationTest.bindings;
@@ -137,6 +142,54 @@ class NativeNewbornUnitTest {
         var bindings = bindings(form);
         var editedName = Map.of("c_givenName_2", "wrong");
         assertThrows(IllegalArgumentException.class, () -> snapshot.apply(bindings, editedName, "9"));
+    }
+
+    private record Mark(int x, int y) implements Comparable<Mark> {
+        @Override
+        public int compareTo(Mark other) {
+            int byRow = Integer.compare(y, other.y);
+            return byRow == 0 ? Integer.compare(x, other.x) : byRow;
+        }
+    }
+
+    // The 2008 scan prints No on the left and Yes on the right. Exercise
+    // independent true, false, blank and conflicting history for every row.
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 2, 3})
+    void stillbirthAnswersPrintInTheLabelledBoxesWithoutChangingHistory(int phase) throws IOException {
+        var raw = fresh(REVISED);
+        var rows = List.of("Macerated", "IUGR", "RetroplacentalClot", "EvidenceofAnemia",
+                "AutopsyConsented", "ObviousAnomaly");
+        var baselines = List.of(657, 666, 676, 685, 694, 704);
+        var expected = new ArrayList<Mark>();
+        for (int i = 0; i < rows.size(); i++) {
+            var prefix = "Section7" + rows.get(i);
+            int pair = (phase + i) % 4;
+            boolean no = pair == 1 || pair == 3;
+            boolean yes = pair == 2 || pair == 3;
+            raw.put(prefix + "No", no ? "1" : "0");
+            raw.put(prefix + "Yes", yes ? "1" : "0");
+            if (no) expected.add(new Mark(197, baselines.get(i)));
+            if (yes) expected.add(new Mark(214, baselines.get(i)));
+        }
+        var original = new HashMap<>(raw);
+        var actual = new ArrayList<Mark>();
+        try (var pdf = Loader.loadPDF(NativeRowPdf.render(open(REVISED, raw, 1)))) {
+            assertEquals(1, pdf.getNumberOfPages());
+            new PDFTextStripper() {
+                @Override
+                protected void processTextPosition(TextPosition glyph) {
+                    int x = Math.round(glyph.getXDirAdj());
+                    int y = Math.round(glyph.getYDirAdj());
+                    if (x >= 190 && x <= 225 && y >= 651 && y <= 709 && "X".equals(glyph.getUnicode())) {
+                        actual.add(new Mark(x, y));
+                    }
+                    super.processTextPosition(glyph);
+                }
+            }.getText(pdf);
+        }
+        assertEquals(expected, actual.stream().sorted().toList());
+        assertEquals(original, raw);
     }
 
     @ParameterizedTest

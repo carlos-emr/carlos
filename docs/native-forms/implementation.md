@@ -41,6 +41,10 @@ In the original CARLOS writer, Save, Update and autosave must return a positive 
 
 On Vascular Tracker, the examination dates and comments describe the group. Opening an examination section makes these four shared fields available on an editable worksheet, even with diabetes and peripheral vascular disease clear. The results still depend on their diagnoses. Changing a shared date updates that group's date columns. Changing only a comment preserves the dates. An unrelated edit must preserve any differences between the original member values. Saving an inactive group must never create a measurement for it.
 
+### Vascular Tracker save and recovery
+
+The configured worksheet posts to the existing Struts action with the manual save header. A validation error keeps the same editor open for correction. A conflict or an unconfirmed response keeps the draft visible and prevents a second submission. Compare it with the latest chart revision before proceeding. For an accepted Save, reopen the returned revision. For Save and Exit, transfer the reference only if the patient and captured encounter editor still match. Otherwise show the reference for copying. A change made while the request was in flight must remain available for review.
+
 ## Package ownership and expression language
 
 Each directory has one manifest and one primary definition. A release includes the complete inventory of approved JSON, PNG, PDF and rights files. Change the release identifier and manifest when any clinical rule, label, layout, help document or calculation changes. Retain the old bytes before deploying. Never infer a new historical interpretation from current HTML, free text, timestamps or a matching table name.
@@ -121,9 +125,11 @@ A workflow can declare an alternate under `sourceSpecificHistory`. Give each lay
 
 The unconfigured patient JSP has no package ledger of its own. It distinguishes new visits from saved forms and warns about uncertain wording on reopen. Caregiver SF-36 has a separate table and keeps its own question 5. For the risk assessment, the reference applications use different recall periods. Preserve CARLOS wording pending clinical review.
 
-### Keep both BC Newborn releases
+### Retain the BC Newborn release history
 
-When installing [1.2.1](https://github.com/carlos-emr/carlos-forms/tree/be43212e16174d39886c6dc24d1c2e43bfbd05f4), preserve each complete [1.2.0 directory](https://github.com/carlos-emr/carlos-forms/tree/f2973b5a5c52a0d88a008787bf1929f4453bb5ca) under its own manifest digest in the archive. Follow the [BC Newborn checks](release-2026.08.md#bc-newborn-121) for both editions. Confirm that the earlier visit still uses the old caption and that a new visit uses the corrected caption.
+For [BC Newborn 1.2.1](https://github.com/carlos-emr/carlos-forms/tree/be43212e16174d39886c6dc24d1c2e43bfbd05f4), preserve each complete [1.2.0 directory](https://github.com/carlos-emr/carlos-forms/tree/f2973b5a5c52a0d88a008787bf1929f4453bb5ca) under its own manifest digest in the archive. Follow the [BC Newborn checks](release-2026.08.md#bc-newborn-121) for both editions. Confirm that the earlier visit still uses the old caption and that a new visit uses the corrected caption.
+
+Keep the complete 1.2.1 package of the earlier edition when installing 1.2.2. For the 2008 edition, install [1.2.4](https://github.com/carlos-emr/carlos-forms/tree/6252007b1486955679c16587f1ad622b33416b16/bc-newborn-2008) and archive 1.2.3, 1.2.2, 1.2.1 and 1.2.0. A record bound to any of these five releases must open with its own complete definition. Confirm that the Public Health Nurse referral and date on each discharge sheet retain their independent values.
 
 ### Check changes during a save
 

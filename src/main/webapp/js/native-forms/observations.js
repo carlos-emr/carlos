@@ -58,6 +58,7 @@ SpecializedViews.register('vascular-tracker', ({form, model, context, record, re
     }
     let details = false;
     let saving = false;
+    let blocked = false;
     let submission = null;
     function showDetails(expanded) {
         details = expanded;
@@ -121,9 +122,10 @@ SpecializedViews.register('vascular-tracker', ({form, model, context, record, re
         status.hidden = false;
         status.classList.replace('alert-info', 'alert-danger');
         status.textContent = [message, ...(context.validationErrors ?? [])].join(' ');
+        status.scrollIntoView({block: 'nearest'});
     }
     function dirty() {
-        return changes.pending.size > 0 || Boolean(context.validationErrors?.length);
+        return blocked || changes.pending.size > 0 || Boolean(context.validationErrors?.length);
     }
     function closeWindow() {
         if (!dirty() || window.confirm('Close this form without saving your changes?')) {
@@ -153,51 +155,107 @@ SpecializedViews.register('vascular-tracker', ({form, model, context, record, re
         }
         return true;
     }
-    function submitChanges(name, patch) {
+    function blockSubmission(message) {
+        blocked = true;
+        form.inert = false;
+        for (const button of form.querySelectorAll('button[data-action=save],button[data-action=saveExit]')) {
+            button.disabled = true;
+        }
+        showError(message + ' Keep this window open and check the latest record in the chart before continuing.');
+    }
+    function declined(result) {
+        if (result.errors) {
+            context.validationErrors = result.errors;
+            form.inert = false;
+            showDetails(true);
+            showError('No changes were saved.');
+        } else {
+            blockSubmission(result.warning || 'CARLOS could not confirm the save.');
+        }
+    }
+    function accepted(receipt, later, target, endpoint) {
+        const exit = receipt.action === 'exit';
+        if (exit ? receipt.reference !== 'See Vascular Tracker Template' : Object.hasOwn(receipt, 'reference')) {
+            blockSubmission('CARLOS could not confirm the save.');
+            return;
+        }
+        blocked = true;
+        status.hidden = true;
+        const id = String(receipt.formId);
+        // A successful receipt consumes the editor even when the popup cannot close.
+        const message = 'Saved revision ' + id + '. ';
+        try {
+            const edits = later();
+            if (edits.length) {
+                showError(message + 'Later changes may be unsaved. Keep this window open and review these entries against the chart.');
+                NativeWorksheetSave.laterAnswers(status, edits);
+                return;
+            }
+            saving = true;
+            if (exit) {
+                window.completeEncounterForm(window, String(receipt.patient), receipt.reference, target);
+                const recovery = document.getElementById('encounterFormRecovery');
+                if (recovery && !recovery.hidden) recovery.scrollIntoView({block: 'nearest'});
+            } else {
+                const next = new URL('SetupForm', location.origin + endpoint);
+                next.search = new URLSearchParams({formName: 'VTForm', formId: id, demographic_no: String(receipt.patient)});
+                location.replace(next.href);
+            }
+        } catch {
+            saving = false;
+            showError(message + 'Keep this window open. Reopen the saved revision from the chart and verify your entries.');
+        }
+    }
+    async function submitChanges(name, patch) {
+        const command = name === 'saveExit' ? 'exit' : 'save';
         const inputs = [
             hidden('value(formName)', 'VTForm'),
             hidden('demographic_no', String(context.patient)),
             hidden('formId', String(context.source)),
-            hidden('submit', name === 'saveExit' ? 'exit' : 'save'),
+            hidden('submit', command),
             hidden('nativeRevision', String(context.revision)),
             hidden('nativePatch', JSON.stringify(patch))
         ];
-        let error;
-        submission = {};
+        let dispatched = false;
         try {
-            // Constraint validation can skip submit. Check cancellation after all listeners have run.
-            form.requestSubmit();
-            if (!submission.event) error = 'Review the form and try again. Your changes are unsaved.';
-            else if (submission.event.defaultPrevented) error = 'Submission cancelled. Your changes have not been saved.';
+            submission = new SubmitEvent('submit', {bubbles: true, cancelable: true});
+            const later = NativeManualSave.observe(view, changes);
+            const target = window.encounterTarget?.(window) ?? null;
+            if (!form.reportValidity()) return showError('Review the form and try again. Your changes are unsaved.');
+            // Preserve the ordinary submit hooks, including token refresh and cancellation.
+            if (!form.dispatchEvent(submission)) return showError('Submission cancelled. Your changes have not been saved.');
+            const endpoint = NativeTools.local(form.getAttribute('action'));
+            if (!endpoint.endsWith('/form/SubmitForm')) throw new Error('Invalid observation route');
+            form.inert = true;
+            context.validationErrors = [];
+            dispatched = true;
+            const result = await NativeWorksheetSave.send(form, context, command);
+            if (result.receipt) accepted(result.receipt, later, target, endpoint);
+            else declined(result);
         } catch {
-            error = 'Could not submit this form. Your changes are unsaved.';
+            if (dispatched) blockSubmission('CARLOS could not confirm the save.');
+            else showError('Could not submit this form. Your changes are unsaved.');
         } finally {
+            for (const input of inputs) input.remove();
             submission = null;
         }
-        if (error) {
-            for (const input of inputs) input.remove();
-            showError(error);
-            return;
-        }
-        saving = true;
-        form.inert = true;
     }
+
     function action(name) {
         if (saving || submission) return;
         if (name === 'browserPrint') return view.printScreen();
         const {patch} = changes.snapshot();
         if (name === 'exit') return closeWindow();
-        if (readOnly || !['save', 'saveExit'].includes(name)) return;
+        if (readOnly || blocked || !['save', 'saveExit'].includes(name)) return;
         if (!activeObservations(patch)) return;
         if (name === 'saveExit' && !window.confirm('Are you sure you wish to save and close this window?')) return;
-        submitChanges(name, patch);
+        return submitChanges(name, patch);
     }
     form.addEventListener('submit', event => {
-        if (!submission || submission.event || readOnly) event.preventDefault();
-        else submission.event = event;
+        if (readOnly || blocked || event !== submission) event.preventDefault();
     });
     window.addEventListener('beforeunload', event => {
-        if (!saving && dirty()) {
+        if (!saving && (submission || dirty())) {
             event.preventDefault();
             event.returnValue = '';
         }

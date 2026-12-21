@@ -123,18 +123,18 @@ Section6SGA : left, 81,  636, 0, BaseFont.HELVETICA, 8, X
 Section6AGA : left, 141,  636, 0, BaseFont.HELVETICA, 8, X
 Section6LGA : left, 189,  636, 0, BaseFont.HELVETICA, 8, X
 
-Section7MaceratedYes : left, 197,  657, 0, BaseFont.HELVETICA, 8, X
-Section7MaceratedNo : left, 214,  657, 0, BaseFont.HELVETICA, 8, X
-Section7IUGRYes : left, 197,  666, 0, BaseFont.HELVETICA, 8, X
-Section7IUGRNo : left, 214,  666, 0, BaseFont.HELVETICA, 8, X
-Section7RetroplacentalClotYes : left, 197,  676, 0, BaseFont.HELVETICA, 8, X
-Section7RetroplacentalClotNo : left, 214,  676, 0, BaseFont.HELVETICA, 8, X
-Section7EvidenceofAnemiaYes : left, 197,  685, 0, BaseFont.HELVETICA, 8, X
-Section7EvidenceofAnemiaNo : left, 214,  685, 0, BaseFont.HELVETICA, 8, X
-Section7AutopsyConsentedYes : left, 197,  694, 0, BaseFont.HELVETICA, 8, X
-Section7AutopsyConsentedNo : left, 214,  694, 0, BaseFont.HELVETICA, 8, X
-Section7ObviousAnomalyYes : left, 197,  704, 0, BaseFont.HELVETICA, 8, X
-Section7ObviousAnomalyNo : left, 214,  704, 0, BaseFont.HELVETICA, 8, X
+Section7MaceratedYes : left, 214,  657, 0, BaseFont.HELVETICA, 8, X
+Section7MaceratedNo : left, 197,  657, 0, BaseFont.HELVETICA, 8, X
+Section7IUGRYes : left, 214,  666, 0, BaseFont.HELVETICA, 8, X
+Section7IUGRNo : left, 197,  666, 0, BaseFont.HELVETICA, 8, X
+Section7RetroplacentalClotYes : left, 214,  676, 0, BaseFont.HELVETICA, 8, X
+Section7RetroplacentalClotNo : left, 197,  676, 0, BaseFont.HELVETICA, 8, X
+Section7EvidenceofAnemiaYes : left, 214,  685, 0, BaseFont.HELVETICA, 8, X
+Section7EvidenceofAnemiaNo : left, 197,  685, 0, BaseFont.HELVETICA, 8, X
+Section7AutopsyConsentedYes : left, 214,  694, 0, BaseFont.HELVETICA, 8, X
+Section7AutopsyConsentedNo : left, 197,  694, 0, BaseFont.HELVETICA, 8, X
+Section7ObviousAnomalyYes : left, 214,  704, 0, BaseFont.HELVETICA, 8, X
+Section7ObviousAnomalyNo : left, 197,  704, 0, BaseFont.HELVETICA, 8, X
 Section7ObviousAnomalyText : left, 70,  716, 0, BaseFont.HELVETICA, 8
 Section7umbilicalCM : left, 232,  716, 0, BaseFont.HELVETICA, 8
 

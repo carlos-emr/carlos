@@ -1127,7 +1127,7 @@
                                    @oscar.formDB dbType="tinyint(1)"/> <fmt:message key="form.bcnewborn.otherConsultant"/><br>
                             <input type="checkbox"
                                    name="Section18PublicHealthNurse" <%= props.getProperty("Section18PublicHealthNurse", "") %>
-                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key="form.bcnewborn.communityHealthNurse"/><br>
+                                   @oscar.formDB dbType="tinyint(1)"/> <fmt:message key="form.bcnewborn.publicHealthNurse"/><br>
                             <input type="checkbox"
                                    name="Section18MinistryforChildern" <%= props.getProperty("Section18MinistryforChildern", "") %>
                                    @oscar.formDB dbType="tinyint(1)"/> <fmt:message key="form.bcnewborn.ministryFor"/> <br>

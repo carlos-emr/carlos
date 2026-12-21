@@ -74,11 +74,11 @@ test('the form host pins every external script and the form stylesheet to the sh
 
 test('the specialized host independently pins every shared and specialized asset to the shipped bytes', () => {
     verifyHost('specialized.jsp', [
-        ...commonAssets, ...formScripts, 'js/native-forms/specialized.js',
+        ...commonAssets, ...formScripts, 'js/native-forms/specialized.js?v=2',
         'js/native-forms/medication-review.js', 'css/native-forms/medication-review.css',
         'js/native-forms/pregnancy.js', 'css/native-forms/pregnancy.css',
         'js/native-forms/wcb.js', 'css/native-forms/wcb.css',
-        'js/native-forms/observations.js', 'css/native-forms/observations.css'
+        'form/form-completion.js?v=3', 'js/native-forms/observations.js?v=2', 'css/native-forms/observations.css'
     ]);
 });
 
@@ -139,6 +139,61 @@ function checkGraphPage(file, year) {
     }
 }
 
+test('BC Newborn distinguishes gestational age by exam from history and keeps the stillbirth captions', () => {
+    const file = path.resolve(__dirname, '../src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg1.jsp');
+    const page = fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+    assert.ok(page.includes('GESTATIONAL AGE FROM<br> ANTENATAL HISTORY <input type="text" name="pg1_phyHistWk"'));
+    assert.ok(page.includes('GESTATIONAL AGE<br> BY EXAM <i>(see reverse)</i> <input type="text" name="pg1_phyAgeWk"'));
+    assert.ok(page.includes('OBVIOUS ANOMALY(describe below):</td> <td><input type="checkbox" name="pg1_stillObviN"'));
+    assert.ok(page.includes('umbilical cord length <input type="text" name="pg1_stillUmbCordLen"'));
+});
+
+test('BC Newborn 2008 numbers routine procedures once and labels both gestational ages in every locale', () => {
+    const main = path.resolve(__dirname, '../src/main');
+    const file = path.join(main, 'webapp/WEB-INF/jsp/form/formBCNewBorn2008pg1.jsp');
+    const page = fs.readFileSync(file, 'utf8').replace(/\s+/g, ' ');
+    assert.ok(page.includes("<b>5. <fmt:message key='form.bcnewborn.routineProcedures'/></b>"));
+    for (const suffix of ['AntenatalHistory', 'ByExam']) {
+        const field = 'name="Section8GestationalAge' + suffix + '"';
+        const index = page.indexOf(field);
+        assert.ok(index >= 0 && index === page.lastIndexOf(field), field);
+        const key = 'form.bcnewborn.gestationalAgeFrom' + (suffix === 'ByExam' ? 'Exam' : suffix);
+        assert.ok(page.slice(page.lastIndexOf('<td', index), index).includes("key='" + key + "'"), field);
+    }
+    for (const locale of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
+        const bundle = path.join(main, 'resources/oscarResources_' + locale + '.properties');
+        const lines = fs.readFileSync(bundle, 'utf8').split(/\r?\n/);
+        const value = key => {
+            const prefix = 'form.bcnewborn.' + key + '=';
+            const matches = lines.filter(line => line.startsWith(prefix));
+            assert.equal(matches.length, 1, locale + ' ' + key);
+            return matches[0].slice(prefix.length).trim();
+        };
+        assert.equal(value('gestationalAgeFromAntenatalHistory'), 'GESTATIONAL AGE FROM ANTENATAL HISTORY', locale);
+        assert.equal(value('gestationalAgeFromExam'), 'GESTATIONAL AGE BY EXAM', locale);
+        assert.match(value('routineProcedures'), /^[^\d\s]/, locale);
+    }
+});
+
+test('BC Newborn 2008 shows one pair of parentheses around the transfer note in every locale', () => {
+    const main = path.resolve(__dirname, '../src/main');
+    const jsp = fs.readFileSync(path.join(main, 'webapp/WEB-INF/jsp/form/formBCNewBorn2008pg1.jsp'), 'utf8');
+    const key = 'form.bcnewborn.ifApplicable';
+    const uses = jsp.split('\n').filter(line => line.includes(key));
+    assert.equal(uses.length, 1);
+    assert.ok(uses[0].includes("(<fmt:message key='" + key + "'/>)"));
+    for (const locale of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
+        const file = path.join(main, 'resources/oscarResources_' + locale + '.properties');
+        const lines = fs.readFileSync(file, 'utf8').split('\n');
+        const entries = lines.filter(line => line.startsWith(key + '='));
+        assert.equal(entries.length, 1, locale);
+        const phrase = entries[0].slice(key.length + 1).trim();
+        assert.ok(phrase, locale);
+        assert.doesNotMatch(phrase, /[()]/, locale);
+        if (locale === 'en') assert.equal(phrase, 'if applicable');
+    }
+});
+
 test('both Rourke guides bind length and head graphs to the active chart and saved revision', () => {
     const web = path.resolve(__dirname, '../src/main/webapp/WEB-INF');
     const tag = fs.readFileSync(path.join(web, 'tags/legacyGrowthGraphs.tag'), 'utf8');
@@ -162,6 +217,34 @@ test('both Rourke guides bind length and head graphs to the active chart and sav
         const name = year === 2017 ? 'formrourke2017' : 'formRourke2020';
         for (let page = 1; page <= 4; page++) {
             checkGraphPage(path.join(forms, name + 'p' + page + '.jsp'), year);
+        }
+    }
+});
+
+test('newborn follow-up keeps the nurse labels of each edition on both discharge pages', () => {
+    const main = path.resolve(__dirname, '../src/main');
+    const form = path.join(main, 'webapp/WEB-INF/jsp/form');
+    const check = (name, field, key) => {
+        const source = fs.readFileSync(path.join(form, name), 'utf8');
+        const parts = source.split('name="' + field + '"');
+        assert.equal(parts.length, 2, name + ' / ' + field);
+        const caption = parts[1].split('<input', 1)[0];
+        assert.ok(caption.includes('props.getProperty("' + field + '"'), name);
+        const labels = [...caption.matchAll(/<fmt:message\s+key=["']([^"']+)["']/g)];
+        assert.deepEqual(labels.map(label => label[1]), ['form.bcnewborn.' + key], name);
+    };
+    for (const page of [2, 3]) {
+        check('formbcnewbornpg' + page + '.jsp', 'ar2_16ComNurse', 'communityHealthNurse');
+        const suffix = page === 2 ? '' : 'Pg3';
+        check('formBCNewBorn2008pg' + page + '.jsp', 'Section18PublicHealthNurse' + suffix, 'publicHealthNurse');
+    }
+    for (const locale of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
+        const file = path.join(main, 'resources/oscarResources_' + locale + '.properties');
+        const lines = fs.readFileSync(file, 'utf8').split('\n');
+        for (const key of ['publicHealthNurse', 'communityHealthNurse']) {
+            const prefix = 'form.bcnewborn.' + key + '=';
+            const line = lines.findLast(entry => entry.startsWith(prefix));
+            assert.ok(line?.slice(prefix.length).trim(), locale + ' / ' + key);
         }
     }
 });

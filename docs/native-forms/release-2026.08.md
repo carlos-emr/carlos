@@ -102,6 +102,16 @@ The modern chart loader returns false even when it starts the request. Its compl
 
 The packaged build at `18ac1b1870` has SHA-256 `68f93406aa9fb73531a375434a727fc7ed57beb416c4e63231b5724e60f69892`. Of 13,316 archive entries, 13,308 matched `96474dbbca` exactly. Changes were limited to three scripts, four hosting pages and the build identifier. Jasper compiled all four pages with source settings 11 and 1.8. Six separate popup trials with synthetic owners covered ordinary Tomcat caching and simulated no-store headers. The warm upgrade fetched the changed callback script and reused only the unchanged popup script. Both panels refreshed once in each trial.
 
+### BC Newborn 1.2.2 and BC Newborn 2008 1.2.4
+
+Keep every prior package in the archive with its original manifest. Check that the two gestational age fields still distinguish the antenatal history from the examination. The older edition corrects two English spelling errors in the stillbirth section. The 2008 edition restores the section number for Routine Procedures. The clinical prompts for Apgar scoring, time to heart rate, interventions and signer roles remain unchanged pending review.
+
+### BC Newborn 2008 1.2.3
+
+Keep 1.2.0, 1.2.1 and 1.2.2 in the archive for this edition. On page 1 the English transfer note now has one pair of parentheses. Since 1.2.2, page 2 agrees with the Public Health Nurse wording on the printed 2008 report and on page 3. Check both referral answers and both dates independently. Leave the original edition’s Community Health Nurse wording intact.
+
+The 2008 report previously placed the six Section 7 Yes and No marks under opposite column headings. Check both copies of the report against the saved values. A blank must remain empty and both marks must appear if both were saved. The correction changes print positions only. Previously generated PDFs remain unchanged.
+
 ### BC Newborn 1.2.1
 
 Keep the original and 2008 forms at version 1.2.0 in the archive when installing 1.2.1. A revision with a recorded manifest must use that exact package. An import without a manifest uses the current layout. The original edition retains 456 fields and the 2008 edition retains 516. These releases change captions only.
@@ -109,6 +119,20 @@ Keep the original and 2008 forms at version 1.2.0 in the archive when installing
 In the physical examination, item 12 is “Other”. The screening, risk and discharge choices called “Other” or “Other hospital” have no examination number. The original edition shows each of the three hyphenated examination terms once. The 2008 heading mentions stillbirths once. The original JSPs also use distinct translation keys for the numbered and unnumbered items. Check the links to the two sheets of Part 2 in the 2008 editor.
 
 Check both appearances of the shared screening and transfer answers after saving the second and third pages of the original form. The 2008 edition has independent answers on those pages. Do not use a caption change to reinterpret a saved selection or to change the APGAR threshold.
+
+### Reopening Ontario histories
+
+The synthetic Ontario replay at `18ac1b1870` opened 77 revisions across 37 workflows and followed 33 chart shortcuts twice. The two passes matched the patient, revision, displayed answers and record fields. Both storage comparisons preserved all 9,571 cells in the 36 primary tables. Separate digests covered the ledger and the Rourke 2020 history. Six additional links to the original Rourke guides opened the requested pages using the expected current or archived package. The title remains “Rourke Baby Record”.
+
+A separate Rourke 2017 test copied two browser saves from Stable 2026. All 3,794 source cells, including 868 flags, remained unchanged after the new visit. The appended visit contained 437 flags. Eight reports produced 27 pages. In Annual, input of `80` followed by a space reopened as `80` after storage in a fixed-width column. A second editor received HTTP 409, kept its unsaved draft on screen and created no extra revision.
+
+### Checking chart shortcuts before an import
+
+On a restored copy, compare the highest ID on each chart with the row selected by `formEdited DESC, ID DESC` for tables with both columns. The earlier aligned import had no disagreements across 47 workflows and all 44 registered shortcuts opened the expected revisions. Imports from other sites can contain a correction dated later than the highest ID. Record conflicts before enabling writes. Preserve the original IDs and times. Review the intended latest visit with the clinical owner and verify the actual shortcut and the explicit revision links. See [clock and restore checks](replay-and-recovery.md#align-the-application-and-database-clocks).
+
+### Checking the integrated release
+
+At `3334b029f9` the release includes the hospital report migration at Ontario version 88. The four native-form migration bodies match their earlier versions exactly. The assembled WAR has SHA-256 `2baa7f084fe26d7cf1c628150e44193891e613ab407fc36a6af456a7eb3d6081`. All 9,239 application classes matched the clean Java 25 build. Jasper compiled 28 affected pages at both configured source levels.
 
 ### Scope of the Java and browser checks
 
@@ -232,6 +256,6 @@ See the [native forms recovery procedure](../../scripts/native-forms-recovery/RE
 
 ## Validation and release gates
 
-The [HL7 validation results](evidence/hl7-2026.08.json) cover 64 Questionnaires and the layout StructureDefinition. All 129 checks have zero fatal findings and zero errors. There are 257 warnings and 1,379 informational findings. The offline HL7 validator repeated every check on the pinned files, including the separate Rourke 2009 pilot. The 65 R4 core and 64 SDC Advanced Rendering results all match the preceding receipt. The warnings cover 129 missing narratives and 128 language tags that the offline terminology service could not verify. The rendering-critical marker is defined by HL7 SDC. CARLOS defines the rendering extension itself. Offline terminology checks are limited and generated resources lack narratives. Keep hashes, reviewed manifests and archives together. The original test build and the updated release metadata can legitimately have different digests.
+The [HL7 validation results](evidence/hl7-2026.08.json) cover 64 Questionnaires and the layout StructureDefinition. All 129 checks have zero fatal findings and zero errors. There are 257 warnings and 1,379 informational findings. The offline HL7 validator repeated every check on the pinned files, including the separate Rourke 2009 pilot. Each of the 65 R4 core and 64 SDC Advanced Rendering checks returned the same issue counts as before. Four checks used the two updated [BC Newborn Questionnaires](https://github.com/carlos-emr/carlos-forms/tree/6252007b1486955679c16587f1ad622b33416b16) since the preceding validation. The warnings cover 129 missing narratives and 128 language tags that the offline terminology service could not verify. The rendering-critical marker is defined by HL7 SDC. CARLOS defines the rendering extension itself. Offline terminology checks are limited and generated resources lack narratives. Keep hashes, reviewed manifests and archives together. The original test build and the updated release metadata can legitimately have different digests.
 
 Do not remove a legacy handler until the new one covers its actual entry points, implicit defaults, interactions, calculations, growth or medication data, specialist lookups, help, all print paths, history and retries. The verification must include the original screen, persisted SQL values, reopening on the candidate, and a rollback with any old windows still open. Keep a blocked route on its original implementation. Missing required releases and incompatible historical data must produce a visible error. Complete both provincial restore rehearsals, independent clinical sign-off, review resolution and CI before merging.

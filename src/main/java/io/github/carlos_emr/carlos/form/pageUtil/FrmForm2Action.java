@@ -55,6 +55,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -77,11 +78,14 @@ import io.github.carlos_emr.carlos.util.UtilDateUtilities;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 public class FrmForm2Action extends ActionSupport {
     private static final String VASCULAR_TRACKER = "VTForm";
+    private static final String VT_REFERENCE = "See Vascular Tracker Template";
+    private static final String MANUAL_HEADER = "X-Native-Manual";
 
     HttpServletRequest request = ServletActionContext.getRequest();
     HttpServletResponse response = ServletActionContext.getResponse();
@@ -152,6 +156,8 @@ public class FrmForm2Action extends ActionSupport {
     public String execute()
             throws ServletException, IOException {
 
+        boolean manual = request.getHeader(MANUAL_HEADER) != null;
+        if (manual) response.setHeader("Cache-Control", "no-store");
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -238,8 +244,12 @@ public class FrmForm2Action extends ActionSupport {
                         : ObservationForms.scope(request, patient, source);
                 var binding = SpecializedForms.select(request, loggedInInfo, ObservationForms.VIEW, patient, source,
                         submit == null ? "invalid" : submit, scope);
+                // A manual request cannot fall through to a legacy write without a receipt.
+                if (manual && (binding.isEmpty() || !validManualHeader())) {
+                    throw new IllegalArgumentException("Invalid manual worksheet request");
+                }
                 if (binding.isPresent()) {
-                    return submitWorksheet(loggedInInfo, binding.get(), measurementTypes, today, "exit".equals(submit));
+                    return submitWorksheet(loggedInInfo, binding.get(), measurementTypes, today, "exit".equals(submit), manual);
                 }
             } catch (RehabSubmission.Stale | NativeFormLedger.Conflict _) {
                 response.sendError(HttpServletResponse.SC_CONFLICT, "The form changed. Reopen it from the chart.");
@@ -248,7 +258,7 @@ public class FrmForm2Action extends ActionSupport {
                 response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid observation submission.");
                 return NONE;
             }
-        } else if (request.getParameterValues("structuredEditor") != null) {
+        } else if (manual || request.getParameterValues("structuredEditor") != null) {
             response.sendError(HttpServletResponse.SC_BAD_REQUEST, "Invalid observation destination.");
             return NONE;
         }
@@ -429,8 +439,13 @@ public class FrmForm2Action extends ActionSupport {
         }
     }
 
+    private boolean validManualHeader() {
+        var values = request.getHeaders(MANUAL_HEADER);
+        return values != null && values.hasMoreElements() && "1".equals(values.nextElement()) && !values.hasMoreElements();
+    }
+
     private String submitWorksheet(LoggedInInfo actor, SpecializedForms.Binding binding,
-                                   List<EctMeasurementTypesBean> types, String today, boolean saveAndExit)
+                                   List<EctMeasurementTypesBean> types, String today, boolean saveAndExit, boolean manual)
             throws ServletException, IOException {
         ObservationForms.verifyMeasurements(types);
         var edit = ObservationForms.submit(request, binding, today);
@@ -444,14 +459,12 @@ public class FrmForm2Action extends ActionSupport {
             collectMeasurement(measurement, edit, today, saveAndExit, writes);
         }
         if (hasActionErrors()) {
-            request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
-            try {
-                return new FrmSetupForm2Action().redisplayWorksheet(edit);
-            } catch (ServletException | IOException | RuntimeException failure) {
-                throw failure;
-            } catch (Exception failure) {
-                throw new ServletException("Unable to display the declined form", failure);
-            }
+            return declineWorksheet(edit, saveAndExit, manual);
+        }
+        // A joined transaction would leave the commit decision to a caller after the reply.
+        if (manual && TransactionSynchronizationManager.isActualTransactionActive()) {
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return NONE;
         }
         String patient = Integer.toString(binding.patient());
         String provider = actor.getLoggedInProviderNo();
@@ -463,12 +476,57 @@ public class FrmForm2Action extends ActionSupport {
         } catch (NativeFormLedger.Conflict | RehabSubmission.Stale | SecurityException failure) {
             throw failure;
         } catch (SQLException | RuntimeException failure) {
-            logger.error("Observation save rolled back ({})", failure.getClass().getSimpleName());
-            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
+            logger.error("Observation save could not be confirmed ({})", failure.getClass().getSimpleName());
+            if (manual) response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            else response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,
                     "Unable to save form record. No measurements were saved.");
             return NONE;
         }
+        if (manual) return confirmWorksheet(binding, saveAndExit, saved);
         return finish(VASCULAR_TRACKER, patient, saveAndExit ? "exit" : "save", saved, saveAndExit);
+    }
+
+    private String declineWorksheet(ObservationForms.Edit edit, boolean saveAndExit, boolean manual)
+            throws ServletException, IOException {
+        if (manual) {
+            var reply = worksheetReply(edit.binding(), saveAndExit);
+            reply.put("errors", List.copyOf(getActionErrors()));
+            return writeWorksheetReply(HttpServletResponse.SC_UNPROCESSABLE_CONTENT, reply);
+        }
+        request.setAttribute("actionErrors", new ArrayList<>(getActionErrors()));
+        try {
+            return new FrmSetupForm2Action().redisplayWorksheet(edit);
+        } catch (ServletException | IOException | RuntimeException failure) {
+            throw failure;
+        } catch (Exception failure) {
+            throw new ServletException("Unable to display the declined form", failure);
+        }
+    }
+
+    /** The transaction has completed, including any exact replay recovered by the ledger. */
+    private String confirmWorksheet(SpecializedForms.Binding binding, boolean saveAndExit, int saved) throws IOException {
+        if (saved <= 0 || saved == binding.source()) {
+            response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+            return NONE;
+        }
+        var reply = worksheetReply(binding, saveAndExit);
+        reply.put("formId", saved);
+        if (saveAndExit) reply.put("reference", VT_REFERENCE);
+        return writeWorksheetReply(HttpServletResponse.SC_OK, reply);
+    }
+
+    private static Map<String, Object> worksheetReply(SpecializedForms.Binding binding, boolean saveAndExit) {
+        Map<String, Object> reply = new LinkedHashMap<>();
+        reply.put("patient", binding.patient());
+        reply.put("source", binding.source());
+        reply.put("action", saveAndExit ? "exit" : "save");
+        return reply;
+    }
+
+    private String writeWorksheetReply(int status, Map<String, Object> reply) throws IOException {
+        response.setStatus(status);
+        JsonResponseWriter.write(response, reply);
+        return NONE;
     }
 
     private String finish(String trustedFormName, String demographicNo, String submit, int savedFormId,
@@ -481,7 +539,7 @@ public class FrmForm2Action extends ActionSupport {
         logger.debug("submit value: {}", LogSafe.sanitize(submit));
         if (saveAndExit) {
             request.setAttribute("demographicNo", demographicNo);
-            request.setAttribute("diagnosisVT", "See Vascular Tracker Template");
+            request.setAttribute("diagnosisVT", VT_REFERENCE);
             request.getRequestDispatcher("/WEB-INF/jsp/form/formSaveAndExit.jsp").forward(request, response);
             return NONE;
         }

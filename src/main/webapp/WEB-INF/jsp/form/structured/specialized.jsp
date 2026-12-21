@@ -19,6 +19,7 @@
 --%>
 <%@ page contentType="text/html; charset=UTF-8" pageEncoding="UTF-8" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <c:set var="ctx" value="${pageContext.request.contextPath}"/>
 <c:set var="frame" value="${requestScope.nativePage}"/>
@@ -57,7 +58,7 @@
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/calendar.js" integrity="sha384-apSceHlTrmCOsqzXfEXdxNukHM2SS+34sVLZbQnMjD9XP2rfbcAqgeWlQ/KL4lxg"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/tools.js?v=2" integrity="sha384-aTaN+WbtXztUnuZGkdl6tM0V0fdn4PlS/4hKFIGNMRQraPoPX0hDCgJqLpT4tNwN"></script>
     <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/actions.js" integrity="sha384-ecwx56R+eFcNHo3OZSCBkRAN7v7zP9l/B24w/uR3EE4vTk1H1IFtjNUeADZ9ZtiW"></script>
-    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/specialized.js" integrity="sha384-aLIeZWOsiPCZXRnLyMxkU4Cy+4WSmhFaMziDR/do09t9/I5dT4jVuBUkpVzW+5W0"></script>
+    <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/specialized.js?v=2" integrity="sha384-kTy5xxtNukzTJT7RJAvM+cxryq48lHC66yayuwng5QzDPczLm/zL4xoOgMGEol2d"></script>
     <c:if test="${frame.formClass() eq 'BPMH'}">
         <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/medication-review.js" integrity="sha384-EwYPHLXE4UNW26ZbBATmAWqWol6mBX0iiyzFnXAy3FVvNAPsl/GL7iXnhr4woOGr"></script>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/medication-review.css" integrity="sha384-/XowkU2y3GggdmWTH4gI1hS41gRkloWiZm8AR+//wOUYp5YY3ga/AmCcycZIk3Nz">
@@ -71,7 +72,8 @@
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/wcb.css" integrity="sha384-cWEnOypPNxIg23FusSD862lSHZMwfB03QmgJIO4dVRZYECOzuwWdRfkImh10hNki">
     </c:if>
     <c:if test="${frame.formClass() eq 'VTForm'}">
-        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/observations.js" integrity="sha384-nAE4yuG77P/9+f4DrxIjiNry5IWqYLviGhR/N0xb+gMOwIbR86SD1i5iDhr0wxXW"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
+        <script defer src="${carlos:forHtmlAttribute(ctx)}/js/native-forms/observations.js?v=2" integrity="sha384-Xn+X132O5NGRpSOwILbhHBLbfSLooTY2nbVf76x/yncFliXwSxi82kTTSbDmX6GQ"></script>
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(ctx)}/css/native-forms/observations.css" integrity="sha384-DGEBHbhELYcKo8frdLfVKEuZeQEkGOmymlQvDJ6LrfvaS12gjnkuHAq6uOORGRbW">
     </c:if>
 </head>
@@ -92,6 +94,14 @@
         <input type="hidden" name="structuredEditor" value="${carlos:forHtmlAttribute(frame.editor())}">
         <div id="sheet"></div>
     </form>
+    <c:if test="${frame.formClass() eq 'VTForm'}">
+        <div id="encounterFormRecovery" class="alert alert-warning" role="alert" hidden>
+            <fmt:bundle basename="oscarResources">
+                <label for="encounterFormReference"><fmt:message key="encounter.formSaved.copyReference"/></label>
+            </fmt:bundle>
+            <textarea id="encounterFormReference" readonly></textarea>
+        </div>
+    </c:if>
 </main>
 <div id="structured-data" hidden data-payload="${carlos:forHtmlAttribute(frame.scriptData())}"></div>
 </body>
