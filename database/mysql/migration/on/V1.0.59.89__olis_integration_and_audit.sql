@@ -223,11 +223,11 @@ WHERE NOT EXISTS (SELECT 1 FROM `olis_poll_lock` WHERE `lock_name` = 'OLIS_HL7_P
 
 -- Idempotently register OLIS clinical and administrative security objects.
 INSERT INTO secObjectName (objectName, description, orgapplicable)
-SELECT '_olis', 'Ontario Laboratories Information System (OLIS) clinical query access', '0'
+SELECT '_olis', 'Ontario OLIS clinical query and lab report access', '0'
 WHERE NOT EXISTS (SELECT 1 FROM secObjectName WHERE objectName = '_olis');
 
 INSERT INTO secObjectName (objectName, description, orgapplicable)
-SELECT '_admin.olis', 'OntarioMD OLIS configuration, credential vault, polling, and nomenclature admin', '0'
+SELECT '_admin.olis', 'OntarioMD OLIS configuration, vault, polling and admin', '0'
 WHERE NOT EXISTS (SELECT 1 FROM secObjectName WHERE objectName = '_admin.olis');
 
 -- Idempotently seed default role privileges for OLIS.

@@ -289,9 +289,14 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         body.put("warningCodes", result.consentDetection().warningCodes());
         body.put("pcoiFrameOrigins", consentCoordinator.allowedFrameOrigins());
         body.put("supportRef", result.supportRef());
+        body.put("truncated", result.isTruncated());
         if (!result.isCompleted()) {
             body.put("errorCode", result.errorCategory() != null ? result.errorCategory() : result.outcome().name());
-            body.put("message", "OLIS query did not complete (" + result.outcome().name() + ").");
+            if (result.isTruncated()) {
+                body.put("message", "OLIS query reached the maximum page/record limit; narrow the date range to retrieve complete results.");
+            } else {
+                body.put("message", "OLIS query did not complete (" + result.outcome().name() + ").");
+            }
         }
         body.put("reports", toReportDtos(reports));
 

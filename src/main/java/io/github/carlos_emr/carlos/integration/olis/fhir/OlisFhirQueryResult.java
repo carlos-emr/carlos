@@ -148,6 +148,16 @@ public record OlisFhirQueryResult(
                 || outcome == OlisTransactionLog.Outcome.BLOCKED_920;
     }
 
+    /**
+     * Returns {@code true} when pagination or record limits cut off remaining OLIS results.
+     *
+     * @return boolean {@code true} if the query result was truncated
+     */
+    public boolean isTruncated() {
+        return outcome == OlisTransactionLog.Outcome.TRUNCATED
+                || "RESULT_TRUNCATED".equals(errorCategory);
+    }
+
     @Override
     public String toString() {
         return "OlisFhirQueryResult{"
