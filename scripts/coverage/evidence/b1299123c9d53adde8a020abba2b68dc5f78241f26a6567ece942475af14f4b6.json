@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "18f5a9240c6dd4619487937b2f7026971cd980a6",
+  "comparisonSha256": "336dae5995675b1e7d7a7577db16207e208446d1f93b16c1adff9186bf0b5f62",
+  "baselineCommit": "edf5af343a62843ce485e401815fa39d750a2ed1",
+  "baselineSourceTree": "18f5a9240c6dd4619487937b2f7026971cd980a6",
+  "baselineReportSha256": "5b16061df77b7d7c58105b82330a08494b1ff93701dbaa827253686fdd6c15ef",
+  "baselineLane": "focused JaCoCo measurement: the 298 test classes that reference the Schedule Workspace (#7452) branch sources, H2 lane, 7002 tests, 0 failures, 49 MariaDB-only skips",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleMovePersister.java": {
+      "executableLines": 34,
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "04edd74d06542b57383970df149b073d68b6a0be"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleMoveValidator.java": {
+      "executableLines": 95,
+      "lines": 97.89,
+      "instructions": 98.07,
+      "branches": 96.59,
+      "sourceBlob": "4870531f3ebea7887103aa1cd9fa11b7a3542e06"
+    }
+  }
+}

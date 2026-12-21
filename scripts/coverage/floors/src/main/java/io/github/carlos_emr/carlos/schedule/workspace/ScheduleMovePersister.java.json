@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleMovePersister.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 31,
+    "executableLines": 34,
     "lines": 100.0,
     "instructions": 100.0,
-    "branches": 92.86,
-    "sourceBlob": "c8d839334148a6f5600217d8ef01b87d046ebb8b"
+    "branches": 100.0,
+    "sourceBlob": "04edd74d06542b57383970df149b073d68b6a0be"
   },
-  "evidenceSha256": "397045b4c60f8adbbce69bac3aac2f00ed6622886812441c7b302631d12c15eb"
+  "evidenceSha256": "b1299123c9d53adde8a020abba2b68dc5f78241f26a6567ece942475af14f4b6"
 }
