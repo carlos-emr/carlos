@@ -154,9 +154,11 @@ class ScheduleShiftLoaderUnitTest {
         }
 
         @Test
-        @DisplayName("only available '1' marks a provider as working")
-        void shouldBeAvailable_onlyForOne() {
+        @DisplayName("only available '0' or no row marks a provider as not working, as on the legacy pages")
+        void shouldBeAvailable_unlessZeroOrMissing() {
             assertThat(ScheduleShiftLoader.available(day(1, SELF, TODAY, 'b', '1'))).isTrue();
+            // Rows from older installs and imports say 'Y'; the legacy day and month count them.
+            assertThat(ScheduleShiftLoader.available(day(1, SELF, TODAY, 'b', 'Y'))).isTrue();
             assertThat(ScheduleShiftLoader.available(day(1, SELF, TODAY, 'b', '0'))).isFalse();
             assertThat(ScheduleShiftLoader.available(null)).isFalse();
         }
@@ -170,7 +172,8 @@ class ScheduleShiftLoaderUnitTest {
         @DisplayName("list available days of listed providers by date, then in the listed order")
         void shouldListAvailableDays_inDateThenListedOrder() {
             Map<Column, ScheduleDate> days = new HashMap<>();
-            days.put(new Column(SELF, TOMORROW), day(1, SELF, TOMORROW, 'b', '1'));
+            // A 'Y' row (older installs and imports) is a working day too.
+            days.put(new Column(SELF, TOMORROW), day(1, SELF, TOMORROW, 'b', 'Y'));
             days.put(new Column(OTHER, TOMORROW), day(2, OTHER, TOMORROW, 'b', '1'));
             days.put(new Column(SELF, TODAY), day(3, SELF, TODAY, 'b', '1'));
             days.put(new Column(OTHER, TODAY), day(4, OTHER, TODAY, 'b', '0'));

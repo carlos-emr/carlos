@@ -75,11 +75,17 @@ public class ScheduleShiftLoader {
     }
 
     /**
+     * Whether a scheduled day marks the provider as working. Only {@code available '0'} marks a
+     * day off, as in {@code appointmentprovideradminday.jsp} (which hides a provider whose row is
+     * missing or {@code '0'}) and {@code appointmentprovideradminmonth.jsp} (which skips a
+     * {@code '0'} day): the schedule editor writes {@code '1'}, but rows from older installs and
+     * imports carry {@code 'Y'}, and both pages treat those as working days.
+     *
      * @param day a provider's scheduled day, or {@code null}
-     * @return whether it marks the provider as working ({@code available '1'})
+     * @return {@code true} when there is a row and its {@code available} is not {@code '0'}
      */
     public static boolean available(ScheduleDate day) {
-        return day != null && day.getAvailable() == '1';
+        return day != null && day.getAvailable() != '0';
     }
 
     /**
