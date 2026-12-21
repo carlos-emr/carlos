@@ -61,15 +61,29 @@ class RequiredExecutionsTest(unittest.TestCase):
                        'rejectsUnknownCalculationsBeforeAnyQuestionnaireIsOpened'):
             self.assertIn({'name': method, 'container': ''}, h2['routedSkips'][rehab]['cases'])
         catalog = 'io.github.carlos_emr.carlos.form.structured.service.NativeFormCatalogIntegrationTest'
-        for method in ('sf36DistinguishesNewAndUnmarkedAnswersWithoutChangingTheStoredBindings',
-                       'caregiverSf36KeepsItsOwnTableAndEmotionalPromptForUnmarkedHistory',
-                       'walkKeepsVerifiedInstructionsSeparateFromUnmarkedObservations',
-                       'homeFastRetainsTheLightingCriteriaAndAllThreeAnswerStates',
-                       'internetLocationPromptKeepsItsTextBoxAndOriginalPunctuation',
-                       'riskAssessmentNeverInfersARecallPeriodFromSavedAnswers',
-                       'riskAssessmentRequiresTheExactEarlierManifestForMarkedOneMonthVisits'):
-            self.assertIn({'name': method, 'container': ''}, h2['routedSkips'][catalog]['cases'])
-        for lane, skips, executions in ((forms, 54, 119), (rourke, 4, 4)):
+        expected_catalog = [
+            'removedOptionalPackageOnlyAllowsKnownUnpinnedHistory(Path)',
+            'requiresApprovedActiveDigestAndPreservesLegacyPolicy(Path)',
+            'archivedDigestCanReadHistoryButCannotStartNewRecords(Path)',
+            'enforcesIndependentPolicyAndFourthFormWithoutCompiledEnrollment(Path)',
+            'verifiedOriginSelectsWordingAndPreservesBoundColumns',
+            'walkKeepsVerifiedInstructionsSeparateFromUnmarkedObservations',
+            'homeFastRetainsTheLightingCriteriaAndAllThreeAnswerStates',
+            'internetLocationPromptKeepsItsTextBoxAndOriginalPunctuation',
+            'riskAssessmentNeverInfersARecallPeriodFromSavedAnswers',
+            'riskAssessmentRequiresTheExactEarlierManifestForMarkedOneMonthVisits',
+            'sf36DistinguishesNewAndUnmarkedAnswersWithoutChangingTheStoredBindings',
+            'caregiverSf36KeepsItsOwnTableAndEmotionalPromptForUnmarkedHistory',
+            'bundledRoutesPinQualifiedReleasesAndKeepWalkHistoryUnmarked',
+            'disallowsAmbiguousHistoricalOriginAndBadPageOrder(Path)',
+            'pageDestinationsUseOnlyOrderedHostRoutes',
+        ]
+        self.assertCountEqual(h2['routedSkips'][catalog]['cases'],
+                              [{'name': method, 'container': ''} for method in expected_catalog])
+        self.assertEqual(len(forms['requiredFamilies']), 9)
+        self.assertEqual(h2['requiredFamilies']['NativeFormCatalogIntegrationTest'], 15)
+        self.assertEqual(forms['requiredFamilies']['NativeFormCatalogIntegrationTest'], 15)
+        for lane, skips, executions in ((forms, 55, 120), (rourke, 4, 4)):
             self.assertIn(lane['id'], streams['requiredChecks'])
             self.assertTrue(lane['requireClassIdentity'] and lane['requireCoverage'])
             self.assertEqual(set(lane['requiresEnvironment']), set(lane['environmentInputs'].values()))

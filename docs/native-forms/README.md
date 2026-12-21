@@ -2,7 +2,7 @@
 
 **[Release qualification in progress](release-2026.08.md).** The synthetic catalogue contains 60 candidate workflows. The [Rourke 2009 Ontario and BC pilot](../../scripts/native-forms-pilot/README.md) runs in a separate copy of CARLOS. See the [49-workflow trial](release-trials.md) for save, reopen and migration results. Keep each original implementation available until independent clinical and migration review. This work excludes eForms.
 
-See the [FHIR definition and required layout](standards.md), [per-form specifications](specifications.md) and [every Rourke 2017 and BC-AR 2020 screen](visual-parity.md). The data repositories contain 61 primary Questionnaires and two historical variants. None is cleared for retirement.
+See the [FHIR definition and required layout](standards.md), [per-form specifications](specifications.md) and [every Rourke 2017 and BC-AR 2020 screen](visual-parity.md). The data repositories contain 61 primary Questionnaires and six alternate presentations. None is cleared for retirement.
 
 Start with the [implementation and acceptance plan](implementation.md), [61-form capability review](capabilities.md), [JavaScript dependency audit](dependencies.md) and [migration matrix](matrix.md). The [2017 visit grid](rourke-2017.md) and [six BC antenatal screens](bc-ar-2020.md) have separate storage and print checks.
 

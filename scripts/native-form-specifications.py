@@ -102,9 +102,9 @@ def inventory(repos):
     return rows
 
 
-def catalog(path, version):
+def catalog(path):
     policy = decode(path.read_bytes(), path)
-    require(type(policy['format']) is int and policy['format'] == version and
+    require(type(policy['format']) is int and policy['format'] == 2 and
             isinstance(policy['releases'], list) and 0 < len(policy['releases']) <= 512, f'Unexpected host policy {path}')
     releases = {}
     views = set()
@@ -117,7 +117,7 @@ def catalog(path, version):
         require(isinstance(hashes, list) and 0 < len(hashes) == len(set(hashes)) <= 128
                 and all(re.fullmatch('[0-9a-f]{64}', h) for h in hashes),
                 f'Invalid manifest list for {key}')
-        require(route.get('active') in hashes if version == 2 else 'active' not in route,
+        require(route.get('active') in hashes,
                 f'Wrong active policy for {key}')
         for view in route['views']:
             require(view not in views, f'Repeated native route {view}')
@@ -588,7 +588,10 @@ def audit(directory, title, count, schemas, qualification, bootstrap):
         require(route['active'] == digest, 'Qualification digest differs from the active manifest')
         require(route['table'] == routes['table'], 'Qualification table differs from routes')
         if key in bootstrap:
-            require(digest in bootstrap[key]['manifests'], 'Bootstrap catalog does not allow this manifest')
+            require(bootstrap[key]['active'] == digest, 'Bootstrap digest differs from the active manifest')
+            require(bootstrap[key]['required'] is False, 'Bundled routes must remain optional')
+            require(bootstrap[key].get('unmarked') == route.get('unmarked'), 'Unmarked history policies disagree')
+            require(set(bootstrap[key]['manifests']) == set(route['manifests']), 'Approved manifest lists disagree')
             require(all(bootstrap[key][k] == route[k] for k in ('views', 'family', 'formClass', 'table')),
                     'Bootstrap and qualification routes disagree')
         if 'reference-document' in features:
@@ -651,8 +654,8 @@ def main():
     repos = {'carlos-forms': args.forms, 'carlos-forms-rourke': args.rourke}
     schemas = validators()
     entries = inventory(repos)
-    qualification = catalog(DOCS / 'qualification-catalog.json', 2)
-    bootstrap = catalog(CATALOG, 1)
+    qualification = catalog(DOCS / 'qualification-catalog.json')
+    bootstrap = catalog(CATALOG)
     require(bootstrap.keys() <= qualification.keys() <= {key for _, _, key, _ in entries}, 'Unknown policy workflow')
     rows = []
     for title, repo, key, count in entries:

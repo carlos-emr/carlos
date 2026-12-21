@@ -465,13 +465,36 @@ class NativeFormCatalogIntegrationTest {
     }
 
     @Test
+    void bundledRoutesPinQualifiedReleasesAndKeepWalkHistoryUnmarked() throws IOException {
+        var bundled = NativeFormCatalog.read(null, null);
+        var qualified = NativeFormCatalog.read(Path.of(ROOT), CATALOG.toString());
+        assertThat(bundled.keySet()).containsExactlyInAnyOrder("form2minwalk", "formInternetAccess", "formtreatmentpref");
+        for (var entry : bundled.entrySet()) {
+            var route = entry.getValue();
+            var expected = qualified.get(entry.getKey());
+            assertThat(route.required()).isFalse();
+            assertThat(route.active()).isNotNull().isEqualTo(expected.active());
+            assertThat(route.manifests()).isEqualTo(expected.manifests());
+            assertThat(route.unmarked()).isEqualTo(expected.unmarked());
+        }
+        var current = new NativeFormRegistry().lookup("form2minwalk", ROOT).orElseThrow();
+        var unmarked = NativeFormRegistry.historical(current, Optional.empty());
+        assertThat(unmarked.release()).isEqualTo(new Release("2minwalk", "legacy-unmarked", current.digest()));
+        assertThat(unmarked.json()).contains("arm use criterion unknown").doesNotContain("Stand 5X");
+    }
+
+    @Test
     void disallowsAmbiguousHistoricalOriginAndBadPageOrder(@TempDir Path dir) throws IOException {
         var registry = new NativeFormRegistry();
-        var d = registry.lookup("form2minwalk", ROOT).orElseThrow();
-        assertThatThrownBy(() -> NativeFormRegistry.historical(d, Optional.empty())).isInstanceOf(IOException.class);
         var mapper = new ObjectMapper();
-        var policy = mapper.readTree(CATALOG.toFile());
         var altered = dir.resolve("host.json");
+        var walk = walkPolicy(mapper);
+        ((ObjectNode) walk.required("releases").required(0)).remove("unmarked");
+        mapper.writeValue(altered.toFile(), walk);
+        var d = registry.lookup("form2minwalk", ROOT, altered.toString(), null).orElseThrow();
+        assertThatThrownBy(() -> NativeFormRegistry.historical(d, Optional.empty())).isInstanceOf(IOException.class);
+
+        var policy = mapper.readTree(CATALOG.toFile());
         for (var row : policy.get("releases")) {
             if (!row.get("id").asText().equals("bc-ar-2020")) continue;
             var views = (com.fasterxml.jackson.databind.node.ArrayNode)row.get("views");

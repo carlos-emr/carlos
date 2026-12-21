@@ -48,7 +48,7 @@ See the [separate populated history and update trial](import-validation.md) for 
 
 ## Repeat the comparisons
 
-Install Rourke 2017 version 2.2.1 and BC-AR 2020 version 0.5.0 under the [qualification catalogue](qualification-catalog.json), preserving older manifest directories. Use synthetic charts with matching values and date context. Compare identical routes, visible tabs, fonts, browser build and locale after fonts and images have loaded. Record errors and verify the projected geometry before taking screenshots. Keep independently captured originals and corrected references separate.
+Install Rourke 2017 version 2.2.2 and BC-AR 2020 version 0.5.1 under the [qualification catalogue](qualification-catalog.json), preserving older manifest directories. Use synthetic charts with matching values and date context. Compare identical routes, visible tabs, fonts, browser build and locale after fonts and images have loaded. Record errors and verify the projected geometry before taking screenshots. Keep independently captured originals and corrected references separate.
 
 Place 22 independently captured PNGs per directory using the same filenames on both sides. Include full and viewport images for each guide, All and all six BC-AR pages. The comparison script rejects differing dimensions and exits nonzero on any pixel difference.
 

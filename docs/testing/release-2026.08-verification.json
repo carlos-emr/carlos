@@ -1799,7 +1799,7 @@
         "RourkeStorageIntegrationTest": 4,
         "NativeRowPackageIntegrationTest": 1,
         "PregnancyRecordIntegrationTest": 5,
-        "NativeFormCatalogIntegrationTest": 14,
+        "NativeFormCatalogIntegrationTest": 15,
         "NativeInstalledPackageIntegrationTest": 2,
         "NativeRehabEditionIntegrationTest": 6,
         "NativeRehabWorkflowIntegrationTest": 16,
@@ -6052,6 +6052,10 @@
           "check": "java-native-forms",
           "cases": [
             {
+              "name": "bundledRoutesPinQualifiedReleasesAndKeepWalkHistoryUnmarked",
+              "container": ""
+            },
+            {
               "name": "walkKeepsVerifiedInstructionsSeparateFromUnmarkedObservations",
               "container": ""
             },
@@ -6707,12 +6711,12 @@
         "-Djacoco.dataFile={run}/jacoco.exec",
         "-Dtest.coverageDirectory={run}/coverage"
       ],
-      "minimumCases": 119,
+      "minimumCases": 120,
       "requiredFamilies": {
         "BcarAdapterTest": 16,
         "NativeRowPackageIntegrationTest": 33,
         "PregnancyRecordIntegrationTest": 6,
-        "NativeFormCatalogIntegrationTest": 14,
+        "NativeFormCatalogIntegrationTest": 15,
         "NativeInstalledPackageIntegrationTest": 4,
         "NativeRehabEditionIntegrationTest": 16,
         "NativeRehabWorkflowIntegrationTest": 26,
@@ -25884,7 +25888,7 @@
       ]
     },
     "src/main/resources/native-forms/catalog.json": {
-      "reason": "The default catalogue and the explicit qualification catalogue must resolve independently. The tests check a route absent from the default install before enabling it in the separate fixture. Pin the installed study questionnaires by digest and keep marked historical visits separate from uncertain wording.",
+      "reason": "The three optional bundled routes must match the qualification policy\u2019s active pins, accepted releases and unmarked history rules. An unmarked Walk must retain the original answers without assuming how many chair stands were requested. Separate sites may opt into additional routes.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabWorkflowIntegrationTest.java"

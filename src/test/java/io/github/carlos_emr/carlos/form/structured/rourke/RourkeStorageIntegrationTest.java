@@ -201,15 +201,19 @@ class RourkeStorageIntegrationTest {
 
     @Test void labelsDiscloseClinicalAnswersWithoutDisclosingValuesOrTransientSuggestions() throws Exception {
         var definition = NativeFormRegistry.resolve(RourkeSchema.VIEW).orElseThrow();
+        String note = "Private test text";
         var omitted = RourkeReport.omissions(definition, new LegacyFormValues(
-                Map.of("c_APGAR1min", "0", "p2_development2m", "Private test text", "c_startOfGestation", "11/04/2025"),
+                Map.of("c_APGAR1min", "0", "p2_development2m", note, "c_startOfGestation", "11/04/2025"),
                 Map.of("p2_breastFeeding2mNo", true, "p1_2ndhandsmoke", true), Map.of()));
-        assertEquals(5, omitted.size());
-        assertTrue(omitted.contains("Page 2 – Development notes (2 months)"));
+        assertEquals(4, omitted.size());
+        assertFalse(omitted.contains("Page 2 – Development notes (2 months)"));
         assertTrue(omitted.contains("Page 2 – Breastfeeding (2 months)"));
         assertTrue(omitted.contains("Page 1 – Apgar score at 1 minute"));
-        assertFalse(omitted.toString().contains("Private test text"));
+        assertTrue(omitted.contains("Page 1 – Second-hand smoke exposure"));
+        assertTrue(omitted.contains("Page 1 – Gestation start date (only completed weeks appear on the guide)"));
+        assertFalse(omitted.toString().contains(note));
         assertFalse(omitted.toString().contains("11/04/2025"));
+        assertSelectedDevelopmentNote(definition, note);
         var covered = new LegacyFormValues(Map.of("c_fsa", "T1T", "c_APGAR1min", "-1", "c_APGAR5min", "-1"),
                 Map.of("p2_formulaFeeding2mOkConcerns", true),
                 Map.of("p3_immunization", "Recorded on paper"));
@@ -217,6 +221,22 @@ class RourkeStorageIntegrationTest {
         var explicitlyRecorded = new LegacyFormValues(covered.columns(),
                 Map.of("p2_breastFeeding2mNotDiscussed", true), covered.extensions());
         assertEquals(1, RourkeReport.omissions(definition, explicitlyRecorded).size());
+    }
+
+    private static void assertSelectedDevelopmentNote(Definition definition, String note) throws Exception {
+        var values = new Properties();
+        values.setProperty("p1_development1w", "Unselected text");
+        values.setProperty("p2_development2m", note);
+        var output = new ByteArrayOutputStream();
+        RourkeReport.write(output, definition, values, List.of(2));
+        try (var pdf = Loader.loadPDF(output.toByteArray())) {
+            assertEquals(2, pdf.getNumberOfPages());
+            String text = new PDFTextStripper().getText(pdf);
+            assertTrue(text.contains("Page II notes"));
+            assertTrue(text.contains("2 months — Development"));
+            assertEquals(1, text.lines().filter(note::equals).count());
+            assertFalse(text.contains("Unselected text"));
+        }
     }
 
     @Test void formulaFeedingAtTwoMonthsHasItsOwnCorrectlyPositionedMark() throws Exception {

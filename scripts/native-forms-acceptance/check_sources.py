@@ -54,10 +54,10 @@ def require(condition, message):
         raise ValueError(message)
 
 
-def read_catalog(data, version=2):
+def read_catalog(data):
     catalog = json.loads(data)
     require(isinstance(catalog, dict) and type(catalog.get('format')) is int
-            and catalog['format'] == version, 'invalid catalog version')
+            and catalog['format'] == 2, 'invalid catalog version')
     rows = catalog.get('releases')
     require(isinstance(rows, list) and rows, 'missing catalog releases')
     views, owners = {}, set()
@@ -142,7 +142,7 @@ def inspect_war(archive, role, forms):
             candidate_catalog = archive.read(CATALOG)
             if json.loads(candidate_catalog) != json.loads(BUNDLED.read_bytes()):
                 faults.append('candidate differs from the bundled catalog')
-            for key, names in read_catalog(candidate_catalog, version=1).items():
+            for key, names in read_catalog(candidate_catalog).items():
                 if forms.get(key) != names:
                     faults.append('unexpected candidate catalog routes for ' + key)
     else:
@@ -193,7 +193,7 @@ def main():
             require(stamp == OSCAR_5036, 'OSCAR WAR differs from the pinned 19.5036 build')
         summary[role] = {'sha256': stamp, 'classes': classes}
     print(json.dumps({'artifacts': summary, 'workflows': len(forms),
-                      'bundled': sorted(read_catalog(BUNDLED.read_bytes(), version=1)),
+                      'bundled': sorted(read_catalog(BUNDLED.read_bytes())),
                       'views': sum(map(len, forms.values())), 'oscarAbsent': sorted(OSCAR_ABSENT),
                       'separatePilot': sorted(PILOTS), 'scope': 'static preflight only'}, indent=2))
 
