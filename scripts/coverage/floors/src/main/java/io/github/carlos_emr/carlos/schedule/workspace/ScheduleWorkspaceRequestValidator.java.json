@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleWorkspaceRequestValidator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 94,
-    "lines": 95.74,
-    "instructions": 98.25,
-    "branches": 95.35,
-    "sourceBlob": "2ad3170b8856ab1f617eec495400b3c0c16e2cd0"
+    "executableLines": 83,
+    "lines": 97.59,
+    "instructions": 98.73,
+    "branches": 95.95,
+    "sourceBlob": "545820ee386f498e6c854b7e9ac1be42abb6db19"
   },
-  "evidenceSha256": "b66c9760fd2ded50604d65fa8b8f89237102a49d5aa407f9b5c06632c8d18566"
+  "evidenceSha256": "397045b4c60f8adbbce69bac3aac2f00ed6622886812441c7b302631d12c15eb"
 }

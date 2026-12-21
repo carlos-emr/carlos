@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/schedule/workspace/ScheduleMoveValidator.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 75,
-    "lines": 97.33,
-    "instructions": 97.6,
-    "branches": 96.05,
-    "sourceBlob": "c80d0505ffc1ee2708d8308685a033b98b4277ca"
+    "executableLines": 89,
+    "lines": 97.75,
+    "instructions": 97.96,
+    "branches": 96.43,
+    "sourceBlob": "43c5a637690e14825966e8b215f84eca76cd27f8"
   },
-  "evidenceSha256": "b66c9760fd2ded50604d65fa8b8f89237102a49d5aa407f9b5c06632c8d18566"
+  "evidenceSha256": "397045b4c60f8adbbce69bac3aac2f00ed6622886812441c7b302631d12c15eb"
 }
