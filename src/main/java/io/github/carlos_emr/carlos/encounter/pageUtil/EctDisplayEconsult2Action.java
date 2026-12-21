@@ -51,13 +51,27 @@ public class EctDisplayEconsult2Action extends EctDisplayAction {
 
     private transient ConsultationManager consultationManager;
 
+    /**
+     * Struts-created constructor. Resolves both collaborators from {@link SpringUtils} when the
+     * action is built, as the issue #3043 constructor contract requires.
+     */
     public EctDisplayEconsult2Action() {
+        this(SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(ConsultationManager.class));
     }
 
+    /**
+     * Binds the given collaborators without any {@link SpringUtils} lookup. The security manager
+     * goes through {@link EctDisplayAction#EctDisplayAction(SecurityInfoManager)}: assigning it
+     * here instead would leave Java's implicit {@code super()} to fetch one from Spring first.
+     *
+     * @param securityInfoManager privilege and patient-record access checks
+     * @param consultationManager source of the patient's eConsult documents
+     */
     public EctDisplayEconsult2Action(
             SecurityInfoManager securityInfoManager,
             ConsultationManager consultationManager) {
-        this.securityInfoManager = securityInfoManager;
+        super(securityInfoManager);
         this.consultationManager = consultationManager;
     }
 
