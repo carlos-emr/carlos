@@ -75,17 +75,9 @@ function pin(view, tag, attribute) {
   if (!url) {
     throw new Error(view + ' contains an inline script or a link without ' + attribute);
   }
-  const value = integrity(assetOf(view, url));
-  // Whatever its quoting, spacing or case: a second attribute would be ignored by the browser,
-  // which keeps the first, so an old one is replaced and two are refused.
-  const existing = tag.match(/\sintegrity\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)/gi) || [];
-  if (existing.length > 1) {
-    throw new Error(view + ' has more than one integrity attribute: ' + tag);
-  }
-  if (existing.length === 1) {
-    return tag.replace(existing[0], ' integrity="' + value + '"');
-  }
-  return tag.replace(attribute + '="' + url + '"', attribute + '="' + url + '" integrity="' + value + '"');
+  // Whatever its quoting, spacing or case, or with no value: the browser keeps the first of two
+  // integrity attributes, so an old one is replaced in place and two are refused.
+  return chartScripts.setIntegrity(view, tag, attribute + '="' + url + '"', integrity(assetOf(view, url)));
 }
 
 /** Rewrites every pin in one view's markup and refuses executable markup. */

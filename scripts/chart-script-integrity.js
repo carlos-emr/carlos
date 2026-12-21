@@ -58,6 +58,50 @@ function asset(view, src) {
   return web + url.slice(1);
 }
 
+// One attribute of an opening tag, read as the HTML parser reads it: a name, then optionally '='
+// and a double-quoted, single-quoted or unquoted value. Sticky, so a scan walks the attributes in
+// order and never matches text inside a quoted value.
+const ATTRIBUTE = /\s+([^\s"'<>\/=]+)(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))?/y;
+
+/**
+ * Gives an opening tag exactly one integrity attribute, {@code integrity="<value>"}.
+ *
+ * <p>An existing integrity attribute is replaced in place whatever its form: quoted either way,
+ * unquoted, spaced around '=', in any case, or with no value at all. The browser keeps the first
+ * of two, so a second one would never be enforced: a tag that already has two is refused. A tag
+ * whose attributes cannot be read to its end is refused too, rather than pinned by guesswork.
+ *
+ * @param view the file the tag is in, for the error message
+ * @param tag the opening tag, from '<' to its '>'
+ * @param anchor the address attribute as written in the tag; a new pin is added after it
+ * @param value the SHA-384 value to pin
+ * @returns the tag with its one pin
+ */
+function setIntegrity(view, tag, anchor, value) {
+  // A JSP expression or EL inside an attribute may hold quotes of its own; read the attributes
+  // with each one blanked to the same length, so positions still point into the real tag.
+  const masked = tag.replace(/<%[\s\S]*?%>|\$\{[^}]*\}/g, server => '_'.repeat(server.length));
+  const name = /^<[a-z][\w:-]*/i.exec(masked);
+  if (!name) throw Error(view + ' has a tag this tool cannot read: ' + tag);
+  const existing = [];
+  let end = name[0].length;
+  ATTRIBUTE.lastIndex = end;
+  for (let attribute; (attribute = ATTRIBUTE.exec(masked));) {
+    if (attribute[1].toLowerCase() === 'integrity') existing.push(attribute);
+    end = ATTRIBUTE.lastIndex;
+  }
+  if (!/^\s*\/?>$/.test(masked.slice(end))) throw Error(view + ' has a tag this tool cannot read: ' + tag);
+  if (existing.length > 1) throw Error(view + ' has more than one integrity attribute: ' + tag);
+  const pin = ' integrity="' + value + '"';
+  if (existing.length === 1) {
+    const [attribute] = existing;
+    return tag.slice(0, attribute.index) + pin + tag.slice(attribute.index + attribute[0].length);
+  }
+  const at = tag.indexOf(anchor);
+  if (at < 0) throw Error(view + ' has a tag without its address: ' + tag);
+  return tag.slice(0, at + anchor.length) + pin + tag.slice(at + anchor.length);
+}
+
 function refresh(view, markup) {
   // Only rewrite opening tags. Quoted JSP expressions in attributes may contain '>'.
   const scripts = /<script\b(?:[^<>"']|"[^"]*"|'[^']*')*>/gi;
@@ -75,8 +119,7 @@ function refresh(view, markup) {
     }
     const file = asset(view, match[1]);
     if (!file) return tag;
-    return tag.replace(/\s+integrity="[^"]*"/, '')
-      .replace(match[0], match[0] + ' integrity="' + integrity(file) + '"');
+    return setIntegrity(view, tag, match[0], integrity(file));
   });
   if (remaining) throw Error(view + ' contains an unrecognized script tag');
   return linked.replace(/(data-(\w+)-src="([^"]+)"\s+data-\2-integrity=")[^"]*"/g,
@@ -115,4 +158,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = {check, views, root, integrity, refresh};
+module.exports = {check, views, root, integrity, refresh, setIntegrity};

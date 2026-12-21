@@ -443,10 +443,20 @@
       });
     }
     input.addEventListener('keydown', function (event) {
+      // Keys that confirm, choose or cancel an input method's composition (Enter, the arrows,
+      // Escape) belong to it, not to the result list.
+      if (event.isComposing || event.keyCode === 229) {
+        return;
+      }
+      // Escape and Tab dismiss even while the list is hidden: typing hides it until the debounced
+      // search answers, and that answer must not open it after the user has dismissed it.
+      if (event.key === 'Escape' || event.key === 'Tab') {
+        hide();
+        return;
+      }
       // The rows of a hidden dropdown stay in the DOM until the next search; never let the keys
-      // pick one the user cannot see. Keys that confirm or choose an input method's composition
-      // (Enter, the arrows) belong to it, not to the result list.
-      if (dropdown.hidden || event.isComposing || event.keyCode === 229) {
+      // pick one the user cannot see.
+      if (dropdown.hidden) {
         return;
       }
       var rows = dropdown.querySelectorAll('.qs-result-row');
@@ -458,8 +468,6 @@
         event.preventDefault();
         activeIndex = Math.max(activeIndex - 1, -1);
         updateActive(rows);
-      } else if (event.key === 'Escape' || event.key === 'Tab') {
-        hide();
       } else if (event.key === 'Enter' && activeIndex >= 0 && rows[activeIndex]) {
         event.preventDefault();
         rows[activeIndex].click();

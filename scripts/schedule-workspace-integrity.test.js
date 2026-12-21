@@ -87,6 +87,30 @@ test('refresh replaces an existing integrity attribute whatever its quoting, and
     /more than one integrity attribute/);
 });
 
+test('refresh replaces a valueless integrity attribute on a script or a stylesheet', () => {
+  const address = 'src="' + CONTEXT + '/' + CORE + '"';
+  for (const tag of ['<script integrity ' + address + '></script>', '<script INTEGRITY ' + address + '></script>',
+    '<script ' + address + ' integrity></script>', '<script ' + address + ' integrity\n></script>']) {
+    const pinned = refresh('view', tag);
+    assert.equal((pinned.match(/\sintegrity\b/gi) || []).length, 1, 'one integrity attribute: ' + tag);
+    assert.equal(/ integrity="([^"]*)"/.exec(pinned)[1], integrity(CORE), tag);
+    assert.equal(refresh('view', pinned), pinned);
+  }
+  const href = 'href="' + CONTEXT + '/library/fullcalendar/7.2.0/skeleton.css"';
+  for (const sheet of ['<link rel="stylesheet" integrity ' + href + '>', '<link rel="stylesheet" ' + href + ' integrity>',
+    '<link rel="stylesheet" ' + href + ' integrity />']) {
+    const pinned = refresh('view', sheet);
+    assert.equal((pinned.match(/\sintegrity\b/gi) || []).length, 1, 'one integrity attribute: ' + sheet);
+    assert.equal(/ integrity="([^"]*)"/.exec(pinned)[1],
+      integrity('library/fullcalendar/7.2.0/skeleton.css'), sheet);
+  }
+  assert.throws(() => refresh('view', '<script integrity ' + address + ' integrity="b"></script>'),
+    /more than one integrity attribute/);
+  // The word inside another attribute's value is not an attribute.
+  const noted = refresh('view', '<script data-note=" integrity" ' + address + '></script>');
+  assert.match(noted, /data-note=" integrity" src="[^"]+" integrity="sha384-/);
+});
+
 test('the check covers the shared menu the workspace includes', () => {
   assert.deepEqual(included, ['WEB-INF/jsp/provider/mainMenu.jsp']);
   const menu = readFileSync(join(web, included[0]), 'utf8');

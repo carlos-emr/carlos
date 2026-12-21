@@ -174,15 +174,18 @@ test('dismissing the results cancels a search still waiting out its debounce', (
     (elements) => elements.quickSearch.fire('keydown', {key: 'Tab'}),
     (elements, doc) => doc.fire('click', {target: 'FAKE-outside'})
   ]) {
-    const {elements, timers, searched} = installed(t, []);
-    elements.quickSearch.value = 'FAKE';
-    elements.quickSearch.fire('input');
-    elements.quickSearchDropdown.hidden = false;
-    assert.equal(timers.size, 1);
-    dismiss(elements, globalThis.document);
-    assert.equal(timers.size, 0, 'the debounced search cannot reopen the dropdown');
-    assert.equal(elements.quickSearchDropdown.hidden, true);
-    assert.deepEqual(searched, []);
+    // Typing hides the list until the search answers, so a dismissal while it is hidden counts too.
+    for (const shown of [true, false]) {
+      const {elements, timers, searched} = installed(t, []);
+      elements.quickSearch.value = 'FAKE';
+      elements.quickSearch.fire('input');
+      elements.quickSearchDropdown.hidden = !shown;
+      assert.equal(timers.size, 1);
+      dismiss(elements, globalThis.document);
+      assert.equal(timers.size, 0, 'the debounced search cannot reopen the dropdown (shown: ' + shown + ')');
+      assert.equal(elements.quickSearchDropdown.hidden, true);
+      assert.deepEqual(searched, []);
+    }
   }
 });
 
@@ -222,7 +225,10 @@ test('Enter and the arrows confirming an input method composition never pick a r
   key('Enter', {isComposing: true});
   key('ArrowDown', {keyCode: 229});
   key('Enter', {keyCode: 229});
+  key('Escape', {isComposing: true});
+  key('Escape', {keyCode: 229});
   assert.equal(clicked, 0);
+  assert.equal(elements.quickSearchDropdown.hidden, false, 'Escape cancelling a composition keeps the list');
 
   key('ArrowDown');
   key('Enter');
