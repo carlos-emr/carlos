@@ -801,7 +801,7 @@ class LoginFilterUnitTest extends CarlosUnitTestBase {
         @DisplayName("should exempt the Schedule Workspace background refreshes but not its page or user reads")
         void shouldExemptScheduleWorkspacePolls_fromInactivityTimer() {
             assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/poll", CONTEXT_PATH)).isTrue();
-            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/tabAlerts", CONTEXT_PATH)).isTrue();
+            assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/tabAlerts", CONTEXT_PATH)).isFalse();
             assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace", CONTEXT_PATH)).isFalse();
             assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/events", CONTEXT_PATH)).isFalse();
             assertThat(LoginFilter.isExemptFromInactivityTimer(CONTEXT_PATH + "/schedule/workspace/move", CONTEXT_PATH)).isFalse();

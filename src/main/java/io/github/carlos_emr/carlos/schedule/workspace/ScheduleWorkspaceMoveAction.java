@@ -1,0 +1,115 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.schedule.workspace;
+
+import java.io.IOException;
+
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
+
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
+import io.github.carlos_emr.carlos.managers.ScheduleManager;
+import io.github.carlos_emr.carlos.managers.ScheduleManager.AppointmentUpdateAction;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+/**
+ * Stores a drag or resize from the Schedule Workspace ({@code POST /schedule/workspace/move}, #7452):
+ * a new date, start, end and provider column for one appointment.
+ *
+ * <p>{@link ScheduleMoveValidator} checks the request first. The change itself goes through
+ * {@link ScheduleManager#updateAppointment}, the locked, versioned, archived and audited edit the Edit
+ * Appointment form uses: a version that no longer matches is refused (409), the old row is archived,
+ * and the caller's write access to the patient is checked under the lock.</p>
+ *
+ * <p>POST only (405 otherwise), {@code _appointment w}. Answers 200 with the new version, or the
+ * validator's refusal; 403 without access to the patient; 404 for a missing appointment; 409 for a
+ * stale version.</p>
+ *
+ * @since 2026-12-21
+ */
+@Component(ScheduleWorkspaceMoveAction.SPRING_BEAN_NAME)
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+public class ScheduleWorkspaceMoveAction extends ActionSupport {
+
+    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceMoveAction";
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient ScheduleMoveValidator moveValidator;
+    private final transient ScheduleManager scheduleManager;
+
+    @Autowired
+    public ScheduleWorkspaceMoveAction(SecurityInfoManager securityInfoManager, ScheduleMoveValidator moveValidator,
+                                       ScheduleManager scheduleManager) {
+        this.securityInfoManager = securityInfoManager;
+        this.moveValidator = moveValidator;
+        this.scheduleManager = scheduleManager;
+    }
+
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+        // A write: refuse every other method before any other work, GET and HEAD included.
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
+            throw new SecurityException("missing session");
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", SecurityInfoManager.WRITE, null)) {
+            throw new SecurityException("missing required sec object (_appointment)");
+        }
+
+        ScheduleMoveValidator.Result result = moveValidator.validate(request, loggedInInfo,
+                ScheduleWorkspaceEventsAction.viewContext(request));
+        if (!result.accepted()) {
+            ScheduleJson.write(response, result.status(), new ScheduleJson.ErrorDto(result.error(), result.confirm()));
+            return NONE;
+        }
+        ScheduleMoveValidator.Move move = result.move();
+        Appointment moved;
+        try {
+            moved = scheduleManager.updateAppointment(loggedInInfo, move.appointmentNo(), move.editVersion(),
+                    AppointmentUpdateAction.UPDATE, appointment -> {
+                        appointment.setAppointmentDate(ScheduleWallClock.date(move.stored().date()));
+                        appointment.setStartTime(ScheduleWallClock.time(move.stored().start()));
+                        appointment.setEndTime(ScheduleWallClock.time(move.stored().end()));
+                        appointment.setProviderNo(move.providerNo());
+                    });
+        } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+            ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
+            return NONE;
+        } catch (AppointmentUpdateException refused) {
+            switch (refused.getReason()) {
+                case NOT_FOUND -> ScheduleJson.error(response, HttpServletResponse.SC_NOT_FOUND, "notFound");
+                case STALE_VERSION -> ScheduleJson.error(response, HttpServletResponse.SC_CONFLICT, "stale");
+                default -> ScheduleJson.error(response, HttpServletResponse.SC_BAD_REQUEST, "badRequest");
+            }
+            return NONE;
+        }
+        ScheduleJson.write(response, HttpServletResponse.SC_OK, new MovedDto(moved.getId(), moved.getEditVersion()));
+        return NONE;
+    }
+
+    /**
+     * The stored move.
+     *
+     * @param appointmentNo the appointment
+     * @param editVersion   its version now, for the next change
+     */
+    record MovedDto(Integer appointmentNo, String editVersion) {
+    }
+}

@@ -1,0 +1,120 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.schedule.workspace;
+
+import java.io.IOException;
+import java.util.regex.Pattern;
+
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
+
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionException;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService;
+import io.github.carlos_emr.carlos.appointment.service.AppointmentStatusTransitionService.TransitionResult;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.providers.gate.ProviderAddStatusValidator;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+
+/**
+ * Advances an appointment's status from the Schedule Workspace ({@code POST
+ * /schedule/workspace/status}, #7452): the click on a cell's status icon, as on the legacy day sheet.
+ *
+ * <p>The page sends what it drew: the appointment, its provider column, the status it showed and
+ * the next status it offered. {@link AppointmentStatusTransitionService} locks the row and refuses
+ * the change unless all of those still hold, so a stale page never overwrites a newer status; it
+ * archives the old row, checks the caller's write access to the patient, and publishes the change
+ * after the commit.</p>
+ *
+ * <p>POST only (405 otherwise), {@code _appointment w}. Answers 200 with the stored status, 400 for
+ * malformed fields, 403 without access to the patient, 404 for a missing appointment, 409 when the
+ * status or provider changed since the page drew it, and 422 when the offered status is no longer
+ * the configured next one.</p>
+ *
+ * @since 2026-12-21
+ */
+@Component(ScheduleWorkspaceStatusAction.SPRING_BEAN_NAME)
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+public class ScheduleWorkspaceStatusAction extends ActionSupport {
+
+    public static final String SPRING_BEAN_NAME = "scheduleWorkspaceStatusAction";
+
+    private static final Pattern APPOINTMENT_NO = Pattern.compile("[1-9]\\d{0,9}");
+    private static final Pattern PROVIDER_NO = Pattern.compile("[A-Za-z0-9._-]{1,32}");
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient AppointmentStatusTransitionService transitions;
+
+    @Autowired
+    public ScheduleWorkspaceStatusAction(SecurityInfoManager securityInfoManager,
+                                         AppointmentStatusTransitionService transitions) {
+        this.securityInfoManager = securityInfoManager;
+        this.transitions = transitions;
+    }
+
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+        // A write: refuse every other method before any other work, GET and HEAD included.
+        if (!"POST".equals(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (loggedInInfo == null || loggedInInfo.getLoggedInProviderNo() == null) {
+            throw new SecurityException("missing session");
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", SecurityInfoManager.WRITE, null)) {
+            throw new SecurityException("missing required sec object (_appointment)");
+        }
+
+        String appointmentNo = request.getParameter("appointmentNo");
+        String providerNo = request.getParameter("providerNo");
+        String currentStatus = request.getParameter("currentStatus");
+        String nextStatus = ProviderAddStatusValidator.buildValidatedAppointmentStatus("",
+                request.getParameter("nextStatus"));
+        if (appointmentNo == null || !APPOINTMENT_NO.matcher(appointmentNo).matches()
+                || providerNo == null || !PROVIDER_NO.matcher(providerNo).matches()
+                || currentStatus == null || nextStatus == null) {
+            ScheduleJson.error(response, HttpServletResponse.SC_BAD_REQUEST, "badRequest");
+            return NONE;
+        }
+
+        TransitionResult result;
+        try {
+            result = transitions.transition(Integer.parseInt(appointmentNo), providerNo, currentStatus, nextStatus,
+                    loggedInInfo.getLoggedInProviderNo(), loggedInInfo);
+        } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
+            ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
+            return NONE;
+        } catch (AppointmentStatusTransitionException refused) {
+            switch (refused.getReason()) {
+                case APPOINTMENT_NOT_FOUND -> ScheduleJson.error(response, HttpServletResponse.SC_NOT_FOUND, "notFound");
+                case STALE_STATUS, PROVIDER_MISMATCH -> ScheduleJson.error(response, HttpServletResponse.SC_CONFLICT, "stale");
+                default -> ScheduleJson.error(response, 422, "invalidTransition");
+            }
+            return NONE;
+        }
+        ScheduleJson.write(response, HttpServletResponse.SC_OK, new StatusDto(result.providerNo(),
+                result.appointmentStatus()));
+        return NONE;
+    }
+
+    /**
+     * The stored status.
+     *
+     * @param providerNo the appointment's provider
+     * @param status     its status now
+     */
+    record StatusDto(String providerNo, String status) {
+    }
+}

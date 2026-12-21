@@ -1,0 +1,162 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.schedule.workspace;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.Date;
+
+import io.github.carlos_emr.carlos.util.ConversionUtils;
+
+/**
+ * Converts between the appointment table's wall-clock columns and the Schedule Workspace's
+ * offset-free ISO times (#7452).
+ *
+ * <p>An appointment stores its date and its first and last minute: a 15-minute visit at 09:00 is
+ * {@code 09:00:00} to {@code 09:14:00}. The calendar works with an exclusive end, so a read adds a
+ * minute ({@code 09:15}) and a write takes it off again. A visit ending at {@code 23:59} therefore
+ * ends at midnight, the start of the next day. All times are wall-clock times with no zone, as the
+ * legacy schedule shows them; the browser is told {@code timeZone: 'local'}.</p>
+ *
+ * @since 2026-12-21
+ */
+public final class ScheduleWallClock {
+
+    private static final DateTimeFormatter ISO = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
+
+    private ScheduleWallClock() {
+    }
+
+    /**
+     * @param date a calendar date
+     * @return the same date as a {@link Date} at local midnight, for DAO parameters
+     */
+    public static Date date(LocalDate date) {
+        return Date.from(date.atStartOfDay(ZoneId.systemDefault()).toInstant());
+    }
+
+    /**
+     * @param date a date column value
+     * @return its calendar date, or {@code null} for {@code null}
+     */
+    public static LocalDate localDate(Date date) {
+        if (date == null) {
+            return null;
+        }
+        if (date instanceof java.sql.Date sqlDate) {
+            return sqlDate.toLocalDate();
+        }
+        return date.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
+    /**
+     * @param time a time column value
+     * @return its time of day to the minute, or {@code null} for {@code null}
+     */
+    public static LocalTime localTime(Date time) {
+        if (time == null) {
+            return null;
+        }
+        LocalTime value = time instanceof java.sql.Time sqlTime
+                ? sqlTime.toLocalTime()
+                : time.toInstant().atZone(ZoneId.systemDefault()).toLocalTime();
+        return value.truncatedTo(ChronoUnit.MINUTES);
+    }
+
+    /**
+     * @param time a time of day
+     * @return the value the appointment's time columns store for it ({@code HH:mm:ss})
+     */
+    public static Date time(LocalTime time) {
+        return ConversionUtils.fromTimeString(time.truncatedTo(ChronoUnit.MINUTES).toString() + ":00");
+    }
+
+    /**
+     * @param dateTime a wall-clock date and time
+     * @return the offset-free ISO form the calendar reads, {@code yyyy-MM-ddTHH:mm:ss}
+     */
+    public static String iso(LocalDateTime dateTime) {
+        return ISO.format(dateTime);
+    }
+
+    /**
+     * @param value an offset-free ISO date-time, {@code yyyy-MM-ddTHH:mm[:ss]}
+     * @return the date-time to the minute, or {@code null} when it is not one
+     */
+    public static LocalDateTime parse(String value) {
+        if (value == null || value.length() < 16 || value.length() > 19) {
+            return null;
+        }
+        try {
+            return LocalDateTime.parse(value).truncatedTo(ChronoUnit.MINUTES);
+        } catch (java.time.format.DateTimeParseException invalid) {
+            return null;
+        }
+    }
+
+    /**
+     * The interval the calendar draws for a stored appointment.
+     *
+     * @param date  the appointment date
+     * @param start the stored first minute
+     * @param end   the stored last minute (inclusive)
+     * @return the interval; {@code valid} is {@code false} when the stored times are missing or the
+     *         end is before the start, in which case the interval is a one-minute marker at the
+     *         start (or midnight) so the row can still be found and repaired
+     */
+    public static Interval read(LocalDate date, LocalTime start, LocalTime end) {
+        if (date == null) {
+            throw new IllegalArgumentException("appointment date required");
+        }
+        if (start == null || end == null || end.isBefore(start)) {
+            LocalDateTime at = date.atTime(start == null ? LocalTime.MIDNIGHT : start);
+            return new Interval(at, at.plusMinutes(1), false);
+        }
+        return new Interval(date.atTime(start), date.atTime(end).plusMinutes(1), true);
+    }
+
+    /**
+     * The stored columns for an interval the calendar sends back.
+     *
+     * @param start the first minute
+     * @param end   the exclusive end
+     * @return the stored date, first and last minute; empty when the interval is not on one date,
+     *         is shorter than a minute, or is not whole minutes
+     */
+    public static java.util.Optional<Stored> write(LocalDateTime start, LocalDateTime end) {
+        if (start == null || end == null || !end.isAfter(start)) {
+            return java.util.Optional.empty();
+        }
+        LocalDateTime last = end.minusMinutes(1);
+        if (!last.toLocalDate().equals(start.toLocalDate()) || last.isBefore(start)) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(new Stored(start.toLocalDate(), start.toLocalTime(), last.toLocalTime()));
+    }
+
+    /**
+     * A drawn interval.
+     *
+     * @param start the first minute
+     * @param end   the exclusive end
+     * @param valid whether it came from consistent stored times
+     */
+    public record Interval(LocalDateTime start, LocalDateTime end, boolean valid) {
+    }
+
+    /**
+     * Stored appointment columns.
+     *
+     * @param date  {@code appointment_date}
+     * @param start {@code start_time}
+     * @param end   {@code end_time}, the last minute
+     */
+    public record Stored(LocalDate date, LocalTime start, LocalTime end) {
+    }
+}

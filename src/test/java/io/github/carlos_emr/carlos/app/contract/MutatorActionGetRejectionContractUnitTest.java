@@ -156,6 +156,12 @@ import static org.mockito.Mockito.when;
 class MutatorActionGetRejectionContractUnitTest {
     private static final String CHARTSPACE_LAYOUT = "io.github.carlos_emr.carlos.chartspace.ChartSpaceLayoutAction";
     private static final String CHARTSPACE_PHOTO = "io.github.carlos_emr.carlos.chartspace.ChartSpacePhotoAction";
+    private static final String SCHEDULE_WORKSPACE_STATUS =
+            "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceStatusAction";
+    private static final String SCHEDULE_WORKSPACE_MOVE =
+            "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceMoveAction";
+    private static final String SCHEDULE_WORKSPACE_CONTEXT =
+            "io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceContextAction";
 
     /**
      * Unconditional POST-only mutator 2Actions. Each entry is
@@ -421,6 +427,20 @@ class MutatorActionGetRejectionContractUnitTest {
                         CHARTSPACE_PHOTO,
                         "_edoc",
                         "w"),
+                // Schedule Workspace (#7452): an appointment's status, an appointment's time or provider,
+                // and the schedule's group or site (session state, or the caller's saved preference).
+                Arguments.of(
+                        SCHEDULE_WORKSPACE_STATUS,
+                        "_appointment",
+                        "w"),
+                Arguments.of(
+                        SCHEDULE_WORKSPACE_MOVE,
+                        "_appointment",
+                        "w"),
+                Arguments.of(
+                        SCHEDULE_WORKSPACE_CONTEXT,
+                        "_appointment",
+                        "r"),
                 Arguments.of(
                         "io.github.carlos_emr.carlos.admin.web.SecurityAddSecurity2Action",
                         "_admin",
@@ -2302,6 +2322,9 @@ class MutatorActionGetRejectionContractUnitTest {
                         "io.github.carlos_emr.carlos.decision.gate.SaveAnnualReviewChecklist2Action",
                         CHARTSPACE_LAYOUT,
                         CHARTSPACE_PHOTO,
+                        SCHEDULE_WORKSPACE_STATUS,
+                        SCHEDULE_WORKSPACE_MOVE,
+                        SCHEDULE_WORKSPACE_CONTEXT,
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewInrBillingGeneration2Action",
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ViewOnInrBillingGeneration2Action",
                         "io.github.carlos_emr.carlos.billings.ca.on.web.ScheduleOfBenefitsUpdate2Action")
@@ -2429,11 +2452,13 @@ class MutatorActionGetRejectionContractUnitTest {
                 .isEmpty();
     }
 
-    // ChartSpace names its mapped Struts actions by purpose, without a generation number.
+    // ChartSpace and the Schedule Workspace name their mapped Struts actions by purpose, without a
+    // generation number.
     private static boolean isActionSource(Path source) {
         String name = source.getFileName().toString();
         return name.endsWith("2Action.java")
-                || (source.getParent().endsWith("chartspace") && name.endsWith("Action.java"));
+                || ((source.getParent().endsWith("chartspace") || source.getParent().endsWith("workspace"))
+                        && name.endsWith("Action.java"));
     }
 
     private static List<String> scanCandidates(Path sourceRoot) throws IOException {

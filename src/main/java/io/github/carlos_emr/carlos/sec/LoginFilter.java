@@ -318,12 +318,11 @@ public class LoginFilter implements Filter {
             "/EFormApCacheForPdfGenerationServlet",
             "/provider/providercontrol",
             "/provider/ViewTabAlertsRefresh",
-            // Schedule Workspace background refreshes (#7452): the open schedule re-reads its
-            // appointments and tab badges on a timer, which must not keep an idle session alive.
-            // The workspace page and its user-triggered /schedule/workspace/events reads still
-            // count as activity.
+            // Schedule Workspace background refresh (#7452): the open schedule re-reads its
+            // appointments on a timer, which must not keep an idle session alive. Its tab badges
+            // refresh through /provider/ViewTabAlertsRefresh above. The workspace page and its
+            // user-triggered /schedule/workspace/events reads still count as activity.
             "/schedule/workspace/poll",
-            "/schedule/workspace/tabAlerts",
             "/js/global.js",
             "/css/fontawesome-all.min.css",
             "/css/Roboto.css",
