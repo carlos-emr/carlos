@@ -44,6 +44,34 @@ test('treats an unclosed fence as code to the end', () => {
   assert.equal(literalEntities('```\n&amp;'), '```\n&amp;');
 });
 
+// A link's destination is not text the reader sees: CommonMark decodes an entity there into the
+// URL, and in an autolink a backslash is kept as part of the URL (%5C). Leave destinations as the
+// editor wrote them, so a link still points where it did (#7455 review).
+test('leaves an inline link destination alone and escapes its text', () => {
+  assert.equal(literalEntities('[a &amp; b](https://example.org/?a=1&amp;b=2) &lt;'),
+    '[a \\&amp; b](https://example.org/?a=1&amp;b=2) \\&lt;');
+});
+
+test('leaves an angle-bracket, image and parenthesised destination alone', () => {
+  assert.equal(literalEntities('[x](<https://example.org/?a&amp;b>)'), '[x](<https://example.org/?a&amp;b>)');
+  assert.equal(literalEntities('![FAKE](/p?a=1&amp;b=2)'), '![FAKE](/p?a=1&amp;b=2)');
+  assert.equal(literalEntities('[x](https://example.org/A_(B)&amp;c) &amp;'),
+    '[x](https://example.org/A_(B)&amp;c) \\&amp;');
+});
+
+test('leaves an autolink alone', () => {
+  assert.equal(literalEntities('<https://example.org/?a=1&amp;b=2> &amp;'), '<https://example.org/?a=1&amp;b=2> \\&amp;');
+});
+
+test('leaves a link reference definition destination alone', () => {
+  assert.equal(literalEntities('[ref]: https://example.org/?a&amp;b\n\n&amp;'), '[ref]: https://example.org/?a&amp;b\n\n\\&amp;');
+});
+
+test('escapes after a bracket or angle bracket that does not start a link', () => {
+  assert.equal(literalEntities('\\](x&amp;)'), '\\](x\\&amp;)');
+  assert.equal(literalEntities('<b>&amp;</b>'), '<b>\\&amp;</b>');
+});
+
 test('gives an empty string for empty, null and undefined', () => {
   assert.equal(literalEntities(''), '');
   assert.equal(literalEntities(null), '');

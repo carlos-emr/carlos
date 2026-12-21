@@ -4,8 +4,9 @@
  * entities as CommonMark says to. A provider who typed "&amp;" saw "&" (#7425, finding 359).
  * literalEntities() puts a Markdown backslash escape before every entity-shaped "&" outside
  * code, so the viewer shows the text exactly as typed. Code spans and fenced blocks are left
- * alone: CommonMark never decodes entities there. An "&" already escaped by an odd run of
- * backslashes is left alone too.
+ * alone: CommonMark never decodes entities there. Link destinations, autolinks and reference
+ * definitions are left alone too, so a link points where it did. An "&" already escaped by an odd
+ * run of backslashes is not escaped again.
  *
  * The compose page applies it to the editor's Markdown when a message is sent, never the viewer:
  * a body the editor did not write (an eForm stores its message HTML-encoded, "O&#39;Brien") must
@@ -17,12 +18,64 @@
     var ENTITY = /^&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);/;
     var FENCE = /^ {0,3}(`{3,}|~{3,})/;
 
+    // A link destination is not text the reader sees, and an "&" there must stay as the editor wrote
+    // it: CommonMark decodes an entity in a destination into the URL, and keeps a backslash in an
+    // autolink as part of the URL. These give the index after a destination that starts at i, or -1.
+    var AUTOLINK = /^<[A-Za-z][A-Za-z0-9+.\-]{1,31}:[^<>\s]*>/;
+    var REFERENCE = /^ {0,3}\[(?:[^\]\\\n]|\\.)+\]:[ \t]*\n?[ \t]*(?:<[^<>\n]*>|\S+)/;
+
+    function destinationEnd(text, i) {
+        if (text.charAt(i) === '<') {
+            var close = text.indexOf('>', i);
+            var newline = text.indexOf('\n', i);
+            return close > i && (newline < 0 || close < newline) ? close + 1 : -1;
+        }
+        var depth = 0;
+        var end = i;
+        for (; end < text.length; end++) {
+            var ch = text.charAt(end);
+            if (/\s/.test(ch)) break;
+            if (ch === '\\') { end++; continue; }
+            if (ch === '(') depth++;
+            if (ch === ')' && depth-- === 0) break;
+        }
+        return end > i ? end : -1;
+    }
+
+    // Where a link destination, autolink or reference definition starting at i ends, or -1.
+    function protectedEnd(text, i) {
+        var ch = text.charAt(i);
+        if (ch === '<') {
+            var autolink = AUTOLINK.exec(text.slice(i));
+            return autolink ? i + autolink[0].length : -1;
+        }
+        if (ch === ']' && text.charAt(i + 1) === '(') {
+            var start = i + 2;
+            while (text.charAt(start) === ' ' || text.charAt(start) === '\t') start++;
+            return destinationEnd(text, start);
+        }
+        if (i === 0 || text.charAt(i - 1) === '\n') {
+            var reference = REFERENCE.exec(text.slice(i));
+            return reference ? i + reference[0].length : -1;
+        }
+        return -1;
+    }
+
     function escapeText(text) {
         var out = '';
         var backslashes = 0;
         for (var i = 0; i < text.length; i++) {
             var ch = text.charAt(i);
-            if (ch === '&' && backslashes % 2 === 0 && ENTITY.test(text.slice(i))) out += '\\';
+            if (backslashes % 2 === 0) {
+                var end = protectedEnd(text, i);
+                if (end > i) {
+                    out += text.slice(i, end);
+                    i = end - 1;
+                    backslashes = 0;
+                    continue;
+                }
+                if (ch === '&' && ENTITY.test(text.slice(i))) out += '\\';
+            }
             out += ch;
             backslashes = ch === '\\' ? backslashes + 1 : 0;
         }
