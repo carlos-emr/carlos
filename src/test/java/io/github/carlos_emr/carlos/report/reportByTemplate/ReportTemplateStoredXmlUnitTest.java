@@ -76,7 +76,7 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
         return saveAndCapture(xml, document -> { });
     }
 
-    private String saveAndCapture(String xml, java.util.function.Consumer<org.jdom2.Document> adjust) throws Exception {
+    private String saveAndCapture(String xml, java.util.function.Consumer<io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument> adjust) throws Exception {
         var manager = new ReportManager();
         var document = manager.readXml(xml);
         adjust.accept(document);
@@ -112,11 +112,11 @@ class ReportTemplateStoredXmlUnitTest extends CarlosUnitTestBase {
     /**
      * The upload reader escapes {@code <![CDATA[} before parsing, so CDATA cannot arrive through
      * uploaded text; a template document built in code is the only way to freeze how it is written.
-     * This is the one JDOM line of the file, and the only one a later task changes.
+     * This is the one place the file builds CDATA.
      */
-    private static void useCdataQuery(org.jdom2.Document document) {
+    private static void useCdataQuery(io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument document) {
         document.getRootElement().getChild("report").getChild("query")
-                .setContent(new org.jdom2.CDATA("select demographic_no from demographic where 1 < 2"));
+                .setContent(new io.github.carlos_emr.carlos.utility.xml.tree.XmlCdata("select demographic_no from demographic where 1 < 2"));
     }
 
     @Test
