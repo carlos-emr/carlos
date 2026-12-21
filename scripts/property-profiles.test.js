@@ -94,3 +94,7 @@ test('supervisor preserves a failed child handoff status and restores configurat
   const result=require('node:child_process').spawnSync(process.execPath,[path.join(__dirname,'fixtures/property-profile/supervisor.cjs')],{env:{...process.env,PROFILE_TEST_DIR:dir,PROFILE_TEST_REJECT_HANDOFF:'true'},encoding:'utf8',timeout:10000});
   assert.ok([1,20].includes(result.status),result.stderr);assert.match(result.stderr,/private parent handoff/);assert.equal(fs.existsSync(path.join(dir,'ready')),false);assert.equal(fs.readFileSync(file,'utf8'),'original');
 });
+test('on-billing-single-click profile turns on single-click Ontario billing',()=>{
+  // The setting is read at startup, so billing-on-single-click runs under this profile (#7425).
+  assert.deepEqual(propertiesFor('on-billing-single-click'),{onBillingSingleClick:'yes'});
+});

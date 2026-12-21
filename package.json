@@ -1128,6 +1128,7 @@
     "test:billing-bc-time-picker-playwright": "node scripts/billing-bc-time-picker-playwright-checks.js",
     "test:billing-bc-wcb-save-and-bill-playwright": "node scripts/billing-bc-wcb-save-and-bill-playwright-checks.js",
     "test:billing-on-code-grid-double-click-playwright": "node scripts/billing-on-code-grid-double-click-playwright-checks.js",
+    "test:billing-on-single-click-playwright": "node scripts/billing-on-single-click-playwright-checks.js",
     "test:document-uploader-icons-playwright": "node scripts/document-uploader-icons-playwright-checks.js",
     "test:echart-note-switch-unsaved-playwright": "node scripts/echart-note-switch-unsaved-playwright-checks.js",
     "test:measurement-entry-local-date-playwright": "node scripts/measurement-entry-local-date-playwright-checks.js",
