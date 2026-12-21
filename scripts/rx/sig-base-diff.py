@@ -340,9 +340,9 @@ def base_route_is_eye_code(row):
 
 
 def eye_code_is_a_word(row):
-    """Since Task 11 the lexer reads the saved `ou` or `os` as a word, not a route, where it has no eye
-    evidence: the base route is such a spelling on a named product that is not an eye product, in
-    directions with no eye wording; or, on a blank drug form, a lower-case undotted one in directions
+    """Since the lexer became the one reader of these abbreviations (B35, B36), it reads the saved `ou`
+    or `os` as a word, not a route, where it has no eye evidence: the base route is such a spelling on
+    a named product that is not an eye product, in directions with no eye wording; or, on a blank drug form, a lower-case undotted one in directions
     with no eye wording, no capital eye code and no dotted eye code (any of those makes every spelling
     an eye site there). Eye wording is the lexer's (``EYE_PRODUCT`` over the directions), not
     ``has_eye_wording``, which also counts a capital code: on a named product a capital `OU` is a word
@@ -1229,8 +1229,8 @@ def gram_count(index):
 rule('R1', 'A bare `ou` or `os` word on a product that is not an eye product, or in lower case on a '
      'blank drug form, is read as an eye site: the sites multiplier rises or an eye clarification '
      'appears',
-     'Regression: outside eye directions `ou` is French "or" and `os` is "mouth". Fixed in Task 3.',
-     '#7327 (fixed in Task 3)',
+     'Regression: outside eye directions `ou` is French "or" and `os` is "mouth". Fixed.',
+     '#7327 (fixed)',
      lambda row: not EYE_PRODUCT.search(row.sig) and not eye_code_read_as_a_word(row)
      and ((row.form != '' and not is_eye_product(row) and bool(BARE_OU_OS.search(outside_french_or(row))))
           or (row.form == '' and bool(LOWER_OU_OS.search(outside_french_or(row))))),
@@ -1245,10 +1245,10 @@ rule('R1', 'A bare `ou` or `os` word on a product that is not an eye product, or
 rule('R2', 'A note in a later sentence with a number and a unit ("Max. 2 tablets per 24 hours", '
      '"Total: 14 tablets", "Strength: 500 mg") is read as a second dose: the route, frequency and '
      'quantity are dropped, or an eye product gets the frequency clarification',
-     'Regression: the note limits or describes the course; it is not a dose. Fixed in Task 4. A hold or '
+     'Regression: the note limits or describes the course; it is not a dose. Fixed. A hold or '
      'dose change written beside the note still withholds the schedule (B07); a supply line with a '
      'count ("Qty:30-60 tablets") is N13.',
-     '#7327 (fixed in Task 4)',
+     '#7327 (fixed)',
      lambda row: bool(LATER_SENTENCE_NOTE.search(row.sig)) and not HOLD_OR_CHANGE.search(row.sig)
      and not eye_code_read_as_a_word(row),
      lambda row: frequency_dropped(row) or route_dropped(row)
@@ -1257,9 +1257,9 @@ rule('R2', 'A note in a later sentence with a number and a unit ("Max. 2 tablets
 
 rule('R3', 'Two routes written ("SC or IM", "1 patch SL", "2 supp INH"): the first written is saved',
      'Regression: the base parser saved the route by its priority order (PO, SL, IM, SC, PATCH, TOP., '
-     'INH, SUPP, then the eye codes); a prescriber reading the saved route expects the same. Fixed in '
-     'Task 5.',
-     '#7327 (fixed in Task 5)',
+     'INH, SUPP, then the eye codes); a prescriber reading the saved route expects the same. Fixed '
+     'in `RouteResolver`.',
+     '#7327 (fixed)',
      lambda row: not (row.base['route'].lower() == 'ou' and FRENCH_OR.search(row.sig))
      and not eye_code_read_as_a_word(row),
      first_written_route_saved,
@@ -1267,16 +1267,17 @@ rule('R3', 'Two routes written ("SC or IM", "1 patch SL", "2 supp INH"): the fir
 
 rule('R4', 'Parse time grows with the square of a long whitespace run',
      'Regression in time only: no answer differs on this input set, so no row can match and the count '
-     'is 0 by construction. Task 6 adds the bound-length budget tests that pin it.',
-     '#7327 (fixed in Task 6)',
+     'is 0 by construction. The bound-length budget tests in '
+     '`RxUtilComprehensiveParserUnitTest.WhitespaceRunsAndLengthBound` pin it.',
+     '#7327 (fixed)',
      lambda row: False, lambda row: False, {})
 
 rule('N01', 'Defect: a dotted `O.U.` or `O.S.` on a product that is not an eye product doubles the '
      'quantity',
      'Not intended. The base parser saved the same route but counted one site for a tablet or capsule '
-     'product; R1 covers only the bare words. Fixed in Task 3: with no eye wording, the abbreviation is '
+     'product; R1 covers only the bare words. Fixed: with no eye wording, the abbreviation is '
      'an eye site only on a blank drug form.',
-     '#7327 (fixed in Task 3)',
+     '#7327 (fixed)',
      lambda row: row.form != '' and not is_eye_product(row) and not EYE_PRODUCT.search(row.sig)
      and bool(DOTTED_EYE_CODE.search(row.sig)) and not eye_code_read_as_a_word(row),
      lambda row: more_sites(row) or (quantity_doubled(row) and row.now['max'] == row.base['max']),
@@ -1285,10 +1286,10 @@ rule('N01', 'Defect: a dotted `O.U.` or `O.S.` on a product that is not an eye p
 rule('N02', 'Defect: a mixed number written with "and" and its unit (tab, cap, puff, mL or unit) against the '
      'fraction ("1 and 1/2mL") is read as a second dose: no route or frequency',
      'Not intended. "1 and 1/2mL" is one amount, 1.5 mL; the base parser kept the route and frequency. '
-     'Fixed in Task 6b: the mixed number is read to its last digit, so the unit after it no longer reads '
+     'Fixed: the mixed number is read to its last digit, so the unit after it no longer reads '
      'as an added dose ("and 1 tab at night"). With mL or units against the fraction the dose is 1.5; with '
      'tab or cap against it no dose is read, as for "1tablet" and "1/2tab", and never its whole part.',
-     '#7327 (fixed in Task 6b)',
+     '#7327 (fixed)',
      has(AND_FRACTION_AGAINST_UNIT),
      frequency_dropped,
      WITHHELD)
@@ -1296,10 +1297,10 @@ rule('N02', 'Defect: a mixed number written with "and" and its unit (tab, cap, p
 rule('N03', 'Defect: on an eye product, "Take 1000 IU po daily x 7 days then 20 IU IV daily x 7 days" '
      'saves the first step\'s 1000 IU as the dose and course; every other product reads no dose for it',
      'Not intended. The same taper should give the same dose whatever the product; the unit step '
-     'without a method makes the taper dose-less elsewhere (B03). Fixed in Task 6c: a sequence dosed in '
+     'without a method makes the taper dose-less elsewhere (B03). Fixed: a sequence dosed in '
      'units keeps the question its whole reading asks but no dose from that reading, so an eye product '
      'reads no dose and asks for one frequency per step (B15).',
-     '#7327 (fixed in Task 6c)',
+     '#7327 (fixed)',
      lambda row: is_eye_product(row) and bool(TAPER_JOIN.search(row.sig)) and units_without_method(row),
      lambda row: dose_gained(row) and row.base['ex'] == 'null/null',
      merge(DOSE_READ, each(('meth', 'dur', 'durSpec', 'findDur'), read),
@@ -1308,12 +1309,12 @@ rule('N03', 'Defect: on an eye product, "Take 1000 IU po daily x 7 days then 20 
 rule('N04', 'Defect: in an eye direction with a hold or dose change, the dose is dropped as well as the '
      'route and frequency',
      'Not intended. The hold withholds the schedule (B07) but the written dose stays the dose, as it '
-     'does for "Instill 1 drop in each eye BID. Hold drops ...". Fixed in Task 6c for one dosing step: '
+     'does for "Instill 1 drop in each eye BID. Hold drops ...". Fixed for one dosing step: '
      'the dose is read against the written route and frequency, as the base parser read it. Left for a '
      'taper with a held step (the rows below): an eye taper is refused at the step clarification before '
-     'any step is read (SigParser.parseInternal), and without eye wording the same taper is refused with '
-     'the taper question and no dose; whether a taper with a withheld step keeps its first step\'s dose is '
-     'a question for the step documents (Tasks 9 and 12).',
+     'any step is read (SigParser.readInstructions), and without eye wording the same taper is refused '
+     'with the taper question and no dose; whether a taper with a withheld step keeps its first step\'s '
+     'dose is not yet decided.',
      '#7327 (taper rows to be scheduled)',
      lambda row: bool(HOLD_OR_CHANGE.search(row.sig)) and has_eye_wording(row)
      and not units_without_method(row) and not STRENGTH_AMOUNT.search(row.sig),
@@ -1323,9 +1324,9 @@ rule('N04', 'Defect: in an eye direction with a hold or dose change, the dose is
 rule('N05', 'Defect: "Rub well in 2 mEq in each eye 3x/day x 1.5 weeks. Increase to 2 tabs if needed" on '
      'a tablet product saves a dose of 1, a number the directions do not give',
      'Not intended. With the schedule withheld for the dose change (B07), the dose should be the written '
-     'amount or none. Fixed in Task 6c with N04, its cause: the withheld schedule dropped the eye route '
+     'amount or none. Fixed with N04, its cause: the withheld schedule dropped the eye route '
      'the 2 mEq is read against, so the mass was counted as one unit.',
-     '#7327 (fixed in Task 6c)',
+     '#7327 (fixed)',
      lambda row: bool(HOLD_OR_CHANGE.search(row.sig)) and has_eye_wording(row),
      lambda row: row.dose_read(row.now) and row.dose_read(row.base)
      and row.now['min'] != row.base['min'] and row.now['min'] not in written_numbers(row),
@@ -1335,10 +1336,10 @@ rule('N06', 'Defect: a taper whose first step names two routes and ends "b.i.d. 
      'b.i.d. PRN x 3 days, then 2 tabs OD x 5 days") is read as two sentences with two doses: the `OD` '
      'question of the second step is not asked',
      'Not intended. "PRN" after "b.i.d." goes on with the same step, and the base parser asked whether '
-     '`OD` meant the right eye or once daily. Since Task 4 the first step\'s route is kept, and since '
-     'Task 5 it is the base parser\'s po (R3). Fixed in Task 6c: "as needed" in any case after a dotted '
+     '`OD` meant the right eye or once daily. With R2 fixed the first step\'s route is kept, and with '
+     'R3 fixed it is the base parser\'s po. Fixed: "as needed" in any case after a dotted '
      'schedule abbreviation does not end the sentence.',
-     '#7327 (fixed in Task 6c)',
+     '#7327 (fixed)',
      lambda row: bool(TAPER_JOIN.search(row.sig)) and route_position(row, 'PO') is not None
      and route_position(row, 'SUPP') is not None,
      lambda row: OD_MESSAGE in row.base['viol'] and OD_MESSAGE not in row.now['viol'],
@@ -1347,10 +1348,10 @@ rule('N06', 'Defect: a taper whose first step names two routes and ends "b.i.d. 
 rule('N07', 'Defect: "Inhale 0.25mg IV every month PRN for 5 days only, then 2 tabs OD x 5 days" on a '
      'tablet product with no strength saves a dose of 1 and one 10-day schedule',
      'Not intended. Neither step writes a dose of 1, and the two steps have different doses and '
-     'frequencies; the base parser asked for every step\'s dose, frequency and duration. Fixed in Task 6b '
+     'frequencies; the base parser asked for every step\'s dose, frequency and duration. Fixed '
      'with N10, its cause: without a strength the first step\'s 0.25 mg is no dose, so the taper again '
      'asks for every step\'s dose.',
-     '#7327 (fixed in Task 6b)',
+     '#7327 (fixed)',
      lambda row: bool(TAPER_JOIN.search(row.sig)) and bool(STRENGTH_AMOUNT.search(row.sig))
      and bool(COUNTED_METHOD.search(row.sig) or re.match(r'\s*inhale\b', row.sig, re.IGNORECASE)),
      lambda row: dose_gained(row) and row.now['min'] not in written_numbers(row)
@@ -1362,8 +1363,8 @@ rule('N07', 'Defect: "Inhale 0.25mg IV every month PRN for 5 days only, then 2 t
 rule('N08', 'Defect: a days-per-week fraction ("5/7", five days a week) is read as the dose, and no '
      'course is read',
      'Not intended. "Use 1 ou 2 drop orally 5/7 QID" doses 1 or 2 drops on five days a week; the '
-     'base parser read no dose. Fixed in Task 6b: a fraction over seven is never a dose (B33).',
-     '#7327 (fixed in Task 6b)',
+     'base parser read no dose. Fixed: a fraction over seven is never a dose (B33).',
+     '#7327 (fixed)',
      lambda row: bool(DAYS_PER_WEEK_FRACTION.search(row.sig)),
      lambda row: any(abs(row.number(row.now, 'max') - int(found.group(1)) / 7) < 1e-6
                      for found in DAYS_PER_WEEK_FRACTION.finditer(row.sig)),
@@ -1376,10 +1377,10 @@ rule('N08', 'Defect: a days-per-week fraction ("5/7", five days a week) is read 
 rule('N09', 'Defect: a taper with a step in units and a later `OD` step ("Use 0.25 IU at bedtime, then 2 '
      'tabs OD x 5 days") reads `OD` as once daily without asking',
      'Not intended. B22 asks whether OD means the right eye or once daily in a taper step; here the '
-     'later step\'s OD is saved as the frequency for the whole taper. Fixed in Task 6c: a sequence dosed '
+     'later step\'s OD is saved as the frequency for the whole taper. Fixed: a sequence dosed '
      'in units saves a frequency only when every step reads it, so this taper asks for every step\'s '
      'dose, frequency and duration, as the base parser did.',
-     '#7327 (fixed in Task 6c)',
+     '#7327 (fixed)',
      lambda row: bool(TAPER_JOIN.search(row.sig)) and units_without_method(row)
      # Only the directions: some literal fixture inputs carry " | "-separated expected columns.
      and bool(OD_CODE.search(row.sig.split(' | ')[0][TAPER_JOIN.search(row.sig).end():])),
@@ -1391,9 +1392,9 @@ rule('N10', 'Defect: a mass amount in digits (mg or mcg) after `Inhale`, `Inject
      'product with no strength in mass saves a dose of 1, or 1 to 2 for a range ("Use 0.25 mcg p.o.", '
      '"Inhale 5-10mg" on a tablet)',
      'Not intended. Without a strength the amount cannot be counted (B26), so no dose should be read. '
-     'A mass is not a count: "1 mg" is a mass of 1 mg, not a count of 1. Fixed in Task 6b: after these '
+     'A mass is not a count: "1 mg" is a mass of 1 mg, not a count of 1. Fixed: after these '
      'methods a mass is converted by the product strength only.',
-     '#7327 (fixed in Task 6b)',
+     '#7327 (fixed)',
      lambda row: bool(STRENGTH_AMOUNT.search(row.sig)) and not PRODUCT_STRENGTH.match(row.input['dosage'])
      and bool(COUNTED_METHOD.search(row.sig)),
      lambda row: dose_gained(row) and first_amount(row) is not None and first_amount(row)[2],
@@ -1414,9 +1415,9 @@ rule('N11', 'Defect: a mass amount written as a word ("two mg", "one mcg") after
      '`Insert` or `Use` saves that number as a count of the product, whatever its strength ("Insert two '
      'mg BID" of a 250 mg/5 mL suspension saves 2)',
      'Not intended. A mass is not a count: it should be converted by the product strength (B06) or, '
-     'with no strength in mass, give no dose (B26). Fixed in Task 6b: after these methods "two mg" is '
+     'with no strength in mass, give no dose (B26). Fixed: after these methods "two mg" is '
      'read as a mass, as "2 mg" is.',
-     '#7327 (fixed in Task 6b)',
+     '#7327 (fixed)',
      lambda row: bool(WORD_MASS.search(row.sig)) and bool(re.match(r'\s*(?:inhale|inject|insert|use)\b', row.sig,
                                                                    re.IGNORECASE)),
      lambda row: dose_gained(row) and first_amount(row) is not None and first_amount(row)[2],
@@ -1424,7 +1425,7 @@ rule('N11', 'Defect: a mass amount written as a word ("two mg", "one mcg") after
 
 def eye_code_on_other_product(row):
     """An `OU` or `OS`, bare or dotted, in directions with no eye wording for a named product that is
-    not an eye product: since Task 3 the abbreviation is not an eye site there."""
+    not an eye product: since R1 and N01 were fixed the abbreviation is not an eye site there."""
     return row.form != '' and not is_eye_product(row) and not EYE_PRODUCT.search(row.sig) \
         and bool(BARE_OU_OS.search(row.sig) or DOTTED_EYE_CODE.search(row.sig))
 
@@ -1476,7 +1477,7 @@ rule('N12', 'Defect: a taper step that writes its amount in units or IU, not rea
      'leave what owner decision D4 keeps, pending #7335: an amount in units or IU with no Take, Apply or '
      'Rub well in is still not a dose (B03, B15), so the fix may ask the taper question but must not give '
      'these steps a dose or a quantity.',
-     '#7327 (exposed by Task 11; to be scheduled)',
+     '#7327 (exposed by B35 and B36; to be scheduled)',
      lambda row: bool(TAPER_JOIN.search(row.sig)) and bool(TYPED_UNITS.search(row.sig)),
      unit_taper_not_read,
      merge({'freq': gone('freq'), 'meth': read('meth'), 'findDur': read('findDur'),
@@ -1488,12 +1489,12 @@ rule('N13', 'Defect: on an eye product, a supply line with a count after directi
      '("Take as directed", then "Qty:30-60 tablets" on the next line) is read as a second dosing step: '
      'the save asks for one supported frequency per step and no eye site is counted',
      'Not intended. The count is a supply, not a dose; the base parser asked nothing and counted one '
-     'site. Task 4 made the later-sentence ceilings, totals and strengths notes (R2); reading every '
+     'site. The R2 fix made the later-sentence ceilings, totals and strengths notes (R2); reading every '
      'supply line as a note instead moves about 260 other rows away from the base parser\'s answers. '
-     'Fixed in Task 6c at the cause: after punctuation an extra dose is one amount, as in the base '
+     'Fixed at the cause: after punctuation an extra dose is one amount, as in the base '
      'parser, so the range "30-60 tablets" is not one; a single count ("Qty:30 tabs") still reads as a '
      'dose in both parsers.',
-     '#7327 (fixed in Task 6c)',
+     '#7327 (fixed)',
      lambda row: is_eye_product(row) and bool(LATER_SUPPLY_COUNT.search(row.sig)),
      lambda row: blank(row.base['freq']) and blank(row.now['freq'])
      and row.now['clar'] == STEP_MESSAGE and row.base['clar'] != STEP_MESSAGE,
@@ -1505,10 +1506,10 @@ rule('N14', 'Defect: an amount in units, IU or mEq beside an `ou` or `os` read a
      'product ("Take ½ international units O.S. once a week for 2/52" on a tablet saves 1, was 0.5)',
      'Not intended; to be scheduled. An amount in units is not a count of the product: without a strength '
      'in that unit it cannot be counted (B26), as N10 records for a mass amount. The base parser kept the '
-     'written amount as a dose for each eye only because it read the abbreviation as an eye site; Task 11 '
-     'reads it as a word (B35, B36), and the ordinary reading N10 calls a defect takes over. The same '
+     'written amount as a dose for each eye only because it read the abbreviation as an eye site; the lexer '
+     'now reads it as a word (B35, B36), and the ordinary reading N10 calls a defect takes over. The same '
      'directions without the abbreviation read the same way on the base parser.',
-     '#7327 (exposed by Task 11; to be scheduled)',
+     '#7327 (exposed by B35 and B36; to be scheduled)',
      lambda row: eye_code_written_as_a_word(row) and bool(UNCOUNTED_UNIT_AMOUNT.search(row.sig)),
      lambda row: any(ordinary_unit_dose(name)(row) for name in DOSE if name in row.changed),
      merge({name: ordinary_unit_dose(name) for name in DOSE},
@@ -1520,7 +1521,7 @@ rule('N14', 'Defect: an amount in units, IU or mEq beside an `ou` or `os` read a
 rule('B02', 'Dotted `p.o.` and `per os` save route `PO`; `os` in "per os" is not an eye site',
      'Intended: both are the oral route; the base parser saved nothing or read `os` as the left eye. '
      'When another route code is written before a dotted `p.o.` ("2 supp p.o."), the base parser saved '
-     'that code; `PO` is saved now because PO comes first in the base priority order (Task 5).',
+     'that code; `PO` is saved now because PO comes first in the base priority order (R3).',
      'PR #7327 item 3',
      lambda row: bool(DOTTED_PO.search(row.sig) or PER_OS.search(row.sig)),
      lambda row: row.now['route'].upper() == 'PO' and row.base['route'].upper() != 'PO',
@@ -1580,7 +1581,7 @@ rule('B11', 'French `ou` between two amounts ("1 ou 2") is an alternative, not a
 
 rule('B08', 'Bare upper-case `OU`, `O.U.`, `OS` or `O.S.` with a blank drug form is an eye site',
      'Intended: with no product to say otherwise, the upper-case abbreviation is the eye; the quantity '
-     'counts each eye. Since Task 3 only this spelling on a blank form counts; on a named product that '
+     'counts each eye. Since R1 and N01 were fixed only this spelling on a blank form counts; on a named product that '
      'is not an eye product, and in lower case, the abbreviation is not an eye site (R1, N01).',
      '#7223',
      lambda row: row.form == '' and bool(UPPER_EYE_CODE.search(row.sig)),
@@ -1617,7 +1618,7 @@ rule('B04', 'Days per week, on/off cycles, alternate or every other week: no sit
 
 rule('B32', 'A hold or dose change (B07) with an `OU` or `OS` on a named product that is not an eye '
      'product, and no eye wording: no route, and no step clarification; no frequency or quantity either way',
-     'Intended with Task 3 and B07: on such a product the abbreviation is not an eye site, and B07 '
+     'Intended with R1, N01 and B07: on such a product the abbreviation is not an eye site, and B07 '
      'withholds the route and frequency of a direction that is not an eye direction without asking. The '
      'base parser asked for one frequency per step only because it saved the abbreviation as an eye route.',
      '#7327',
@@ -1854,7 +1855,7 @@ def days_per_week_not_a_course(row):
 
 rule('B33', 'A fraction over seven ("5/7", five days a week) is not the dose; written with no x or for '
      'before the frequency it is not a course either',
-     'Intended (Task 6b, N08): "5/7" is the days-a-week or course shorthand, never an amount to '
+     'Intended (N08): "5/7" is the days-a-week or course shorthand, never an amount to '
      'administer; the base parser read it as the dose where no other amount came before the frequency. '
      'Neither parser reads "5/7 QID" as a course, so with the schedule read the course is 0D.',
      '#7327',
@@ -1877,7 +1878,7 @@ def no_suggestion_while_blocked(row):
 
 rule('B34', 'No quantity suggestion while saving is blocked: the suggestion multiplier is 0 whenever the '
      'save asks a question',
-     'Intended (Task 8): the save blocker and the suggestion multiplier are read from the one parse, so '
+     'Intended: the save blocker and the suggestion multiplier are read from the one parse, so '
      'the page is never offered a quantity for directions it may not save. The base parser answered the '
      'two from separate readings and could offer a multiplier of 1 while blocking the save.',
      '#7327',
@@ -1897,7 +1898,7 @@ rule('B01', '`ex` and `exmin` are `0/1`, were `null`, when no dose is read',
 rule('B35', '`ou` or `os` as a word is not a route: on a named product that is not an eye product, or in '
      'lower case on a blank drug form, the saved `OU`, `OS`, `O.U.` or `O.S.` becomes no route, or the other '
      'route code written',
-     'Intended (Task 11): the SIG lexer alone decides whether `ou` or `os` is an eye site, the French '
+     'Intended: the SIG lexer alone decides whether `ou` or `os` is an eye site, the French '
      '"or" or a plain word. With no eye product and no eye wording it is not an eye site, so it cannot '
      'be the route; the base parser saved it by its route priority order. Declared last, so it takes no '
      'row from an earlier rule.',
@@ -1908,7 +1909,7 @@ rule('B35', '`ou` or `os` as a word is not a route: on a named product that is n
 
 rule('B36', 'On a product that is not an eye product, directions with `ou` or `os` are read by the ordinary '
      'rules, not the eye rules: no per-eye step question, and the schedule it withheld is read',
-     'Intended (Task 11): a word cannot be "not an eye site" for the route (B35) and still an eye site for '
+     'Intended: a word cannot be "not an eye site" for the route (B35) and still an eye site for '
      'the step question. The same directions without the abbreviation already read this way on the base '
      'parser, which asked for one frequency per step only because it read the abbreviation as an eye site. '
      'The questions are exactly the base parser\'s without the step question, with B21\'s taper question '

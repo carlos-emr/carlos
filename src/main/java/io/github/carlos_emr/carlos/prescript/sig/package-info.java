@@ -133,8 +133,8 @@
  * <h2>Known limit: a number no parser read</h2>
  * Nothing checks that every number in the dosing clause was read by some parser. In
  * {@code Take 1 tab 9 BID x 7 days} the dose read is {@code 9}, no parser reads the {@code 1}
- * before {@code tab}, and 126 tablets are suggested, as the base parser suggested. A check that withheld the suggestion in that
- * case was built and measured, and removed under owner decision D2: it withheld quantities on
+ * before {@code tab}, and 126 tablets are suggested. A check that withheld the suggestion in
+ * that case was built and measured, and removed under owner decision D2: it withheld quantities on
  * directions the parsers read correctly and still missed second doses written in later sentences.
  * The parsers' own spans, which such a check would need, are kept.
  *

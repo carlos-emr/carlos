@@ -35,7 +35,10 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
  * Decides where the parts of a direction begin and end. It answers four questions, each by one
- * rule, and {@code SigParser} asks them once per document ({@link SigDocument}):
+ * rule. {@code SigParser} is its only caller: it asks them when it builds a document
+ * ({@link SigDocument}) and again, of a text no document holds, for a taper step it re-reads and
+ * for the dosing clause after a frequency it read; {@code SigArchitectureUnitTest} lists every
+ * method that asks:
  * <ul>
  *   <li>the administration text: the directions without a leading monitoring, follow-up or supply
  *       note, closed monitoring asides, test-supply use and an inline dispensing schedule
@@ -51,8 +54,10 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
  * </ul>
  * To answer the last question it gives a later sentence a role ({@link ClauseKind}): only an
  * administration step, a hold or a dose change counts as a second dose, so a note such as
- * {@code Max. 8 tablets/day} does not. The class reads no word itself: a sentence takes its words
- * from the tokens its caller lexed.
+ * {@code Max. 8 tablets/day} does not. A sentence takes its words from the tokens its caller
+ * lexed. The one word the class has read again is a dotted token cut short by the full stop that
+ * ends its sentence ({@code o.u.} before a new sentence): it asks {@link SigLexer#withoutClosingStop}
+ * for that token without the stop.
  *
  * @since 2026-12-15
  */

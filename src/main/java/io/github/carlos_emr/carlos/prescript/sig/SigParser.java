@@ -147,9 +147,13 @@ public final class SigParser {
     /**
      * Derives the text views of one parse once: the administration text, its tokens, its taper
      * steps with their dosing clauses, end markers, later-sentence doses and eye sites, and the eye
-     * context. This is the only place the clause
-     * splitter is asked where a step, sentence or clause ends, and the only place the lexer reads
-     * the document; every later stage reads the document. A taper step is parsed as its own document.
+     * context. Here, and in the step readings it calls, the clause splitter is asked where a
+     * step, sentence or clause ends for the document, and the lexer reads the document; every later
+     * stage reads the document. The splitter is asked again only of a text no document holds (a
+     * taper step re-read with an inherited route or its blanks set aside, and the dosing clause
+     * after a frequency a parse read), at the methods
+     * {@code SigArchitectureUnitTest.shouldSegmentOncePerDocument_inSigParserOnly} lists. A taper
+     * step is parsed as its own document.
      *
      * <p>The lexer reads the administration text once, with written fractions as numbers, and
      * decides what each {@code ou}, {@code os}, {@code o.u.} and {@code o.s.} is. A French {@code ou}

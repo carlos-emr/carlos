@@ -22,7 +22,7 @@ The string `"0"` in this response means that no count was calculated. A separate
 `RxUtil` hands the directions and the product's form, strength and units to the SIG parser in [`prescript.sig`](../../src/main/java/io/github/carlos_emr/carlos/prescript/sig/package-info.java), whose package documentation describes each stage and the rules the tests hold it to. Four rules decide answers a tester can see:
 
 - **Length bound.** Whitespace runs and line ends are collapsed first, so pasted text with long blank runs reads like the tidy text. Directions still longer than 8,000 characters after that are saved as written: nothing in them is parsed, no quantity is suggested and the save is not blocked.
-- **Bare `OU` and `OS`.** On an eye product, or when the directions have eye wording (“eye”, “drops”, “gtts”, “instill”), `ou`, `os`, `o.u.` and `o.s.` are eye sites in any spelling. Otherwise they are eye sites only when the drug form is blank and they are written in capitals: “1 OU BID x 7 days” counts both eyes, while “1 ou BID x 7 days”, or “1 OU BID x 7 days” on a tablet, is an ordinary direction with no eye site and no route. Between two amounts (“1 ou 2 comprimes”) a lower-case `ou` is the French “or”.
+- **Bare `OU` and `OS`.** On an eye product, or when the directions have eye wording (“eye”, “drops”, “gtts”, “instill”), `ou`, `os`, `o.u.` and `o.s.` are eye sites in any spelling. Otherwise, on a blank drug form, a dotted or capitalised spelling (`o.u.`, `Ou`, `OU`) is read as an eye site and saved as the route; only a capital one makes the direction an eye direction that counts both eyes: “1 OU BID x 7 days” counts both eyes, “1 o.u. BID x 7 days” and “1 Ou BID x 7 days” save the route but count one site, and “1 ou BID x 7 days”, or “1 OU BID x 7 days” on a tablet, is an ordinary direction with no eye site and no route. Between two amounts (“1 ou 2 comprimes”) a lower-case `ou` is the French “or”.
 - **Two routes written.** When a step writes two route codes, the route saved is the first in the order the 2026.08 parser tried them (`PO`, `SL`, `IM`, `SC`, `PATCH`, `TOP.`, `INH`, `SUPP`, then the eye sites), not the first written: “Inject 1 mL SC or IM daily” saves `IM`.
 - **Notes in a later sentence.** A later sentence counts as a second dose only when it is a dose, a hold or a dose change. A labelled note with a number and a unit (“Max. 4 tablets/day”, “Total: 14 tablets”, “Strength: 500 mg”) is not one: the frequency and course of the first sentence are kept.
 
@@ -30,7 +30,7 @@ Every input on which the parser answers differently from the 2026.08 parser is l
 
 ### Known limits
 
-The suggested quantity is a suggestion the prescriber confirms; it is not a check of the directions. Nothing checks that every number in the dosing text was read. In “Take 1 tab 9 BID x 7 days” the dose read is 9, the “1” before “tab” is read by nothing, and 126 tablets are suggested, as the 2026.08 parser suggested. A check that withheld the suggestion in this case was tried and removed: it also withheld quantities on directions that were read correctly.
+The suggested quantity is a suggestion the prescriber confirms; it is not a check of the directions. Nothing checks that every number in the dosing text was read. In “Take 1 tab 9 BID x 7 days” the dose read is 9, the “1” before “tab” is read by nothing, and 126 tablets are suggested. A check that withheld the suggestion in this case was tried and removed: it also withheld quantities on directions that were read correctly.
 
 ## Reading a schedule
 
