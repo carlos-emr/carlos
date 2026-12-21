@@ -476,6 +476,12 @@ body.sw-page {
 }
 
 .sw-appt {
+    /* FullCalendar centres event content vertically; content taller than a short appointment
+       would then lose its first line (the status and the patient's name) above the box. Start
+       at the top so the name is what a 15-minute week column still shows. */
+    align-self: flex-start;
+    flex: 1 1 auto;
+    min-width: 0;
     padding: 0 2px;
     overflow: hidden;
 }
@@ -559,10 +565,6 @@ body.sw-page {
 .sw-urgent,
 .sw-birthday {
     color: #842029;
-}
-
-.Cancelled .sw-appt-name {
-    text-decoration: line-through;
 }
 
 /* Month view shifts. */

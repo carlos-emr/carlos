@@ -75,7 +75,7 @@ write.
 
 The workspace draws each appointment from the same data as the legacy day sheet:
 
-- the patient's name, the reason and the status icon;
+- the patient's name, the reason, the status icon and the status colour;
 - the markers (`!`, `A`, `N`, `*`, `$`, `#` and the stop sign);
 - the site and most responsible provider colours;
 - the links: encounter, billing, master record, Rx, eForms, forms and quick links.
@@ -124,6 +124,22 @@ time only: no name, no reason and no links.
 The link opens `/provider/providercontrol?scheduleView=legacy` with the current date, view,
 provider, group and site. `scheduleView=legacy` tells the schedule's routing not to send you back
 to the workspace.
+
+## Screenshots
+
+FAKE demo data, the `carlosdoc` login, 21 December 2026, 1440 by 1000 pixels at twice the pixel
+density. Each appointment is painted in its status colour, as on the legacy day sheet.
+
+| Workspace | Legacy |
+| --- | --- |
+| ![Day view](../images/schedule-workspace/01-workspace-day.png) | ![Legacy day sheet](../images/schedule-workspace/06-legacy-day.png) |
+| ![Month view](../images/schedule-workspace/03-workspace-month.png) | ![Legacy month](../images/schedule-workspace/07-legacy-month.png) |
+
+- [Week view](../images/schedule-workspace/02-workspace-week.png): one provider, Sunday to
+  Saturday; days with no schedule say **[not on Schedule]**.
+- [Timeline](../images/schedule-workspace/04-workspace-timeline.png): providers as rows.
+- [Day view with the reasons hidden](../images/schedule-workspace/05-workspace-day-reasons-hidden.png)
+  by the provider header's **\*** button.
 
 ## Differences from the legacy schedule
 

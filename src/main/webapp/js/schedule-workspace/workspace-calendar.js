@@ -627,6 +627,10 @@
         if (state.hideCancelled && appointment.cancelled) {
           return;
         }
+        // FullCalendar v7 colours an event from `color` and `contrastColor` alone: it no longer
+        // reads v6's backgroundColor, borderColor or textColor, and drops them without a word, so
+        // every appointment would take the theme's blue instead of its status colour. The site
+        // colour is drawn inside the cell (render.appointmentNodes), as v7 has no border colour.
         var colour = render.safeColour(appointment.background);
         list.push({
           id: 'a' + appointment.id,
@@ -635,9 +639,8 @@
           end: appointment.end,
           title: appointment.restricted ? label('restricted', 'Occupied (Restricted)') : (appointment.name || ''),
           editable: !!(config.canEdit && appointment.editable && !appointment.restricted),
-          backgroundColor: colour || undefined,
-          borderColor: render.safeColour(appointment.siteColour) || colour || undefined,
-          textColor: '#000000',
+          color: colour || undefined,
+          contrastColor: '#000000',
           extendedProps: {kind: 'appointment', sw: appointment}
         });
       });
@@ -648,7 +651,7 @@
           start: template.start,
           end: template.end,
           display: 'background',
-          backgroundColor: render.safeColour(template.colour) || undefined,
+          color: render.safeColour(template.colour) || undefined,
           extendedProps: {kind: 'template', sw: template}
         });
       });

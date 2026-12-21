@@ -13,8 +13,11 @@
  *   - the shared test login still opens the legacy schedule (the default is unchanged);
  *   - the throwaway lands on the workspace, whose answer carries its own Content-Security-Policy
  *     (a nonce, connect-src 'self', no inline script) and no-store;
- *   - the day view draws both appointments with a status button and their reasons;
- *   - the status icon stores the next status (the row in MariaDB matches the answer);
+ *   - the day view draws both appointments with a status button and their reasons, each painted in
+ *     its status colour from appointment_status (FullCalendar v7 drops v6's backgroundColor without
+ *     a word, which once left every appointment in the theme's blue);
+ *   - the status icon stores the next status (the row in MariaDB matches the answer), and the
+ *     appointment is repainted in the new status's colour;
  *   - dragging onto the other appointment is answered 428, the page asks, and declining leaves the
  *     row where it was; dragging to a free slot stores the new time;
  *   - the provider header's * button and the * key hide and show the reasons;
@@ -87,6 +90,15 @@ function isApi(response, route, method) {
   return response.request().method() === method && new URL(response.url()).pathname.endsWith(route);
 }
 
+/** A #RGB or #RRGGBB colour as the rgb(r, g, b) string getComputedStyle reports. */
+function rgb(hex) {
+  const value = String(hex || '').trim().replace(/^#/, '');
+  const full = value.length === 3 ? value.split('').map(c => c + c).join('') : value;
+  h.assert(/^[0-9a-fA-F]{6}$/.test(full), `"${hex}" is not a #RGB or #RRGGBB status colour`);
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(full.slice(i, i + 2), 16));
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
 async function settled(page) {
   await page.waitForFunction(() => {
     const main = document.getElementById('sw-main');
@@ -149,6 +161,9 @@ async function workflow(s) {
   }
   const row = id => sql.rows(`SELECT DATE_FORMAT(appointment_date,'%Y-%m-%d'),TIME_FORMAT(start_time,'%H:%i'),
       TIME_FORMAT(end_time,'%H:%i'),status FROM appointment WHERE appointment_no=${h.sqlString(id)}`)[0];
+  // The colour the legacy day sheet paints a status in, as the browser reports a computed colour.
+  const statusColour = status => rgb(sql.value(`SELECT color FROM appointment_status
+      WHERE BINARY status=${h.sqlString(status)}`));
 
   const context = await h.newContext(s.context.browser(), config);
   context.setDefaultTimeout(20000);
@@ -160,6 +175,7 @@ async function workflow(s) {
   await page.setViewportSize(VIEWPORT);
   const cell = id => page.locator(`[data-sw-appointment="${id}"]`);
   const event = id => page.locator('.sw-event').filter({ has: cell(id) });
+  const painted = id => event(id).evaluate(node => getComputedStyle(node).backgroundColor);
 
   try {
     await s.step(STEP.routed, async () => {
@@ -189,6 +205,8 @@ async function workflow(s) {
         h.assert(await cell(id).locator('.sw-status').count() === 1, `The ${label} appointment has no status button`);
         const reason = (await cell(id).locator('.sw-appt-reason').textContent()) || '';
         h.assert(reason.includes(label), `The ${label} appointment's reason is "${reason}"`);
+        const colour = await painted(id);
+        h.assert(colour === statusColour('t'), `The ${label} appointment is painted ${colour}, not its status colour ${statusColour('t')}`);
       }
       await h.screenshot(page, config.screenshotDir, 'schedule-workspace-day');
     });
@@ -205,6 +223,9 @@ async function workflow(s) {
       await page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
       await settled(page);
       await cell(seeded.first).waitFor({ state: 'visible' });
+      const colour = await painted(seeded.first);
+      h.assert(colour === statusColour(answer.status),
+        `After the status change the appointment is painted ${colour}, not ${statusColour(answer.status)}`);
     });
 
     await s.step(STEP.conflict, async () => {
