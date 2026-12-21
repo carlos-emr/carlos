@@ -87,7 +87,11 @@ class SigArchitectureUnitTest {
             Pattern.compile("\\b(tokenize|lexed|withoutClosingStop)\\s*+\\(");
     /** The one sentence-boundary rule's own names. */
     private static final Pattern SENTENCE_RULE_NAME = Pattern.compile("\\b(SENTENCE_PUNCTUATION|isAbbreviationDot)\\b");
-    /** A method, constructor or nested record declared one level inside a top-level class, by name. */
+    /**
+     * A method, constructor or nested record declared one level inside a top-level class, by name.
+     * Only declarations indented four spaces are seen: a call in a field initializer, or in a method
+     * of a nested type, is credited to the member declared before it ({@link #enclosingMember}).
+     */
     private static final Pattern MEMBER_DECLARATION = Pattern.compile(
             "(?m)^    (?:(?:public|private|protected|static|final)\\s++)*+(?:<[^>]++>\\s++)?"
                     + "(?:[\\w.<>\\[\\]?]++(?:,\\s*+[\\w.<>\\[\\]?]++)*+\\s++)?(\\w++)\\s*+\\(");
@@ -548,7 +552,9 @@ class SigArchitectureUnitTest {
 
     /**
      * Returns {@code source} with every comment, string literal and character literal replaced by
-     * spaces (line breaks kept), so only code is left to scan.
+     * spaces (line breaks kept), so only code is left to scan. A text block ({@code """..."""}) is
+     * read as ordinary quoted strings, so a quote inside one can leave code blanked or text unblanked;
+     * the package's sources hold no text block.
      */
     private static String codeOnly(String source) {
         StringBuilder code = new StringBuilder(source);

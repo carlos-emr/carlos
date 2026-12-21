@@ -1026,7 +1026,6 @@ public final class DoseParser {
         return new TextSpan(amount.start(), amount.end());
     }
 
-
     private static int numberStartBefore(String instructions, int end) {
         int start = end;
         while (start > 0 && (isDigit(instructions.charAt(start - 1)) || instructions.charAt(start - 1) == '.')) {

@@ -1469,10 +1469,13 @@ rule('N12', 'Defect: a taper step that writes its amount in units or IU, not rea
      'for 7 days" on a solution in units)',
      'Not intended; to be scheduled. The steps differ in dose and frequency, so no one frequency can be '
      'saved, but B21\'s taper question, which says why, is not asked; an "until finished" step adds no '
-     'length to the course. Until Task 11 the eye code hid this: the base parser read it as an eye site, '
-     'asked for one supported frequency per step or the taper question, and read only the first step\'s '
-     'course. Task 11 reads the abbreviation as a word (B35, B36); the same directions without it read the '
-     'same way on the base parser and on Task 11.',
+     'length to the course. The eye rules hid this until `ou` and `os` were read as words: the base parser '
+     'read the abbreviation as an eye site, asked for one supported frequency per step or the taper '
+     'question, and read only the first step\'s course. The abbreviation is now a word (B35, B36); the '
+     'same directions without it read the same way on the base parser and now. A fix of this rule must '
+     'leave what owner decision D4 keeps, pending #7335: an amount in units or IU with no Take, Apply or '
+     'Rub well in is still not a dose (B03, B15), so the fix may ask the taper question but must not give '
+     'these steps a dose or a quantity.',
      '#7327 (exposed by Task 11; to be scheduled)',
      lambda row: bool(TAPER_JOIN.search(row.sig)) and bool(TYPED_UNITS.search(row.sig)),
      unit_taper_not_read,

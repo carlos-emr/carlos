@@ -107,7 +107,8 @@ public final class DailyLimitParser {
      * @param written       String full written directions
      * @param dose          ExactAmount dose per administration (including eye-site multiplier)
      * @param frequencyCode String canonical frequency code
-     * @return boolean {@code true} if no daily limit is violated or unparseable
+     * @return boolean {@code true} when no ceiling is written or every ceiling can be checked and is
+     *         not exceeded; {@code false} when one is exceeded or cannot be checked
      */
     public boolean within(String written, ExactAmount dose, String frequencyCode) {
         for (DailyLimit limit : limits(written)) {

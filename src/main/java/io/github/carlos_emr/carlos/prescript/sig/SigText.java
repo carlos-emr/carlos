@@ -30,11 +30,26 @@ package io.github.carlos_emr.carlos.prescript.sig;
  * The normal form changes whitespace only:
  * <ul>
  *   <li>{@code \r\n} and a lone {@code \r} become {@code \n};</li>
- *   <li>a run of whitespace that holds a line break becomes one {@code \n};</li>
+ *   <li>a run of whitespace that holds a {@code \n} or {@code \r} becomes one {@code \n};</li>
  *   <li>any other run of two or more whitespace characters becomes its first character.</li>
  * </ul>
- * Whitespace is what {@link Character#isWhitespace(char)} accepts. The normal form is built in one
- * pass over the characters, so it is linear in the length of the input.
+ * Whitespace is exactly what {@link Character#isWhitespace(char)} accepts, which is not the same
+ * set as {@code \s} in the later patterns:
+ * <ul>
+ *   <li>the no-break spaces (U+00A0, U+2007, U+202F) are not whitespace here, so a run of them is
+ *       kept as written (a later {@code \h} matches each of them, {@code \s} none);</li>
+ *   <li>the other Unicode spaces (U+2003, for example) and the separators U+001C to U+001F
+ *       collapse like any other run, but the character kept is not {@code \s} to a later pattern
+ *       (the Unicode spaces are {@code \h}, the separators are not); vertical tab and form feed
+ *       collapse and are {@code \s};</li>
+ *   <li>only {@code \n} and {@code \r} count as a line break: a run that holds only a Unicode line
+ *       or paragraph separator (U+2028, U+2029) is treated as horizontal and keeps its first
+ *       character.</li>
+ * </ul>
+ * The normal form is built in one pass over the characters, so it is linear in the length of the
+ * input. Construct a {@code SigText} through {@link #of}: the record's constructor does not
+ * normalise, so {@code text} need not be the normal form of {@code raw}. The one direct use is
+ * {@code SigParser}'s, for a taper step cut from text that is already normal.
  *
  * <p>Directions whose normal form is longer than {@link #MAX_LENGTH} are {@link #tooLong()}: they
  * are saved as written and nothing in them is parsed (owner decision D3), which bounds the work

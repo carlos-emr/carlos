@@ -92,7 +92,7 @@ class SigClauseSplitterUnitTest {
     }
 
     @Test
-    void shouldClassifyAdministrationMonitoringSupplyAndTaperEndClauses() {
+    void shouldClassifyAdministrationMonitoringAndSupplyClauses_besideATaperEndMarker() {
         assertThat(kinds("Take 2 tabs daily x 5 days", "1 tab daily x 5 days", "Check BP daily", "Dispense 15 tablets"))
                 .containsExactly(
                         ClauseKind.ADMINISTRATION,
@@ -106,7 +106,7 @@ class SigClauseSplitterUnitTest {
     }
 
     @Test
-    void shouldDetectActiveHoldsWhileIgnoringNegatedCounselingAndBreathHolds() {
+    void shouldDetectActiveHolds_whileIgnoringNegatedCounselingAndBreathHolds() {
         assertThat(kinds("Take 1 tab daily x 30 days", "Hold dose if SBP < 100"))
                 .anyMatch(SigClauseSplitterUnitTest::blocksAutoCalculation);
 
@@ -120,7 +120,7 @@ class SigClauseSplitterUnitTest {
     }
 
     @Test
-    void shouldDetectDoseModificationsAndDistinguishNegatedExtraDoseAdvice() {
+    void shouldDetectDoseModifications_butNotNegatedExtraDoseAdvice() {
         assertThat(kinds("Take 1 tab daily x 30 days", "double the dose if symptoms worsen"))
                 .contains(ClauseKind.MODIFICATION);
 
@@ -129,7 +129,7 @@ class SigClauseSplitterUnitTest {
     }
 
     @Test
-    void shouldStripMonitoringAsidesAndCommaJoinedTestSuppliesCleanly() {
+    void shouldStripMonitoringAsidesAndCommaJoinedTestSupplies_fromTheStepText() {
         String admin = splitter.administrationText("Take 1 tab BID (check BP sitting twice daily) x 14 days");
         assertThat(admin).doesNotContain("check BP");
         assertThat(admin).contains("BID").contains("14 days");
@@ -274,7 +274,7 @@ class SigClauseSplitterUnitTest {
     }
 
     @Test
-    void shouldSplitLongAdversarialInputInLinearTime() {
+    void shouldSplitLongAdversarialInput_inLinearTime() {
         String longText = "Take 1 tab p.o. daily x 7 days. ".repeat(1500) + ",".repeat(4000);
         int breaks = assertTimeout(Duration.ofSeconds(1), () -> {
             int count = 0;

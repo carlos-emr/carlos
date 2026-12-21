@@ -17,6 +17,21 @@ This guide covers the prescription card and full-page editor in CARLOS 2026.08. 
 
 The string `"0"` in this response means that no count was calculated. A separately recorded dispensing unit such as `bottle` has its own handling. The card preserves that dispensing information and still checks the directions at save time. See [dispensing units and staged edits](release-2026.08-recovery.md).
 
+## How the directions are read
+
+`RxUtil` hands the directions and the product's form, strength and units to the SIG parser in [`prescript.sig`](../../src/main/java/io/github/carlos_emr/carlos/prescript/sig/package-info.java), whose package documentation describes each stage and the rules the tests hold it to. Four rules decide answers a tester can see:
+
+- **Length bound.** Whitespace runs and line ends are collapsed first, so pasted text with long blank runs reads like the tidy text. Directions still longer than 8,000 characters after that are saved as written: nothing in them is parsed, no quantity is suggested and the save is not blocked.
+- **Bare `OU` and `OS`.** On an eye product, or when the directions have eye wording (“eye”, “drops”, “gtts”, “instill”), `ou`, `os`, `o.u.` and `o.s.` are eye sites in any spelling. Otherwise they are eye sites only when the drug form is blank and they are written in capitals: “1 OU BID x 7 days” counts both eyes, while “1 ou BID x 7 days”, or “1 OU BID x 7 days” on a tablet, is an ordinary direction with no eye site and no route. Between two amounts (“1 ou 2 comprimes”) a lower-case `ou` is the French “or”.
+- **Two routes written.** When a step writes two route codes, the route saved is the first in the order the 2026.08 parser tried them (`PO`, `SL`, `IM`, `SC`, `PATCH`, `TOP.`, `INH`, `SUPP`, then the eye sites), not the first written: “Inject 1 mL SC or IM daily” saves `IM`.
+- **Notes in a later sentence.** A later sentence counts as a second dose only when it is a dose, a hold or a dose change. A labelled note with a number and a unit (“Max. 4 tablets/day”, “Total: 14 tablets”, “Strength: 500 mg”) is not one: the frequency and course of the first sentence are kept.
+
+Every input on which the parser answers differently from the 2026.08 parser is listed, with its reason, in the [behaviour ledger](sig-parser-behaviour-changes.md).
+
+### Known limits
+
+The suggested quantity is a suggestion the prescriber confirms; it is not a check of the directions. Nothing checks that every number in the dosing text was read. In “Take 1 tab 9 BID x 7 days” the dose read is 9, the “1” before “tab” is read by nothing, and 126 tablets are suggested, as the 2026.08 parser suggested. A check that withheld the suggestion in this case was tried and removed: it also withheld quantities on directions that were read correctly.
+
 ## Reading a schedule
 
 `readSchedule` limits frequency matching to the administration clause on all routes. Recognized follow-up, monitoring and supply clauses can contain their own frequencies. For example, “every Monday for 4 weeks. Monitor blood pressure twice weekly” has no supported administration frequency code. “Daily for 7 days. Check blood pressure 2–3 times daily” has one daily administration. The parser also handles an inline supply count before a route, as in “dispense 30 tabs PO TID.”
@@ -54,7 +69,7 @@ The route alone does not determine the multiplier. `dispensingSites` uses the wr
 
 A count after the duration, as in “1 drop O.U. BID x7 days (28 drops total),” checks the whole course. A conflicting count requires clarification.
 
-`sumTaperSegments` adds the exact totals of supported steps before rounding. A step that changes from each eye to a single named eye sets the site for subsequent steps that omit it. An unclear change such as “in the affected eye” requires clarification. A follow-up note after “then stop” does not start another step. A stored taper keeps the first step's structured dose and frequency. Applying them to the entire duration would give a different result.
+The taper reading in `SigParser` adds the exact totals of supported steps before rounding. A step that changes from each eye to a single named eye sets the site for subsequent steps that omit it. An unclear change such as “in the affected eye” requires clarification. A follow-up note after “then stop” does not start another step. A stored taper keeps the first step's structured dose and frequency. Applying them to the entire duration would give a different result.
 
 For a quantity edit, `wholeDurationUnits` uses the same site count and rounds down to whole duration units. For a periodic schedule only complete doses contribute to the duration. The example above yields four weeks from 16 drops. A stated course takes precedence over this estimate. The card skips the ordinary count-based estimate for as-needed orders, a dispensing unit or incomplete dose bounds.
 

@@ -42,16 +42,26 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
 import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
- * Stateless top-level orchestrator for CARLOS prescription SIG parsing.
+ * Stateless entry point of SIG parsing: reads free-text directions and an immutable
+ * {@link ProductContext} into an immutable {@link ParsedSig}, and changes no prescription bean.
  *
- * <p>Reads the {@link SigText} normal form of the directions and coordinates {@link SigLexer},
- * {@link SigClauseSplitter}, {@link ScheduleParser}, {@link DoseParser}, {@link RouteResolver},
- * {@link EyeSiteResolver}, and {@link DispenseCalculator} to transform
- * free-text directions and an immutable {@link ProductContext} into an immutable {@link ParsedSig}
- * AST with zero mutation of prescription beans.
- *
- * <p>The administration text, its taper steps and their dosing clauses are derived once per parse,
- * as a {@link SigDocument}; no other stage asks the clause splitter where a step or clause ends.
+ * <p>One parse runs in this order (the package documentation describes each stage):
+ * <ol>
+ *   <li>{@link SigText} normalises the whitespace of the directions and bounds their length;
+ *       directions above the bound are returned unparsed.</li>
+ *   <li>{@link #document} builds the {@link SigDocument}: it asks {@link SigClauseSplitter} for the
+ *       administration text, the taper steps and their dosing clauses, and {@link SigLexer} what
+ *       each word is, once per text and context.</li>
+ *   <li>The steps are read by {@link ScheduleParser} (frequency, course, intermittent course and,
+ *       through {@link RouteResolver}, the route), {@link DoseParser} (dose and method) and
+ *       {@link EyeSiteResolver} (eye sites and the site multiplier), with
+ *       {@link DoseConditionParser}, {@link DailyLimitParser} and {@link DispenseCountParser} for
+ *       holds, daily ceilings and written dispense counts.</li>
+ *   <li>{@link DispenseCalculator} does the arithmetic of the course total, and the save blocker
+ *       and suggestion multiplier are answered from the same parse.</li>
+ * </ol>
+ * This class does the ordering and the decisions that need the whole parse; it decides neither
+ * what a word is nor where a sentence ends.
  *
  * @since 2026-12-15
  */
@@ -136,8 +146,8 @@ public final class SigParser {
 
     /**
      * Derives the text views of one parse once: the administration text, its tokens, its taper
-     * steps with their dosing clauses, end markers, later-sentence doses and eye sites, the eye
-     * context, and the classified clauses of the directions. This is the only place the clause
+     * steps with their dosing clauses, end markers, later-sentence doses and eye sites, and the eye
+     * context. This is the only place the clause
      * splitter is asked where a step, sentence or clause ends, and the only place the lexer reads
      * the document; every later stage reads the document. A taper step is parsed as its own document.
      *
@@ -155,7 +165,12 @@ public final class SigParser {
      * written (a French {@code ou} written {@code or}, fractions as written) and the single-step
      * reading's in {@link SigDocument#administration()}, each in the clause context. A text is read
      * again only when it or its context differs from a pass already made. In these texts a sentence
-     * holds what reading it alone gives: a word the lexer reads by the rest of its input (an
+     * holds the token kinds, texts and spans that reading it alone gives. The {@code normalized}
+     * value is the one exception: a dotted token cut short by the full stop that ends its sentence
+     * ({@code o.u.} before a new sentence) is held as {@link SigLexer#withoutClosingStop} reads it,
+     * and when its spelling without the stop is still a known dotted abbreviation it keeps the
+     * {@code normalized} value of the dotted spelling, which reading the sentence alone need not
+     * give. A word the lexer reads by the rest of its input (an
      * {@code ou} or {@code os} beside an eye site on a blank form, an {@code ou} after a written
      * number on the line before) reads the same: the blank-form eye rule runs in the clause context
      * only when the first pass found no eye site and no capital "or" in the same words, so it turns
@@ -418,8 +433,8 @@ public final class SigParser {
      * direction, a course of two or more steps whose steps could not be read as a taper, or a
      * written course drop count with no written course total to agree with it.
      *
-     * <p>Whether the directions may be saved depends on the directions and the drug form, not on
-     * whether a quantity is offered: the taper reading and the written course total are kept
+     * <p>Whether the directions may be saved depends on the directions, the drug form and the
+     * strength (a mass dose is read by the strength), not on whether a quantity is offered: the taper reading and the written course total are kept
      * whether or not a typed dispense unit keeps the prescriber's own quantity.
      *
      * @param doc                   SigDocument the document of the whole directions

@@ -21,7 +21,6 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
-
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -35,10 +34,25 @@ import static io.github.carlos_emr.carlos.prescript.sig.SigScan.*;
 import static io.github.carlos_emr.carlos.prescript.sig.SigVocabulary.*;
 
 /**
- * Segments free-text prescription directions into sentences of known roles ({@link ClauseKind}) and provides
- * linear-time isolation of medication administration steps from monitoring notes, parenthetical
- * asides, test-supply instructions, dose holds, dose modifications, vital-sign thresholds,
- * daily dose ceilings, and tapering step boundaries.
+ * Decides where the parts of a direction begin and end. It answers four questions, each by one
+ * rule, and {@code SigParser} asks them once per document ({@link SigDocument}):
+ * <ul>
+ *   <li>the administration text: the directions without a leading monitoring, follow-up or supply
+ *       note, closed monitoring asides, test-supply use and an inline dispensing schedule
+ *       ({@link #administrationText});</li>
+ *   <li>the taper steps: the segments joined by {@code then} or {@code followed by}, whether there
+ *       are two or more, and whether a segment only closes the course ({@code then stop})
+ *       ({@link #splitTaperSteps}, {@link #hasMultipleDosingSteps}, {@link #isTaperEndMarker});</li>
+ *   <li>the dosing clause of a step: its text before a monitoring schedule or a non-dosing clause,
+ *       with parenthesised supply notes set aside as spaces ({@link #dosingClause});</li>
+ *   <li>where a sentence ends ({@link #firstSentenceBreak}, the package's one sentence-boundary
+ *       rule), and whether a later sentence of a dosing clause adds a dose
+ *       ({@link #laterDoseSentenceBreak}).</li>
+ * </ul>
+ * To answer the last question it gives a later sentence a role ({@link ClauseKind}): only an
+ * administration step, a hold or a dose change counts as a second dose, so a note such as
+ * {@code Max. 8 tablets/day} does not. The class reads no word itself: a sentence takes its words
+ * from the tokens its caller lexed.
  *
  * @since 2026-12-15
  */

@@ -139,6 +139,15 @@ Update the report checkbox, column title, and registry together when adding a co
 `AgeMonthsParser` supplies the SQL interval quantity for demographic and prevention reports.
 The save and execution paths validate report criteria, including criteria loaded from existing favourites.
 
+## SIG Parser
+
+- The prescription-directions parser is `prescript.sig`; its stages, rules and owner decisions are in
+  its `package-info.java`, and `docs/rx/prescribing-quantity-calculation.md` describes what a prescriber sees.
+- `SigPinnedOutputUnitTest` pins its answers by digest; regenerate with `-Dcarlos.sig.writePinned=true`
+  only for an intended change, dump with `-Dcarlos.sig.dumpTo=<file>`, and regenerate and `--check`
+  the ledger `docs/rx/sig-parser-behaviour-changes.md` with `scripts/rx/sig-base-diff.py`.
+- A word's class is decided in `SigLexer`, a sentence, step or clause boundary in `SigClauseSplitter`.
+
 ## Chart Note Edit Locks
 
 - A chart note lock (`casemgmt_note_lock`) is a lease on `lock_acquired`; the rules live in
