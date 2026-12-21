@@ -98,8 +98,7 @@ class ImportMeasurementTypesUnitTest extends CarlosUnitTestBase {
         Object previous = dao.get(null);
         try {
             // Make this test the one that "initialised" the helper, whatever ran before it.
-            try (MockedStatic<EctFindMeasurementTypeUtil> _ =
-                    mockStatic(EctFindMeasurementTypeUtil.class)) {
+            try (var _ = mockStatic(EctFindMeasurementTypeUtil.class)) {
                 dao.set(null, measurementTypeDao);
             }
             releaseMeasurementTypeDao();

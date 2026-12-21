@@ -25,7 +25,6 @@ import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.mockito.MockedConstruction;
 import org.mockito.Mock;
 
 /**
@@ -122,9 +121,8 @@ class Flowsheet2ActionRuleSaveXmlIntegrationTest extends CarlosWebTestBase {
         var constructor = MeasurementTemplateFlowSheetConfig.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         MeasurementTemplateFlowSheetConfig config = constructor.newInstance();
-        try (MockedConstruction<ImportMeasurementTypes> _ = mockConstruction(ImportMeasurementTypes.class);
-                MockedConstruction<EctMeasurementTypeBeanHandler> _ =
-                        mockConstruction(EctMeasurementTypeBeanHandler.class)) {
+        try (var _ = mockConstruction(ImportMeasurementTypes.class);
+                var _ = mockConstruction(EctMeasurementTypeBeanHandler.class)) {
             // Still namespaced: isNamedFlowsheet refuses a root in a namespace.
             assertThat(config.validateFlowsheet(saved)).isNull();
             MeasurementFlowSheet loaded = config.validateFlowsheet(stripped);
