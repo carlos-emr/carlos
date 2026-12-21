@@ -138,7 +138,7 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - [Week view](../images/schedule-workspace/02-workspace-week.png): one provider, Sunday to
   Saturday; days with no schedule say **[not on Schedule]**.
 - [Timeline](../images/schedule-workspace/04-workspace-timeline.png): providers as rows.
-- [Day view with the reasons hidden](../images/schedule-workspace/05-workspace-day-reasons-hidden.png)
+- [Day view with the reasons turned off](../images/schedule-workspace/05-workspace-day-reasons-off.png)
   by the provider header's **\*** button.
 
 ## Differences from the legacy schedule
