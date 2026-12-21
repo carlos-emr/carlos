@@ -23,13 +23,19 @@ AssertJ, Mockito, Maven enforcer `bannedDependencies`, `dependency-lock-maven-pl
 
 **Spec:** Issue [#7435](https://github.com/carlos-emr/carlos/issues/7435). Its findings 2 to 5 are
 the evidence for every decision below; read them before starting. Measurements and line numbers
-are from `release/2026.08` at `4c13d854590d`.
+are from `release/2026.08` at `4c13d854590d`. The owner's decisions of 2026-12-21: target
+`release/2026.08`; one pull request; the base-class name and the `*Advisor` naming row as planned;
+new files "agpl 3+ if originality allows else gpl 3+".
 
 ## Global Constraints
 
-- Branch from `origin/release/2026.08` (`4c13d854590d` when planned). No version or SCM metadata
-  change. Nothing under `.github/`, `database/` or `docs/static/` is edited.
+- Branch from `origin/release/2026.08` (`4c13d854590d` when planned); every task lands in one pull
+  request to `release/2026.08`. No version or SCM metadata change. Nothing under `.github/`,
+  `database/` or `docs/static/` is edited.
 - No new dependency. After Task 6 no `org.aspectj` class is resolvable in any scope.
+- **No AspectJ source.** Do not open or decompile AspectJ's source or classes. The method rule is
+  implemented from issue finding 4 and checked against AspectJ's observable selection (the oracle);
+  this is what lets the new code be original CARLOS work.
 - `WebServiceLoggingAdvice.ORDER` stays `Ordered.HIGHEST_PRECEDENCE + 100`; the CDS advisor's order
   stays `Ordered.HIGHEST_PRECEDENCE + 100`; both `<tx:annotation-driven order="2147483647">` stay.
 - Audit actions stay byte-identical: `REST WS: <declaring class simple name>.<method name>` and
@@ -40,8 +46,19 @@ are from `release/2026.08` at `4c13d854590d`.
   - `<name> is registered without ROLE_INFRASTRUCTURE, so the auto-proxy creator would never apply it`
   - `<name> is registered in a context with no auto-proxy creator, so nothing would apply it`
   - `<name> needs exactly one auto-proxy creator in its context, found [<bean names>]`
-- New files carry the SPDX short header of `docs/copyright-header-carlos.md`
-  (`GPL-3.0-or-later`, `Copyright (C) 2026 CARLOS Contributors`); existing headers are preserved.
+- **Licence.** Every new `.java` file written for this change starts with exactly:
+  ```java
+  /*
+   * SPDX-License-Identifier: AGPL-3.0-or-later
+   * Copyright (C) 2026 CARLOS Contributors
+   */
+  ```
+  and every new `.py` file, after its shebang line if any, with
+  `# SPDX-License-Identifier: AGPL-3.0-or-later` and `# Copyright (C) 2026 CARLOS Contributors`.
+  A new file that copies code from an existing GPL file takes `GPL-3.0-or-later` instead (the
+  short form in `docs/copyright-header-carlos.md`); none is expected, because no task copies code.
+  Existing files, including the two rewritten classes, keep their notices untouched. New Markdown
+  files carry no header. `python3 scripts/legal/relicense_gpl3_headers.py --check` must pass.
 - Test names `should<Action>_<context><Condition>` (one underscore); no `@author`; any
   `@SuppressFBWarnings` gets the adjacent `//` reason comment.
 - Commits: Conventional Commits, signed off (`git commit -s`), referencing `#7435`. Never amend,
@@ -294,7 +311,8 @@ base commit.
   sanctioned suffixes": `*Advisor` | infrastructure-role `@Component` | A Spring AOP advisor that
   carries its own pointcut and advice, extends `InfrastructureMethodAdvisor`, and is applied by the
   context's single auto-proxy creator. Never `@Aspect`. | `InfrastructureMethodAdvisor`.
-  (The two rewritten classes keep their names; see Open decisions.)
+  The two rewritten classes keep their names: renaming the CDS class touches one floor record and
+  54 coverage evidence files and is left for a separate change.
 - [ ] **Step 8: Commit** `feat(aop): add InfrastructureMethodAdvisor with wiring refusals (#7435)`.
 
 ---
@@ -501,8 +519,10 @@ base commit.
   Then prove the ban covers every scope: add `org.aspectj:aspectjrt:1.9.25.1` with
   `<scope>test</scope>` to `pom.xml`, run `mvn -B -ntp validate`. Expected: FAIL with the
   `ban-aspectj` message. Revert that edit.
-- [ ] **Step 4: Write the WAR check, tests first.** Model it on `debian/check-war-jaxb.py` and its
-  test. Tests (`unittest`, archives built in a temporary directory):
+- [ ] **Step 4: Write the WAR check, tests first.** Write both files new, with the AGPL header:
+  `debian/check-war-jaxb.py` and its test show the shape (arguments, exit codes, how the tests
+  build archives), but copy no code from them. Tests (`unittest`, archives built in a temporary
+  directory):
   `test_clean_war_passes`; `test_jar_with_aspectj_class_fails` (names the jar and
   `org.aspectj.lang`); `test_multi_release_entry_fails` (`META-INF/versions/21/org/aspectj/...`);
   `test_loose_class_under_web_inf_classes_fails`; `test_non_war_input_is_unusable` (exit 2). Run
@@ -586,6 +606,7 @@ No step here changes code. A failure goes back to the task that owns the code.
 - [ ] **Step 1: Static checks.**
   ```bash
   python3 scripts/legal/relicense_gpl3_headers.py --check
+  for f in $(git diff --name-only --diff-filter=A origin/release/2026.08 -- '*.java' '*.py'); do head -3 "$f" | grep -q "AGPL-3.0-or-later" || echo "MISSING AGPL: $f"; done   # no output
   bash scripts/lint/check-bdd-test-naming.sh
   git grep -n -E "org\.aspectj|aspectj-autoproxy|EnableAspectJAutoProxy" -- src dependencies-lock.json   # only AspectJRemovalPolicyUnitTest
   git grep -n "org.aspectj" -- pom.xml                                     # only the ban-aspectj exclude
@@ -614,25 +635,40 @@ No step here changes code. A failure goes back to the task that owns the code.
   exactly two new rows `REST WS: StatusService.checkIfAuthed` with `carlosdoc`'s provider number.
   Open a CDS export page as an administrator (the access check path) and confirm it loads. Run
   `npm run test:login-playwright` (environment variables as `CLAUDE.md` describes).
-- [ ] **Step 5: Prepare the pull request text** (do not open it until the owner asks): what was
-  removed and why; the oracle's last result (pair counts, both matchers equal) from Task 4; the
-  wiring test's before and after creator; the operator-facing effects (second creator refuses,
-  site `@Aspect` must be ported, CDS fingerprint changes); what was not run, if anything.
+- [ ] **Step 5: Pull request text** for the one PR to `release/2026.08`: what was removed and why;
+  the oracle's last result from Task 4 (pair counts, both matchers equal), which stands in for the
+  issue's "oracle merged first" because the oracle cannot outlive the jar in a single PR; the
+  wiring test's creator before and after; the operator-facing effects (a second creator refuses to
+  start, a site `@Aspect` must be ported, the CDS fingerprint changes); the AGPL header on new
+  files; what was not run, if anything.
 
 ---
 
-## Open decisions for the owner
+## Owner decisions
 
-1. **Target branch.** This plan targets `release/2026.08`, where the licence review found the
-   problem and where the issue's measurements were taken, like the sibling licence PR #7446. For
-   `develop` instead, drop Task 7 steps 5 and 6 (release-only records) and re-check the line numbers.
-2. **One PR or staged.** The issue suggests merging the oracle first. This plan keeps one branch
-   with one commit per task, so either works: one PR whose description carries the Task 4 oracle
-   result, or a first PR with Task 1 alone.
-3. **Keep the 300-pair list as a fixture** after the jar is gone, so every new REST method is
-   listed explicitly? This plan does not (the edge-case fixtures pin the rule); say if you want it.
-4. **Base-class name and package** (`config.InfrastructureMethodAdvisor`) and the new `*Advisor`
-   row in the naming policy. The two rewritten classes keep their names; renaming the CDS class
-   touches one floor record and 54 evidence files and is left for a separate change.
-5. **New-file licence.** This plan uses the documented `GPL-3.0-or-later` short header; #7446 used
-   `AGPL-3.0-or-later` at the owner's request. Say if that applies here too.
+Decided on 2026-12-21:
+
+1. **Target branch:** `release/2026.08`.
+2. **Pull requests:** one. The Task 4 oracle result goes in its description (Task 8 step 5).
+3. **Base class:** `config.InfrastructureMethodAdvisor` and the `*Advisor` naming row, as planned.
+4. **Licence of new files:** `AGPL-3.0-or-later` where the file is original, otherwise
+   `GPL-3.0-or-later` (Global Constraints).
+
+Still open:
+
+5. **What guards the list of audited REST methods once AspectJ is gone.** Until Task 6 the oracle
+   compares the new rule with AspectJ over every class. Without the jar it cannot run, so Task 6
+   deletes it. The choices for what replaces it:
+   - **A. Nothing beyond the rule's own tests (this plan as written).** The edge-case fixtures pin
+     the rule. A new REST method is audited automatically. A REST class moved out of
+     `webserv.rest` (into a subpackage, say) stops being audited without any test failing, as it
+     would today.
+   - **B. A method list.** Save the oracle's last output (about 300 lines) as a test fixture; a test
+     fails whenever the advised methods differ from it. Every added, renamed or removed REST
+     method then needs a matching line in the list.
+   - **C. A class list.** A test reads the JAX-RS servers in `spring_ws.xml` and
+     `applicationContextREST.xml` and requires every published resource class to be either audited
+     or named on a short "not audited" list. Today that list holds four: `webserv.oauth.OAuthStatusService`
+     (published at `/ws/services`) and the three OAuth handshake endpoints at `/ws/oauth`. Only a
+     new resource class touches the test, not a new method. Whether those four should be audited
+     is a separate question; this change keeps today's behaviour.
