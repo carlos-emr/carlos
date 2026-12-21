@@ -152,7 +152,9 @@ public final class XmlCharacters {
      *         colon are not
      */
     public static boolean isNcName(String name) {
-        if (name == null || name.isEmpty() || !NAME_START[name.charAt(0)]) {
+        // NAME_START and NAME_PART hold Character.MAX_VALUE + 1 entries, so every char value is an
+        // index inside them; the analyser does not model a char's range and reports this access.
+        if (name == null || name.isEmpty() || !NAME_START[name.charAt(0)]) { // NOSONAR javabugs:S6466 — char index is in range
             return false;
         }
         for (int i = 1; i < name.length(); i++) {
