@@ -52,6 +52,16 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
     /** The request attribute the JSP reads the page from. */
     static final String PAGE_ATTRIBUTE = "schedulePage";
     static final String SITE_SELECTED = "site_selected";
+    /**
+     * The session attribute the legacy booking pages read the schedule's program from
+     * ({@code addappointment.jsp}, the add-record and group-record pages, repeat booking,
+     * {@code AppointmentAddRecord2Action}). The legacy day sheet sets it to {@code "0"} each time
+     * it is drawn, and those pages parse it without a null check, so a login that opens only the
+     * workspace needs it set here before it opens one of them.
+     */
+    static final String PROGRAM_VIEW = "programId_oscarView";
+    /** The program every schedule view uses: none (the legacy day sheet's constant). */
+    static final String NO_PROGRAM = "0";
     private static final int NONCE_BYTES = 18;
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -93,7 +103,8 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
     }
 
     /**
-     * Validates the request, remembers an offered site, and forwards to the page under its own
+     * Validates the request, remembers an offered site, sets the schedule program the legacy
+     * booking pages read ({@link #PROGRAM_VIEW}), and forwards to the page under its own
      * Content-Security-Policy.
      *
      * @return {@link #SUCCESS} to render the page, or {@link #NONE} when an error status was written
@@ -130,6 +141,8 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
                 session.setAttribute(SITE_SELECTED, view.rememberedSite()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
             }
         }
+        // A constant, as the legacy day sheet writes it: the booking form this page opens reads it.
+        session.setAttribute(PROGRAM_VIEW, NO_PROGRAM);
 
         String nonce = nonce();
         request.setAttribute(NONCE_ATTRIBUTE, nonce);

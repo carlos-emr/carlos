@@ -229,6 +229,28 @@ class ViewScheduleWorkspaceActionUnitTest {
     }
 
     @Test
+    @DisplayName("the page sets the schedule program the legacy booking form parses, as the legacy day sheet does")
+    void shouldSetScheduleProgram_forBookingForms() throws Exception {
+        assertThat(request.getSession().getAttribute("programId_oscarView")).isNull();
+
+        assertThat(action(false).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        // addappointment.jsp runs Integer.parseInt on it: a login that never drew the legacy day
+        // sheet would get a 500 from the first booking it opened here.
+        assertThat(request.getSession().getAttribute("programId_oscarView")).isEqualTo("0");
+    }
+
+    @Test
+    @DisplayName("a refused page request leaves the session's schedule program alone")
+    void shouldLeaveScheduleProgram_whenValidatorRefuses() throws Exception {
+        when(validator.validatePage(any(), any())).thenReturn(Optional.empty());
+
+        action(false).execute();
+
+        assertThat(request.getSession().getAttribute("programId_oscarView")).isNull();
+    }
+
+    @Test
     @DisplayName("a page refused for the chosen site leaves the remembered site as it was")
     void shouldKeepRememberedSite_whenAssemblyRefused() {
         request.getSession().setAttribute("site_selected", "FAKE Elsewhere");
