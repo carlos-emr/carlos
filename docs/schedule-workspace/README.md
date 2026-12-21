@@ -105,8 +105,9 @@ time only: no name, no reason and no links.
   meantime, the workspace refuses the change and reloads.
 - Drag an appointment to move it, or drag its bottom edge to change its length. A move the
   template forbids is refused with the template's reason. A move that overlaps another
-  appointment, or that the template allows only after a prompt, asks first. An appointment
-  cannot cross midnight.
+  appointment, or that the template allows only after a prompt, asks first. If another
+  appointment lands in the same place while you answer, the workspace asks again about that one.
+  An appointment cannot cross midnight.
 - Click an empty slot, or a time in the time column when one provider is shown, to book an
   appointment there.
 - Click a week number in the month view to open that week, and a day number to open that day.
@@ -124,6 +125,10 @@ time only: no name, no reason and no links.
 The link opens `/provider/providercontrol?scheduleView=legacy` with the current date, view,
 provider, group and site. `scheduleView=legacy` tells the schedule's routing not to send you back
 to the workspace.
+
+The legacy month page for a single provider or a single group stays the legacy page: the
+workspace month shows all providers or your group, so those links keep opening the page that
+shows what they ask for.
 
 ## Screenshots
 
@@ -153,6 +158,12 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   ticklers".
 - **A background refresh is not activity.** The legacy page's refresh keeps a session alive. The
   workspace's does not, so the inactivity timeout still applies.
+- **Patient names are cut at one length.** A cell shows as many characters of a name as your
+  **Maximum Patient Name Length** preference, or else the clinic's length (11, or 25 with
+  `APPT_SHOW_FULL_NAME=true`), as the legacy page does for your own schedule. The legacy page's
+  longer names when only one or two providers of a group are scheduled, and its two-letter names
+  for five or more, are not copied: a cell clips a name that does not fit, and hovering shows the
+  whole name.
 - **Strict Content Security Policy.** The page runs no inline script and loads nothing from
   another site. See [Design](design.md#content-security-policy).
 

@@ -22,7 +22,7 @@ guide is [README.md](README.md). The original plan, with the reasons for each de
    `appointmentprovideradminday.jsp`, `appointmentprovideradminmonth.jsp`, `schedulePage.js.jsp`,
    `appointmentFormsLinks.jspf` and `appointmentPregnancy.jspf` are not edited. The only change on
    the legacy path is the routing seam in `ViewProviderControl2Action`, which sends a provider who
-   chose the workspace to `/schedule/workspace`.
+   chose the workspace to `/schedule/workspace` (see [Routing](#routing)).
 2. **Off by default.** `UserProperty.SCHEDULE_WORKSPACE_ENABLED` (`schedule_open_workspace`) wins
    when saved; otherwise the clinic default `schedule_workspace_default_enabled` applies, and it
    is off when absent (`ScheduleWorkspacePreferenceResolver`).
@@ -32,6 +32,25 @@ guide is [README.md](README.md). The original plan, with the reasons for each de
 5. **Writes go through the existing services.** A move uses `ScheduleManager.updateAppointment`,
    the same locked, versioned, archived and audited edit as the Edit Appointment form. A status
    change uses `AppointmentStatusTransitionService`, as the legacy status icon does.
+
+## Routing
+
+`ViewProviderControl2Action` sends a `GET` or `HEAD` of `/provider/providercontrol` to the
+workspace only when every one of these holds; anything else renders the legacy page as before:
+
+- the request does not carry `scheduleView=legacy` (the workspace's **Open legacy schedule** link);
+- the view is the day (or week) sheet or the month, and a month request either names no
+  `providerview` or names `all`. A month for one provider or one `_grp_` group stays on the legacy
+  month page, which is the only page that draws that selection;
+- the session is not the mobile or archive view, and the caller is not only an `er_clerk`;
+- the caller may read the view's object (`_day` or `_month`) and resolves the workspace on.
+
+`ScheduleViewRoute` carries the legacy parameters across. A date is resolved as the legacy page's
+lenient `GregorianCalendar` resolves it, so the previous-week link's `day=-1`, `day=0` or
+`month=13` reach the same calendar date; a part that is missing or malformed takes today's value.
+A bare landing request (no date, no `displaymode`) carries the clinic's
+`default_schedule_viewall` (`viewall=1` unless it starts with `false`), as `providercontrol.jsp`
+adds it; a `viewall` the request names is kept.
 
 ## Routes
 
@@ -64,7 +83,7 @@ each action returns `NONE` after writing it.
 | 404 | the appointment is gone | reloads the range |
 | 409 | stale: the version, status or provider changed | reloads the range |
 | 422 | refused by a rule (`crossesMidnight`, `templateSameDay`, `templateSameWeek`, `invalidTransition`) | names the rule |
-| 428 | needs confirmation (overlap, a `Yes` or on-call template) | asks once, then sends again with `acknowledged=1` |
+| 428 | needs confirmation: `confirm` lists the codes (`overlap`, `confirmBooking`, `confirmOnCall`) | asks about the codes not yet confirmed, then sends again with `acknowledged` set to every code confirmed so far |
 
 ## The read path
 
@@ -105,11 +124,22 @@ The appointment table stores the last minute (`09:14`); the calendar uses an exc
 3. the interval is not empty and ends on the day it starts (422 `crossesMidnight`);
 4. the target slot's template rule: `Day` and `Wk` codes refuse a date outside their window
    (422), and a `Yes` code, or an on-call `Onc` code on another day, needs confirmation (428);
-5. an overlap with another active appointment of that provider needs confirmation (428).
+5. an overlap with another active appointment of that provider, including the morning part of
+   an overnight appointment from the day before, needs confirmation (428).
 
-`ScheduleWorkspaceMoveAction` then calls `ScheduleManager.updateAppointment`, which locks the row,
-checks the version (409 when it changed), archives the old row and checks the caller's write
-access to the patient under the lock.
+A 428 answer names each warning that applies in `confirm` (`confirmBooking`, `confirmOnCall`,
+`overlap`). The page asks about the codes it has not confirmed yet and sends the move again with
+`acknowledged` set to the comma list of every code the user confirmed. A confirmation covers only
+the warning it names: a warning that appears between the two requests is asked about again.
+
+`ScheduleMovePersister` then stores the move in one transaction. It takes the provider row locks
+every booking path takes (`ScheduleDateDao.lockProviderForScheduleChange`), for the current and
+the target provider in a fixed order, so no other booking or move can change either schedule
+until the commit. Under those locks it reads the target day again (`findDayForBooking`) and
+answers 428 when an overlap the user did not confirm has appeared since the check. It then calls
+`ScheduleManager.updateAppointment` in the same transaction, which locks the row, checks the
+version (409 when it changed), archives the old row and checks the caller's write access to the
+patient.
 
 The confirmations for billed appointments and moves to another provider are asked in the browser,
 before the request is sent, when the provider's **Confirm before moving billed or cross-provider
@@ -193,5 +223,6 @@ BASE_URL=http://127.0.0.1:8080/carlos node scripts/schedule-workspace-playwright
 ```
 
 The browser check turns the workspace on for the test user, adds FAKE appointments, and checks
-every view, a status change, a move, the reason toggle and the legacy link. It fails on any CSP
+every view, a status change, a move onto another appointment declined and then confirmed, a
+move, the reason toggle and the legacy link. It fails on any CSP
 violation, console error or request to another origin, and removes what it added.
