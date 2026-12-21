@@ -160,7 +160,10 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
         return entityManager.createQuery(
                 "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "
                         + "a.revocationReason = :reason, a.lastUpdateDate = :now "
-                        + "WHERE a.oneIdBrowserGrantId IS NOT NULL AND a.status <> :revoked")
+                        + "WHERE (a.oneIdBrowserGrantId IS NOT NULL OR a.authMethod = :oneIdDirect) "
+                        + "AND a.status <> :revoked")
+                .setParameter("oneIdDirect",
+                        io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT)
                 .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
                 .setParameter("reason", reason)
                 .setParameter("now", now)
@@ -171,9 +174,12 @@ public class SmartAuthorizationDao extends AbstractDaoImpl<SmartAuthorization> {
         return entityManager.createQuery(
                 "UPDATE SmartAuthorization a SET a.status = :revoked, a.revokedAt = :now, "
                         + "a.revocationReason = :reason, a.lastUpdateDate = :now "
-                        + "WHERE a.providerNo = :providerNo AND a.oneIdBrowserGrantId IS NOT NULL "
+                        + "WHERE a.providerNo = :providerNo "
+                        + "AND (a.oneIdBrowserGrantId IS NOT NULL OR a.authMethod = :oneIdDirect) "
                         + "AND a.status <> :revoked")
                 .setParameter("providerNo", providerNo)
+                .setParameter("oneIdDirect",
+                        io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT)
                 .setParameter("revoked", SmartAuthorization.STATUS_REVOKED)
                 .setParameter("reason", reason)
                 .setParameter("now", now)

@@ -82,4 +82,26 @@ public final class OneIdUaoIdentifier {
         String b = canonical(second);
         return a != null && a.equals(b);
     }
+
+    /**
+     * Returns all equivalent notation forms (bare and {@code 2.16.840.1.113883.3.239.9:<upi>})
+     * for an Ontario UPI identifier, or just the trimmed identifier when another namespace is used.
+     *
+     * @param identifier String raw organisation identifier
+     * @return java.util.List&lt;String&gt; non-empty distinct equivalent forms, or empty list when blank
+     */
+    public static java.util.List<String> equivalentForms(String identifier) {
+        String bare = canonical(identifier);
+        if (bare == null) {
+            return java.util.List.of();
+        }
+        String trimmed = identifier.trim();
+        java.util.LinkedHashSet<String> forms = new java.util.LinkedHashSet<>();
+        forms.add(trimmed);
+        forms.add(bare);
+        if (!bare.contains(":")) {
+            forms.add(UPI_NAMESPACE_PREFIX + bare);
+        }
+        return java.util.List.copyOf(forms);
+    }
 }

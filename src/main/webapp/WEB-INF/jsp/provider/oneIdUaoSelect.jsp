@@ -27,6 +27,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
@@ -51,6 +52,7 @@
             <p><fmt:message key="oneid.uaoSelect.instructions"/></p>
             <form id="oneIdUaoSelectForm" method="post" action="${pageContext.request.contextPath}/oneId/uaoSelect"
                   data-carlos-context="<carlos:encode value='${pageContext.request.contextPath}' context='htmlAttribute'/>">
+                <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                 <div class="mb-3">
                     <label class="form-label" for="selectedUaoUpi"><fmt:message key="oneid.uaoSelect.organizationLabel"/></label>
                     <select id="selectedUaoUpi" name="selectedUaoUpi" class="form-select" required>

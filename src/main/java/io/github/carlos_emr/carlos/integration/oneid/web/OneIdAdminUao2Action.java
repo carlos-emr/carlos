@@ -153,7 +153,6 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
                 byte[] upiBytes = OneIdExactBytes.toUtf8Bytes(uaoUpi);
                 Optional<OneIdUaoAuthority> existingOpt = dao.findByProviderNoAndUaoUpi(providerNo, upiBytes);
                 Instant now = Instant.now();
-                boolean deactivated = false;
                 // One organisation, one row for a clinician. ONE ID writes an organisation's
                 // identifier with and without its namespace, and CARLOS treats the two as the
                 // same organisation. A second row in the other notation would list it twice at
@@ -169,58 +168,60 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
                     req.setAttribute("oneIdUaoList", dao.findAllOrdered());
                     return SUCCESS;
                 }
-                if ("deactivate".equals(op) && existingOpt.isPresent()) {
-                    OneIdUaoAuthority row = existingOpt.get();
-                    row.setActive(false);
-                    row.setUpdatedBySecurityNo(actorSecNo);
-                    row.setUpdatedAt(now);
-                    dao.merge(row);
-                    deactivated = true;
-                } else if (existingOpt.isPresent()) {
-                    OneIdUaoAuthority row = existingOpt.get();
-                    boolean wasActive = row.isActive();
-                    row.setFriendlyName(friendlyName);
-                    row.setDefaultAuthority(defaultAuth);
-                    row.setActive(active);
-                    row.setUpdatedBySecurityNo(actorSecNo);
-                    row.setUpdatedAt(now);
-                    dao.merge(row);
-                    deactivated = wasActive && !active;
-                } else {
-                    OneIdUaoAuthority row = new OneIdUaoAuthority();
-                    row.setProviderNo(providerNo);
-                    row.setUaoUpiExact(upiBytes);
-                    row.setFriendlyName(friendlyName);
-                    row.setDefaultAuthority(defaultAuth);
-                    row.setActive(active);
-                    row.setUpdatedBySecurityNo(actorSecNo);
-                    row.setUpdatedAt(now);
-                    dao.persist(row);
-                }
-                if (deactivated) {
-                    OneIdBrowserGrantDao gDao = resolveOptionalBean(browserGrantDao, OneIdBrowserGrantDao.class);
-                    OneIdTokenCleanupQueueDao qDao =
-                            resolveOptionalBean(cleanupQueueDao, OneIdTokenCleanupQueueDao.class);
-                    io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator smartRevoke =
-                            resolveOptionalBean(
-                                    smartGrantRevocationCollaborator,
-                                    io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
-                    if (smartRevoke != null) {
-                        smartRevoke.revokeOnUaoDeactivation(gDao, qDao, deployBytes, providerNo, uaoUpi);
+                boolean[] deactivatedBox = {false};
+                Runnable persistAndRevoke = () -> {
+                    if ("deactivate".equals(op) && existingOpt.isPresent()) {
+                        OneIdUaoAuthority row = existingOpt.get();
+                        row.setActive(false);
+                        row.setUpdatedBySecurityNo(actorSecNo);
+                        row.setUpdatedAt(now);
+                        dao.merge(row);
+                        deactivatedBox[0] = true;
+                    } else if (existingOpt.isPresent()) {
+                        OneIdUaoAuthority row = existingOpt.get();
+                        boolean wasActive = row.isActive();
+                        row.setFriendlyName(friendlyName);
+                        row.setDefaultAuthority(defaultAuth);
+                        row.setActive(active);
+                        row.setUpdatedBySecurityNo(actorSecNo);
+                        row.setUpdatedAt(now);
+                        dao.merge(row);
+                        deactivatedBox[0] = wasActive && !active;
                     } else {
-                        if (gDao != null) {
-                            // The assignment is this provider's alone: other providers who still
-                            // hold the organisation keep their sessions.
-                            gDao.revokeByDeploymentProviderAndUao(deployBytes, providerNo, uaoUpi, now);
-                        }
-                        if (qDao != null) {
-                            // Only the tokens of the grants just revoked are sent for revocation at
-                            // ONE ID. Queueing the deployment's would end every other user's
-                            // connection at their next gateway call.
-                            qDao.transitionHeldToPendingByRevokedProviderAndUao(deployBytes, providerNo, uaoUpi, now);
+                        OneIdUaoAuthority row = new OneIdUaoAuthority();
+                        row.setProviderNo(providerNo);
+                        row.setUaoUpiExact(upiBytes);
+                        row.setFriendlyName(friendlyName);
+                        row.setDefaultAuthority(defaultAuth);
+                        row.setActive(active);
+                        row.setUpdatedBySecurityNo(actorSecNo);
+                        row.setUpdatedAt(now);
+                        dao.persist(row);
+                    }
+                    if (deactivatedBox[0]) {
+                        OneIdBrowserGrantDao gDao = resolveOptionalBean(browserGrantDao, OneIdBrowserGrantDao.class);
+                        OneIdTokenCleanupQueueDao qDao =
+                                resolveOptionalBean(cleanupQueueDao, OneIdTokenCleanupQueueDao.class);
+                        io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator smartRevoke =
+                                resolveRequiredSmartCollaboratorIfAvailable(smartGrantRevocationCollaborator);
+                        if (smartRevoke != null) {
+                            smartRevoke.revokeOnUaoDeactivation(gDao, qDao, deployBytes, providerNo, uaoUpi);
+                        } else {
+                            if (gDao != null) {
+                                // The assignment is this provider's alone: other providers who still
+                                // hold the organisation keep their sessions.
+                                gDao.revokeByDeploymentProviderAndUao(deployBytes, providerNo, uaoUpi, now);
+                            }
+                            if (qDao != null) {
+                                // Only the tokens of the grants just revoked are sent for revocation at
+                                // ONE ID. Queueing the deployment's would end every other user's
+                                // connection at their next gateway call.
+                                qDao.transitionHeldToPendingByRevokedProviderAndUao(deployBytes, providerNo, uaoUpi, now);
+                            }
                         }
                     }
-                }
+                };
+                runInTransactionIfAvailable(persistAndRevoke);
                 OneIdSecurityAuditService aud = resolveBean(auditService, OneIdSecurityAuditService.class);
                 String ref = aud.record(deploymentId, "ONEID_UAO_UPDATED", "SUCCESS",
                         op != null ? op : "save", actorSecNo, null, null, req.getRemoteAddr(), null,
@@ -250,6 +251,34 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
                 .findFirst();
     }
 
+    private static void runInTransactionIfAvailable(Runnable work) {
+        org.springframework.transaction.PlatformTransactionManager txManager =
+                resolveOptionalBean(null, org.springframework.transaction.PlatformTransactionManager.class);
+        if (txManager == null) {
+            work.run();
+            return;
+        }
+        new org.springframework.transaction.support.TransactionTemplate(txManager)
+                .executeWithoutResult(status -> work.run());
+    }
+
+    private static io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator
+            resolveRequiredSmartCollaboratorIfAvailable(
+                    io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator explicit) {
+        if (explicit != null) {
+            return explicit;
+        }
+        if (SpringUtils.getBeanFactory() == null) {
+            return null;
+        }
+        try {
+            return SpringUtils.getBean(
+                    io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+        } catch (org.springframework.beans.factory.NoSuchBeanDefinitionException notRegistered) {
+            return null;
+        }
+    }
+
     private static <T> T resolveOptionalBean(T explicit, Class<T> type) {
         if (explicit != null) {
             return explicit;
@@ -259,7 +288,7 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
         }
         try {
             return SpringUtils.getBean(type);
-        } catch (RuntimeException ignored) {
+        } catch (org.springframework.beans.factory.NoSuchBeanDefinitionException ignored) {
             return null;
         }
     }

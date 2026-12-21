@@ -530,13 +530,41 @@ public class OneIdProfileConfigService {
         keystoreAccess.loadValidatedRsaKey(uploadedFile.getAbsolutePath(), keystorePass, keystorePass, keyAlias);
 
         Path destPath = safeDest.toPath();
-        Files.copy(uploadedFile.toPath(), destPath, StandardCopyOption.REPLACE_EXISTING);
+        Path tempFile = createPrivateTempFile(allowedDir);
         try {
-            Files.setPosixFilePermissions(destPath, PosixFilePermissions.fromString("rw-------"));
-        } catch (UnsupportedOperationException ignored) {
-            // Non-POSIX filesystem fallback.
+            Files.copy(uploadedFile.toPath(), tempFile, StandardCopyOption.REPLACE_EXISTING);
+            try {
+                Files.move(tempFile, destPath,
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (java.nio.file.AtomicMoveNotSupportedException fallback) {
+                Files.move(tempFile, destPath, StandardCopyOption.REPLACE_EXISTING);
+            }
+            try {
+                Files.setPosixFilePermissions(destPath, PosixFilePermissions.fromString("rw-------"));
+            } catch (UnsupportedOperationException ignored) {
+                // Non-POSIX filesystem fallback.
+            }
+            return destPath;
+        } catch (IOException | RuntimeException ex) {
+            try {
+                Files.deleteIfExists(tempFile);
+            } catch (IOException ignored) {
+                // Best-effort temp cleanup.
+            }
+            throw ex;
         }
-        return destPath;
+    }
+
+    private static Path createPrivateTempFile(Path allowedDir) throws IOException {
+        try {
+            return Files.createTempFile(
+                    allowedDir,
+                    ".oneid-ks-",
+                    ".tmp",
+                    PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
+        } catch (UnsupportedOperationException nonPosix) {
+            return Files.createTempFile(allowedDir, ".oneid-ks-", ".tmp");
+        }
     }
 
     private static OneIdProfileRuntimeLoader.ProfileSecrets mergeMaskedSecrets(

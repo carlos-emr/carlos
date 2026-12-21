@@ -317,7 +317,10 @@ class OneIdUaoSelect2ActionUnitTest {
 
             action(scenario).execute();
 
-            assertThat(scenario.response.getHeader("Location")).isEqualTo("https://fake-oneid.example/authorize?x=1");
+            assertThat(scenario.response.getStatus()).isEqualTo(200);
+            assertThat(scenario.response.getContentAsString())
+                    .contains("http-equiv=\"refresh\"")
+                    .contains("https://fake-oneid.example/authorize?x=1");
             // The switch started here asks for the account page; nothing kept earlier follows it.
             verify(flowService).launchAuthorization(any(), any(), eq(OneIdAuthorizationFlowService.FLOW_UAO_SWITCH),
                     eq(OneIdActionScenario.SECURITY_NO), eq(OneIdActionScenario.PROVIDER_NO),
@@ -374,8 +377,10 @@ class OneIdUaoSelect2ActionUnitTest {
             String result = action(scenario).execute();
 
             assertThat(result).isEqualTo(ActionSupport.NONE);
-            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_SEE_OTHER);
-            assertThat(scenario.response.getHeader("Location")).isEqualTo("https://fake-oneid.example/authorize?uao=x");
+            assertThat(scenario.response.getStatus()).isEqualTo(HttpServletResponse.SC_OK);
+            assertThat(scenario.response.getContentAsString())
+                    .contains("http-equiv=\"refresh\"")
+                    .contains("https://fake-oneid.example/authorize?uao=x");
             // The grant is settled first; the request names its organisation and ends where the
             // connect asked to end.
             verify(grantDao).transitionStatusConditionally(eq(77L),
