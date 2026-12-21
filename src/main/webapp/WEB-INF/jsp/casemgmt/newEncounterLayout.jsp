@@ -156,20 +156,20 @@
         <script src="${carlos:forHtmlAttribute(ctx)}/share/javascript/menutility.js" integrity="sha384-jZ4kOU0+Bw6RLGU0DJQ9HpoI3t8ZzXpfPQVJ6zMMTA9J6hiY43V8zwrS41xC1QVi" type="text/javascript"></script>
 
         <!-- main calendar program -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.js" integrity="sha384-60uRzsSJmOa61IeRhpvfrK4aurAGKFw9gbvkgzOdWr1BhqmRYkELNs0khcLeq+UR"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar.js" integrity="sha384-jRfsgCDR3DW0N6FyUgjv4PlJ2Z7AFV5qUsaV9DD4/94YFmfYIrfDomSuOJIPNnrl"></script>
 
         <!-- language for the calendar -->
         <fmt:message key="global.javascript.calendar" var="calendarFile"/>
         <c:choose>
-            <c:when test="${calendarFile == 'calendar-fr.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-fr.js" integrity="sha384-GQFC2lg7VL1QKfqU5vuMoGZ3VugwElt9cE2+/deYH2qrv5rU85wWvBlh6qNnTDw/"></script></c:when>
-            <c:when test="${calendarFile == 'calendar-es.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-es.js" integrity="sha384-DM80hdyQFm4JnybjrjqTU9ZWFEhtw8ARqx3eT4/Ay9iJ2XV7aaA6iiiPr742gALz"></script></c:when>
-            <c:when test="${calendarFile == 'calendar-pl.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pl.js" integrity="sha384-4lKzv+LeRBgS4TIWQBu0dgd+gy1Us3PoDZ6oGbhGkhaWYoMvqfqbeUUrFlFIGubE"></script></c:when>
-            <c:when test="${calendarFile == 'calendar-pt.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pt.js" integrity="sha384-v3VVvbY485ChtvnF05Lugicws+BOzJiMy1H/KwaByruND5UxJ0J5+CfZ4XVk8NSJ"></script></c:when>
-            <c:otherwise><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-en.js" integrity="sha384-nOCT6utFAEnINxHmISBT4v0cJvw4ZCfNTRpLaZt4jBdlkDbMvG/BeKF4zM7iXHvG"></script></c:otherwise>
+            <c:when test="${calendarFile == 'calendar-fr.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-fr.js" integrity="sha384-k8eMZCPyiuKh1agD3iffEndGNRBaDZVeNVPkDHydFQXjHAvT6n/yyVar+GIo1NH4"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-es.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-es.js" integrity="sha384-Lb1gYlkdjMz9f5vhpYl2W8pxZqCOM+tKQo3LLdpH/pS+zVo+hYaqy8p0UI6NNqSq"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-pl.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pl.js" integrity="sha384-dQfR4TBd+/0l8fSndVrJku3k6glv7Tyd4zPXNS14TTxDUdeNKxxHrPE2p5I4PzMh"></script></c:when>
+            <c:when test="${calendarFile == 'calendar-pt.js'}"><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-pt.js" integrity="sha384-iNkqCI1dgA5ocCcsYZs2Ec6Hd9SVm6O4ku/dnve3hitUX9pSrNCAC2pSF1fzNWYV"></script></c:when>
+            <c:otherwise><script src="${carlos:forHtmlAttribute(ctx)}/share/calendar/lang/calendar-en.js" integrity="sha384-1JC4POvcettMRVqLR2yzBpavtL8mFCMpfTqJ5ifXy88W5b/L7qHEMIPJ7cBInblI"></script></c:otherwise>
         </c:choose>
 
         <!-- the following script defines the Calendar.setup helper function, which makes adding a calendar a matter of 1 or 2 lines of code. -->
-        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-w+BNKTwnJXzI5dy9kycGxSQIj6N/IQhzrSVS7SSCXjzjqSt6lOugDCRKE9SAv/VV"></script>
+        <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/calendar/calendar-setup.js" integrity="sha384-p79JAlrz6shqNfeOrxvD51N45bVn1xEjJK0frlpYC9ScIStMJw3vOmtD+yRekl17"></script>
 
         <!-- js window size utility funcs -->
         <script type="text/javascript" src="${carlos:forHtmlAttribute(ctx)}/share/javascript/screen.js" integrity="sha384-ZNq08LPxRsneB3oQ8xpDmltLc8ZustkDo0WM62SSi4pRyD71nbGOjaFsAl90EAaR"></script>
@@ -233,7 +233,7 @@
             pageContext.setAttribute("oceanHost", CarlosProperties.getInstance().getProperty("ocean_host"));
             int randomNo = new Random().nextInt();%>
         <script id="mainScript"
-                src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true" integrity="sha384-Ht63mH9bhUwpM07L7rEwBn7FpCNV+JzkwLD9qNpGhlfsyqliDKH5xpMWTLVTxUkc"
+                src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true" integrity="sha384-H6meQM+31UV5J0xqpdtbHGZ6E1oz4Q8oDEf8NoAh3BHjxFRcAKwkFWk7mw23TYg5"
                 ocean-host="${carlos:forUriComponent(oceanHost)}"></script>
         <% } %>
 

@@ -146,6 +146,25 @@ public class OneIdProfileConfigService {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
+    private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartRevocationProvider;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSmartGrantRevocation(
+            org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> provider) {
+        this.smartRevocationProvider = provider;
+    }
+
+    private void revokeAllOneIdSmartGrants(String reason) {
+        if (smartRevocationProvider == null
+                || !new io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability().isOntarioBillingRegion()) {
+            return;
+        }
+        var smart = smartRevocationProvider.getIfAvailable();
+        if (smart != null) {
+            smart.revokeAllOneIdBacked(reason);
+        }
+    }
+
     /**
      * Loads the current deployment's configuration row, or returns an unsaved default draft shell.
      *
@@ -370,6 +389,7 @@ public class OneIdProfileConfigService {
             browserGrantDao.clearAccessTokensByDeployment(deployBytes, now);
             browserGrantDao.revokeAllNonRevokedByDeployment(deployBytes, now);
             cleanupQueueDao.transitionHeldToPendingByDeployment(deployBytes, now);
+            revokeAllOneIdSmartGrants("ONEID_PROFILE_ACTIVATED");
         }
 
         // Promote isolated draft secrets to active top-level secrets atomically with activation.
@@ -461,6 +481,7 @@ public class OneIdProfileConfigService {
         }
         if (revokeDeploymentGrants) {
             browserGrantDao.revokeAllNonRevokedByDeployment(deployBytes, now);
+            revokeAllOneIdSmartGrants("ONEID_MODE_DISABLED");
         }
         if (transitionCleanupQueue) {
             cleanupQueueDao.transitionHeldToPendingByDeployment(deployBytes, now);

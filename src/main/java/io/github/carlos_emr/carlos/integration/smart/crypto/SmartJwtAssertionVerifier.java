@@ -1,0 +1,255 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.smart.crypto;
+
+import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.JWSVerifier;
+import com.nimbusds.jose.crypto.ECDSAVerifier;
+import com.nimbusds.jose.crypto.RSASSAVerifier;
+import com.nimbusds.jose.jwk.ECKey;
+import com.nimbusds.jose.jwk.JWK;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jwt.JWTClaimsSet;
+import com.nimbusds.jwt.SignedJWT;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService;
+import java.text.ParseException;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Date;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+
+/**
+ * RFC 7523 {@code private_key_jwt} client assertion verifier for SMART-on-FHIR v2.0.
+ *
+ * <p>Enforces {@code RS384} or {@code ES384} JWS signatures verified against the client's
+ * registered JWKS, exact {@code iss == sub == client_id}, single-element exact
+ * {@code aud == tokenEndpoint}, bounded expiration ({@code <= 5 minutes}), and atomic single-use
+ * {@code jti} replay prevention committed via {@link SmartReplayProtectionService}
+ * ({@code REQUIRES_NEW}).</p>
+ *
+ * @since 2026-12-21
+ */
+public class SmartJwtAssertionVerifier {
+
+    /** RFC 7523 client assertion type constant. */
+    public static final String CLIENT_ASSERTION_TYPE_JWT_BEARER =
+            "urn:ietf:params:oauth:client-assertion-type:jwt-bearer";
+
+    private static final Set<JWSAlgorithm> ALLOWED_ALGORITHMS = Set.of(JWSAlgorithm.RS384, JWSAlgorithm.ES384);
+    private static final Duration MAX_ASSERTION_LIFETIME = Duration.ofMinutes(5);
+    private static final Duration CLOCK_SKEW = Duration.ofSeconds(30);
+
+    private final SmartReplayProtectionService replayProtectionService;
+    private final Function<String, String> remoteJwksFetcher;
+    private final Clock clock;
+
+    /**
+     * Constructs the verifier with inline JWKS support and a rollback-safe {@code REQUIRES_NEW}
+     * replay-protection service.
+     *
+     * @param replayProtectionService SmartReplayProtectionService REQUIRES_NEW replay helper
+     * @param clock                   Clock UTC clock
+     */
+    public SmartJwtAssertionVerifier(SmartReplayProtectionService replayProtectionService, Clock clock) {
+        this(replayProtectionService, uri -> null, clock);
+    }
+
+    /**
+     * Constructs the verifier with a pluggable remote JWKS fetcher and rollback-safe
+     * {@code REQUIRES_NEW} replay-protection service.
+     *
+     * @param replayProtectionService SmartReplayProtectionService REQUIRES_NEW replay helper
+     * @param remoteJwksFetcher       Function mapping validated HTTPS {@code jwks_uri} to JWKS JSON
+     * @param clock                   Clock UTC clock
+     */
+    public SmartJwtAssertionVerifier(
+            SmartReplayProtectionService replayProtectionService,
+            Function<String, String> remoteJwksFetcher,
+            Clock clock) {
+        this.replayProtectionService = Objects.requireNonNull(replayProtectionService, "replayProtectionService");
+        this.remoteJwksFetcher = remoteJwksFetcher != null ? remoteJwksFetcher : uri -> null;
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    /**
+     * Constructs the verifier directly from a {@link SmartJtiReplayDao} (convenience constructor
+     * for unit tests).
+     *
+     * @param jtiReplayDao SmartJtiReplayDao replay-prevention DAO
+     * @param clock        Clock UTC clock
+     */
+    public SmartJwtAssertionVerifier(SmartJtiReplayDao jtiReplayDao, Clock clock) {
+        this(new SmartReplayProtectionService(null, Objects.requireNonNull(jtiReplayDao, "jtiReplayDao")),
+                uri -> null, clock);
+    }
+
+    /**
+     * Constructs the verifier directly from a {@link SmartJtiReplayDao} and remote JWKS fetcher.
+     *
+     * @param jtiReplayDao      SmartJtiReplayDao replay-prevention DAO
+     * @param remoteJwksFetcher Function mapping validated HTTPS {@code jwks_uri} to JWKS JSON
+     * @param clock             Clock UTC clock
+     */
+    public SmartJwtAssertionVerifier(
+            SmartJtiReplayDao jtiReplayDao,
+            Function<String, String> remoteJwksFetcher,
+            Clock clock) {
+        this(new SmartReplayProtectionService(null, Objects.requireNonNull(jtiReplayDao, "jtiReplayDao")),
+                remoteJwksFetcher, clock);
+    }
+
+    /**
+     * Verifies a {@code private_key_jwt} assertion and consumes its {@code jti} atomically.
+     *
+     * @param client          SmartClient registered confidential client
+     * @param assertionType   String submitted {@code client_assertion_type}
+     * @param rawAssertion    String compact JWS {@code client_assertion}
+     * @param tokenEndpoint   String canonical token endpoint URI expected in {@code aud}
+     */
+    public void verify(
+            SmartClient client,
+            String assertionType,
+            String rawAssertion,
+            String tokenEndpoint) {
+        Objects.requireNonNull(client, "client");
+        if (!CLIENT_ASSERTION_TYPE_JWT_BEARER.equals(assertionType)) {
+            throw new SmartProtocolException(401, "invalid_client", "Unsupported client_assertion_type");
+        }
+        if (rawAssertion == null || rawAssertion.isBlank() || rawAssertion.length() > 16_384) {
+            throw new SmartProtocolException(401, "invalid_client", "Missing or oversized client_assertion");
+        }
+
+        SignedJWT jwt;
+        JWTClaimsSet claims;
+        try {
+            jwt = SignedJWT.parse(rawAssertion);
+            claims = jwt.getJWTClaimsSet();
+        } catch (ParseException e) {
+            throw new SmartProtocolException(401, "invalid_client", "Malformed client_assertion JWT");
+        }
+
+        JWSAlgorithm alg = jwt.getHeader().getAlgorithm();
+        if (alg == null || !ALLOWED_ALGORITHMS.contains(alg)) {
+            throw new SmartProtocolException(401, "invalid_client", "Unsupported client_assertion algorithm");
+        }
+
+        String clientId = client.getClientId();
+        if (!clientId.equals(claims.getIssuer()) || !clientId.equals(claims.getSubject())) {
+            throw new SmartProtocolException(401, "invalid_client", "Assertion iss/sub mismatch");
+        }
+
+        List<String> audiences = claims.getAudience();
+        if (audiences == null || audiences.size() != 1 || !tokenEndpoint.equals(audiences.getFirst())) {
+            throw new SmartProtocolException(401, "invalid_client", "Assertion audience mismatch");
+        }
+
+        Instant now = clock.instant();
+        Date expDate = claims.getExpirationTime();
+        if (expDate == null) {
+            throw new SmartProtocolException(401, "invalid_client", "Assertion missing exp");
+        }
+        Instant exp = expDate.toInstant();
+        if (!exp.isAfter(now.minus(CLOCK_SKEW))) {
+            throw new SmartProtocolException(401, "invalid_client", "Assertion expired");
+        }
+        if (exp.isAfter(now.plus(MAX_ASSERTION_LIFETIME).plus(CLOCK_SKEW))) {
+            throw new SmartProtocolException(401, "invalid_client", "Assertion lifetime exceeds 5 minutes");
+        }
+        Date nbfDate = claims.getNotBeforeTime();
+        if (nbfDate != null && nbfDate.toInstant().isAfter(now.plus(CLOCK_SKEW))) {
+            throw new SmartProtocolException(401, "invalid_client", "Assertion not yet valid");
+        }
+        Date iatDate = claims.getIssueTime();
+        if (iatDate != null && iatDate.toInstant().isAfter(now.plus(CLOCK_SKEW))) {
+            throw new SmartProtocolException(401, "invalid_client", "Assertion iat in future");
+        }
+
+        String jti = claims.getJWTID();
+        if (jti == null || jti.isBlank() || jti.length() > 256) {
+            throw new SmartProtocolException(401, "invalid_client", "Assertion missing valid jti");
+        }
+
+        JWKSet jwkSet = resolveClientJwks(client);
+        verifySignature(jwt, jwkSet, alg);
+
+        String jtiHash = SmartSecretHasher.sha256Hex(jti);
+        if (!replayProtectionService.recordJtiIfFresh(clientId, jtiHash, exp, now)) {
+            throw new SmartProtocolException(401, "invalid_client", "Client assertion jti replay detected");
+        }
+    }
+
+    private JWKSet resolveClientJwks(SmartClient client) {
+        String rawJson = client.getJwksJson();
+        if ((rawJson == null || rawJson.isBlank()) && client.getJwksUri() != null && !client.getJwksUri().isBlank()) {
+            rawJson = remoteJwksFetcher.apply(client.getJwksUri());
+        }
+        if (rawJson == null || rawJson.isBlank()) {
+            throw new SmartProtocolException(401, "invalid_client", "Client has no registered JWKS");
+        }
+        try {
+            return JWKSet.parse(rawJson);
+        } catch (ParseException e) {
+            throw new SmartProtocolException(401, "invalid_client", "Registered client JWKS is invalid");
+        }
+    }
+
+    private static void verifySignature(SignedJWT jwt, JWKSet jwkSet, JWSAlgorithm alg) {
+        String kid = jwt.getHeader().getKeyID();
+        List<JWK> candidates = jwkSet.getKeys().stream()
+                .filter(k -> kid == null || kid.isBlank() || kid.equals(k.getKeyID()))
+                .toList();
+        if (candidates.isEmpty()) {
+            throw new SmartProtocolException(401, "invalid_client", "No matching JWK found for kid");
+        }
+        for (JWK candidate : candidates) {
+            try {
+                JWSVerifier verifier = buildVerifier(candidate, alg);
+                if (verifier != null && jwt.verify(verifier)) {
+                    return;
+                }
+            } catch (JOSEException ignored) {
+                // Try remaining candidate keys before failing closed.
+            }
+        }
+        throw new SmartProtocolException(401, "invalid_client", "Client assertion signature verification failed");
+    }
+
+    private static JWSVerifier buildVerifier(JWK jwk, JWSAlgorithm alg) throws JOSEException {
+        if (JWSAlgorithm.ES384.equals(alg) && jwk instanceof ECKey ecKey) {
+            return new ECDSAVerifier(ecKey.toPublicJWK());
+        }
+        if (JWSAlgorithm.RS384.equals(alg) && jwk instanceof RSAKey rsaKey) {
+            return new RSASSAVerifier(rsaKey.toPublicJWK());
+        }
+        return null;
+    }
+}

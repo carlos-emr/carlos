@@ -220,7 +220,8 @@ public final class ResponseDefaultsFilter implements Filter {
      * {@code form-action 'self'} as invariant.
      */
     static String invariantContentSecurityPolicyFor(String requestPath, String method, String baselineCsp) {
-        if ("/oauth2/consent".equals(requestPath) && asciiEqualsIgnoreCase(method, "GET")) {
+        if (("/oauth2/consent".equals(requestPath) || "/smart/consent".equals(requestPath))
+                && asciiEqualsIgnoreCase(method, "GET")) {
             return BASELINE_CONTENT_SECURITY_POLICY_WITHOUT_FORM_ACTION;
         }
         if (isOAuthAuthorizePath(requestPath)

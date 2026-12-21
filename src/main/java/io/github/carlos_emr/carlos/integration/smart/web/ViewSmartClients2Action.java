@@ -1,0 +1,97 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.smart.web;
+
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAdminService;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.List;
+import java.util.Objects;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+
+/**
+ * {@code GET /admin/smart/viewClients}: read-only SMART-on-FHIR v2.0 client registry and key
+ * administration page ({@code _admin.smart r}).
+ *
+ * @since 2026-12-21
+ */
+public class ViewSmartClients2Action extends ActionSupport {
+
+    private static final long serialVersionUID = 1L;
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient SmartFeatureAvailability availability;
+    private final transient SmartAdminService adminService;
+
+    public ViewSmartClients2Action() {
+        this(
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(SmartFeatureAvailability.class),
+                SpringUtils.getBean(SmartAdminService.class));
+    }
+
+    public ViewSmartClients2Action(
+            SecurityInfoManager securityInfoManager,
+            SmartFeatureAvailability availability,
+            SmartAdminService adminService) {
+        this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
+        this.availability = Objects.requireNonNull(availability, "availability");
+        this.adminService = Objects.requireNonNull(adminService, "adminService");
+    }
+
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "r", null)) {
+            throw new SecurityException("missing required sec object (" + SmartPrivileges.SMART_ADMIN + ")");
+        }
+        if (!availability.isOntarioBillingRegion()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        if (!"GET".equals(request.getMethod())) {
+            response.setHeader("Allow", "GET");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+
+        List<SmartClient> clients = adminService.listClients(loggedInInfo);
+        request.setAttribute("smartAdminLocale", LocaleUtils.resolveBundleLocale(request));
+        request.setAttribute("smartClients", clients);
+        request.setAttribute("canWriteSmart", Boolean.valueOf(
+                securityInfoManager.hasPrivilege(loggedInInfo, SmartPrivileges.SMART_ADMIN, "w", null)));
+        return SUCCESS;
+    }
+}

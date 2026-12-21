@@ -65,6 +65,7 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
     private final transient OneIdSecurityAuditService auditService;
     private final transient OneIdBrowserGrantDao browserGrantDao;
     private final transient OneIdTokenCleanupQueueDao cleanupQueueDao;
+    private transient io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator smartGrantRevocationCollaborator;
 
     /** Default Struts constructor using lazy Spring bean resolution. */
     public OneIdAdminUao2Action() {
@@ -97,6 +98,12 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
         this.auditService = auditService;
         this.browserGrantDao = browserGrantDao;
         this.cleanupQueueDao = cleanupQueueDao;
+    }
+
+    /** Injects the transactional SMART/ONE ID UAO deactivation collaborator (primarily for tests). */
+    public void setSmartGrantRevocationCollaborator(
+            io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator collaborator) {
+        this.smartGrantRevocationCollaborator = collaborator;
     }
 
     @Override
@@ -192,18 +199,26 @@ public class OneIdAdminUao2Action extends OneIdActionSupport {
                 }
                 if (deactivated) {
                     OneIdBrowserGrantDao gDao = resolveOptionalBean(browserGrantDao, OneIdBrowserGrantDao.class);
-                    if (gDao != null) {
-                        // The assignment is this provider's alone: other providers who still
-                        // hold the organisation keep their sessions.
-                        gDao.revokeByDeploymentProviderAndUao(deployBytes, providerNo, uaoUpi, now);
-                    }
                     OneIdTokenCleanupQueueDao qDao =
                             resolveOptionalBean(cleanupQueueDao, OneIdTokenCleanupQueueDao.class);
-                    if (qDao != null) {
-                        // Only the tokens of the grants just revoked are sent for revocation at
-                        // ONE ID. Queueing the deployment's would end every other user's
-                        // connection at their next gateway call.
-                        qDao.transitionHeldToPendingByRevokedProviderAndUao(deployBytes, providerNo, uaoUpi, now);
+                    io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator smartRevoke =
+                            resolveOptionalBean(
+                                    smartGrantRevocationCollaborator,
+                                    io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator.class);
+                    if (smartRevoke != null) {
+                        smartRevoke.revokeOnUaoDeactivation(gDao, qDao, deployBytes, providerNo, uaoUpi);
+                    } else {
+                        if (gDao != null) {
+                            // The assignment is this provider's alone: other providers who still
+                            // hold the organisation keep their sessions.
+                            gDao.revokeByDeploymentProviderAndUao(deployBytes, providerNo, uaoUpi, now);
+                        }
+                        if (qDao != null) {
+                            // Only the tokens of the grants just revoked are sent for revocation at
+                            // ONE ID. Queueing the deployment's would end every other user's
+                            // connection at their next gateway call.
+                            qDao.transitionHeldToPendingByRevokedProviderAndUao(deployBytes, providerNo, uaoUpi, now);
+                        }
                     }
                 }
                 OneIdSecurityAuditService aud = resolveBean(auditService, OneIdSecurityAuditService.class);

@@ -733,7 +733,7 @@ class OneIdLogoutLifecycleAndConfigUnitTest extends CarlosUnitTestBase {
         String webXml = Files.readString(Path.of("src/main/webapp/WEB-INF/web.xml"), StandardCharsets.UTF_8);
         assertThat(webXml)
                 .contains("<param-name>url-exclude-pattern</param-name>")
-                .contains("<param-value>/oneId/.*</param-value>")
+                .contains("<param-value>/oneId/.*|/fhir/r4/.*</param-value>")
                 .contains("<filter-name>OneIdProtocolBoundaryFilter</filter-name>")
                 .contains("<filter-name>OneIdGrantEnforcementFilter</filter-name>");
     }

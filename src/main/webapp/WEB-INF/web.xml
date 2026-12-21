@@ -163,7 +163,7 @@
         </init-param>
         <init-param>
             <param-name>url-exclude-pattern</param-name>
-            <param-value>/oneId/.*</param-value>
+            <param-value>/oneId/.*|/fhir/r4/.*</param-value>
         </init-param>
     </filter>
     <filter-mapping>
@@ -198,6 +198,16 @@
         <url-pattern>/oauth2/authorize</url-pattern>
         <url-pattern>/oauth2/token</url-pattern>
         <url-pattern>/mobile/v1/*</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
+    <filter>
+        <filter-name>fhirSmartProtocol</filter-name>
+        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>fhirSmartProtocol</filter-name>
+        <url-pattern>/fhir/r4/*</url-pattern>
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
 
@@ -374,6 +384,16 @@
         <filter-name>mobileStaff</filter-name>
         <url-pattern>/oauth2/consent</url-pattern>
         <url-pattern>/admin/mobile</url-pattern>
+        <dispatcher>REQUEST</dispatcher>
+    </filter-mapping>
+
+    <filter>
+        <filter-name>fhirSmartAuthorize</filter-name>
+        <filter-class>org.springframework.web.filter.DelegatingFilterProxy</filter-class>
+    </filter>
+    <filter-mapping>
+        <filter-name>fhirSmartAuthorize</filter-name>
+        <url-pattern>/smart/consent</url-pattern>
         <dispatcher>REQUEST</dispatcher>
     </filter-mapping>
 
@@ -846,6 +866,15 @@
 	<servlet-mapping>
 		<servlet-name>LoginResourceAction</servlet-name>
 		<url-pattern>/loginResource/*</url-pattern>
+	</servlet-mapping>
+
+	<servlet>
+		<servlet-name>FhirSmartTerminalServlet</servlet-name>
+		<servlet-class>io.github.carlos_emr.carlos.integration.smart.web.FhirSmartTerminalServlet</servlet-class>
+	</servlet>
+	<servlet-mapping>
+		<servlet-name>FhirSmartTerminalServlet</servlet-name>
+		<url-pattern>/fhir/r4/*</url-pattern>
 	</servlet-mapping>
 
   <welcome-file-list>

@@ -120,6 +120,9 @@
 	<!-- OntarioMD OLIS dual-transport beans; default-lazy-init="true" so non-Ontario deployments
 	     never instantiate or query olis_* tables at startup. -->
 	<import resource="classpath:applicationContextOlis.xml" />
+	<!-- SMART-on-FHIR v2.0, OntarioMD Contextual Launch, and Ontario eReferral-eConsult beans;
+	     default-lazy-init="true" so non-Ontario deployments never query fhir_smart_* or ereferral_* tables. -->
+	<import resource="classpath:applicationContextEReferral.xml" />
 	<!-- <context:component-scan base-package="io.github.carlos_emr.carlos.commn.dao" /> -->
 	
 	<!-- hibernated DAO -->
