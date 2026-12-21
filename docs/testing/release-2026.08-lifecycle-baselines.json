@@ -160,8 +160,8 @@
     "tag": "1.5.3",
     "version": "1.5.3",
     "name": "carlos-ctl_1.5.3_all.deb",
-    "bytes": 445418,
-    "sha256": "d0315546ea85b1db3cba9e17b5f73afb304828198bdb8eeea47a933a817c317a",
+    "bytes": 450368,
+    "sha256": "83e86d2672c9aef65320dd099862408e06f5e755bba74977c97920e96456e1a3",
     "sourceRepository": "https://github.com/carlos-emr/carlos-ctl",
     "sourceCommit": "c2aad930eddd624bf871e266e865e9d247025944"
   },
