@@ -210,4 +210,92 @@ class MsgDisplayDemographicMessages2ActionUnitTest extends CarlosUnitTestBase {
             org.mockito.Mockito.verify(transactions, org.mockito.Mockito.never()).commit(any());
         }
     }
+
+    @Test
+    @DisplayName("should show the messages without unlinking any when the selection is empty")
+    void shouldShowMessagesWithoutUnlinking_whenSelectionIsEmpty() throws Exception {
+        var mappings = createAndRegisterMock(MsgDemoMapDao.class);
+        var display = displayRequest("GET", knownProvider());
+
+        assertThat(display.run(new String[0])).isEqualTo("demoMsg");
+
+        verifyNoInteractions(mappings);
+    }
+
+    @Test
+    @DisplayName("should refuse the page when the session provider has no provider record")
+    void shouldRefusePage_whenSessionProviderHasNoRecord() {
+        var display = displayRequest("GET", null);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> display.run(null))
+                .isInstanceOf(SecurityException.class);
+        assertThat(display.request().getSession().getAttribute("msgSessionBean")).isNull();
+    }
+
+    @Test
+    @DisplayName("should start a new message session when none is stored")
+    void shouldStartNewMessageSession_whenNoneIsStored() throws Exception {
+        var display = displayRequest("GET", knownProvider());
+
+        assertThat(display.run(null)).isEqualTo("demoMsg");
+
+        MsgSessionBean stored = (MsgSessionBean) display.request().getSession().getAttribute("msgSessionBean");
+        assertThat(stored.getProviderNo()).isEqualTo("999998");
+        assertThat(stored.getDemographic_no()).isEqualTo("123");
+        assertThat(stored.getUserName()).isEqualTo("FAKE-Unit FAKE-Test");
+    }
+
+    @Test
+    @DisplayName("should not carry another provider's unsent draft into this session")
+    void shouldStartNewMessageSession_whenStoredDraftBelongsToAnotherProvider() throws Exception {
+        var display = displayRequest("GET", knownProvider());
+        MsgSessionBean draft = new MsgSessionBean();
+        draft.setProviderNo("111111");
+        draft.setMessage("FAKE draft of another provider");
+        display.request().getSession().setAttribute("msgSessionBean", draft);
+
+        assertThat(display.run(null)).isEqualTo("demoMsg");
+
+        MsgSessionBean stored = (MsgSessionBean) display.request().getSession().getAttribute("msgSessionBean");
+        assertThat(stored).isNotSameAs(draft);
+        assertThat(stored.getProviderNo()).isEqualTo("999998");
+        assertThat(stored.getMessage()).isNotEqualTo("FAKE draft of another provider");
+    }
+
+    private static io.github.carlos_emr.carlos.commn.model.Provider knownProvider() {
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setFirstName("FAKE-Unit");
+        provider.setLastName("FAKE-Test");
+        return provider;
+    }
+
+    /** A logged-in display request for patient 123 whose chart the provider may read. */
+    private Display displayRequest(String method, io.github.carlos_emr.carlos.commn.model.Provider provider) {
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("999998");
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(login, "_msg", "r", (String) null)).thenReturn(true);
+        var providers = createAndRegisterMock(ProviderManager2.class);
+        when(providers.getProvider(login, "999998")).thenReturn(provider);
+        var request = new MockHttpServletRequest(method, "/messenger/DisplayDemographicMessages");
+        request.addParameter("demographic_no", "123");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        return new Display(request, login);
+    }
+
+    private record Display(MockHttpServletRequest request, LoggedInInfo login) {
+        /** Runs the action; it reads the request when it is constructed, so build it inside the mock. */
+        String run(String[] selection) throws Exception {
+            try (var servlet = mockStatic(ServletActionContext.class); var access = mockStatic(MsgAttachmentAccess.class)) {
+                servlet.when(ServletActionContext::getRequest).thenReturn(request);
+                servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+                access.when(() -> MsgAttachmentAccess.canReadChart(login, "123")).thenReturn(true);
+                var action = new MsgDisplayDemographicMessages2Action();
+                if (selection != null) {
+                    action.setMessageNo(selection);
+                }
+                return action.execute();
+            }
+        }
+    }
 }
