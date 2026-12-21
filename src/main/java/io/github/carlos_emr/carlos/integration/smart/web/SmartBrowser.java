@@ -23,6 +23,7 @@
 package io.github.carlos_emr.carlos.integration.smart.web;
 
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext;
 import io.github.carlos_emr.carlos.mobile.MobileBrowser;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SessionConstants;
@@ -86,13 +87,50 @@ public final class SmartBrowser {
                 || staff.getLoggedInSecurity().getSecurityNo() == null) {
             return false;
         }
-        HttpSession session = staff.getSession();
-        Object oneIdHandle = session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE);
-        if (oneIdHandle instanceof String handle && !handle.isBlank()) {
-            return true;
+        return isDirectOneIdSession(staff.getSession()) || isNativeMfaVerified(staff);
+    }
+
+    /**
+     * Returns whether the current authenticated clinician session satisfies the exact assurance
+     * method bound to a staged SMART launch context.
+     *
+     * <p>For {@link SmartLaunchContext#AUTH_METHOD_NATIVE_MFA}, strictly requires
+     * {@code NATIVE_MFA_VERIFIED_ATTR} so a hybrid Direct ONE ID session handle can never satisfy
+     * a native-MFA-bound launch. For {@link SmartLaunchContext#AUTH_METHOD_ONEID_DIRECT}, strictly
+     * requires an active {@code ONEID_PRIMARY_GRANT_HANDLE}. Unknown methods fail closed.</p>
+     *
+     * @param staff              LoggedInInfo active clinician session
+     * @param expectedAuthMethod String staged launch {@code authMethod}
+     * @return boolean {@code true} only when the session satisfies {@code expectedAuthMethod}
+     */
+    public static boolean isClinicianAssuranceVerified(LoggedInInfo staff, String expectedAuthMethod) {
+        if (staff == null || staff.getSession() == null || staff.getLoggedInSecurity() == null
+                || staff.getLoggedInSecurity().getSecurityNo() == null) {
+            return false;
+        }
+        if (SmartLaunchContext.AUTH_METHOD_NATIVE_MFA.equals(expectedAuthMethod)) {
+            return isNativeMfaVerified(staff);
+        }
+        if (SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT.equals(expectedAuthMethod)) {
+            return isDirectOneIdSession(staff.getSession());
+        }
+        return false;
+    }
+
+    /**
+     * Returns whether the clinician session holds a verified native CARLOS MFA marker matching
+     * the logged-in security account id.
+     *
+     * @param staff LoggedInInfo active clinician session
+     * @return boolean {@code true} when {@code NATIVE_MFA_VERIFIED_ATTR} matches {@code security.id}
+     */
+    public static boolean isNativeMfaVerified(LoggedInInfo staff) {
+        if (staff == null || staff.getSession() == null || staff.getLoggedInSecurity() == null) {
+            return false;
         }
         Integer securityId = staff.getLoggedInSecurity().getId();
-        return securityId != null && Objects.equals(securityId, session.getAttribute(NATIVE_MFA_VERIFIED_ATTR));
+        return securityId != null
+                && Objects.equals(securityId, staff.getSession().getAttribute(NATIVE_MFA_VERIFIED_ATTR));
     }
 
     /**

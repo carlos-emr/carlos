@@ -30,23 +30,61 @@
     }
     const forms = targetDoc.querySelectorAll('form[data-confirm-action="revoke"]');
     for (let i = 0; i < forms.length; i += 1) {
-      forms[i].addEventListener('submit', function (event) {
-        if (typeof root.confirm === 'function' && !root.confirm('Revoke this referral and erase stored PHI?')) {
+      const form = forms[i];
+      form.addEventListener('submit', function (event) {
+        const msg = form.getAttribute('data-confirm-message') || '';
+        if (typeof root.confirm === 'function' && msg && !root.confirm(msg)) {
           event.preventDefault();
         }
       });
     }
   }
 
+  function handleDataRedirect(doc) {
+    const targetDoc = doc || root.document;
+    if (!targetDoc || typeof targetDoc.querySelector !== 'function') {
+      return false;
+    }
+    const el = targetDoc.querySelector('[data-redirect-url]');
+    if (!el) {
+      return false;
+    }
+    const raw = (el.getAttribute('data-redirect-url') || '').trim();
+    if (!raw) {
+      return false;
+    }
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+        return false;
+      }
+      if (root.location && typeof root.location.replace === 'function') {
+        root.location.replace(parsed.href);
+        return true;
+      }
+    } catch (_err) {
+      return false;
+    }
+    return false;
+  }
+
+  function init(doc) {
+    bindConfirmForms(doc);
+    handleDataRedirect(doc);
+  }
+
   if (typeof module === 'object' && module.exports) {
-    module.exports = { bindConfirmForms: bindConfirmForms };
+    module.exports = {
+      bindConfirmForms: bindConfirmForms,
+      handleDataRedirect: handleDataRedirect
+    };
   } else if (root.document) {
     if (root.document.readyState === 'loading') {
       root.document.addEventListener('DOMContentLoaded', function () {
-        bindConfirmForms(root.document);
+        init(root.document);
       });
     } else {
-      bindConfirmForms(root.document);
+      init(root.document);
     }
   }
 })(typeof window !== 'undefined' ? window : globalThis);

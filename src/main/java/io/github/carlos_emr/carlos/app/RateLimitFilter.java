@@ -419,6 +419,7 @@ public final class RateLimitFilter implements Filter {
                 response.setHeader("X-Correlation-ID", id);
                 response.setStatus(429);
                 response.setContentType("application/fhir+json;charset=UTF-8");
+                // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- static FHIR R4 JSON OperationOutcome with server-generated UUID correlationId and application/fhir+json content type
                 response.getWriter().write(
                         "{\"resourceType\":\"OperationOutcome\",\"issue\":[{\"severity\":\"error\","
                                 + "\"code\":\"throttled\",\"diagnostics\":\"Too Many Requests [correlationId="

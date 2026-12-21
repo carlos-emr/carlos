@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.ereferral.fhir;
 
+import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -35,15 +36,21 @@ import java.time.ZoneOffset;
 import java.util.Date;
 import java.util.Locale;
 import java.util.Optional;
+import org.hl7.fhir.r4.model.Address;
+import org.hl7.fhir.r4.model.Appointment;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.Communication;
 import org.hl7.fhir.r4.model.DocumentReference;
 import org.hl7.fhir.r4.model.Enumerations;
+import org.hl7.fhir.r4.model.HealthcareService;
 import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.Location;
+import org.hl7.fhir.r4.model.Organization;
 import org.hl7.fhir.r4.model.Patient;
 import org.hl7.fhir.r4.model.Practitioner;
 import org.hl7.fhir.r4.model.PractitionerRole;
+import org.hl7.fhir.r4.model.Questionnaire;
 import org.hl7.fhir.r4.model.QuestionnaireResponse;
 import org.hl7.fhir.r4.model.Reference;
 import org.hl7.fhir.r4.model.ServiceRequest;
@@ -59,6 +66,15 @@ import org.hl7.fhir.r4.model.Task;
  * @since 2026-12-21
  */
 public final class FhirR4RestResourceMapper {
+
+    /** Canonical FHIR Organization id for the local CARLOS clinic. */
+    public static final String LOCAL_ORGANIZATION_ID = "org-carlos-clinic";
+
+    /** Canonical FHIR Location id for the local CARLOS clinic. */
+    public static final String LOCAL_LOCATION_ID = "loc-carlos-clinic";
+
+    /** Canonical FHIR HealthcareService id for the local CARLOS eReferral service. */
+    public static final String LOCAL_HEALTHCARE_SERVICE_ID = "hs-carlos-ereferral";
 
     private FhirR4RestResourceMapper() {
     }
@@ -168,6 +184,22 @@ public final class FhirR4RestResourceMapper {
         return task;
     }
 
+    public static Appointment toFhirAppointment(EReferralRequest req) {
+        if (req.isRevoked()) {
+            throw new IllegalStateException("Revoked referral Appointment must not be projected");
+        }
+        Appointment appt = new Appointment();
+        appt.setId("appt-" + req.getFhirServiceRequestId());
+        appt.setStatus(parseAppointmentStatus(req.getStatus()));
+        appt.addBasedOn(new Reference("ServiceRequest/" + req.getFhirServiceRequestId()));
+        var participant = appt.addParticipant();
+        if (req.getDemographicNo() != null && req.getDemographicNo() > 0) {
+            participant.setActor(new Reference("Patient/" + req.getDemographicNo()));
+        }
+        participant.setStatus(Appointment.ParticipationStatus.ACCEPTED);
+        return appt;
+    }
+
     public static Communication toFhirCommunication(EReferralCommunication comm, EReferralRequest parent) {
         Communication c = new Communication();
         c.setId(comm.getFhirCommunicationId());
@@ -187,6 +219,17 @@ public final class FhirR4RestResourceMapper {
             c.addPayload().setContent(new StringType(comm.getMessageText()));
         }
         return c;
+    }
+
+    public static Questionnaire toFhirQuestionnaire(String id, String canonicalUrl, String title) {
+        Questionnaire q = new Questionnaire();
+        q.setId(id);
+        if (canonicalUrl != null && !canonicalUrl.isBlank()) {
+            q.setUrl(canonicalUrl);
+        }
+        q.setTitle((title != null && !title.isBlank()) ? title : "Ontario eReferral SDC Questionnaire");
+        q.setStatus(Enumerations.PublicationStatus.ACTIVE);
+        return q;
     }
 
     public static QuestionnaireResponse toFhirQuestionnaireResponse(
@@ -228,6 +271,80 @@ public final class FhirR4RestResourceMapper {
         return dr;
     }
 
+    public static Organization toFhirOrganization(Clinic clinic) {
+        Organization org = new Organization();
+        org.setId(LOCAL_ORGANIZATION_ID);
+        org.setActive(true);
+        String name = (clinic != null && clinic.getClinicName() != null && !clinic.getClinicName().isBlank())
+                ? clinic.getClinicName().trim()
+                : "CARLOS EMR Clinic";
+        org.setName(name);
+        if (clinic != null) {
+            Address addr = buildClinicAddress(clinic);
+            if (addr != null) {
+                org.addAddress(addr);
+            }
+        }
+        return org;
+    }
+
+    public static Location toFhirLocation(Clinic clinic) {
+        Location loc = new Location();
+        loc.setId(LOCAL_LOCATION_ID);
+        loc.setStatus(Location.LocationStatus.ACTIVE);
+        String name = (clinic != null && clinic.getClinicName() != null && !clinic.getClinicName().isBlank())
+                ? clinic.getClinicName().trim()
+                : "CARLOS EMR Clinic";
+        loc.setName(name);
+        loc.setManagingOrganization(new Reference("Organization/" + LOCAL_ORGANIZATION_ID));
+        if (clinic != null) {
+            Address addr = buildClinicAddress(clinic);
+            if (addr != null) {
+                loc.setAddress(addr);
+            }
+        }
+        return loc;
+    }
+
+    public static HealthcareService toFhirHealthcareService(Clinic clinic) {
+        HealthcareService hs = new HealthcareService();
+        hs.setId(LOCAL_HEALTHCARE_SERVICE_ID);
+        hs.setActive(true);
+        hs.setProvidedBy(new Reference("Organization/" + LOCAL_ORGANIZATION_ID));
+        hs.addLocation(new Reference("Location/" + LOCAL_LOCATION_ID));
+        String name = (clinic != null && clinic.getClinicName() != null && !clinic.getClinicName().isBlank())
+                ? clinic.getClinicName().trim() + " eReferral Service"
+                : "CARLOS EMR eReferral Service";
+        hs.setName(name);
+        hs.addCategory(new CodeableConcept().addCoding(new Coding(
+                "http://ehealthontario.ca/fhir/CodeSystem/process-request-code",
+                "eReferral",
+                "Ontario eReferral")));
+        return hs;
+    }
+
+    private static Address buildClinicAddress(Clinic clinic) {
+        Address addr = new Address();
+        boolean populated = false;
+        if (clinic.getClinicAddress() != null && !clinic.getClinicAddress().isBlank()) {
+            addr.addLine(clinic.getClinicAddress().trim());
+            populated = true;
+        }
+        if (clinic.getClinicCity() != null && !clinic.getClinicCity().isBlank()) {
+            addr.setCity(clinic.getClinicCity().trim());
+            populated = true;
+        }
+        if (clinic.getClinicProvince() != null && !clinic.getClinicProvince().isBlank()) {
+            addr.setState(clinic.getClinicProvince().trim());
+            populated = true;
+        }
+        if (clinic.getClinicPostal() != null && !clinic.getClinicPostal().isBlank()) {
+            addr.setPostalCode(clinic.getClinicPostal().trim());
+            populated = true;
+        }
+        return populated ? addr : null;
+    }
+
     private static ServiceRequest.ServiceRequestStatus parseServiceRequestStatus(String raw) {
         if (raw == null || raw.isBlank()) {
             return ServiceRequest.ServiceRequestStatus.ACTIVE;
@@ -239,6 +356,21 @@ public final class FhirR4RestResourceMapper {
             case "completed" -> ServiceRequest.ServiceRequestStatus.COMPLETED;
             case "entered-in-error" -> ServiceRequest.ServiceRequestStatus.ENTEREDINERROR;
             default -> ServiceRequest.ServiceRequestStatus.ACTIVE;
+        };
+    }
+
+    private static Appointment.AppointmentStatus parseAppointmentStatus(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Appointment.AppointmentStatus.BOOKED;
+        }
+        return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+            case "proposed" -> Appointment.AppointmentStatus.PROPOSED;
+            case "pending" -> Appointment.AppointmentStatus.PENDING;
+            case "arrived" -> Appointment.AppointmentStatus.ARRIVED;
+            case "fulfilled", "completed" -> Appointment.AppointmentStatus.FULFILLED;
+            case "cancelled", "revoked" -> Appointment.AppointmentStatus.CANCELLED;
+            case "noshow" -> Appointment.AppointmentStatus.NOSHOW;
+            default -> Appointment.AppointmentStatus.BOOKED;
         };
     }
 

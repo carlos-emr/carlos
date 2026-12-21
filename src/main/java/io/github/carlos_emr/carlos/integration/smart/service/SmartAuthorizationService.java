@@ -104,6 +104,7 @@ public class SmartAuthorizationService {
             String serviceRequestId,
             Long oneIdBrowserGrantId,
             String authMethod,
+            String fhirIssuer,
             Instant createdAt,
             Instant expiresAt) {
         @Override
@@ -161,6 +162,7 @@ public class SmartAuthorizationService {
     private final SmartClientDao clientDao;
     private final SmartLaunchContextDao launchContextDao;
     private final SmartAuthorizationDao authorizationDao;
+    private final SmartReplayProtectionService replayProtectionService;
     private final SmartJwtAssertionVerifier jwtAssertionVerifier;
     private final SmartIdTokenIssuer idTokenIssuer;
     private final SmartDirectOneIdVerifier directOneIdVerifier;
@@ -171,7 +173,8 @@ public class SmartAuthorizationService {
     private final Cache<String, PendingConsent> pendingConsents;
 
     /**
-     * Constructs the SMART-on-FHIR v2.0 authorization server service.
+     * Constructs the SMART-on-FHIR v2.0 authorization server service with an inline fallback
+     * replay-protection wrapper (convenience constructor for unit tests).
      */
     public SmartAuthorizationService(
             SmartFeatureAvailability availability,
@@ -186,11 +189,46 @@ public class SmartAuthorizationService {
             SecurityInfoManager securityInfoManager,
             SmartAuditService auditService,
             Clock clock) {
+        this(
+                availability,
+                configDao,
+                clientDao,
+                launchContextDao,
+                authorizationDao,
+                new SmartReplayProtectionService(Objects.requireNonNull(authorizationDao, "authorizationDao"), null),
+                jwtAssertionVerifier,
+                idTokenIssuer,
+                directOneIdVerifier,
+                originValidator,
+                securityInfoManager,
+                auditService,
+                clock);
+    }
+
+    /**
+     * Constructs the SMART-on-FHIR v2.0 authorization server service with a Spring-managed
+     * {@link SmartReplayProtectionService} ({@code REQUIRES_NEW}).
+     */
+    public SmartAuthorizationService(
+            SmartFeatureAvailability availability,
+            SmartPlatformConfigDao configDao,
+            SmartClientDao clientDao,
+            SmartLaunchContextDao launchContextDao,
+            SmartAuthorizationDao authorizationDao,
+            SmartReplayProtectionService replayProtectionService,
+            SmartJwtAssertionVerifier jwtAssertionVerifier,
+            SmartIdTokenIssuer idTokenIssuer,
+            SmartDirectOneIdVerifier directOneIdVerifier,
+            SmartOriginValidator originValidator,
+            SecurityInfoManager securityInfoManager,
+            SmartAuditService auditService,
+            Clock clock) {
         this.availability = Objects.requireNonNull(availability, "availability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.clientDao = Objects.requireNonNull(clientDao, "clientDao");
         this.launchContextDao = Objects.requireNonNull(launchContextDao, "launchContextDao");
         this.authorizationDao = Objects.requireNonNull(authorizationDao, "authorizationDao");
+        this.replayProtectionService = Objects.requireNonNull(replayProtectionService, "replayProtectionService");
         this.jwtAssertionVerifier = Objects.requireNonNull(jwtAssertionVerifier, "jwtAssertionVerifier");
         this.idTokenIssuer = Objects.requireNonNull(idTokenIssuer, "idTokenIssuer");
         this.directOneIdVerifier = Objects.requireNonNull(directOneIdVerifier, "directOneIdVerifier");
@@ -324,7 +362,12 @@ public class SmartAuthorizationService {
             throw new SmartProtocolException(
                     400, "invalid_scope", "offline_access is not permitted on Direct ONE ID sessions");
         }
-        if (launchCtx.getOneIdBrowserGrantId() != null) {
+        if (isDirectOneId) {
+            if (launchCtx.getOneIdBrowserGrantId() == null) {
+                recordAudit(launchCtx.getProviderNo(), launchCtx.getDemographicNo(), "SMART_AUTHORIZE_STAGE",
+                        clientId, "DENIED", correlationId, "ONEID_GRANT_MISSING");
+                throw new SmartProtocolException(401, "login_required", "Direct ONE ID session grant is missing");
+            }
             SmartDirectOneIdVerifier.VerificationResult check =
                     directOneIdVerifier.verify(launchCtx.getOneIdBrowserGrantId());
             if (!check.valid()) {
@@ -352,6 +395,7 @@ public class SmartAuthorizationService {
                 launchCtx.getServiceRequestId(),
                 launchCtx.getOneIdBrowserGrantId(),
                 launchCtx.getAuthMethod(),
+                expectedAud,
                 now,
                 now.plus(CONSENT_STAGE_TTL));
         pendingConsents.put(handle, staged);
@@ -423,7 +467,14 @@ public class SmartAuthorizationService {
             return new ConsentOutcome(staged.redirectUri(), staged.state(), null, "access_denied");
         }
 
-        if (staged.oneIdBrowserGrantId() != null) {
+        boolean isDirectOneId = staged.oneIdBrowserGrantId() != null
+                || SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT.equals(staged.authMethod());
+        if (isDirectOneId) {
+            if (staged.oneIdBrowserGrantId() == null) {
+                recordAudit(staff.getLoggedInProviderNo(), staged.demographicNo(), "SMART_CONSENT_DECISION",
+                        staged.clientId(), "DENIED", correlationId, "ONEID_GRANT_MISSING");
+                return new ConsentOutcome(staged.redirectUri(), staged.state(), null, "access_denied");
+            }
             SmartDirectOneIdVerifier.VerificationResult check =
                     directOneIdVerifier.verify(staged.oneIdBrowserGrantId());
             if (!check.valid()) {
@@ -510,6 +561,7 @@ public class SmartAuthorizationService {
                 .orElseThrow(() -> new SmartProtocolException(401, "invalid_token", "Unknown bearer token"));
         if (!SmartAuthorization.STATUS_ACTIVE.equals(auth.getStatus())
                 || auth.getAccessExpiresAt() == null
+                || auth.getExpiresAt() == null
                 || !now.isBefore(auth.getAccessExpiresAt())
                 || !now.isBefore(auth.getExpiresAt())) {
             throw new SmartProtocolException(401, "invalid_token", "Bearer token expired or revoked");
@@ -518,7 +570,14 @@ public class SmartAuthorizationService {
         if (client == null || !client.isEnabled()) {
             throw new SmartProtocolException(401, "invalid_token", "SMART client is disabled");
         }
-        if (auth.getOneIdBrowserGrantId() != null) {
+        boolean isDirectOneId = auth.getOneIdBrowserGrantId() != null
+                || SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT.equals(auth.getAuthMethod());
+        if (isDirectOneId) {
+            if (auth.getOneIdBrowserGrantId() == null) {
+                recordAudit(auth.getProviderNo(), auth.getDemographicNo(), "SMART_BEARER_AUTH",
+                        auth.getClientId(), "DENIED", correlationId, "ONEID_GRANT_MISSING");
+                throw new SmartProtocolException(401, "invalid_token", "Bound Direct ONE ID grant is missing");
+            }
             SmartDirectOneIdVerifier.VerificationResult oneIdCheck =
                     directOneIdVerifier.verify(auth.getOneIdBrowserGrantId());
             if (!oneIdCheck.valid()) {
@@ -589,7 +648,13 @@ public class SmartAuthorizationService {
         }
 
         Instant cap = null;
-        if (auth.getOneIdBrowserGrantId() != null) {
+        if (isDirectOneId) {
+            if (auth.getOneIdBrowserGrantId() == null) {
+                revokeEntireGrant(auth, "ONEID_GRANT_MISSING", now);
+                recordAudit(auth.getProviderNo(), auth.getDemographicNo(), "SMART_TOKEN_EXCHANGE",
+                        client.getClientId(), "DENIED", correlationId, "ONEID_GRANT_MISSING");
+                throw new SmartProtocolException(400, "invalid_grant", "Direct ONE ID grant is missing");
+            }
             SmartDirectOneIdVerifier.VerificationResult oneIdCheck =
                     directOneIdVerifier.verify(auth.getOneIdBrowserGrantId());
             if (!oneIdCheck.valid()) {
@@ -707,6 +772,16 @@ public class SmartAuthorizationService {
     }
 
     private SmartClient authenticateClient(TokenRequest request, String tokenEndpoint) {
+        boolean hasAssertion = (request.clientAssertion() != null && !request.clientAssertion().isBlank())
+                || (request.clientAssertionType() != null && !request.clientAssertionType().isBlank());
+        boolean hasBasicAuth = request.authorizationHeader() != null
+                && request.authorizationHeader().length() > 6
+                && "basic ".equals(request.authorizationHeader().substring(0, 6).toLowerCase(java.util.Locale.ROOT));
+        if (hasAssertion && hasBasicAuth) {
+            throw new SmartProtocolException(
+                    400, "invalid_request", "Multiple client authentication methods are not allowed");
+        }
+
         if (request.clientAssertion() != null && !request.clientAssertion().isBlank()) {
             String clientId = request.clientIdParam();
             if (clientId == null || clientId.isBlank()) {
@@ -722,9 +797,7 @@ public class SmartAuthorizationService {
             return client;
         }
 
-        if (request.authorizationHeader() != null
-                && request.authorizationHeader().length() > 6
-                && "basic ".equals(request.authorizationHeader().substring(0, 6).toLowerCase(java.util.Locale.ROOT))) {
+        if (hasBasicAuth) {
             String[] pair = decodeBasicAuth(request.authorizationHeader().substring(6).trim());
             SmartClient client = clientDao.findByClientId(pair[0])
                     .filter(SmartClient::isEnabled)
@@ -774,10 +847,8 @@ public class SmartAuthorizationService {
     }
 
     private void revokeEntireGrant(SmartAuthorization auth, String reason, Instant now) {
-        authorizationDao.revokeByGrantId(auth.getGrantId(), reason, now);
-        if (auth.getRefreshFamilyId() != null && !auth.getRefreshFamilyId().isBlank()) {
-            authorizationDao.revokeByRefreshFamilyId(auth.getRefreshFamilyId(), reason, now);
-        }
+        replayProtectionService.revokeGrantAndFamily(
+                auth.getGrantId(), auth.getRefreshFamilyId(), reason, now);
     }
 
     private SmartPlatformConfig requireEnabledSmartConfig() {

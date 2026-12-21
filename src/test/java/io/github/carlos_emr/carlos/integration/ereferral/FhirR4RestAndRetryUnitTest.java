@@ -251,4 +251,296 @@ class FhirR4RestAndRetryUnitTest {
         assertThat(pending.getRetryCount()).isZero();
         assertThat(pending.getOutcome()).isEqualTo(EReferralMessageLog.OUTCOME_RETRY_PENDING);
     }
+
+    @Test
+    void shouldEnforceDocumentReferenceOwnershipFailClosedGuardsAndServeAll13FhirTypes() throws Exception {
+        SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
+        when(onAvail.isOntarioBillingRegion()).thenReturn(true);
+
+        DemographicDao demoDao = mock(DemographicDao.class);
+        ProviderDao provDao = mock(ProviderDao.class);
+        DocumentDao docDao = mock(DocumentDao.class);
+        io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao ctlDocDao =
+                mock(io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao.class);
+        io.github.carlos_emr.carlos.commn.dao.ClinicDAO clinicDao =
+                mock(io.github.carlos_emr.carlos.commn.dao.ClinicDAO.class);
+        EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
+        EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
+        EReferralQuestionnaireResponseDao qrDao = mock(EReferralQuestionnaireResponseDao.class);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+
+        // Phase C B2: Document 500 belongs to Patient 2002; Document 501 belongs to Patient 1001; Document 502 unlinked
+        io.github.carlos_emr.carlos.commn.model.Document doc500 = new io.github.carlos_emr.carlos.commn.model.Document();
+        doc500.setDocumentNo(500);
+        doc500.setDocdesc("FAKE-Other-Patient-Doc");
+        doc500.setContenttype("application/pdf");
+        when(docDao.getDocument("500")).thenReturn(doc500);
+        var link500 = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
+        link500.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", 2002, 500));
+        when(ctlDocDao.findByDocumentNoAndModule(500, "demographic")).thenReturn(List.of(link500));
+
+        io.github.carlos_emr.carlos.commn.model.Document doc501 = new io.github.carlos_emr.carlos.commn.model.Document();
+        doc501.setDocumentNo(501);
+        doc501.setDocdesc("FAKE-Own-Patient-Doc");
+        doc501.setContenttype("application/pdf");
+        when(docDao.getDocument("501")).thenReturn(doc501);
+        var link501 = new io.github.carlos_emr.carlos.commn.model.CtlDocument();
+        link501.setId(new io.github.carlos_emr.carlos.commn.model.CtlDocumentPK("demographic", 1001, 501));
+        when(ctlDocDao.findByDocumentNoAndModule(501, "demographic")).thenReturn(List.of(link501));
+
+        io.github.carlos_emr.carlos.commn.model.Document doc502 = new io.github.carlos_emr.carlos.commn.model.Document();
+        doc502.setDocumentNo(502);
+        doc502.setDocdesc("FAKE-Unlinked-Doc");
+        when(docDao.getDocument("502")).thenReturn(doc502);
+        when(ctlDocDao.findByDocumentNoAndModule(502, "demographic")).thenReturn(List.of());
+
+        // Orphan Communication & QuestionnaireResponse (parent == null -> MUST fail closed 404!)
+        var orphanComm = new io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication();
+        orphanComm.setFhirCommunicationId("fake-orphan-comm");
+        orphanComm.setEreferralRequestId(999L);
+        when(commDao.findByFhirCommunicationId("fake-orphan-comm")).thenReturn(Optional.of(orphanComm));
+
+        var orphanQr = new io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse();
+        orphanQr.setFhirQrId("fake-orphan-qr");
+        orphanQr.setEreferralRequestId(999L);
+        when(qrDao.findByFhirQrId("fake-orphan-qr")).thenReturn(Optional.of(orphanQr));
+
+        // Clinic & Appointment & Questionnaire fixtures for M5
+        var clinic = new io.github.carlos_emr.carlos.commn.model.Clinic();
+        clinic.setId(1);
+        clinic.setClinicName("FAKE Ontario Clinic");
+        clinic.setClinicAddress("100 FAKE St");
+        clinic.setClinicCity("Toronto");
+        clinic.setClinicProvince("ON");
+        clinic.setClinicPostal("M5V 1A1");
+        when(clinicDao.getClinic()).thenReturn(clinic);
+
+        EReferralRequest bookedReq = new EReferralRequest();
+        bookedReq.setId(20L);
+        bookedReq.setFhirServiceRequestId("fake-sr-booked");
+        bookedReq.setDemographicNo(1001);
+        bookedReq.setProviderNo("999998");
+        bookedReq.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        bookedReq.setStatus("booked");
+        bookedReq.setTaskStatus("accepted");
+        bookedReq.setRevoked(false);
+        when(reqDao.findByFhirServiceRequestId("fake-sr-booked")).thenReturn(Optional.of(bookedReq));
+        when(reqDao.findByDemographicNo(1001, 100)).thenReturn(List.of(bookedReq));
+
+        var qrRow = new io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse();
+        qrRow.setId(30L);
+        qrRow.setFhirQrId("fake-qr-30");
+        qrRow.setEreferralRequestId(20L);
+        qrRow.setQuestionnaireUrl("https://eforms.example.test/Questionnaire/cardio");
+        qrRow.setStatus("completed");
+        when(qrDao.findByEReferralRequestId(20L)).thenReturn(List.of(qrRow));
+
+        FhirR4RestService rest = new FhirR4RestService(
+                onAvail, demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, sec, null);
+
+        SmartAuthorizationService.SmartPrincipal pat1001 = new SmartAuthorizationService.SmartPrincipal(
+                "g-b2", "smart-app", "999998", 1, 1001, null, null,
+                "patient/DocumentReference.rs patient/Communication.rs patient/QuestionnaireResponse.rs "
+                        + "patient/Appointment.rs patient/Questionnaire.rs "
+                        + "user/Organization.rs user/Location.rs user/HealthcareService.rs",
+                null, "NATIVE_MFA");
+
+        // B2: cross-patient DocumentReference 500 -> 403; unlinked 502 -> 404; own 501 -> 200
+        assertThatThrownBy(() -> rest.readResource(pat1001, "DocumentReference", "500", "corr-idor"))
+                .isInstanceOf(SmartProtocolException.class)
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
+        assertThatThrownBy(() -> rest.readResource(pat1001, "DocumentReference", "502", "corr-unlinked"))
+                .isInstanceOf(SmartProtocolException.class)
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
+        assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
+                rest.readResource(pat1001, "DocumentReference", "501", "corr-own")))
+                .contains("\"DocumentReference\"")
+                .contains("Patient/1001");
+
+        // B2: orphan Communication / QuestionnaireResponse -> 404 fail closed
+        assertThatThrownBy(() -> rest.readResource(pat1001, "Communication", "fake-orphan-comm", "corr-oc"))
+                .isInstanceOf(SmartProtocolException.class)
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
+        assertThatThrownBy(() -> rest.readResource(pat1001, "QuestionnaireResponse", "fake-orphan-qr", "corr-oqr"))
+                .isInstanceOf(SmartProtocolException.class)
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(404));
+
+        // B2: #3903 chart access revoked after consent -> clinician-launched patient/* token denied immediately!
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(false);
+        assertThatThrownBy(() -> rest.readResource(pat1001, "DocumentReference", "501", "corr-3903"))
+                .isInstanceOf(SmartProtocolException.class)
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+
+        // B2: null SecurityInfoManager fails closed
+        FhirR4RestService noSecRest = new FhirR4RestService(
+                onAvail, demoDao, provDao, docDao, ctlDocDao, clinicDao, reqDao, commDao, qrDao, null, null);
+        assertThatThrownBy(() -> noSecRest.readResource(pat1001, "DocumentReference", "501", "corr-nosec"))
+                .isInstanceOf(SmartProtocolException.class)
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(403));
+
+        // M5: newly added Appointment, Questionnaire, Organization, Location, HealthcareService read & search
+        assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
+                rest.readResource(pat1001, "Appointment", "appt-fake-sr-booked", "corr-m5-1")))
+                .contains("\"Appointment\"").contains("booked");
+        assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
+                rest.searchResources(pat1001, "Appointment", java.util.Map.of(), "https://emr.example.test/carlos/fhir/r4", "corr-m5-2")))
+                .contains("\"Appointment\"");
+        assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
+                rest.readResource(pat1001, "Questionnaire", "q-ontario-ereferral-intake", "corr-m5-3")))
+                .contains("\"Questionnaire\"").contains("Ontario eReferral");
+        assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
+                rest.searchResources(pat1001, "Questionnaire", java.util.Map.of(), "https://emr.example.test/carlos/fhir/r4", "corr-m5-4")))
+                .contains("\"Questionnaire\"");
+        assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
+                rest.readResource(pat1001, "Organization",
+                        io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.LOCAL_ORGANIZATION_ID, "corr-m5-5")))
+                .contains("\"Organization\"").contains("FAKE Ontario Clinic");
+        assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
+                rest.readResource(pat1001, "Location",
+                        io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.LOCAL_LOCATION_ID, "corr-m5-6")))
+                .contains("\"Location\"").contains("Toronto");
+        assertThat(io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder.encode(
+                rest.readResource(pat1001, "HealthcareService",
+                        io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.LOCAL_HEALTHCARE_SERVICE_ID, "corr-m5-7")))
+                .contains("\"HealthcareService\"").contains("FAKE Ontario Clinic");
+    }
+
+    @Test
+    void shouldFilterWorkqueuePerRowBy3903_stageOutboundComm_validateSettings_andWireRetryAdapters() throws Exception {
+        SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
+        when(onAvail.isOntarioBillingRegion()).thenReturn(true);
+        SecurityInfoManager sec = mock(SecurityInfoManager.class);
+        when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_con"), eq("w"), eq(null))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_admin.ereferral"), eq("w"), eq(null))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
+        when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("2002"))).thenReturn(false);
+
+        EReferralRequest rowAllowed = new EReferralRequest();
+        rowAllowed.setId(1L);
+        rowAllowed.setFhirServiceRequestId("fake-sr-1001");
+        rowAllowed.setDemographicNo(1001);
+        EReferralRequest rowRestricted = new EReferralRequest();
+        rowRestricted.setId(2L);
+        rowRestricted.setFhirServiceRequestId("fake-sr-2002");
+        rowRestricted.setDemographicNo(2002);
+
+        EReferralRequestDao reqDao = mock(EReferralRequestDao.class);
+        when(reqDao.findRecent(50)).thenReturn(List.of(rowAllowed, rowRestricted));
+        when(reqDao.findByFhirServiceRequestId("fake-sr-1001")).thenReturn(Optional.of(rowAllowed));
+
+        io.github.carlos_emr.carlos.utility.LoggedInInfo staff = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        Provider prov = new Provider();
+        prov.setProviderNo("999998");
+        staff.setLoggedInProvider(prov);
+
+        // M2: ViewEReferralWorkqueue2Action filters out Patient 2002
+        try {
+            MockHttpServletRequest wqReq = new MockHttpServletRequest("GET", "/carlos/ereferral/viewWorkqueue");
+            wqReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
+            MockHttpServletResponse wqResp = new MockHttpServletResponse();
+            org.apache.struts2.ActionContext.of().bind();
+            org.apache.struts2.ServletActionContext.setRequest(wqReq);
+            org.apache.struts2.ServletActionContext.setResponse(wqResp);
+
+            var wqAction = new io.github.carlos_emr.carlos.integration.ereferral.web.ViewEReferralWorkqueue2Action(
+                    sec, onAvail, reqDao);
+            assertThat(wqAction.execute()).isEqualTo("success");
+            @SuppressWarnings("unchecked")
+            List<EReferralRequest> visible = (List<EReferralRequest>) wqReq.getAttribute("ereferralRequests");
+            assertThat(visible).extracting(EReferralRequest::getFhirServiceRequestId)
+                    .containsExactly("fake-sr-1001");
+
+            // M4: SendEReferralMessage2Action stages outbound EReferralMessageLog when directMessagingEnabled
+            SmartPlatformConfig cfg = new SmartPlatformConfig();
+            cfg.setId(1);
+            cfg.setEnabled(true);
+            cfg.setDirectMessagingEnabled(true);
+            cfg.setPccgEndpointUrl("https://pccg.example.test/fhir/r4/$process-message");
+            SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
+            when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
+            EReferralCommunicationDao commDao = mock(EReferralCommunicationDao.class);
+            EReferralMessageLogDao msgLogDao = mock(EReferralMessageLogDao.class);
+
+            MockHttpServletRequest sendReq = new MockHttpServletRequest("POST", "/carlos/ereferral/sendMessage");
+            sendReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
+            MockHttpServletResponse sendResp = new MockHttpServletResponse();
+            org.apache.struts2.ServletActionContext.setRequest(sendReq);
+            org.apache.struts2.ServletActionContext.setResponse(sendResp);
+
+            var sendAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SendEReferralMessage2Action(
+                    sec, onAvail, cfgDao, reqDao, commDao, msgLogDao, fixedClock);
+            sendAction.setServiceRequestId("fake-sr-1001");
+            sendAction.setMessageText("FAKE clinician clarification");
+            sendAction.execute();
+            assertThat(sendResp.getStatus()).isEqualTo(303);
+            verify(commDao).persist(any());
+            verify(msgLogDao).persist(any(EReferralMessageLog.class));
+
+            // M6: SaveEReferralSettings2Action rejects invalid pccgEndpointUrl and allowedPartnerOrigins with 400
+            MockHttpServletRequest saveReq = new MockHttpServletRequest("POST", "/carlos/admin/ereferral/saveSettings");
+            saveReq.getSession(true).setAttribute(staff.LOGGED_IN_INFO_KEY, staff);
+            MockHttpServletResponse saveResp1 = new MockHttpServletResponse();
+            org.apache.struts2.ServletActionContext.setRequest(saveReq);
+            org.apache.struts2.ServletActionContext.setResponse(saveResp1);
+
+            var saveAction = new io.github.carlos_emr.carlos.integration.ereferral.web.SaveEReferralSettings2Action(
+                    sec, onAvail, cfgDao,
+                    new io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator(),
+                    null, fixedClock);
+            saveAction.setPccgEndpointUrl("http://insecure.example.test/pccg");
+            saveAction.execute();
+            assertThat(saveResp1.getStatus()).isEqualTo(400);
+
+            MockHttpServletResponse saveResp2 = new MockHttpServletResponse();
+            org.apache.struts2.ServletActionContext.setResponse(saveResp2);
+            saveAction.setPccgEndpointUrl("/gateway/pccg/v1");
+            saveAction.setAllowedPartnerOrigins("https://127.0.0.1");
+            saveAction.execute();
+            assertThat(saveResp2.getStatus()).isEqualTo(400);
+        } finally {
+            org.apache.struts2.ActionContext.clear();
+        }
+
+        // M4: EReferralMaintenanceActiveSupplier fail-closed + EReferralRetryBootstrap BC zero-thread guard
+        var maintSvc = mock(io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportMaintenanceService.class);
+        when(maintSvc.isClinicalAccessBlocked()).thenReturn(true);
+        var supplier = new io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralMaintenanceActiveSupplier(maintSvc);
+        assertThat(supplier.getAsBoolean()).isTrue();
+        when(maintSvc.isClinicalAccessBlocked()).thenThrow(new IllegalStateException("unavailable"));
+        assertThat(supplier.getAsBoolean()).isTrue();
+
+        SmartFeatureAvailability bcAvail = mock(SmartFeatureAvailability.class);
+        when(bcAvail.isOntarioBillingRegion()).thenReturn(false);
+        var bcBootstrap = new io.github.carlos_emr.carlos.integration.ereferral.schedule.EReferralRetryBootstrap(bcAvail);
+        bcBootstrap.start();
+        assertThat(bcBootstrap.isRunning()).isFalse();
+
+        // M4: EReferralOutboundRetryDeliveryHandler delegates to EReferralOutboundTransport & blocks revoked
+        var transport = mock(io.github.carlos_emr.carlos.integration.ereferral.service.EReferralOutboundTransport.class);
+        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        cfg.setEnabled(true);
+        cfg.setDirectMessagingEnabled(true);
+        cfg.setPccgEndpointUrl("https://pccg.example.test/fhir/r4/$process-message");
+        SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
+        when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
+        EReferralRequest revokedRow = new EReferralRequest();
+        revokedRow.setId(9L);
+        revokedRow.setFhirServiceRequestId("fake-sr-rev");
+        revokedRow.setRevoked(true);
+        when(reqDao.findByFhirServiceRequestId("fake-sr-rev")).thenReturn(Optional.of(revokedRow));
+
+        var retryHandler = new io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler(
+                transport, cfgDao, reqDao, mock(EReferralCommunicationDao.class));
+        EReferralMessageLog revLog = new EReferralMessageLog();
+        revLog.setMessageHeaderId("mh-rev-1");
+        revLog.setEventCode("notify-update-process-request");
+        revLog.setServiceRequestRef("fake-sr-rev");
+        var revOutcome = retryHandler.attemptRedelivery(revLog);
+        assertThat(revOutcome.delivered()).isFalse();
+        assertThat(revOutcome.httpStatus()).isEqualTo(410);
+        verify(transport, never()).sendViaDirectPartner(any(), any(), any(), any(), any(), any(), any());
+    }
 }

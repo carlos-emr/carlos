@@ -303,8 +303,8 @@ class SmartAuthorizationServerUnitTest {
     }
 
     @Test
-    void shouldParseAndEnforceSmartV2CrudsAndV1Scopes() {
-        String raw = "openid fhirUser launch patient/ServiceRequest.rs?category=referral user/Patient.read";
+    void shouldParseAndEnforceSmartV2CrudsAndV1Scopes_andRejectUnsupportedQueryFiltersFailClosed() {
+        String raw = "openid fhirUser launch patient/ServiceRequest.rs user/Patient.read";
         var scopes = SmartScopeParser.parse(raw);
         assertThat(scopes).hasSize(5);
         assertThat(scopes.stream().anyMatch(s -> "patient".equals(s.context()) && s.allows("ServiceRequest", 'r'))).isTrue();
@@ -313,6 +313,11 @@ class SmartAuthorizationServerUnitTest {
         assertThat(scopes.stream().anyMatch(s -> "user".equals(s.context()) && s.allows("Patient", 'r'))).isTrue();
         assertThat(scopes.stream().anyMatch(s -> "user".equals(s.context()) && s.allows("Patient", 's'))).isTrue();
         assertThat(scopes.stream().anyMatch(s -> "user".equals(s.context()) && s.allows("Patient", 'u'))).isFalse();
+
+        // Phase C M6: unsupported SMART v2 queryFilter scopes must fail closed so access never widens
+        assertThatThrownBy(() -> SmartScopeParser.parse("patient/ServiceRequest.rs?category=referral"))
+                .isInstanceOf(SmartProtocolException.class)
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getErrorCode()).isEqualTo("invalid_scope"));
 
         assertThatThrownBy(() -> SmartScopeParser.parse("patient/UnknownResource.rs"))
                 .isInstanceOf(SmartProtocolException.class);
@@ -528,6 +533,120 @@ class SmartAuthorizationServerUnitTest {
                 .doesNotContain("FAKE-REFRESH")
                 .doesNotContain("FAKE-ASSERTION")
                 .doesNotContain("FAKE-CREDS");
+    }
+
+    @Test
+    void shouldDelegateReplayRevocationsAndJtiRecordingToRequiresNewService() throws Exception {
+        // Phase C B1: verify SmartReplayProtectionService carries Propagation.REQUIRES_NEW on both methods
+        var revokeMethod = io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService.class
+                .getMethod("revokeGrantAndFamily", String.class, String.class, String.class, Instant.class);
+        var jtiMethod = io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService.class
+                .getMethod("recordJtiIfFresh", String.class, String.class, Instant.class, Instant.class);
+        assertThat(revokeMethod.getAnnotation(org.springframework.transaction.annotation.Transactional.class).propagation())
+                .isEqualTo(org.springframework.transaction.annotation.Propagation.REQUIRES_NEW);
+        assertThat(jtiMethod.getAnnotation(org.springframework.transaction.annotation.Transactional.class).propagation())
+                .isEqualTo(org.springframework.transaction.annotation.Propagation.REQUIRES_NEW);
+
+        var replaySvc = org.mockito.Mockito.spy(
+                new io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService(
+                        authorizationDao, jtiReplayDao));
+        SmartJwtAssertionVerifier jwtVerifier = new SmartJwtAssertionVerifier(replaySvc, fixedClock);
+        SmartAuthorizationService svc = new SmartAuthorizationService(
+                ontarioAvailability, configDao, clientDao, launchContextDao, authorizationDao,
+                replaySvc, jwtVerifier, new SmartIdTokenIssuer(signingKeyDao, envelopeService),
+                directOneIdVerifier, new SmartOriginValidator(), securityInfoManager, null, fixedClock);
+
+        LoggedInInfo staff = fakeClinician(42, "999998");
+        var issuedLaunch = launchService.createEhrLaunch(staff, 1001, null, null, null, "corr-b1");
+        String verifier = "FAKE-b1-pkce-verifier-value-with-sufficient-entropy-0123456";
+        String challenge = s256Challenge(verifier);
+        var staged = svc.stageAuthorizeRequest(
+                CLIENT_ID, REDIRECT_URI, "code", "launch offline_access patient/Patient.rs",
+                "st-b1", BASE_FHIR_URL, issuedLaunch.launchToken(), challenge, "S256", BASE_FHIR_URL, "corr-b1");
+        var consent = svc.decideConsent(staged.handle(), staff, true, "corr-b1");
+
+        // Failed PKCE check throws SmartProtocolException, but jti MUST already be recorded via REQUIRES_NEW!
+        String badPkceAssertion = signClientAssertion("fake-jti-b1-bad-pkce");
+        assertThatThrownBy(() -> svc.exchangeToken(new SmartAuthorizationService.TokenRequest(
+                "authorization_code", consent.authorizationCode(), REDIRECT_URI, "WRONG-PKCE-VERIFIER-VALUE-12345678901234567890",
+                null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER, badPkceAssertion, null, BASE_FHIR_URL), "corr-b1"))
+                .isInstanceOf(SmartProtocolException.class);
+        verify(replaySvc).recordJtiIfFresh(eq(CLIENT_ID), anyString(), any(), eq(NOW));
+
+        // Legitimate exchange consumes the authorization code
+        Map<String, Object> issued = svc.exchangeToken(new SmartAuthorizationService.TokenRequest(
+                "authorization_code", consent.authorizationCode(), REDIRECT_URI, verifier,
+                null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
+                signClientAssertion("fake-jti-b1-ok"), null, BASE_FHIR_URL), "corr-b1-ok");
+        assertThat(issued.get("access_token")).isNotNull();
+
+        // Replaying the consumed authorization code delegates revocation through REQUIRES_NEW even as SmartProtocolException is thrown
+        assertThatThrownBy(() -> svc.exchangeToken(new SmartAuthorizationService.TokenRequest(
+                "authorization_code", consent.authorizationCode(), REDIRECT_URI, verifier,
+                null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
+                signClientAssertion("fake-jti-b1-replay"), null, BASE_FHIR_URL), "corr-b1-replay"))
+                .isInstanceOf(SmartProtocolException.class);
+        verify(replaySvc).revokeGrantAndFamily(anyString(), any(), eq("AUTH_CODE_REPLAY"), eq(NOW));
+    }
+
+    @Test
+    void shouldFailClosedOnDirectOneIdNullGrantId_andRejectMultiAudOrDualClientAuth() throws Exception {
+        // Phase C B4: AUTH_METHOD_ONEID_DIRECT with null oneIdBrowserGrantId MUST fail closed on bearer auth
+        SmartAuthorization badAuth = new SmartAuthorization();
+        badAuth.setId(999L);
+        badAuth.setGrantId("grant-bad-oid");
+        badAuth.setClientId(CLIENT_ID);
+        badAuth.setProviderNo("999998");
+        badAuth.setSecurityNo(42);
+        badAuth.setDemographicNo(1001);
+        badAuth.setGrantedScopes("patient/Patient.rs");
+        badAuth.setAuthMethod(SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT);
+        badAuth.setOneIdBrowserGrantId(null);
+        badAuth.setStatus(SmartAuthorization.STATUS_ACTIVE);
+        badAuth.setAccessTokenHash(SmartSecretHasher.sha256Hex("FAKE-corrupt-direct-token"));
+        badAuth.setAccessExpiresAt(NOW.plusSeconds(300));
+        badAuth.setExpiresAt(NOW.plusSeconds(300));
+        authsById.put(999L, badAuth);
+
+        assertThatThrownBy(() -> authService.authenticateBearerToken("FAKE-corrupt-direct-token", "corr-b4"))
+                .isInstanceOf(SmartProtocolException.class)
+                .satisfies(ex -> assertThat(((SmartProtocolException) ex).getHttpStatus()).isEqualTo(401));
+        verify(directOneIdVerifier, never()).verify(any());
+
+        // Phase C Minor 16a: multi-element aud array MUST be rejected
+        JWTClaimsSet multiAudClaims = new JWTClaimsSet.Builder()
+                .issuer(CLIENT_ID)
+                .subject(CLIENT_ID)
+                .audience(List.of(TOKEN_URL, "https://other.example.test/token"))
+                .jwtID("fake-jti-multi-aud")
+                .issueTime(Date.from(NOW))
+                .expirationTime(Date.from(NOW.plusSeconds(120)))
+                .build();
+        SignedJWT multiAudJwt = new SignedJWT(
+                new JWSHeader.Builder(JWSAlgorithm.ES384).keyID(clientEcKey.getKeyID()).build(),
+                multiAudClaims);
+        multiAudJwt.sign(new ECDSASigner(clientEcKey));
+
+        assertThatThrownBy(() -> authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
+                "authorization_code", "FAKE-code", REDIRECT_URI, "FAKE-verifier-12345678901234567890123456789012345",
+                null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
+                multiAudJwt.serialize(), null, BASE_FHIR_URL), "corr-m16a"))
+                .isInstanceOf(SmartProtocolException.class)
+                .hasMessageContaining("aud");
+
+        // Phase C Minor 16b: supplying BOTH client_assertion AND Authorization: Basic MUST be rejected (400 invalid_request)
+        String basicHeader = "Basic " + Base64.getEncoder().encodeToString(
+                (CLIENT_ID + ":FAKE-secret").getBytes(StandardCharsets.UTF_8));
+        assertThatThrownBy(() -> authService.exchangeToken(new SmartAuthorizationService.TokenRequest(
+                "authorization_code", "FAKE-code", REDIRECT_URI, "FAKE-verifier-12345678901234567890123456789012345",
+                null, CLIENT_ID, SmartJwtAssertionVerifier.CLIENT_ASSERTION_TYPE_JWT_BEARER,
+                signClientAssertion("fake-jti-dual-auth"), basicHeader, BASE_FHIR_URL), "corr-m16b"))
+                .isInstanceOf(SmartProtocolException.class)
+                .satisfies(ex -> {
+                    SmartProtocolException spe = (SmartProtocolException) ex;
+                    assertThat(spe.getHttpStatus()).isEqualTo(400);
+                    assertThat(spe.getErrorCode()).isEqualTo("invalid_request");
+                });
     }
 
     private String signClientAssertion(String jti) throws Exception {

@@ -60,6 +60,11 @@ public class EReferralPdfComposer {
         public AttachmentEntry {
             pdfBytes = pdfBytes == null ? null : pdfBytes.clone();
         }
+
+        @Override
+        public byte[] pdfBytes() {
+            return pdfBytes == null ? null : pdfBytes.clone();
+        }
     }
 
     /**

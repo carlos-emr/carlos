@@ -154,6 +154,14 @@ class SdcPdfAndCwmAnalyticsUnitTest {
             assertThat(reader.getNumberOfPages()).isGreaterThanOrEqualTo(2);
         }
 
+        // Minor 15: AttachmentEntry.pdfBytes() returns a defensive copy (EI_EXPOSE_REP)
+        byte[] rawAtt = attOut.toByteArray();
+        var attEntry = new EReferralPdfComposer.AttachmentEntry("FAKE ECG Report", "application/pdf", rawAtt);
+        byte[] firstCopy = attEntry.pdfBytes();
+        assertThat(firstCopy).isNotSameAs(rawAtt);
+        firstCopy[0] = (byte) (firstCopy[0] ^ 0xFF);
+        assertThat(attEntry.pdfBytes()).isEqualTo(rawAtt);
+
         // Revoked referrals must never render a clinical PDF
         req.setRevoked(true);
         assertThatThrownBy(() -> pdfComposer.compose(req, "FAKE", "FAKE", List.of(), List.of()))

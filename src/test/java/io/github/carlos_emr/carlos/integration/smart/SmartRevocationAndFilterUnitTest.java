@@ -89,6 +89,9 @@ class SmartRevocationAndFilterUnitTest {
         when(adminSvc.exportPublicJwks()).thenReturn(Map.of("keys", List.of()));
 
         FhirSmartProtocolFilter filter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), FIXED_CLOCK);
+        CdsImportMaintenanceFilter maintOff = mock(CdsImportMaintenanceFilter.class);
+        when(maintOff.blocksClinicalAccess(any())).thenReturn(false);
+        filter.setMaintenanceFilter(maintOff);
         FilterChain chain = mock(FilterChain.class);
 
         MockHttpServletRequest req = new MockHttpServletRequest("GET", "/carlos/fhir/r4/.well-known/smart-configuration");
@@ -272,12 +275,122 @@ class SmartRevocationAndFilterUnitTest {
 
         verify(launchDao).invalidateBySecurityNo(42, NOW);
         verify(authDao).revokeBySecurityNo(42, "MFA_RESET", NOW);
+        verify(launchDao).invalidateByProviderNo("999998", NOW);
         verify(authDao).revokeByProviderNo("999998", "PROVIDER_DEACTIVATED", NOW);
         verify(launchDao).invalidateByOneIdBrowserGrantId(77L, NOW);
         verify(authDao).revokeByOneIdBrowserGrantId(77L, "ONEID_DISCONNECTED", NOW);
+        verify(launchDao).invalidateAllOneIdBacked(NOW);
         verify(authDao).revokeAllOneIdBacked("ONEID_PROFILE_ACTIVATED", NOW);
         verify(oneIdGrantDao).revokeByDeploymentProviderAndUao(depBytes, "999998", "UAO-FAKE-1", NOW);
         verify(cleanupDao).transitionHeldToPendingByRevokedProviderAndUao(depBytes, "999998", "UAO-FAKE-1", NOW);
+        verify(launchDao).invalidateOneIdBackedByProviderNo("999998", NOW);
         verify(authDao).revokeOneIdBackedByProviderNo("999998", "ONEID_UAO_DEACTIVATED", NOW);
+    }
+
+    @Test
+    void shouldCheckCdsMaintenanceBeforeAnyConfigOrCorsSql_inProtocolAndAuthorizeFilters() throws Exception {
+        // Phase C B7: maintenance check MUST run before loadEnabledSmartConfig() / applyCorsHeaders()
+        SmartAuthorizationService authSvc = mock(SmartAuthorizationService.class);
+        SmartAdminService adminSvc = mock(SmartAdminService.class);
+        CdsImportMaintenanceFilter maintOn = mock(CdsImportMaintenanceFilter.class);
+        when(maintOn.blocksClinicalAccess(any())).thenReturn(true);
+
+        FhirSmartProtocolFilter protoFilter = new FhirSmartProtocolFilter(authSvc, adminSvc, List.of(), FIXED_CLOCK);
+        protoFilter.setMaintenanceFilter(maintOn);
+
+        MockHttpServletRequest protoReq = new MockHttpServletRequest("GET", "/carlos/fhir/r4/Patient/1001");
+        protoReq.setContextPath("/carlos");
+        protoReq.setServletPath("/fhir/r4/Patient/1001");
+        protoReq.setSecure(true);
+        protoReq.addHeader("Origin", "https://partner.example.test");
+        MockHttpServletResponse protoRes = new MockHttpServletResponse();
+        protoFilter.doFilter(protoReq, protoRes, mock(FilterChain.class));
+        assertThat(protoRes.getStatus()).isEqualTo(503);
+        verify(authSvc, never()).loadEnabledSmartConfig();
+        verify(authSvc, never()).resolveRegisteredCorsOrigins();
+
+        // Authorize filter on /smart/consent during maintenance abandons pending consent & forwards to denied.jsp with 0 SQL
+        io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier oneIdVerifier =
+                mock(io.github.carlos_emr.carlos.integration.smart.service.SmartDirectOneIdVerifier.class);
+        io.github.carlos_emr.carlos.managers.SecurityInfoManager secMgr =
+                mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter authFilter =
+                new io.github.carlos_emr.carlos.integration.smart.web.FhirSmartAuthorizeFilter(
+                        authSvc, oneIdVerifier, secMgr);
+        authFilter.setMaintenanceFilter(maintOn);
+
+        var pending = new SmartAuthorizationService.PendingConsent(
+                "FAKEhandle012345678901234567890123456789012",
+                "FAKE-client", "FAKE App", "https://partner.example.test/cb",
+                "patient/Patient.rs", List.of("patient/Patient.rs"), "st-1",
+                "FAKE-challenge", 10L, "999998", 42, 1001, null, null, null,
+                io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext.AUTH_METHOD_NATIVE_MFA,
+                "https://emr.example.test/carlos/fhir/r4",
+                NOW, NOW.plusSeconds(300));
+        when(authSvc.abandonPendingConsent(pending.handle())).thenReturn(Optional.of(pending));
+
+        MockHttpServletRequest consentReq = new MockHttpServletRequest("GET", "/carlos/smart/consent");
+        consentReq.setContextPath("/carlos");
+        consentReq.setServletPath("/smart/consent");
+        consentReq.setSecure(true);
+        consentReq.setParameter("request", pending.handle());
+        Security consentSec = new Security();
+        consentSec.setSecurityNo(42);
+        consentSec.setProviderNo("999998");
+        io.github.carlos_emr.carlos.commn.model.Provider consentProv =
+                new io.github.carlos_emr.carlos.commn.model.Provider();
+        consentProv.setProviderNo("999998");
+        io.github.carlos_emr.carlos.utility.LoggedInInfo consentStaff =
+                new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        consentStaff.setLoggedInSecurity(consentSec);
+        consentStaff.setLoggedInProvider(consentProv);
+        consentReq.getSession(true).setAttribute(SessionConstants.LOGGED_IN_SECURITY, consentSec);
+        consentReq.getSession().setAttribute(consentStaff.LOGGED_IN_INFO_KEY, consentStaff);
+        SmartBrowser.stage(consentReq, pending.handle(), Instant.now().getEpochSecond());
+        MockHttpServletResponse consentRes = new MockHttpServletResponse();
+        var guard = mock(org.owasp.csrfguard.CsrfGuard.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        when(guard.isEnabled()).thenReturn(true);
+        when(guard.getLogicalSessionExtractor().extract(any()).getKey()).thenReturn("FAKE-session-key");
+        when(guard.getTokenService().getMasterToken("FAKE-session-key")).thenReturn("FAKE-csrf-token");
+        try (var csrf = org.mockito.Mockito.mockStatic(org.owasp.csrfguard.CsrfGuard.class)) {
+            csrf.when(org.owasp.csrfguard.CsrfGuard::getInstance).thenReturn(guard);
+            authFilter.doFilter(consentReq, consentRes, mock(FilterChain.class));
+        }
+
+        assertThat(consentReq.getAttribute("smartDeniedReason")).isEqualTo("Paused");
+        assertThat(consentRes.getForwardedUrl()).isEqualTo("/WEB-INF/jsp/smart/denied.jsp");
+        verify(authSvc).abandonPendingConsent(pending.handle());
+        verify(authSvc, never()).loadEnabledSmartConfig();
+    }
+
+    @Test
+    void shouldRequireNativeMfaAttributeForNativeMfaLaunches_andRejectHybridBypass() {
+        // Phase C B4: Direct ONE ID session attribute must NOT satisfy AUTH_METHOD_NATIVE_MFA
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        Security sec = new Security();
+        sec.setSecurityNo(42);
+        sec.setProviderNo("999998");
+        io.github.carlos_emr.carlos.commn.model.Provider prov = new io.github.carlos_emr.carlos.commn.model.Provider();
+        prov.setProviderNo("999998");
+        req.getSession(true).setAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, "FAKE-direct-handle");
+
+        io.github.carlos_emr.carlos.utility.LoggedInInfo staff = new io.github.carlos_emr.carlos.utility.LoggedInInfo();
+        staff.setLoggedInSecurity(sec);
+        staff.setLoggedInProvider(prov);
+        staff.setSession(req.getSession(false));
+
+        assertThat(SmartBrowser.isClinicianAssuranceVerified(
+                staff, io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT))
+                .isTrue();
+        assertThat(SmartBrowser.isClinicianAssuranceVerified(
+                staff, io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext.AUTH_METHOD_NATIVE_MFA))
+                .isFalse();
+
+        // Adding MobileBrowser verifiedLogin attribute matching securityNo satisfies AUTH_METHOD_NATIVE_MFA
+        String verifiedAttr = io.github.carlos_emr.carlos.mobile.MobileBrowser.class.getName() + ".verifiedLogin";
+        req.getSession(false).setAttribute(verifiedAttr, Integer.valueOf(42));
+        assertThat(SmartBrowser.isClinicianAssuranceVerified(
+                staff, io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext.AUTH_METHOD_NATIVE_MFA))
+                .isTrue();
     }
 }

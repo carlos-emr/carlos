@@ -99,7 +99,9 @@ public class SmartGrantRevocationCollaborator {
             return 0;
         }
         Instant now = clock.instant();
-        return authorizationDao.revokeByProviderNo(providerNo.trim(), safeReason(reason), now);
+        String trimmed = providerNo.trim();
+        launchContextDao.invalidateByProviderNo(trimmed, now);
+        return authorizationDao.revokeByProviderNo(trimmed, safeReason(reason), now);
     }
 
     /**
@@ -132,6 +134,7 @@ public class SmartGrantRevocationCollaborator {
             return 0;
         }
         Instant now = clock.instant();
+        launchContextDao.invalidateAllOneIdBacked(now);
         return authorizationDao.revokeAllOneIdBacked(safeReason(reason), now);
     }
 
@@ -157,13 +160,15 @@ public class SmartGrantRevocationCollaborator {
             return 0;
         }
         Instant now = clock.instant();
+        String trimmed = providerNo.trim();
         if (browserGrantDao != null && deploymentBytes != null && uaoUpi != null) {
-            browserGrantDao.revokeByDeploymentProviderAndUao(deploymentBytes, providerNo, uaoUpi, now);
+            browserGrantDao.revokeByDeploymentProviderAndUao(deploymentBytes, trimmed, uaoUpi, now);
         }
         if (cleanupQueueDao != null && deploymentBytes != null && uaoUpi != null) {
-            cleanupQueueDao.transitionHeldToPendingByRevokedProviderAndUao(deploymentBytes, providerNo, uaoUpi, now);
+            cleanupQueueDao.transitionHeldToPendingByRevokedProviderAndUao(deploymentBytes, trimmed, uaoUpi, now);
         }
-        return authorizationDao.revokeOneIdBackedByProviderNo(providerNo.trim(), "ONEID_UAO_DEACTIVATED", now);
+        launchContextDao.invalidateOneIdBackedByProviderNo(trimmed, now);
+        return authorizationDao.revokeOneIdBackedByProviderNo(trimmed, "ONEID_UAO_DEACTIVATED", now);
     }
 
     private static String safeReason(String reason) {

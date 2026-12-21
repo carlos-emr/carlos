@@ -117,10 +117,6 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
         response.setHeader("X-Correlation-ID", correlationId);
 
         try {
-            Optional<SmartPlatformConfig> configOpt = authorizationService.loadEnabledSmartConfig();
-            if (configOpt.isEmpty()) {
-                throw new SmartProtocolException(404, "not_found", "SMART consent is disabled");
-            }
             LoggedInInfo staff = LoggedInInfo.getLoggedInInfoFromSession(request);
             if (staff == null || staff.getLoggedInSecurity() == null || staff.getLoggedInProvider() == null) {
                 throw new SmartProtocolException(403, "access_denied", "Authenticated clinician required");
@@ -131,28 +127,39 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
             verifyCsrf(request);
 
             String handle = SmartBrowser.handle(request, "request");
+
+            // Check CDS maintenance BEFORE any ereferral_config DB query so CdsJdbcAdmissionGuard
+            // never aborts consent abandonment during maintenance.
+            if (maintenanceFilter.blocksClinicalAccess(request)) {
+                SmartAuthorizationService.PendingConsent abandoned = handle == null
+                        ? null
+                        : authorizationService.abandonPendingConsent(handle).orElse(null);
+                SmartBrowser.consume(request.getSession(false), handle);
+                if (abandoned == null) {
+                    throw new SmartProtocolException(503, "temporarily_unavailable", "Maintenance active");
+                }
+                String maintenanceIssuer = (abandoned.fhirIssuer() != null && !abandoned.fhirIssuer().isBlank())
+                        ? abandoned.fhirIssuer()
+                        : deriveRequestFhirBaseUrl(request);
+                request.setAttribute("smartDeniedReason", "Paused");
+                emitErrorReturn(request, response, abandoned.redirectUri(), abandoned.state(),
+                        maintenanceIssuer, "temporarily_unavailable");
+                if (request.getAttribute("smartDeniedReturn") != null) {
+                    request.getRequestDispatcher("/WEB-INF/jsp/smart/denied.jsp").forward(request, response);
+                }
+                return;
+            }
+
+            Optional<SmartPlatformConfig> configOpt = authorizationService.loadEnabledSmartConfig();
+            if (configOpt.isEmpty()) {
+                throw new SmartProtocolException(404, "not_found", "SMART consent is disabled");
+            }
             if (handle == null) {
                 throw new SmartProtocolException(400, "invalid_request", "Missing or invalid consent handle");
             }
 
             String fhirIssuer = authorizationService.resolveFhirBaseUrl(
                     configOpt.get(), deriveRequestFhirBaseUrl(request));
-
-            if (maintenanceFilter.blocksClinicalAccess(request)) {
-                SmartAuthorizationService.PendingConsent abandoned =
-                        authorizationService.abandonPendingConsent(handle).orElse(null);
-                SmartBrowser.consume(request.getSession(false), handle);
-                if (abandoned == null) {
-                    throw new SmartProtocolException(503, "temporarily_unavailable", "Maintenance active");
-                }
-                request.setAttribute("smartDeniedReason", "Paused");
-                emitErrorReturn(request, response, abandoned.redirectUri(), abandoned.state(),
-                        fhirIssuer, "temporarily_unavailable");
-                if (request.getAttribute("smartDeniedReturn") != null) {
-                    request.getRequestDispatcher("/WEB-INF/jsp/smart/denied.jsp").forward(request, response);
-                }
-                return;
-            }
 
             boolean isPost = "POST".equals(request.getMethod());
             if (!isPost) {
@@ -164,7 +171,10 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
                 return;
             }
 
-            boolean assuranceVerified = SmartBrowser.isClinicianAssuranceVerified(staff);
+            Optional<SmartAuthorizationService.PendingConsent> stagedOpt =
+                    authorizationService.getPendingConsent(handle);
+            boolean assuranceVerified = stagedOpt.isPresent()
+                    && SmartBrowser.isClinicianAssuranceVerified(staff, stagedOpt.get().authMethod());
             boolean approveDecision = assuranceVerified && "approve".equals(request.getParameter("decision"));
             SmartAuthorizationService.ConsentOutcome outcome =
                     authorizationService.decideConsent(handle, staff, approveDecision, correlationId);
@@ -201,11 +211,14 @@ public class FhirSmartAuthorizeFilter extends OncePerRequestFilter {
 
         boolean sameClinician = Objects.equals(staff.getLoggedInSecurity().getSecurityNo(), staged.securityNo())
                 && Objects.equals(staff.getLoggedInProviderNo(), staged.providerNo());
-        boolean assuranceOk = SmartBrowser.isClinicianAssuranceVerified(staff);
+        boolean assuranceOk = SmartBrowser.isClinicianAssuranceVerified(staff, staged.authMethod());
         boolean chartOk = sameClinician && securityInfoManager.hasPrivilege(
                 staff, SmartPrivileges.DEMOGRAPHIC, "r", String.valueOf(staged.demographicNo()));
-        boolean oneIdOk = staged.oneIdBrowserGrantId() == null
-                || directOneIdVerifier.verify(staged.oneIdBrowserGrantId()).valid();
+        boolean requiresDirectOneId = io.github.carlos_emr.carlos.integration.smart.model.SmartLaunchContext
+                .AUTH_METHOD_ONEID_DIRECT.equals(staged.authMethod()) || staged.oneIdBrowserGrantId() != null;
+        boolean oneIdOk = !requiresDirectOneId
+                || (staged.oneIdBrowserGrantId() != null
+                        && directOneIdVerifier.verify(staged.oneIdBrowserGrantId()).valid());
 
         if (!sameClinician || !assuranceOk || !chartOk || !oneIdOk) {
             authorizationService.abandonPendingConsent(handle);

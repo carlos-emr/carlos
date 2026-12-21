@@ -86,10 +86,17 @@
           class="io.github.carlos_emr.carlos.integration.smart.crypto.SmartKeyEnvelopeService"
           lazy-init="true"/>
 
+    <bean id="smartReplayProtectionService"
+          class="io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService"
+          lazy-init="true">
+        <constructor-arg ref="smartAuthorizationDao"/>
+        <constructor-arg ref="smartJtiReplayDao"/>
+    </bean>
+
     <bean id="smartJwtAssertionVerifier"
           class="io.github.carlos_emr.carlos.integration.smart.crypto.SmartJwtAssertionVerifier"
           lazy-init="true">
-        <constructor-arg ref="smartJtiReplayDao"/>
+        <constructor-arg ref="smartReplayProtectionService"/>
         <constructor-arg ref="smartClock"/>
     </bean>
 
@@ -104,7 +111,6 @@
     <bean id="smartAuditService"
           class="io.github.carlos_emr.carlos.integration.smart.service.SmartAuditService"
           lazy-init="true">
-        <constructor-arg ref="smartFeatureAvailability"/>
         <constructor-arg ref="smartAuditLogDao"/>
         <constructor-arg ref="smartClock"/>
     </bean>
@@ -142,6 +148,7 @@
         <constructor-arg ref="smartClientDao"/>
         <constructor-arg ref="smartLaunchContextDao"/>
         <constructor-arg ref="smartAuthorizationDao"/>
+        <constructor-arg ref="smartReplayProtectionService"/>
         <constructor-arg ref="smartJwtAssertionVerifier"/>
         <constructor-arg ref="smartIdTokenIssuer"/>
         <constructor-arg ref="smartDirectOneIdVerifier"/>
@@ -195,6 +202,7 @@
         <constructor-arg ref="smartPlatformConfigDao"/>
         <constructor-arg ref="oneIdGrantEnforcementService"/>
         <constructor-arg ref="oneIdLaunchContextResolver"/>
+        <constructor-arg ref="oneIdBrowserGrantDaoImpl"/>
         <constructor-arg ref="contextManagementService"/>
         <constructor-arg ref="cmsEndpointResolver"/>
         <constructor-arg ref="cmsUserContextLoader"/>
@@ -241,6 +249,13 @@
         <constructor-arg ref="smartClock"/>
     </bean>
 
+    <bean id="eReferralStagedAttachmentPurger"
+          class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralStagedAttachmentPurger"
+          lazy-init="true">
+        <constructor-arg ref="eReferralRequestDao"/>
+        <constructor-arg ref="jpaEReferAttachmentDao"/>
+    </bean>
+
     <bean id="eReferralRevocationService"
           class="io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService"
           lazy-init="true">
@@ -249,6 +264,7 @@
         <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
+        <property name="stagedAttachmentPurger" ref="eReferralStagedAttachmentPurger"/>
     </bean>
 
     <bean id="eReferralDirectMessagingService"
@@ -265,6 +281,7 @@
         <constructor-arg ref="cwmAnalyticsContributorService"/>
         <constructor-arg ref="consultationRequestDao"/>
         <constructor-arg ref="consultationRequestExtDaoImpl"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
     </bean>
@@ -295,6 +312,8 @@
         <constructor-arg ref="demographicDao"/>
         <constructor-arg ref="providerDao"/>
         <constructor-arg ref="documentDaoImpl"/>
+        <constructor-arg ref="ctlDocumentDaoImpl"/>
+        <constructor-arg ref="clinicDAOImpl"/>
         <constructor-arg ref="eReferralRequestDao"/>
         <constructor-arg ref="eReferralCommunicationDao"/>
         <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
@@ -308,6 +327,21 @@
         <constructor-arg ref="fhirR4RestService"/>
     </bean>
 
+    <bean id="eReferralOutboundRetryDeliveryHandler"
+          class="io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralOutboundRetryDeliveryHandler"
+          lazy-init="true">
+        <constructor-arg ref="eReferralOutboundTransport"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="eReferralRequestDao"/>
+        <constructor-arg ref="eReferralCommunicationDao"/>
+    </bean>
+
+    <bean id="eReferralMaintenanceActiveSupplier"
+          class="io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralMaintenanceActiveSupplier"
+          lazy-init="true">
+        <constructor-arg ref="cdsImportMaintenanceService"/>
+    </bean>
+
     <bean id="eReferralRetryWorkerService"
           class="io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService"
           lazy-init="true">
@@ -316,13 +350,28 @@
         <constructor-arg ref="eReferralMessageLogDao"/>
         <constructor-arg ref="smartAuditService"/>
         <constructor-arg ref="smartClock"/>
+        <property name="retryDeliveryHandler" ref="eReferralOutboundRetryDeliveryHandler"/>
+        <property name="maintenanceActiveSupplier" ref="eReferralMaintenanceActiveSupplier"/>
     </bean>
 
     <bean id="eReferralRetryScheduler"
           class="io.github.carlos_emr.carlos.integration.ereferral.schedule.EReferralRetryScheduler"
-          lazy-init="true">
+          lazy-init="true"
+          init-method="start"
+          destroy-method="stop">
         <constructor-arg ref="smartFeatureAvailability"/>
         <constructor-arg ref="eReferralRetryWorkerService"/>
+    </bean>
+
+    <!--
+      Eager Ontario-only SmartLifecycle bootstrapper: starts eReferralRetryScheduler automatically
+      on Ontario (billregion=ON) deployments while remaining a zero-DB, zero-DAO, zero-thread no-op
+      outside Ontario.
+    -->
+    <bean id="eReferralRetryBootstrap"
+          class="io.github.carlos_emr.carlos.integration.ereferral.schedule.EReferralRetryBootstrap"
+          lazy-init="false">
+        <constructor-arg ref="smartFeatureAvailability"/>
     </bean>
 
 </beans>

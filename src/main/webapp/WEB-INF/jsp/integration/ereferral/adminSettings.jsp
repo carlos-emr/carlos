@@ -33,6 +33,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="ereferral.admin.settings.title"/></title>
     <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
+    <script src="<c:url value='/csrfguard'/>"></script>
 </head>
 <body class="bg-light">
 <main class="container py-4">

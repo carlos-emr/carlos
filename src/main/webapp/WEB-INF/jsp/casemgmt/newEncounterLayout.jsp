@@ -233,7 +233,7 @@
             pageContext.setAttribute("oceanHost", CarlosProperties.getInstance().getProperty("ocean_host"));
             int randomNo = new Random().nextInt();%>
         <script id="mainScript"
-                src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true" integrity="sha384-uli4dGNiKMvfSmNc5M3hHp6PkrX9KkKg9KCJu8JC6dtUNoODabSby2PjmqUVHvHl"
+                src="${ pageContext.request.contextPath }/js/custom/ocean/cme.js?no-cache=<%=randomNo%>&autoRefresh=true" integrity="sha384-H6meQM+31UV5J0xqpdtbHGZ6E1oz4Q8oDEf8NoAh3BHjxFRcAKwkFWk7mw23TYg5"
                 ocean-host="${carlos:forUriComponent(oceanHost)}"></script>
         <% } %>
 

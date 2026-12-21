@@ -23,11 +23,16 @@
 package io.github.carlos_emr.carlos.integration.ereferral.web;
 
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
 import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralActorRole;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
 import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
@@ -55,8 +60,10 @@ public class SendEReferralMessage2Action extends ActionSupport {
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SmartFeatureAvailability availability;
+    private final transient SmartPlatformConfigDao configDao;
     private final transient EReferralRequestDao requestDao;
     private final transient EReferralCommunicationDao communicationDao;
+    private final transient EReferralMessageLogDao messageLogDao;
     private final transient Clock clock;
 
     private String serviceRequestId;
@@ -65,13 +72,17 @@ public class SendEReferralMessage2Action extends ActionSupport {
     public SendEReferralMessage2Action(
             SecurityInfoManager securityInfoManager,
             SmartFeatureAvailability availability,
+            SmartPlatformConfigDao configDao,
             EReferralRequestDao requestDao,
             EReferralCommunicationDao communicationDao,
+            EReferralMessageLogDao messageLogDao,
             @Qualifier("smartClock") Clock clock) {
         this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
         this.availability = Objects.requireNonNull(availability, "availability");
+        this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.communicationDao = Objects.requireNonNull(communicationDao, "communicationDao");
+        this.messageLogDao = Objects.requireNonNull(messageLogDao, "messageLogDao");
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
@@ -119,12 +130,13 @@ public class SendEReferralMessage2Action extends ActionSupport {
             throw new SecurityException("missing required sec object (_demographic)");
         }
 
+        boolean isRmsTarget = EReferralActorRole.RMS_TARGET.getWireCode().equals(entity.getActorRole());
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
         EReferralCommunication comm = new EReferralCommunication();
         comm.setFhirCommunicationId("comm-" + UUID.randomUUID());
         comm.setEreferralRequestId(entity.getId());
         comm.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
-        comm.setSenderRole("REQUESTER");
+        comm.setSenderRole(isRmsTarget ? "PROVIDER" : "REQUESTER");
         comm.setSentAt(now);
         comm.setPayloadRedacted(false);
         comm.setMessageText(messageText.trim());
@@ -132,9 +144,40 @@ public class SendEReferralMessage2Action extends ActionSupport {
         comm.setLastUpdateDate(now);
         communicationDao.persist(comm);
 
+        Optional<SmartPlatformConfig> configOpt = configDao.findSingleton();
+        if (configOpt.isPresent() && isOutboundDeliveryConfigured(configOpt.get())) {
+            EReferralEventCode eventCode = isRmsTarget
+                    ? EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER
+                    : EReferralEventCode.SEND_COMMUNICATION_FROM_REQUESTER;
+            EReferralMessageLog staged = new EReferralMessageLog();
+            staged.setMessageHeaderId("mh-" + UUID.randomUUID());
+            staged.setEventCode(eventCode.getCode());
+            staged.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
+            staged.setServiceRequestRef(entity.getFhirServiceRequestId());
+            staged.setCorrelationId(UUID.randomUUID().toString());
+            staged.setOutcome(EReferralMessageLog.OUTCOME_RETRY_PENDING);
+            staged.setRetryCount(0);
+            staged.setNextRetryAt(now);
+            staged.setDeadLettered(false);
+            staged.setCreatedAt(now);
+            staged.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
+            staged.setLastUpdateDate(now);
+            messageLogDao.persist(staged);
+        }
+
         String ctx = request.getContextPath() != null ? request.getContextPath() : "";
         response.setStatus(HttpServletResponse.SC_SEE_OTHER);
         response.setHeader("Location", ctx + "/ereferral/viewDetail?serviceRequestId=" + serviceRequestId);
         return NONE;
+    }
+
+    private static boolean isOutboundDeliveryConfigured(SmartPlatformConfig config) {
+        if (!config.isEnabled() || !config.isDirectMessagingEnabled()) {
+            return false;
+        }
+        boolean hasPccg = config.getPccgEndpointUrl() != null && !config.getPccgEndpointUrl().isBlank();
+        boolean hasPartner = config.getAllowedPartnerOrigins() != null
+                && !config.getAllowedPartnerOrigins().isBlank();
+        return hasPccg || hasPartner;
     }
 }

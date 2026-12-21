@@ -57,12 +57,11 @@
     <h1><carlos:encode value="${deniedTitle}"/></h1>
     <p><carlos:encode value="${deniedMessage}"/></p>
     <a id="return-to-client" class="btn btn-secondary"
-       href="${carlos:forHtmlAttribute(smartDeniedReturn)}" rel="noreferrer">
+       href="${carlos:forHtmlAttribute(smartDeniedReturn)}"
+       data-redirect-url="${carlos:forHtmlAttribute(smartDeniedReturn)}" rel="noreferrer">
         <fmt:message key="smart.denied.linkReturn"/>
     </a>
 </main>
-<script>
-    window.location.replace(document.getElementById("return-to-client").href);
-</script>
+<script defer src="<c:url value='/js/integration/ereferral-ui.js'/>"></script>
 </body>
 </html>

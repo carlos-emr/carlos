@@ -39,7 +39,9 @@ import io.github.carlos_emr.carlos.integration.cms.support.CmsResourceIds;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchRequest;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchResult;
 import io.github.carlos_emr.carlos.integration.launch.dto.ContextualLaunchTarget;
+import io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao;
 import io.github.carlos_emr.carlos.integration.oneid.dto.OneIdLaunchContext;
+import io.github.carlos_emr.carlos.integration.oneid.model.OneIdBrowserGrant;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdGrantEnforcementService;
 import io.github.carlos_emr.carlos.integration.oneid.service.OneIdLaunchContextResolver;
@@ -47,6 +49,7 @@ import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestinat
 import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.crypto.SmartSecretHasher;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
 import io.github.carlos_emr.carlos.integration.smart.protocol.SmartOriginValidator;
@@ -55,6 +58,7 @@ import io.github.carlos_emr.carlos.integration.smart.service.SmartEhrLaunchServi
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SessionConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.net.URI;
@@ -125,6 +129,7 @@ public class ContextualLaunchService {
     private final SmartPlatformConfigDao configDao;
     private final OneIdGrantEnforcementService oneIdGrantEnforcementService;
     private final OneIdLaunchContextResolver oneIdLaunchContextResolver;
+    private final OneIdBrowserGrantDao oneIdBrowserGrantDao;
     private final ContextManagementService contextManagementService;
     private final CmsEndpointResolver cmsEndpointResolver;
     private final CmsUserContextLoader cmsUserContextLoader;
@@ -137,7 +142,7 @@ public class ContextualLaunchService {
     private final Clock clock;
 
     /**
-     * Constructs the OntarioMD Contextual Launch service.
+     * Constructs the OntarioMD Contextual Launch service (backward-compatible 14-arg constructor).
      */
     public ContextualLaunchService(
             SmartFeatureAvailability availability,
@@ -154,12 +159,51 @@ public class ContextualLaunchService {
             SecurityInfoManager securityInfoManager,
             SmartAuditService auditService,
             Clock clock) {
+        this(
+                availability,
+                configDao,
+                oneIdGrantEnforcementService,
+                oneIdLaunchContextResolver,
+                null,
+                contextManagementService,
+                cmsEndpointResolver,
+                cmsUserContextLoader,
+                ehrLaunchService,
+                originValidator,
+                demographicDao,
+                providerDao,
+                securityInfoManager,
+                auditService,
+                clock);
+    }
+
+    /**
+     * Constructs the OntarioMD Contextual Launch service with Direct ONE ID primary grant lookup
+     * support for hybrid Direct + Step-Up sessions.
+     */
+    public ContextualLaunchService(
+            SmartFeatureAvailability availability,
+            SmartPlatformConfigDao configDao,
+            OneIdGrantEnforcementService oneIdGrantEnforcementService,
+            OneIdLaunchContextResolver oneIdLaunchContextResolver,
+            OneIdBrowserGrantDao oneIdBrowserGrantDao,
+            ContextManagementService contextManagementService,
+            CmsEndpointResolver cmsEndpointResolver,
+            CmsUserContextLoader cmsUserContextLoader,
+            SmartEhrLaunchService ehrLaunchService,
+            SmartOriginValidator originValidator,
+            DemographicDao demographicDao,
+            ProviderDao providerDao,
+            SecurityInfoManager securityInfoManager,
+            SmartAuditService auditService,
+            Clock clock) {
         this.availability = Objects.requireNonNull(availability, "availability");
         this.configDao = Objects.requireNonNull(configDao, "configDao");
         this.oneIdGrantEnforcementService = Objects.requireNonNull(
                 oneIdGrantEnforcementService, "oneIdGrantEnforcementService");
         this.oneIdLaunchContextResolver = Objects.requireNonNull(
                 oneIdLaunchContextResolver, "oneIdLaunchContextResolver");
+        this.oneIdBrowserGrantDao = oneIdBrowserGrantDao;
         this.contextManagementService = contextManagementService;
         this.cmsEndpointResolver = cmsEndpointResolver;
         this.cmsUserContextLoader = cmsUserContextLoader;
@@ -267,10 +311,45 @@ public class ContextualLaunchService {
         String cmsHubTopic = synchronizeCmsContext(
                 httpRequest, providerNo, demographicNo, verified, oneIdContext, launchRequest.correlationId());
 
-        // Mint short-lived opaque SMART EHR launch token bound to clinician, patient, and Direct ONE ID grant if direct.
-        Long directGrantId = OneIdDirectLoginService.FLOW_MODE_DIRECT.equals(verified.grant().getFlowMode())
-                ? verified.grant().getId()
+        // Mint short-lived opaque SMART EHR launch token bound to clinician, patient, and Direct
+        // ONE ID primary browser grant whenever the primary session is Direct ONE ID (including
+        // hybrid Direct ONE ID + Step-Up gateway sessions).
+        Long directGrantId;
+        HttpSession session = httpRequest != null ? httpRequest.getSession(false) : null;
+        Object primaryHandleObj = session != null
+                ? session.getAttribute(SessionConstants.ONEID_PRIMARY_GRANT_HANDLE)
                 : null;
+        String primaryDirectHandle = (primaryHandleObj instanceof String s && !s.isBlank()) ? s : null;
+        if (primaryDirectHandle != null) {
+            if (OneIdDirectLoginService.FLOW_MODE_DIRECT.equals(verified.grant().getFlowMode())
+                    && verified.grant().getId() != null) {
+                directGrantId = verified.grant().getId();
+            } else {
+                Optional<OneIdBrowserGrant> primaryGrantOpt = oneIdBrowserGrantDao != null
+                        ? oneIdBrowserGrantDao.findByGrantHandleSha256(
+                                SmartSecretHasher.sha256Hex(primaryDirectHandle))
+                        : Optional.empty();
+                if (primaryGrantOpt.isEmpty() || primaryGrantOpt.get().getId() == null) {
+                    stageNonPhiResumeNote(httpRequest, demographicNo, launchRequest.target());
+                    recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
+                            launchRequest.correlationId(), "ONEID_PRIMARY_GRANT_UNRESOLVED");
+                    return ContextualLaunchResult.stepUpRequired(
+                            OneIdReturnDestination.ECONSULT_RESUME, "ONEID_PRIMARY_GRANT_UNRESOLVED");
+                }
+                directGrantId = primaryGrantOpt.get().getId();
+            }
+        } else if (OneIdDirectLoginService.FLOW_MODE_DIRECT.equals(verified.grant().getFlowMode())) {
+            if (verified.grant().getId() == null) {
+                stageNonPhiResumeNote(httpRequest, demographicNo, launchRequest.target());
+                recordAudit(providerNo, demographicNo, "CONTEXTUAL_LAUNCH", "STEP_UP_REQUIRED",
+                        launchRequest.correlationId(), "ONEID_PRIMARY_GRANT_UNRESOLVED");
+                return ContextualLaunchResult.stepUpRequired(
+                        OneIdReturnDestination.ECONSULT_RESUME, "ONEID_PRIMARY_GRANT_UNRESOLVED");
+            }
+            directGrantId = verified.grant().getId();
+        } else {
+            directGrantId = null;
+        }
         SmartEhrLaunchService.IssuedLaunch issuedLaunch = ehrLaunchService.createEhrLaunch(
                 loggedInInfo,
                 demographicNo,

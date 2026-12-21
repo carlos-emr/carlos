@@ -30,6 +30,7 @@ import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchSe
 import io.github.carlos_emr.carlos.integration.oneid.session.OneIdReturnDestination;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import jakarta.servlet.http.HttpServletRequest;
@@ -53,7 +54,7 @@ import org.apache.struts2.ServletActionContext;
 public class EConsult2Action extends ActionSupport {
 
     private static final long serialVersionUID = 1L;
-    private static final String ONEID_STEP_UP_PATH = "/oneId/login?returnTo=";
+    private static final String RESULT_STEP_UP = "stepUp";
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ContextualLaunchService contextualLaunchService;
@@ -101,7 +102,7 @@ public class EConsult2Action extends ActionSupport {
 
     @Override
     @SuppressFBWarnings(value = "UNVALIDATED_REDIRECT",
-            justification = "Redirects strictly to validated HTTPS OTNhub URL from ContextualLaunchService or fixed same-origin ONE ID step-up route")
+            justification = "Redirects strictly to validated HTTPS OTNhub URL from ContextualLaunchService or fixed same-origin ONE ID UAO select route")
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
         HttpServletResponse response = ServletActionContext.getResponse();
@@ -148,11 +149,13 @@ public class EConsult2Action extends ActionSupport {
         switch (result.status()) {
             case READY -> response.sendRedirect(result.launchUrl());
             case STEP_UP_REQUIRED -> {
-                String ctx = normalizeContextPath(request.getContextPath());
                 OneIdReturnDestination dest = result.returnDestination() != null
                         ? result.returnDestination()
                         : OneIdReturnDestination.ECONSULT_RESUME;
-                response.sendRedirect(ctx + ONEID_STEP_UP_PATH + dest.name());
+                request.setAttribute("econsultResumeLocale", LocaleUtils.resolveBundleLocale(request));
+                request.setAttribute("econsultResumeStatus", "STEP_UP_REQUIRED");
+                request.setAttribute("econsultStepUpDestination", dest.name());
+                return RESULT_STEP_UP;
             }
             case AUTHORITY_PENDING -> {
                 String ctx = normalizeContextPath(request.getContextPath());

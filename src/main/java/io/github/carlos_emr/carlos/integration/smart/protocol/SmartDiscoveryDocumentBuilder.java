@@ -147,6 +147,7 @@ public final class SmartDiscoveryDocumentBuilder {
 
         addResourceCapability(rest, "Patient");
         addResourceCapability(rest, "Practitioner");
+        addResourceCapability(rest, "PractitionerRole");
         addResourceCapability(rest, "ServiceRequest");
         addResourceCapability(rest, "Task");
         addResourceCapability(rest, "Communication");
@@ -154,6 +155,9 @@ public final class SmartDiscoveryDocumentBuilder {
         addResourceCapability(rest, "Questionnaire");
         addResourceCapability(rest, "QuestionnaireResponse");
         addResourceCapability(rest, "Appointment");
+        addResourceCapability(rest, "HealthcareService");
+        addResourceCapability(rest, "Organization");
+        addResourceCapability(rest, "Location");
 
         cs.addRest(rest);
         return FhirJsonCompatibility.encode(R4_CONTEXT, cs);

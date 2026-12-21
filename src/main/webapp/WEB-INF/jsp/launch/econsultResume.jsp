@@ -39,6 +39,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="smart.launch.resume.title"/></title>
     <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
+    <script src="<c:url value='/csrfguard'/>"></script>
 </head>
 <body class="bg-light">
 <main class="container py-5">
@@ -52,6 +53,18 @@
                href="${carlos:forHtmlAttribute(econsultLaunchUrl)}" rel="noreferrer">
                 <fmt:message key="smart.launch.resume.continue"/>
             </a>
+        </c:when>
+        <c:when test="${econsultResumeStatus eq 'STEP_UP_REQUIRED'}">
+            <div class="alert alert-info" role="status">
+                <fmt:message key="smart.launch.stepup.notice"/>
+            </div>
+            <form id="econsult-stepup-form" method="post" action="<c:url value='/oneId/connect'/>">
+                <input type="hidden" name="returnDestination"
+                       value="${carlos:forHtmlAttribute(empty econsultStepUpDestination ? 'ECONSULT_RESUME' : econsultStepUpDestination)}">
+                <button type="submit" class="btn btn-primary">
+                    <fmt:message key="smart.launch.stepup.btn"/>
+                </button>
+            </form>
         </c:when>
         <c:when test="${econsultResumeStatus eq 'CONNECTED'}">
             <div class="alert alert-success" role="status">

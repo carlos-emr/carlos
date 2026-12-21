@@ -91,6 +91,25 @@ public class SmartLaunchContextDao extends AbstractDaoImpl<SmartLaunchContext> {
     }
 
     /**
+     * Invalidates unconsumed launch contexts for a {@code provider_no}.
+     *
+     * @param providerNo String target CARLOS provider number
+     * @param now        Instant current UTC instant
+     * @return int number of invalidated rows
+     */
+    public int invalidateByProviderNo(String providerNo, Instant now) {
+        if (providerNo == null || providerNo.isBlank()) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
+                        + "WHERE l.providerNo = :providerNo AND l.consumedAt IS NULL")
+                .setParameter("providerNo", providerNo.trim())
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
      * Invalidates unconsumed launch contexts bound to a Direct ONE ID browser grant id.
      *
      * @param oneIdBrowserGrantId Long ONE ID browser grant id
@@ -102,6 +121,44 @@ public class SmartLaunchContextDao extends AbstractDaoImpl<SmartLaunchContext> {
                 "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
                         + "WHERE l.oneIdBrowserGrantId = :grantId AND l.consumedAt IS NULL")
                 .setParameter("grantId", oneIdBrowserGrantId)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
+     * Invalidates all unconsumed ONE ID-backed launch contexts across the deployment.
+     *
+     * @param now Instant current UTC instant
+     * @return int number of invalidated rows
+     */
+    public int invalidateAllOneIdBacked(Instant now) {
+        return entityManager.createQuery(
+                "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
+                        + "WHERE (l.oneIdBrowserGrantId IS NOT NULL OR l.authMethod = :directMethod) "
+                        + "AND l.consumedAt IS NULL")
+                .setParameter("directMethod", SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT)
+                .setParameter("now", now)
+                .executeUpdate();
+    }
+
+    /**
+     * Invalidates unconsumed ONE ID-backed launch contexts for a specific provider.
+     *
+     * @param providerNo String target CARLOS provider number
+     * @param now        Instant current UTC instant
+     * @return int number of invalidated rows
+     */
+    public int invalidateOneIdBackedByProviderNo(String providerNo, Instant now) {
+        if (providerNo == null || providerNo.isBlank()) {
+            return 0;
+        }
+        return entityManager.createQuery(
+                "UPDATE SmartLaunchContext l SET l.consumedAt = :now, l.lastUpdateDate = :now "
+                        + "WHERE l.providerNo = :providerNo "
+                        + "AND (l.oneIdBrowserGrantId IS NOT NULL OR l.authMethod = :directMethod) "
+                        + "AND l.consumedAt IS NULL")
+                .setParameter("providerNo", providerNo.trim())
+                .setParameter("directMethod", SmartLaunchContext.AUTH_METHOD_ONEID_DIRECT)
                 .setParameter("now", now)
                 .executeUpdate();
     }

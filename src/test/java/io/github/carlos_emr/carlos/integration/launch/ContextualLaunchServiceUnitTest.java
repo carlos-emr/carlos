@@ -260,6 +260,75 @@ class ContextualLaunchServiceUnitTest {
         assertThat(patientCtx.toString()).doesNotContain("9876543210");
     }
 
+    @Test
+    void shouldBindPrimaryDirectOneIdGrantIdOnHybridStepUpSession_andFailClosedIfUnresolved() {
+        io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao browserGrantDao =
+                mock(io.github.carlos_emr.carlos.integration.oneid.dao.OneIdBrowserGrantDao.class);
+        ContextualLaunchService hybridService = new ContextualLaunchService(
+                new SmartFeatureAvailability(() -> "ON"),
+                configDao, enforcementService, launchContextResolver, browserGrantDao,
+                cmsService, cmsEndpointResolver, cmsUserContextLoader,
+                ehrLaunchService, new SmartOriginValidator(),
+                demographicDao, providerDao, securityInfoManager, null, FIXED_CLOCK);
+
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/econsult/launch");
+        req.setSecure(true);
+        String primaryHandle = "FAKE-primary-direct-handle-secret";
+        req.getSession(true).setAttribute(
+                io.github.carlos_emr.carlos.utility.SessionConstants.ONEID_PRIMARY_GRANT_HANDLE, primaryHandle);
+
+        // Gateway resolves a Step-Up grant (id 99), while primary browser session is Direct ONE ID (id 55)
+        OneIdBrowserGrant stepUpGrant = new OneIdBrowserGrant();
+        stepUpGrant.setId(99L);
+        stepUpGrant.setFlowMode("STEP_UP");
+        OneIdRegistrationProfile profile = mock(OneIdRegistrationProfile.class);
+        when(profile.getGatewayClientId()).thenReturn("FAKE-gtwy-client");
+        var verified = new OneIdGrantEnforcementService.VerifiedGatewayGrant(
+                new OneIdProfileConfig(), profile, stepUpGrant);
+        when(enforcementService.resolveGatewayGrant(req))
+                .thenReturn(new OneIdGrantEnforcementService.GatewayGrantDecision(verified, null));
+
+        OneIdLaunchContext oneIdCtx = new OneIdLaunchContext(
+                99L, "FAKE-UAO-001", "FAKE Clinic", OneIdLaunchParameters.EMPTY,
+                NOW.plusSeconds(600), NOW.plusSeconds(600));
+        when(launchContextResolver.resolve(verified)).thenReturn(Optional.of(oneIdCtx));
+        when(cmsEndpointResolver.resolve(eq("hub.url"), any()))
+                .thenReturn(CmsEndpoint.of("https://cms.example.test", "/cms/v1"));
+        CmsUserContext userCtx = mock(CmsUserContext.class);
+        when(cmsUserContextLoader.load(eq("999998"), eq(oneIdCtx), any())).thenReturn(userCtx);
+        when(cmsService.establishUserContext(any(), eq(userCtx)))
+                .thenReturn(CmsEventResult.notNeeded("OH.userLogin", "fake-topic-hybrid"));
+        when(cmsService.patientOpen(any(), eq("fake-topic-hybrid"), any(CmsPatientContext.class), eq(1001), any()))
+                .thenReturn(CmsEventResult.notNeeded("Patient-open", "fake-topic-hybrid"));
+        when(demographicDao.getDemographicById(1001)).thenReturn(fakeDemographic(1001, "9876543210"));
+        when(providerDao.getProvider("999998")).thenReturn(fakeProvider("999998", "CPSO", "12345"));
+
+        // Case 1: primary Direct grant resolves -> MUST bind primary Direct grant id 55L (not null, not 99L)
+        OneIdBrowserGrant primaryDirectGrant = new OneIdBrowserGrant();
+        primaryDirectGrant.setId(55L);
+        primaryDirectGrant.setSecurityNo(42);
+        primaryDirectGrant.setFlowMode(OneIdDirectLoginService.FLOW_MODE_DIRECT);
+        primaryDirectGrant.setStatus("ACTIVE");
+        when(browserGrantDao.findByGrantHandleSha256(any())).thenReturn(Optional.of(primaryDirectGrant));
+        when(ehrLaunchService.createEhrLaunch(any(), eq(1001), eq(null), eq(null), eq(55L), eq("corr-hybrid-ok")))
+                .thenReturn(new SmartEhrLaunchService.IssuedLaunch("FAKE-hybrid-launch", NOW.plusSeconds(180)));
+
+        ContextualLaunchResult okRes = hybridService.prepareLaunch(
+                req, fakeClinician(42, "999998"),
+                new ContextualLaunchRequest(ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, null, null, null, "corr-hybrid-ok"));
+        assertThat(okRes.status()).isEqualTo(ContextualLaunchResult.Status.READY);
+        verify(ehrLaunchService).createEhrLaunch(any(), eq(1001), eq(null), eq(null), eq(55L), eq("corr-hybrid-ok"));
+
+        // Case 2: primary Direct grant cannot be resolved -> MUST fail closed (STEP_UP_REQUIRED), never downgrade!
+        when(browserGrantDao.findByGrantHandleSha256(any())).thenReturn(Optional.empty());
+        ContextualLaunchResult failRes = hybridService.prepareLaunch(
+                req, fakeClinician(42, "999998"),
+                new ContextualLaunchRequest(ContextualLaunchTarget.OTNHUB_ECONSULT, 1001, null, null, null, "corr-hybrid-fail"));
+        assertThat(failRes.status()).isEqualTo(ContextualLaunchResult.Status.STEP_UP_REQUIRED);
+        assertThat(failRes.errorCategory()).isEqualTo("ONEID_PRIMARY_GRANT_UNRESOLVED");
+        verify(ehrLaunchService, never()).createEhrLaunch(any(), eq(1001), eq(null), eq(null), eq(null), eq("corr-hybrid-fail"));
+    }
+
     private static LoggedInInfo fakeClinician(int secNo, String provNo) {
         Security sec = new Security();
         sec.setSecurityNo(secNo);

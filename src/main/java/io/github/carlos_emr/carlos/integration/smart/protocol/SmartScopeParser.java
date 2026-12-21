@@ -112,7 +112,7 @@ public final class SmartScopeParser {
          * @return boolean {@code true} if covered
          */
         public boolean allows(String targetResource, char actionChar) {
-            if (special || resourceType == null || cruds == null) {
+            if (special || resourceType == null || cruds == null || queryFilter != null) {
                 return false;
             }
             boolean resourceMatch = "*".equals(resourceType) || resourceType.equals(targetResource);
@@ -195,11 +195,15 @@ public final class SmartScopeParser {
         String rawPerm = matcher.group(3);
         String queryFilter = matcher.group(4);
 
+        if (queryFilter != null) {
+            throw new SmartProtocolException(
+                    400, "invalid_scope", "SMART v2 query filter parameters are not supported");
+        }
         if (!ALLOWED_RESOURCES.contains(resourceType)) {
             throw new SmartProtocolException(400, "invalid_scope", "Unsupported FHIR resource in scope");
         }
-        String normalizedCruds = normalizePermissions(rawPerm, queryFilter);
-        return new ParsedScope(token, false, context, resourceType, normalizedCruds, queryFilter);
+        String normalizedCruds = normalizePermissions(rawPerm, null);
+        return new ParsedScope(token, false, context, resourceType, normalizedCruds, null);
     }
 
     /**

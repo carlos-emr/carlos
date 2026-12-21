@@ -36,6 +36,7 @@ import com.nimbusds.jwt.SignedJWT;
 import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
 import io.github.carlos_emr.carlos.integration.smart.dao.SmartJtiReplayDao;
 import io.github.carlos_emr.carlos.integration.smart.model.SmartClient;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartReplayProtectionService;
 import java.text.ParseException;
 import java.time.Clock;
 import java.time.Duration;
@@ -50,8 +51,10 @@ import java.util.function.Function;
  * RFC 7523 {@code private_key_jwt} client assertion verifier for SMART-on-FHIR v2.0.
  *
  * <p>Enforces {@code RS384} or {@code ES384} JWS signatures verified against the client's
- * registered JWKS, exact {@code iss == sub == client_id}, exact {@code aud == tokenEndpoint},
- * bounded expiration ({@code <= 5 minutes}), and atomic single-use {@code jti} replay prevention.</p>
+ * registered JWKS, exact {@code iss == sub == client_id}, single-element exact
+ * {@code aud == tokenEndpoint}, bounded expiration ({@code <= 5 minutes}), and atomic single-use
+ * {@code jti} replay prevention committed via {@link SmartReplayProtectionService}
+ * ({@code REQUIRES_NEW}).</p>
  *
  * @since 2026-12-21
  */
@@ -65,22 +68,52 @@ public class SmartJwtAssertionVerifier {
     private static final Duration MAX_ASSERTION_LIFETIME = Duration.ofMinutes(5);
     private static final Duration CLOCK_SKEW = Duration.ofSeconds(30);
 
-    private final SmartJtiReplayDao jtiReplayDao;
+    private final SmartReplayProtectionService replayProtectionService;
     private final Function<String, String> remoteJwksFetcher;
     private final Clock clock;
 
     /**
-     * Constructs the verifier with inline JWKS support only (fail-closed if only remote JWKS URI is set).
+     * Constructs the verifier with inline JWKS support and a rollback-safe {@code REQUIRES_NEW}
+     * replay-protection service.
+     *
+     * @param replayProtectionService SmartReplayProtectionService REQUIRES_NEW replay helper
+     * @param clock                   Clock UTC clock
+     */
+    public SmartJwtAssertionVerifier(SmartReplayProtectionService replayProtectionService, Clock clock) {
+        this(replayProtectionService, uri -> null, clock);
+    }
+
+    /**
+     * Constructs the verifier with a pluggable remote JWKS fetcher and rollback-safe
+     * {@code REQUIRES_NEW} replay-protection service.
+     *
+     * @param replayProtectionService SmartReplayProtectionService REQUIRES_NEW replay helper
+     * @param remoteJwksFetcher       Function mapping validated HTTPS {@code jwks_uri} to JWKS JSON
+     * @param clock                   Clock UTC clock
+     */
+    public SmartJwtAssertionVerifier(
+            SmartReplayProtectionService replayProtectionService,
+            Function<String, String> remoteJwksFetcher,
+            Clock clock) {
+        this.replayProtectionService = Objects.requireNonNull(replayProtectionService, "replayProtectionService");
+        this.remoteJwksFetcher = remoteJwksFetcher != null ? remoteJwksFetcher : uri -> null;
+        this.clock = clock != null ? clock : Clock.systemUTC();
+    }
+
+    /**
+     * Constructs the verifier directly from a {@link SmartJtiReplayDao} (convenience constructor
+     * for unit tests).
      *
      * @param jtiReplayDao SmartJtiReplayDao replay-prevention DAO
      * @param clock        Clock UTC clock
      */
     public SmartJwtAssertionVerifier(SmartJtiReplayDao jtiReplayDao, Clock clock) {
-        this(jtiReplayDao, uri -> null, clock);
+        this(new SmartReplayProtectionService(null, Objects.requireNonNull(jtiReplayDao, "jtiReplayDao")),
+                uri -> null, clock);
     }
 
     /**
-     * Constructs the verifier with an optional pluggable remote JWKS fetcher.
+     * Constructs the verifier directly from a {@link SmartJtiReplayDao} and remote JWKS fetcher.
      *
      * @param jtiReplayDao      SmartJtiReplayDao replay-prevention DAO
      * @param remoteJwksFetcher Function mapping validated HTTPS {@code jwks_uri} to JWKS JSON
@@ -90,9 +123,8 @@ public class SmartJwtAssertionVerifier {
             SmartJtiReplayDao jtiReplayDao,
             Function<String, String> remoteJwksFetcher,
             Clock clock) {
-        this.jtiReplayDao = Objects.requireNonNull(jtiReplayDao, "jtiReplayDao");
-        this.remoteJwksFetcher = remoteJwksFetcher != null ? remoteJwksFetcher : uri -> null;
-        this.clock = clock != null ? clock : Clock.systemUTC();
+        this(new SmartReplayProtectionService(null, Objects.requireNonNull(jtiReplayDao, "jtiReplayDao")),
+                remoteJwksFetcher, clock);
     }
 
     /**
@@ -136,7 +168,7 @@ public class SmartJwtAssertionVerifier {
         }
 
         List<String> audiences = claims.getAudience();
-        if (audiences == null || !audiences.contains(tokenEndpoint)) {
+        if (audiences == null || audiences.size() != 1 || !tokenEndpoint.equals(audiences.getFirst())) {
             throw new SmartProtocolException(401, "invalid_client", "Assertion audience mismatch");
         }
 
@@ -170,7 +202,7 @@ public class SmartJwtAssertionVerifier {
         verifySignature(jwt, jwkSet, alg);
 
         String jtiHash = SmartSecretHasher.sha256Hex(jti);
-        if (!jtiReplayDao.recordIfFresh(clientId, jtiHash, exp, now)) {
+        if (!replayProtectionService.recordJtiIfFresh(clientId, jtiHash, exp, now)) {
             throw new SmartProtocolException(401, "invalid_client", "Client assertion jti replay detected");
         }
     }

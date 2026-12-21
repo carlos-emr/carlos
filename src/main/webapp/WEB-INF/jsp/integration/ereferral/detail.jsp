@@ -33,6 +33,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title><fmt:message key="ereferral.detail.title"/></title>
     <link rel="stylesheet" href="<c:url value='/library/bootstrap/5.3.8/css/bootstrap.min.css'/>">
+    <script src="<c:url value='/csrfguard'/>"></script>
 </head>
 <body class="bg-light">
 <main class="container py-4">
@@ -97,7 +98,10 @@
                             <fmt:message key="ereferral.btn.reconcileCorrection"/>
                         </button>
                     </form>
-                    <form method="post" action="<c:url value='/ereferral/revokeRequest'/>" data-confirm-action="revoke">
+                    <fmt:message key="ereferral.confirm.revoke" var="confirmRevokeMsg"/>
+                    <form method="post" action="<c:url value='/ereferral/revokeRequest'/>"
+                          data-confirm-action="revoke"
+                          data-confirm-message="${carlos:forHtmlAttribute(confirmRevokeMsg)}">
                         <input type="hidden" name="serviceRequestId" value="${carlos:forHtmlAttribute(ereferralRequest.fhirServiceRequestId)}">
                         <button type="submit" class="btn btn-outline-danger btn-sm">
                             <fmt:message key="ereferral.btn.revokeRequest"/>

@@ -24,13 +24,26 @@
   'use strict';
 
   const HOST_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+  const IPV4_PATTERN = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+  function isBlockedOceanHost(hostname) {
+    const lower = String(hostname || '').toLowerCase();
+    if (!lower || !HOST_PATTERN.test(lower) || IPV4_PATTERN.test(lower)) {
+      return true;
+    }
+    return lower === 'localhost'
+      || lower.endsWith('.localhost')
+      || lower.endsWith('.local')
+      || lower.endsWith('.internal');
+  }
 
   /**
    * Validates and normalizes an external Ocean toolbar host strictly to an HTTPS origin.
-   * Rejects non-HTTPS schemes, embedded credentials, paths/queries, and invalid hostnames.
+   * Rejects non-HTTPS schemes, embedded credentials, paths/queries, dotted IPv4 literals,
+   * private/local TLD hostnames (.localhost, .local, .internal), and invalid hostnames.
    *
    * @param {string|null|undefined} rawHost
-   * @returns {string|null} canonical HTTPS origin (e.g. "https://ocean.cognisantmd.com") or null
+   * @returns {string|null} canonical HTTPS origin (e.g. "https://ocean.example.org") or null
    */
   function normalizeHttpsOrigin(rawHost) {
     if (typeof rawHost !== 'string') {
@@ -58,7 +71,7 @@
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
       return null;
     }
-    if (!HOST_PATTERN.test(parsed.hostname)) {
+    if (isBlockedOceanHost(parsed.hostname)) {
       return null;
     }
     return parsed.origin;

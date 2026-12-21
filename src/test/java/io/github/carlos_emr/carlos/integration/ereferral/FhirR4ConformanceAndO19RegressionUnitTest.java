@@ -88,11 +88,48 @@ class FhirR4ConformanceAndO19RegressionUnitTest {
         FhirValidator validator = r4.newValidator();
         validator.registerValidatorModule(new SchemaBaseValidator(r4));
 
-        // 1. CapabilityStatement from SMART discovery builder
+        // 1. CapabilityStatement from SMART discovery builder — 1:1 parity with FhirR4RestService.SUPPORTED_TYPES (M5)
         String capJson = SmartDiscoveryDocumentBuilder.buildCapabilityStatementJson(
                 "https://emr.example.test/carlos/fhir/r4");
         CapabilityStatement cap = r4.newJsonParser().parseResource(CapabilityStatement.class, capJson);
         assertValid(validator, cap, "CapabilityStatement");
+        java.util.Set<String> advertisedTypes = cap.getRestFirstRep().getResource().stream()
+                .map(CapabilityStatement.CapabilityStatementRestResourceComponent::getType)
+                .collect(java.util.stream.Collectors.toSet());
+        assertThat(advertisedTypes).containsExactlyInAnyOrderElementsOf(
+                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService.SUPPORTED_TYPES);
+
+        // Validate newly added REST resource mappers (Appointment, Questionnaire, Organization, Location, HealthcareService)
+        EReferralRequest sampleReq = new EReferralRequest();
+        sampleReq.setFhirServiceRequestId("fake-sr-m5");
+        sampleReq.setDemographicNo(1001);
+        sampleReq.setProviderNo("999998");
+        sampleReq.setStatus("booked");
+        sampleReq.setTaskStatus("accepted");
+        sampleReq.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        assertValid(validator,
+                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirAppointment(sampleReq),
+                "Mapped Appointment");
+        assertValid(validator,
+                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirQuestionnaire(
+                        "q-fake-1", "https://eforms.example.test/Questionnaire/fake", "FAKE Form"),
+                "Mapped Questionnaire");
+        var clinic = new io.github.carlos_emr.carlos.commn.model.Clinic();
+        clinic.setId(1);
+        clinic.setClinicName("FAKE Clinic");
+        clinic.setClinicAddress("100 FAKE St");
+        clinic.setClinicCity("Toronto");
+        clinic.setClinicProvince("ON");
+        clinic.setClinicPostal("M5V 1A1");
+        assertValid(validator,
+                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirOrganization(clinic),
+                "Mapped Organization");
+        assertValid(validator,
+                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirLocation(clinic),
+                "Mapped Location");
+        assertValid(validator,
+                io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestResourceMapper.toFhirHealthcareService(clinic),
+                "Mapped HealthcareService");
 
         // 2. MessageDefinition 1: ServiceRequest Bundle + Patient + SDC QuestionnaireResponse
         ServiceRequest sr = new ServiceRequest();

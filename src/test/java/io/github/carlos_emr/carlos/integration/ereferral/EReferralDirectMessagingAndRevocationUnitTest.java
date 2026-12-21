@@ -113,6 +113,7 @@ class EReferralDirectMessagingAndRevocationUnitTest {
     private EReferralMessageLogDao messageLogDao;
     private EReferralCommunicationDao communicationDao;
     private EReferralQuestionnaireResponseDao qrDao;
+    private io.github.carlos_emr.carlos.managers.SecurityInfoManager securityInfoManager;
     private EReferralRevocationService revocationService;
     private EReferralDirectMessagingService messagingService;
 
@@ -139,6 +140,10 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         requestDao = mock(EReferralRequestDao.class);
         when(requestDao.findByFhirServiceRequestId(anyString())).thenAnswer(inv ->
                 Optional.ofNullable(requestStore.get(inv.getArgument(0, String.class))));
+        when(requestDao.find(any(Long.class))).thenAnswer(inv -> {
+            Long id = inv.getArgument(0);
+            return requestStore.values().stream().filter(r -> id.equals(r.getId())).findFirst().orElse(null);
+        });
         doAnswer(inv -> {
             EReferralRequest r = inv.getArgument(0);
             if (r.getId() == null) {
@@ -207,11 +212,17 @@ class EReferralDirectMessagingAndRevocationUnitTest {
             return q;
         }).when(qrDao).merge(any(EReferralQuestionnaireResponse.class));
 
+        securityInfoManager = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        when(securityInfoManager.hasPrivilege(any(), org.mockito.ArgumentMatchers.eq("_demographic"),
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("1001")))
+                .thenReturn(true);
+
         revocationService = new EReferralRevocationService(
                 requestDao, communicationDao, qrDao, null, fixedClock);
         messagingService = new EReferralDirectMessagingService(
                 onAvailability, configDao, requestDao, messageLogDao, communicationDao, qrDao,
-                revocationService, new SdcQuestionnaireService(), null, null, null, null, fixedClock);
+                revocationService, new SdcQuestionnaireService(), null, null, null,
+                securityInfoManager, null, fixedClock);
     }
 
     @Test
@@ -433,6 +444,107 @@ class EReferralDirectMessagingAndRevocationUnitTest {
         assertThat(resp.getStatus()).isEqualTo(200);
         assertThat(resp.getContentType()).startsWith("application/fhir+json");
         assertThat(resp.getContentAsString()).contains("notify-add-process-request");
+    }
+
+    @Test
+    void shouldEnforceSmartPatientIsolation3903AuthAnd409RevokedImmutability_andPurgeStagedAttachments() {
+        // Phase C M3: wire real EReferralStagedAttachmentPurger on revocationService
+        io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao attDao =
+                mock(io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao.class);
+        io.github.carlos_emr.carlos.commn.model.EReferAttachment stagedBatch =
+                new io.github.carlos_emr.carlos.commn.model.EReferAttachment();
+        stagedBatch.setDemographicNo(1001);
+        stagedBatch.setArchived(false);
+        stagedBatch.setAttachments(new java.util.ArrayList<>(List.of(
+                new io.github.carlos_emr.carlos.commn.model.EReferAttachmentData())));
+        when(attDao.getRecentByDemographic(org.mockito.ArgumentMatchers.eq(1001), any()))
+                .thenReturn(stagedBatch)
+                .thenReturn(null);
+        revocationService.setStagedAttachmentPurger(
+                new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralStagedAttachmentPurger(
+                        requestDao, attDao));
+
+        // Phase C B3a: patient/* SMART token bound to 1001 MUST NOT create or mutate Patient 2002
+        SmartAuthorizationService.SmartPrincipal pat1001Principal = new SmartAuthorizationService.SmartPrincipal(
+                "g-pat-1001", "client-1", "999998", 1, 1001, null, null,
+                "patient/Bundle.c patient/ServiceRequest.crus", null, "NATIVE_MFA");
+        Bundle addPat2002 = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-cross-2002",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                buildFakeServiceRequest("fake-sr-2002", "eReferral"), buildFakePatient("2002"), List.of());
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(addPat2002), pat1001Principal, "corr-b3-cross"))
+                .isInstanceOf(EReferralMessageValidationException.class)
+                .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(403));
+
+        // Phase C B3b: user/* SMART token lacking #3903 chart authorization for Patient 2002 -> 403
+        SmartAuthorizationService.SmartPrincipal userPrincipal = new SmartAuthorizationService.SmartPrincipal(
+                "g-user-1", "client-1", "999998", 1, null, null, null,
+                "user/Bundle.c user/ServiceRequest.crus", null, "NATIVE_MFA");
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(addPat2002), userPrincipal, "corr-b3-3903"))
+                .isInstanceOf(EReferralMessageValidationException.class)
+                .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(403));
+
+        // Create and revoke a valid referral for Patient 1001 -> M3 staged attachment batch MUST be archived & cleared
+        String srId = "fake-sr-immut-1";
+        ServiceRequest sr = buildFakeServiceRequest(srId, "eReferral");
+        Patient pat1001 = buildFakePatient("1001");
+        Bundle createBundle = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-immut-add",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, pat1001, List.of());
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(createBundle), pat1001Principal, "corr-immut-add");
+
+        Bundle revBundle = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-immut-rev",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, null, List.of());
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(revBundle), pat1001Principal, "corr-immut-rev");
+        assertThat(requestStore.get(srId).isRevoked()).isTrue();
+        assertThat(stagedBatch.isArchived()).isTrue();
+        assertThat(stagedBatch.getAttachments()).isEmpty();
+        verify(attDao).merge(stagedBatch);
+
+        // Phase C B3c: ALL inbound mutations against already-revoked ServiceRequest MUST fail closed with 409!
+        Bundle reAdd = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-immut-readd",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, pat1001, List.of());
+        Bundle dataCorr = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_DATA_CORRECTION, "mh-immut-dc",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, pat1001, List.of());
+        ServiceRequest routed = new ServiceRequest();
+        routed.setId("fake-ci-rev");
+        routed.setStatus(ServiceRequest.ServiceRequestStatus.ACTIVE);
+        routed.addBasedOn(new Reference("ServiceRequest/" + srId));
+        Bundle routing = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_ADD_SERVICE_RECORD, "mh-immut-route",
+                "https://intake.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                routed, null, List.of());
+        Bundle taskUpd = EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-immut-task", null,
+                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                srId, Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_EREFERRAL, null, false);
+        Appointment appt = new Appointment();
+        appt.setId("fake-appt-rev");
+        appt.setStatus(Appointment.AppointmentStatus.BOOKED);
+        appt.setStart(Date.from(Instant.parse("2027-02-01T14:00:00Z")));
+        Bundle addAppt = EReferralMessageBundleBuilder.buildAppointmentBundle(
+                "mh-immut-appt", "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                srId, appt);
+
+        for (Bundle forbidden : List.of(reAdd, dataCorr, routing, taskUpd, addAppt)) {
+            assertThatThrownBy(() -> messagingService.processInboundMessage(
+                    EReferralMessageBundleBuilder.encode(forbidden), pat1001Principal, "corr-immut-409"))
+                    .isInstanceOf(EReferralMessageValidationException.class)
+                    .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus())
+                            .isEqualTo(409));
+        }
+        assertThat(requestStore.get(srId).isRevoked()).isTrue();
     }
 
     private static ServiceRequest buildFakeServiceRequest(String id, String categoryCode) {

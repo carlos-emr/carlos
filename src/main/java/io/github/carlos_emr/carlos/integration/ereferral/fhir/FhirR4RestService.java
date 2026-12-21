@@ -23,8 +23,12 @@
 package io.github.carlos_emr.carlos.integration.ereferral.fhir;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
+import io.github.carlos_emr.carlos.commn.dao.CtlDocumentDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.DocumentDao;
+import io.github.carlos_emr.carlos.commn.model.Clinic;
+import io.github.carlos_emr.carlos.commn.model.CtlDocument;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Document;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -45,6 +49,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -73,17 +78,23 @@ public class FhirR4RestService {
 
     private static final int DEFAULT_COUNT = 20;
     private static final int MAX_COUNT = 100;
+    private static final String DEFAULT_QUESTIONNAIRE_ID = "q-ontario-ereferral-intake";
+    private static final String DEFAULT_QUESTIONNAIRE_URL =
+            "http://ehealthontario.ca/fhir/Questionnaire/ontario-ereferral-intake";
 
     private final SmartFeatureAvailability availability;
     private final DemographicDao demographicDao;
     private final ProviderDao providerDao;
     private final DocumentDao documentDao;
+    private final CtlDocumentDao ctlDocumentDao;
+    private final ClinicDAO clinicDao;
     private final EReferralRequestDao requestDao;
     private final EReferralCommunicationDao communicationDao;
     private final EReferralQuestionnaireResponseDao qrDao;
     private final SecurityInfoManager securityInfoManager;
     private final SmartAuditService auditService;
 
+    /** Backward-compatible 9-arg constructor (fails closed on DocumentReference reads without CtlDocumentDao). */
     public FhirR4RestService(
             SmartFeatureAvailability availability,
             DemographicDao demographicDao,
@@ -94,10 +105,39 @@ public class FhirR4RestService {
             EReferralQuestionnaireResponseDao qrDao,
             SecurityInfoManager securityInfoManager,
             SmartAuditService auditService) {
+        this(
+                availability,
+                demographicDao,
+                providerDao,
+                documentDao,
+                null,
+                null,
+                requestDao,
+                communicationDao,
+                qrDao,
+                securityInfoManager,
+                auditService);
+    }
+
+    /** Full Spring-wired constructor with {@link CtlDocumentDao} ownership enforcement and {@link ClinicDAO}. */
+    public FhirR4RestService(
+            SmartFeatureAvailability availability,
+            DemographicDao demographicDao,
+            ProviderDao providerDao,
+            DocumentDao documentDao,
+            CtlDocumentDao ctlDocumentDao,
+            ClinicDAO clinicDao,
+            EReferralRequestDao requestDao,
+            EReferralCommunicationDao communicationDao,
+            EReferralQuestionnaireResponseDao qrDao,
+            SecurityInfoManager securityInfoManager,
+            SmartAuditService auditService) {
         this.availability = Objects.requireNonNull(availability, "availability");
         this.demographicDao = demographicDao;
         this.providerDao = providerDao;
         this.documentDao = documentDao;
+        this.ctlDocumentDao = ctlDocumentDao;
+        this.clinicDao = clinicDao;
         this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
         this.communicationDao = communicationDao;
         this.qrDao = qrDao;
@@ -126,9 +166,14 @@ public class FhirR4RestService {
             case "PractitionerRole" -> readPractitionerRole(resourceId);
             case "ServiceRequest" -> readServiceRequest(principal, scopeCtx, resourceId);
             case "Task" -> readTask(principal, scopeCtx, resourceId);
+            case "Appointment" -> readAppointment(principal, scopeCtx, resourceId);
             case "Communication" -> readCommunication(principal, scopeCtx, resourceId);
+            case "Questionnaire" -> readQuestionnaire(resourceId);
             case "QuestionnaireResponse" -> readQuestionnaireResponse(principal, scopeCtx, resourceId);
             case "DocumentReference" -> readDocumentReference(principal, scopeCtx, resourceId);
+            case "Organization" -> readOrganization(resourceId);
+            case "Location" -> readLocation(resourceId);
+            case "HealthcareService" -> readHealthcareService(resourceId);
             default -> throw new SmartProtocolException(404, "not_found", "Resource not found");
         };
 
@@ -157,11 +202,16 @@ public class FhirR4RestService {
             case "Patient" -> searchPatients(principal, scopeCtx, safeParams);
             case "ServiceRequest" -> searchServiceRequests(principal, scopeCtx, safeParams);
             case "Task" -> searchTasks(principal, scopeCtx, safeParams);
+            case "Appointment" -> searchAppointments(principal, scopeCtx, safeParams);
             case "Communication" -> searchCommunications(principal, scopeCtx, safeParams);
+            case "Questionnaire" -> searchQuestionnaires(safeParams);
             case "QuestionnaireResponse" -> searchQuestionnaireResponses(principal, scopeCtx, safeParams);
             case "DocumentReference" -> searchDocumentReferences(principal, scopeCtx, safeParams);
             case "Practitioner" -> searchPractitioners(safeParams);
             case "PractitionerRole" -> searchPractitionerRoles(safeParams);
+            case "Organization" -> searchOrganizations(safeParams);
+            case "Location" -> searchLocations(safeParams);
+            case "HealthcareService" -> searchHealthcareServices(safeParams);
             default -> List.of();
         };
 
@@ -243,6 +293,18 @@ public class FhirR4RestService {
         return FhirR4RestResourceMapper.toFhirTask(req);
     }
 
+    private Resource readAppointment(
+            SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx, String id) {
+        String srId = id.startsWith("appt-") ? id.substring("appt-".length()) : id;
+        EReferralRequest req = requestDao.findByFhirServiceRequestId(srId)
+                .orElseThrow(() -> new SmartProtocolException(404, "not_found", "Appointment not found"));
+        enforcePatientAccess(principal, scopeCtx, req.getDemographicNo());
+        if (req.isRevoked()) {
+            throw new SmartProtocolException(410, "gone", "Appointment refers to a revoked ServiceRequest");
+        }
+        return FhirR4RestResourceMapper.toFhirAppointment(req);
+    }
+
     private Resource readCommunication(
             SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx, String id) {
         if (communicationDao == null) {
@@ -251,13 +313,22 @@ public class FhirR4RestService {
         EReferralCommunication comm = communicationDao.findByFhirCommunicationId(id)
                 .orElseThrow(() -> new SmartProtocolException(404, "not_found", "Communication not found"));
         EReferralRequest parent = requestDao.find(comm.getEreferralRequestId());
-        if (parent != null) {
-            enforcePatientAccess(principal, scopeCtx, parent.getDemographicNo());
-            if (parent.isRevoked() || comm.isPayloadRedacted()) {
-                throw new SmartProtocolException(410, "gone", "Communication was redacted on revocation");
-            }
+        if (parent == null) {
+            throw new SmartProtocolException(404, "not_found", "Communication parent ServiceRequest not found");
+        }
+        enforcePatientAccess(principal, scopeCtx, parent.getDemographicNo());
+        if (parent.isRevoked() || comm.isPayloadRedacted()) {
+            throw new SmartProtocolException(410, "gone", "Communication was redacted on revocation");
         }
         return FhirR4RestResourceMapper.toFhirCommunication(comm, parent);
+    }
+
+    private Resource readQuestionnaire(String id) {
+        if (DEFAULT_QUESTIONNAIRE_ID.equals(id)) {
+            return FhirR4RestResourceMapper.toFhirQuestionnaire(
+                    DEFAULT_QUESTIONNAIRE_ID, DEFAULT_QUESTIONNAIRE_URL, "Ontario eReferral Intake Questionnaire");
+        }
+        throw new SmartProtocolException(404, "not_found", "Questionnaire not found");
     }
 
     private Resource readQuestionnaireResponse(
@@ -268,11 +339,12 @@ public class FhirR4RestService {
         EReferralQuestionnaireResponse row = qrDao.findByFhirQrId(id)
                 .orElseThrow(() -> new SmartProtocolException(404, "not_found", "QuestionnaireResponse not found"));
         EReferralRequest parent = requestDao.find(row.getEreferralRequestId());
-        if (parent != null) {
-            enforcePatientAccess(principal, scopeCtx, parent.getDemographicNo());
-            if (parent.isRevoked() || row.getResponseJson() == null) {
-                throw new SmartProtocolException(410, "gone", "QuestionnaireResponse erased on revocation");
-            }
+        if (parent == null) {
+            throw new SmartProtocolException(404, "not_found", "QuestionnaireResponse parent ServiceRequest not found");
+        }
+        enforcePatientAccess(principal, scopeCtx, parent.getDemographicNo());
+        if (parent.isRevoked() || row.getResponseJson() == null) {
+            throw new SmartProtocolException(410, "gone", "QuestionnaireResponse erased on revocation");
         }
         return FhirR4RestResourceMapper.toFhirQuestionnaireResponse(row, parent);
     }
@@ -280,18 +352,66 @@ public class FhirR4RestService {
     private Resource readDocumentReference(
             SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx, String id) {
         int docNo = parsePositiveInt(id);
-        if (docNo <= 0 || documentDao == null) {
+        if (docNo <= 0 || documentDao == null || ctlDocumentDao == null) {
             throw new SmartProtocolException(404, "not_found", "DocumentReference not found");
         }
         Document doc = documentDao.getDocument(String.valueOf(docNo));
-        if (doc == null) {
+        if (doc == null || "D".equals(doc.getStatus())) {
             throw new SmartProtocolException(404, "not_found", "DocumentReference not found");
         }
-        int targetDemo = principal.demographicNo() != null ? principal.demographicNo() : 0;
-        if (targetDemo > 0) {
-            enforcePatientAccess(principal, scopeCtx, targetDemo);
+        List<CtlDocument> links = ctlDocumentDao.findByDocumentNoAndModule(docNo, "demographic");
+        Integer owningDemo = resolveSingleDocumentOwner(links);
+        if (owningDemo == null || owningDemo <= 0) {
+            throw new SmartProtocolException(404, "not_found", "DocumentReference not linked to a single patient");
         }
-        return FhirR4RestResourceMapper.toFhirDocumentReference(doc, targetDemo);
+        enforcePatientAccess(principal, scopeCtx, owningDemo);
+        return FhirR4RestResourceMapper.toFhirDocumentReference(doc, owningDemo);
+    }
+
+    private Resource readOrganization(String id) {
+        if (!FhirR4RestResourceMapper.LOCAL_ORGANIZATION_ID.equals(id)) {
+            throw new SmartProtocolException(404, "not_found", "Organization not found");
+        }
+        Clinic clinic = clinicDao != null ? clinicDao.getClinic() : null;
+        return FhirR4RestResourceMapper.toFhirOrganization(clinic);
+    }
+
+    private Resource readLocation(String id) {
+        if (!FhirR4RestResourceMapper.LOCAL_LOCATION_ID.equals(id)) {
+            throw new SmartProtocolException(404, "not_found", "Location not found");
+        }
+        Clinic clinic = clinicDao != null ? clinicDao.getClinic() : null;
+        return FhirR4RestResourceMapper.toFhirLocation(clinic);
+    }
+
+    private Resource readHealthcareService(String id) {
+        if (!FhirR4RestResourceMapper.LOCAL_HEALTHCARE_SERVICE_ID.equals(id)) {
+            throw new SmartProtocolException(404, "not_found", "HealthcareService not found");
+        }
+        Clinic clinic = clinicDao != null ? clinicDao.getClinic() : null;
+        return FhirR4RestResourceMapper.toFhirHealthcareService(clinic);
+    }
+
+    private static Integer resolveSingleDocumentOwner(List<CtlDocument> links) {
+        if (links == null || links.isEmpty()) {
+            return null;
+        }
+        Integer resolved = null;
+        for (CtlDocument link : links) {
+            if (link == null || link.getId() == null) {
+                continue;
+            }
+            Integer modId = link.getId().getModuleId();
+            if (modId == null || modId <= 0) {
+                continue;
+            }
+            if (resolved == null) {
+                resolved = modId;
+            } else if (!resolved.equals(modId)) {
+                return null;
+            }
+        }
+        return resolved;
     }
 
     private List<Resource> searchPatients(
@@ -517,6 +637,76 @@ public class FhirR4RestService {
         return out;
     }
 
+    private List<Resource> searchAppointments(
+            SmartAuthorizationService.SmartPrincipal principal,
+            ScopeContext scopeCtx,
+            Map<String, String> params) {
+        Integer targetDemo = resolveSearchPatientFilter(principal, scopeCtx, params.get("patient"));
+        String basedOn = params.get("based-on");
+        List<EReferralRequest> rows;
+        if (basedOn != null && !basedOn.isBlank()) {
+            String srId = basedOn.contains("/") ? basedOn.substring(basedOn.lastIndexOf('/') + 1) : basedOn.trim();
+            rows = requestDao.findByFhirServiceRequestId(srId).map(List::of).orElse(List.of());
+        } else if (targetDemo != null) {
+            rows = requestDao.findByDemographicNo(targetDemo, MAX_COUNT);
+        } else {
+            rows = requestDao.findRecent(MAX_COUNT);
+        }
+        String filterStatus = normalize(params.get("status"));
+        List<Resource> out = new ArrayList<>();
+        for (EReferralRequest req : rows) {
+            if (req.isRevoked() || !isPatientAllowed(principal, scopeCtx, req.getDemographicNo())) {
+                continue;
+            }
+            var appt = FhirR4RestResourceMapper.toFhirAppointment(req);
+            if (filterStatus != null && (appt.getStatus() == null
+                    || !appt.getStatus().toCode().toLowerCase(Locale.ROOT).equals(filterStatus))) {
+                continue;
+            }
+            out.add(appt);
+        }
+        return out;
+    }
+
+    private List<Resource> searchQuestionnaires(Map<String, String> params) {
+        String filterUrl = params.get("url");
+        String filterId = params.get("_id");
+        Map<String, Resource> byId = new LinkedHashMap<>();
+        if ((filterId == null || filterId.isBlank() || DEFAULT_QUESTIONNAIRE_ID.equals(filterId.trim()))
+                && (filterUrl == null || filterUrl.isBlank() || DEFAULT_QUESTIONNAIRE_URL.equals(filterUrl.trim()))) {
+            byId.put(DEFAULT_QUESTIONNAIRE_ID, FhirR4RestResourceMapper.toFhirQuestionnaire(
+                    DEFAULT_QUESTIONNAIRE_ID, DEFAULT_QUESTIONNAIRE_URL, "Ontario eReferral Intake Questionnaire"));
+        }
+        return new ArrayList<>(byId.values());
+    }
+
+    private List<Resource> searchOrganizations(Map<String, String> params) {
+        String id = params.get("_id");
+        if (id != null && !id.isBlank() && !FhirR4RestResourceMapper.LOCAL_ORGANIZATION_ID.equals(id.trim())) {
+            return List.of();
+        }
+        Clinic clinic = clinicDao != null ? clinicDao.getClinic() : null;
+        return List.of(FhirR4RestResourceMapper.toFhirOrganization(clinic));
+    }
+
+    private List<Resource> searchLocations(Map<String, String> params) {
+        String id = params.get("_id");
+        if (id != null && !id.isBlank() && !FhirR4RestResourceMapper.LOCAL_LOCATION_ID.equals(id.trim())) {
+            return List.of();
+        }
+        Clinic clinic = clinicDao != null ? clinicDao.getClinic() : null;
+        return List.of(FhirR4RestResourceMapper.toFhirLocation(clinic));
+    }
+
+    private List<Resource> searchHealthcareServices(Map<String, String> params) {
+        String id = params.get("_id");
+        if (id != null && !id.isBlank() && !FhirR4RestResourceMapper.LOCAL_HEALTHCARE_SERVICE_ID.equals(id.trim())) {
+            return List.of();
+        }
+        Clinic clinic = clinicDao != null ? clinicDao.getClinic() : null;
+        return List.of(FhirR4RestResourceMapper.toFhirHealthcareService(clinic));
+    }
+
     private List<Resource> searchPractitioners(Map<String, String> params) {
         if (providerDao == null) {
             return List.of();
@@ -542,9 +732,13 @@ public class FhirR4RestService {
         return List.of();
     }
 
-    private record ScopeContext(boolean patientAllowed, boolean userOrSystemAllowed) {
+    private record ScopeContext(boolean patientAllowed, boolean userAllowed, boolean systemAllowed) {
         boolean patientScopedOnly() {
-            return patientAllowed && !userOrSystemAllowed;
+            return patientAllowed && !userAllowed && !systemAllowed;
+        }
+
+        boolean systemOnly() {
+            return systemAllowed && !patientAllowed && !userAllowed;
         }
     }
 
@@ -556,14 +750,15 @@ public class FhirR4RestService {
         List<SmartScopeParser.ParsedScope> scopes = SmartScopeParser.parse(principal.grantedScopes());
         boolean patientOk = scopes.stream().anyMatch(s ->
                 "patient".equals(s.context()) && s.allows(resourceType, permission));
-        boolean userOrSystemOk = scopes.stream().anyMatch(s ->
-                ("user".equals(s.context()) || "system".equals(s.context()))
-                        && s.allows(resourceType, permission));
-        if (!patientOk && !userOrSystemOk) {
+        boolean userOk = scopes.stream().anyMatch(s ->
+                "user".equals(s.context()) && s.allows(resourceType, permission));
+        boolean systemOk = scopes.stream().anyMatch(s ->
+                "system".equals(s.context()) && s.allows(resourceType, permission));
+        if (!patientOk && !userOk && !systemOk) {
             throw new SmartProtocolException(
                     403, "insufficient_scope", "Token lacks required SMART scope for " + resourceType);
         }
-        return new ScopeContext(patientOk, userOrSystemOk);
+        return new ScopeContext(patientOk, userOk, systemOk);
     }
 
     private Integer resolveSearchPatientFilter(
@@ -577,6 +772,10 @@ public class FhirR4RestService {
                 throw new SmartProtocolException(
                         403, "access_denied", "Patient-scoped token cannot access another patient");
             }
+            if (!isUserChartAuthorized(principal, boundDemo)) {
+                throw new SmartProtocolException(
+                        403, "access_denied", "Clinician lacks chart access privilege");
+            }
             return boundDemo;
         }
         if (requestedDemo > 0) {
@@ -589,7 +788,7 @@ public class FhirR4RestService {
     private void enforcePatientAccess(
             SmartAuthorizationService.SmartPrincipal principal, ScopeContext scopeCtx, Integer demographicNo) {
         if (demographicNo == null || demographicNo <= 0) {
-            return;
+            throw new SmartProtocolException(403, "access_denied", "Valid patient context is required");
         }
         if (scopeCtx.patientScopedOnly()) {
             int boundDemo = requireBoundPatient(principal);
@@ -597,6 +796,14 @@ public class FhirR4RestService {
                 throw new SmartProtocolException(
                         403, "access_denied", "Patient-scoped token cannot read another patient");
             }
+            if (!isUserChartAuthorized(principal, demographicNo)) {
+                throw new SmartProtocolException(
+                        403, "access_denied", "Clinician lacks chart access privilege");
+            }
+            return;
+        }
+        if (scopeCtx.systemOnly()
+                && (principal == null || principal.providerNo() == null || principal.providerNo().isBlank())) {
             return;
         }
         if (!isUserChartAuthorized(principal, demographicNo)) {
@@ -610,14 +817,22 @@ public class FhirR4RestService {
             return false;
         }
         if (scopeCtx.patientScopedOnly()) {
-            return Objects.equals(principal.demographicNo(), demographicNo);
+            return Objects.equals(principal.demographicNo(), demographicNo)
+                    && isUserChartAuthorized(principal, demographicNo);
+        }
+        if (scopeCtx.systemOnly()
+                && (principal == null || principal.providerNo() == null || principal.providerNo().isBlank())) {
+            return true;
         }
         return isUserChartAuthorized(principal, demographicNo);
     }
 
     private boolean isUserChartAuthorized(SmartAuthorizationService.SmartPrincipal principal, int demographicNo) {
-        if (securityInfoManager == null || principal.providerNo() == null) {
-            return true;
+        if (securityInfoManager == null
+                || principal == null
+                || principal.providerNo() == null
+                || principal.providerNo().isBlank()) {
+            return false;
         }
         LoggedInInfo syntheticInfo = new LoggedInInfo();
         Provider p = new Provider();

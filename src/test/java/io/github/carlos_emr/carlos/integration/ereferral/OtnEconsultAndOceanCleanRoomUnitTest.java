@@ -146,13 +146,17 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
         action.setDemographicNo("1001");
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class);
 
-        // Granted _con r + _demographic r, STEP_UP_REQUIRED -> redirects to ONE ID login returning to ECONSULT_RESUME
+        // Granted _con r + _demographic r, STEP_UP_REQUIRED -> renders CSRF-protected stepUp JSP (POST /oneId/connect)
         when(sec.hasPrivilege(any(), eq("_con"), eq("r"), eq(null))).thenReturn(true);
         when(sec.hasPrivilege(any(), eq("_demographic"), eq("r"), eq("1001"))).thenReturn(true);
         when(launch.prepareLaunch(any(), any(), any())).thenReturn(
                 ContextualLaunchResult.stepUpRequired(OneIdReturnDestination.ECONSULT_RESUME, "NO_ACTIVE_GRANT"));
-        action.execute();
-        assertThat(resp.getRedirectedUrl()).isEqualTo("/carlos/oneId/login?returnTo=ECONSULT_RESUME");
+        String stepUpResult = action.execute();
+        assertThat(stepUpResult).isEqualTo("stepUp");
+        assertThat(resp.getRedirectedUrl()).isNull();
+        assertThat(req.getAttribute("econsultResumeStatus")).isEqualTo("STEP_UP_REQUIRED");
+        assertThat(req.getAttribute("econsultStepUpDestination")).isEqualTo("ECONSULT_RESUME");
+        assertThat(req.getAttribute("econsultResumeLocale")).isNotNull();
 
         // READY -> redirects directly to validated HTTPS OTNhub launch URL
         MockHttpServletResponse readyResp = new MockHttpServletResponse();
@@ -163,6 +167,57 @@ class OtnEconsultAndOceanCleanRoomUnitTest {
                         Instant.parse("2026-12-21T07:10:00Z"), "topic-1", "uao-1"));
         action.execute();
         assertThat(readyResp.getRedirectedUrl()).isEqualTo("https://otnhub.example.test/econsult?launch=opaque");
+    }
+
+    @Test
+    void shouldIncludeCsrfGuardEliminateInlineScriptsHardenOceanJsAndDefineI18nKeys() throws Exception {
+        // Phase C M1: all POST JSPs include /csrfguard and smart/denied.jsp has zero inline <script>
+        for (String jsp : List.of(
+                "src/main/webapp/WEB-INF/jsp/integration/smart/adminClients.jsp",
+                "src/main/webapp/WEB-INF/jsp/integration/ereferral/adminSettings.jsp",
+                "src/main/webapp/WEB-INF/jsp/integration/ereferral/detail.jsp",
+                "src/main/webapp/WEB-INF/jsp/launch/econsultResume.jsp")) {
+            String text = java.nio.file.Files.readString(java.nio.file.Path.of(jsp), StandardCharsets.UTF_8);
+            assertThat(text).as("%s must include /csrfguard", jsp).contains("/csrfguard");
+        }
+        String resumeJsp = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/launch/econsultResume.jsp"), StandardCharsets.UTF_8);
+        assertThat(resumeJsp).contains("/oneId/connect").contains("returnDestination");
+
+        String deniedJsp = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/webapp/WEB-INF/jsp/smart/denied.jsp"), StandardCharsets.UTF_8);
+        assertThat(deniedJsp)
+                .doesNotContain("<script>")
+                .contains("data-redirect-url")
+                .contains("/js/integration/ereferral-ui.js");
+
+        // Phase C Minor 17: Ocean JS rejects IPv4 & local/internal TLDs and has zero vendor brand names
+        for (String js : List.of(
+                "src/main/webapp/js/custom/ocean/global.js",
+                "src/main/webapp/js/custom/ocean/cme.js",
+                "src/main/webapp/js/custom/ocean/conreq.js")) {
+            String src = java.nio.file.Files.readString(java.nio.file.Path.of(js), StandardCharsets.UTF_8);
+            assertThat(src).doesNotContainIgnoringCase("cognisantmd")
+                    .contains("IPV4_PATTERN")
+                    .contains(".localhost")
+                    .contains(".local")
+                    .contains(".internal");
+        }
+
+        // Phase C Minor 18: localized confirm attribute and all 5 i18n bundles define encounter.LeftNavBar.eConsult
+        String uiJs = java.nio.file.Files.readString(
+                java.nio.file.Path.of("src/main/webapp/js/integration/ereferral-ui.js"), StandardCharsets.UTF_8);
+        assertThat(uiJs).contains("data-confirm-message").doesNotContain("Revoke this referral");
+        for (String locale : List.of("en", "es", "fr", "pl", "pt_BR")) {
+            String props = java.nio.file.Files.readString(
+                    java.nio.file.Path.of("src/main/resources/oscarResources_" + locale + ".properties"),
+                    StandardCharsets.UTF_8);
+            assertThat(props)
+                    .contains("encounter.LeftNavBar.eConsult=")
+                    .contains("ereferral.confirm.revoke=")
+                    .contains("smart.launch.stepup.notice=")
+                    .contains("smart.launch.stepup.btn=");
+        }
     }
 
     @Test

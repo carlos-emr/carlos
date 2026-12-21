@@ -152,12 +152,20 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
             if (!request.isSecure()) {
                 throw new SmartProtocolException(400, "https_required", "HTTPS transport is required");
             }
+            checkRequestLimits(request, path);
+
+            // Check CDS maintenance BEFORE any DB reads (applyCorsHeaders / loadEnabledSmartConfig)
+            // so CdsJdbcAdmissionGuard never throws during maintenance and /fhir/r4/* returns 503.
+            if (maintenanceFilter.blocksClinicalAccess(request)) {
+                throw new SmartProtocolException(
+                        503, "temporarily_unavailable", "Clinical access paused during maintenance");
+            }
+
             applyCorsHeaders(request, response);
             if ("OPTIONS".equals(request.getMethod())) {
                 response.setStatus(HttpServletResponse.SC_NO_CONTENT);
                 return;
             }
-            checkRequestLimits(request, path);
 
             Optional<SmartPlatformConfig> enabledConfigOpt = authorizationService.loadEnabledSmartConfig();
             if (enabledConfigOpt.isEmpty()) {
@@ -184,10 +192,6 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
             } else if (TOKEN_PATH.equals(path)) {
                 requireMethod(request, "POST");
                 response.setHeader("Pragma", "no-cache");
-                if (maintenanceFilter.blocksClinicalAccess(request)) {
-                    throw new SmartProtocolException(
-                            503, "temporarily_unavailable", "Clinical access paused during maintenance");
-                }
                 if (!isFormUrlEncoded(request.getContentType())) {
                     throw new SmartProtocolException(
                             400, "invalid_request", "Token endpoint requires application/x-www-form-urlencoded");
@@ -232,6 +236,7 @@ public class FhirSmartProtocolFilter extends OncePerRequestFilter {
 
         response.setContentType(contentType);
         response.setContentLength(body.size());
+        // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- serialized JSON/FHIR-JSON buffer with explicit content type and X-Content-Type-Options: nosniff
         body.writeTo(response.getOutputStream());
     }
 

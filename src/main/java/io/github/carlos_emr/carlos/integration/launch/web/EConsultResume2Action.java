@@ -113,6 +113,12 @@ public class EConsultResume2Action extends ActionSupport {
             request.setAttribute("econsultResumeStatus", result.status().name());
             if (result.status() == ContextualLaunchResult.Status.READY) {
                 request.setAttribute("econsultLaunchUrl", result.launchUrl());
+            } else if (result.status() == ContextualLaunchResult.Status.STEP_UP_REQUIRED) {
+                String destName = result.returnDestination() != null
+                        ? result.returnDestination().name()
+                        : "ECONSULT_RESUME";
+                request.setAttribute("econsultStepUpDestination", destName);
+                request.setAttribute("econsultErrorCategory", result.errorCategory());
             } else {
                 request.setAttribute("econsultErrorCategory", result.errorCategory());
             }

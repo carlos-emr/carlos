@@ -105,7 +105,13 @@ public class ViewEReferralWorkqueue2Action extends ActionSupport {
             }
             rows = requestDao.findByDemographicNo(demoId, DEFAULT_LIMIT);
         } else {
-            rows = requestDao.findRecent(DEFAULT_LIMIT);
+            rows = requestDao.findRecent(DEFAULT_LIMIT).stream()
+                    .filter(row -> row != null
+                            && row.getDemographicNo() != null
+                            && row.getDemographicNo() > 0
+                            && securityInfoManager.hasPrivilege(
+                                    loggedInInfo, "_demographic", "r", String.valueOf(row.getDemographicNo())))
+                    .toList();
         }
 
         request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));

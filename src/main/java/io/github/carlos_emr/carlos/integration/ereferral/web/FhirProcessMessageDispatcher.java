@@ -95,12 +95,7 @@ public class FhirProcessMessageDispatcher implements FhirR4EndpointDispatcher {
 
         try {
             EReferralDirectMessagingService.ProcessMessageResult result =
-                    messagingService.processInboundMessage(
-                            rawBody,
-                            principal.clientId(),
-                            principal.providerNo(),
-                            principal.demographicNo(),
-                            correlationId);
+                    messagingService.processInboundMessage(rawBody, principal, correlationId);
             writeFhirJson(response, result.httpStatus(), result.responseJson());
         } catch (EReferralMessageValidationException ex) {
             writeOperationOutcome(response, ex.getHttpStatus(), ex.getIssueCode(), ex.getMessage(), correlationId);

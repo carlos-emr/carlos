@@ -142,8 +142,17 @@ public class SaveEReferralSettings2Action extends ActionSupport {
             return NONE;
         }
 
-        validateOptionalHttps(fhirBaseUrl, "fhir_base_url");
-        validateOptionalHttps(otnhubLaunchUrl, "otnhub_launch_url");
+        String normalizedPccg;
+        String normalizedAllowedOrigins;
+        try {
+            validateOptionalHttps(fhirBaseUrl, "fhir_base_url");
+            validateOptionalHttps(otnhubLaunchUrl, "otnhub_launch_url");
+            normalizedPccg = validateOptionalPccgEndpoint(pccgEndpointUrl);
+            normalizedAllowedOrigins = validateOptionalAllowedOrigins(allowedPartnerOrigins);
+        } catch (io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException invalid) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
 
         SmartPlatformConfig config = configDao.findSingleton().orElseGet(() -> {
             SmartPlatformConfig created = new SmartPlatformConfig();
@@ -156,9 +165,9 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         config.setContextualLaunchEnabled(contextualLaunchEnabled);
         config.setCwmAnalyticsEnabled(cwmAnalyticsEnabled);
         config.setFhirBaseUrl(trimToNull(fhirBaseUrl));
-        config.setPccgEndpointUrl(trimToNull(pccgEndpointUrl));
+        config.setPccgEndpointUrl(normalizedPccg);
         config.setOtnhubLaunchUrl(trimToNull(otnhubLaunchUrl));
-        config.setAllowedPartnerOrigins(trimToNull(allowedPartnerOrigins));
+        config.setAllowedPartnerOrigins(normalizedAllowedOrigins);
         config.setMaxRetryAttempts(Math.max(1, Math.min(maxRetryAttempts, 10)));
         config.setLastUpdateUser(loggedInInfo.getLoggedInProviderNo());
         config.setLastUpdateDate(clock.instant());
@@ -181,6 +190,41 @@ public class SaveEReferralSettings2Action extends ActionSupport {
         if (url != null && !url.isBlank()) {
             originValidator.validateHttpsUri(url.trim(), fieldName);
         }
+    }
+
+    private String validateOptionalPccgEndpoint(String raw) {
+        String trimmed = trimToNull(raw);
+        if (trimmed == null) {
+            return null;
+        }
+        if (trimmed.startsWith("/")) {
+            if (trimmed.startsWith("//")
+                    || trimmed.contains("..")
+                    || !trimmed.matches("^/[A-Za-z0-9._~:/@!$&'()*+,;=-]{1,500}$")) {
+                throw new io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException(
+                        400, "invalid_request", "Invalid relative pccg_endpoint_url path");
+            }
+            return trimmed;
+        }
+        originValidator.validateHttpsUri(trimmed, "pccg_endpoint_url");
+        return trimmed;
+    }
+
+    private String validateOptionalAllowedOrigins(String raw) {
+        String trimmed = trimToNull(raw);
+        if (trimmed == null) {
+            return null;
+        }
+        String[] tokens = trimmed.split("[\\s,;]+");
+        java.util.List<String> canonical = new java.util.ArrayList<>();
+        for (String token : tokens) {
+            if (token.isBlank()) {
+                continue;
+            }
+            java.net.URI validated = originValidator.validateHttpsUri(token.trim(), "allowed_partner_origins");
+            canonical.add(originValidator.canonicalOrigin(validated));
+        }
+        return canonical.isEmpty() ? null : String.join("\n", canonical);
     }
 
     private static String trimToNull(String raw) {

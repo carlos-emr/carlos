@@ -25,6 +25,20 @@
 
   const CONREQ_TOOLBAR_SCRIPT_ID = 'carlosOceanConreqScript';
 
+  const HOST_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+  const IPV4_PATTERN = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+  function isBlockedOceanHost(hostname) {
+    const lower = String(hostname || '').toLowerCase();
+    if (!lower || !HOST_PATTERN.test(lower) || IPV4_PATTERN.test(lower)) {
+      return true;
+    }
+    return lower === 'localhost'
+      || lower.endsWith('.localhost')
+      || lower.endsWith('.local')
+      || lower.endsWith('.internal');
+  }
+
   function normalizeHttpsOrigin(rawHost) {
     if (root.CarlosOceanBridge && typeof root.CarlosOceanBridge.normalizeHttpsOrigin === 'function') {
       return root.CarlosOceanBridge.normalizeHttpsOrigin(rawHost);
@@ -50,7 +64,7 @@
       if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
         return null;
       }
-      if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i.test(parsed.hostname)) {
+      if (isBlockedOceanHost(parsed.hostname)) {
         return null;
       }
       return parsed.origin;
