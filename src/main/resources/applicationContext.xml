@@ -114,6 +114,9 @@
 	<!-- Ontario ONE ID, CMS, and DHDR integration beans; all beans are lazy-init so BC
 	     deployments and pre-Flyway Ontario installs boot without touching oneid_* tables. -->
 	<import resource="classpath:applicationContextOneId.xml" />
+	<!-- OntarioMD HRM SFTP transport beans; default-lazy-init="true" so non-Ontario deployments
+	     never instantiate or query hrm_sftp_* tables at startup. -->
+	<import resource="classpath:applicationContextHrmSftp.xml" />
 	<!-- <context:component-scan base-package="io.github.carlos_emr.carlos.commn.dao" /> -->
 	
 	<!-- hibernated DAO -->
