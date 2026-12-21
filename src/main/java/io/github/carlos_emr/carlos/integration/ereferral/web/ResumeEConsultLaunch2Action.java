@@ -20,20 +20,32 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-package io.github.carlos_emr.carlos.cleanroom;
+package io.github.carlos_emr.carlos.integration.ereferral.web;
 
-import org.apache.struts2.ActionSupport;
+import io.github.carlos_emr.carlos.integration.launch.service.ContextualLaunchService;
+import io.github.carlos_emr.carlos.integration.launch.web.EConsultResume2Action;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 /**
- * Neutral placeholder for Track 2 Struts 2 actions awaiting clean-room batch implementation.
+ * {@code GET /econsult/resume}: completes OntarioMD OTNhub Contextual Launch following ONE ID
+ * step-up re-authentication ({@code OneIdReturnDestination.ECONSULT_RESUME}).
+ *
+ * <p>Follows CARLOS {@code Resume*} GET action naming conventions and delegates directly to
+ * {@link EConsultResume2Action}.</p>
  *
  * @since 2026-12-21
  */
-public class CleanRoomPendingAction extends ActionSupport {
+public class ResumeEConsultLaunch2Action extends EConsultResume2Action {
+
     private static final long serialVersionUID = 1L;
 
-    @Override
-    public String execute() {
-        throw new UnsupportedOperationException("Clean-Room v2 Track 2 pending batch implementation");
+    public ResumeEConsultLaunch2Action() {
+        super();
+    }
+
+    public ResumeEConsultLaunch2Action(
+            SecurityInfoManager securityInfoManager,
+            ContextualLaunchService contextualLaunchService) {
+        super(securityInfoManager, contextualLaunchService);
     }
 }

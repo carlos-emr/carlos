@@ -30,6 +30,7 @@ import java.util.Map;
 import org.hl7.fhir.r4.model.CapabilityStatement;
 import org.hl7.fhir.r4.model.CodeableConcept;
 import org.hl7.fhir.r4.model.Coding;
+import org.hl7.fhir.r4.model.DateTimeType;
 import org.hl7.fhir.r4.model.Enumerations;
 import org.hl7.fhir.r4.model.Extension;
 import org.hl7.fhir.r4.model.UriType;
@@ -112,6 +113,7 @@ public final class SmartDiscoveryDocumentBuilder {
         CapabilityStatement cs = new CapabilityStatement();
         cs.setId("carlos-smart-r4-metadata");
         cs.setStatus(Enumerations.PublicationStatus.ACTIVE);
+        cs.setDateElement(new DateTimeType("2026-12-21T00:00:00Z"));
         cs.setKind(CapabilityStatement.CapabilityStatementKind.INSTANCE);
         cs.setFhirVersion(Enumerations.FHIRVersion._4_0_1);
         cs.setPublisher("CARLOS EMR");

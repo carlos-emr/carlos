@@ -173,6 +173,7 @@
         <constructor-arg>
             <list>
                 <ref bean="fhirProcessMessageDispatcher"/>
+                <ref bean="fhirR4RestEndpointDispatcher"/>
             </list>
         </constructor-arg>
         <constructor-arg ref="smartClock"/>
@@ -284,6 +285,44 @@
           class="io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher"
           lazy-init="true">
         <constructor-arg ref="eReferralDirectMessagingService"/>
+    </bean>
+
+    <!-- Batch 11c: SMART-Protected FHIR R4 RESTful Read/Search & Retry/Dead-Letter Worker -->
+    <bean id="fhirR4RestService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="demographicDao"/>
+        <constructor-arg ref="providerDao"/>
+        <constructor-arg ref="documentDaoImpl"/>
+        <constructor-arg ref="eReferralRequestDao"/>
+        <constructor-arg ref="eReferralCommunicationDao"/>
+        <constructor-arg ref="eReferralQuestionnaireResponseDao"/>
+        <constructor-arg ref="securityInfoManagerImpl"/>
+        <constructor-arg ref="smartAuditService"/>
+    </bean>
+
+    <bean id="fhirR4RestEndpointDispatcher"
+          class="io.github.carlos_emr.carlos.integration.ereferral.fhir.FhirR4RestEndpointDispatcher"
+          lazy-init="true">
+        <constructor-arg ref="fhirR4RestService"/>
+    </bean>
+
+    <bean id="eReferralRetryWorkerService"
+          class="io.github.carlos_emr.carlos.integration.ereferral.retry.EReferralRetryWorkerService"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="smartPlatformConfigDao"/>
+        <constructor-arg ref="eReferralMessageLogDao"/>
+        <constructor-arg ref="smartAuditService"/>
+        <constructor-arg ref="smartClock"/>
+    </bean>
+
+    <bean id="eReferralRetryScheduler"
+          class="io.github.carlos_emr.carlos.integration.ereferral.schedule.EReferralRetryScheduler"
+          lazy-init="true">
+        <constructor-arg ref="smartFeatureAvailability"/>
+        <constructor-arg ref="eReferralRetryWorkerService"/>
     </bean>
 
 </beans>
