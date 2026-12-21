@@ -1015,23 +1015,38 @@ No step here changes code. A failure goes back to the task that owns the code.
 - [ ] **Step 3: Before-and-after stored text, from the two WARs.** Build the base WAR from
   `4c13d85459` in a second worktree. In the devcontainer stack (`.devcontainer/docker-compose.yml`,
   MariaDB 11.8 and Tomcat 11, demo data, login `carlosdoc`) run each WAR against a fresh copy of
-  the same database and perform the same actions: create a flowsheet in the editor, add a warning
+  the same database and perform the same actions: create a flowsheet in the editor with the
+  display name `FAKE before-after flowsheet`, add a warning
   and a target to one item, customize an item for one patient, upload the fixture report template,
-  open and save it unchanged, unlink a lab (archives a routing row). Then compare.
+  open and save it unchanged, unlink a lab (archives a routing row). Note
+  `SELECT MAX(id) FROM FlowSheetUserCreated` before the actions. Then compare.
   `Flowsheet2Action.addNewFlowsheet()` names a new flowsheet with the first four characters of
-  a random UUID, and `create2()` writes that name into `xmlContent`, so the same action stores a
-  different name on each run. Mask each row's own name, written as an attribute value, before
-  hashing that column:
+  a random UUID, and `create2()` writes that name into the root element's `name` attribute in
+  `xmlContent`, so the same action stores a different name on each run. The query masks that one
+  attribute and nothing else: inside the root start tag only (from `<flowsheet ` to its first
+  `>`; the display name above holds no `>`), it replaces ` name="<the row's name>"`, which cannot
+  match `display_name` or a prefixed attribute. `root_name` says whether the root carries the
+  row's own name.
   ```sql
-  SELECT id, CHAR_LENGTH(name), SHA2(REPLACE(xmlContent, CONCAT('"', name, '"'), '"@NAME@"'),256) FROM FlowSheetUserCreated ORDER BY id;
+  SELECT id, name, SHA2(xmlContent,256) AS plain,
+         LOCATE(CONCAT(' name="', name, '"'), root) > 0 AS root_name,
+         SHA2(IF(start > 0, CONCAT(SUBSTRING(xmlContent, 1, start - 1),
+                                   REPLACE(root, CONCAT(' name="', name, '"'), ' name="@NAME@"'),
+                                   SUBSTRING(xmlContent, start + CHAR_LENGTH(root))),
+                 xmlContent),256) AS masked
+  FROM (SELECT id, name, xmlContent, LOCATE('<flowsheet ', xmlContent) AS start,
+               SUBSTRING_INDEX(SUBSTRING(xmlContent, GREATEST(LOCATE('<flowsheet ', xmlContent), 1)), '>', 1) AS root
+        FROM FlowSheetUserCreated) t ORDER BY id;
   SELECT id, SHA2(payload,256) FROM flowsheet_customization ORDER BY id;
   SELECT templateid, SHA2(templatexml,256) FROM reportTemplates ORDER BY templateid;
   SELECT id, SHA2(resultSet,256) FROM table_modification ORDER BY id;
   ```
-  The names are those of the V1 baseline schema. Expected: identical rows for the two WARs.
-  Where a row differs, select the full text of that row from both databases and diff it: the
-  step passes only if the generated flowsheet name is the sole difference. Save both result
-  sets, and any diff, for the PR description.
+  The names are those of the V1 baseline schema. Expected, for the two WARs: the same ids in
+  every result; for a flowsheet row that existed before the actions, the same `name` and
+  `plain`; for a row the actions created, `root_name` = 1 in both databases and the same
+  `masked`; every other hash the same. Where any of these compared values differs, select that
+  row's full text from both databases and diff it; the step fails. Save both result sets, and any diff,
+  for the PR description.
 - [ ] **Step 4: Browser checks against the new WAR** (Tomcat running, dev database):
   ```bash
   for s in login flowsheet-admin flowsheet-customized-rules flowsheet-patient-customization \
