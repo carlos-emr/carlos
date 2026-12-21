@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/ca/ontario/health/hcv/HcvRequest.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 10,
+    "lines": 50.0,
+    "instructions": 39.29,
+    "branches": 0.0,
+    "sourceBlob": "d351bc12a9ee4044b51d59f61da32cd34398bb9a"
+  },
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
+}

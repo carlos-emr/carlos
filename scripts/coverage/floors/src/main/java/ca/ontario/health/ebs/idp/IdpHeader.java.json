@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/ca/ontario/health/ebs/idp/IdpHeader.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 4,
+    "lines": 25.0,
+    "instructions": 30.0,
+    "branches": 100.0,
+    "sourceBlob": "aa5730d0ca39df86c9354579429247423c1286cd"
+  },
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
+}

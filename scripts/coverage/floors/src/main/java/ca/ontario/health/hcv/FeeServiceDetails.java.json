@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/ca/ontario/health/hcv/FeeServiceDetails.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 7.69,
+    "instructions": 9.68,
+    "branches": 100.0,
+    "sourceBlob": "a15eb8b051e846bf3e3349ca531c8e98b6339bc9"
+  },
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
+}

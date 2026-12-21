@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/ca/ontario/health/hcv/ObjectFactory.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 13,
+    "lines": 38.46,
+    "instructions": 40.32,
+    "branches": 100.0,
+    "sourceBlob": "1d223049e05456c6fc83c6007fcbcced36deb9f5"
+  },
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
+}
