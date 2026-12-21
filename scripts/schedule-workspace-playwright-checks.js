@@ -55,7 +55,7 @@ const STEP = {
   move: 'a drag to a free slot stores the new time',
   reason: 'the * button and the * key hide and show the reasons',
   views: 'the week, month and timeline views load, and Alt+N opens the month',
-  menu: 'the main menu opens the Tickler popup under the page policy',
+  menu: 'the main menu follows the saved navigation mode: Alt-click opens a plain Tickler tab, a click opens it in place in the schedule shell',
   legacyLink: 'Open legacy schedule opens the legacy day sheet and stays there',
   origin: 'nothing left the CARLOS origin and no policy was violated',
 };
@@ -361,11 +361,41 @@ async function workflow(s) {
     });
 
     await s.step(STEP.menu, async () => {
-      const popup = await ui.clickOpensPopup(page, page.locator('a:has(#oscar_new_tickler)'),
-        { context, recorder, label: 'workspace-tickler', timeout: 20000 });
-      await popup.waitForLoadState('domcontentloaded');
-      h.assert(new URL(popup.url()).pathname.includes('/tickler/'), `The Tickler menu opened ${h.pathOnly(popup.url())}`);
-      await popup.close();
+      // The throwaway never chose a navigation mode, so it has focused mode
+      // (UserProperty.resolveScheduleNavigationMode), and the workspace hands that mode to the top
+      // menu as the legacy day page's openScheduleSection uses it.
+      const workspaceUrl = page.url();
+      const tickler = page.locator('a:has(#oscar_new_tickler)');
+      // Alt-click escapes the shell: a plain tab, without scheduleNav, and the workspace stays put.
+      await page.keyboard.down('Alt');
+      let plain;
+      try {
+        plain = await ui.clickOpensPopup(page, tickler, { context, recorder, label: 'workspace-tickler-tab', timeout: 20000 });
+      } finally {
+        await page.keyboard.up('Alt');
+      }
+      await plain.waitForLoadState('domcontentloaded');
+      const plainUrl = new URL(plain.url());
+      h.assert(plainUrl.pathname.includes('/tickler/'), `Alt-click on Tickler opened ${h.pathOnly(plain.url())}`);
+      h.assert(plainUrl.searchParams.get('scheduleNav') === null, 'Alt-click on Tickler kept the schedule shell');
+      await plain.close();
+      h.assert(page.url() === workspaceUrl, 'Alt-click on Tickler moved the workspace page');
+
+      // A click opens the section in place inside the schedule shell, its top menu and all.
+      await Promise.all([
+        page.waitForURL(url => new URL(String(url)).pathname.includes('/tickler/'), { timeout: 30000 }),
+        tickler.click(),
+      ]);
+      h.assert(new URL(page.url()).searchParams.get('scheduleNav') === '1', 'The Tickler opened outside the schedule shell');
+      await page.locator('#oscar_new_tickler').waitFor({ state: 'attached' });
+      // Only so the screenshot shows the loaded list; the step does not depend on it.
+      await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => {});
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-menu-focused');
+
+      await page.goBack({ waitUntil: 'domcontentloaded' });
+      h.assert(new URL(page.url()).pathname.endsWith('/schedule/workspace'),
+        `Back from the Tickler landed on ${h.pathOnly(page.url())}, not the workspace`);
+      await settled(page);
     });
 
     await s.step(STEP.legacyLink, async () => {
