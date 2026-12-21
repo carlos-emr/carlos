@@ -95,6 +95,18 @@ test('leaves the destination of a complete inline link with a title alone', () =
   assert.equal(literalEntities('[x [y]](/a&amp;b)'), '[x [y]](/a&amp;b)');
 });
 
+// A code span binds tighter than link brackets: a span in the link text does not hide the "[",
+// and a bracket inside a span is not a link bracket.
+test('leaves the destination of a link whose text holds a code span alone', () => {
+  assert.equal(literalEntities('[`FAKE` report](/r?q=O&amp;#39;x) AT&amp;T'),
+    '[`FAKE` report](/r?q=O&amp;#39;x) AT\\&amp;T');
+  assert.equal(literalEntities('[`]` FAKE](/r&amp;s)'), '[`]` FAKE](/r&amp;s)');
+});
+
+test('escapes after a bracket that sits inside a code span', () => {
+  assert.equal(literalEntities('`[` FAKE](AT&amp;T)'), '`[` FAKE](AT\\&amp;T)');
+});
+
 // The editor's Markdown tab can hold code blocks a line-start fence does not open: an indented
 // block, or a fence inside a quote or a list item. CommonMark shows a backslash there literally.
 test('leaves an indented code block alone', () => {

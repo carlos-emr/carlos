@@ -110,14 +110,24 @@
         return -1;
     }
 
-    function escapeText(text) {
+    // Escapes entity-shaped "&" in text outside code spans. `spans` maps each index inside a code
+    // span to the span's end; `masked` is the text with every span's characters other than line
+    // breaks replaced, so link brackets are read across the spans but never from inside one.
+    function escapeText(text, masked, spans) {
         var out = '';
         var backslashes = 0;
         for (var i = 0; i < text.length; i++) {
+            if (spans[i]) {
+                out += text.slice(i, spans[i]);
+                i = spans[i] - 1;
+                backslashes = 0;
+                continue;
+            }
             var ch = text.charAt(i);
             if (backslashes % 2 === 0) {
-                var end = protectedEnd(text, i);
+                var end = protectedEnd(masked, i);
                 if (end > i) {
+                    if (spans[end - 1]) end = spans[end - 1];
                     out += text.slice(i, end);
                     i = end - 1;
                     backslashes = 0;
@@ -140,7 +150,8 @@
     // Text outside fenced blocks: escape everything but code spans. A code span opens with a run
     // of n backticks and closes at the next run of exactly n; an unmatched run is plain text.
     function escapeInline(text) {
-        var out = '';
+        var spans = [];
+        var masked = '';
         var plainStart = 0;
         var i = 0;
         while (i < text.length) {
@@ -154,10 +165,15 @@
                 j += candidate;
             }
             if (close < 0) { i += length; continue; }
-            out += escapeText(text.slice(plainStart, i)) + text.slice(i, close + length);
-            i = plainStart = close + length;
+            var spanEnd = close + length;
+            masked += text.slice(plainStart, i);
+            for (var k = i; k < spanEnd; k++) {
+                spans[k] = spanEnd;
+                masked += text.charAt(k) === '\n' ? '\n' : 'x';
+            }
+            i = plainStart = spanEnd;
         }
-        return out + escapeText(text.slice(plainStart));
+        return escapeText(text, masked + text.slice(plainStart), spans);
     }
 
     function openingFence(content) {
