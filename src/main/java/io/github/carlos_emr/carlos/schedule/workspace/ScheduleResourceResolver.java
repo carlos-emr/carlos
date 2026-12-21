@@ -10,6 +10,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import org.springframework.beans.factory.annotation.Autowired;
@@ -322,16 +323,19 @@ public class ScheduleResourceResolver {
     }
 
     private List<ScheduleResource> named(List<String> providerNos, String self) {
+        List<String> numbers = providerNos.stream().filter(Objects::nonNull).distinct().toList();
+        if (numbers.isEmpty()) {
+            // Nothing left to show (a hidden group, or a provider the cached active list does not
+            // hold yet): an empty view, as the legacy month answers with no rows. The batch lookup
+            // refuses an empty IN list, so it is not asked.
+            return List.of();
+        }
         Map<String, Provider> byNumber = new HashMap<>();
-        for (Provider provider : nonNull(providerDao.getProviders(providerNos.toArray(new String[0])))) {
+        for (Provider provider : nonNull(providerDao.getProviders(numbers.toArray(new String[0])))) {
             byNumber.put(provider.getProviderNo(), provider);
         }
         List<ScheduleResource> resources = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        for (String providerNo : providerNos) {
-            if (providerNo == null || !seen.add(providerNo)) {
-                continue;
-            }
+        for (String providerNo : numbers) {
             Provider provider = byNumber.get(providerNo);
             String name = provider == null ? providerNo : provider.getFullName();
             String listName = provider == null ? providerNo

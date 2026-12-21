@@ -17,6 +17,8 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -90,6 +92,10 @@ class ScheduleResourceResolverUnitTest {
         providers.put(INACTIVE, provider(INACTIVE, "FAKE-Gone", "FAKE-Retired", "0"));
         when(providerDao.getProvider(anyString())).thenAnswer(call -> providers.get(call.<String>getArgument(0)));
         when(providerDao.getProviders(any(String[].class))).thenAnswer(call -> {
+            if (call.<String[]>getArgument(0).length == 0) {
+                // As ProviderDaoImpl does: JpqlQueryHelper refuses an empty IN list.
+                throw new IllegalArgumentException("FAKE empty IN list");
+            }
             List<Provider> found = new ArrayList<>();
             for (String number : call.<String[]>getArgument(0)) {
                 if (providers.containsKey(number)) {
@@ -315,6 +321,20 @@ class ScheduleResourceResolverUnitTest {
             assertThat(resolver.resolveMonth(month(false), settings().group(GROUP).build(),
                     ScheduleSiteScope.SINGLE_SITE)).extracting(ScheduleResource::providerNo, ScheduleResource::listName)
                     .containsExactly(tuple(OTHER, "FAKE-Nurse,FAKE-Other"), tuple(THIRD, "FAKE-Resident,FAKE-Third"));
+        }
+
+        @Test
+        @DisplayName("a provider missing from the cached active list sees an empty month, not an error")
+        void shouldShowEmptyMonth_whenSelfIsNotInActiveList() {
+            // ProviderDaoImpl.getActiveProviders() is cached for five minutes, so a provider added
+            // since is not in it yet; the legacy month shows no row for them either.
+            when(providerDao.getActiveProviders()).thenReturn(List.of(providers.get(OTHER)));
+
+            assertThat(resolver.resolveMonth(month(false), settings().build(), ScheduleSiteScope.SINGLE_SITE))
+                    .isEmpty();
+            assertThat(resolver.resolveMonth(zoom(ScheduleWorkspaceMode.MONTH, SELF), settings().build(),
+                    ScheduleSiteScope.SINGLE_SITE)).isEmpty();
+            verify(providerDao, never()).getProviders(any(String[].class));
         }
 
         @Test
