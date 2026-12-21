@@ -31,6 +31,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -61,6 +63,9 @@ class ScheduleTemplateCodeDaoCacheIntegrationTest extends CarlosTestBase {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
 
     private static final char[] TEST_CODES = {
             '!', '#', '$', '%', '&', '*', '+', '-', '/', ':', ';', '<', '=', '>', '?', '@', '^', '_', '~'
@@ -152,6 +157,77 @@ class ScheduleTemplateCodeDaoCacheIntegrationTest extends CarlosTestBase {
         assertThat(cacheEntryCount())
                 .as("persist must evict scheduleTemplateCodes cache after commit")
                 .isZero();
+    }
+
+    @Test
+    @DisplayName("should read the stored row past an older cached copy, and leave the cache as it was")
+    void shouldReadStoredRow_whenCacheHoldsOlderCopy() {
+        char code = persistCode();
+        transactionTemplate.execute(status -> scheduleTemplateCodeDao.getByCode(code));
+        long cachedEntries = cacheEntryCount();
+        // A change the DAO's eviction never saw, as a save through another server on the same
+        // database would be: this server's cached copy stays the older one.
+        transactionTemplate.executeWithoutResult(status -> entityManager
+                .createQuery("update ScheduleTemplateCode s set s.confirm = ?1 where s.code = ?2")
+                .setParameter(1, "Yes").setParameter(2, code).executeUpdate());
+
+        ScheduleTemplateCode stored = transactionTemplate.execute(
+                status -> scheduleTemplateCodeDao.findByCodeUncached(code));
+        ScheduleTemplateCode cached = transactionTemplate.execute(status -> scheduleTemplateCodeDao.getByCode(code));
+
+        assertThat(stored.getConfirm()).as("the uncached read sees the stored rule").isEqualTo("Yes");
+        assertThat(cached.getConfirm()).as("the cache still holds the older copy").isNull();
+        assertThat(cacheEntryCount()).as("the uncached read neither adds nor drops cache entries")
+                .isEqualTo(cachedEntries);
+    }
+
+    @Test
+    @DisplayName("should not fill the cache when read inside a transaction")
+    void shouldNotFillCache_whenReadInsideTransaction() {
+        char code = persistCode();
+        clearCache();
+
+        ScheduleTemplateCode read = transactionTemplate.execute(
+                status -> scheduleTemplateCodeDao.findByCodeUncached(code));
+
+        assertThat(read).isNotNull();
+        assertThat(read.getCode()).isEqualTo(code);
+        assertThat(cacheEntryCount())
+                .as("a transactional reader must not leave a put to land after a later save's eviction")
+                .isZero();
+    }
+
+    @Test
+    @DisplayName("should return a detached copy, so a change to it is never stored")
+    void shouldReturnDetachedCopy_forUncachedRead() {
+        char code = persistCode();
+
+        transactionTemplate.executeWithoutResult(
+                status -> scheduleTemplateCodeDao.findByCodeUncached(code).setDescription("FAKE changed copy"));
+
+        assertThat(transactionTemplate.execute(status -> scheduleTemplateCodeDao.findByCodeUncached(code))
+                .getDescription()).isEqualTo("cache test");
+    }
+
+    @Test
+    @DisplayName("should find nothing for a letter no code has")
+    void shouldReturnNull_forUnusedLetter() {
+        char unused = nextUnusedCode();
+
+        ScheduleTemplateCode found = transactionTemplate.execute(
+                status -> scheduleTemplateCodeDao.findByCodeUncached(unused));
+
+        assertThat(found).isNull();
+    }
+
+    private char persistCode() {
+        char code = nextUnusedCode();
+        transactionTemplate.executeWithoutResult(status -> {
+            ScheduleTemplateCode entity = buildScheduleTemplateCode(code);
+            scheduleTemplateCodeDao.persist(entity);
+            idsToCleanUp.add(entity.getId());
+        });
+        return code;
     }
 
     private ScheduleTemplateCode buildScheduleTemplateCode(char code) {

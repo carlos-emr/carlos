@@ -71,7 +71,8 @@ public class ScheduleTemplateComposer {
     }
 
     /**
-     * The template code that covers one minute of a provider's day, for the booking rules of a move.
+     * The template code that covers one minute of a provider's day, for the booking rules of a move,
+     * from the shared code cache: the first look, before any lock is taken.
      *
      * @param providerNo the provider
      * @param date       the date
@@ -81,6 +82,27 @@ public class ScheduleTemplateComposer {
      */
     public java.util.Optional<ScheduleReferenceLoader.TemplateCode> codeAt(String providerNo, LocalDate date,
                                                                           LocalTime time) {
+        return letterAt(providerNo, date, time).flatMap(letter ->
+                java.util.Optional.ofNullable(references.templateCodes().get(letter)));
+    }
+
+    /**
+     * The same code as {@link #codeAt}, with its definition read from the database rather than the
+     * shared cache ({@link ScheduleReferenceLoader#templateCodeInForce}): the rule a move decides on
+     * under the provider lock, inside the transaction that stores it.
+     *
+     * @param providerNo the provider
+     * @param date       the date
+     * @param time       the minute
+     * @return the defined code there, or empty when the day has no template or the letter is not a
+     *         defined code
+     */
+    public java.util.Optional<ScheduleReferenceLoader.TemplateCode> codeInForceAt(String providerNo, LocalDate date,
+                                                                                 LocalTime time) {
+        return letterAt(providerNo, date, time).flatMap(references::templateCodeInForce);
+    }
+
+    private java.util.Optional<Character> letterAt(String providerNo, LocalDate date, LocalTime time) {
         String timecode = timecodes(List.of(providerNo), List.of(date)).get(new Column(providerNo, date));
         if (timecode == null || timecode.isEmpty()) {
             return java.util.Optional.empty();
@@ -94,7 +116,7 @@ public class ScheduleTemplateComposer {
         if (index >= timecode.length()) {
             return java.util.Optional.empty();
         }
-        return java.util.Optional.ofNullable(references.templateCodes().get(timecode.charAt(index)));
+        return java.util.Optional.of(timecode.charAt(index));
     }
 
     /**

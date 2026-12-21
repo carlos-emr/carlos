@@ -43,4 +43,20 @@ public interface ScheduleTemplateCodeDao extends AbstractDao<ScheduleTemplateCod
     List<ScheduleTemplateCode> findTemplateCodes();
 
     ScheduleTemplateCode findByCode(String code);
+
+    /**
+     * The code with this letter as the database holds it, read past the shared cache and not added
+     * to it.
+     *
+     * <p>For a rule decided inside a longer transaction. The cache is transaction-aware: a
+     * {@code put} waits until the reading transaction commits, so a definition read there through
+     * {@link #getByCode} or {@link #findAll} could be cached after a later save had already evicted
+     * the entry, and then served to every reader until the entry expires. A save made through
+     * another application server on the same database never evicts this server's copy at all.</p>
+     *
+     * @param code the code letter
+     * @return a detached copy of the code, or {@code null} when no code has that letter
+     * @since 2026-12-21
+     */
+    ScheduleTemplateCode findByCodeUncached(char code);
 }

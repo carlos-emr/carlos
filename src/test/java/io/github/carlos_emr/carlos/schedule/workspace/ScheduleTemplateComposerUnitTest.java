@@ -13,6 +13,8 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDate;
@@ -22,6 +24,7 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,12 +54,13 @@ class ScheduleTemplateComposerUnitTest {
     private static final TemplateCode SAME_DAY = new TemplateCode('D', "FAKE Same day", 10, "#ffcc00", "Day");
 
     private ScheduleDateDao scheduleDateDao;
+    private ScheduleReferenceLoader references;
     private ScheduleTemplateComposer composer;
 
     @BeforeEach
     void setUp() {
         scheduleDateDao = mock(ScheduleDateDao.class);
-        ScheduleReferenceLoader references = mock(ScheduleReferenceLoader.class);
+        references = mock(ScheduleReferenceLoader.class);
         when(references.templateCodes()).thenReturn(Map.of('1', VISIT, 'B', BREAK, 'D', SAME_DAY));
         composer = new ScheduleTemplateComposer(scheduleDateDao, references);
     }
@@ -191,6 +195,29 @@ class ScheduleTemplateComposerUnitTest {
         assertThat(composer.codeAt(SELF, TODAY, LocalTime.of(9, 14))).contains(SAME_DAY);
         assertThat(composer.codeAt(SELF, TODAY, LocalTime.of(9, 15))).isEmpty();
         assertThat(composer.codeAt(SELF, TODAY, LocalTime.of(8, 59))).isEmpty();
+    }
+
+    @Test
+    @DisplayName("the rule a move is stored under reads the same slice, with the code's definition read past the cache")
+    void shouldReadSameSliceFromDatabase_forCodeInForceAt() {
+        stubTimecodes(SELF, quarterHours(36, 37, 'D'));
+        // Saved since the cache was filled: the same letter now asks before booking.
+        TemplateCode saved = new TemplateCode('D', "FAKE Same day", 10, "#ffcc00", "Yes");
+        when(references.templateCodeInForce('D')).thenReturn(Optional.of(saved));
+
+        assertThat(composer.codeInForceAt(SELF, TODAY, LocalTime.of(9, 0))).contains(saved);
+        assertThat(composer.codeInForceAt(SELF, TODAY, LocalTime.of(9, 14))).contains(saved);
+        assertThat(composer.codeInForceAt(SELF, TODAY, LocalTime.of(9, 15))).isEmpty();
+        verify(references, never()).templateCodes();
+    }
+
+    @Test
+    @DisplayName("a day without a template has no code in force, and no code is read")
+    void shouldReturnEmpty_whenDayHasNoTemplateForCodeInForceAt() {
+        when(scheduleDateDao.search_appttimecode(any(Date.class), eq(SELF))).thenReturn(List.of());
+
+        assertThat(composer.codeInForceAt(SELF, TODAY, LocalTime.of(9, 0))).isEmpty();
+        verify(references, never()).templateCodeInForce(org.mockito.ArgumentMatchers.anyChar());
     }
 
     @Test

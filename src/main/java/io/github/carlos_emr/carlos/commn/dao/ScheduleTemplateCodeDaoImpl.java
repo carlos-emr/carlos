@@ -127,6 +127,17 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
         return getByCode(code.charAt(0));
     }
 
+    @Override
+    public ScheduleTemplateCode findByCodeUncached(char code) {
+        // Its own query: neither a cache hit nor a deferred put (see the interface).
+        Query query = entityManager.createQuery("select s from ScheduleTemplateCode s where s.code=?1");
+        query.setParameter(1, code);
+
+        @SuppressWarnings("unchecked")
+        List<ScheduleTemplateCode> results = query.getResultList();
+        return results.isEmpty() ? null : ScheduleTemplateCode.copyOf(results.get(0));
+    }
+
     private Cache cache() {
         Cache cache = cacheManager.getCache(CacheConfig.SCHEDULE_TEMPLATE_CODES);
         if (cache == null) {

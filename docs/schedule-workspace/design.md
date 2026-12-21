@@ -200,6 +200,17 @@ then calls `ScheduleManager.updateAppointment` in
 the same transaction, which locks the row, checks the version again, archives the old row and
 checks the caller's write access to the patient.
 
+The rule's code definition (a letter's `Yes`, `Day`, `Wk` or `Onc`) is shared by every provider
+and saved from the template code screen without the provider lock, so this second reading takes it
+from the database, not from the shared template code cache (`ScheduleTemplateCodeDao.findByCodeUncached`).
+A definition saved before that reading is the one applied, including one saved through another
+server on the same database, which never evicts this server's cache. One saved after it, while the
+move's transaction is still open, is ordered after the move: the move takes effect as if stored
+just before the save, which neither reads nor writes anything the move does. The cache is
+transaction-aware and would only have stored what this transaction read when it committed, so a
+cached reading here could also have put an older definition back after a newer save had evicted
+it.
+
 Reading nothing before the locks matters on MariaDB 11.6 and later. With
 `innodb_snapshot_isolation` (on by default) a REPEATABLE READ transaction's snapshot starts at its
 first plain read, and a later locking read of a row committed after it fails with "Record has

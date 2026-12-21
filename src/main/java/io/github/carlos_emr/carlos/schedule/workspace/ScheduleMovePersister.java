@@ -39,6 +39,16 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * again. Nothing is stored either way. Schedule overrides take the same provider lock, so the rule
  * read here is the one in force when the move commits.</p>
  *
+ * <p>The template code definitions (a letter's confirm rule) are shared by every provider and are
+ * saved without the provider lock, so they are read here from the database, past the shared cache
+ * ({@link ScheduleTemplateComposer#codeInForceAt}). A definition committed before that read is the
+ * one applied. One committed after it, while this transaction is still open, is ordered after the
+ * move: the move takes effect as if it had been stored just before the save, which reads and writes
+ * nothing the move touches. Reading past the cache also sees a save made through another server on
+ * the same database, which never evicts this server's cache, and keeps this transaction from
+ * caching a definition when it commits, after a newer save has evicted it (the cache defers a
+ * {@code put} to the reader's commit).</p>
+ *
  * <p>A move between columns locks both providers, in one order (by provider number), so two users
  * swapping appointments between the same two columns wait for each other instead of deadlocking.
  * The column the appointment leaves is the one {@link ScheduleMoveValidator} saw; if the appointment
@@ -127,7 +137,7 @@ public class ScheduleMovePersister {
         LocalDate date = move.stored().date();
         List<Appointment> day = appointmentDao.findDayForBooking(move.providerNo(), ScheduleWallClock.date(date));
         List<String> confirm = new ArrayList<>();
-        String refused = ScheduleMoveValidator.templateRule(templateComposer.codeAt(move.providerNo(), date,
+        String refused = ScheduleMoveValidator.templateRule(templateComposer.codeInForceAt(move.providerNo(), date,
                 move.stored().start()), date, LocalDate.now(clock), confirm);
         if (refused != null) {
             return Outcome.ruleRefused(refused);

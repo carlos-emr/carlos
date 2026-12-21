@@ -6,7 +6,9 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyChar;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -208,6 +210,42 @@ class ScheduleReferenceLoaderUnitTest {
             when(lookupListDao.findByName("reasonCode")).thenReturn(list);
 
             assertThat(loader.reasonLabels()).isEmpty();
+        }
+    }
+
+    @Nested
+    @DisplayName("the template code in force")
+    class TemplateCodeInForce {
+
+        @Test
+        @DisplayName("should read the one code from the database, past the cache, as templateCodes shapes it")
+        void shouldReadCodePastCache_forTemplateCodeInForce() {
+            when(templateCodeDao.findByCodeUncached('A')).thenReturn(code('A', "FAKE Annual", " 30 ", "ff0000", "Yes"));
+
+            assertThat(loader.templateCodeInForce('A'))
+                    .contains(new TemplateCode('A', "FAKE Annual", 30, "#ff0000", "Yes"));
+            verify(templateCodeDao).findByCodeUncached('A');
+            verify(templateCodeDao, never()).findAll();
+            verify(templateCodeDao, never()).getByCode(anyChar());
+        }
+
+        @Test
+        @DisplayName("should give the legacy default colour and empty text to a code stored without them")
+        void shouldUseDefaults_forTemplateCodeInForceWithoutColourOrText() {
+            when(templateCodeDao.findByCodeUncached('B')).thenReturn(code('B', null, "15", " ", null));
+
+            assertThat(loader.templateCodeInForce('B')).contains(
+                    new TemplateCode('B', "", 15, ScheduleReferenceLoader.DEFAULT_TEMPLATE_COLOUR, ""));
+        }
+
+        @Test
+        @DisplayName("should find no code for a letter no code has, or a row without its letter")
+        void shouldReturnEmpty_forUndefinedLetter() {
+            when(templateCodeDao.findByCodeUncached('Z')).thenReturn(null);
+            when(templateCodeDao.findByCodeUncached('Y')).thenReturn(code(null, "FAKE", "15", "#123456", ""));
+
+            assertThat(loader.templateCodeInForce('Z')).isEmpty();
+            assertThat(loader.templateCodeInForce('Y')).isEmpty();
         }
     }
 

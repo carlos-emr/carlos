@@ -84,7 +84,7 @@ class ScheduleMovePersisterUnitTest {
         templateComposer = mock(ScheduleTemplateComposer.class);
         persister = new ScheduleMovePersister(scheduleDateDao, appointmentDao, scheduleManager, templateComposer,
                 ScheduleWorkspaceFixtures.clock());
-        when(templateComposer.codeAt(anyString(), any(), any())).thenReturn(Optional.empty());
+        when(templateComposer.codeInForceAt(anyString(), any(), any())).thenReturn(Optional.empty());
         info = loggedIn(SELF);
         current = appointment(42, SELF, DAY, LocalTime.of(9, 0), LocalTime.of(9, 14), "t");
         current.setUpdateDateTime(new Date(VERSION));
@@ -101,7 +101,7 @@ class ScheduleMovePersisterUnitTest {
     }
 
     private void templateRule(String confirm) {
-        when(templateComposer.codeAt(anyString(), any(), any())).thenReturn(Optional.of(
+        when(templateComposer.codeInForceAt(anyString(), any(), any())).thenReturn(Optional.of(
                 new TemplateCode('X', "FAKE Rule", 15, "#ffffff", confirm)));
     }
 
@@ -129,8 +129,9 @@ class ScheduleMovePersisterUnitTest {
         order.verify(scheduleDateDao).lockProviderForScheduleChange(SELF);
         order.verify(appointmentDao).findForUpdate(42);
         order.verify(appointmentDao).findDayForBooking(OTHER, ScheduleWallClock.date(DAY));
-        // The template, which no move changes, is read after the locking reads.
-        order.verify(templateComposer).codeAt(OTHER, DAY, LocalTime.of(10, 30));
+        // The template, which no move changes, is read after the locking reads, and its code's rule
+        // from the database rather than the shared cache.
+        order.verify(templateComposer).codeInForceAt(OTHER, DAY, LocalTime.of(10, 30));
         ArgumentCaptor<Consumer<Appointment>> edit = ArgumentCaptor.forClass(Consumer.class);
         order.verify(scheduleManager).updateAppointment(eq(info), eq(42), eq("1766300000000"),
                 eq(AppointmentUpdateAction.UPDATE), edit.capture());

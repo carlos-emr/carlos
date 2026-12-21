@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
@@ -25,7 +26,9 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
  * request: those DAOs already hold the rows in the application's caches
  * ({@code CacheConfig.SCHEDULE_TEMPLATE_CODES}, {@code CacheConfig.LOOKUP_LISTS}) and drop them on
  * every write, from any screen, so a schedule polled by every front-desk screen does not query the
- * database each time and still shows an edit at once. A second copy here could only go stale.</p>
+ * database each time and still shows an edit at once. A second copy here could only go stale.
+ * The one exception is {@link #templateCodeInForce}, for the rule a move decides on inside its
+ * transaction, which reads past the cache.</p>
  *
  * @since 2026-12-21
  */
@@ -58,6 +61,19 @@ public class ScheduleReferenceLoader {
         return loadTemplateCodes(scheduleTemplateCodeDao);
     }
 
+    /**
+     * One template code as the database holds it, for a rule decided inside a transaction: read past
+     * the shared cache, so the transaction neither decides on a cached copy nor caches what it read
+     * after a newer save has evicted it ({@link ScheduleTemplateCodeDao#findByCodeUncached}).
+     *
+     * @param letter the code letter
+     * @return the code, or empty when no code has that letter
+     */
+    public Optional<TemplateCode> templateCodeInForce(char letter) {
+        ScheduleTemplateCode code = scheduleTemplateCodeDao.findByCodeUncached(letter);
+        return code == null || code.getCode() == null ? Optional.empty() : Optional.of(templateCode(code));
+    }
+
     /** @return the reason code labels by lookup item id, never {@code null} */
     public Map<Integer, String> reasonLabels() {
         return loadReasonLabels(lookupListDao);
@@ -69,15 +85,19 @@ public class ScheduleReferenceLoader {
             if (code == null || code.getCode() == null) {
                 continue;
             }
-            String colour = code.getColor() == null || code.getColor().isBlank()
-                    ? DEFAULT_TEMPLATE_COLOUR : code.getColor().trim();
-            if (BARE_HEX.matcher(colour).matches()) {
-                colour = "#" + colour;
-            }
-            codes.put(code.getCode(), new TemplateCode(code.getCode(), text(code.getDescription()),
-                    duration(code.getDuration()), colour, text(code.getConfirm())));
+            codes.put(code.getCode(), templateCode(code));
         }
         return Map.copyOf(codes);
+    }
+
+    private static TemplateCode templateCode(ScheduleTemplateCode code) {
+        String colour = code.getColor() == null || code.getColor().isBlank()
+                ? DEFAULT_TEMPLATE_COLOUR : code.getColor().trim();
+        if (BARE_HEX.matcher(colour).matches()) {
+            colour = "#" + colour;
+        }
+        return new TemplateCode(code.getCode(), text(code.getDescription()), duration(code.getDuration()), colour,
+                text(code.getConfirm()));
     }
 
     private static Map<Integer, String> loadReasonLabels(LookupListDao dao) {

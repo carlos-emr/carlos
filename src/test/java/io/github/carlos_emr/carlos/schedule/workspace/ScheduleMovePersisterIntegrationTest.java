@@ -155,7 +155,7 @@ class ScheduleMovePersisterIntegrationTest {
         ScheduleManager transactional = transactional(manager, ScheduleManager.class);
         // The slot's template rule is read again under the lock; these slots have none.
         var templates = mock(ScheduleTemplateComposer.class);
-        when(templates.codeAt(any(), any(), any())).thenReturn(Optional.empty());
+        when(templates.codeInForceAt(any(), any(), any())).thenReturn(Optional.empty());
         persister = transactional(new ScheduleMovePersister(scheduleDates, appointments, holdFirstEdit(transactional),
                 templates), ScheduleMovePersister.class);
 
