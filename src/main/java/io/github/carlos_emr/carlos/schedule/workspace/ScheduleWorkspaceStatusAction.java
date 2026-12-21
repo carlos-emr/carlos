@@ -52,6 +52,13 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient AppointmentStatusTransitionService transitions;
 
+    /**
+     * Creates the action; Struts asks Spring for a new one per request.
+     *
+     * @param securityInfoManager checks the caller's {@code _appointment} write privilege
+     * @param transitions         locks the appointment, checks the page's view of it and stores the
+     *                            next status
+     */
     @Autowired
     public ScheduleWorkspaceStatusAction(SecurityInfoManager securityInfoManager,
                                          AppointmentStatusTransitionService transitions) {
@@ -59,6 +66,13 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
         this.transitions = transitions;
     }
 
+    /**
+     * Validates the posted change and stores it, writing the JSON answer or error status itself.
+     *
+     * @return {@link #NONE}: the response has been written
+     * @throws SecurityException without a session or the {@code _appointment} write privilege
+     * @throws IOException       if writing the response fails
+     */
     @Override
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();

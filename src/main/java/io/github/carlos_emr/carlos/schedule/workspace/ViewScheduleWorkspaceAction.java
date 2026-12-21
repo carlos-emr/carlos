@@ -60,6 +60,15 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
     private final transient SiteDao siteDao;
     private final boolean multisites;
 
+    /**
+     * Creates the action; Struts asks Spring for a new one per request. Whether sites apply comes
+     * from the {@code multisites} property.
+     *
+     * @param validator           checks the page request and the caller's read privileges
+     * @param assembler           builds the page's view model
+     * @param securityInfoManager decides which sites this login is offered
+     * @param siteDao             reads the sites
+     */
     @Autowired
     public ViewScheduleWorkspaceAction(ScheduleWorkspaceRequestValidator validator,
                                        ScheduleWorkspaceViewModelAssembler assembler,
@@ -77,6 +86,15 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
         this.multisites = multisites;
     }
 
+    /**
+     * Validates the request, remembers an offered site, and forwards to the page under its own
+     * Content-Security-Policy.
+     *
+     * @return {@link #SUCCESS} to render the page, or {@link #NONE} when an error status was written
+     * @throws SecurityException without a session, a required read privilege, or access to the
+     *                           provider the request names
+     * @throws IOException       if writing an error status fails
+     */
     @Override
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();

@@ -223,6 +223,16 @@ public class ScheduleWorkspaceViewModelAssembler {
     private final Properties properties;
     private final Clock clock;
 
+    /**
+     * Creates the assembler, reading settings from {@code CarlosProperties} and the date from the
+     * server's clock.
+     *
+     * @param settingsLoader       loads the provider's schedule preferences
+     * @param resourceResolver     decides which provider columns the caller is offered
+     * @param clinicMessageManager reads the clinic's banner message
+     * @param securityInfoManager  checks the privileges that show or hide page controls
+     * @param siteDao              reads the sites for the site chooser
+     */
     @Autowired
     public ScheduleWorkspaceViewModelAssembler(ScheduleWorkspaceSettingsLoader settingsLoader,
                                                ScheduleResourceResolver resourceResolver,
