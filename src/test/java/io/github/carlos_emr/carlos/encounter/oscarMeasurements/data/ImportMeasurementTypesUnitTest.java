@@ -16,11 +16,14 @@ import static org.mockito.Mockito.times;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.EctFindMeasurementTypeUtil;
-import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.lang.reflect.Field;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
@@ -33,8 +36,36 @@ import org.mockito.MockedStatic;
  * @since 2026-12-21
  */
 @Tag("unit")
-@Isolated("Static mocks of SpringUtils and the measurement type catalog")
-class ImportMeasurementTypesUnitTest {
+@Isolated("Static mocks of the measurement type helper and catalog")
+class ImportMeasurementTypesUnitTest extends CarlosUnitTestBase {
+
+    private MeasurementTypeDao measurementTypeDao;
+
+    /**
+     * {@link EctFindMeasurementTypeUtil} reads its DAO into a static field when the class is
+     * initialised, and Mockito's {@code mockStatic} initialises it. The DAO is therefore
+     * registered with the base's {@code SpringUtils} mock before any static mock of the helper,
+     * so the field never holds {@code null}.
+     */
+    @BeforeEach
+    void registerMeasurementTypeDao() {
+        measurementTypeDao = mock(MeasurementTypeDao.class);
+        registerMock(MeasurementTypeDao.class, measurementTypeDao);
+    }
+
+    /**
+     * Drops this test's DAO from the helper's static field if this test is what initialised the
+     * class, so a later test in the same JVM never sees a stale mock. A field that holds anything
+     * else (the real DAO from an earlier initialisation) is left alone.
+     */
+    @AfterEach
+    void releaseMeasurementTypeDao() throws ReflectiveOperationException {
+        Field dao = EctFindMeasurementTypeUtil.class.getDeclaredField("dao");
+        dao.setAccessible(true);
+        if (dao.get(null) == measurementTypeDao) {
+            dao.set(null, null);
+        }
+    }
 
     private static final String EXPORT =
             "<measurements>"
@@ -54,12 +85,9 @@ class ImportMeasurementTypesUnitTest {
     @Test
     void shouldAddOnlyUnknownMeasurementTypes_whenImportingAnExportDocument() throws Exception {
         List<String[]> added = new ArrayList<>();
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<EctFindMeasurementTypeUtil> util =
+        try (MockedStatic<EctFindMeasurementTypeUtil> util =
                         mockStatic(EctFindMeasurementTypeUtil.class);
                 MockedStatic<MeasurementTypes> catalog = mockStatic(MeasurementTypes.class)) {
-            spring.when(() -> SpringUtils.getBean(MeasurementTypeDao.class))
-                    .thenReturn(mock(MeasurementTypeDao.class));
             MeasurementTypes shared = mock(MeasurementTypes.class);
             catalog.when(MeasurementTypes::getInstance).thenReturn(shared);
             util.when(() -> EctFindMeasurementTypeUtil.measurementTypeKeyIsFound(any()))
@@ -109,12 +137,9 @@ class ImportMeasurementTypesUnitTest {
 
     @Test
     void shouldNotReloadCatalog_whenEveryMeasurementTypeIsAlreadyKnown() throws Exception {
-        try (MockedStatic<SpringUtils> spring = mockStatic(SpringUtils.class);
-                MockedStatic<EctFindMeasurementTypeUtil> util =
+        try (MockedStatic<EctFindMeasurementTypeUtil> util =
                         mockStatic(EctFindMeasurementTypeUtil.class);
                 MockedStatic<MeasurementTypes> catalog = mockStatic(MeasurementTypes.class)) {
-            spring.when(() -> SpringUtils.getBean(MeasurementTypeDao.class))
-                    .thenReturn(mock(MeasurementTypeDao.class));
             util.when(() -> EctFindMeasurementTypeUtil.measurementTypeKeyIsFound(any()))
                     .thenReturn(true);
 

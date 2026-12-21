@@ -150,7 +150,7 @@ class XmlTreeRemainingPathsUnitTest {
     }
 
     @Test
-    void shouldAcceptTargetsThatOnlyLookLikeXml_butRefuseXmlInAnyCase() {
+    void shouldAcceptOrRefuseTargets_byWhetherTheyAreXmlInAnyCase() {
         for (String target : List.of("xmz", "xyz", "abc", "xmls", "xm")) {
             assertThat(new XmlProcessingInstruction(target, "d").target()).isEqualTo(target);
         }
