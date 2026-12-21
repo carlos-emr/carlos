@@ -103,6 +103,20 @@ test('leaves the destination of a link whose text holds a code span alone', () =
   assert.equal(literalEntities('[`]` FAKE](/r&amp;s)'), '[`]` FAKE](/r&amp;s)');
 });
 
+test('leaves a destination holding a backtick alone when a code span follows the link', () => {
+  assert.equal(literalEntities('[report](/r?q=O&#39;x`a) and `code`'), '[report](/r?q=O&#39;x`a) and `code`');
+  assert.equal(literalEntities('[r](/a`b&amp;c) AT&amp;T `x`'), '[r](/a`b&amp;c) AT\\&amp;T `x`');
+});
+
+// A code span that opens before the "](" wins: CommonMark reads inline content left to right.
+test('treats a code span that opens in the link text and runs past "](" as code', () => {
+  assert.equal(literalEntities('[a `b](c&amp;d` AT&amp;T)'), '[a `b](c&amp;d` AT\\&amp;T)');
+});
+
+test('escapes between backticks a backslash keeps from opening a code span', () => {
+  assert.equal(literalEntities('\\`AT&amp;T\\`'), '\\`AT\\&amp;T\\`');
+});
+
 test('escapes after a bracket that sits inside a code span', () => {
   assert.equal(literalEntities('`[` FAKE](AT&amp;T)'), '`[` FAKE](AT\\&amp;T)');
 });

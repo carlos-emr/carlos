@@ -72,13 +72,13 @@
     }
 
     // Whether the "]" at i closes link text: an unescaped "[" before it in the same paragraph,
-    // counting nested brackets.
-    function closesLinkText(text, i) {
+    // counting nested brackets and skipping brackets inside the code spans marked in inSpan.
+    function closesLinkText(text, i, inSpan) {
         var depth = 0;
         for (var k = i - 1; k >= 0; k--) {
             var ch = text.charAt(k);
             if (ch === '\n' && text.charAt(k - 1) === '\n') return false;
-            if ((ch !== '[' && ch !== ']') || isEscaped(text, k)) continue;
+            if ((ch !== '[' && ch !== ']') || inSpan[k] || isEscaped(text, k)) continue;
             if (ch === ']') depth++;
             else if (depth-- === 0) return true;
         }
@@ -90,14 +90,14 @@
     var LINK_TAIL = /^[ \t]*\n?[ \t]*(?:(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))[ \t]*\n?[ \t]*)?\)/;
 
     // Where a link destination, autolink or reference definition starting at i ends, or -1.
-    function protectedEnd(text, i) {
+    function protectedEnd(text, i, inSpan) {
         var ch = text.charAt(i);
         if (ch === '<') {
             var autolink = AUTOLINK.exec(text.slice(i));
             return autolink ? i + autolink[0].length : -1;
         }
         if (ch === ']' && text.charAt(i + 1) === '(') {
-            if (!closesLinkText(text, i)) return -1;
+            if (!closesLinkText(text, i, inSpan)) return -1;
             var start = i + 2;
             while (text.charAt(start) === ' ' || text.charAt(start) === '\t') start++;
             var end = destinationEnd(text, start);
@@ -110,24 +110,48 @@
         return -1;
     }
 
-    // Escapes entity-shaped "&" in text outside code spans. `spans` maps each index inside a code
-    // span to the span's end; `masked` is the text with every span's characters other than line
-    // breaks replaced, so link brackets are read across the spans but never from inside one.
-    function escapeText(text, masked, spans) {
+    function runLength(text, at) {
+        var end = at;
+        while (text.charAt(end) === '`') end++;
+        return end - at;
+    }
+
+    // The start of the next run of exactly `length` backticks at or after `from`, or -1.
+    function closingRun(text, from, length) {
+        for (var j = from; j < text.length;) {
+            if (text.charAt(j) !== '`') { j++; continue; }
+            var candidate = runLength(text, j);
+            if (candidate === length) return j;
+            j += candidate;
+        }
+        return -1;
+    }
+
+    // Text outside fenced blocks: escape every entity-shaped "&" except in code spans, link
+    // destinations, autolinks and reference definitions. CommonMark reads inline content left to
+    // right and the construct that starts first wins, so a code span is found where its backticks
+    // are reached: a backtick inside a link destination belongs to the destination. A code span
+    // opens with a run of n unescaped backticks and closes at the next run of exactly n; an
+    // unmatched run is plain text.
+    function escapeInline(text) {
         var out = '';
+        var inSpan = [];
         var backslashes = 0;
         for (var i = 0; i < text.length; i++) {
-            if (spans[i]) {
-                out += text.slice(i, spans[i]);
-                i = spans[i] - 1;
-                backslashes = 0;
-                continue;
-            }
             var ch = text.charAt(i);
             if (backslashes % 2 === 0) {
-                var end = protectedEnd(masked, i);
+                if (ch === '`') {
+                    var length = runLength(text, i);
+                    var close = closingRun(text, i + length, length);
+                    var spanEnd = close < 0 ? i + length : close + length;
+                    if (close >= 0) for (var k = i; k < spanEnd; k++) inSpan[k] = true;
+                    out += text.slice(i, spanEnd);
+                    i = spanEnd - 1;
+                    backslashes = 0;
+                    continue;
+                }
+                var end = protectedEnd(text, i, inSpan);
                 if (end > i) {
-                    if (spans[end - 1]) end = spans[end - 1];
                     out += text.slice(i, end);
                     i = end - 1;
                     backslashes = 0;
@@ -139,41 +163,6 @@
             backslashes = ch === '\\' ? backslashes + 1 : 0;
         }
         return out;
-    }
-
-    function runLength(text, at) {
-        var end = at;
-        while (text.charAt(end) === '`') end++;
-        return end - at;
-    }
-
-    // Text outside fenced blocks: escape everything but code spans. A code span opens with a run
-    // of n backticks and closes at the next run of exactly n; an unmatched run is plain text.
-    function escapeInline(text) {
-        var spans = [];
-        var masked = '';
-        var plainStart = 0;
-        var i = 0;
-        while (i < text.length) {
-            if (text.charAt(i) !== '`') { i++; continue; }
-            var length = runLength(text, i);
-            var close = -1;
-            for (var j = i + length; j < text.length;) {
-                if (text.charAt(j) !== '`') { j++; continue; }
-                var candidate = runLength(text, j);
-                if (candidate === length) { close = j; break; }
-                j += candidate;
-            }
-            if (close < 0) { i += length; continue; }
-            var spanEnd = close + length;
-            masked += text.slice(plainStart, i);
-            for (var k = i; k < spanEnd; k++) {
-                spans[k] = spanEnd;
-                masked += text.charAt(k) === '\n' ? '\n' : 'x';
-            }
-            i = plainStart = spanEnd;
-        }
-        return escapeText(text, masked + text.slice(plainStart), spans);
     }
 
     function openingFence(content) {
