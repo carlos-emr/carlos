@@ -155,6 +155,21 @@ class ScheduleViewRouteUnitTest {
                         + "&dboperation=searchappointmentday&provider_no=999998&weekView=true");
     }
 
+    @ParameterizedTest
+    @CsvSource({"week,false,&weekView=true", "day,true,''", "month,true,''", "bogus,true,''"})
+    @DisplayName("the legacy link's week view follows the workspace mode, never a weekView the request carries")
+    void shouldFollowMode_forLegacyWeekView(String mode, String weekView, String expected) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/schedule/workspace");
+        request.setParameter("mode", mode);
+        request.setParameter("weekView", weekView);
+        request.setParameter("provider_no", "999998");
+
+        String url = ScheduleViewRoute.legacyUrl("/carlos", request);
+
+        assertThat(url).endsWith("&provider_no=999998" + expected);
+        assertThat(url.split("weekView", -1)).hasSize(expected.isEmpty() ? 1 : 2);
+    }
+
     @Test
     @DisplayName("an unknown workspace mode falls back to the day view")
     void shouldFallBackToDay_forUnknownMode() {

@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.WebUtils;
 
 import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
@@ -111,8 +112,29 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
             ScheduleJson.error(response, HttpServletResponse.SC_BAD_REQUEST, "badRequest");
             return NONE;
         }
-        String providerNo = loggedInInfo.getLoggedInProviderNo();
         HttpSession session = request.getSession();
+        Outcome outcome;
+        // One change at a time per session, and never between a range read's site and group: the
+        // events action reads the context under the same lock (viewContext).
+        synchronized (WebUtils.getSessionMutex(session)) {
+            outcome = apply(loggedInInfo, session, group, site);
+        }
+        if (outcome.error() != null) {
+            ScheduleJson.error(response, 422, outcome.error());
+            return NONE;
+        }
+        ScheduleJson.write(response, HttpServletResponse.SC_OK, outcome.context());
+        return NONE;
+    }
+
+    /**
+     * Applies a group or site choice to the session and, with {@code _pref} write, to the saved
+     * preference. Called under the session mutex.
+     *
+     * @return the context now, or the refusal; nothing is changed by a refusal
+     */
+    private Outcome apply(LoggedInInfo loggedInInfo, HttpSession session, String group, String site) {
+        String providerNo = loggedInInfo.getLoggedInProviderNo();
         String sessionGroup = session.getAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP) instanceof String
                 chosenGroup ? chosenGroup : null;
         ScheduleWorkspaceSettings settings = settingsLoader.load(providerNo).withMyGroupNo(sessionGroup);
@@ -123,8 +145,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
             List<Site> offered = SiteChoice.offeredSites(siteDao, providerNo,
                     SiteChoice.hasAccessPrivacy(securityInfoManager, loggedInInfo));
             if (chosen != null && SiteChoice.offeredOrNull(chosen, offered) == null) {
-                ScheduleJson.error(response, 422, "siteNotOffered");
-                return NONE;
+                return Outcome.refused("siteNotOffered");
             }
             selectedSite = chosen;
             siteChosen = true;
@@ -136,8 +157,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
             ScheduleSiteScope sites = resourceResolver.siteScope(loggedInInfo, selectedSite, settings.multisites());
             String stored = offeredGroup(loggedInInfo, sites, group);
             if (stored == null) {
-                ScheduleJson.error(response, 422, "groupNotOffered");
-                return NONE;
+                return Outcome.refused("groupNotOffered");
             }
             if (securityInfoManager.hasPrivilege(loggedInInfo, "_pref", SecurityInfoManager.WRITE, null)) {
                 ProviderPreference preference = contextPersister.saveGroup(providerNo, stored);
@@ -155,9 +175,15 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
         if (siteChosen) {
             session.setAttribute(SITE_SELECTED, selectedSite); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
         }
-        ScheduleJson.write(response, HttpServletResponse.SC_OK, new ContextDto(currentGroup,
-                selectedSite == null ? ALL_SITES : selectedSite, persisted));
-        return NONE;
+        return new Outcome(new ContextDto(currentGroup, selectedSite == null ? ALL_SITES : selectedSite, persisted),
+                null);
+    }
+
+    /** A context change's answer: the context now, or the refusal's error code. */
+    private record Outcome(ContextDto context, String error) {
+        static Outcome refused(String error) {
+            return new Outcome(null, error);
+        }
     }
 
     /**

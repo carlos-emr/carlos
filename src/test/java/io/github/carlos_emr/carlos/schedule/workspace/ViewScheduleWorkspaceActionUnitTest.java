@@ -8,6 +8,7 @@ import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFi
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.TODAY;
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.loggedIn;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -179,6 +180,21 @@ class ViewScheduleWorkspaceActionUnitTest {
         assertThat(request.getSession().getAttribute("site_selected")).isNull();
         verify(assembler).assemble(eq(page), eq(new ScheduleRangeComposer.ViewContext("/carlos", null, false, null)),
                 any());
+    }
+
+    @Test
+    @DisplayName("a page refused for the chosen site leaves the remembered site as it was")
+    void shouldKeepRememberedSite_whenAssemblyRefused() {
+        request.getSession().setAttribute("site_selected", "FAKE Elsewhere");
+        request.setParameter("site", "FAKE Clinic");
+        when(assembler.assemble(any(), any(), any()))
+                .thenThrow(new SecurityException("missing required sec object (_schedule)"));
+
+        assertThatThrownBy(() -> action(true).execute()).isInstanceOf(SecurityException.class);
+
+        assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Elsewhere");
+        verify(assembler).assemble(eq(page),
+                eq(new ScheduleRangeComposer.ViewContext("/carlos", "FAKE Clinic", false, null)), any());
     }
 
     @Test

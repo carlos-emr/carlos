@@ -189,9 +189,32 @@ class ScheduleMoveValidatorUnitTest {
     }
 
     @ParameterizedTest(name = "{0} -> {1}")
-    @CsvSource({"2026-12-21T23:30,2026-12-22T00:30", "2026-12-21T09:00,2026-12-21T09:00",
-            "2026-12-21T09:15,2026-12-21T09:00", "2026-12-21T09:00,2026-12-22T09:00"})
-    @DisplayName("an interval that is empty or does not end on its own date is 422 crossesMidnight")
+    @CsvSource({"2026-12-21T09:00,2026-12-21T09:00", "2026-12-21T09:15,2026-12-21T09:00",
+            "2026-12-21T09:00:00,2026-12-21T09:00:30", "2026-12-21T09:00:30,2026-12-21T09:15:45",
+            "2026-12-21T09:00:59,2026-12-21T09:01:00", "2026-12-21T09:00,2026-12-21T09:15:00.000"})
+    @DisplayName("an empty or reversed interval, or one with seconds, is 400 before any other check")
+    void shouldRefuseBadRequest_whenIntervalEmptyOrNotWholeMinutes(String start, String end) {
+        ScheduleMoveValidator.Result result = validator.validate(move("start", start, "end", end), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(400);
+        assertThat(result.error()).isEqualTo("badRequest");
+        verifyNoInteractions(resourceResolver, templateComposer, appointmentDao);
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({"2026-12-21T09:00:00,2026-12-21T09:15:00", "2026-12-21T09:00,2026-12-21T09:15:00"})
+    @DisplayName("a seconds field of :00 is the same whole minute")
+    void shouldAccept_whenSecondsAreZero(String start, String end) {
+        ScheduleMoveValidator.Result result = validator.validate(move("start", start, "end", end), info, VIEW);
+
+        assertThat(result.accepted()).isTrue();
+        assertThat(result.move().stored().start()).isEqualTo(LocalTime.of(9, 0));
+        assertThat(result.move().stored().end()).isEqualTo(LocalTime.of(9, 14));
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({"2026-12-21T23:30,2026-12-22T00:30", "2026-12-21T09:00,2026-12-22T09:00"})
+    @DisplayName("an interval that does not end on its own date is 422 crossesMidnight")
     void shouldRefuseCrossesMidnight_whenNotOnOneDate(String start, String end) {
         ScheduleMoveValidator.Result result = validator.validate(move("start", start, "end", end), info, VIEW);
 

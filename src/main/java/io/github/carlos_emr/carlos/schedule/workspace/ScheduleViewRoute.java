@@ -197,17 +197,19 @@ public final class ScheduleViewRoute {
      * @return the legacy day or month URL
      */
     public static String legacyUrl(String contextPath, HttpServletRequest request) {
-        String mode = request.getParameter(MODE_PARAMETER);
+        // The view the workspace shows, as its validator reads the mode, decides the legacy view: a
+        // weekView the request also carries is not copied, so the two pages never disagree.
+        String mode = mode(request.getParameter(MODE_PARAMETER));
         boolean month = "month".equals(mode);
         StringBuilder url = new StringBuilder(contextPath).append(LEGACY_PATH).append('?')
                 .append(VIEW_PARAMETER).append('=').append(LEGACY)
                 .append(month ? "&displaymode=month&dboperation=searchappointmentmonth"
                         : "&displaymode=day&dboperation=searchappointmentday");
-        String context = context(request, LocalDate.now());
-        if ("week".equals(mode) && request.getParameter("weekView") == null) {
-            context += "&weekView=true";
+        url.append(context(request, LocalDate.now(), "weekView"));
+        if ("week".equals(mode)) {
+            url.append("&weekView=true");
         }
-        return url.append(context).toString();
+        return url.toString();
     }
 
     /**
@@ -247,6 +249,16 @@ public final class ScheduleViewRoute {
     }
 
     private static String context(HttpServletRequest request, LocalDate today) {
+        return context(request, today, null);
+    }
+
+    /**
+     * @param request a schedule request
+     * @param today   the date a partial date is completed from
+     * @param left    a context parameter to leave out, or {@code null}
+     * @return the well-formed context parameters, each as {@code &name=value}
+     */
+    private static String context(HttpServletRequest request, LocalDate today, String left) {
         StringBuilder query = new StringBuilder();
         LocalDate date = null;
         // Carried only when some part is a number: malformed parts alone are dropped, as any other
@@ -265,7 +277,7 @@ public final class ScheduleViewRoute {
                 }
                 continue;
             }
-            String value = validated(name, request.getParameter(name));
+            String value = name.equals(left) ? null : validated(name, request.getParameter(name));
             if (value != null) {
                 query.append('&').append(name).append('=').append(URLEncoder.encode(value, StandardCharsets.UTF_8));
             }

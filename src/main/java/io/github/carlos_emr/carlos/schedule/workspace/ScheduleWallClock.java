@@ -86,15 +86,18 @@ public final class ScheduleWallClock {
     }
 
     /**
-     * @param value an offset-free ISO date-time, {@code yyyy-MM-ddTHH:mm[:ss]}
-     * @return the date-time to the minute, or {@code null} when it is not one
+     * @param value an offset-free ISO date-time, {@code yyyy-MM-ddTHH:mm[:00]}
+     * @return the date-time, or {@code null} when it is not one or is not a whole minute (seconds are
+     *         refused, never dropped: the time columns hold minutes, and a dropped second would turn a
+     *         one-second interval into a stored minute)
      */
     public static LocalDateTime parse(String value) {
         if (value == null || value.length() < 16 || value.length() > 19) {
             return null;
         }
         try {
-            return LocalDateTime.parse(value).truncatedTo(ChronoUnit.MINUTES);
+            LocalDateTime parsed = LocalDateTime.parse(value);
+            return wholeMinute(parsed) ? parsed : null;
         } catch (java.time.format.DateTimeParseException invalid) {
             return null;
         }

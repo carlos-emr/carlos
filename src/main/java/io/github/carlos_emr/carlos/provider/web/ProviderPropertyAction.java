@@ -378,19 +378,6 @@ public class ProviderPropertyAction {
     }
 
     /**
-     * Saves a boolean-parsed property using {@code Boolean.parseBoolean()}.
-     * Unlike {@link #saveIfPresent} and {@link #saveAllowEmpty} which store the raw form value, this method parses
-     * the value as a boolean first, coercing {@code null} or non-boolean strings
-     * to {@code "false"}. Uses the three-argument convenience method which handles
-     * the load-or-create pattern internally. Used for the schedule weekends preference.
-     *
-     * @param request   {@link HttpServletRequest} containing form parameters
-     * @param dao       {@link UserPropertyDAO} for database persistence
-     * @param providerNo String provider number identifying the user
-     * @param propName  String property key (also used as the HTML parameter name)
-     * @throws PersistenceException if the save operation fails
-     */
-    /**
      * Request parameter carrying the Schedule Workspace choice the page showed (the provider's own
      * choice, or the clinic default when they never made one).
      */
@@ -438,6 +425,19 @@ public class ProviderPropertyAction {
         }
     }
 
+    /**
+     * Saves a boolean-parsed property using {@code Boolean.parseBoolean()}.
+     * Unlike {@link #saveIfPresent} and {@link #saveAllowEmpty} which store the raw form value, this method parses
+     * the value as a boolean first, coercing {@code null} or non-boolean strings
+     * to {@code "false"}. Uses the three-argument convenience method which handles
+     * the load-or-create pattern internally. Used for the schedule weekends preference.
+     *
+     * @param request   {@link HttpServletRequest} containing form parameters
+     * @param dao       {@link UserPropertyDAO} for database persistence
+     * @param providerNo String provider number identifying the user
+     * @param propName  String property key (also used as the HTML parameter name)
+     * @throws PersistenceException if the save operation fails
+     */
     private static void saveBoolean(HttpServletRequest request, UserPropertyDAO dao,
                                     String providerNo, String propName) throws PersistenceException {
         String value = StringUtils.trimToNull(request.getParameter(propName));

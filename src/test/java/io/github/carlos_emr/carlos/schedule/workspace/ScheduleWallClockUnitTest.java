@@ -155,8 +155,8 @@ class ScheduleWallClockUnitTest {
     }
 
     @ParameterizedTest(name = "{0}")
-    @ValueSource(strings = {"2026-12-21T09:05", "2026-12-21T09:05:00", "2026-12-21T09:05:59"})
-    @DisplayName("an offset-free ISO time parses to the minute")
+    @ValueSource(strings = {"2026-12-21T09:05", "2026-12-21T09:05:00"})
+    @DisplayName("an offset-free ISO time in whole minutes parses to that minute")
     void shouldParseToMinute_forOffsetFreeIso(String value) {
         assertThat(ScheduleWallClock.parse(value)).isEqualTo(DAY.atTime(9, 5));
     }
@@ -164,8 +164,9 @@ class ScheduleWallClockUnitTest {
     @ParameterizedTest(name = "[{0}]")
     @NullSource
     @ValueSource(strings = {"", "2026-12-21", "2026-12-21T9:05", "2026-12-21T09:05Z", "2026-12-21T09:05:00Z",
+            "2026-12-21T09:05:59", "2026-12-21T09:05:01",
             "2026-12-21T09:05:00.000", "2026-12-21T25:00", "2026-02-30T09:00", "2026-12-21 09:05", "FAKE-not-a-time"})
-    @DisplayName("anything but an offset-free ISO date-time parses to null")
+    @DisplayName("anything but an offset-free ISO date-time in whole minutes parses to null")
     void shouldReturnNull_forMalformedIso(String value) {
         assertThat(ScheduleWallClock.parse(value)).isNull();
     }

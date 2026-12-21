@@ -30,10 +30,11 @@ import jakarta.servlet.http.HttpServletRequest;
  * <p>The page sends the appointment, the version it drew, the new interval (ISO local times, the end
  * exclusive) and the target provider column. The rules, in order:</p>
  * <ol>
- *   <li>every field is well formed, the version included (a move is never last-writer-wins): 400;</li>
+ *   <li>every field is well formed, the version included (a move is never last-writer-wins), the
+ *       times are whole minutes and the end is after the start: 400;</li>
  *   <li>the target column is one the caller's own selector offers: 403;</li>
- *   <li>the interval is not empty and ends on the day it starts, as an appointment row stores one
- *       date: 422 {@code crossesMidnight};</li>
+ *   <li>the interval ends on the day it starts, as an appointment row stores one date: 422
+ *       {@code crossesMidnight};</li>
  *   <li>the appointment exists and is not deleted ({@code status D}, never drawn): 404
  *       {@code notFound};</li>
  *   <li>the caller may write the patient's appointments ({@link AppointmentPatientAccess}), the
@@ -124,7 +125,7 @@ public class ScheduleMoveValidator {
                 || Long.parseLong(appointmentNo) > Integer.MAX_VALUE
                 || version == null || !VERSION.matcher(version).matches()
                 || providerNo == null || !PROVIDER_NO.matcher(providerNo).matches()
-                || start == null || end == null
+                || start == null || end == null || !end.isAfter(start)
                 || acknowledged == null) {
             return Result.refused(400, "badRequest");
         }
@@ -294,6 +295,7 @@ public class ScheduleMoveValidator {
         return codes;
     }
 
+    /** An ISO local time in whole minutes (a seconds field other than {@code :00} is malformed). */
     private static LocalDateTime dateTime(String value) {
         if (value == null || !LOCAL_DATE_TIME.matcher(value).matches()) {
             return null;

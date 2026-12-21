@@ -13,6 +13,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.WebUtils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
@@ -77,10 +78,19 @@ public class ScheduleWorkspaceEventsAction extends ActionSupport {
      */
     static ScheduleRangeComposer.ViewContext viewContext(HttpServletRequest request) {
         HttpSession session = request.getSession(false);
-        Object site = session == null ? null : session.getAttribute("site_selected");
-        boolean mobile = session != null && session.getAttribute("mobileOptimized") != null;
-        Object group = session == null ? null
-                : session.getAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP);
+        if (session == null) {
+            return new ScheduleRangeComposer.ViewContext(request.getContextPath(), null, false, null);
+        }
+        Object site;
+        boolean mobile;
+        Object group;
+        // Under the lock the context action changes them under, so a read never pairs one
+        // choice's site with another's group.
+        synchronized (WebUtils.getSessionMutex(session)) {
+            site = session.getAttribute("site_selected");
+            mobile = session.getAttribute("mobileOptimized") != null;
+            group = session.getAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP);
+        }
         return new ScheduleRangeComposer.ViewContext(request.getContextPath(),
                 site instanceof String name ? name : null, mobile, group instanceof String chosen ? chosen : null);
     }

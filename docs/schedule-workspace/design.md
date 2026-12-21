@@ -147,9 +147,10 @@ The appointment table stores the last minute (`09:14`); the calendar uses an exc
 
 `ScheduleMoveValidator` checks a move in this order:
 
-1. every field is well formed, including the version the page drew (400);
+1. every field is well formed, including the version the page drew, and the interval is whole
+   minutes with its end after its start (400; a time with seconds is refused, never rounded);
 2. the target column is one the caller's selector offers (403);
-3. the interval is not empty and ends on the day it starts (422 `crossesMidnight`);
+3. the interval ends on the day it starts (422 `crossesMidnight`);
 4. the appointment still exists and is not deleted (404 `notFound`);
 5. the caller may move it: write access to its patient (`_appointment w` for that patient and
    access to the patient's record), a site the view draws, and a column the caller's selector

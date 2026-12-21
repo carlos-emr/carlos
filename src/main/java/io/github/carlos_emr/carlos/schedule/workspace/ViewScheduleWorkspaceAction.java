@@ -16,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.WebUtils;
 
 import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
@@ -105,16 +106,26 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
         }
         ScheduleWorkspaceRequest page = validated.get();
         HttpSession session = request.getSession();
+        ScheduleRangeComposer.ViewContext view = ScheduleWorkspaceEventsAction.viewContext(request);
         String site = request.getParameter("site");
-        if (site != null && multisites) {
+        boolean siteChosen = site != null && multisites;
+        if (siteChosen) {
             List<Site> offered = SiteChoice.offeredSites(siteDao, page.providerNo(),
                     SiteChoice.hasAccessPrivacy(securityInfoManager, page.loggedInInfo()));
-            session.setAttribute(SITE_SELECTED, SiteChoice.offeredOrNull(site, offered)); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
+            view = new ScheduleRangeComposer.ViewContext(view.contextPath(), SiteChoice.offeredOrNull(site, offered),
+                    view.mobile(), view.sessionGroup());
         }
         String contextPath = request.getContextPath();
-        ScheduleWorkspaceViewModel model = assembler.assemble(page, ScheduleWorkspaceEventsAction.viewContext(request),
+        // Built with the chosen site; a page refused for it (a provider that site does not offer)
+        // throws here and leaves the session's site as it was.
+        ScheduleWorkspaceViewModel model = assembler.assemble(page, view,
                 new ScheduleWorkspaceViewModelAssembler.PageContext(contextPath,
                         ScheduleViewRoute.legacyUrl(contextPath, request), session.getCreationTime()));
+        if (siteChosen) {
+            synchronized (WebUtils.getSessionMutex(session)) {
+                session.setAttribute(SITE_SELECTED, view.rememberedSite()); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
+            }
+        }
 
         String nonce = nonce();
         request.setAttribute(NONCE_ATTRIBUTE, nonce);
