@@ -682,10 +682,11 @@ identity. No caller looks content up by equality (checked).
   It imports `org.jdom2`. The JDOM side parses with `XmlUtils.createSecureSAXBuilder()`, which
   the production code uses today (it also sets `setExpandEntities(false)`). Every probe behind
   this plan that parses either used that configuration or was rerun with it, with the same
-  results. For each case compare, for the document and for its root element, in
-  `raw`, `raw+expandEmpty`, `raw+literalSupplementary` and `pretty`: the new `toXml` against
-  `XMLOutputter.outputString` with the matching `Format` (`setExpandEmptyElements(true)`,
-  `setEscapeStrategy(c -> false)`, `Format.getPrettyFormat()`); plus a structural dump of both
+  results. For each case compare, for the document and for its root element, in all eight
+  formats (`raw` and `pretty`, each with and without `expandEmpty` and `literalSupplementary`):
+  the new `toXml` against `XMLOutputter.outputString` with the matching `Format`
+  (`Format.getRawFormat()` or `Format.getPrettyFormat()`, then `setExpandEmptyElements(true)`
+  and `setEscapeStrategy(c -> false)` as the format asks); plus a structural dump of both
   trees (kind, qualified name, namespace URI, attributes in order, declared namespaces sorted,
   text). Where parsing fails, compare outcomes instead:
   - `JDOMParseException` matches a `SAXParseException` with the same line and column.
@@ -695,10 +696,12 @@ identity. No caller looks content up by equality (checked).
   | Corpus | Cases |
   |---|---|
   | `shouldMatchJdom_forEveryXmlFileInTheSourceTree` | every `*.xml` under `src/main/resources` (94) and `src/main/webapp` (34). A file the JDOM secure builder refuses must be refused by `XmlTreeParser` too; 20 are refused by both: 19 carry a `DOCTYPE` and `src/main/webapp/WEB-INF/struts-config.xml` is empty (0 bytes, "Premature end of file"). Assert at least 100 files were compared, so an empty walk cannot pass. |
-  | `shouldMatchJdom_forGeneratedTrees` | 3,000 trees from `new Random(seed)` for seeds 1 to 3,000, built through both APIs from one operation list: depth up to 6; names from `a b item rule x-y _z`; no, default and prefixed namespaces, re-declarations and `xmlns=""`; 0 to 5 attributes in random order, some prefixed; text from an alphabet of ``< > & " ' \n \r \t`` space, U+00A0, U+0085, U+2028, U+1F600, `é`; whitespace-only text; CDATA, including empty and whitespace-only CDATA; comments; processing instructions; `xml:space` set to `preserve`, `default`, `PRESERVE` and `foo`, and a no-namespace `space="preserve"`; `setText("")`, `setText(null)`, `XmlText(null)`, `XmlCdata(null)`; attribute replace (also through `setAttribute(XmlAttribute)` with another prefix for the same URI) and remove. |
-  | `shouldMatchJdom_afterReparsingGeneratedTrees` | each generated tree written by JDOM raw, parsed by both parsers, compared again. |
+  | `shouldMatchJdom_forGeneratedTrees` | 3,000 trees from `new Random(seed)` for seeds 1 to 3,000, built through both APIs from one operation list: depth up to 6; names from `a b item rule x-y _z`; no, default and prefixed namespaces, re-declarations and `xmlns=""`; 0 to 5 attributes in random order, some prefixed; text from an alphabet of ``< > & " ' \n \r \t`` space, U+00A0, U+0085, U+2028, U+1F600, `é`; whitespace-only text; CDATA, including empty and whitespace-only CDATA; comments; processing instructions; `xml:space` set to `preserve`, `default`, `PRESERVE` and `foo`, and a no-namespace `space="preserve"`; `setText("")`, `setText(null)`, `XmlText(null)`, `XmlCdata(null)`; attribute replace (also through `setAttribute(XmlAttribute)` with another prefix for the same URI) and remove; the TrAX `disable-output-escaping` and `enable-output-escaping` processing instructions (Appendix A rule 10). Measured: 1,821 of the 3,000 trees carry a switch, 5,836 switches in all. |
+  | `shouldMatchJdom_afterReparsingGeneratedTrees` | each generated tree written by JDOM raw, parsed by both parsers, compared again. Text, attribute values and namespace URIs written after a disable switch are not escaped, so some documents are not well-formed: 438 are refused by both, at the same place with the same message. |
+  | `shouldMatchJdom_forGeneratedDocumentsWithEscapingSwitches` | 20,000 documents from `new Random(seed)`, seeds 1 to 20,000, with the two TrAX switches (Appendix A rule 10) before, inside and after the root, among text, CDATA, comments, other instructions, attribute values and namespace URIs that need escaping, and `xml:space`: 140,745 switches in all. 249 are refused by both with an unchecked exception (text ending in `]]>` followed by an empty CDATA section, Appendix D); every other document is accepted. |
   | `shouldMatchJdom_forGeneratedTextAndCdataDocuments` | 50,000 documents from `new Random(seed)`, seeds 1 to 50,000. Each element `e<depth>` (depth up to 3) has 0 to 6 parts, each one of: text from `a`, space, two spaces, `&amp;`, `&#65;`, `&#x1F600;`, LF, CRLF, `]]&gt;`, `é`, `xyz`; a CDATA section holding one of `""`, space, `b`, LF, `]]`, `x y`, CRLF, `<&>`; an empty CDATA section; `<!--c-->` or `<?p d?>`; a child element. Measured on 2026-12-21: rule (Task 2 step 6) and JDOM agree on all 50,000; with the committed generator 1,085 are refused by both with an unchecked exception. The count depends on the generator; the requirement is zero differences. |
-  | `shouldMatchJdom_forListedEdgeDocuments` | every parse input in Appendices A, C and D. Also: `<a xmlnsfoo='1' b='2'/>`, `<a xmlns-x='1'/>`, `<a xmlns:xmlnsx='urn:x' xmlnsx:y='1'/>`, `<a xml='1' xmlfoo='2'/>`, `<a xml:lang='en' xml:space='default'/>`, `<xmlns/>`, `<a xmlns:XML='urn:x'/>`, `<a xmlns:Xmlns='urn:x'/>`, `<a xmlns='x y'/>`, `<xmlfoo:a xmlns:xmlfoo='urn:x'/>`, `<a><?xml-stylesheet href='x'?></a>`, and XML 1.1 documents holding `&#x85;` and U+2028. |
+  | `shouldMatchJdom_forListedEdgeDocuments` | every parse input in Appendices A, C and D. Also: `<a xmlnsfoo='1' b='2'/>`, `<a xmlns-x='1'/>`, `<a xmlns:xmlnsx='urn:x' xmlnsx:y='1'/>`, `<a xml='1' xmlfoo='2'/>`, `<a xml:lang='en' xml:space='default'/>`, `<xmlns/>`, `<a xmlns:XML='urn:x'/>`, `<a xmlns:Xmlns='urn:x'/>`, `<a xmlns='x y'/>`, `<xmlfoo:a xmlns:xmlfoo='urn:x'/>`, `<a><?xml-stylesheet href='x'?></a>`, and XML 1.1 documents holding `&#x85;` and U+2028; byte inputs, a null stream, a failing stream and ISO-8859-1 bytes (130 inputs in all). |
+  | `shouldMatchJdom_forDocumentLevelContent` | a null root, content without a root, and text outside the root, built through both APIs. |
   | `shouldThrowLikeJdom_forIllegalInput` | for each call in step 3's illegal list, every pair of B25, every case of B27, plus 500 random names and strings: both throw `IllegalArgumentException`, or both `NullPointerException`, or both accept. |
 
   Where a case differs, JDOM is right: fix the tree or writer, add the case to
@@ -1014,15 +1017,21 @@ No step here changes code. A failure goes back to the task that owns the code.
   MariaDB 11.8 and Tomcat 11, demo data, login `carlosdoc`) run each WAR against a fresh copy of
   the same database and perform the same actions: create a flowsheet in the editor, add a warning
   and a target to one item, customize an item for one patient, upload the fixture report template,
-  open and save it unchanged, unlink a lab (archives a routing row). Then compare:
+  open and save it unchanged, unlink a lab (archives a routing row). Then compare.
+  `Flowsheet2Action.addNewFlowsheet()` names a new flowsheet with the first four characters of
+  a random UUID, and `create2()` writes that name into `xmlContent`, so the same action stores a
+  different name on each run. Mask each row's own name, written as an attribute value, before
+  hashing that column:
   ```sql
-  SELECT id, SHA2(xmlContent,256) FROM FlowSheetUserCreated ORDER BY id;
+  SELECT id, CHAR_LENGTH(name), SHA2(REPLACE(xmlContent, CONCAT('"', name, '"'), '"@NAME@"'),256) FROM FlowSheetUserCreated ORDER BY id;
   SELECT id, SHA2(payload,256) FROM flowsheet_customization ORDER BY id;
   SELECT templateid, SHA2(templatexml,256) FROM reportTemplates ORDER BY templateid;
   SELECT id, SHA2(resultSet,256) FROM table_modification ORDER BY id;
   ```
-  The names are those of the V1 baseline schema. Expected: identical hashes for the two
-  WARs. Save both result sets for the PR description.
+  The names are those of the V1 baseline schema. Expected: identical rows for the two WARs.
+  Where a row differs, select the full text of that row from both databases and diff it: the
+  step passes only if the generated flowsheet name is the sole difference. Save both result
+  sets, and any diff, for the PR description.
 - [ ] **Step 4: Browser checks against the new WAR** (Tomcat running, dev database):
   ```bash
   for s in login flowsheet-admin flowsheet-customized-rules flowsheet-patient-customization \
