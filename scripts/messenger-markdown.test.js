@@ -152,6 +152,13 @@ test('the compose page escapes what the editor gives before it is sent', () => {
   assert.match(compose, /function editorMarkdown\(\)\s*\{[^}]*carlosMessengerMarkdown\.literalEntities\(/);
 });
 
+// In the Markdown tab the author writes CommonMark and sees it previewed with entities decoded,
+// exactly as the viewer will show it; only text typed in the WYSIWYG tab needs escaping.
+test('the compose page escapes only what the WYSIWYG tab gives', () => {
+  const compose = messengerJsp('CreateMessage.jsp');
+  assert.match(compose, /function editorMarkdown\(\)\s*\{[^}]*editor\.isWysiwygMode\(\)[^}]*literalEntities\(/);
+});
+
 test('the compose page restores a draft or quote without escaping it again', () => {
   const compose = messengerJsp('CreateMessage.jsp');
   const restore = compose.slice(compose.indexOf('editor.setMarkdown('), compose.indexOf('editor.moveCursorToStart()'));

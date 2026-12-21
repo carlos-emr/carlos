@@ -735,9 +735,24 @@ function fmtOscarMsg() {
         // Print the text the viewer shows, not the stored Markdown: the compose page escapes
         // characters such as "&" with a backslash and the viewer removes
         // that escape again. The server-rendered body stays as the fallback if this fails.
+        // Paper has no hover, so a link whose label is not its address is printed with the address.
         var rendered = document.querySelector('#viewer .toastui-editor-contents');
         if (rendered) {
-            document.getElementById('print_helper').textContent = rendered.innerText;
+            var printed = rendered.cloneNode(true);
+            printed.querySelectorAll('a[href]').forEach(function (link) {
+                var address = link.getAttribute('href');
+                if (address && link.textContent.trim() !== address) {
+                    link.appendChild(document.createTextNode(' (' + address + ')'));
+                }
+            });
+            // innerText needs a laid-out element to keep line breaks: lay the copy out off screen.
+            printed.style.position = 'absolute';
+            printed.style.left = '-100000px';
+            printed.style.top = '0';
+            printed.style.width = rendered.offsetWidth + 'px';
+            document.body.appendChild(printed);
+            document.getElementById('print_helper').textContent = printed.innerText;
+            document.body.removeChild(printed);
         }
     } catch (e) {
         console.error('Toast UI viewer failed to initialize:', e);

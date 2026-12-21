@@ -347,10 +347,13 @@ function checkGroup(group) {
  * typed rather than decoding it (#7425). The escape is applied here, on the way in, because only the
  * compose page knows what the provider typed: bodies written elsewhere (an eForm stores its message
  * HTML-encoded) must still be decoded when they are shown.
+ * Only the WYSIWYG tab needs this. In the Markdown tab the provider writes Markdown and its preview
+ * already decodes entities, exactly as the viewer will, so that body is sent as written.
  */
 function editorMarkdown() {
     var markdown = editor.getMarkdown();
-    return typeof carlosMessengerMarkdown !== 'undefined' ? carlosMessengerMarkdown.literalEntities(markdown) : markdown;
+    return editor.isWysiwygMode() && typeof carlosMessengerMarkdown !== 'undefined'
+        ? carlosMessengerMarkdown.literalEntities(markdown) : markdown;
 }
 
 function validateFields() {

@@ -237,6 +237,42 @@ async function workflow(s) {
     await leave(box);
   });
 
+  // In the editor's Markdown tab the provider writes Markdown, and its preview decodes an entity
+  // exactly as the viewer does: that body is sent as written, not escaped (#7455 review). The paper
+  // copy keeps a link's address, which the screen shows only on hover.
+  await s.step('a message written in the Markdown tab is shown and printed as previewed', async () => {
+    const mdSubject = `${marker} md`;
+    const address = 'https://example.test/report?a=1&b=2';
+    const inbox = await compose();
+    await inbox.locator('#subject').fill(mdSubject);
+    await inbox.locator('.toastui-editor-mode-switch .tab-item', { hasText: /markdown/i }).first().click();
+    const source = inbox.locator('.toastui-editor-md-container .ProseMirror').first();
+    await source.waitFor({ state: 'visible', timeout: 15000 });
+    await source.click();
+    await inbox.keyboard.press('ControlOrMeta+A');
+    await inbox.keyboard.press('Delete');
+    await inbox.keyboard.type(`${marker} md FAKE AT&amp;T and [FAKE report](${address})`);
+    await inbox.locator('button[type="submit"]', { hasText: /Send Message/i }).click();
+    await inbox.waitForLoadState('domcontentloaded', { timeout: 30000 }).catch(() => {});
+    const id = await pollFor(sql, `SELECT messageid FROM messagetbl WHERE thesubject = ${h.sqlString(mdSubject)} ORDER BY messageid DESC LIMIT 1`,
+      v => /^\d+$/.test(v), 'The Markdown-tab message was not sent');
+    const stored = b.readStored(sql, 'messagetbl', 'themessage', `messageid=${id}`);
+    const storedBody = Buffer.from(stored.hex, 'hex').toString('utf8');
+    h.assert(storedBody.includes('FAKE AT&amp;T') && !storedBody.includes('\\&amp;'),
+      `The Markdown tab's body was escaped before it was stored (stored: ${storedBody.slice(0, 160)})`);
+    await leave(inbox);
+    const box = await openInbox('messenger-inbox-md');
+    const link = box.locator(`a[href*="/messenger/ViewMessage?messageID=${id}&"]`).first();
+    await link.waitFor({ state: 'attached', timeout: 20000 });
+    await ui.clickAndAwaitReload(box, link, { required: false });
+    const view = (await box.locator('#viewer').innerText()).replace(/\s+/g, ' ').trim();
+    h.assert(view.includes(`${marker} md FAKE AT&T and FAKE report`), `The message view does not show the Markdown tab's body as previewed (shown: ${view.slice(0, 160)})`);
+    h.assert(await box.locator(`#viewer a[href="${address}"]`).count() === 1, 'The link in the message does not point where it was written');
+    const printed = await printedBody(box);
+    h.assert(printed.includes(`FAKE AT&T and FAKE report (${address})`), `The printed message does not show the body and the link's address (printed: ${printed.slice(0, 200)})`);
+    await leave(box);
+  });
+
   // An eForm's message is written by the server, not the editor, and stored HTML-encoded (EFormUtil
   // htmlContent: Encode.forHtml). The viewer must decode it: escaping entities belongs to the compose
   // page, which alone knows what the provider typed (#7425 review).
