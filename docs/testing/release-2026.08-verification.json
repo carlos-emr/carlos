@@ -26395,6 +26395,18 @@
       "workstreams": [
         "T27"
       ]
+    },
+    "src/main/resources/applicationContextHrmSftp.xml": {
+      "reason": "The combined Spring context must boot before clinical editors can load. Resolve the OneID clock by type and the HRM clock by its explicit name.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/integration/hrm/HrmBatch9dHardeningUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T07"
+      ]
     }
   },
   "lifecycleBaselineManifest": "docs/testing/release-2026.08-lifecycle-baselines.json",
