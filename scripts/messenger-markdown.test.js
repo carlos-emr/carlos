@@ -72,6 +72,28 @@ test('escapes after a bracket or angle bracket that does not start a link', () =
   assert.equal(literalEntities('<b>&amp;</b>'), '<b>\\&amp;</b>');
 });
 
+// The editor's Markdown tab can hold code blocks a line-start fence does not open: an indented
+// block, or a fence inside a quote or a list item. CommonMark shows a backslash there literally.
+test('leaves an indented code block alone', () => {
+  assert.equal(literalEntities('    &amp;'), '    &amp;');
+  assert.equal(literalEntities('text &amp;\n\n    &amp; code\n\tx &lt;\n\nafter &lt;'),
+    'text \\&amp;\n\n    &amp; code\n\tx &lt;\n\nafter \\&lt;');
+});
+
+test('escapes an indented line that continues a paragraph or a list item', () => {
+  assert.equal(literalEntities('para\n    &amp;'), 'para\n    \\&amp;');
+  assert.equal(literalEntities('- item\n\n    &amp; more'), '- item\n\n    \\&amp; more');
+});
+
+test('leaves a fence inside a quote or a list item alone', () => {
+  assert.equal(literalEntities('> ```\n> &amp;\n> ```\n> &lt;'), '> ```\n> &amp;\n> ```\n> \\&lt;');
+  assert.equal(literalEntities('- ```\n  &amp;\n  ```\n- &lt;'), '- ```\n  &amp;\n  ```\n- \\&lt;');
+});
+
+test('treats a backtick run with a backtick after it as a code span, not a fence', () => {
+  assert.equal(literalEntities('```&amp;``` &lt;'), '```&amp;``` \\&lt;');
+});
+
 test('gives an empty string for empty, null and undefined', () => {
   assert.equal(literalEntities(''), '');
   assert.equal(literalEntities(null), '');

@@ -3,8 +3,9 @@
  * Messenger stores a message body as Markdown and shows it with Toast UI, which decodes HTML
  * entities as CommonMark says to. A provider who typed "&amp;" saw "&" (#7425, finding 359).
  * literalEntities() puts a Markdown backslash escape before every entity-shaped "&" outside
- * code, so the viewer shows the text exactly as typed. Code spans and fenced blocks are left
- * alone: CommonMark never decodes entities there. Link destinations, autolinks and reference
+ * code, so the viewer shows the text exactly as typed. Code is left alone, because CommonMark
+ * never decodes entities there: code spans, fenced blocks (also inside a quote or a list item)
+ * and indented code blocks, which the editor's Markdown tab can hold. Link destinations, autolinks and reference
  * definitions are left alone too, so a link points where it did. An "&" already escaped by an odd
  * run of backslashes is not escaped again.
  *
@@ -16,7 +17,12 @@
     'use strict';
 
     var ENTITY = /^&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);/;
-    var FENCE = /^ {0,3}(`{3,}|~{3,})/;
+    // Block structure, read line by line after any blockquote markers: a fence may sit in a quote or
+    // a list item, and four columns of indent open a code block after a blank line, outside a list.
+    var QUOTE = /^(?: {0,3}>[ \t]?)*/;
+    var FENCE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})(.*)$/;
+    var LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
+    var INDENTED = /^(?: {4}|[ ]{0,3}\t)/;
 
     // A link destination is not text the reader sees, and an "&" there must stay as the editor wrote
     // it: CommonMark decodes an entity in a destination into the URL, and keeps a backslash in an
@@ -111,30 +117,58 @@
         return out + escapeText(text.slice(plainStart));
     }
 
+    function openingFence(content) {
+        var match = FENCE.exec(content);
+        // A backtick fence's info string has no backtick: "```a``` b" is a code span.
+        if (!match || (match[1].charAt(0) === '`' && match[2].indexOf('`') >= 0)) return null;
+        return match[1];
+    }
+
+    function closesFence(content, fence) {
+        var match = /^[ \t]*(`{3,}|~{3,})[ \t]*$/.exec(content);
+        return !!match && match[1].charAt(0) === fence.charAt(0) && match[1].length >= fence.length;
+    }
+
     function literalEntities(markdown) {
         if (markdown === null || markdown === undefined) return '';
         var lines = String(markdown).split(/(?<=\n)/);
         var out = '';
         var pending = '';
         var fence = null;
+        var indentedCode = false;
+        var inList = false;
+        var previousBlank = true;
         lines.forEach(function (line) {
+            var content = line.replace(/\r?\n$/, '').slice(QUOTE.exec(line)[0].length);
+            var blank = content.trim() === '';
             if (fence) {
                 out += line;
-                var closing = line.match(FENCE);
-                if (closing && closing[1].charAt(0) === fence.charAt(0) && closing[1].length >= fence.length
-                        && line.slice(closing[0].length).trim() === '') {
-                    fence = null;
-                }
+                if (closesFence(content, fence)) fence = null;
                 return;
             }
-            var opening = line.match(FENCE);
+            var opening = openingFence(content);
             if (opening) {
                 out += escapeInline(pending) + line;
                 pending = '';
-                fence = opening[1];
+                fence = opening;
+                indentedCode = false;
+                previousBlank = false;
                 return;
             }
+            if (!blank && INDENTED.test(content) && !inList && (previousBlank || indentedCode)) {
+                out += escapeInline(pending) + line;
+                pending = '';
+                indentedCode = true;
+                previousBlank = false;
+                return;
+            }
+            if (!blank) {
+                indentedCode = false;
+                if (LIST_ITEM.test(content)) inList = true;
+                else if (previousBlank && !/^[ \t]/.test(content)) inList = false;
+            }
             pending += line;
+            previousBlank = blank;
         });
         return out + escapeInline(pending);
     }
