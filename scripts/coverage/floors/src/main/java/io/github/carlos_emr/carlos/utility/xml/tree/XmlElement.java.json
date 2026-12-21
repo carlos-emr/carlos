@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlElement.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 236,
+    "lines": 99.57,
+    "instructions": 99.91,
+    "branches": 99.34,
+    "sourceBlob": "974b820baebd704ff711e36b7f3e2464aa2e5258"
+  },
+  "evidenceSha256": "97a9503788d655a5243c02a6b26a6e64d3ef6e01b32e47fc083c4eb79c1ea9b9"
+}
