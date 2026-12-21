@@ -1,0 +1,380 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.schedule.workspace;
+
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.OTHER;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.SELF;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.THIRD;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.TODAY;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.loggedIn;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.IntFunction;
+import java.util.stream.IntStream;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.TicklerDao;
+import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicCust;
+import io.github.carlos_emr.carlos.commn.model.Tickler;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
+import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleDayDataLoader.ScheduleDayData;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleDayDataLoader.TicklerKey;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * The patient data of a Schedule Workspace range (#7452). Demographics are read 500 patients a
+ * query and a failure there fails the range; a failure in an auxiliary source (alerts and notes,
+ * ticklers, prevention warnings, MRP colours, pregnancy forms) drops only that source and adds its
+ * warning token, while the other sources still load. Ticklers are read only under the caller's
+ * global and per-patient tickler privilege.
+ */
+@Tag("unit")
+@Tag("schedule")
+@DisplayName("ScheduleDayDataLoader")
+class ScheduleDayDataLoaderUnitTest {
+
+    private static final int ANNA = 6001;
+    private static final int BOB = 6002;
+    private static final LocalDate TOMORROW = TODAY.plusDays(1);
+
+    private DemographicDao demographicDao;
+    private DemographicCustDao customDao;
+    private TicklerDao ticklerDao;
+    private UserPropertyDAO userPropertyDao;
+    private PreventionManager preventionManager;
+    private SecurityInfoManager security;
+    private final Map<Integer, String> pregnancyForms = new HashMap<>();
+    private final LoggedInInfo info = loggedIn(SELF);
+    private ScheduleDayDataLoader loader;
+
+    @BeforeEach
+    void setUp() {
+        demographicDao = mock(DemographicDao.class);
+        customDao = mock(DemographicCustDao.class);
+        ticklerDao = mock(TicklerDao.class);
+        userPropertyDao = mock(UserPropertyDAO.class);
+        preventionManager = mock(PreventionManager.class);
+        security = mock(SecurityInfoManager.class);
+        loader = loader(true);
+
+        when(demographicDao.getDemographics(anyList())).thenAnswer(call -> {
+            List<Demographic> rows = new ArrayList<>();
+            for (Integer id : call.<List<Integer>>getArgument(0)) {
+                rows.add(demographic(id, id == ANNA ? SELF : OTHER));
+            }
+            return rows;
+        });
+        when(customDao.findByDemographicNos(any())).thenReturn(Map.of(ANNA, custom(ANNA)));
+        when(security.hasPrivilege(any(), eq("_tickler"), eq("r"), isNull())).thenReturn(true);
+        when(security.hasPrivilege(any(), eq("_tickler"), eq("r"), anyString())).thenReturn(true);
+        when(ticklerDao.findActiveByDemographicNosAndDate(any(), any())).thenAnswer(call -> {
+            Map<Integer, List<Tickler>> found = new HashMap<>();
+            for (Integer patient : call.<List<Integer>>getArgument(0)) {
+                found.put(patient, List.of(tickler("FAKE tickler " + patient), tickler(null)));
+            }
+            return found;
+        });
+        when(preventionManager.isDisabled()).thenReturn(false);
+        when(preventionManager.getWarnings(any(), eq(String.valueOf(ANNA)))).thenReturn("[flu=FAKE flu due]");
+        when(preventionManager.getWarnings(any(), eq(String.valueOf(BOB)))).thenReturn("  ");
+        when(userPropertyDao.getProp(SELF, UserPropertyDAO.COLOR_PROPERTY)).thenReturn(colour("#112233"));
+        when(userPropertyDao.getProp(OTHER, UserPropertyDAO.COLOR_PROPERTY)).thenReturn(null);
+        pregnancyForms.put(ANNA, "ON AR Enhanced");
+    }
+
+    private ScheduleDayDataLoader loader(boolean pregnancyEnabled) {
+        IntFunction<String> forms = patient -> {
+            String form = pregnancyForms.get(patient);
+            if ("FAIL".equals(form)) {
+                throw new IllegalStateException("FAKE pregnancy failure");
+            }
+            return form;
+        };
+        return new ScheduleDayDataLoader(demographicDao, customDao, ticklerDao, userPropertyDao, preventionManager,
+                security, forms, pregnancyEnabled);
+    }
+
+    private static Demographic demographic(int id, String mrp) {
+        Demographic demographic = new Demographic();
+        demographic.setDemographicNo(id);
+        demographic.setLastName("FAKE-Patient" + id);
+        demographic.setProviderNo(mrp);
+        return demographic;
+    }
+
+    private static DemographicCust custom(int id) {
+        DemographicCust custom = new DemographicCust();
+        custom.setId(id);
+        custom.setAlert("FAKE alert");
+        return custom;
+    }
+
+    private static Tickler tickler(String message) {
+        // A mock, so a row whose message column is null can be served as it is read.
+        Tickler tickler = mock(Tickler.class);
+        when(tickler.getMessage()).thenReturn(message);
+        return tickler;
+    }
+
+    private static UserProperty colour(String value) {
+        UserProperty property = new UserProperty();
+        property.setValue(value);
+        return property;
+    }
+
+    private static Map<Integer, Set<LocalDate>> dates(Object... patientsAndDates) {
+        Map<Integer, Set<LocalDate>> dates = new HashMap<>();
+        for (int i = 0; i < patientsAndDates.length; i += 2) {
+            dates.computeIfAbsent((Integer) patientsAndDates[i], patient -> new TreeSet<>())
+                    .add((LocalDate) patientsAndDates[i + 1]);
+        }
+        return dates;
+    }
+
+    private ScheduleDayData loadBoth(boolean doctorColour) {
+        return loader.load(info, List.of(ANNA, BOB), dates(ANNA, TODAY, BOB, TODAY), doctorColour);
+    }
+
+    @Test
+    @DisplayName("every source loads for readable patients and there is no warning")
+    void shouldLoadEverySource_whenNothingFails() {
+        ScheduleDayData data = loadBoth(true);
+
+        assertThat(data.demographics()).containsOnlyKeys(ANNA, BOB);
+        assertThat(data.custom()).containsOnlyKeys(ANNA);
+        assertThat(data.ticklers()).containsEntry(new TicklerKey(ANNA, TODAY), List.of("FAKE tickler 6001"))
+                .containsEntry(new TicklerKey(BOB, TODAY), List.of("FAKE tickler 6002"));
+        assertThat(data.preventions()).containsExactly(Map.entry(ANNA, "[flu=FAKE flu due]"));
+        assertThat(data.doctorColours()).containsExactly(Map.entry(SELF, "#112233"));
+        assertThat(data.pregnancyForms()).containsExactly(Map.entry(ANNA, "ON AR Enhanced"));
+        assertThat(data.warnings()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("demographics are read at most 500 patients a query, once per patient")
+    void shouldBatchDemographics_byFiveHundred() {
+        List<Integer> patients = new ArrayList<>(IntStream.rangeClosed(1, 1001).boxed().toList());
+        patients.add(1);
+
+        ScheduleDayData data = loader.load(info, patients, Map.of(), false);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Integer>> batches = ArgumentCaptor.forClass(List.class);
+        verify(demographicDao, times(3)).getDemographics(batches.capture());
+        assertThat(batches.getAllValues()).extracting(List::size).containsExactly(500, 500, 1);
+        assertThat(data.demographics()).hasSize(1001);
+    }
+
+    @Test
+    @DisplayName("a demographics failure fails the range: it is the schedule itself")
+    void shouldPropagate_whenDemographicsFail() {
+        doThrow(new IllegalStateException("FAKE database down")).when(demographicDao).getDemographics(anyList());
+
+        assertThatThrownBy(() -> loadBoth(false)).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("no patient: nothing patient-specific is read and there is no warning")
+    void shouldReadNothing_forNoPatients() {
+        ScheduleDayData data = loader.load(info, List.of(), Map.of(), true);
+
+        assertThat(data.demographics()).isEmpty();
+        assertThat(data.warnings()).isEmpty();
+        verifyNoInteractions(demographicDao, ticklerDao, userPropertyDao);
+        verify(preventionManager, never()).getWarnings(any(), any());
+    }
+
+    @Nested
+    @DisplayName("a failing auxiliary source")
+    class Failures {
+
+        @Test
+        @DisplayName("alerts and notes: warns patientAlerts and loads the rest")
+        void shouldWarnPatientAlerts_whenCustomFails() {
+            when(customDao.findByDemographicNos(any())).thenThrow(new IllegalStateException("FAKE failure"));
+
+            ScheduleDayData data = loadBoth(true);
+
+            assertThat(data.warnings()).containsExactly("patientAlerts");
+            assertThat(data.custom()).isEmpty();
+            assertThat(data.demographics()).hasSize(2);
+            assertThat(data.ticklers()).hasSize(2);
+            assertThat(data.preventions()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("ticklers: warns ticklers, drops every tickler and loads the rest")
+        void shouldWarnTicklers_whenTicklerReadFails() {
+            doThrow(new IllegalStateException("FAKE failure")).when(ticklerDao)
+                    .findActiveByDemographicNosAndDate(any(), any());
+
+            ScheduleDayData data = loadBoth(true);
+
+            assertThat(data.warnings()).containsExactly("ticklers");
+            assertThat(data.ticklers()).isEmpty();
+            assertThat(data.custom()).hasSize(1);
+            assertThat(data.preventions()).hasSize(1);
+        }
+
+        @Test
+        @DisplayName("preventions: warns preventions once and keeps the other patients' warnings")
+        void shouldWarnPreventions_whenOnePatientFails() {
+            when(preventionManager.getWarnings(any(), eq(String.valueOf(BOB))))
+                    .thenThrow(new IllegalStateException("FAKE failure"));
+
+            ScheduleDayData data = loadBoth(true);
+
+            assertThat(data.warnings()).containsExactly("preventions");
+            assertThat(data.preventions()).containsOnlyKeys(ANNA);
+        }
+
+        @Test
+        @DisplayName("MRP colours: warns doctorColours and keeps the colours read before the failure")
+        void shouldWarnDoctorColours_whenColourReadFails() {
+            when(userPropertyDao.getProp(OTHER, UserPropertyDAO.COLOR_PROPERTY))
+                    .thenThrow(new IllegalStateException("FAKE failure"));
+
+            ScheduleDayData data = loader.load(info, List.of(ANNA, BOB), Map.of(), true);
+
+            assertThat(data.warnings()).containsExactly("doctorColours");
+            assertThat(data.doctorColours()).containsExactly(Map.entry(SELF, "#112233"));
+        }
+
+        @Test
+        @DisplayName("pregnancy forms: warns pregnancy and keeps the other patients' forms")
+        void shouldWarnPregnancy_whenOnePatientFails() {
+            pregnancyForms.put(BOB, "FAIL");
+
+            ScheduleDayData data = loadBoth(false);
+
+            assertThat(data.warnings()).containsExactly("pregnancy");
+            assertThat(data.pregnancyForms()).containsExactly(Map.entry(ANNA, "ON AR Enhanced"));
+        }
+
+        @Test
+        @DisplayName("several failures give sorted, distinct tokens and the demographics still load")
+        void shouldSortWarnings_whenSeveralSourcesFail() {
+            when(customDao.findByDemographicNos(any())).thenThrow(new IllegalStateException("FAKE failure"));
+            doThrow(new IllegalStateException("FAKE failure")).when(ticklerDao)
+                    .findActiveByDemographicNosAndDate(any(), any());
+            when(preventionManager.getWarnings(any(), any())).thenThrow(new IllegalStateException("FAKE failure"));
+
+            ScheduleDayData data = loadBoth(false);
+
+            assertThat(data.warnings()).containsExactly("patientAlerts", "preventions", "ticklers");
+            assertThat(data.demographics()).hasSize(2);
+        }
+    }
+
+    @Nested
+    @DisplayName("ticklers")
+    class Ticklers {
+
+        @Test
+        @DisplayName("without the tickler read right no tickler is read")
+        void shouldSkipTicklers_withoutGlobalRight() {
+            when(security.hasPrivilege(any(), eq("_tickler"), eq("r"), isNull())).thenReturn(false);
+
+            ScheduleDayData data = loadBoth(false);
+
+            assertThat(data.ticklers()).isEmpty();
+            assertThat(data.warnings()).isEmpty();
+            verifyNoInteractions(ticklerDao);
+        }
+
+        @Test
+        @DisplayName("a patient the tickler right refuses is left out of the tickler query")
+        void shouldSkipPatient_whenPatientTicklerRightRefused() {
+            when(security.hasPrivilege(any(), eq("_tickler"), eq("r"), eq(String.valueOf(BOB)))).thenReturn(false);
+
+            ScheduleDayData data = loadBoth(false);
+
+            assertThat(data.ticklers()).containsOnlyKeys(new TicklerKey(ANNA, TODAY));
+            verify(ticklerDao).findActiveByDemographicNosAndDate(eq(List.of(ANNA)), eq(ScheduleWallClock.date(TODAY)));
+        }
+
+        @Test
+        @DisplayName("ticklers are read once per date, keyed by patient and appointment date")
+        void shouldQueryOncePerDate_forSeveralDates() {
+            ScheduleDayData data = loader.load(info, List.of(ANNA, BOB),
+                    dates(ANNA, TODAY, ANNA, TOMORROW, BOB, TOMORROW), false);
+
+            verify(ticklerDao, times(2)).findActiveByDemographicNosAndDate(any(), any());
+            verify(ticklerDao).findActiveByDemographicNosAndDate(eq(List.of(ANNA)), eq(ScheduleWallClock.date(TODAY)));
+            assertThat(data.ticklers()).containsOnlyKeys(new TicklerKey(ANNA, TODAY), new TicklerKey(ANNA, TOMORROW),
+                    new TicklerKey(BOB, TOMORROW));
+        }
+    }
+
+    @Test
+    @DisplayName("prevention warnings are not read when preventions are disabled")
+    void shouldSkipPreventions_whenDisabled() {
+        when(preventionManager.isDisabled()).thenReturn(true);
+
+        ScheduleDayData data = loadBoth(false);
+
+        assertThat(data.preventions()).isEmpty();
+        verify(preventionManager, never()).getWarnings(any(), any());
+    }
+
+    @Test
+    @DisplayName("MRP colours are read once per provider and only when asked for")
+    void shouldReadColoursOncePerProvider_whenAsked() {
+        doReturn(List.of(demographic(ANNA, THIRD), demographic(BOB, THIRD))).when(demographicDao)
+                .getDemographics(anyList());
+        when(userPropertyDao.getProp(THIRD, UserPropertyDAO.COLOR_PROPERTY)).thenReturn(colour("#abcdef"));
+
+        ScheduleDayData without = loadBoth(false);
+        ScheduleDayData with = loadBoth(true);
+
+        assertThat(without.doctorColours()).isEmpty();
+        assertThat(with.doctorColours()).containsExactly(Map.entry(THIRD, "#abcdef"));
+        verify(userPropertyDao, times(1)).getProp(THIRD, UserPropertyDAO.COLOR_PROPERTY);
+    }
+
+    @Test
+    @DisplayName("pregnancy forms are not looked up when the clinic does not show them")
+    void shouldSkipPregnancy_whenDisabled() {
+        pregnancyForms.put(BOB, "FAIL");
+
+        ScheduleDayData data = loader(false).load(info, List.of(ANNA, BOB), Map.of(), false);
+
+        assertThat(data.pregnancyForms()).isEmpty();
+        assertThat(data.warnings()).isEmpty();
+    }
+}

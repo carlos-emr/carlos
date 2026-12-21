@@ -85,8 +85,12 @@ public class ScheduleTemplateComposer {
         if (timecode == null || timecode.isEmpty()) {
             return java.util.Optional.empty();
         }
-        // The same slicing as the strip drawn by events(), so the rule checked is the one shown.
-        int index = (time.getHour() * 60 + time.getMinute()) * timecode.length() / MINUTES_PER_DAY;
+        // The same slicing as the strip drawn by events(), so the rule checked is the one shown:
+        // the last slice whose drawn start (i * 1440 / length, rounded down) is at or before the
+        // minute. For a length that divides the day this is minute * length / 1440; for any other
+        // length that formula would read the previous slice at the first minute of each slice.
+        int minute = time.getHour() * 60 + time.getMinute();
+        int index = ((minute + 1) * timecode.length() - 1) / MINUTES_PER_DAY;
         if (index >= timecode.length()) {
             return java.util.Optional.empty();
         }

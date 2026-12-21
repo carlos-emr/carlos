@@ -82,7 +82,10 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
         String currentStatus = request.getParameter("currentStatus");
         String nextStatus = ProviderAddStatusValidator.buildValidatedAppointmentStatus("",
                 request.getParameter("nextStatus"));
+        // Ten digits fit the pattern but not always an int: past Integer.MAX_VALUE is malformed
+        // (400), never a NumberFormatException from the parse below.
         if (appointmentNo == null || !APPOINTMENT_NO.matcher(appointmentNo).matches()
+                || Long.parseLong(appointmentNo) > Integer.MAX_VALUE
                 || providerNo == null || !PROVIDER_NO.matcher(providerNo).matches()
                 || currentStatus == null || nextStatus == null) {
             ScheduleJson.error(response, HttpServletResponse.SC_BAD_REQUEST, "badRequest");

@@ -89,7 +89,10 @@ public class ScheduleMoveValidator {
         LocalDateTime start = dateTime(request.getParameter("start"));
         LocalDateTime end = dateTime(request.getParameter("end"));
         String acknowledged = request.getParameter("acknowledged");
+        // Ten digits fit the pattern but not always an int: past Integer.MAX_VALUE is malformed
+        // (400), never a NumberFormatException from the parse below.
         if (appointmentNo == null || !APPOINTMENT_NO.matcher(appointmentNo).matches()
+                || Long.parseLong(appointmentNo) > Integer.MAX_VALUE
                 || version == null || !VERSION.matcher(version).matches()
                 || providerNo == null || !PROVIDER_NO.matcher(providerNo).matches()
                 || start == null || end == null

@@ -130,7 +130,7 @@ public final class ScheduleWallClock {
      *         is shorter than a minute, or is not whole minutes
      */
     public static java.util.Optional<Stored> write(LocalDateTime start, LocalDateTime end) {
-        if (start == null || end == null || !end.isAfter(start)) {
+        if (start == null || end == null || !end.isAfter(start) || !wholeMinute(start) || !wholeMinute(end)) {
             return java.util.Optional.empty();
         }
         LocalDateTime last = end.minusMinutes(1);
@@ -138,6 +138,11 @@ public final class ScheduleWallClock {
             return java.util.Optional.empty();
         }
         return java.util.Optional.of(new Stored(start.toLocalDate(), start.toLocalTime(), last.toLocalTime()));
+    }
+
+    /** The time columns hold whole minutes; a value with seconds would be silently truncated. */
+    private static boolean wholeMinute(LocalDateTime value) {
+        return value.getSecond() == 0 && value.getNano() == 0;
     }
 
     /**

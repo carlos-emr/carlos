@@ -1,0 +1,537 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.schedule.workspace;
+
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.OTHER;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.SELF;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.THIRD;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.TODAY;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.grant;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.loggedIn;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.settings;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
+
+import io.github.carlos_emr.carlos.appt.status.service.impl.AppointmentStatusMgrImpl;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.commn.model.AppointmentStatus;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleDayDataLoader.ScheduleDayData;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.AppointmentEventDto;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.ColumnDayDto;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.LinkDto;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.ResourceDto;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.ShiftEventDto;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleResourceResolver.ScheduleResource;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleTemplateComposer.Column;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * One Schedule Workspace range (#7452). A patient the caller may not read (read policy, patient
+ * access rule or appointment read check) is drawn as a restricted block and their data is never
+ * loaded; the provider header count leaves out cancelled and no-show statuses and unassigned
+ * bookings but still counts restricted ones; with {@code viewall=0} the day views hide providers
+ * without an available schedule except the caller; a week or zoomed provider the caller is not
+ * offered is refused before any appointment is read.
+ */
+@Tag("unit")
+@Tag("schedule")
+@DisplayName("ScheduleRangeComposer")
+class ScheduleRangeComposerUnitTest {
+
+    private static final int READABLE = 5001;
+    private static final int HIDDEN = 5002;
+    private static final ScheduleRangeComposer.ViewContext VIEW =
+            new ScheduleRangeComposer.ViewContext("/carlos", null, false, null);
+
+    private ScheduleWorkspaceSettingsLoader settingsLoader;
+    private ScheduleResourceResolver resourceResolver;
+    private ScheduleShiftLoader shiftLoader;
+    private ScheduleTemplateComposer templateComposer;
+    private ScheduleReferenceLoader referenceLoader;
+    private ScheduleDayDataLoader dayDataLoader;
+    private OscarAppointmentDao appointmentDao;
+    private SecurityInfoManager security;
+    private ScheduleRangeComposer composer;
+    private MockedStatic<AppointmentStatusMgrImpl> statuses;
+    private final LoggedInInfo info = loggedIn(SELF);
+    private final List<Appointment> appointments = new ArrayList<>();
+    private final Map<Column, ScheduleDate> scheduled = new HashMap<>();
+    private final Set<Integer> denied = new HashSet<>();
+    private List<String> dataWarnings = List.of();
+
+    @BeforeEach
+    void setUp() {
+        settingsLoader = mock(ScheduleWorkspaceSettingsLoader.class);
+        resourceResolver = mock(ScheduleResourceResolver.class);
+        shiftLoader = mock(ScheduleShiftLoader.class);
+        templateComposer = mock(ScheduleTemplateComposer.class);
+        referenceLoader = mock(ScheduleReferenceLoader.class);
+        dayDataLoader = mock(ScheduleDayDataLoader.class);
+        appointmentDao = mock(OscarAppointmentDao.class);
+        security = mock(SecurityInfoManager.class);
+        composer = new ScheduleRangeComposer(settingsLoader, resourceResolver, shiftLoader, templateComposer,
+                referenceLoader, dayDataLoader, new ScheduleAppointmentComposer(), appointmentDao, security,
+                ScheduleWorkspaceFixtures.clock());
+
+        AppointmentStatus todo = new AppointmentStatus();
+        todo.setStatus("t");
+        todo.setDescription("FAKE To Do");
+        todo.setActive(1);
+        statuses = mockStatic(AppointmentStatusMgrImpl.class);
+        statuses.when(AppointmentStatusMgrImpl::getCachedActiveStatuses).thenReturn(List.of(todo));
+        statuses.when(AppointmentStatusMgrImpl::getCachedAllStatuses).thenReturn(List.of(todo));
+
+        when(settingsLoader.load(SELF)).thenReturn(settings().build());
+        when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(ScheduleSiteScope.SINGLE_SITE);
+        when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), any())).thenReturn(true);
+        when(resourceResolver.resolve(any(), any(), any(), anyBoolean())).thenReturn(List.of(
+                new ScheduleResource(SELF, "FAKE-First FAKE-Doctor", "FAKE-Doctor,FAKE-First", 0, true),
+                new ScheduleResource(OTHER, "FAKE-Other FAKE-Nurse", "FAKE-Nurse,FAKE-Other", 1, false),
+                new ScheduleResource(THIRD, "FAKE-Third FAKE-Locum", "FAKE-Locum,FAKE-Third", 2, false)));
+        scheduled.put(new Column(OTHER, TODAY), scheduleDate(OTHER, TODAY, '1'));
+        scheduled.put(new Column(THIRD, TODAY), scheduleDate(THIRD, TODAY, '0'));
+        when(shiftLoader.scheduleDates(anyList(), any(), any())).thenReturn(scheduled);
+        when(shiftLoader.holidays(any(), any())).thenReturn(List.of());
+        when(templateComposer.timecodes(anyList(), anyList())).thenReturn(Map.of());
+        when(templateComposer.events(any(), any())).thenReturn(List.of());
+        when(templateComposer.slotMinutes(any(), any(), anyInt())).thenReturn(15);
+        when(referenceLoader.reasonLabels()).thenReturn(Map.of());
+        when(appointmentDao.findByProvidersAndDateRange(any(), any(), any(), any(), any())).thenReturn(appointments);
+
+        when(security.getReadableDemographicIds(any(), any())).thenAnswer(call -> {
+            Set<Integer> readable = new LinkedHashSet<>(call.<Collection<Integer>>getArgument(1));
+            readable.removeAll(denied);
+            return readable;
+        });
+        when(security.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("r"), anyString())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        when(dayDataLoader.load(any(), any(), any(), anyBoolean())).thenAnswer(call -> {
+            Map<Integer, Demographic> demographics = new HashMap<>();
+            for (Integer patient : call.<Collection<Integer>>getArgument(1)) {
+                demographics.put(patient, demographic(patient));
+            }
+            return new ScheduleDayData(demographics, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), dataWarnings);
+        });
+    }
+
+    @AfterEach
+    void tearDown() {
+        statuses.close();
+    }
+
+    private static ScheduleDate scheduleDate(String providerNo, LocalDate date, char available) {
+        ScheduleDate day = new ScheduleDate();
+        day.setProviderNo(providerNo);
+        day.setDate(ScheduleWallClock.date(date));
+        day.setAvailable(available);
+        day.setPriority('b');
+        day.setHour("FAKE template");
+        return day;
+    }
+
+    private static Demographic demographic(int patient) {
+        Demographic demographic = new Demographic();
+        demographic.setDemographicNo(patient);
+        demographic.setLastName("FAKE-PATIENT" + patient);
+        demographic.setFirstName("FAKE");
+        return demographic;
+    }
+
+    private Appointment book(int id, String providerNo, int patient, String status) {
+        Appointment appointment = new Appointment();
+        appointment.setId(id);
+        appointment.setProviderNo(providerNo);
+        appointment.setAppointmentDate(ScheduleWallClock.date(TODAY));
+        appointment.setStartTime(ScheduleWallClock.time(LocalTime.of(10, 0)));
+        appointment.setEndTime(ScheduleWallClock.time(LocalTime.of(10, 14)));
+        appointment.setDemographicNo(patient);
+        appointment.setStatus(status);
+        appointment.setName("FAKE-Booked" + patient);
+        appointment.setReason("FAKE reason " + patient);
+        appointment.setNotes("FAKE notes " + patient);
+        appointments.add(appointment);
+        return appointment;
+    }
+
+    private ScheduleWorkspaceRequest day(boolean viewAll) {
+        return new ScheduleWorkspaceRequest(info, ScheduleWorkspaceMode.DAY, TODAY, TODAY.plusDays(1), null, null,
+                viewAll, false, Locale.ENGLISH);
+    }
+
+    private static AppointmentEventDto event(ScheduleRangeDto range, String id) {
+        return range.appointments().stream().filter(event -> event.id().equals(id)).findFirst()
+                .orElseThrow(() -> new AssertionError("no appointment " + id));
+    }
+
+    private static ColumnDayDto header(ScheduleRangeDto range, String providerNo) {
+        return range.resources().stream().filter(resource -> resource.id().equals(providerNo)).findFirst()
+                .orElseThrow(() -> new AssertionError("no column " + providerNo)).days().get(0);
+    }
+
+    @Nested
+    @DisplayName("privacy")
+    class Privacy {
+
+        @Test
+        @DisplayName("a patient outside the read policy is a restricted block and their data is never loaded")
+        void shouldRestrictPatient_outsideReadPolicy() throws Exception {
+            book(1, OTHER, READABLE, "t");
+            book(2, OTHER, HIDDEN, "t");
+            denied.add(HIDDEN);
+
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(event(range, "1").restricted()).isFalse();
+            assertThat(event(range, "1").name()).isEqualTo("Fake-patient5001, Fake");
+            AppointmentEventDto hidden = event(range, "2");
+            assertThat(hidden.restricted()).isTrue();
+            assertThat(hidden.name()).isNull();
+            assertThat(hidden.reason()).isNull();
+            assertThat(hidden.notes()).isNull();
+            assertThat(hidden.tooltip()).isNull();
+            assertThat(hidden.badges()).isNull();
+            assertThat(hidden.links()).isNull();
+            assertThat(hidden.demographicNo()).isNull();
+
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Collection<Integer>> readable = ArgumentCaptor.forClass(Collection.class);
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Map<Integer, Set<LocalDate>>> dates = ArgumentCaptor.forClass(Map.class);
+            verify(dayDataLoader).load(eq(info), readable.capture(), dates.capture(), eq(false));
+            assertThat(readable.getValue()).containsExactly(READABLE);
+            assertThat(dates.getValue()).containsOnlyKeys(READABLE);
+
+            String json = ScheduleWorkspaceFixtures.mapper().writeValueAsString(range);
+            assertThat(json).doesNotContain("FAKE-Booked5002").doesNotContain("FAKE reason 5002")
+                    .doesNotContain("FAKE notes 5002").doesNotContain("5002");
+        }
+
+        @Test
+        @DisplayName("a patient failing the read-only appointment check is restricted")
+        void shouldRestrictPatient_whenAppointmentReadFails() {
+            book(2, OTHER, HIDDEN, "t");
+            when(security.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("r"), eq(String.valueOf(HIDDEN))))
+                    .thenReturn(false);
+
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(event(range, "2").restricted()).isTrue();
+            assertThat(event(range, "2").name()).isNull();
+        }
+
+        @Test
+        @DisplayName("a patient whose access rule refuses the caller is restricted")
+        void shouldRestrictPatient_whenAccessRuleRefuses() {
+            book(2, OTHER, HIDDEN, "t");
+            when(security.isAllowedAccessToPatientRecord(any(), eq(HIDDEN))).thenReturn(false);
+
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(event(range, "2").restricted()).isTrue();
+        }
+
+        @Test
+        @DisplayName("an unassigned booking is never restricted and checks no patient")
+        void shouldNotRestrict_forUnassignedBooking() {
+            book(3, OTHER, 0, "t");
+
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(event(range, "3").restricted()).isFalse();
+            assertThat(event(range, "3").name()).isEqualTo("FAKE-Booked0");
+            verify(security, never()).getReadableDemographicIds(any(), any());
+            verify(security, never()).hasPrivilegeReadOnly(any(), any(), any(), any());
+        }
+
+        @Test
+        @DisplayName("a week view of a provider the caller is not offered is refused before anything is read")
+        void shouldThrow_whenWeekProviderNotOffered() {
+            when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), eq(OTHER))).thenReturn(false);
+            ScheduleWorkspaceRequest week = new ScheduleWorkspaceRequest(info, ScheduleWorkspaceMode.WEEK, TODAY,
+                    TODAY.plusDays(7), null, OTHER, true, false, Locale.ENGLISH);
+
+            assertThatThrownBy(() -> composer.compose(week, VIEW)).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(appointmentDao, dayDataLoader, shiftLoader);
+        }
+
+        @Test
+        @DisplayName("a zoom on a provider the caller is not offered is refused before anything is read")
+        void shouldThrow_whenZoomProviderNotOffered() {
+            when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), eq(THIRD))).thenReturn(false);
+            ScheduleWorkspaceRequest zoom = new ScheduleWorkspaceRequest(info, ScheduleWorkspaceMode.DAY, TODAY,
+                    TODAY.plusDays(1), THIRD, null, true, false, Locale.ENGLISH);
+
+            assertThatThrownBy(() -> composer.compose(zoom, VIEW)).isInstanceOf(SecurityException.class);
+            verifyNoInteractions(appointmentDao, dayDataLoader, shiftLoader);
+        }
+    }
+
+    @Nested
+    @DisplayName("provider header")
+    class Header {
+
+        @Test
+        @DisplayName("counts booked patients, leaving out cancelled, no-show and unassigned bookings")
+        void shouldCountBookedPatients_excludingCancelledAndUnassigned() {
+            int id = 10;
+            for (String status : List.of("C", "CS", "CV", "N", "NS", "NV")) {
+                book(id++, OTHER, READABLE, status);
+            }
+            book(id++, OTHER, READABLE, "t");
+            book(id++, OTHER, READABLE, " H ");
+            book(id++, OTHER, 0, "t");
+            book(id, OTHER, HIDDEN, "t");
+            denied.add(HIDDEN);
+
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(header(range, OTHER).count()).isEqualTo(3);
+            assertThat(header(range, SELF).count()).isZero();
+            assertThat(range.appointments()).hasSize(10);
+        }
+
+        @Test
+        @DisplayName("marks which columns have an available schedule that day")
+        void shouldMarkScheduledColumns_forDate() {
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(header(range, OTHER).scheduled()).isTrue();
+            assertThat(header(range, THIRD).scheduled()).isFalse();
+            assertThat(header(range, SELF).scheduled()).isFalse();
+            assertThat(header(range, SELF).date()).isEqualTo("2026-12-21");
+        }
+
+        @Test
+        @DisplayName("the day views link each column to its day sheet, appointment search and flip view")
+        void shouldLinkHeader_inDayView() {
+            when(settingsLoader.load(SELF)).thenReturn(settings().daySheetButton().build());
+
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            List<LinkDto> links = range.resources().get(1).links();
+            assertThat(links).extracting(LinkDto::kind).containsExactly("daySheet", "search", "flip");
+            assertThat(links.get(0).url()).isEqualTo("/carlos/report/ViewReportdaysheet?dsmode=all&provider_no="
+                    + OTHER + "&sdate=2026-12-21&edate=2026-12-21&sTime=8&eTime=20");
+            assertThat(links.get(1).url()).isEqualTo("/carlos/appointment/appointmentsearch?provider_no=" + OTHER);
+        }
+
+        @Test
+        @DisplayName("the week view's columns have no header links")
+        void shouldOmitHeaderLinks_inWeekView() {
+            ScheduleWorkspaceRequest week = new ScheduleWorkspaceRequest(info, ScheduleWorkspaceMode.WEEK, TODAY,
+                    TODAY.plusDays(7), null, OTHER, false, false, Locale.ENGLISH);
+
+            ScheduleRangeDto range = composer.compose(week, VIEW);
+
+            assertThat(range.resources()).allSatisfy(resource -> {
+                assertThat(resource.links()).isEmpty();
+                assertThat(resource.days()).hasSize(7);
+            });
+        }
+    }
+
+    @Nested
+    @DisplayName("viewall")
+    class ViewAll {
+
+        @Test
+        @DisplayName("viewall=0 hides providers without an available schedule, except the caller's own column")
+        void shouldHideUnscheduledProviders_exceptSelf() {
+            ScheduleRangeDto range = composer.compose(day(false), VIEW);
+
+            assertThat(range.resources()).extracting(ResourceDto::id).containsExactly(SELF, OTHER);
+            assertThat(range.resources()).extracting(ResourceDto::order).containsExactly(0, 1);
+            verify(appointmentDao).findByProvidersAndDateRange(eq(List.of(SELF, OTHER)),
+                    eq(ScheduleWallClock.date(TODAY)), eq(ScheduleWallClock.date(TODAY)), eq(0), isNull());
+        }
+
+        @Test
+        @DisplayName("viewall=1 shows every provider column")
+        void shouldShowEveryProvider_whenViewAll() {
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(range.resources()).extracting(ResourceDto::id).containsExactly(SELF, OTHER, THIRD);
+        }
+
+        @Test
+        @DisplayName("the week view shows its provider every day whatever viewall says")
+        void shouldShowWeekProvider_whenViewAllOff() {
+            when(resourceResolver.resolve(any(), any(), any(), anyBoolean())).thenReturn(List.of(
+                    new ScheduleResource(THIRD, "FAKE-Third FAKE-Locum", "FAKE-Locum,FAKE-Third", 0, false)));
+            ScheduleWorkspaceRequest week = new ScheduleWorkspaceRequest(info, ScheduleWorkspaceMode.WEEK, TODAY,
+                    TODAY.plusDays(7), null, THIRD, false, false, Locale.ENGLISH);
+
+            ScheduleRangeDto range = composer.compose(week, VIEW);
+
+            assertThat(range.resources()).extracting(ResourceDto::id).containsExactly(THIRD);
+            verify(appointmentDao).findByProvidersAndDateRange(eq(List.of(THIRD)), eq(ScheduleWallClock.date(TODAY)),
+                    eq(ScheduleWallClock.date(TODAY.plusDays(6))), eq(0), isNull());
+        }
+
+        @Test
+        @DisplayName("with no visible column no appointment is read")
+        void shouldNotQueryAppointments_whenNoColumns() {
+            when(resourceResolver.resolve(any(), any(), any(), anyBoolean())).thenReturn(List.of());
+
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(range.resources()).isEmpty();
+            assertThat(range.appointments()).isEmpty();
+            verifyNoInteractions(appointmentDao);
+        }
+    }
+
+    @Nested
+    @DisplayName("sites")
+    class Sites {
+
+        private void multisite(String selected) {
+            when(settingsLoader.load(SELF)).thenReturn(settings().multisites().build());
+            when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(new ScheduleSiteScope(true,
+                    List.of("FAKE Clinic"), selected, Map.of("FAKE Clinic", "#00ff00"), Map.of(), List.of(),
+                    List.of()));
+            book(1, OTHER, READABLE, "t").setLocation("FAKE Clinic");
+            book(2, OTHER, READABLE, "t").setLocation("FAKE Annex");
+        }
+
+        @Test
+        @DisplayName("with a site selected, another site's appointment is neither drawn nor counted")
+        void shouldHideAndNotCount_otherSiteWhenSelected() {
+            multisite("FAKE Clinic");
+
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(range.appointments()).extracting(AppointmentEventDto::id).containsExactly("1");
+            assertThat(event(range, "1").site()).isEqualTo("FAKE Clinic");
+            assertThat(event(range, "1").siteColour()).isEqualTo("#00ff00");
+            assertThat(header(range, OTHER).count()).isEqualTo(1);
+        }
+
+        @Test
+        @DisplayName("with All Clinics, a site the caller is not offered is not drawn but still counted")
+        void shouldHideButCount_unofferedSiteWhenNoneSelected() {
+            multisite(null);
+
+            ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+            assertThat(range.appointments()).extracting(AppointmentEventDto::id).containsExactly("1");
+            assertThat(header(range, OTHER).count()).isEqualTo(2);
+        }
+    }
+
+    @Test
+    @DisplayName("the range carries its mode, dates, slot bounds, edit right and the data loader's warnings")
+    void shouldDescribeRange_withSettingsAndWarnings() {
+        when(settingsLoader.load(SELF)).thenReturn(settings().hours(7, 23).build());
+        grant(security, "_appointment", "w");
+        dataWarnings = List.of("preventions", "ticklers");
+        book(1, OTHER, READABLE, "t");
+
+        ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+        assertThat(range.mode()).isEqualTo("day");
+        assertThat(range.start()).isEqualTo("2026-12-21");
+        assertThat(range.end()).isEqualTo("2026-12-22");
+        assertThat(range.today()).isEqualTo("2026-12-21");
+        assertThat(range.slotMinTime()).isEqualTo("07:00:00");
+        assertThat(range.slotMaxTime()).isEqualTo("24:00:00");
+        assertThat(range.slotMinutes()).isEqualTo(15);
+        assertThat(range.canEdit()).isTrue();
+        assertThat(event(range, "1").editable()).isTrue();
+        assertThat(range.warnings()).containsExactly("preventions", "ticklers");
+        assertThat(range.shifts()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("without the appointment write right nothing can be dragged")
+    void shouldNotAllowEdit_withoutWriteRight() {
+        book(1, OTHER, READABLE, "t");
+
+        ScheduleRangeDto range = composer.compose(day(true), VIEW);
+
+        assertThat(range.canEdit()).isFalse();
+        assertThat(event(range, "1").editable()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a session-only view replaces the saved group for this read")
+    void shouldUseSessionGroup_whenChosenForSession() {
+        ScheduleRangeComposer.ViewContext sessionOnly = new ScheduleRangeComposer.ViewContext("/carlos", null, false,
+                "FAKE Group");
+
+        composer.compose(day(true), sessionOnly);
+
+        ArgumentCaptor<ScheduleWorkspaceSettings> used = ArgumentCaptor.forClass(ScheduleWorkspaceSettings.class);
+        verify(resourceResolver).resolve(any(), used.capture(), any(), anyBoolean());
+        assertThat(used.getValue().myGroupNo()).isEqualTo("FAKE Group");
+    }
+
+    @Test
+    @DisplayName("the month view lists working days instead of appointments, with names cut to 15 characters")
+    void shouldListShifts_inMonthView() {
+        when(resourceResolver.resolveMonth(any(), any(), any())).thenReturn(List.of(
+                new ScheduleResource(OTHER, "FAKE-Other FAKE-Nurse", "FAKE-Nurse,FAKE-Other", 0, false)));
+        List<ShiftEventDto> shifts = List.of(new ShiftEventDto(OTHER, "FAKE-Nurse,FAKE", "2026-12-21",
+                "FAKE template", null, null, null));
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, String>> titles = ArgumentCaptor.forClass(Map.class);
+        when(shiftLoader.shifts(any(), titles.capture(), any())).thenReturn(shifts);
+        ScheduleWorkspaceRequest month = new ScheduleWorkspaceRequest(info, ScheduleWorkspaceMode.MONTH,
+                LocalDate.of(2026, 11, 30), LocalDate.of(2027, 1, 11), null, null, true, false, Locale.ENGLISH);
+
+        ScheduleRangeDto range = composer.compose(month, VIEW);
+
+        assertThat(range.mode()).isEqualTo("month");
+        assertThat(range.shifts()).isEqualTo(shifts);
+        assertThat(range.appointments()).isEmpty();
+        assertThat(range.templates()).isEmpty();
+        assertThat(range.warnings()).isEmpty();
+        assertThat(range.slotMinutes()).isEqualTo(15);
+        assertThat(range.resources()).singleElement().satisfies(resource -> {
+            assertThat(resource.days()).isEmpty();
+            assertThat(resource.links()).isEmpty();
+        });
+        assertThat(titles.getValue()).containsExactly(Map.entry(OTHER, "FAKE-Nurse,FAKE"));
+        verifyNoInteractions(appointmentDao, dayDataLoader);
+    }
+}

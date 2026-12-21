@@ -1,0 +1,326 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.schedule.workspace;
+
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.OTHER;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.SELF;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.TODAY;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.loggedIn;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.settings;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.schedule.workspace.ScheduleReferenceLoader.TemplateCode;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * A drag or resize is checked in a fixed order before it is stored (#7452): well-formed fields
+ * (400), a target column the caller is offered (403), one date (422), the target slot's template
+ * rule (422 or a confirmation), then overlaps (a confirmation). What needs confirming is refused
+ * with 428 until the page sends it back acknowledged.
+ */
+@Tag("unit")
+@Tag("schedule")
+@DisplayName("ScheduleMoveValidator")
+class ScheduleMoveValidatorUnitTest {
+
+    private static final ScheduleRangeComposer.ViewContext VIEW =
+            new ScheduleRangeComposer.ViewContext("/carlos", null, false, null);
+
+    private ScheduleWorkspaceSettingsLoader settingsLoader;
+    private ScheduleResourceResolver resourceResolver;
+    private ScheduleTemplateComposer templateComposer;
+    private OscarAppointmentDao appointmentDao;
+    private ScheduleMoveValidator validator;
+    private LoggedInInfo info;
+    private final List<Appointment> sameDay = new ArrayList<>();
+
+    @BeforeEach
+    void setUp() {
+        settingsLoader = mock(ScheduleWorkspaceSettingsLoader.class);
+        resourceResolver = mock(ScheduleResourceResolver.class);
+        templateComposer = mock(ScheduleTemplateComposer.class);
+        appointmentDao = mock(OscarAppointmentDao.class);
+        validator = new ScheduleMoveValidator(settingsLoader, resourceResolver, templateComposer, appointmentDao,
+                ScheduleWorkspaceFixtures.clock());
+        info = loggedIn(SELF);
+        when(settingsLoader.load(SELF)).thenReturn(settings().build());
+        when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(ScheduleSiteScope.SINGLE_SITE);
+        when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), anyString())).thenReturn(true);
+        when(templateComposer.codeAt(anyString(), any(), any())).thenReturn(Optional.empty());
+        when(appointmentDao.findByProvidersAndDateRange(any(), any(), any(), any(), any())).thenReturn(sameDay);
+    }
+
+    private static MockHttpServletRequest move(String... overrides) {
+        MockHttpServletRequest request = new MockHttpServletRequest("POST", "/carlos/schedule/workspace/move");
+        request.setParameter("appointmentNo", "42");
+        request.setParameter("editVersion", "1766300000000");
+        request.setParameter("providerNo", OTHER);
+        request.setParameter("start", "2026-12-21T09:00");
+        request.setParameter("end", "2026-12-21T09:15");
+        for (int i = 0; i < overrides.length; i += 2) {
+            if (overrides[i + 1] == null) {
+                request.removeParameter(overrides[i]);
+            } else {
+                request.setParameter(overrides[i], overrides[i + 1]);
+            }
+        }
+        return request;
+    }
+
+    private static String day(LocalDate date, String time) {
+        return date + "T" + time;
+    }
+
+    private void templateRule(String confirm) {
+        when(templateComposer.codeAt(anyString(), any(), any())).thenReturn(Optional.of(
+                new TemplateCode('X', "FAKE Rule", 15, "#ffffff", confirm)));
+    }
+
+    private void existing(int id, String status, LocalTime start, LocalTime storedEnd) {
+        Appointment appointment = new Appointment();
+        appointment.setId(id);
+        appointment.setStatus(status);
+        appointment.setProviderNo(OTHER);
+        appointment.setAppointmentDate(ScheduleWallClock.date(TODAY));
+        appointment.setStartTime(ScheduleWallClock.time(start));
+        appointment.setEndTime(ScheduleWallClock.time(storedEnd));
+        sameDay.add(appointment);
+    }
+
+    @ParameterizedTest(name = "{0}={1}")
+    @CsvSource(nullValues = "null", value = {
+            "appointmentNo,null", "appointmentNo,0", "appointmentNo,abc", "appointmentNo,12345678901",
+            "appointmentNo,9999999999", "appointmentNo,2147483648",
+            "editVersion,null", "editVersion,'v 1'", "editVersion,''",
+            "providerNo,null", "providerNo,'999997<'", "providerNo,'../x'",
+            "start,null", "start,2026-12-21 09:00", "start,2026-12-21T09:00Z", "start,1899-12-31T09:00",
+            "end,null", "end,FAKE", "end,3000-01-01T09:15",
+            "acknowledged,2", "acknowledged,yes"})
+    @DisplayName("a malformed field is 400 before anything else is read")
+    void shouldRefuseBadRequest_forMalformedField(String name, String value) {
+        ScheduleMoveValidator.Result result = validator.validate(move(name, value), info, VIEW);
+
+        assertThat(result.accepted()).isFalse();
+        assertThat(result.status()).isEqualTo(400);
+        assertThat(result.error()).isEqualTo("badRequest");
+        assertThat(result.confirm()).isNull();
+        verifyNoInteractions(settingsLoader, resourceResolver, templateComposer, appointmentDao);
+    }
+
+    @Test
+    @DisplayName("a target column the caller's selector does not offer is 403 before the slot is checked")
+    void shouldRefuseForbidden_whenTargetNotOffered() {
+        when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), eq(OTHER))).thenReturn(false);
+
+        ScheduleMoveValidator.Result result = validator.validate(move("end", "2026-12-22T09:15"), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(403);
+        assertThat(result.error()).isEqualTo("forbidden");
+        verifyNoInteractions(templateComposer, appointmentDao);
+    }
+
+    @Test
+    @DisplayName("the target check uses the session's group, site and mobile flag")
+    void shouldCheckTarget_withSessionViewContext() {
+        ScheduleRangeComposer.ViewContext view = new ScheduleRangeComposer.ViewContext("/carlos", "FAKE Clinic", true,
+                "FAKE Group");
+
+        validator.validate(move(), info, view);
+
+        verify(resourceResolver).siteScope(info, "FAKE Clinic", false);
+        verify(resourceResolver).mayView(eq(info), argThat(settings -> "FAKE Group".equals(settings.myGroupNo())),
+                eq(ScheduleSiteScope.SINGLE_SITE), eq(true), eq(OTHER));
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({"2026-12-21T23:30,2026-12-22T00:30", "2026-12-21T09:00,2026-12-21T09:00",
+            "2026-12-21T09:15,2026-12-21T09:00", "2026-12-21T09:00,2026-12-22T09:00"})
+    @DisplayName("an interval that is empty or does not end on its own date is 422 crossesMidnight")
+    void shouldRefuseCrossesMidnight_whenNotOnOneDate(String start, String end) {
+        ScheduleMoveValidator.Result result = validator.validate(move("start", start, "end", end), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(422);
+        assertThat(result.error()).isEqualTo("crossesMidnight");
+        verifyNoInteractions(templateComposer, appointmentDao);
+    }
+
+    @Test
+    @DisplayName("an interval ending at the next midnight is on one date and stored ending 23:59")
+    void shouldAccept_whenEndingAtMidnight() {
+        ScheduleMoveValidator.Result result = validator.validate(
+                move("start", "2026-12-21T23:00", "end", "2026-12-22T00:00"), info, VIEW);
+
+        assertThat(result.accepted()).isTrue();
+        assertThat(result.move().stored().end()).isEqualTo(LocalTime.of(23, 59));
+    }
+
+    @Test
+    @DisplayName("a same-day code refuses another date and allows today")
+    void shouldApplySameDayRule_relativeToToday() {
+        templateRule("Day");
+
+        ScheduleMoveValidator.Result tomorrow = validator.validate(move("start", day(TODAY.plusDays(1), "09:00"),
+                "end", day(TODAY.plusDays(1), "09:15"), "acknowledged", "1"), info, VIEW);
+        ScheduleMoveValidator.Result today = validator.validate(move(), info, VIEW);
+
+        assertThat(tomorrow.status()).isEqualTo(422);
+        assertThat(tomorrow.error()).isEqualTo("templateSameDay");
+        assertThat(today.accepted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("a same-week code refuses a date a week or more ahead and allows six days ahead")
+    void shouldApplySameWeekRule_relativeToToday() {
+        templateRule("Wk");
+
+        ScheduleMoveValidator.Result week = validator.validate(move("start", day(TODAY.plusDays(7), "09:00"),
+                "end", day(TODAY.plusDays(7), "09:15")), info, VIEW);
+        ScheduleMoveValidator.Result sixDays = validator.validate(move("start", day(TODAY.plusDays(6), "09:00"),
+                "end", day(TODAY.plusDays(6), "09:15")), info, VIEW);
+
+        assertThat(week.status()).isEqualTo(422);
+        assertThat(week.error()).isEqualTo("templateSameWeek");
+        assertThat(sixDays.accepted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("the template rule is read at the target provider, date and start minute")
+    void shouldReadTemplate_atTargetSlot() {
+        validator.validate(move("start", "2026-12-23T14:30", "end", "2026-12-23T14:45"), info, VIEW);
+
+        verify(templateComposer).codeAt(OTHER, LocalDate.of(2026, 12, 23), LocalTime.of(14, 30));
+    }
+
+    @Test
+    @DisplayName("a Yes code needs the booking confirmed: 428 until acknowledged")
+    void shouldRequireConfirmBooking_forYesCode() {
+        templateRule("Yes");
+
+        ScheduleMoveValidator.Result first = validator.validate(move(), info, VIEW);
+        ScheduleMoveValidator.Result notAcknowledged = validator.validate(move("acknowledged", "0"), info, VIEW);
+        ScheduleMoveValidator.Result acknowledged = validator.validate(move("acknowledged", "1"), info, VIEW);
+
+        assertThat(first.status()).isEqualTo(428);
+        assertThat(first.error()).isEqualTo("confirm");
+        assertThat(first.confirm()).containsExactly("confirmBooking");
+        assertThat(first.accepted()).isFalse();
+        assertThat(notAcknowledged.status()).isEqualTo(428);
+        assertThat(acknowledged.accepted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("an on-call code needs confirming on another day but not today")
+    void shouldRequireConfirmOnCall_onlyOnOtherDays() {
+        templateRule("Onc");
+
+        ScheduleMoveValidator.Result tomorrow = validator.validate(move("start", day(TODAY.plusDays(1), "09:00"),
+                "end", day(TODAY.plusDays(1), "09:15")), info, VIEW);
+        ScheduleMoveValidator.Result today = validator.validate(move(), info, VIEW);
+
+        assertThat(tomorrow.status()).isEqualTo(428);
+        assertThat(tomorrow.confirm()).containsExactly("confirmOnCall");
+        assertThat(today.accepted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("an overlap with another active appointment of the target provider needs confirming")
+    void shouldRequireConfirmOverlap_whenIntervalsMeet() {
+        existing(7, "t", LocalTime.of(9, 10), LocalTime.of(9, 24));
+
+        ScheduleMoveValidator.Result result = validator.validate(move(), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(428);
+        assertThat(result.confirm()).containsExactly("overlap");
+        verify(appointmentDao).findByProvidersAndDateRange(eq(List.of(OTHER)), eq(ScheduleWallClock.date(TODAY)),
+                eq(ScheduleWallClock.date(TODAY)), eq(0), isNull());
+    }
+
+    @Test
+    @DisplayName("touching intervals, cancelled or no-show bookings and the moved appointment itself do not overlap")
+    void shouldIgnoreNonOverlaps_forOverlapCheck() {
+        existing(7, "t", LocalTime.of(9, 15), LocalTime.of(9, 29));
+        existing(8, "t", LocalTime.of(8, 45), LocalTime.of(8, 59));
+        existing(9, "C", LocalTime.of(9, 0), LocalTime.of(9, 14));
+        existing(10, "NS", LocalTime.of(9, 0), LocalTime.of(9, 14));
+        existing(11, " CV ", LocalTime.of(9, 0), LocalTime.of(9, 14));
+        existing(42, "t", LocalTime.of(9, 0), LocalTime.of(9, 14));
+
+        assertThat(validator.validate(move(), info, VIEW).accepted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("every confirmation is listed together, the template's first")
+    void shouldListAllConfirmations_inRuleOrder() {
+        templateRule("Yes");
+        existing(7, "H", LocalTime.of(8, 0), LocalTime.of(10, 0));
+
+        ScheduleMoveValidator.Result result = validator.validate(move(), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(428);
+        assertThat(result.confirm()).containsExactly("confirmBooking", "overlap");
+    }
+
+    @Test
+    @DisplayName("a template refusal comes before an overlap confirmation")
+    void shouldRefuseTemplate_beforeOverlap() {
+        templateRule("Day");
+        existing(7, "t", LocalTime.of(9, 0), LocalTime.of(9, 14));
+
+        ScheduleMoveValidator.Result result = validator.validate(move("start", day(TODAY.plusDays(2), "09:00"),
+                "end", day(TODAY.plusDays(2), "09:15")), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(422);
+        assertThat(result.error()).isEqualTo("templateSameDay");
+    }
+
+    @Test
+    @DisplayName("the largest appointment number an int holds is well formed")
+    void shouldAccept_forLargestAppointmentNumber() {
+        ScheduleMoveValidator.Result result = validator.validate(move("appointmentNo", "2147483647"), info, VIEW);
+
+        assertThat(result.accepted()).isTrue();
+        assertThat(result.move().appointmentNo()).isEqualTo(Integer.MAX_VALUE);
+    }
+
+    @Test
+    @DisplayName("an accepted move carries the appointment, version, target provider and stored columns")
+    void shouldCarryStoredColumns_whenAccepted() {
+        ScheduleMoveValidator.Result result = validator.validate(move("start", "2026-12-22T10:30:00",
+                "end", "2026-12-22T11:00:00", "acknowledged", "1"), info, VIEW);
+
+        assertThat(result.accepted()).isTrue();
+        assertThat(result.status()).isEqualTo(200);
+        assertThat(result.error()).isNull();
+        assertThat(result.confirm()).isNull();
+        assertThat(result.move()).isEqualTo(new ScheduleMoveValidator.Move(42, "1766300000000", OTHER,
+                new ScheduleWallClock.Stored(LocalDate.of(2026, 12, 22), LocalTime.of(10, 30), LocalTime.of(10, 59))));
+    }
+}
