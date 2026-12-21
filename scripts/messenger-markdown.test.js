@@ -67,6 +67,11 @@ test('leaves a link reference definition destination alone', () => {
   assert.equal(literalEntities('[ref]: https://example.org/?a&amp;b\n\n&amp;'), '[ref]: https://example.org/?a&amp;b\n\n\\&amp;');
 });
 
+test('leaves a reference definition inside a quote alone', () => {
+  assert.equal(literalEntities('> [ref]: /report?a=1&amp;b=2\n>\n> [report][ref] &amp;'),
+    '> [ref]: /report?a=1&amp;b=2\n>\n> [report][ref] \\&amp;');
+});
+
 test('escapes after a bracket or angle bracket that does not start a link', () => {
   assert.equal(literalEntities('\\](x&amp;)'), '\\](x\\&amp;)');
   assert.equal(literalEntities('<b>&amp;</b>'), '<b>\\&amp;</b>');
@@ -83,6 +88,15 @@ test('leaves an indented code block alone', () => {
 test('escapes an indented line that continues a paragraph or a list item', () => {
   assert.equal(literalEntities('para\n    &amp;'), 'para\n    \\&amp;');
   assert.equal(literalEntities('- item\n\n    &amp; more'), '- item\n\n    \\&amp; more');
+});
+
+test('leaves an indented code block inside a list item alone', () => {
+  assert.equal(literalEntities('- item\n\n      &amp;'), '- item\n\n      &amp;');
+  assert.equal(literalEntities('1. item\n\n       &amp;\n\n   more &lt;'), '1. item\n\n       &amp;\n\n   more \\&lt;');
+});
+
+test('escapes a nested list item indented by four spaces', () => {
+  assert.equal(literalEntities('* a &amp;\n    * b &amp;\n\n    * c &lt;'), '* a \\&amp;\n    * b \\&amp;\n\n    * c \\&lt;');
 });
 
 test('leaves a fence inside a quote or a list item alone', () => {

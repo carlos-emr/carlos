@@ -21,14 +21,31 @@
     // a list item, and four columns of indent open a code block after a blank line, outside a list.
     var QUOTE = /^(?: {0,3}>[ \t]?)*/;
     var FENCE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)?(`{3,}|~{3,})(.*)$/;
-    var LIST_ITEM = /^ {0,3}(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/;
-    var INDENTED = /^(?: {4}|[ ]{0,3}\t)/;
+    var LIST_MARKER = /^([ \t]*)([-*+]|\d{1,9}[.)])([ \t]+|$)/;
+
+    // The column a line's text starts at, a tab advancing to the next multiple of four.
+    function indentOf(content) {
+        var column = 0;
+        for (var i = 0; i < content.length; i++) {
+            var ch = content.charAt(i);
+            if (ch === ' ') column++;
+            else if (ch === '\t') column += 4 - column % 4;
+            else break;
+        }
+        return column;
+    }
+
+    // The column a list item's text starts at: past the marker and up to four spaces after it.
+    function listContentColumn(marker) {
+        var after = marker[3].length;
+        return indentOf(marker[1]) + marker[2].length + (after >= 1 && after <= 4 ? after : 1);
+    }
 
     // A link destination is not text the reader sees, and an "&" there must stay as the editor wrote
     // it: CommonMark decodes an entity in a destination into the URL, and keeps a backslash in an
     // autolink as part of the URL. These give the index after a destination that starts at i, or -1.
     var AUTOLINK = /^<[A-Za-z][A-Za-z0-9+.\-]{1,31}:[^<>\s]*>/;
-    var REFERENCE = /^ {0,3}\[(?:[^\]\\\n]|\\.)+\]:[ \t]*\n?[ \t]*(?:<[^<>\n]*>|\S+)/;
+    var REFERENCE = /^(?: {0,3}>[ \t]?)* {0,3}\[(?:[^\]\\\n]|\\.)+\]:[ \t]*\n?[ \t]*(?:<[^<>\n]*>|\S+)/;
 
     function destinationEnd(text, i) {
         if (text.charAt(i) === '<') {
@@ -136,7 +153,7 @@
         var pending = '';
         var fence = null;
         var indentedCode = false;
-        var inList = false;
+        var listColumn = -1;
         var previousBlank = true;
         lines.forEach(function (line) {
             var content = line.replace(/\r?\n$/, '').slice(QUOTE.exec(line)[0].length);
@@ -155,7 +172,10 @@
                 previousBlank = false;
                 return;
             }
-            if (!blank && INDENTED.test(content) && !inList && (previousBlank || indentedCode)) {
+            // Four columns past the enclosing list item's text (or the margin) open a code block,
+            // but only after a blank line: an indented line otherwise continues a paragraph.
+            var indent = indentOf(content);
+            if (!blank && indent >= Math.max(listColumn, 0) + 4 && (previousBlank || indentedCode)) {
                 out += escapeInline(pending) + line;
                 pending = '';
                 indentedCode = true;
@@ -164,8 +184,9 @@
             }
             if (!blank) {
                 indentedCode = false;
-                if (LIST_ITEM.test(content)) inList = true;
-                else if (previousBlank && !/^[ \t]/.test(content)) inList = false;
+                var marker = LIST_MARKER.exec(content);
+                if (marker) listColumn = listContentColumn(marker);
+                else if (previousBlank && indent < Math.max(listColumn, 1)) listColumn = -1;
             }
             pending += line;
             previousBlank = blank;
