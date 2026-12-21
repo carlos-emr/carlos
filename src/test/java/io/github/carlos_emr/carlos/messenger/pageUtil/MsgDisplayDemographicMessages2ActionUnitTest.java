@@ -9,9 +9,12 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
 import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.managers.ProviderManager2;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 
+import org.apache.logging.log4j.Level;
+import org.apache.logging.log4j.core.LogEvent;
 import org.apache.struts2.ServletActionContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -136,14 +139,42 @@ class MsgDisplayDemographicMessages2ActionUnitTest extends CarlosUnitTestBase {
 
             MsgDisplayDemographicMessages2Action action = new MsgDisplayDemographicMessages2Action();
 
-            assertThat(action.execute()).isEqualTo("error");
+            assertThat(action.execute()).isEqualTo("none");
+            assertThat(response.getStatus()).isEqualTo(404);
 
-            String logged = capture.messages().stream()
-                    .filter(message -> message.startsWith("Invalid non-numeric demographic_no"))
+            LogEvent event = capture.events().stream()
+                    .filter(e -> e.getMessage().getFormattedMessage().startsWith("Invalid non-numeric demographic_no"))
                     .findFirst()
                     .orElseThrow();
+            // A malformed patient number is a client fault: WARN, so the server-log audit does not flag it.
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            String logged = event.getMessage().getFormattedMessage();
             assertThat(logged).doesNotContain("\r").doesNotContain("\n");
             assertThat(logged).doesNotContain("123\r\nforged-demo", "123\\r\\nforged-demo", "forged-demo");
+        }
+    }
+
+    @Test
+    @DisplayName("should answer not found when demographic number is missing")
+    void shouldAnswerNotFound_whenDemographicNumberIsMissing() throws Exception {
+        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+        ProviderManager2 providerManager = mock(ProviderManager2.class);
+        registerMock(SecurityInfoManager.class, securityInfoManager);
+        registerMock(ProviderManager2.class, providerManager);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/messenger/DisplayDemographicMessages");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        request.getSession(true).setAttribute("user", "999998");
+        when(securityInfoManager.hasPrivilege(any(), eq("_msg"), eq("r"), isNull())).thenReturn(true);
+
+        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class)) {
+            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+
+            MsgDisplayDemographicMessages2Action action = new MsgDisplayDemographicMessages2Action();
+
+            assertThat(action.execute()).isEqualTo("none");
+            assertThat(response.getStatus()).isEqualTo(404);
+            verifyNoInteractions(providerManager);
         }
     }
 
