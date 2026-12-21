@@ -20,6 +20,8 @@ test('classify reports every refusal the workspace routes and the guards can giv
     [{status: 401, contentType: json, body: {error: 'unauthorized'}}, 'session'],
     [{status: 200, redirected: true, url: 'https://clinic.example/carlos/logoutPage', contentType: 'text/html'}, 'session'],
     [{status: 200, redirected: true, url: 'https://clinic.example/carlos/index.jsp?x=1', contentType: 'text/html'}, 'session'],
+    [{status: 200, redirected: true, url: 'https://clinic.example/carlos/index', contentType: 'text/html'}, 'session'],
+    [{status: 200, redirected: true, url: 'https://clinic.example/carlos/index?errorMessage=x', contentType: 'text/html'}, 'session'],
     [{status: 200, redirected: true, url: 'https://clinic.example/carlos/login', contentType: 'text/html'}, 'session'],
     [{status: 200, contentType: 'text/html', write: true}, 'csrf'],
     [{status: 200, contentType: 'text/html', write: false}, 'failed'],
@@ -162,7 +164,7 @@ function pageWithToken(token, readyState = 'complete') {
   return {
     readyState,
     addEventListener: (type, fn) => fn(),
-    querySelector: selector => (selector === 'input[name="CSRF-TOKEN"]' && token !== null ? {value: token} : null)
+    querySelectorAll: selector => (selector === 'input[name="CSRF-TOKEN"]' && token !== null ? [{value: token}] : [])
   };
 }
 
@@ -209,10 +211,19 @@ test('postForm reports the CSRF guard answer to a write as a token failure', asy
   });
 });
 
+test('csrfToken takes the first token input that has a value', async () => {
+  const page = {readyState: 'complete', addEventListener: (type, fn) => fn(),
+    querySelectorAll: selector => (selector === 'input[name="CSRF-TOKEN"]'
+      ? [{value: ''}, {value: 'FAKE-SECOND'}, {value: 'FAKE-THIRD'}] : [])};
+  await withGlobals({csrfTokenReady: null}, async () => {
+    assert.equal(await api.csrfToken(page), 'FAKE-SECOND');
+  });
+});
+
 test('csrfToken waits for the page to finish loading before it reads the token', async () => {
   let ready;
   const page = {readyState: 'loading', addEventListener: (type, fn) => {ready = fn;},
-    querySelector: () => ({value: 'LATE'})};
+    querySelectorAll: () => [{value: 'LATE'}]};
   await withGlobals({csrfTokenReady: null}, async () => {
     const pending = api.csrfToken(page);
     await Promise.resolve();

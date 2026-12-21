@@ -128,6 +128,29 @@ test('an appointment cell shows its parts as text and offers only openable non-e
   assert.equal(byClass(nodes, 'sw-appt')[0].getAttribute('data-sw-appointment'), 'a-1', 'the cell names its appointment');
 });
 
+test('a prevention warning is the stop sign, titled with the warning, and other badges are their letter', () => {
+  const doc = fakeDocument();
+  const nodes = render.appointmentNodes(doc, appointment({badges: [
+    {kind: 'prevention', text: '', title: 'FAKE vaccine is overdue for this patient'},
+    {kind: 'tickler', text: '!', title: 'FAKE tickler'}]}), options().opts);
+  const sign = byClass(nodes, 'sw-prevention-icon')[0];
+  assert.equal(sign.tagName, 'IMG');
+  assert.equal(sign.src, '/carlos/images/stop_sign.png');
+  assert.equal(sign.title, 'FAKE vaccine is overdue for this patient');
+  assert.equal(sign.alt, 'FAKE vaccine is overdue for this patient', 'the warning is its text alternative');
+  assert.equal(byClass(nodes, 'sw-badge-prevention').length, 0, 'no empty badge is drawn');
+  const tickler = byClass(nodes, 'sw-badge-tickler')[0];
+  assert.equal(tickler.textContent, '!');
+  assert.equal(tickler.title, 'FAKE tickler');
+});
+
+test('the site label shows the site even when it has no colour', () => {
+  const doc = fakeDocument();
+  const site = byClass(render.appointmentNodes(doc, appointment({siteColour: null}), options().opts), 'sw-appt-site')[0];
+  assert.equal(site.textContent, 'FAKE Site');
+  assert.equal(site.style.borderLeftColor, undefined);
+});
+
 test('the status icon is a button only for someone who may change it', () => {
   const doc = fakeDocument();
   const editor = options();
@@ -164,11 +187,14 @@ test('editLink returns the edit address only when it stays in the application', 
   assert.equal(render.editLink(null, '/carlos'), null);
 });
 
-test('the short tooltip leaves out the reason and the notes', () => {
-  const lines = [{kind: 'name', text: 'FAKE-PATIENT'}, {kind: 'reason', text: 'FAKE reason'},
-    {kind: 'notes', text: 'FAKE notes'}, {kind: 'time', text: '09:00'}];
+test('the short tooltip keeps only the name and the time, whatever else the server sends', () => {
+  const kinds = ['name', 'time', 'type', 'reason', 'notes', 'tickler', 'alert', 'patientNotes', 'prevention',
+    'FAKE-future-kind'];
+  const lines = kinds.map(kind => ({kind, text: 'FAKE ' + kind}));
   assert.deepEqual(render.tooltipLines({tooltip: lines}, false).map(line => line.kind), ['name', 'time']);
-  assert.equal(render.tooltipLines({tooltip: lines}, true).length, 4);
+  assert.deepEqual(render.tooltipLines({tooltip: lines}, true).map(line => line.kind), kinds);
+  assert.deepEqual(render.tooltipLines({tooltip: [{kind: 'toString', text: 'FAKE'}]}, false), [],
+    'an inherited property name is not an allowed kind');
   const nodes = render.tooltipNodes(fakeDocument(), [{kind: 'name', text: '<b>FAKE</b>'}]);
   assert.equal(nodes[0].textContent, '<b>FAKE</b>');
   assert.equal(nodes[0].className, 'sw-tooltip-line sw-tooltip-name');

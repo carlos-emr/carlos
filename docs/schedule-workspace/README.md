@@ -80,7 +80,9 @@ The workspace draws each appointment from the same data as the legacy day sheet:
 - the site and most responsible provider colours;
 - the links: encounter, billing, master record, Rx, eForms, forms and quick links.
 
-The tooltip lines follow the legacy order. The template colours, the scheduled hours, the
+The tooltip lines follow the legacy order. While a provider's reasons are hidden, the tooltip
+shows only the patient's name and the time, so nothing else can be read over a shoulder. The
+template colours, the scheduled hours, the
 holidays and the appointment counts in the provider headers are also the legacy ones, except that
 in a clinic with several sites a header counts only the appointments the schedule draws.
 

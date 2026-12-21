@@ -71,7 +71,8 @@ test('isTyping recognises the fields a user types in', () => {
 test('the reason key is a bare "*"', () => {
   assert.equal(shortcuts.isReasonKey(key({key: '*', shiftKey: true})), true);
   assert.equal(shortcuts.isReasonKey(key({key: '*'})), true);
-  for (const extra of [{altKey: true}, {ctrlKey: true}, {metaKey: true}, {defaultPrevented: true}, {isComposing: true}]) {
+  for (const extra of [{altKey: true}, {ctrlKey: true}, {metaKey: true}, {defaultPrevented: true}, {isComposing: true},
+    {repeat: true}]) {
     assert.equal(shortcuts.isReasonKey(key(Object.assign({key: '*'}, extra))), false, JSON.stringify(extra));
   }
   assert.equal(shortcuts.isReasonKey(key({key: '8', shiftKey: true})), false);

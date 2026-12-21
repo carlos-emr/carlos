@@ -41,17 +41,25 @@
     return mode === 'tab' || mode === 'focused' ? mode : 'popup';
   }
 
-  /** Pages that must open as windows whatever the mode (Oscar.js forceWindowPaths). */
+  /**
+   * Pages that must open as windows whatever the mode: Oscar.js forceWindowPaths (this page does
+   * not load Oscar.js) plus the provider finder. They report back through window.opener (booking,
+   * editing and deleting an appointment refresh the schedule with self.opener.refresh()), which a
+   * tab opened here never has.
+   */
+  var FORCED_WINDOW = /\/(?:addappointment|editappointment|appointmentsearch|CalendarPopup(?:\.jsp)?|Scratch|ViewAddTickler|ForwardDemographicTickler|ViewProviderPreference|ViewReceptionistFindProvider)$/;
+
   function forcedWindow(url) {
     if (typeof root.isForceWindowUrl === 'function') {
       try {
-        return !!root.isForceWindowUrl(url);
+        if (root.isForceWindowUrl(url)) {
+          return true;
+        }
       } catch (ignored) {
-        return false;
+        // fall through to this page's own list
       }
     }
-    var path = String(url).split('#')[0].split('?')[0];
-    return /(?:CalendarPopup(?:\.jsp)?|Scratch|ViewAddTickler|ForwardDemographicTickler|ViewProviderPreference)$/.test(path);
+    return FORCED_WINDOW.test(String(url).split('#')[0].split('?')[0]);
   }
 
   /**
@@ -231,6 +239,10 @@
         previousApply(next);
       }
     };
+    // The top menu (mainMenu.js) starts in popup mode: give it this provider's saved mode.
+    if (typeof previousApply === 'function') {
+      previousApply(mode);
+    }
 
     function refreshTabAlerts(id) {
       if (TAB_ALERT_IDS.indexOf(id) === -1) {

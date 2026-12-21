@@ -196,11 +196,7 @@
       line.appendChild(cake);
     }
     (appointment.badges || []).forEach(function (badge) {
-      var mark = el(doc, 'span', 'sw-badge sw-badge-' + badge.kind, badge.text);
-      if (badge.title) {
-        mark.title = badge.title;
-      }
-      line.appendChild(mark);
+      line.appendChild(badgeNode(doc, badge, opts.contextPath));
     });
 
     var links = (appointment.links || []).filter(function (link) {
@@ -219,7 +215,7 @@
       reason.hidden = !opts.showReason;
       line.appendChild(reason);
     }
-    if (appointment.site && appointment.siteColour) {
+    if (appointment.site) {
       var site = el(doc, 'span', 'sw-appt-site', appointment.site);
       var siteColour = safeColour(appointment.siteColour);
       if (siteColour) {
@@ -228,6 +224,29 @@
       holder.appendChild(site);
     }
     return [holder];
+  }
+
+  /**
+   * One badge. The prevention warning is the legacy page's stop sign, with the warning as its title
+   * and its text alternative; every other badge is its letter or sign.
+   */
+  function badgeNode(doc, badge, contextPath) {
+    if (badge.kind === 'prevention') {
+      var sign = el(doc, 'img', 'sw-prevention-icon');
+      sign.src = (contextPath || '') + '/images/stop_sign.png';
+      sign.width = 14;
+      sign.height = 14;
+      sign.alt = badge.title || '';
+      if (badge.title) {
+        sign.title = badge.title;
+      }
+      return sign;
+    }
+    var mark = el(doc, 'span', 'sw-badge sw-badge-' + badge.kind, badge.text);
+    if (badge.title) {
+      mark.title = badge.title;
+    }
+    return mark;
   }
 
   /** The edit link of an appointment, or null. */
@@ -241,16 +260,20 @@
     return null;
   }
 
+  /** The tooltip lines shown while the provider's reasons are hidden (ScheduleRangeDto.TooltipLineDto). */
+  var SHORT_TOOLTIP = {name: true, time: true};
+
   /**
-   * The tooltip lines for an appointment. Without the reason shown, the reason and the notes are
-   * left out, as the legacy page's short tooltip does (they can be read aloud over a shoulder).
+   * The tooltip lines for an appointment. Without the reason shown, only the name and the time are
+   * left, an allowlist: the type, reason, notes, tickler, alert, patient notes and prevention lines
+   * (and any kind added later) can be read aloud over a shoulder.
    */
   function tooltipLines(appointment, showReason) {
     if (!appointment || appointment.restricted) {
       return [];
     }
     return (appointment.tooltip || []).filter(function (line) {
-      return showReason || (line.kind !== 'reason' && line.kind !== 'notes');
+      return showReason || SHORT_TOOLTIP[line.kind] === true;
     });
   }
 

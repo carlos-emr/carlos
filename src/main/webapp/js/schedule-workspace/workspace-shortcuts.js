@@ -88,7 +88,7 @@
   /** Whether the key is the reason toggle: "*" with no modifier but Shift. */
   function isReasonKey(event) {
     return !!event && event.key === '*' && !event.altKey && !event.ctrlKey && !event.metaKey
-      && !event.defaultPrevented && !event.isComposing;
+      && !event.defaultPrevented && !event.isComposing && !event.repeat;
   }
 
   /** Whether a shortcut's address may be opened from this page. */

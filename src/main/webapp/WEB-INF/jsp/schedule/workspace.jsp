@@ -85,13 +85,15 @@
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/skeleton.css" integrity="sha384-sAiytro9xLMfQf8aMNkYmXooOy48ExL6KyR6h0FdHU8RkDL3oPo5Mgrs3VV8hg5M">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/themes/classic/theme.css" integrity="sha384-7xdhOleh5U1l83HnXFluuwSBJXxV1u0WYlPtv3882h9qe0PfYsxkZrkzfDqPRL6N">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/themes/classic/palette.css" integrity="sha384-ZVMVedBHzTDHyYOB536g9vj90JK6iE3grgxYuRXO8bt7J+nvVgzqbkXn2tP4s+El">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/schedule-workspace.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-Z/OwooF5Qm/c5+94uyWPfk+nbGaJraJnqN+c6ynPT7F1eZHoVQfdUi/E3JS7Vf4t">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/schedule-workspace.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-q6OpPsxYpK/oXAPz36LP+q7e8s7iQmO464ZDZMH2pWWOiyMtau1RK0mjEss85l2t">
 </head>
 <%-- The page's settings for the scripts: JSON from the view model, HTML-attribute encoded and read
      back through the DOM (never evaluated). It holds the caller's own settings and rights, no patient. --%>
 <body class="sw-page" data-sw-config="<carlos:encode value="${schedulePage.configJson}" context="htmlAttribute"/>">
 <div id="sw-frame" class="sw-frame">
 <div id="sw-header" class="sw-header">
+<%-- The menu's sections open from here as they do from the legacy day page (mainMenu.js). --%>
+<c:set var="mainMenuScheduleRoot" value="${true}" scope="request"/>
 <jsp:include page="/WEB-INF/jsp/provider/mainMenu.jsp"/>
 
 <c:if test="${not empty sessionScope.expired_days}">
@@ -252,12 +254,12 @@
         <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/locales/pt-br/global.js" integrity="sha384-d3unv9fPX6Ho4n2o5Cuxux77IR30wvo4o5r8t86WxKKObMykmSGTCRyL0isV5rVD"></script>
     </c:when>
 </c:choose>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-api.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-R1v4hFez6EHAtvvCw6q6rQ06qj/BxwV5l6j5xJuP8kj9WdkpcL/oh4BdH1QDy6Yk"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-MbMH+y7uQsTZk1AxEfaCSFH3gzy2PLKDndSMQPbmo2cZfTQOQ68Wy3ZIx/sKl2Qu"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-sync.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-PRAc2sA1Lg5pH9cP5ow5bPBgwW+f2u8YaCPFUCHhuK34/ghBOK/B+8IRbP6yH61G"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-ut3o+2tyfNKQ24vu+GqrajiVtVUUqliQ7TH6JOnDJCq92NeecXjFOLE+ydnWWJmH"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-fQv9w9xDp6CnJbbciufcT9Rsof+ZrwFFQeI5oqJ8dNwCQMT98AAwNkhAVWOE9pCm"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-hg/QKH69Mn4bCZ43RlHcAKyQt45FtN5YaDZsbqztTkjZcaTqo/fXsMwpmWdBi7L5"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-zm35xu6T3Np9sEzOtJCaqde+IU3385PoHYUNGcDqa/sPW/L+8wbWeXE4+/wlUnfS"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-api.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-52er6IRjmDxm3qEf9ZdlOJm5lwW8aCBeuBtRho7Y0sVeeqINPFVtI8FfHOtIMfu1"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-y3skJ/sHsnG+Z27RJFA5XOhIHcODDDskQ0tgNc1S82419myb7nmrgdjU+KiXs3sa"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-sync.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-mcCez+JiN4Ukg1fNzcoEcfZpeC6l22MgHPkN4VC4Yb27+Nc6xohO3aCNZqlHqhPp"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-z+Wdj/LUwZHLPRZ0208DZaadJr21dLaj/OKm0EJtNPaaBUyEVhHxL46oYTb+VZVC"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-HPXfMGGR5r0rN48ibrzDVWQvP/3BUbHvxjfHhga0z6ax3MsTXsjgsmOqny//P/Nq"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-89o1vqJfXsQO35u6wcr54ZqPDvVrBY0rxI4IuoH8Eg4a5T/+Od93kwaPVdWQdolI"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-D+T7syjB+DQYJFmIaBDxzaU84meC0FOic25KGPDd/2kikBPpnagxaNwQnoWK9kgE"></script>
 </body>
 </html>

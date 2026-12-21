@@ -123,8 +123,10 @@
     String sharedDashboardUrl = request.getContextPath() + "/web/dashboard/display/sharedOutcomesDashboard";
     String scratchUrl = request.getContextPath() + "/Scratch";
     String preferencesUrl = request.getContextPath() + "/provider/ViewProviderPreference?provider_no=" + SafeEncode.forUriComponent(curUser_no);
-    // Read by share/javascript/mainMenu.js from its script tag (issue #7452).
+    // Read by share/javascript/mainMenu.js from its script tag (issue #7452). The Schedule
+    // Workspace marks itself as the schedule root (a request attribute it sets before the include).
     pageContext.setAttribute("mainMenuScheduleNav", scheduleNavActive);
+    pageContext.setAttribute("mainMenuScheduleRoot", Boolean.TRUE.equals(request.getAttribute("mainMenuScheduleRoot")));
 %>
 <%--
     Content-Security-Policy (issue #7452): this menu carries no inline script, no inline event
@@ -430,6 +432,7 @@
     </tr>
 </table>
 
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/mainMenu.js" integrity="sha384-VQLoFpI4qkDURTSoC4c8b7PXocrhaBuBxTY/l9qPtVHm8NTHR67gOk/S5M8v/Kp4"
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/mainMenu.js" integrity="sha384-LSEr9+ryQ+WbguSsqJnnAONETFALLYgET2a0VrWAaFNNTH/i8ekcQnovFb4ugUZm"
         nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"
-        data-schedule-nav="${mainMenuScheduleNav}"></script>
+        data-schedule-nav="${mainMenuScheduleNav}"
+        data-schedule-root="${mainMenuScheduleRoot}"></script>

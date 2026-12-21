@@ -386,7 +386,7 @@
 
   /** The site selector takes the chosen site's colour, as on the legacy page. */
   function paintSite(select) {
-    var option = select.options[select.selectedIndex];
+    var option = select.options ? select.options[select.selectedIndex] : null;
     var colour = option ? option.getAttribute('data-sw-colour') : '';
     select.style.backgroundColor = colour && /^#[0-9a-fA-F]{3,8}$|^[a-zA-Z]{3,30}$/.test(colour) ? colour : '';
   }
@@ -456,6 +456,10 @@
         var previous = select ? select.getAttribute('data-sw-value') : null;
         if (select && previous !== null && revisions.get(select) === revision) {
           select.value = previous;
+          // Setting the value fires no change event: give the site selector back its colour too.
+          if (select.id === 'site') {
+            paintSite(select);
+          }
         }
         refused(failure);
       }).catch(function () {

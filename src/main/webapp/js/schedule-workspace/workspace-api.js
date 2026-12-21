@@ -97,7 +97,7 @@
   }
 
   function isLoginAddress(url) {
-    return typeof url === 'string' && /\/(?:logoutPage|index\.jsp|login|logout)(?:[?#;]|$)/.test(url);
+    return typeof url === 'string' && /\/(?:logoutPage|index(?:\.jsp)?|login|logout)(?:[?#;]|$)/.test(url);
   }
 
   /**
@@ -222,8 +222,13 @@
         // Checked below: an empty input is the failure the user is told about.
       }
     }
-    var input = page.querySelector('input[name="CSRF-TOKEN"]');
-    var token = input ? input.value : '';
+    // The first that carries a value: a page can hold more than one (the menu's forms and the
+    // bootstrap input), and an early one may still be empty, as csrfTokenFetch.js allows.
+    var token = '';
+    var inputs = page.querySelectorAll('input[name="CSRF-TOKEN"]');
+    for (var i = 0; i < inputs.length && !token; i++) {
+      token = inputs[i].value || '';
+    }
     if (!token) {
       throw new WorkspaceError('csrf', 0);
     }

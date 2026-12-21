@@ -71,6 +71,7 @@ test('the menu has no inline event handler, javascript: address or inline script
   assert.match(scripts[0], /^<script src="\$\{carlos:forHtmlAttribute\(pageContext\.request\.contextPath\)\}\/share\/javascript\/mainMenu\.js" integrity="sha384-[A-Za-z0-9+/=]+"/);
   assert.match(scripts[0], />\s*<\/script>$/, 'the menu script has no inline body');
   assert.match(scripts[0], /\sdata-schedule-nav="\$\{mainMenuScheduleNav\}"/);
+  assert.match(scripts[0], /\sdata-schedule-root="\$\{mainMenuScheduleRoot\}"/);
   assert.match(scripts[0], /\snonce="\$\{carlos:forHtmlAttribute\(requestScope\.cspNonce\)\}"/);
   assert.equal((withoutComments.match(/<script\b/gi) || []).length, 1);
   assert.match(markup, /<table id="firstTable"[^>]*\sdata-carlos-main-menu[\s>]/);
@@ -155,6 +156,60 @@ test('a saved navigation mode switches the menu between popups and the schedule 
   menu.sandbox.applyScheduleNavigationPreference('popup');
   menu.click(tickler);
   assert.deepEqual(menu.calls, [['popupPage2', ['/carlos/tickler/ViewTicklerMain', 'ticklerPage']]]);
+});
+
+test('on the schedule itself, sections open as the legacy day page opens them in each mode', () => {
+  const tickler = {'data-menu-url': '/carlos/tickler/ViewTicklerMain', 'data-menu-section': '',
+    'data-menu-popup': 'page2', 'data-menu-window': 'ticklerPage'};
+  const shell = 'https://clinic.invalid/carlos/tickler/ViewTicklerMain?scheduleNav=1';
+  const href = 'https://clinic.invalid/carlos/schedule/workspace?mode=day';
+
+  const popup = loadMainMenu({scheduleRoot: true, href});
+  popup.click(tickler);
+  assert.deepEqual(popup.calls, [['popupPage2', ['/carlos/tickler/ViewTicklerMain', 'ticklerPage']]],
+    'popup mode (the default until the page says otherwise) opens the popup without the shell');
+  assert.equal(popup.sandbox.location.href, href);
+
+  const tab = loadMainMenu({scheduleRoot: true, href});
+  tab.sandbox.applyScheduleNavigationPreference('tab');
+  tab.click(tickler);
+  assert.deepEqual(tab.calls, [['popupPage2', [shell, 'ticklerPage']]],
+    'tab mode hands the shell address to the page helper, which opens the tab');
+  assert.equal(tab.sandbox.location.href, href, 'the schedule stays where it is');
+
+  const focused = loadMainMenu({scheduleRoot: true, href});
+  focused.sandbox.applyScheduleNavigationPreference('focused');
+  focused.click(tickler);
+  assert.equal(focused.sandbox.location.href, shell);
+  assert.deepEqual(focused.calls, []);
+});
+
+test('on the schedule itself, Alt-click in focused mode opens a plain tab and leaves the page', () => {
+  const href = 'https://clinic.invalid/carlos/schedule/workspace';
+  const menu = loadMainMenu({scheduleRoot: true, href});
+  menu.sandbox.applyScheduleNavigationPreference('focused');
+  menu.click({'data-menu-url': '/carlos/report/ViewReportindex', 'data-menu-section': '',
+    'data-menu-popup': 'page2'}, {altKey: true});
+  assert.deepEqual(menu.opened, [['/carlos/report/ViewReportindex', '_blank', 'noopener']]);
+  assert.equal(menu.sandbox.location.href, href);
+});
+
+test('a mode saved in another tab reaches the page hook, not only the menu', () => {
+  const seen = [];
+  const menu = loadMainMenu({scheduleRoot: true, href: 'https://clinic.invalid/carlos/schedule/workspace'});
+  const menuHook = menu.sandbox.applyScheduleNavigationPreference;
+  // The Schedule Workspace wraps the hook after the menu loads, as workspace-sync.js does.
+  menu.sandbox.applyScheduleNavigationPreference = mode => {
+    seen.push(mode);
+    menuHook(mode);
+  };
+  menu.sandbox.handleScheduleMenuNavigationPreferenceMessage({mode: 'tab'});
+  assert.deepEqual(seen, ['tab']);
+  menu.click({'data-menu-url': '/carlos/administration', 'data-menu-section': '', 'data-menu-popup': 'window',
+    'data-menu-window': 'admin'});
+  assert.deepEqual(menu.calls, [['newWindow', ['https://clinic.invalid/carlos/administration?scheduleNav=1', 'admin']]]);
+  menu.sandbox.handleScheduleMenuNavigationPreferenceMessage({});
+  assert.deepEqual(seen, ['tab'], 'a message without a mode changes nothing');
 });
 
 test('without page helpers the menu opens its own popups', () => {

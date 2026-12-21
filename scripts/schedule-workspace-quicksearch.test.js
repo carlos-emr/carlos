@@ -107,12 +107,12 @@ function fakeElement(extra) {
 
 // The fakes stay in place until the test ends: the handlers read document and the timers when
 // they fire, not when they are bound.
-function installed(t, rows) {
+function installed(t, rows, api) {
   const elements = {
     quickSearch: fakeElement(),
     quickSearchClear: fakeElement(),
     quickSearchDropdown: fakeElement({hidden: true, querySelectorAll: () => rows}),
-    quickSearchWrapper: fakeElement()
+    quickSearchWrapper: fakeElement({contains: (node) => node !== 'FAKE-outside'})
   };
   const timers = new Map();
   let nextTimer = 1;
@@ -128,7 +128,7 @@ function installed(t, rows) {
   const searched = [];
   quickSearch.install({
     config: {contextPath: '/carlos', providerNo: '999998'},
-    api: {csrfToken: () => {
+    api: api || {csrfToken: () => {
       searched.push('token');
       return new Promise(() => {});
     }},
@@ -166,4 +166,65 @@ test('the arrow and Enter keys do nothing while the results are hidden', (t) => 
   key('ArrowDown');
   key('Enter');
   assert.equal(clicked, 1, 'a shown row is chosen');
+});
+
+test('dismissing the results cancels a search still waiting out its debounce', (t) => {
+  for (const dismiss of [
+    (elements) => elements.quickSearch.fire('keydown', {key: 'Escape'}),
+    (elements) => elements.quickSearch.fire('keydown', {key: 'Tab'}),
+    (elements, doc) => doc.fire('click', {target: 'FAKE-outside'})
+  ]) {
+    const {elements, timers, searched} = installed(t, []);
+    elements.quickSearch.value = 'FAKE';
+    elements.quickSearch.fire('input');
+    elements.quickSearchDropdown.hidden = false;
+    assert.equal(timers.size, 1);
+    dismiss(elements, globalThis.document);
+    assert.equal(timers.size, 0, 'the debounced search cannot reopen the dropdown');
+    assert.equal(elements.quickSearchDropdown.hidden, true);
+    assert.deepEqual(searched, []);
+  }
+});
+
+test('typing again drops the search in flight and hides the rows of the old text', async (t) => {
+  const signals = [];
+  const saved = {fetch: globalThis.fetch};
+  t.after(() => Object.assign(globalThis, saved));
+  globalThis.fetch = (url, init) => {
+    signals.push(init.signal);
+    return new Promise(() => {});
+  };
+  const {elements, timers} = installed(t, [], {csrfToken: () => Promise.resolve('FAKE-token')});
+  elements.quickSearch.value = 'FAKE-A';
+  elements.quickSearch.fire('input');
+  const [id, debounced] = [...timers][0];
+  timers.delete(id); // a timer that has fired is gone, as in a browser
+  debounced();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(signals.length, 1);
+  elements.quickSearchDropdown.hidden = false;
+
+  elements.quickSearch.value = 'FAKE-B';
+  elements.quickSearch.fire('input');
+  assert.equal(signals[0].aborted, true, 'the answer for FAKE-A can no longer be shown');
+  assert.equal(elements.quickSearchDropdown.hidden, true, 'no row for FAKE-A can be picked meanwhile');
+  assert.equal(timers.size, 1, 'the search for FAKE-B still waits out the debounce');
+});
+
+test('Enter and the arrows confirming an input method composition never pick a row', (t) => {
+  let clicked = 0;
+  const row = {classList: {toggle() {}}, setAttribute() {}, scrollIntoView() {}, click: () => clicked++};
+  const {elements} = installed(t, [row]);
+  elements.quickSearchDropdown.hidden = false;
+  const key = (name, extra) => elements.quickSearch.fire('keydown', Object.assign({key: name}, extra));
+
+  key('ArrowDown', {isComposing: true});
+  key('Enter', {isComposing: true});
+  key('ArrowDown', {keyCode: 229});
+  key('Enter', {keyCode: 229});
+  assert.equal(clicked, 0);
+
+  key('ArrowDown');
+  key('Enter');
+  assert.equal(clicked, 1, 'outside a composition the keys pick the row');
 });

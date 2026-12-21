@@ -30,6 +30,11 @@
  *                        help-url   the clinic help address (data-help-url; http and https only)
  *                        help-show / help-hide   the clinic help panel
  *
+ * The script tag says where the menu is: data-schedule-nav="true" on a section page opened inside
+ * the schedule shell (?scheduleNav=1), data-schedule-root="true" on the schedule itself (the
+ * Schedule Workspace), whose page sets the saved navigation mode through
+ * applyScheduleNavigationPreference once its own scripts load.
+ *
  * It is a classic script loaded at the end of the menu, exactly where the inline block used to
  * run. The globals it defines (contextPath, scheduleNavActive, openScheduleMenuSection,
  * applyScheduleNavigationPreference and the popup fallbacks) are the ones the including pages
@@ -38,6 +43,10 @@
 
 var mainMenuScript = document.currentScript;
 var scheduleNavActive = !!(mainMenuScript && mainMenuScript.getAttribute('data-schedule-nav') === 'true');
+// The schedule itself (the Schedule Workspace) rather than a section opened from it: its sections
+// open as the legacy day page's openScheduleSection opens them, never in place in tab mode.
+var scheduleMenuRoot = !!(mainMenuScript && mainMenuScript.getAttribute('data-schedule-root') === 'true');
+var scheduleMenuRootMode = 'popup';
 var contextPath = document.getElementById("contextPath").value;
 
 function normalizeScheduleMenuNavigationMode(mode) {
@@ -49,6 +58,10 @@ function normalizeScheduleMenuNavigationMode(mode) {
 
 function applyScheduleMenuNavigationPreference(mode) {
     var normalizedMode = normalizeScheduleMenuNavigationMode(mode);
+    if (scheduleMenuRoot) {
+        scheduleMenuRootMode = normalizedMode;
+        return;
+    }
     scheduleNavActive = normalizedMode === 'tab' || normalizedMode === 'focused';
 }
 
@@ -63,7 +76,9 @@ window.applyScheduleNavigationPreference = function(mode) {
 
 function handleScheduleMenuNavigationPreferenceMessage(message) {
     if (message && message.mode) {
-        applyScheduleMenuNavigationPreference(message.mode);
+        // Through the page's hook, so a page that keeps its own copy of the mode (the Schedule
+        // Workspace's popup helpers) follows a change saved in another tab too.
+        window.applyScheduleNavigationPreference(message.mode);
     }
 }
 
@@ -99,18 +114,49 @@ function scheduleMenuSectionAddress(url) {
     return address.toString();
 }
 
+/** A new tab without the schedule shell (Alt-click), with no handle on this page. */
+function openScheduleMenuPlainTab(url) {
+    if (typeof popupTab === 'function') {
+        popupTab(url);
+    } else {
+        window.open(url, '_blank', 'noopener');
+    }
+}
+
+/**
+ * A section opened from the schedule itself, as the legacy day page's openScheduleSection does:
+ * focused mode goes there in place inside the schedule shell (Alt-click: a plain tab), tab mode
+ * hands the shell address to the page's helper (which opens a tab) and leaves the schedule where
+ * it is, and popup mode opens the popup.
+ */
+function openScheduleRootSection(url, popupAction, clickEvent) {
+    var altKey = !!(clickEvent && clickEvent.altKey);
+    if (scheduleMenuRootMode === 'focused' && altKey) {
+        openScheduleMenuPlainTab(url);
+        return false;
+    }
+    var target = scheduleMenuRootMode === 'popup' ? url : scheduleMenuSectionAddress(url);
+    if (scheduleMenuRootMode === 'focused') {
+        window.location.href = target;
+        return false;
+    }
+    if (typeof popupAction === 'function') {
+        popupAction(target);
+    }
+    return false;
+}
+
 function openScheduleMenuSection(url, popupAction, clickEvent) {
+    if (scheduleMenuRoot) {
+        return openScheduleRootSection(url, popupAction, clickEvent);
+    }
     if (scheduleNavActive && !(clickEvent && clickEvent.altKey)) {
         window.location.href = scheduleMenuSectionAddress(url);
         return false;
     }
     if (scheduleNavActive && clickEvent && clickEvent.altKey) {
         // Alt-click intentionally escapes the schedule shell without changing the user's saved mode.
-        if (typeof popupTab === 'function') {
-            popupTab(url);
-        } else {
-            window.open(url, '_blank', 'noopener');
-        }
+        openScheduleMenuPlainTab(url);
         return false;
     }
     if (typeof popupAction === 'function') {

@@ -26,23 +26,29 @@ test('normalizeMode keeps the three navigation modes and defaults to popups', ()
 });
 
 test('forcedWindow keeps the legacy always-a-window pages out of tabs', () => {
-  for (const url of ['/carlos/share/CalendarPopup?urlfrom=x', '/carlos/scratch/Scratch', '/carlos/tickler/ViewAddTickler',
-    '/carlos/tickler/ForwardDemographicTickler?demographic_no=1', '/carlos/provider/ViewProviderPreference#x']) {
+  for (const url of ['/carlos/share/CalendarPopup?urlfrom=x', '/carlos/share/CalendarPopup.jsp',
+    '/carlos/scratch/Scratch', '/carlos/tickler/ViewAddTickler',
+    '/carlos/tickler/ForwardDemographicTickler?demographic_no=1', '/carlos/provider/ViewProviderPreference#x',
+    '/carlos/appointment/addappointment?provider_no=999998', '/carlos/appointment/editappointment?appointment_no=1',
+    '/carlos/appointment/appointmentsearch', '/carlos/provider/ViewReceptionistFindProvider?pyear=2026']) {
     assert.equal(sync.forcedWindow(url), true, url);
   }
-  for (const url of ['/carlos/appointment/addappointment', '/carlos/encounter/IncomingEncounter?x=Scratch']) {
+  for (const url of ['/carlos/encounter/IncomingEncounter?x=Scratch', '/carlos/appointment/FAKEaddappointment',
+    '/carlos/tickler/ticklerMain', '/carlos/appointment/addappointment/x']) {
     assert.equal(sync.forcedWindow(url), false, url);
   }
 });
 
-test('forcedWindow defers to the shared isForceWindowUrl when the page has it', () => {
+test('forcedWindow adds the shared isForceWindowUrl list to its own when the page has it', () => {
   const saved = globalThis.isForceWindowUrl;
   try {
     globalThis.isForceWindowUrl = url => url === '/carlos/only-this';
     assert.equal(sync.forcedWindow('/carlos/only-this'), true);
-    assert.equal(sync.forcedWindow('/carlos/share/CalendarPopup'), false);
+    assert.equal(sync.forcedWindow('/carlos/share/CalendarPopup'), true, 'its own list still applies');
+    assert.equal(sync.forcedWindow('/carlos/tickler/ticklerMain'), false);
     globalThis.isForceWindowUrl = () => {throw new Error('broken');};
-    assert.equal(sync.forcedWindow('/carlos/share/CalendarPopup'), false);
+    assert.equal(sync.forcedWindow('/carlos/share/CalendarPopup'), true);
+    assert.equal(sync.forcedWindow('/carlos/tickler/ticklerMain'), false);
   } finally {
     if (saved === undefined) delete globalThis.isForceWindowUrl;
     else globalThis.isForceWindowUrl = saved;
@@ -201,4 +207,30 @@ test('a page on another site opens with noopener and no opener; a CARLOS page ke
   globalThis.applyScheduleNavigationPreference('tab');
   assert.equal(popups.openTab('https://help.fake.example/FAKE'), null);
   assert.deepEqual([opened[2].name, opened[2].features], ['_blank', 'noopener']);
+});
+
+test('install gives the top menu the saved mode and keeps it in step with later changes', (t) => {
+  const saved = {location: globalThis.location, document: globalThis.document, BroadcastChannel: globalThis.BroadcastChannel};
+  const names = ['popupPage', 'popupPage2', 'popup', 'popUpEncounter', 'popupOscarRx', 'popupInboxManager',
+    'newWindow', 'refresh', 'refresh1', 'applyScheduleNavigationPreference', 'refreshTabAlerts',
+    'callRefreshTabAlerts', 'refreshAllTabAlerts'];
+  const before = Object.fromEntries(names.map(name => [name, globalThis[name]]));
+  t.after(() => {
+    for (const [name, value] of Object.entries(Object.assign({}, saved, before))) {
+      if (value === undefined) delete globalThis[name];
+      else globalThis[name] = value;
+    }
+  });
+  globalThis.location = {href: 'https://emr.fake.example/carlos/schedule/workspace'};
+  globalThis.document = {};
+  globalThis.BroadcastChannel = class {};
+  const menu = [];
+  globalThis.applyScheduleNavigationPreference = mode => menu.push(mode);
+  const popups = sync.install({config: {contextPath: '/carlos', navigationMode: 'focused'},
+    refresh() {}, reloadPage() {}, notify() {}});
+
+  assert.deepEqual(menu, ['focused'], 'the menu learns the mode the page was drawn with');
+  globalThis.applyScheduleNavigationPreference('tab');
+  assert.deepEqual(menu, ['focused', 'tab']);
+  assert.equal(popups.mode(), 'tab', 'the page follows too');
 });

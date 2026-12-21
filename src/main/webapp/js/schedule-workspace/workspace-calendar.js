@@ -59,11 +59,13 @@
     }
   }
 
+  /** Stores a value; answers whether it was stored (private browsing or a full store refuses). */
   function writeStorage(name, key, value) {
     try {
       root[name].setItem(key, value);
+      return true;
     } catch (unavailable) {
-      // Private browsing: the choice lasts for this page only.
+      return false;
     }
   }
 
@@ -112,7 +114,13 @@
     var sequence = 0;
     var inFlight = null;
     var busy = 0;
-    var interacting = false;
+    // A drag or resize in progress, and moves the server has not answered yet. While either is
+    // non-zero the event sources must not be replaced: FullCalendar's revert() and the drop it is
+    // finishing hold the instances on the screen, and a replacement would leave a stale copy
+    // beside the reverted one. A load asked for meanwhile runs once both are back to zero.
+    var activeDrags = 0;
+    var pendingMoves = 0;
+    var pendingReload = false;
     var stopped = false;
     var pollTimer = null;
     var shownNotices = {};
@@ -412,8 +420,15 @@
 
     // ----------------------------------------------------------- reasons
 
+    // Choices made on this page that the browser would not store (private browsing, a full store):
+    // they last for this page. A stored choice clears its entry, so another tab's change shows.
+    var reasonOverrides = {};
+
     // The legacy page applies a stored choice (reason_<provider>) whatever the toggle setting.
     function reasonShown(resourceId) {
+      if (Object.prototype.hasOwnProperty.call(reasonOverrides, resourceId)) {
+        return reasonOverrides[resourceId];
+      }
       var stored = readStorage('localStorage', 'reason_' + resourceId);
       if (stored === 'true' || stored === 'false') {
         return stored === 'true';
@@ -421,8 +436,16 @@
       return !!config.showReasonDefault;
     }
 
+    function setReasonShown(resourceId, shown) {
+      if (writeStorage('localStorage', 'reason_' + resourceId, shown ? 'true' : 'false')) {
+        delete reasonOverrides[resourceId];
+      } else {
+        reasonOverrides[resourceId] = shown;
+      }
+    }
+
     function toggleReason(resourceId) {
-      writeStorage('localStorage', 'reason_' + resourceId, reasonShown(resourceId) ? 'false' : 'true');
+      setReasonShown(resourceId, !reasonShown(resourceId));
       redraw();
     }
 
@@ -469,25 +492,36 @@
       }
       var show = !providers.some(reasonShown);
       providers.forEach(function (providerNo) {
-        writeStorage('localStorage', 'reason_' + providerNo, show ? 'true' : 'false');
+        setReasonShown(providerNo, show);
       });
       redraw();
     }
 
     // ------------------------------------------------------------ status
 
+    // Appointments whose status change the server has not answered yet: a second click (a double
+    // click) would send the same change again and come back 409, read as someone else's edit.
+    var statusPending = {};
+
     function changeStatus(appointment) {
       if (!config.canEdit || !appointment.nextStatus) {
         return;
       }
+      var key = String(appointment.appointmentNo);
+      if (statusPending[key]) {
+        return;
+      }
+      statusPending[key] = true;
       api.postForm(ctx + '/schedule/workspace/status', {
         appointmentNo: appointment.appointmentNo,
         providerNo: appointment.resourceId,
         currentStatus: appointment.status,
         nextStatus: appointment.nextStatus
       }).then(function () {
+        delete statusPending[key];
         load();
       }).catch(function (failure) {
+        delete statusPending[key];
         report(failure, 'status');
       });
     }
@@ -530,8 +564,12 @@
         start: render.isoMinute(event.start),
         end: render.isoMinute(moveEnd(event, appointment))
       };
-      interacting = true;
+      pendingMoves++;
       send([]);
+
+      function settled() {
+        pendingMoves = Math.max(0, pendingMoves - 1);
+      }
 
       // The server names what needs confirming (a Yes or on-call template code, an overlap) and
       // accepts the move only when every one of those codes comes back. Ask only about codes not
@@ -541,7 +579,7 @@
       function send(acknowledged) {
         fields.acknowledged = acknowledged.length ? acknowledged.join(',') : null;
         api.postForm(ctx + '/schedule/workspace/move', fields).then(function () {
-          interacting = false;
+          settled();
           notice('moved', {level: 'success'});
           load();
         }).catch(function (failure) {
@@ -553,13 +591,15 @@
               send(acknowledged.concat(asked));
               return;
             }
-            interacting = false;
             info.revert();
+            settled();
+            flushReload();
             return;
           }
-          interacting = false;
           info.revert();
+          settled();
           report(failure, 'move');
+          flushReload();
         });
       }
     }
@@ -695,6 +735,8 @@
 
     /** Puts the current range on the calendar in one batch. */
     function apply(force) {
+      // The cell a tooltip belongs to is about to be replaced.
+      hideTooltip();
       var slot = range ? range.slotMinutes + '|' + range.slotMinTime + '|' + range.slotMaxTime : '';
       var nextResources = JSON.stringify(range ? range.resources : []);
       calendar.batchRendering(function () {
@@ -774,12 +816,33 @@
       }
     }
 
-    /** Loads the range the calendar shows. A poll is quiet: no busy state, and it never interrupts. */
+    function interacting() {
+      return activeDrags > 0 || pendingMoves > 0;
+    }
+
+    /** Runs the load asked for during a drag or a move, once none is left. */
+    function flushReload() {
+      if (pendingReload && !interacting()) {
+        pendingReload = false;
+        load();
+      }
+    }
+
+    /**
+     * Loads the range the calendar shows. A poll is quiet: no busy state, and it never interrupts.
+     * During a drag or a move nothing is replaced: a poll is skipped and any other load waits.
+     */
     function load(poll) {
       if (stopped) {
         return Promise.resolve();
       }
-      if (poll && (inFlight || interacting)) {
+      if (interacting()) {
+        if (!poll) {
+          pendingReload = true;
+        }
+        return Promise.resolve();
+      }
+      if (poll && inFlight) {
         return Promise.resolve();
       }
       if (inFlight) {
@@ -794,6 +857,11 @@
       }
       return api.getJson(url, controller.signal).then(function (answer) {
         if (mine !== sequence) {
+          return;
+        }
+        if (interacting()) {
+          // Started before the drag or move: its events would replace the ones being moved.
+          pendingReload = true;
           return;
         }
         range = answer;
@@ -870,7 +938,20 @@
      * loads it; a date inside the range already shown sends no datesSet, so only the toolbar
      * changes. Returns whether a new range is coming.
      */
+    /** Whether this login may show a mode: the month sheet needs _month, the others _day. */
+    function allowed(mode) {
+      return mode === 'month' ? !!config.canMonth : !!config.canDay;
+    }
+
+    /** The view a date opens in: its day, or its month for a login that may only see months. */
+    function dateMode() {
+      return config.canDay ? 'day' : 'month';
+    }
+
     function navigateTo(date, mode) {
+      if (!allowed(mode || state.mode)) {
+        return false;
+      }
       state.date = date;
       if (mode && mode !== state.mode) {
         state.mode = mode;
@@ -915,15 +996,12 @@
     }
 
     function changeMode(mode) {
+      if (!allowed(mode)) {
+        return;
+      }
       if (mode === 'week' && !state.weekProvider) {
         state.weekProvider = config.providerNo;
         setWeekName(resourceById(config.providerNo));
-      }
-      if (mode === 'month' && !config.canMonth) {
-        return;
-      }
-      if (mode !== 'month' && !config.canDay) {
-        return;
       }
       navigateTo(state.date, mode);
     }
@@ -936,6 +1014,9 @@
     }
 
     function goWeek(resourceId) {
+      if (!allowed('week')) {
+        return;
+      }
       state.weekProvider = resourceId;
       setWeekName(resourceById(resourceId));
       navigateTo(state.date, 'week');
@@ -979,6 +1060,15 @@
         }
         state.zoomProvider = null;
         resourcesKey = '';
+        // A week is one provider's: after another group or site, that provider may not be in the
+        // view (the server would refuse the week), so go back to the day of the new view, as the
+        // legacy page does.
+        if (state.mode === 'week') {
+          state.weekProvider = null;
+          if (navigateTo(state.date, 'day')) {
+            return;
+          }
+        }
         load();
       }, function (failure) {
         report(failure, 'context');
@@ -1002,7 +1092,8 @@
       },
       changeMode: changeMode,
       today: function () {
-        unzoomTo(config.today, 'day');
+        // The page's own today goes stale past midnight; each range brings the server's.
+        unzoomTo((range && range.today) || config.today, dateMode());
       },
       setViewAll: setViewAll,
       setAllProviders: setAllProviders,
@@ -1072,7 +1163,7 @@
       slotHeaderFormat: {hour: '2-digit', minute: '2-digit', hour12: false},
       eventTimeFormat: {hour: '2-digit', minute: '2-digit', hour12: false},
       scrollTime: hour(config.startHour, 8),
-      nowIndicator: true,
+      nowIndicator: !!config.displayTimeline,
       slotEventOverlap: false,
       eventMinHeight: 16,
       editable: false,
@@ -1085,10 +1176,13 @@
       // The legacy month sheet starts on Sunday and numbers its weeks; a week number opens the
       // week view and a day number the day sheet.
       views: {
-        dayGridMonth: {firstDay: 0, weekNumbers: true, navLinks: true}
+        dayGridMonth: {firstDay: 0, weekNumbers: true, navLinks: !!config.canDay}
       },
       weekNumberCalculation: monthRow,
       navLinkWeekClick: function (date) {
+        if (!allowed('week')) {
+          return;
+        }
         var shown = range && range.resources.length === 1 ? range.resources[0] : null;
         if (shown) {
           state.weekProvider = shown.id;
@@ -1098,6 +1192,9 @@
         changeMode('week');
       },
       navLinkDayClick: function (date) {
+        if (!allowed('day')) {
+          return;
+        }
         state.date = render.isoDate(date);
         changeMode('day');
       },
@@ -1209,7 +1306,7 @@
         // The legacy time column: the slot's range on hover, and a click books it when one
         // provider is on the screen (each of several providers had a time column of their own).
         var start = slotMinute(arg);
-        arg.el.title = render.slotRangeTitle(start, Number(config.everyMin) || 15);
+        arg.el.title = render.slotRangeTitle(start, (range && range.slotMinutes) || Number(config.everyMin) || 15);
         arg.el.addEventListener('click', function () {
           var provider = singleProvider();
           if (provider && state.mode !== 'month') {
@@ -1246,19 +1343,23 @@
       },
       eventMouseEnter: showTooltip,
       eventMouseLeave: hideTooltip,
+      // FullCalendar calls the Stop before the Drop or Resize, which counts its move before any
+      // load that the Stop let through can answer (answers are handled later, never inside it).
       eventDragStart: function () {
-        interacting = true;
+        activeDrags++;
         hideTooltip();
       },
       eventDragStop: function () {
-        interacting = false;
+        activeDrags = Math.max(0, activeDrags - 1);
+        flushReload();
       },
       eventResizeStart: function () {
-        interacting = true;
+        activeDrags++;
         hideTooltip();
       },
       eventResizeStop: function () {
-        interacting = false;
+        activeDrags = Math.max(0, activeDrags - 1);
+        flushReload();
       },
       eventDrop: move,
       eventResize: move,
@@ -1283,7 +1384,7 @@
           return state.date;
         },
         gotoDate: function (date) {
-          unzoomTo(date, 'day');
+          unzoomTo(date, dateMode());
         }
       });
     }

@@ -22,6 +22,7 @@ const HELPERS = ['popupPage2', 'popupPage', 'popupOscarRx', 'popup', 'newWindow'
 /**
  * Loads mainMenu.js. Options:
  *   scheduleNav  the data-schedule-nav value the server rendered (default false)
+ *   scheduleRoot the data-schedule-root value (default false): the menu on the Schedule Workspace
  *   href         the page address (default a schedule address)
  *   helpers      false to leave the page without popup helpers, so the fallbacks install
  *   globals      extra globals the page defines before the menu (review, popupTab, ...)
@@ -30,6 +31,7 @@ const HELPERS = ['popupPage2', 'popupPage', 'popupOscarRx', 'popup', 'newWindow'
 function loadMainMenu(options = {}) {
   const {
     scheduleNav = false,
+    scheduleRoot = false,
     href = 'https://clinic.invalid/carlos/provider/providercontrol?year=2026&month=12&day=21&viewall=1',
     helpers = true,
     globals = {},
@@ -60,7 +62,8 @@ function loadMainMenu(options = {}) {
     innerHeight: 900,
     innerWidth: 1400,
     document: {
-      currentScript: {getAttribute: name => (name === 'data-schedule-nav' ? String(scheduleNav) : null)},
+      currentScript: {getAttribute: name => (name === 'data-schedule-nav' ? String(scheduleNav)
+        : name === 'data-schedule-root' ? String(scheduleRoot) : null)},
       getElementById: id => byId[id] || null,
       querySelector: selector => (selector === 'table[data-carlos-main-menu]' ? menu : null),
     },

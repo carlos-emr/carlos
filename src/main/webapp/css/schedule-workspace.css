@@ -526,6 +526,13 @@ body.sw-page {
     font-weight: bold;
 }
 
+.sw-prevention-icon {
+    width: 14px;
+    height: 14px;
+    margin: 0 0 3px 3px;
+    vertical-align: middle;
+}
+
 .sw-appt-links {
     display: inline-flex;
     flex-wrap: wrap;

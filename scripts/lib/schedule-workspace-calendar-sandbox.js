@@ -1,0 +1,211 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+'use strict';
+
+// Runs src/main/webapp/js/schedule-workspace/workspace-calendar.js (#7452) in a Node VM with a
+// stand-in FullCalendar and page, so its state handling (loads during a drag or a move, status
+// clicks, the views a login may open, group and site changes, reason choices) can be driven
+// without a browser. The real renderers and toolbar helpers run; the requests are answered by
+// the test, one at a time. All names and values are FAKE.
+
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+
+const root = path.resolve(__dirname, '..', '..');
+const moduleDir = path.join(root, 'src/main/webapp/js/schedule-workspace');
+const calendarFile = path.join(moduleDir, 'workspace-calendar.js');
+const api = require(path.join(moduleDir, 'workspace-api.js'));
+const render = require(path.join(moduleDir, 'workspace-renderers.js'));
+const toolbar = require(path.join(moduleDir, 'workspace-toolbar.js'));
+
+const DAY = 86400000;
+
+/** Elements with just what the calendar and the renderers touch. */
+function element(tag) {
+  const attributes = {};
+  const listeners = {};
+  const node = {
+    tagName: String(tag).toUpperCase(), nodeType: 1, childNodes: [], style: {}, className: '', hidden: false,
+    parentNode: null, value: '', offsetWidth: 0, offsetHeight: 0,
+    classList: {
+      add(name) { node.className = node.className ? node.className + ' ' + name : name; },
+      contains(name) { return node.className.split(/\s+/).includes(name); },
+      toggle() {}
+    },
+    get firstChild() { return node.childNodes[0] || null; },
+    setAttribute(name, value) { attributes[name] = String(value); },
+    getAttribute(name) { return Object.hasOwn(attributes, name) ? attributes[name] : null; },
+    appendChild(child) { child.parentNode = node; node.childNodes.push(child); return child; },
+    removeChild(child) { node.childNodes = node.childNodes.filter((c) => c !== child); child.parentNode = null; return child; },
+    addEventListener(type, listener) { (listeners[type] = listeners[type] || []).push(listener); },
+    fire(type) {
+      const event = {preventDefault() {}, stopPropagation() {}};
+      (listeners[type] || []).forEach((listener) => listener(event));
+    },
+    getBoundingClientRect() { return {top: 0, bottom: 10, left: 0}; },
+    get textContent() { return node.childNodes.map((child) => child.textContent).join(''); },
+    set textContent(value) { node.childNodes = [{nodeType: 3, textContent: String(value)}]; }
+  };
+  return node;
+}
+
+function all(node, predicate, found = []) {
+  for (const child of node.childNodes || []) {
+    if (child.nodeType === 1) {
+      if (predicate(child)) found.push(child);
+      all(child, predicate, found);
+    }
+  }
+  return found;
+}
+
+function startOfDay(date) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+/** The dates FullCalendar would show for a view and a date (weeks start on Sunday here). */
+function viewRange(type, date) {
+  const day = startOfDay(date);
+  if (type === 'timeGridWeek') {
+    const start = new Date(day.getTime() - day.getDay() * DAY);
+    return {start, end: new Date(start.getTime() + 7 * DAY), currentStart: start};
+  }
+  if (type === 'dayGridMonth') {
+    const first = new Date(day.getFullYear(), day.getMonth(), 1);
+    const start = new Date(first.getTime() - first.getDay() * DAY);
+    return {start, end: new Date(start.getTime() + 42 * DAY), currentStart: first};
+  }
+  return {start: day, end: new Date(day.getTime() + DAY), currentStart: day};
+}
+
+/** A FullCalendar that keeps the options and the view, and reports date changes as the real one does. */
+class FakeCalendar {
+  constructor(host, options) {
+    this.options = options;
+    this.sources = [];
+    this.sourceAdds = 0;
+    this.view = null;
+    FakeCalendar.last = this;
+  }
+
+  show(type, date) {
+    const range = viewRange(type, date);
+    this.view = {type, activeStart: range.start, activeEnd: range.end, currentStart: range.currentStart,
+      title: 'FAKE ' + type};
+    this.options.datesSet({start: range.start, end: range.end, view: this.view});
+  }
+
+  render() { this.show(this.options.initialView, toolbar.parseDate(this.options.initialDate)); }
+  changeView(type, date) { this.show(type, toolbar.parseDate(date)); }
+  gotoDate(date) {
+    const next = toolbar.parseDate(date);
+    if (next < this.view.activeStart || next >= this.view.activeEnd) {
+      this.show(this.view.type, next);
+    }
+  }
+  batchRendering(fn) { fn(); }
+  setOption(name, value) { this.options[name] = value; }
+  removeAllEventSources() { this.sources = []; }
+  addEventSource(source) { this.sources.push(source); this.sourceAdds++; }
+  events() { return this.sources.flatMap((source) => source.events); }
+}
+
+/**
+ * Starts the calendar. Options: config (merged over a day-view default), storage (an object
+ * with getItem/setItem), confirm (answers to window.confirm).
+ */
+function startCalendar(options = {}) {
+  const config = Object.assign({
+    contextPath: '/carlos', mode: 'day', date: '2026-12-21', today: '2026-12-21', providerNo: '999998',
+    canDay: true, canMonth: true, canEdit: true, everyMin: 15, startHour: 8, endHour: 18, weekends: true,
+    displayTimeline: true, refreshSeconds: 0, labels: {}
+  }, options.config || {});
+  const ids = {};
+  const byId = (id) => {
+    if (!ids[id]) {
+      ids[id] = element('div');
+      ids[id].id = id;
+    }
+    return ids[id];
+  };
+  const doc = {
+    readyState: 'complete', hidden: false,
+    body: {getAttribute: (name) => (name === 'data-sw-config' ? JSON.stringify(config) : null)},
+    getElementById: byId,
+    createElement: element,
+    createTextNode: (value) => ({nodeType: 3, textContent: String(value)}),
+    addEventListener() {}
+  };
+  const requests = [];
+  const posts = [];
+  const pending = (list, entry) => new Promise((resolve, reject) => list.push(Object.assign(entry, {resolve, reject})));
+  const fakeApi = Object.assign({}, api, {
+    getJson: (url, signal) => pending(requests, {url, signal}),
+    postForm: (url, fields) => pending(posts, {url, fields}),
+    csrfToken: () => Promise.resolve('FAKE-token')
+  });
+  const sandbox = {
+    URL, URLSearchParams, JSON, Math, Date, Object, Array, String, Number, Promise, console,
+    AbortController,
+    document: doc,
+    location: {href: 'https://clinic.invalid/carlos/schedule/workspace?mode=' + config.mode},
+    history: {replaceState() {}},
+    localStorage: options.storage || {getItem: () => null, setItem() {}},
+    sessionStorage: {getItem: () => null, setItem() {}},
+    innerWidth: 1400, innerHeight: 900,
+    setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
+    confirm: () => (options.confirm ? options.confirm.shift() : true),
+    open: () => null,
+    FullCalendar: {Calendar: FakeCalendar},
+    CarlosScheduleWorkspace: {
+      api: fakeApi, render,
+      toolbar: Object.assign({}, toolbar, {install: () => ({render() {}})}),
+      sync: {install: () => ({})},
+      quickSearch: null,
+      shortcuts: options.shortcuts || null
+    }
+  };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(calendarFile, 'utf8'), sandbox, {filename: 'workspace-calendar.js'});
+  const calendar = FakeCalendar.last;
+  const settle = () => new Promise((resolve) => setImmediate(resolve));
+  return {
+    config, doc, byId, sandbox, calendar, requests, posts, settle,
+    controller: sandbox.CarlosScheduleWorkspace.controller,
+    /** Answers the oldest unanswered range request. */
+    async answer(range) {
+      const request = requests.find((entry) => !entry.done);
+      request.done = true;
+      request.resolve(range);
+      await settle();
+      return request;
+    },
+    unanswered: () => requests.filter((entry) => !entry.done),
+    all
+  };
+}
+
+/** A range answer with one provider and the given appointments. */
+function rangeAnswer(extra = {}) {
+  return Object.assign({
+    mode: 'day', start: '2026-12-21', end: '2026-12-22', today: '2026-12-21', slotMinutes: 15,
+    slotMinTime: '08:00:00', slotMaxTime: '19:00:00',
+    resources: [{id: '999998', title: 'FAKE-DOCTOR', order: 0, self: true, days: [{date: '2026-12-21', count: 1, scheduled: true}]}],
+    appointments: [], templates: [], shifts: [], holidays: [], warnings: []
+  }, extra);
+}
+
+function appointment(extra = {}) {
+  return Object.assign({
+    id: 'a-1', appointmentNo: 1, editVersion: '1766300000000', resourceId: '999998',
+    start: '2026-12-21T09:00:00', end: '2026-12-21T09:15:00', name: 'FAKE-PATIENT', status: 't',
+    nextStatus: 'H', statusIcon: 'images/starbill.gif', statusTitle: 'FAKE status', reason: 'FAKE reason',
+    editable: true, valid: true, links: [], badges: [], tooltip: []
+  }, extra);
+}
+
+module.exports = {startCalendar, rangeAnswer, appointment, all, element};

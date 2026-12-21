@@ -233,6 +233,26 @@ test('choices on one selector do not hold back the rollback of another', async (
   assert.equal(site.getAttribute('data-sw-value'), 'S1');
 });
 
+test('a refused site goes back to the accepted site with that site\'s colour', async () => {
+  // Choosing a site paints the selector at once (the change handler); setting the value back
+  // fires no change event, so the rollback has to repaint it or the old colour stays.
+  const {sent, post} = controlledPost();
+  const submit = toolbar.contextQueue(post);
+  const site = selector('FAKE North');
+  const options = [{value: 'FAKE North', colour: '#0000ff'}, {value: 'FAKE South', colour: '#00ff00'}]
+    .map(({value, colour}) => ({value, getAttribute: (name) => (name === 'data-sw-colour' ? colour : null)}));
+  Object.assign(site, {id: 'site', options, style: {backgroundColor: '#00ff00'}});
+  Object.defineProperty(site, 'selectedIndex',
+    {get() { return options.findIndex((option) => option.value === site.value); }});
+  site.value = 'FAKE South';
+  submit({site: 'FAKE South'}, site, () => {}, () => {});
+  await settle();
+  sent[0].reject('FAKE refusal');
+  await settle();
+  assert.equal(site.value, 'FAKE North');
+  assert.equal(site.style.backgroundColor, '#0000ff');
+});
+
 test('a callback that throws does not stop the queue', async () => {
   const {sent, post} = controlledPost();
   const submit = toolbar.contextQueue(post);

@@ -135,7 +135,19 @@
       input.setAttribute('aria-expanded', 'true');
     }
 
+    /** Drops a search waiting out the debounce and the request in flight, so neither can show rows. */
+    function cancelPending() {
+      root.clearTimeout(debounceTimer);
+      debounceTimer = null;
+      if (abortController) {
+        abortController.abort();
+        abortController = null;
+      }
+    }
+
+    /** Closes the dropdown; whatever search was still coming cannot open it again. */
     function hide() {
+      cancelPending();
       dropdown.hidden = true;
       input.setAttribute('aria-expanded', 'false');
       activeIndex = -1;
@@ -414,30 +426,27 @@
       if (clearButton) {
         clearButton.hidden = !query;
       }
-      root.clearTimeout(debounceTimer);
+      // The rows on screen answer the previous text: hide them (and drop the search for it) so
+      // none can be picked, or arrive, under what is typed now.
+      hide();
       debounceTimer = root.setTimeout(function () {
+        debounceTimer = null;
         search(query);
       }, DEBOUNCE_DELAY);
     });
     if (clearButton) {
       clearButton.addEventListener('click', function () {
-        // A search still waiting out the debounce would otherwise run after the box is cleared.
-        root.clearTimeout(debounceTimer);
-        debounceTimer = null;
         input.value = '';
         clearButton.hidden = true;
-        if (abortController) {
-          abortController.abort();
-          abortController = null;
-        }
         hide();
         input.focus();
       });
     }
     input.addEventListener('keydown', function (event) {
       // The rows of a hidden dropdown stay in the DOM until the next search; never let the keys
-      // pick one the user cannot see.
-      if (dropdown.hidden) {
+      // pick one the user cannot see. Keys that confirm or choose an input method's composition
+      // (Enter, the arrows) belong to it, not to the result list.
+      if (dropdown.hidden || event.isComposing || event.keyCode === 229) {
         return;
       }
       var rows = dropdown.querySelectorAll('.qs-result-row');
