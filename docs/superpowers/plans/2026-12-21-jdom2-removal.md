@@ -35,8 +35,8 @@ that runs both implementations side by side until the commit that deletes the de
 |---|---|---|
 | Five stages, several PRs, target `develop`; "`release/2026.08` keeps JDOM2" | One PR to `release/2026.08` | The owner's instruction, which is later than the issue. |
 | Replace JDOM with the JDK DOM (`org.w3c.dom`) | Replace it with a CARLOS-owned ordered tree fed by the JDK SAX parser | Measured on JDK 25.0.5: the JDK DOM returns attributes sorted by name, both when parsed and when built (`name display_name zeta alpha` comes back as `alpha display_name name zeta`), and writes `xmlns` among them. JDOM keeps document order. See "Evidence". |
-| 30 production files, four JSPs, groups A to D | 30 production files (28 Java, 2 JSP) and 19 test files at `4c13d85459` | Recounted. The issue's inventory omits `flowsheet/Flowsheet2Action.java` and `util/JDBCUtil.java`. |
-| Serialization sites: seven | Nine | The issue omits `Flowsheet2Action.saveRule` (rewrites a stored flowsheet) and `OntarioMD.envelope` (a SOAP request). |
+| 30 production files, four JSPs, groups A to D | 30 production files (28 Java, 2 JSP) and 19 test files at `4c13d85459` (17 name `org.jdom`; `Flowsheet2ActionTest` and `OntarioMDUnitTest` call `createSecureSAXBuilder()` through `var`) | Recounted. The issue's inventory omits `flowsheet/Flowsheet2Action.java` and `util/JDBCUtil.java`. |
+| Serialization sites: seven | Ten outputter calls in eight files: `FlowSheetCustom2Action` 404 and 548, `ArchiveDeletedRecords` 77, `MeasurementTemplateFlowSheetConfig` 1408, `ExportMeasurementType` 118, `Flowsheet2Action` 1177, `ReportManager` 340 and 445, `OntarioMD` 89, `EditFlowsheet.jsp` 831 | The issue omits `Flowsheet2Action.saveRule` (rewrites a stored flowsheet) and `OntarioMD.envelope` (a SOAP request). |
 
 ## Evidence (measured 2026-12-21, JDOM 2.0.6.1 on OpenJDK 25.0.5; scripts are not committed)
 
@@ -114,9 +114,25 @@ to D. Those appendices are normative.
   effect. No CARLOS configuration sets it.
 - **Mechanical port.** In a ported method, change types, imports and the calls listed in the
   mapping table (Task 3). Do not reorder statements, merge branches, rename variables or "tidy".
-  The only deletions allowed are the unused `XMLOutputter outp` local at
-  `MeasurementTemplateFlowSheetConfig` line 927 and the two `outp` lines of `EditFlowsheet.jsp`
-  (264, 265), whose one use moves inline.
+  The only deletions allowed are the outputter set-up lines whose output call the table
+  replaces: the unused `XMLOutputter outp` local at `MeasurementTemplateFlowSheetConfig` line
+  927; `outp` at its line 1400 (used once, at 1408); `FlowSheetCustom2Action` lines 399 and 400,
+  and 543 and 544; `ExportMeasurementType` lines 115 and 116; `EditFlowsheet.jsp` lines 264 and
+  265. Each remaining use moves inline. In `ReportManager` lines 415, 418 and 419 become one
+  line, `XmlFormat xmlFormat = XmlFormat.raw().withLiteralSupplementaryCharacters();`, below
+  the two comment lines, and line 445 calls `report.toXml(xmlFormat)`. Task 6 step 1 replaces
+  the body of `ArchiveDeletedRecords.getStringXmlFromResultSet` whole.
+- **Comments that name JDOM.** In the task that ports the file, a comment or Javadoc that names
+  JDOM or JDOM2 as the tree, the writer or its exception is reworded to name the CARLOS type or
+  plain "XML"; nothing else in it changes. The sites at `4c13d85459`, from
+  `git grep -n -i jdom -- 'src/*.java' 'src/*.jsp'` less imports and code:
+  `MeasurementTemplateFlowSheetConfig` 1494, 1502, 1551, 1568, 1679, 1681; `Recommendation`
+  150, 195, 351, 359; `TargetColour` 122, 188, 203; `DSPreventionDrools` 60, 156;
+  `ReportManager` 416 ("The writer still validates…"); `UtilXML` 336;
+  `exportMeasurement.jsp` 54 (Task 4); `SxmlMisc` 63 (Task 6; drop "or libraries like JDOM or
+  XOM"); tests `DSPreventionDroolsUnitTest` 73, `RecommendationUnitTest` 68 and 239,
+  `TargetColourUnitTest` 60 and 184. `XmlUtils` 100 and 119 go with the method Task 7 deletes,
+  and `db/ResultSetBuilder.java` is deleted.
 - **No new dependency. No JDOM source.** Do not open JDOM's source code or decompile its jar.
   Implement from XML 1.0 (Fourth Edition), Namespaces in XML 1.0 and the appendices here. Whoever
   implements Task 6 step 1 must not open `db/ResultSetBuilder.java` (#7426 option 2).
@@ -130,7 +146,8 @@ to D. Those appendices are normative.
   New Markdown and golden files carry no header. Existing files keep their notices untouched.
   `python3 scripts/legal/relicense_gpl3_headers.py --check` must pass.
 - **Repository rules** (CLAUDE.md): test methods `should<Action>_<context>` with exactly one
-  underscore; `@Tag("unit")`; no `@author`; `@since 2026-12-21` on new public types; no PHI in
+  underscore; `@Tag("unit")` (`@Tag("integration")` for the one test that extends
+  `CarlosWebTestBase`); no `@author`; `@since 2026-12-21` on new public types; no PHI in
   logs or fixtures; fixture names start with `FAKE`; never edit `.github/`, `database/`,
   `docs/static/` or the dated audit documents.
 - **XML content is never logged.** A parse failure logs what it logs today: exception class,
@@ -217,7 +234,7 @@ adapter method that Tasks 4 to 6 change.
 **Files:**
 - Modify: `.gitattributes`
 - Create: `src/test/java/io/github/carlos_emr/carlos/test/xml/XmlGoldens.java`
-- Create: `src/test/java/io/github/carlos_emr/carlos/flowsheet/Flowsheet2ActionRuleSaveXmlUnitTest.java`
+- Create: `src/test/java/io/github/carlos_emr/carlos/flowsheet/Flowsheet2ActionRuleSaveXmlIntegrationTest.java`
 - Create: `src/test/java/io/github/carlos_emr/carlos/report/reportByTemplate/ReportTemplateStoredXmlUnitTest.java`
 - Create: `src/test/java/io/github/carlos_emr/carlos/encounter/oscarMeasurements/FlowsheetXmlTextUnitTest.java`
 - Create: `src/test/java/io/github/carlos_emr/carlos/db/ArchiveDeletedRecordsXmlUnitTest.java`
@@ -244,9 +261,10 @@ adapter method that Tasks 4 to 6 change.
   with "golden written; rerun without the flag", so a write run can never pass. A missing golden
   without the flag fails with the same instruction.
 
-- [ ] **Step 2: Rule saves into a stored flowsheet (`Flowsheet2ActionRuleSaveXmlUnitTest`)**
+- [ ] **Step 2: Rule saves into a stored flowsheet (`Flowsheet2ActionRuleSaveXmlIntegrationTest`)**
 
-  Reuse the harness of `Flowsheet2ActionTest`. Stored fixture (one Java string, `\n` line ends):
+  Reuse the harness of `Flowsheet2ActionTest`: extend `CarlosWebTestBase`, `@Tag("integration")`
+  (Spring and H2, as that class). Stored fixture (one Java string, `\n` line ends):
   ```xml
   <?xml version="1.0" encoding="UTF-8"?>
   <!-- FAKE clinic flowsheet -->
@@ -284,7 +302,7 @@ adapter method that Tasks 4 to 6 change.
 
 - [ ] **Step 3: Stored report template text (`ReportTemplateStoredXmlUnitTest`)**
 
-  Reuse the harness of `ReportTemplateEmptyParameterUnitTest` (it captures `setTemplateXml`).
+  Reuse the harness of `ReportTemplateEmptyParameterUnitTest` (its `dao.persist` answer keeps each stored `ReportTemplates` row in `stored` and `rows`).
   Upload through `manager.readXml(xml)` then `manager.addUpdateTemplate(null, null, doc, info)`.
   Fixtures, each a separate test with its own golden:
 
@@ -323,7 +341,7 @@ adapter method that Tasks 4 to 6 change.
 
   | Test | Produces | Golden |
   |---|---|---|
-  | `shouldExportMeasurementType_asIndentedXml` | `new ExportMeasurementType().export(bean)` for a bean with every validation field set, and one with all optional fields null | `measurement-export-full.xml`, `measurement-export-minimal.xml` |
+  | `shouldExportMeasurementType_asIndentedXml` | `new ExportMeasurementType().export(bean)`. The bean sets `type`, `typeDesc`, `typeDisplayName` and `measuringInstrc` (a null one throws today) and `validationName`; the validation comes from a `registerMock(ValidationsDao.class, …)` whose `findByName` returns one `Validations` with every field set (full) or an empty list (minimal) | `measurement-export-full.xml`, `measurement-export-minimal.xml` |
   | `shouldWriteItemPayload_asIndentedXml` | `pretty(config.getItemFromObject(item))` for an item with a recommendation (two conditions) and a target colour rule | `flowsheet-item-payload.xml` |
   | `shouldExportBundledFlowsheet_asIndentedXml` | `pretty(config.getExportFlowsheet(fs))` for each bundled flowsheet resource the config loads (one golden per flowsheet name) | `flowsheet-export-<name>.xml` |
   | `shouldReadItemBack_fromStoredPayload` | `config.getItemFromString(payload)` then `pretty(config.getItemFromObject(...))` equals `payload` | no golden; equality |
@@ -399,11 +417,11 @@ adapter method that Tasks 4 to 6 change.
 - [ ] **Step 9: Generate the goldens, then prove they are stable**
 
   ```bash
-  T='Flowsheet2ActionRuleSaveXmlUnitTest,ReportTemplateStoredXmlUnitTest,FlowsheetXmlTextUnitTest,ArchiveDeletedRecordsXmlUnitTest,DSGuidelineFactoryXmlOrderUnitTest,OntarioMDUnitTest,JDBCUtilUnitTest'
+  T='Flowsheet2ActionRuleSaveXmlIntegrationTest,ReportTemplateStoredXmlUnitTest,FlowsheetXmlTextUnitTest,ArchiveDeletedRecordsXmlUnitTest,DSGuidelineFactoryXmlOrderUnitTest,OntarioMDUnitTest,JDBCUtilUnitTest'
   mvn -B -ntp test -Dtest="$T" -Dcarlos.xmlGolden.write=true   # expected: golden tests FAIL with "golden written"
   mvn -B -ntp test -Dtest="$T"                                  # expected: BUILD SUCCESS
   mvn -B -ntp test -Dtest="$T"                                  # again: BUILD SUCCESS, `git status` shows no golden changed
-  grep -c $'\r' src/test/resources/xml/tree-parity/flowsheet-warning-saved.xml   # expected: 2
+  grep -c $'\r' src/test/resources/xml/tree-parity/flowsheet-warning-saved.xml   # expected: 5 (declaration, root start tag, two items, end tag; measured)
   ```
   Read every golden once. Each must be the text a person would expect from Appendix A; a golden
   that looks wrong is a finding to report in the PR, not something to "correct".
@@ -588,7 +606,11 @@ identity. No caller looks content up by equality (checked).
   @Test void shouldParseEveryBundledResource_theOldReaderAccepted()            // the resource list of Jdom2SecurityUnitTest's last test
   ```
   Parser configuration, all applied in the constructor, any failure wrapped in
-  `IllegalStateException("Failed to configure secure XML parsing", cause)`:
+  `IllegalStateException("Failed to configure secure XML parsing", cause)`. The constructor
+  also creates one `SAXParser` and sets the lexical-handler property on its reader, as a probe
+  (today's builder parses `<root/>` for the same reason), so every configuration failure
+  surfaces there; `parse` wraps a `ParserConfigurationException` from `newSAXParser()` in the
+  same `IllegalStateException`:
 
   | Setting | Value |
   |---|---|
@@ -628,27 +650,37 @@ identity. No caller looks content up by equality (checked).
   `IllegalArgumentException` from building a node or namespace. The JDK parser does not wrap
   runtime exceptions thrown by a handler (measured).
 
-- [ ] **Step 7: `XmlTreeParserSecurityUnitTest` (re-homes the eight cases of `Jdom2SecurityUnitTest`)**
+- [ ] **Step 7: `XmlTreeParserSecurityUnitTest` (re-homes `Jdom2SecurityUnitTest`)**
+
+  Today's eight methods: five move here under the names below; the bundled-resource case moves
+  to step 6 (`shouldParseEveryBundledResource_theOldReaderAccepted`);
+  `shouldReuseValidatedReader_untilBuilderConfigurationChanges` and
+  `shouldRejectUnsupportedFeature_whenRebuildingEngine` test JDOM's engine cache and its
+  `setFeature`, which `XmlTreeParser` does not have (a new `SAXParser` per parse, no setters);
+  the reuse case below covers what they protected.
 
   ```java
   @Test void shouldFailCreation_whenAProtectionCannotBeApplied()                // mockStatic SAXParserFactory.newDefaultInstance to a factory whose setFeature throws
       assertThatThrownBy(XmlTreeParser::new).isInstanceOf(IllegalStateException.class).hasMessage("Failed to configure secure XML parsing");
-  @ParameterizedTest void shouldRejectDoctype_beforeResolvingAnyEntity(String xml)   // the same documents as today, built with HostileHl7Xml-style
+  @ParameterizedTest void shouldRejectDoctype_beforeResolvingAnyEntity(String xml)   // today's six documents, with 127.0.0.1:9 replaced by HostileHl7Xml.start().baseUrl(), plus its externalFileEntity, externalHttpEntity, externalParameterEntity, externalFileParameterEntity, externalDtd and internalEntityExpansion(3)
       assertThatThrownBy(() -> parser.parse(new StringReader(xml))).isInstanceOf(SAXException.class).hasMessageContaining("DOCTYPE");
-      assertThat(observer.connections()).isZero(); assertThat(markerRead).isFalse();   // loopback observer and synthetic marker file only
+      assertThat(hostile.requestCount()).isZero();                                  // loopback observer and synthetic marker file only; close it after use
   @Test void shouldLeaveXIncludeUnexpanded_withExternalHref()                    // one child named "include", href kept
   @Test void shouldKeepProtections_whenParserIsReusedAfterSuccessAndFailure()
   @Test void shouldEnforceJdkLimits_forAttributeCountAndDepth()                  // 201 attributes; depth 101: SAXParseException naming JAXP00010002 / JAXP00010006
   @Test void shouldEnforceJdkLimits_forEntityReferences()                        // 100,000 "&amp;" in one element accepted; 100,001: SAXParseException naming JAXP00010003
   @Test void shouldAcceptLargeText_asTheOldReaderDid()                           // 10 MB of text and 100,001 character references: accepted
-  @Test void shouldPreserveNamespacesCdataUnicodeAndEscapes_whenXmlIsRoundTripped()   // same document and assertions as today
+  @Test void shouldPreserveNamespacesCdataUnicodeAndEscapes_whenXmlIsRoundTripped()   // same document and assertions as today; getChildText(name, ns) becomes getChild(name, ns).getText()
   @Test void shouldUseTheJdkParser_notADiscoveredProvider()
   ```
   Never contact a public host. Run all Task 2 unit tests. Expected: PASS.
 
 - [ ] **Step 8: `XmlTreeJdomParityUnitTest` (temporary, the differential proof)**
 
-  It imports `org.jdom2`. For each case compare, for the document and for its root element, in
+  It imports `org.jdom2`. The JDOM side parses with `XmlUtils.createSecureSAXBuilder()`, which
+  the production code uses today (it also sets `setExpandEntities(false)`). Every probe behind
+  this plan that parses either used that configuration or was rerun with it, with the same
+  results. For each case compare, for the document and for its root element, in
   `raw`, `raw+expandEmpty`, `raw+literalSupplementary` and `pretty`: the new `toXml` against
   `XMLOutputter.outputString` with the matching `Format` (`setExpandEmptyElements(true)`,
   `setEscapeStrategy(c -> false)`, `Format.getPrettyFormat()`); plus a structural dump of both
@@ -723,12 +755,14 @@ The mapping table, used by Tasks 3 to 6:
 - [ ] **Step 1: Port the ten Java readers by the table.** Catch-site specifics:
   `DSGuidelineFactory` keeps two catch blocks (`SAXException`, `IOException`) with their
   messages; `DrugPriceLookup` `catch (SAXException | IOException e)`; `Factory` three `throws`
-  clauses; the others catch `Exception` and do not change. `LimitedUseLookup.makeLUNote` and
+  clauses; the others catch or declare `Exception` and do not change. `LimitedUseLookup.makeLUNote` and
   `getVal` take `XmlElement`.
 - [ ] **Step 2: Port `CumulativeLabValues3.jsp`.** Replace the two page imports
   `org.jdom2.*` and `org.jdom2.input.*` with one
-  `io.github.carlos_emr.carlos.utility.xml.tree.*`; change the three types in lines 102 to 110 by
-  the table. Nothing else.
+  `io.github.carlos_emr.carlos.utility.xml.tree.*`; in lines 102 to 110 change, by the table,
+  `SAXBuilder saxParser = …createSecureSAXBuilder();` to
+  `XmlTreeParser saxParser = …createSecureXmlTreeParser();`, `saxParser.build(is)` to
+  `saxParser.parse(is)`, and the types `Document` and `Element`. Nothing else.
 - [ ] **Step 3: Port the tests.** `RenalDosingFactoryUnitTest`: `mock(XmlTreeParser.class)`,
   `when(parser.parse(any(InputStream.class)))`, stub
   `XmlUtils::createSecureXmlTreeParser`, `verify(parser, times(2)).parse(any(InputStream.class))`.
@@ -756,8 +790,10 @@ The mapping table, used by Tasks 3 to 6:
 `encounter/oscarMeasurements/util/{Recommendation,RecommendationCondition,TargetColour,TargetCondition}.java`,
 `encounter/oscarMeasurements/data/{ExportMeasurementType,ImportMeasurementTypes}.java`,
 `commn/web/FlowSheetCustom2Action.java`, `flowsheet/Flowsheet2Action.java`,
-`src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp`;
-tests `flowsheet/Flowsheet2ActionTest.java`, `commn/web/FlowSheetCustomTemplateUnitTest.java`,
+`src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/adminFlowsheet/EditFlowsheet.jsp`,
+`src/main/webapp/WEB-INF/jsp/encounter/oscarMeasurements/exportMeasurement.jsp` (comment at line
+54 only); tests `flowsheet/Flowsheet2ActionTest.java` (lines 148 and 175 call
+`createSecureSAXBuilder()` through `var`), `commn/web/FlowSheetCustomTemplateUnitTest.java`,
 `encounter/oscarMeasurements/{AsthmaActionPlanDropdownRegressionTest,DiabetesFlowsheetNeurologicalExamUnitTest,DiabetesQueensFlowsheetCleanRoomUnitTest,FlowsheetCopyRuleRetentionUnitTest,ShippedFlowsheetRuleTextGoldenUnitTest,FlowsheetXmlTextUnitTest}.java`,
 `encounter/oscarMeasurements/healthtracker/HealthTrackerFlowsheetDefinitionUnitTest.java`,
 `encounter/oscarMeasurements/util/{RecommendationUnitTest,TargetColourUnitTest}.java`,
@@ -778,8 +814,10 @@ tests `flowsheet/Flowsheet2ActionTest.java`, `commn/web/FlowSheetCustomTemplateU
   the same two numbers; `isNamedFlowsheet` keeps `root.getNamespaceURI().isEmpty()`;
   `makeNewFlowsheet` writes `va.toXml(XmlFormat.raw())` as UTF-8 bytes into the same
   `ByteArrayOutputStream`; `Flowsheet2Action.saveRule` catches `SAXException | IOException`,
-  keeps its `IllegalArgumentException` catch, and stores `document.toXml(XmlFormat.raw())`; the
-  Javadoc at line 1679 names `IllegalArgumentException` instead of the JDOM type. Do not touch
+  keeps its `IllegalArgumentException` catch, and stores `document.toXml(XmlFormat.raw())`.
+  In `MeasurementTemplateFlowSheetConfig`, the Javadoc of `addAttributeifValueNotNull` (line
+  1679) says a null value would throw a `NullPointerException` (B11; JDOM 2.0.6.1 throws that
+  too, measured, so today's `IllegalDataException` wording was already wrong). Do not touch
   the two `replaceAll("<flowsheet xmlns=…")` lines.
 - [ ] **Step 2: Port `EditFlowsheet.jsp`.** Page import: replace `org.jdom2.Element`,
   `org.jdom2.output.Format`, `org.jdom2.output.XMLOutputter` with
@@ -791,7 +829,7 @@ tests `flowsheet/Flowsheet2ActionTest.java`, `commn/web/FlowSheetCustomTemplateU
   `FlowSheetCustomTemplateUnitTest` returns `new XmlElement("measurement")`.
 - [ ] **Step 4: Verify.**
   ```bash
-  mvn -B -ntp test -Dtest='Flowsheet*,FlowSheet*,*Flowsheet*,RecommendationUnitTest,TargetColourUnitTest,Batch8b2CharacterizationTest,Xml*UnitTest'
+  mvn -B -ntp test -Dtest='Flowsheet*,FlowSheet*,*Flowsheet*,AsthmaActionPlanDropdownRegressionTest,RecommendationUnitTest,TargetColourUnitTest,DrlLiteralUnitTest,DrlGeneratorManifestUnitTest,RuleBaseCreatorUnitTest,TuningForkReminderUnitTest,Batch8b2CharacterizationTest,Xml*UnitTest'
   git diff --stat src/test/resources/xml/tree-parity     # expected: no output
   ```
 - [ ] **Step 5: Commit** `refactor: build and read flowsheet XML with the CARLOS XML tree (#5482)`.
@@ -835,8 +873,10 @@ tests `flowsheet/Flowsheet2ActionTest.java`, `commn/web/FlowSheetCustomTemplateU
 **Files:** delete `db/ResultSetBuilder.java`; modify `db/ArchiveDeletedRecords.java`,
 `utility/OntarioMD.java`, `util/JDBCUtil.java`,
 `demographic/cdsimport/service/{CdsImmunizationPersister,CdsRuntimeIdentity,CdsRulesetFingerprint}.java`,
-`util/UtilXML.java` (comment at line 336 only); tests `utility/OntarioMDUnitTest.java` if it
-names a JDOM type.
+`util/UtilXML.java` (comment at line 336 only), `SxmlMisc.java` (comment at line 63 only);
+tests `utility/OntarioMDUnitTest.java` (line 28 calls `createSecureSAXBuilder()` through `var`,
+so it names no JDOM type but stops compiling when Task 7 deletes the method; port it by the
+table).
 
 - [ ] **Step 1: Replace the archive builder (closes #7426). Do not open `ResultSetBuilder.java`.**
   In `ArchiveDeletedRecords.getStringXmlFromResultSet(ProviderLabRoutingModel record)`:
@@ -897,7 +937,8 @@ documentation listed in "File Structure"; delete `utility/Jdom2SecurityUnitTest.
       // (no `final`: it would match final locals. A package-private field is not caught; the reviewer checks.
       //  The same pattern over Element|Document|SAXBuilder|XMLOutputter finds no line in the JDOM files today.)
   ```
-  Run it. Expected: FAIL, naming `XmlUtils.java`, the two deleted tests and `pom.xml`.
+  Run it. Expected: FAIL, naming `XmlUtils.java`, the two tests step 3 deletes, `pom.xml` and
+  `dependencies-lock.json`.
 - [ ] **Step 3: Remove.** Delete `createSecureSAXBuilder()` and its two imports from
   `XmlUtils`; `git rm` the two tests. In `pom.xml` delete the `org.jdom:jdom2` dependency and its
   comment; in the `ban-obsolete-jdom` execution replace the third exclude with
@@ -950,9 +991,10 @@ No step here changes code. A failure goes back to the task that owns the code.
   ```bash
   python3 scripts/legal/relicense_gpl3_headers.py --check
   bash scripts/lint/check-encoder-null-safety.sh
-  bash scripts/lint/check-bdd-test-naming.sh
+  bash scripts/lint/check-bdd-test-naming.sh $(git diff --name-only --diff-filter=A origin/release/2026.08 -- 'src/test/*.java')   # its default roots do not include these packages
   git grep -n "org\.jdom" -- src dependencies-lock.json   # only JdomRemovalPolicyUnitTest
   git grep -n -i "jdom" -- pom.xml                         # only the ban-obsolete-jdom enforcer execution
+  git grep -n -i "jdom" -- 'src/*.java' 'src/*.jsp'         # only JdomRemovalPolicyUnitTest
   for f in $(git diff --name-only --diff-filter=A origin/release/2026.08 -- '*.java'); do sed -n 2p "$f" | grep -q "AGPL-3.0-or-later" || echo "MISSING AGPL: $f"; done   # no output
   git diff --stat origin/release/2026.08 -- .github database docs/static   # no output
   ```
@@ -971,12 +1013,12 @@ No step here changes code. A failure goes back to the task that owns the code.
   and a target to one item, customize an item for one patient, upload the fixture report template,
   open and save it unchanged, unlink a lab (archives a routing row). Then compare:
   ```sql
-  SELECT id, SHA2(xml_content,256) FROM FlowSheetUserCreated ORDER BY id;
-  SELECT id, SHA2(payload,256) FROM FlowSheetCustomization ORDER BY id;
+  SELECT id, SHA2(xmlContent,256) FROM FlowSheetUserCreated ORDER BY id;
+  SELECT id, SHA2(payload,256) FROM flowsheet_customization ORDER BY id;
   SELECT templateid, SHA2(templatexml,256) FROM reportTemplates ORDER BY templateid;
   SELECT id, SHA2(resultSet,256) FROM table_modification ORDER BY id;
   ```
-  Take the real table and column names from the entities. Expected: identical hashes for the two
+  The names are those of the V1 baseline schema. Expected: identical hashes for the two
   WARs. Save both result sets for the PR description.
 - [ ] **Step 4: Browser checks against the new WAR** (Tomcat running, dev database):
   ```bash
@@ -1211,7 +1253,8 @@ The rule is in Task 2 step 6. Each input is a whole document; the result is the 
     adapter references JDOM 1, which is already banned and absent. `dependency:tree -Dverbose`
     shows `jdom2` only as a direct dependency.
   - **Calls.** Every JDOM method the 47 Java files of the inventory call, overloads included, maps to Task 2's API or
-    the Task 3 table. No caller modifies a returned list, compares namespaces, or locates
+    the Task 3 table, except `getChildText(name, namespace)` in `Jdom2SecurityUnitTest`, which
+    Task 2 step 7 rewrites. No caller modifies a returned list, compares namespaces, or locates
     content by equality. Every name argument is a literal.
   - **Exception paths.** No user-visible message carries JDOM text. What changes in server logs
     is listed in Global Constraints.
@@ -1228,7 +1271,23 @@ The rule is in Task 2 step 6. Each input is a whole document; the result is the 
     `NullPointerException`.
   - **The archive golden.** It no longer depends on the machine's time zone (Task 1 step 5).
   - **The field policy.** Its regex no longer matches `final` locals.
+- **Fact-check pass (2026-12-21, before execution).** Every path, line number, class, method,
+  count, script and cross-reference was checked against `4c13d85459` by a separate reader, and
+  each finding was confirmed against the code before the plan changed. Corrected:
+  - `OntarioMDUnitTest` and `Flowsheet2ActionTest` reach the old builder through `var`; both
+    are now ported by name, where `OntarioMDUnitTest` would have stopped compiling in Task 7.
+  - The deletion rule now lists every outputter set-up line the table removes.
+  - Comments and Javadoc that name JDOM each have an owning task, and Task 8 checks for them.
+  - The `addAttributeifValueNotNull` Javadoc names `NullPointerException` (measured).
+  - The rule-save golden holds 5 lines with a carriage return, not 2 (measured).
+  - The rule-save test is an integration test, because its harness is.
+  - The measurement-export fixture mocks `ValidationsDao` and sets the four measurement
+    fields, which have no null guard.
+  - The security test's mapping of today's eight cases, `HostileHl7Xml.requestCount()`, and
+    the parser's construction-time probe.
+  - The BDD lint is given the new files; Task 4 runs every test of the rule classes.
+  - The SQL names come from the V1 baseline schema.
 - **Known limits of this plan.** The appendix covers the cases probed, not every case; the
   differential test of Task 2 step 8 is the arbiter and says what to do when it disagrees.
-  Table and column names in Task 8 step 3 are to be read from the entities. No implementation
+  No implementation
   step has been run: the tests of Task 1 are described, not yet written or passing.
