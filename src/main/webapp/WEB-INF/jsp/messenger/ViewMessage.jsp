@@ -137,7 +137,6 @@
     <script src="<%=request.getContextPath() %>/library/dompurify/purify.min.js"></script>
     <script src="<%=request.getContextPath() %>/library/toastui/toastui-editor-all.min.js"></script>
     <script src="<%=request.getContextPath() %>/messenger/messenger-common.js"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/messengerMarkdown.js"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
     <!-- css -->
     <link href="<%=request.getContextPath() %>/library/toastui/toastui-editor.min.css" rel="stylesheet">
@@ -719,8 +718,6 @@ function fmtOscarMsg() {
     // Falls back to showing the plain textarea if the editor library fails to load.
     var content=document.getElementById("msgBody").value;
     content = content.replace(/\r\n/g, "\n");
-    // Show a typed entity such as "&amp;" as typed; the viewer would decode it (#7425).
-    content = carlosMessengerMarkdown.literalEntities(content);
 
     var viewer;
     try {

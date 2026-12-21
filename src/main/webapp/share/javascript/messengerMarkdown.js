@@ -5,7 +5,11 @@
  * literalEntities() puts a Markdown backslash escape before every entity-shaped "&" outside
  * code, so the viewer shows the text exactly as typed. Code spans and fenced blocks are left
  * alone: CommonMark never decodes entities there. An "&" already escaped by an odd run of
- * backslashes (a reply quoting a reply) is left alone too.
+ * backslashes is left alone too.
+ *
+ * The compose page applies it to the editor's Markdown when a message is sent, never the viewer:
+ * a body the editor did not write (an eForm stores its message HTML-encoded, "O&#39;Brien") must
+ * still be decoded when it is shown.
  */
 (function (root) {
     'use strict';

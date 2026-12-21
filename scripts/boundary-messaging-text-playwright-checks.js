@@ -202,7 +202,8 @@ async function workflow(s) {
     const stored = b.readStored(sql, 'messagetbl', 'themessage', `messageid=${id}`);
     const storedBody = Buffer.from(stored.hex, 'hex').toString('utf8');
     // Every token, in the order typed: a subset would let quotes, backslash, "+" or ";" be corrupted unnoticed.
-    // The body is stored as the editor's markdown, which writes one backslash as two: expect that, and nothing else, to differ.
+    // The body is stored as the editor's markdown, which writes one backslash as two, and the compose page escapes a typed
+    // entity with one more (#7425): expect those, and nothing else, to differ.
     const markdownParts = parts.map(part => part.replace(/\\/g, '\\\\'));
     h.assert(inOrder(storedBody.split(`${marker} body`).slice(1).join(''), markdownParts), `The stored message body lost, altered or re-ordered a typed token (stored body: ${storedBody.slice(0, 200)})`);
     // The inbox row, then the message view the recipient reads.
@@ -221,6 +222,29 @@ async function workflow(s) {
     if (!shownBody.includes(body.replace(/\s+/g, ' '))) {
       viewBodyProblem = `body: the message view shows the typed text "${T.entity}" differently (typed: ${body}; shown: ${shownBody.slice(0, body.length + 20)}); the stored markdown body is rendered, so a literal entity is decoded`;
     }
+    await leave(box);
+  });
+
+  // An eForm's message is written by the server, not the editor, and stored HTML-encoded (EFormUtil
+  // htmlContent: Encode.forHtml). The viewer must decode it: escaping entities belongs to the compose
+  // page, which alone knows what the provider typed (#7425 review).
+  await s.step('a message an eForm stored HTML-encoded is shown decoded', async () => {
+    const location = sql.value('SELECT locationId FROM oscarcommlocations WHERE current1=1 LIMIT 1');
+    h.assert(/^\d+$/.test(location), 'No current messenger location is configured');
+    const shownText = `${marker} eform FAKE O'Brien & Sons <b>`;
+    const storedText = `${marker} eform FAKE O&#39;Brien &amp; Sons &lt;b&gt;`;
+    const id = sql.value(`INSERT INTO messagetbl(thedate,theime,themessage,thesubject,sentby,sentto,sentbyNo,sentByLocation,type)
+      VALUES(CURDATE(),CURTIME(),${h.sqlString(storedText)},${h.sqlString(`${marker} eform`)},'FAKE-PW eForm','FAKE-PW recipient',${provider},${location},0);
+      SELECT LAST_INSERT_ID()`);
+    h.assert(/^[1-9]\d*$/.test(id), 'eForm-style message fixture was not created');
+    sql.execute(`INSERT INTO messagelisttbl(message,provider_no,status,remoteLocation,destinationFacilityId,sourceFacilityId)
+      VALUES(${id},${provider},'new',${location},0,0)`);
+    const box = await openInbox('messenger-inbox-eform');
+    const link = box.locator(`a[href*="/messenger/ViewMessage?messageID=${id}&"]`).first();
+    await link.waitFor({ state: 'attached', timeout: 20000 });
+    await ui.clickAndAwaitReload(box, link, { required: false });
+    const view = (await box.locator('#viewer').innerText()).replace(/\s+/g, ' ').trim();
+    h.assert(view.includes(shownText), `The message view does not decode an eForm's HTML-encoded body (shown: ${view.slice(0, 120)})`);
     await leave(box);
   });
 

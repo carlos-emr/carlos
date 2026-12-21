@@ -49,3 +49,30 @@ test('gives an empty string for empty, null and undefined', () => {
   assert.equal(literalEntities(null), '');
   assert.equal(literalEntities(undefined), '');
 });
+
+// The escape belongs on the way in, where the provider's own typing is known. On the way out it
+// would also reach bodies no editor wrote: an eForm stores its message HTML-encoded ("O&#39;Brien"),
+// and escaping that at view time shows the entity instead of the apostrophe (#7425 review).
+const fs = require('node:fs');
+const path = require('node:path');
+const messengerJsp = name => fs.readFileSync(
+  path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/messenger', name), 'utf8');
+
+test('the message view shows the stored body without escaping it again', () => {
+  const view = messengerJsp('ViewMessage.jsp');
+  assert.doesNotMatch(view, /literalEntities|messengerMarkdown\.js/);
+});
+
+test('the compose page escapes what the editor gives before it is sent', () => {
+  const compose = messengerJsp('CreateMessage.jsp');
+  assert.doesNotMatch(compose, /\.value\s*=\s*editor\.getMarkdown\(\)/, 'a raw editor body is copied into the form');
+  assert.equal(compose.match(/\.value\s*=\s*editorMarkdown\(\)/g)?.length, 2, 'both send paths copy the escaped body');
+  assert.match(compose, /function editorMarkdown\(\)\s*\{[^}]*carlosMessengerMarkdown\.literalEntities\(/);
+});
+
+test('the compose page restores a draft or quote without escaping it again', () => {
+  const compose = messengerJsp('CreateMessage.jsp');
+  const restore = compose.slice(compose.indexOf('editor.setMarkdown('), compose.indexOf('editor.moveCursorToStart()'));
+  assert.ok(restore.length > 0, 'the restore call was not found');
+  assert.doesNotMatch(restore, /literalEntities/);
+});

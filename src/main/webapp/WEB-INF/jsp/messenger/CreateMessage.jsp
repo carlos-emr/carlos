@@ -342,10 +342,21 @@ function checkGroup(group) {
     });
 }
 
+/**
+ * The editor's Markdown, with every typed entity such as "&amp;" escaped so the viewer shows it as
+ * typed rather than decoding it (#7425). The escape is applied here, on the way in, because only the
+ * compose page knows what the provider typed: bodies written elsewhere (an eForm stores its message
+ * HTML-encoded) must still be decoded when they are shown.
+ */
+function editorMarkdown() {
+    var markdown = editor.getMarkdown();
+    return typeof carlosMessengerMarkdown !== 'undefined' ? carlosMessengerMarkdown.literalEntities(markdown) : markdown;
+}
+
 function validateFields() {
     // Sync editor content to hidden textarea before validation
     if (typeof editor !== 'undefined') {
-        document.getElementsByName("message")[0].value = editor.getMarkdown();
+        document.getElementsByName("message")[0].value = editorMarkdown();
     }
     // Check if message body is empty
     if (document.forms[0].message.value.length === 0) {
@@ -439,9 +450,7 @@ function validateFields() {
         if (typeof editor !== 'undefined') {
             // A refused send restores a draft, so do not add the blank line used
             // before a fresh reply's quote: it would become part of the retry.
-            // literalEntities keeps a typed entity such as "&amp;" as typed in the quote (#7425).
-            editor.setMarkdown((submissionerror ? "" : "<br>")
-                + carlosMessengerMarkdown.literalEntities(document.getElementsByName("message")[0].value));
+            editor.setMarkdown((submissionerror ? "" : "<br>") + document.getElementsByName("message")[0].value);
             editor.moveCursorToStart();
         }
 
@@ -732,7 +741,7 @@ function validateFields() {
 
     function writeToMessage() {
         if (typeof editor !== 'undefined') {
-            document.getElementsByName("message")[0].value = editor.getMarkdown();
+            document.getElementsByName("message")[0].value = editorMarkdown();
         }
     }
 
