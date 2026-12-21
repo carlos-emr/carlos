@@ -79,9 +79,9 @@ import java.util.Properties;
 import java.util.Set;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.filter.Filters;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -401,10 +401,10 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
 
     @Test
     void shouldParseDiabetesQueensFlowsheetFromClasspath_withRequiredClinicalItemsAndNeuroExam() throws Exception {
-        Element root;
+        XmlElement root;
         try (InputStream in = Batch8b2CharacterizationTest.class.getResourceAsStream(DIABETES_QUEENS_FLOWSHEET)) {
             assertThat(in).as("diabetesQueensFlowsheet.xml must be on the classpath").isNotNull();
-            Document doc = XmlUtils.createSecureSAXBuilder().build(in);
+            XmlDocument doc = XmlUtils.createSecureXmlTreeParser().parse(in);
             root = doc.getRootElement();
         }
 
@@ -413,9 +413,9 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
         assertThat(root.getAttributeValue("ds_rules")).isEqualTo("diab.drl");
 
         Set<String> itemCodes = new LinkedHashSet<>();
-        Element ftls = null;
-        Element nrtf = null;
-        for (Element item : root.getDescendants(Filters.element("item"))) {
+        XmlElement ftls = null;
+        XmlElement nrtf = null;
+        for (XmlElement item : root.getDescendants("item", XmlNamespace.NONE)) {
             String code = item.getAttributeValue("measurement_type");
             if (code != null) {
                 itemCodes.add(code);
@@ -436,7 +436,7 @@ class Batch8b2CharacterizationTest extends CarlosUnitTestBase {
         assertThat(nrtf.getAttributeValue("display_name")).isEqualTo("Neurological exam: 128Hz tuning fork D1");
         assertThat(nrtf.getAttributeValue("value_name")).isEqualTo("Normal");
 
-        Element nrtfDefinition = root.getChildren("measurement").stream()
+        XmlElement nrtfDefinition = root.getChildren("measurement").stream()
                 .filter(m -> "NRTF".equals(m.getAttributeValue("type")))
                 .findFirst()
                 .orElse(null);

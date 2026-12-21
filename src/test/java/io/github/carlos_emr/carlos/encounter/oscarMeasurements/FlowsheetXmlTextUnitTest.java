@@ -30,8 +30,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
-import org.jdom2.output.Format;
-import org.jdom2.output.XMLOutputter;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -42,7 +42,7 @@ import org.mockito.MockedConstruction;
 
 /**
  * Freezes the XML text that flowsheet and measurement-type export produce (indented form) and how
- * flowsheet XML is read back, ahead of the JDOM 2 removal (#5482).
+ * flowsheet XML is read back, ahead of the replacement of its XML library (#5482).
  *
  * @since 2026-12-21
  */
@@ -80,14 +80,14 @@ class FlowsheetXmlTextUnitTest extends CarlosUnitTestBase {
         importMeasurementTypes.close();
     }
 
-    /** The only JDOM line of this file besides the two adapters below; Tasks 4 to 6 change it. */
+    /** Adapter from the tree element a test receives as {@code Object} to its indented text. */
     private static String pretty(Object element) {
-        return new XMLOutputter(Format.getPrettyFormat()).outputString((org.jdom2.Element) element);
+        return ((XmlElement) element).toXml(XmlFormat.pretty());
     }
 
-    /** Parses one rule element and builds its target colour; the second JDOM adapter. */
+    /** Parses one rule element and builds its target colour. */
     private static TargetColour targetColourFrom(String xml) throws Exception {
-        return new TargetColour(XmlUtils.createSecureSAXBuilder().build(new StringReader(xml)).getRootElement());
+        return new TargetColour(XmlUtils.createSecureXmlTreeParser().parse(new StringReader(xml)).getRootElement());
     }
 
     private static EctMeasurementTypesBean measurementType(String validationName) {

@@ -36,9 +36,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.filter.Filters;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -62,10 +62,10 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
 
     @Test
     void shouldDefineAllOntarioCdmGroupsDrcoDrugCoverageAndExactRulesetOrder() throws Exception {
-        Element root;
+        XmlElement root;
         try (InputStream in = getClass().getResourceAsStream(RESOURCE_PATH)) {
             assertThat(in).isNotNull();
-            Document doc = XmlUtils.createSecureSAXBuilder().build(in);
+            XmlDocument doc = XmlUtils.createSecureXmlTreeParser().parse(in);
             root = doc.getRootElement();
         }
 
@@ -76,7 +76,7 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
         assertThat(root.getAttributeValue("display_name")).isEqualTo("CDM Indicators");
 
         Map<String, String> indicators = new LinkedHashMap<>();
-        for (Element indicator : root.getChildren("indicator")) {
+        for (XmlElement indicator : root.getChildren("indicator")) {
             indicators.put(indicator.getAttributeValue("key"), indicator.getAttributeValue("colour"));
         }
         assertThat(indicators).containsEntry("HIGH", "#800517").containsEntry("LOW", "#800517");
@@ -107,14 +107,14 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
         expectedRoster.put("Psychosocial", List.of("DEPR", "FICO", "DRCO", "OTCO"));
         expectedRoster.put("Lifestyle", List.of("EDND", "EDDD", "EXE", "SKST", "POSK", "MCCS", "SUAB", "CGSD"));
 
-        Map<String, Element> measurementsByType = new LinkedHashMap<>();
-        for (Element m : root.getChildren("measurement")) {
+        Map<String, XmlElement> measurementsByType = new LinkedHashMap<>();
+        for (XmlElement m : root.getChildren("measurement")) {
             measurementsByType.put(m.getAttributeValue("type"), m);
         }
         assertThat(measurementsByType.size()).isGreaterThanOrEqualTo(60);
 
         int totalItems = 0;
-        for (Element header : root.getChildren("header")) {
+        for (XmlElement header : root.getChildren("header")) {
             String hName = header.getAttributeValue("display_name");
             List<String> actualTypes = header.getChildren("item").stream()
                     .map(i -> i.getAttributeValue("measurement_type"))
@@ -122,7 +122,7 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
             assertThat(actualTypes).as("Header %s", hName).containsExactlyElementsOf(expectedRoster.get(hName));
             totalItems += actualTypes.size();
             for (String type : actualTypes) {
-                Element meas = measurementsByType.get(type);
+                XmlElement meas = measurementsByType.get(type);
                 assertThat(meas).as("Measurement for %s", type).isNotNull();
                 assertThat(meas.getChild("validationRule")).as("validationRule for %s", type).isNotNull();
             }
@@ -130,41 +130,41 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
         assertThat(totalItems).isEqualTo(39);
 
         // Verify OMD DE16.066 neurological exam items (FTLS & NRTF) and NRTF measurement
-        Element feet = root.getChildren("header").stream()
+        XmlElement feet = root.getChildren("header").stream()
                 .filter(h -> "Feet".equals(h.getAttributeValue("display_name")))
                 .findFirst()
                 .orElseThrow();
-        Element ftlsItem = feet.getChildren("item").stream()
+        XmlElement ftlsItem = feet.getChildren("item").stream()
                 .filter(i -> "FTLS".equals(i.getAttributeValue("measurement_type")))
                 .findFirst()
                 .orElseThrow();
         assertThat(ftlsItem.getAttributeValue("display_name")).isEqualTo("Neurological exam: 10g monofilament");
         assertThat(ftlsItem.getAttributeValue("value_name")).isEqualTo("Normal");
 
-        Element nrtfItem = feet.getChildren("item").stream()
+        XmlElement nrtfItem = feet.getChildren("item").stream()
                 .filter(i -> "NRTF".equals(i.getAttributeValue("measurement_type")))
                 .findFirst()
                 .orElseThrow();
         assertThat(nrtfItem.getAttributeValue("display_name")).isEqualTo("Neurological exam: 128Hz tuning fork D1");
         assertThat(nrtfItem.getAttributeValue("value_name")).isEqualTo("Normal");
 
-        Element nrtfMeasurement = measurementsByType.get("NRTF");
+        XmlElement nrtfMeasurement = measurementsByType.get("NRTF");
         assertThat(nrtfMeasurement.getAttributeValue("typeDisplayName"))
                 .isEqualTo("Neurological exam: 128Hz tuning fork D1");
         assertThat(nrtfMeasurement.getChild("validationRule")).isNotNull();
 
         // Verify DRCO item in Psychosocial and matching measurement definition
-        Element psychosocial = root.getChildren("header").stream()
+        XmlElement psychosocial = root.getChildren("header").stream()
                 .filter(h -> "Psychosocial".equals(h.getAttributeValue("display_name")))
                 .findFirst()
                 .orElseThrow();
-        Element drcoItem = psychosocial.getChildren("item").stream()
+        XmlElement drcoItem = psychosocial.getChildren("item").stream()
                 .filter(i -> "DRCO".equals(i.getAttributeValue("measurement_type")))
                 .findFirst()
                 .orElseThrow();
         assertThat(drcoItem.getAttributeValue("display_name")).isEqualTo("Drug Coverage");
 
-        Element drcoMeasurement = measurementsByType.get("DRCO");
+        XmlElement drcoMeasurement = measurementsByType.get("DRCO");
         assertThat(drcoMeasurement.getAttributeValue("typeDisplayName")).isEqualTo("Drug Coverage");
         assertThat(drcoMeasurement.getAttributeValue("typeDesc")).isEqualTo("Drug Coverage");
 
@@ -172,13 +172,13 @@ class DiabetesQueensFlowsheetCleanRoomUnitTest {
         List<String> rulesetOrder = new ArrayList<>();
         Map<String, List<TargetColour>> rulesetsByType = new LinkedHashMap<>();
         int totalRules = 0;
-        for (Element item : root.getDescendants(Filters.element("item"))) {
-            Element ruleset = item.getChild("ruleset");
+        for (XmlElement item : root.getDescendants("item", XmlNamespace.NONE)) {
+            XmlElement ruleset = item.getChild("ruleset");
             if (ruleset != null) {
                 String type = item.getAttributeValue("measurement_type");
                 rulesetOrder.add(type);
                 List<TargetColour> targetColours = new ArrayList<>();
-                for (Element rule : ruleset.getChildren("rule")) {
+                for (XmlElement rule : ruleset.getChildren("rule")) {
                     targetColours.add(new TargetColour(rule));
                     totalRules++;
                 }
