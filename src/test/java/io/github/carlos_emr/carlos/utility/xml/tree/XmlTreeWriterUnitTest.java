@@ -288,6 +288,33 @@ class XmlTreeWriterUnitTest {
     }
 
     @Test
+    @DisplayName("B23a: white space outside the root is written verbatim in raw output and left out of pretty output")
+    void shouldWriteTopLevelWhiteSpace_verbatimInRawOnly() {
+        XmlDocument after = new XmlDocument(new XmlElement("r")).addContent(new XmlText(" "));
+        XmlDocument before = new XmlDocument().addContent(new XmlText(" \r")).addContent(new XmlElement("r"));
+        XmlDocument mixed = new XmlDocument().addContent(new XmlComment("c")).addContent(new XmlText("\n "))
+                .addContent(new XmlProcessingInstruction("p", "d")).addContent(new XmlText("\t"));
+        XmlDocument around = new XmlDocument().addContent(new XmlText("\r\n")).addContent(new XmlElement("r"))
+                .addContent(new XmlText(" ")).addContent(new XmlComment("c"));
+
+        assertThat(after.toXml(RAW)).isEqualTo(DECLARATION + "<r /> \r\n");
+        assertThat(after.toXml(PRETTY)).isEqualTo(DECLARATION + "<r />\r\n");
+        assertThat(before.toXml(RAW)).isEqualTo(DECLARATION + " \r<r />\r\n");
+        assertThat(before.toXml(RAW_EXPAND)).isEqualTo(DECLARATION + " \r<r></r>\r\n");
+        assertThat(before.toXml(RAW_LITERAL)).isEqualTo(DECLARATION + " \r<r />\r\n");
+        assertThat(before.toXml(PRETTY)).isEqualTo(DECLARATION + "<r />\r\n");
+        assertThat(mixed.toXml(RAW)).isEqualTo(DECLARATION + "<!--c-->\n <?p d?>\t\r\n");
+        assertThat(mixed.toXml(PRETTY)).isEqualTo(DECLARATION + "<!--c-->\r\n<?p d?>\r\n");
+        assertThat(around.toXml(RAW)).isEqualTo(DECLARATION + "\r\n<r /> <!--c-->\r\n");
+        assertThat(around.toXml(PRETTY)).isEqualTo(DECLARATION + "<r />\r\n<!--c-->\r\n");
+        // the closing line break follows any content in raw output, even text that writes nothing
+        assertThat(new XmlDocument().addContent(new XmlText("")).toXml(RAW)).isEqualTo(DECLARATION + "\r\n");
+        assertThat(new XmlDocument().addContent(new XmlText("")).toXml(PRETTY)).isEqualTo(DECLARATION);
+        assertThat(new XmlDocument().addContent(new XmlText(" ")).toXml(RAW)).isEqualTo(DECLARATION + " \r\n");
+        assertThat(new XmlDocument().addContent(new XmlText(" ")).toXml(PRETTY)).isEqualTo(DECLARATION);
+    }
+
+    @Test
     @DisplayName("a processing instruction's data is written after one space, verbatim")
     void shouldWriteInstructionDataVerbatim_afterOneSpace() {
         assertThat(new XmlElement("r").addContent(new XmlProcessingInstruction("p", " d")).toXml(RAW))

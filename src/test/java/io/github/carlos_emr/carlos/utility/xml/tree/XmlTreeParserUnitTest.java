@@ -204,7 +204,7 @@ class XmlTreeParserUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"<a xmlns='1abc'/>", "<a xmlns='$x'/>", "<a xmlns='-x'/>", "<a xmlns=' x'/>", "<p:a xmlns:p='1x'/>",
             "<?xml version='1.1'?><p:a xmlns:p='urn:x'><b xmlns:p=''/></p:a>", "<a><?a:b d?></a>",
-            "<?xml version='1.1'?><a>&#1;</a>", "<e>]]&gt;<![CDATA[]]></e>"})
+            "<?xml version='1.1'?><a>&#1;</a>", "<e>]]&gt;<![CDATA[]]></e>", "<a xmlns:q='1x'/>"})
     @DisplayName("C7 to C9: well-formed XML the old reader refused is refused with IllegalArgumentException")
     void shouldThrowIllegalArgument_whereTheOldReaderRefusedWellFormedXml(String xml) {
         assertThatThrownBy(() -> parser.parse(new StringReader(xml))).isInstanceOf(IllegalArgumentException.class);

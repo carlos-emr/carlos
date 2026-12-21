@@ -219,8 +219,10 @@ public final class XmlElement implements XmlContent {
      * @param attributeName the name, an NCName other than {@code xmlns}
      * @param value the value
      * @return this element
-     * @throws NullPointerException when {@code attributeName} or {@code value} is {@code null}
-     * @throws IllegalArgumentException when the name or value is not legal XML
+     * @throws NullPointerException when {@code attributeName} is {@code null}, or {@code value}
+     *         is {@code null} and the name is legal
+     * @throws IllegalArgumentException when the name or value is not legal XML; an illegal name is
+     *         reported before a {@code null} value
      */
     public XmlElement setAttribute(String attributeName, String value) {
         XmlAttribute attribute = new XmlAttribute(attributeName, value);

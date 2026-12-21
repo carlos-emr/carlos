@@ -26,8 +26,10 @@ public final class XmlAttribute {
      *
      * @param name the name, an NCName other than {@code xmlns}
      * @param value the value; may be empty
-     * @throws NullPointerException when {@code name} or {@code value} is {@code null}
-     * @throws IllegalArgumentException when the name or value is not legal XML
+     * @throws NullPointerException when {@code name} is {@code null}, or {@code value} is
+     *         {@code null} and the name is legal
+     * @throws IllegalArgumentException when the name or value is not legal XML; an illegal name is
+     *         reported before a {@code null} value
      */
     public XmlAttribute(String name, String value) {
         this(name, value, XmlNamespace.NONE);
@@ -40,20 +42,24 @@ public final class XmlAttribute {
      * @param value the value; may be empty
      * @param namespace the namespace, with a prefix unless it is {@link XmlNamespace#NONE};
      *        {@code null} means {@code NONE}
-     * @throws NullPointerException when {@code name} or {@code value} is {@code null}
+     * @throws NullPointerException when {@code name} is {@code null}, or {@code value} is
+     *         {@code null} and the name is legal
      * @throws IllegalArgumentException when the name or value is not legal XML, or the namespace
-     *         is a default namespace (non-empty URI, empty prefix), which XML cannot give an attribute
+     *         is a default namespace (non-empty URI, empty prefix), which XML cannot give an
+     *         attribute; an illegal name is reported before a {@code null} value
      */
     public XmlAttribute(String name, String value, XmlNamespace namespace) {
+        // The order of these checks is the old tree's, so the same bad call throws the same
+        // exception: the name first (null, then illegal), then a null value (B11).
         Objects.requireNonNull(name, "An attribute needs a name");
-        Objects.requireNonNull(value, "An attribute needs a value, which may be empty");
-        XmlNamespace checked = namespace == null || namespace.equals(XmlNamespace.NONE) ? XmlNamespace.NONE : namespace;
         if (!XmlCharacters.isNcName(name)) {
             throw new IllegalArgumentException("An attribute name must be an XML name without a colon");
         }
         if (name.equals("xmlns")) {
             throw new IllegalArgumentException("A namespace declaration is not an attribute");
         }
+        Objects.requireNonNull(value, "An attribute needs a value, which may be empty");
+        XmlNamespace checked = namespace == null || namespace.equals(XmlNamespace.NONE) ? XmlNamespace.NONE : namespace;
         if (checked.prefix().isEmpty() && !checked.uri().isEmpty()) {
             throw new IllegalArgumentException("An attribute in a namespace needs a prefix");
         }

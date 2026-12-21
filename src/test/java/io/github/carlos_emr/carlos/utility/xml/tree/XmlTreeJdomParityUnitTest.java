@@ -110,13 +110,12 @@ class XmlTreeJdomParityUnitTest {
             }
         }
 
+        // Every file is refused by both or by neither (a difference is a mismatch). The counts are
+        // not pinned, so a merge that adds or removes a file cannot break this test.
         parity.assertNoMismatches();
-        // 94 under src/main/resources and 34 under src/main/webapp: an empty walk cannot pass
-        assertThat(files).hasSize(128);
-        assertThat(parity.compared).isEqualTo(files.size());
-        assertThat(refusedForDoctype).isEqualTo(19);
-        // the 20th is WEB-INF/struts-config.xml, an empty file: "Premature end of file" from both
-        assertThat(parity.refusedByBoth).isEqualTo(20);
+        assertThat(parity.compared).isEqualTo(files.size()).isGreaterThanOrEqualTo(100);
+        assertThat(refusedForDoctype).isPositive();
+        assertThat(parity.refusedByBoth).isGreaterThanOrEqualTo(refusedForDoctype);
     }
 
     @Test
@@ -226,6 +225,19 @@ class XmlTreeJdomParityUnitTest {
 
         parity.assertNoMismatches();
         assertThat(parity.compared).isGreaterThan(5_000);
+        assertThat(parity.refusedByBoth).isPositive();
+    }
+
+    @Test
+    @DisplayName("documents: a null root, content without a root, and text outside the root behave as in JDOM")
+    void shouldMatchJdom_forDocumentLevelContent() {
+        Parity parity = new Parity();
+        for (PairedCall call : pairedDocumentCalls()) {
+            parity.compareCall(call.name(), call.ours(), call.jdom());
+        }
+
+        parity.assertNoMismatches();
+        assertThat(parity.compared).isEqualTo(pairedDocumentCalls().size());
         assertThat(parity.refusedByBoth).isPositive();
     }
 
@@ -476,15 +488,24 @@ class XmlTreeJdomParityUnitTest {
         }
 
         private void topLevel() {
-            if (random.nextBoolean()) {
-                String text = text();
-                both("document comment", () -> ourDocument.addContent(new XmlComment(text)),
-                        () -> jdomDocument.addContent(new Comment(text)));
-            } else {
-                String target = pick(PI_TARGETS);
-                String data = text();
-                both("document PI", () -> ourDocument.addContent(new XmlProcessingInstruction(target, data)),
-                        () -> jdomDocument.addContent(new ProcessingInstruction(target, data)));
+            switch (random.nextInt(3)) {
+                case 0 -> {
+                    String text = text();
+                    both("document comment", () -> ourDocument.addContent(new XmlComment(text)),
+                            () -> jdomDocument.addContent(new Comment(text)));
+                }
+                case 1 -> {
+                    String target = pick(PI_TARGETS);
+                    String data = text();
+                    both("document PI", () -> ourDocument.addContent(new XmlProcessingInstruction(target, data)),
+                            () -> jdomDocument.addContent(new ProcessingInstruction(target, data)));
+                }
+                default -> {
+                    // white space is allowed outside the root (B23a); other text is refused by both
+                    String text = random.nextBoolean() ? whitespace() : text();
+                    both("document text", () -> ourDocument.addContent(new XmlText(text)),
+                            () -> jdomDocument.addContent(new Text(text)));
+                }
             }
         }
 
@@ -670,7 +691,7 @@ class XmlTreeJdomParityUnitTest {
     private static final String[] TEXT_PARTS = {"a", " ", "  ", "&amp;", "&#65;", "&#x1F600;", "\n", "\r\n", "]]&gt;", "\u00e9", "xyz"};
     private static final String[] CDATA_PARTS = {"", " ", "b", "\n", "]]", "x y", "\r\n", "<&>"};
 
-    /** Element {@code e<depth>} with 0 to 6 parts; a child element is a part only above depth 3. */
+    /** Element {@code e<depth>} with 0 to 6 parts; a child element is a part only below depth 3 (depths 0 to 2). */
     private static void textAndCdataElement(Random random, StringBuilder xml, int depth) {
         xml.append("<e").append(depth).append('>');
         int parts = random.nextInt(7);
@@ -724,11 +745,14 @@ class XmlTreeJdomParityUnitTest {
                 "<a xmlns:xml='http://www.w3.org/XML/1998/namespace'><b xml:lang='en'/></a>",
                 "<a xmlns:p='urn:p'><p:b xmlns:p='urn:p'/><c xmlns:p='urn:p' p:x='1'/></a>",
                 "<a xmlns='urn:d'><b xmlns='urn:d'/><c xmlns=''><d xmlns=''/></c></a>",
+                "<report a='1'/>", "<report xmlns='urn:d'/>", "<l xmlns='urn:d' xmlns:p='urn:p'><p:report/></l>",
+                "<l xmlns:p='urn:p' xmlns:q='urn:q'><p:report/></l>", "<l xmlns:q='urn:q'><report/></l>",
                 // Appendix C
                 "<a><b></a>", "<flowsheet>\n<item></flowsheet>", "", "<p:a/>", "<a>&undefined;</a>", "<a/><b/>", "<a>&#1;</a>",
                 "<!DOCTYPE root><root/>",
                 "<?xml version=\"1.0\" encoding=\"FAKE-ENC\"?><a/>",
                 "<a xmlns='1abc'/>", "<a xmlns='$x'/>", "<a xmlns='-x'/>", "<a xmlns=' x'/>", "<p:a xmlns:p='1x'/>",
+                "<a xmlns:q='1x'/>",
                 "<?xml version='1.1'?><p:a xmlns:p='urn:x'><b xmlns:p=''/></p:a>",
                 "<a><?a:b d?></a>",
                 "<?xml version='1.1'?><a>&#x1;</a>",
@@ -746,6 +770,8 @@ class XmlTreeJdomParityUnitTest {
                 "<i><![CDATA[a]]>&amp;</i>", "<i>x<![CDATA[ ]]>y</i>", "<i>a<![CDATA[]]>b<![CDATA[]]>c</i>",
                 "<i>a\r\nb<![CDATA[c\r\nd]]></i>",
                 "<e>]]&gt;<![CDATA[]]></e>", "<e>]]&gt;<![CDATA[x]]></e>", "<e>]]&gt;</e>",
+                "<i>x<!---->y</i>", "<i>x<!----><![CDATA[]]>y</i>", "<e>]]&gt;<!----><![CDATA[]]></e>",
+                "<i><!-- --><!----></i>", "<!----><!--y--><r><!----></r><!----><!--z-->",
                 // the step 8 list
                 "<a xmlnsfoo='1' b='2'/>", "<a xmlns-x='1'/>", "<a xmlns:xmlnsx='urn:x' xmlnsx:y='1'/>", "<a xml='1' xmlfoo='2'/>",
                 "<a xml:lang='en' xml:space='default'/>", "<xmlns/>", "<a xmlns:XML='urn:x'/>", "<a xmlns:Xmlns='urn:x'/>",
@@ -811,6 +837,23 @@ class XmlTreeJdomParityUnitTest {
                         () -> new Element("x").setAttribute("a", "\uD83D")),
                 new PairedCall("comment a--b", () -> new XmlComment("a--b"), () -> new Comment("a--b")),
                 new PairedCall("CDATA a]]>b", () -> new XmlCdata("a]]>b"), () -> new CDATA("a]]>b")),
+                // B11: the name is checked before the value
+                new PairedCall("setAttribute(1a, null)", () -> new XmlElement("x").setAttribute("1a", null),
+                        () -> new Element("x").setAttribute("1a", null)),
+                new PairedCall("setAttribute(xmlns, null)", () -> new XmlElement("x").setAttribute("xmlns", null),
+                        () -> new Element("x").setAttribute("xmlns", null)),
+                new PairedCall("attribute(1a, null)", () -> new XmlAttribute("1a", null), () -> new Attribute("1a", null)),
+                new PairedCall("attribute(xmlns, null)", () -> new XmlAttribute("xmlns", null), () -> new Attribute("xmlns", null)),
+                new PairedCall("attribute(1a, null, p=u)", () -> new XmlAttribute("1a", null, XmlNamespace.of("p", "u")),
+                        () -> new Attribute("1a", null, Namespace.getNamespace("p", "u"))),
+                new PairedCall("attribute(null, null)", () -> new XmlAttribute(null, null), () -> new Attribute(null, null)),
+                new PairedCall("attribute(a, null, default namespace)", () -> new XmlAttribute("a", null, XmlNamespace.of("u")),
+                        () -> new Attribute("a", null, Namespace.getNamespace("u"))),
+                new PairedCall("attribute(1a, v, default namespace)", () -> new XmlAttribute("1a", "v", XmlNamespace.of("u")),
+                        () -> new Attribute("1a", "v", Namespace.getNamespace("u"))),
+                new PairedCall("attribute(a, bad\\u0001, default namespace)",
+                        () -> new XmlAttribute("a", "bad\u0001", XmlNamespace.of("u")),
+                        () -> new Attribute("a", "bad\u0001", Namespace.getNamespace("u"))),
                 // B30 nulls
                 new PairedCall("setAttribute(a, null)", () -> new XmlElement("x").setAttribute("a", null),
                         () -> new Element("x").setAttribute("a", null)),
@@ -959,7 +1002,100 @@ class XmlTreeJdomParityUnitTest {
                 new PairedCall("namespace prefix " + shown, () -> XmlNamespace.of(name, "urn:x").prefix(),
                         () -> Namespace.getNamespace(name, "urn:x").getPrefix()),
                 new PairedCall("PI target " + shown, () -> new XmlProcessingInstruction(name, "d").target(),
-                        () -> new ProcessingInstruction(name, "d").getTarget()));
+                        () -> new ProcessingInstruction(name, "d").getTarget()),
+                // with a null second argument, so the order of the checks is compared too (B11)
+                new PairedCall("attribute with a null value " + shown, () -> new XmlAttribute(name, null).getName(),
+                        () -> new Attribute(name, null).getName()),
+                new PairedCall("setAttribute with a null value " + shown,
+                        () -> new XmlElement("e").setAttribute(name, null).getAttributes().size(),
+                        () -> new Element("e").setAttribute(name, null).getAttributes().size()),
+                new PairedCall("PI target with null data " + shown, () -> new XmlProcessingInstruction(name, null).target(),
+                        () -> new ProcessingInstruction(name, (String) null).getTarget()),
+                new PairedCall("namespace prefix with a null URI " + shown, () -> XmlNamespace.of(name, null).uri(),
+                        () -> Namespace.getNamespace(name, null).getURI()),
+                new PairedCall("element with prefix p and a null URI " + shown, () -> new XmlElement(name, "p", null).getName(),
+                        () -> new Element(name, "p", null).getName()));
+    }
+
+    private static final String[] DOCUMENT_TEXTS = {
+        "", " ", "\t", "\r", "\n", "\r\n", " \t\r\n", "x", " x ", "\u00a0", "\u0085", "\u2028", null};
+
+    private static List<PairedCall> pairedDocumentCalls() {
+        List<PairedCall> calls = new ArrayList<>(List.of(
+                new PairedCall("document with a null root", () -> allFormats(new XmlDocument(null)),
+                        () -> allFormats(new Document((Element) null))),
+                new PairedCall("root of a document with a null root", () -> new XmlDocument(null).getRootElement().getName(),
+                        () -> new Document((Element) null).getRootElement().getName()),
+                new PairedCall("getContent of an empty document", () -> new XmlDocument().getContent().size(),
+                        () -> new Document().getContent().size()),
+                new PairedCall("getContent of a comment-only document",
+                        () -> new XmlDocument().addContent(new XmlComment("c")).getContent().size(),
+                        () -> new Document().addContent(new Comment("c")).getContent().size()),
+                new PairedCall("getContent after the root is detached", () -> {
+                    XmlDocument document = new XmlDocument(new XmlElement("r")).addContent(new XmlComment("c"));
+                    document.detachRootElement();
+                    return document.getContent().size();
+                }, () -> {
+                    Document document = new Document(new Element("r")).addContent(new Comment("c"));
+                    document.detachRootElement();
+                    return document.getContent().size();
+                }),
+                new PairedCall("getContent after removeContent", () -> {
+                    XmlDocument document = new XmlDocument(new XmlElement("r"));
+                    document.removeContent();
+                    return document.getContent().size();
+                }, () -> {
+                    Document document = new Document(new Element("r"));
+                    document.removeContent();
+                    return document.getContent().size();
+                }),
+                new PairedCall("output after the root is detached", () -> {
+                    XmlDocument document = new XmlDocument(new XmlElement("r")).addContent(new XmlComment("c"));
+                    document.detachRootElement();
+                    return allFormats(document);
+                }, () -> {
+                    Document document = new Document(new Element("r")).addContent(new Comment("c"));
+                    document.detachRootElement();
+                    return allFormats(document);
+                }),
+                new PairedCall("white space, comment, instruction and root", () -> allFormats(new XmlDocument()
+                        .addContent(new XmlComment("c")).addContent(new XmlText("\n ")).addContent(new XmlProcessingInstruction("p", "d"))
+                        .addContent(new XmlText("\t")).addContent(new XmlElement("r")).addContent(new XmlText(" "))
+                        .addContent(new XmlComment("z"))),
+                        () -> allFormats(new Document().addContent(new Comment("c")).addContent(new Text("\n "))
+                                .addContent(new ProcessingInstruction("p", "d")).addContent(new Text("\t")).addContent(new Element("r"))
+                                .addContent(new Text(" ")).addContent(new Comment("z")))),
+                new PairedCall("a second root after white space", () -> new XmlDocument().addContent(new XmlText(" "))
+                        .addContent(new XmlElement("a")).addContent(new XmlElement("b")).getContent().size(),
+                        () -> new Document().addContent(new Text(" ")).addContent(new Element("a")).addContent(new Element("b"))
+                                .getContent().size())));
+        for (String text : DOCUMENT_TEXTS) {
+            String shown = describeInput(text);
+            calls.add(new PairedCall("text " + shown + " after the root",
+                    () -> allFormats(new XmlDocument(new XmlElement("r")).addContent(new XmlText(text))),
+                    () -> allFormats(new Document(new Element("r")).addContent(new Text(text)))));
+            calls.add(new PairedCall("text " + shown + " before the root",
+                    () -> allFormats(new XmlDocument().addContent(new XmlText(text)).addContent(new XmlElement("r"))),
+                    () -> allFormats(new Document().addContent(new Text(text)).addContent(new Element("r")))));
+            calls.add(new PairedCall("text " + shown + " alone", () -> allFormats(new XmlDocument().addContent(new XmlText(text))),
+                    () -> allFormats(new Document().addContent(new Text(text)))));
+            calls.add(new PairedCall("text " + shown + " counted with the root",
+                    () -> new XmlDocument(new XmlElement("r")).addContent(new XmlText(text)).getContent().size(),
+                    () -> new Document(new Element("r")).addContent(new Text(text)).getContent().size()));
+            calls.add(new PairedCall("CDATA " + shown + " after the root",
+                    () -> allFormats(new XmlDocument(new XmlElement("r")).addContent(new XmlCdata(text))),
+                    () -> allFormats(new Document(new Element("r")).addContent(new CDATA(text)))));
+        }
+        return calls;
+    }
+
+    private static String allFormats(XmlDocument document) {
+        return String.join(" | ", STYLES.stream().map(style -> style.name() + ": " + document.toXml(style.ours())).toList());
+    }
+
+    private static String allFormats(Document document) {
+        return String.join(" | ", STYLES.stream()
+                .map(style -> style.name() + ": " + new XMLOutputter(style.jdom().get()).outputString(document)).toList());
     }
 
     private static List<PairedCall> valueCalls(String value) {

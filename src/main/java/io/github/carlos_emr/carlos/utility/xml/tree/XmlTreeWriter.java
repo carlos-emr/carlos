@@ -65,6 +65,14 @@ final class XmlTreeWriter {
         out.append(DECLARATION).append(LINE_BREAK);
         List<XmlContent> content = document.contentList();
         for (XmlContent node : content) {
+            if (node instanceof XmlText text) {
+                // White space outside the root (B23a): verbatim in raw output, with no escaping
+                // and no line-break conversion; left out of pretty output, line break and all.
+                if (!format.indented()) {
+                    out.append(text.text());
+                }
+                continue;
+            }
             node(node, 0, Scope.TOP, format.indented());
             if (format.indented()) {
                 out.append(LINE_BREAK);

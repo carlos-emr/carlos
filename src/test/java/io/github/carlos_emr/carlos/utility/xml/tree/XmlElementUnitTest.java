@@ -302,6 +302,19 @@ class XmlElementUnitTest {
         }
 
         @Test
+        @DisplayName("B11: the name is checked before the value, so an illegal name with a null value is refused as illegal")
+        void shouldRefuseIllegalName_beforeCheckingANullValue() {
+            assertThatThrownBy(() -> new XmlElement("x").setAttribute("1a", null)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new XmlElement("x").setAttribute("xmlns", null)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new XmlAttribute("1a", null)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new XmlAttribute("xmlns", null)).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new XmlAttribute("1a", null, XmlNamespace.of("p", "u"))).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> new XmlAttribute(null, null)).isInstanceOf(NullPointerException.class);
+            // a null value is reported before a default namespace, which no attribute can have
+            assertThatThrownBy(() -> new XmlAttribute("a", null, XmlNamespace.of("u"))).isInstanceOf(NullPointerException.class);
+        }
+
+        @Test
         @DisplayName("B12: an element or attribute name that is not an NCName, or an attribute named xmlns, is refused")
         void shouldThrowIllegalArgument_forIllegalNames() {
             for (String name : new String[] {"", "1x", "a:b", "a b", "-a"}) {
@@ -524,7 +537,7 @@ class XmlElementUnitTest {
             assertThat(child.detach()).isSameAs(child);
             assertThat(parent.getContent()).containsExactly(new XmlText("a"), new XmlText("b"));
             assertThat(root.detach()).isSameAs(root);
-            assertThat(document.getContent()).isEmpty();
+            assertThat(document.toXml(XmlFormat.raw())).isEqualTo("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n");
             assertThat(new XmlElement("lone").detach().getName()).isEqualTo("lone");
         }
 
