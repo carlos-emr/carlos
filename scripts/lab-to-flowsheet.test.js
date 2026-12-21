@@ -38,12 +38,14 @@ test('shouldReadNoTarget_whenTheGuidelineStatesNone', () => {
   assert.equal(check.targetOf('Target > 7'), null);
 });
 
-test('shouldFindTheA1cTitle_whetherOrNotTheHeadingCarriesAColour', () => {
-  const page = (attributes) => `<div class="preventionSection" id="BP"  style="overflow: auto;"><p class="noborder"  title="fade=[on] header=[BP] body=[Target &lt; 130/80]"></p></div>
+test('shouldFindTheA1cTooltip_whetherOrNotTheHeadingCarriesAColour', () => {
+  // Since #7271 the flowsheet writes the boxover tooltip as data-boxover=, not title=.
+  const page = (attributes, attribute = 'data-boxover') => `<div class="preventionSection" id="BP"  style="overflow: auto;"><p class="noborder"  ${attribute}="fade=[on] header=[BP] body=[Target &lt; 130/80]"></p></div>
 <div class="preventionSection" id="A1C"  style="overflow: auto;">
-  <div class="headPrevention"><p class="noborder" ${attributes} title="fade=[on] header=[A1C] body=[Target &lt;= 7.0%]"  >`;
+  <div class="headPrevention"><p class="noborder" ${attributes} ${attribute}="fade=[on] header=[A1C] body=[Target &lt;= 7.0%]"  >`;
   assert.equal(check.a1cItemTitle(page('')), 'fade=[on] header=[A1C] body=[Target &lt;= 7.0%]');
   assert.equal(check.a1cItemTitle(page('style="background-color: yellow"')), 'fade=[on] header=[A1C] body=[Target &lt;= 7.0%]');
+  assert.equal(check.a1cItemTitle(page('', 'title')), null);
   assert.equal(check.a1cItemTitle('<div id="BP"></div>'), null);
   assert.equal(check.a1cItemTitle(undefined), null);
 });

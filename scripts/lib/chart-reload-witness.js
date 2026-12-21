@@ -5,6 +5,23 @@ const { createHash } = require('node:crypto');
 const hash = value => createHash('sha256').update(value).digest('hex');
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+/**
+ * Names an exposed old-document beacon body: the owned lock release, or (only when the caller
+ * names its editor) the owned `method=cleanup` that an unchanged editor sends on pagehide since
+ * fbda1e1fa64 (#7301). Any other body is foreign and returns null.
+ */
+function nativeBeaconKind(fields, form) {
+  if (same([...fields.keys()].sort(), ['CSRF-TOKEN', 'demographicNo', 'method', 'noteId', 'providerNo'])
+    && fields.get('method') === 'releaseNoteLock' && fields.get('demographicNo') === form.patient
+    && fields.get('providerNo') === form.provider && fields.get('noteId') === form.noteId
+    && fields.get('CSRF-TOKEN') === form.csrf) return 'release';
+  if (typeof form.editor === 'string' && form.editor.length > 0
+    && same([...fields.keys()].sort(), ['CSRF-TOKEN', 'demographicNo', 'encounterDraftEditor', 'method'])
+    && fields.get('method') === 'cleanup' && fields.get('demographicNo') === form.patient
+    && fields.get('encounterDraftEditor') === form.editor && fields.get('CSRF-TOKEN') === form.csrf) return 'cleanup';
+  return null;
+}
+
 /** Passive Chromium observations only: never intercept, replay or change traffic. */
 async function observeOwnedReload(page, form) {
   const cdp = await page.context().newCDPSession(page);
@@ -16,14 +33,11 @@ async function observeOwnedReload(page, form) {
       if (event.type !== 'Ping' || event.request.url !== form.endpoint) return;
       if (operations.has(event.requestId)) { operations.get(event.requestId).duplicateRequest = true; return; }
       const fields = event.request.postData === undefined ? null : new URLSearchParams(event.request.postData);
+      const kind = fields === null ? null : nativeBeaconKind(fields, form);
       operations.set(event.requestId, { requestId: event.requestId, frameId: event.frameId,
         loaderId: event.loaderId, timestamp: event.timestamp, wallTime: event.wallTime,
         method: event.request.method, type: event.type, endpoint: event.request.url,
-        bodyAvailable: fields !== null, bodyMatches: fields === null ? null : same([...fields.keys()].sort(),
-          ['CSRF-TOKEN', 'demographicNo', 'method', 'noteId', 'providerNo'])
-          && fields.get('method') === 'releaseNoteLock' && fields.get('demographicNo') === form.patient
-          && fields.get('providerNo') === form.provider && fields.get('noteId') === form.noteId
-          && fields.get('CSRF-TOKEN') === form.csrf });
+        bodyAvailable: fields !== null, bodyMatches: fields === null ? null : kind !== null, kind });
     },
     'Network.responseReceivedExtraInfo': event => {
       const operation = operations.get(event.requestId); if (!operation) return;
@@ -66,9 +80,13 @@ async function observeOwnedReload(page, form) {
 
 /** Select only exact native abort entries after their shared transport proof. */
 function selectProvenAbortEntries(recorder, { page, form, requests, witness }) {
+  // One or two lock releases (beforeunload and pagehide), plus at most one exact owned cleanup.
+  const cleanups = witness.operations.filter(operation => operation.kind === 'cleanup');
+  const releases = witness.operations.length - cleanups.length;
   h.assert(witness.oldFrame === witness.newFrame && witness.oldLoader && witness.newLoader
-    && witness.oldLoader !== witness.newLoader && requests.length >= 1 && requests.length <= 2
+    && witness.oldLoader !== witness.newLoader && releases >= 1 && releases <= 2 && cleanups.length <= 1
     && witness.operations.length === requests.length
+    && requests.filter(item => item.kind === 'cleanup').length === cleanups.length
     && new Set(witness.operations.map(operation => operation.requestId)).size === requests.length,
   'Native reload witness is missing, ambiguous or not a new owned document');
   for (const operation of witness.operations) {
@@ -80,9 +98,14 @@ function selectProvenAbortEntries(recorder, { page, form, requests, witness }) {
       && operation.acknowledgment.status === 200 && operation.acknowledgment.application,
     'A native old-document operation lacks its exact application200 acknowledgment');
   }
+  // A Ping's CDP operation and its Playwright Request are paired by beacon kind: the release is a
+  // Blob whose body neither exposes, the cleanup a form body both expose.
+  const pairKind = value => value.kind === 'cleanup' ? 'cleanup' : 'release';
   const canceled = witness.operations.filter(operation => operation.terminal.kind === 'failed');
   const failed = requests.filter(item => item.terminal === 'failed');
-  h.assert(failed.length === canceled.length && failed.length <= 1
+  h.assert(failed.length === canceled.length
+    && ['release', 'cleanup'].every(kind => failed.filter(item => pairKind(item) === kind).length <= 1
+      && failed.filter(item => pairKind(item) === kind).length === canceled.filter(op => pairKind(op) === kind).length)
     && requests.every(item => ['finished', 'failed'].includes(item.terminal)),
   'Native terminal events are missing or cannot be associated uniquely');
   const entries = [];
@@ -92,7 +115,7 @@ function selectProvenAbortEntries(recorder, { page, form, requests, witness }) {
     'Native reload Request lost its exact owned page, method or signed endpoint');
   }
   for (const item of failed) {
-    const op = canceled[0]; const entry = item.rawFailure;
+    const op = canceled.find(operation => pairKind(operation) === pairKind(item)); const entry = item.rawFailure;
     h.assert(op.terminal.errorText === 'net::ERR_ABORTED' && op.terminal.canceled === true
       && op.terminal.blockedReason === null && item.request.failure()?.errorText === 'net::ERR_ABORTED'
       && entry && recorder.requestFailures.filter(value => value === entry).length === 1

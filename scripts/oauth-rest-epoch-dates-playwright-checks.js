@@ -30,12 +30,15 @@
  *      Outside legacy-restricted mode, the demographic's latest appointment also gets a midnight
  *      createdatetime and a 1970-01-01 updatedatetime.
  *   2. The OAuth 1.0a out-of-band handshake, approved in the browser as the logged-in provider.
- *   3. GET /ws/services/demographics/{id}?includes[]=allergies&includes[]=measurements, the call
- *      the legacy integration makes and the one every OAuth mode allows. Each seeded timestamp must
- *      be an epoch-millisecond number equal to what the session /ws/rs surface (which always wrote
- *      epoch milliseconds) returns for the same call. A calendar-date column (patientStatusDate)
- *      must still be a "yyyy-MM-dd" string on /ws/services, which shows SmartDateSerializer is the
- *      serializer under test.
+ *   3. GET /ws/services/demographics/{id}, the call the legacy integration makes and the one every
+ *      OAuth mode allows. Its lastUpdateDate must be an epoch-millisecond number equal to what the
+ *      session /ws/rs surface (which always wrote epoch milliseconds) returns for the same call. A
+ *      calendar-date column (patientStatusDate) must still be a "yyyy-MM-dd" string on
+ *      /ws/services, which shows SmartDateSerializer is the serializer under test. Outside
+ *      legacy-restricted mode the call also asks for includes[]=allergies&includes[]=measurements,
+ *      and each seeded allergy and measurement timestamp is held to the same contract. In
+ *      legacy-restricted mode those clinical includes are refused with 403 restricted_endpoint
+ *      (#7271), and the check asserts that refusal instead.
  *   4. Outside legacy-restricted mode, the same for GET /ws/services/allergies/active and
  *      POST /ws/services/schedule/{id}/appointmentHistory, whose appointmentDate and startTime
  *      (DATE and TIME columns) keep their string shapes.
@@ -56,7 +59,8 @@
  *                            status date and an active allergy.
  *   EXPECT_OAUTH_MODE=legacy-restricted
  *                            the server's OAuth access mode: legacy-restricted (the shipped
- *                            default; only the demographic call is reachable), scoped
+ *                            default; only the demographic call without clinical includes is
+ *                            reachable), scoped
  *                            (oauth.scope.enforcement.enabled=true) or legacy-full
  *                            (oauth.scope.legacy.access=full).
  */
@@ -72,8 +76,9 @@ const OAUTH_MODE = process.env.EXPECT_OAUTH_MODE || 'legacy-restricted';
 assert(OAUTH_MODES.includes(OAUTH_MODE), `EXPECT_OAUTH_MODE must be one of ${OAUTH_MODES.join(', ')}`);
 const SCOPED = OAUTH_MODE === 'scoped';
 const RESTRICTED = OAUTH_MODE === 'legacy-restricted';
-// What the calls below need under enforcement (OAuthScopes: demographics, allergies, schedule).
-const SCOPES = 'demographic.read allergy.read schedule.read';
+// What the calls below need under enforcement (OAuthScopes: demographics, allergies, schedule). Each
+// clinical include on the demographic read needs its own scope too (#7271): measurements need measurement.read.
+const SCOPES = 'demographic.read allergy.read measurement.read schedule.read';
 
 // The two values SmartDateSerializer turned into strings before the fix, in the server's zone.
 const MIDNIGHT = '2026-03-11 00:00:00'; // was "2026-03-11"
@@ -314,31 +319,52 @@ async function main(state = {}) {
     return { oauth, session };
   };
 
-  // 3. The demographic record with its allergies and measurements: reachable in every mode.
+  // 3. The demographic record: reachable in every mode. Since #7271 a legacy-restricted token may not
+  // ask for clinical includes (OAuthScopes.DemographicAccess), so there the record is read bare and
+  // each include must be refused as restricted_endpoint.
   const includes = `includes[]=allergies&includes[]=measurements`;
-  const demo = await both('GET', `/demographics/${demographicNo}?${includes}`, '/demographics/{id}');
+  if (RESTRICTED) {
+    for (const include of ['allergies', 'measurements']) {
+      const url = app(`/ws/services/demographics/${demographicNo}?includes[]=${include}`);
+      const refused = await anon.get(url, {
+        maxRedirects: 0,
+        headers: {
+          ...accept,
+          Authorization: oauthHeader({
+            method: 'GET', url, consumerKey, consumerSecret,
+            token: accessToken.oauth_token, tokenSecret: accessToken.oauth_token_secret,
+          }),
+        },
+      });
+      await expectStatus(refused, 403, `GET /ws/services/demographics/{id}?includes[]=${include} in legacy-restricted mode`);
+      assert((await refused.text()).trim() === 'restricted_endpoint',
+        `GET /ws/services/demographics/{id}?includes[]=${include} was not refused as restricted_endpoint`);
+    }
+  }
+  const demo = await both('GET', `/demographics/${demographicNo}${RESTRICTED ? '' : `?${includes}`}`, '/demographics/{id}');
   assertEpochOnBoth(demo.oauth.lastUpdateDate, demo.session.lastUpdateDate, 'DemographicTo1.lastUpdateDate');
   assertSeededInstant(demo.session.lastUpdateDate, MIDNIGHT, 'DemographicTo1.lastUpdateDate');
-  const oauthAllergy = byId(demo.oauth.allergies, allergyId, 'demographic allergies on /ws/services');
-  const sessionAllergy = byId(demo.session.allergies, allergyId, 'demographic allergies on /ws/rs');
-  assertEpochOnBoth(oauthAllergy.lastUpdateDate, sessionAllergy.lastUpdateDate, 'AllergyTo1.lastUpdateDate');
-  assertSeededInstant(sessionAllergy.lastUpdateDate, MIDNIGHT, 'AllergyTo1.lastUpdateDate');
-  const oauthMeasurement = byId(demo.oauth.measurements, state.measurementId, 'demographic measurements on /ws/services');
-  const sessionMeasurement = byId(demo.session.measurements, state.measurementId, 'demographic measurements on /ws/rs');
-  assertEpochOnBoth(oauthMeasurement.dateObserved, sessionMeasurement.dateObserved, 'MeasurementTo1.dateObserved');
-  assertEpochOnBoth(oauthMeasurement.createDate, sessionMeasurement.createDate, 'MeasurementTo1.createDate');
-  assertSeededInstant(sessionMeasurement.createDate, EPOCH_DAY, 'MeasurementTo1.createDate');
   // A DATE column beside them: still a calendar-date string on /ws/services. If this were a
   // number too, the OAuth mapper would not be running SmartDateSerializer, and the assertions
-  // above would prove nothing about the fix.
+  // here would prove nothing about the fix.
   assert(typeof demo.oauth.patientStatusDate === 'string' && YYYY_MM_DD.test(demo.oauth.patientStatusDate),
     `DemographicTo1.patientStatusDate on /ws/services is ${describe(demo.oauth.patientStatusDate)}, not a `
     + 'yyyy-MM-dd string: the /ws/services mapper is not the SmartDateModule mapper this check tests');
-  const checked = ['DemographicTo1.lastUpdateDate', 'AllergyTo1.lastUpdateDate', 'MeasurementTo1.dateObserved',
-    'MeasurementTo1.createDate'];
+  const checked = ['DemographicTo1.lastUpdateDate'];
 
-  // 4. Further integration reads, where the mode lets this token make them.
+  // 4. The included allergies and measurements, and further integration reads, where the mode lets
+  // this token make them.
   if (!RESTRICTED) {
+    const oauthAllergy = byId(demo.oauth.allergies, allergyId, 'demographic allergies on /ws/services');
+    const sessionAllergy = byId(demo.session.allergies, allergyId, 'demographic allergies on /ws/rs');
+    assertEpochOnBoth(oauthAllergy.lastUpdateDate, sessionAllergy.lastUpdateDate, 'AllergyTo1.lastUpdateDate');
+    assertSeededInstant(sessionAllergy.lastUpdateDate, MIDNIGHT, 'AllergyTo1.lastUpdateDate');
+    const oauthMeasurement = byId(demo.oauth.measurements, state.measurementId, 'demographic measurements on /ws/services');
+    const sessionMeasurement = byId(demo.session.measurements, state.measurementId, 'demographic measurements on /ws/rs');
+    assertEpochOnBoth(oauthMeasurement.dateObserved, sessionMeasurement.dateObserved, 'MeasurementTo1.dateObserved');
+    assertEpochOnBoth(oauthMeasurement.createDate, sessionMeasurement.createDate, 'MeasurementTo1.createDate');
+    assertSeededInstant(sessionMeasurement.createDate, EPOCH_DAY, 'MeasurementTo1.createDate');
+    checked.push('AllergyTo1.lastUpdateDate', 'MeasurementTo1.dateObserved', 'MeasurementTo1.createDate');
     const active = await both('GET', `/allergies/active?demographicNo=${demographicNo}`, '/allergies/active');
     assertEpochOnBoth(byId(active.oauth.allergies, allergyId, '/ws/services/allergies/active').lastUpdateDate,
       byId(active.session.allergies, allergyId, '/ws/rs/allergies/active').lastUpdateDate,

@@ -49,6 +49,20 @@ const ALLOWED_SYNTHETIC_TOKENS = new Map([
   ...Array.from({ length: 10 }, (_, i) => `FAKE-TOK-${i}`),
 ].map((token) => [token, token]));
 
+/** Returns the brace-balanced body of the first Java method whose declaration starts with `signature`. */
+function javaMethodBody(src, signature) {
+  const start = src.indexOf(signature);
+  if (start < 0) return null;
+  const open = src.indexOf('{', start);
+  if (open < 0) return null;
+  let depth = 0;
+  for (let i = open; i < src.length; i += 1) {
+    if (src[i] === '{') depth += 1;
+    else if (src[i] === '}' && --depth === 0) return src.slice(open, i + 1);
+  }
+  return null;
+}
+
 function readShippedContracts() {
   const clientsJsp = fs.readFileSync(CLIENTS_JSP, 'utf8');
   const consentJsp = fs.readFileSync(OAUTH_CONSENT_JSP, 'utf8');
@@ -92,7 +106,20 @@ function readShippedContracts() {
 
   assert.ok(filterSrc.includes('SC_SERVICE_UNAVAILABLE'), 'LoginFilter must answer HTTP 503 on liveness lookup failure');
   assert.ok(infoSrc.includes('if (times > maxtimes)'), 'LoginInfoBean constructor must handle max_failed_times=1');
-  assert.ok(checkSrc.includes('public synchronized boolean isBlockAndReserve('), 'LoginCheckLogin must provide synchronized atomic isBlockAndReserve');
+  // Since #7008 the reservation is atomic on the static LOCK_LIST_MONITOR (one per JVM, shared by every
+  // request's LoginCheckLogin) rather than a method-level `synchronized` on a per-request instance.
+  assert.ok(
+    /private static final Object LOCK_LIST_MONITOR = new Object\(\);/.test(checkSrc),
+    'LoginCheckLogin must declare a static LOCK_LIST_MONITOR shared by every instance',
+  );
+  const reserveBody = javaMethodBody(checkSrc, 'public boolean isBlockAndReserve(');
+  assert.ok(reserveBody, 'LoginCheckLogin must provide isBlockAndReserve');
+  // Brace-match the monitor block itself, so an empty `synchronized` followed by unlocked writes fails.
+  const monitorBlock = reserveBody && javaMethodBody(reserveBody, 'synchronized (LOCK_LIST_MONITOR)');
+  assert.ok(
+    monitorBlock && monitorBlock.includes('lockList.put(key, entry)') && monitorBlock.includes('tryReservePending('),
+    'LoginCheckLogin.isBlockAndReserve must check and reserve the attempt slot under LOCK_LIST_MONITOR',
+  );
   assert.ok(listenerSrc.includes('readUserSecurityCode('), 'OscarSessionListener must isolate registry cleanup');
   assert.ok(userSessionSrc.includes('session.getCreationTime()'), 'UserSessionManagerImpl must probe getCreationTime()');
 

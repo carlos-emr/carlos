@@ -152,12 +152,13 @@ function targetOf(guideline) {
 }
 
 /**
- * The tooltip title of the A1C item's heading in the flowsheet page's HTML ("fade=[on] header=[A1C] body=[Target
- * &lt;= 7.0%]"), or null. The attributes are matched loosely: the page prints `<p class="noborder" <%=colour%> title=`,
- * so a blank colour leaves two spaces between them.
+ * The boxover tooltip of the A1C item's heading in the flowsheet page's HTML ("fade=[on] header=[A1C] body=[Target
+ * &lt;= 7.0%]"), or null. Since #7271 the page writes it as `data-boxover=` (boxover.js reads that attribute), not
+ * `title=`. The attributes are matched loosely: the page prints `<p class="noborder" <%=colour%> data-boxover=`, so a
+ * blank colour leaves two spaces between them.
  */
 function a1cItemTitle(html) {
-  const match = /<div class="preventionSection" id="A1C"[\s\S]*?<p class="noborder"[^>]*?\btitle="([^"]*)"/.exec(String(html || ''));
+  const match = /<div class="preventionSection" id="A1C"[\s\S]*?<p class="noborder"[^>]*?\sdata-boxover="([^"]*)"/.exec(String(html || ''));
   return match ? match[1] : null;
 }
 
@@ -285,7 +286,7 @@ async function workflow(s) {
   await s.step('the Diabetes Flowsheet states an A1C target the lab results can be judged against', async () => {
     // The flowsheet page renders for any chart whatever its diagnoses; read it the way the Measurements module's own
     // link would (a GET of the same route) and take the A1C item's guideline, which the page writes as the item's
-    // tooltip title: header=[A1C] body=[Target &lt;= 7.0%].
+    // boxover tooltip: header=[A1C] body=[Target &lt;= 7.0%].
     const response = await context.request.get(h.appUrl(s.config.baseUrl,
       `/encounter/oscarMeasurements/ViewTemplateFlowSheet?demographic_no=${encodeURIComponent(patient)}&template=${DIAB_TEMPLATE}`));
     h.assert(response.status() === 200, `The Diabetes Flowsheet answered HTTP ${response.status()}`);
@@ -424,7 +425,7 @@ async function workflow(s) {
     flowsheet = await s.popup(chart, chart.locator(`#measurementslist a[onclick*="ViewTemplateFlowSheet"][onclick*="template=${DIAB_TEMPLATE}'"]`).first(), 'lab-flowsheet-diab');
     await flowsheet.waitForLoadState('networkidle').catch(() => {});
     h.assert(await flowsheet.locator('#A1C').count() === 1, 'The Diabetes Flowsheet has no A1C item');
-    h.assert(targetOf(await flowsheet.locator('#A1C .headPrevention p').first().getAttribute('title')) === target,
+    h.assert(targetOf(await flowsheet.locator('#A1C .headPrevention p').first().getAttribute('data-boxover')) === target,
       'The rendered A1C target is not the one the labs were derived from');
     for (const lab of Object.values(labs)) {
       const row = a1cRow(lab);

@@ -22,8 +22,10 @@ async function workflow(s) {
   const toggle = chart.locator('#chartCalculatorsToggle');
   await toggle.waitFor({ state: 'visible', timeout: 20000 });
   await toggle.click();
+  // Since #7156 a menu item carries its target in data-url and chartNotes.js opens it (no inline onclick).
   const index = await s.popup(chart,
-    chart.locator('#chartCalculatorsMenu [role="menuitem"][onclick*="ViewGeneralCalculators"]'), 'about-conversions');
+    chart.locator('#chartCalculatorsMenu [role="menuitem"][data-note-action="calculator"][data-url*="ViewGeneralCalculators"]'),
+    'about-conversions');
   await s.step('general conversions calculate and calibrate without silent errors', async () => {
     const forms = index.locator('form');
     const convert = async (formIndex, input, value, output, expected, tolerance) => {

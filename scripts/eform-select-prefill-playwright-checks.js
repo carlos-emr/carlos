@@ -146,7 +146,20 @@ async function workflow(s) {
     h.assert(reopenedChoice === 'Yes', `Reopened #Choice expected "Yes", got ${JSON.stringify(reopenedChoice)}`);
     h.assert(reopenedNbspIndex === 2 && reopenedNbspVal === 'Not\u00a0done',
       `Reopened #NbspPick expected enabled index 2, got index=${reopenedNbspIndex} value=${JSON.stringify(reopenedNbspVal)}`);
-    const resubmitted = await page.locator('#NbspPick').evaluate(select => new FormData(select.form).get(select.name));
+    // Since #7232 the toolbar's formdata listener carries prose values (NBSP is not a safe token)
+    // in "carlos-eform-prose" and leaves "carlos-eform-prose:<nonce>:<n>" in the field; the server
+    // restores it through EFormProseCarrier. Resolve only a reference bearing this submission's nonce.
+    const resubmitted = await page.locator('#NbspPick').evaluate(select => {
+      const data = new FormData(select.form);
+      const value = data.get(select.name);
+      const nonce = data.get('carlos-eform-prose-nonce');
+      const prefix = `carlos-eform-prose:${nonce}:`;
+      if (typeof nonce !== 'string' || !nonce || typeof value !== 'string' || !value.startsWith(prefix)
+        || !/^\d+$/.test(value.slice(prefix.length))) return value;
+      const carried = data.getAll('carlos-eform-prose');
+      const position = Number(value.slice(prefix.length));
+      return position < carried.length ? carried[position] : null;
+    });
     h.assert(resubmitted === 'Not\u00a0done', 'A resubmission omitted the reopened NBSP choice');
 
     // Opening a new instance for the same patient now sees the 1 saved "Yes" row via dependent e$count.
