@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.IntFunction;
 
@@ -40,7 +41,9 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * ticklers once per appointment; this reads them once per range: demographics and alerts 500
  * patients a query, ticklers one query per date.
  *
- * <p>Only patients the caller may read are loaded; the caller passes them in. A failure reading an
+ * <p>Only patients the caller may read are loaded; the caller passes them in, with the read-only
+ * privilege snapshot it decided that from, so a tickler right is answered from the same batch read and
+ * looking at a schedule never changes the session's account-lock state. A failure reading an
  * auxiliary source (ticklers, prevention warnings, alerts and notes, the MRP colour, pregnancy
  * forms) does not fail the schedule: the source is left out and its token is added to
  * {@link ScheduleDayData#warnings()}, so the page can say what is missing instead of showing an
@@ -60,42 +63,43 @@ public class ScheduleDayDataLoader {
     private final TicklerDao ticklerDao;
     private final UserPropertyDAO userPropertyDao;
     private final PreventionManager preventionManager;
-    private final SecurityInfoManager securityInfoManager;
     private final IntFunction<String> pregnancyForms;
     private final boolean pregnancyEnabled;
 
     @Autowired
     public ScheduleDayDataLoader(DemographicDao demographicDao, DemographicCustDao demographicCustDao,
                                  TicklerDao ticklerDao, UserPropertyDAO userPropertyDao,
-                                 PreventionManager preventionManager, SecurityInfoManager securityInfoManager) {
-        this(demographicDao, demographicCustDao, ticklerDao, userPropertyDao, preventionManager, securityInfoManager,
+                                 PreventionManager preventionManager) {
+        this(demographicDao, demographicCustDao, ticklerDao, userPropertyDao, preventionManager,
                 ScheduleDayDataLoader::latestPregnancyForm,
                 "true".equals(CarlosProperties.getInstance().getProperty("appt_pregnancy")));
     }
 
     ScheduleDayDataLoader(DemographicDao demographicDao, DemographicCustDao demographicCustDao, TicklerDao ticklerDao,
                           UserPropertyDAO userPropertyDao, PreventionManager preventionManager,
-                          SecurityInfoManager securityInfoManager, IntFunction<String> pregnancyForms,
-                          boolean pregnancyEnabled) {
+                          IntFunction<String> pregnancyForms, boolean pregnancyEnabled) {
         this.demographicDao = demographicDao;
         this.demographicCustDao = demographicCustDao;
         this.ticklerDao = ticklerDao;
         this.userPropertyDao = userPropertyDao;
         this.preventionManager = preventionManager;
-        this.securityInfoManager = securityInfoManager;
         this.pregnancyForms = pregnancyForms;
         this.pregnancyEnabled = pregnancyEnabled;
     }
 
     /**
      * @param loggedInInfo   the caller
+     * @param access         the caller's read-only privilege snapshot for this range, naming
+     *                       {@code _tickler} and each patient's {@code _tickler$id}
      * @param patients       readable patient numbers (no {@code 0})
      * @param datesByPatient the dates each patient has an appointment on, for their ticklers
-     * @param doctorColour   whether to read the patients' MRP colours
+     * @param doctorColour   whether to read the patients' MRP colours: the clinic shows them and the
+     *                       caller may see them
      * @return the loaded data, never {@code null}
      */
-    public ScheduleDayData load(LoggedInInfo loggedInInfo, Collection<Integer> patients,
-                                Map<Integer, Set<LocalDate>> datesByPatient, boolean doctorColour) {
+    public ScheduleDayData load(LoggedInInfo loggedInInfo, SecurityInfoManager.PrivilegeSnapshot access,
+                                Collection<Integer> patients, Map<Integer, Set<LocalDate>> datesByPatient,
+                                boolean doctorColour) {
         List<Integer> ids = new ArrayList<>(new LinkedHashSet<>(patients));
         Map<Integer, Demographic> demographics = new HashMap<>();
         for (int offset = 0; offset < ids.size(); offset += BATCH) {
@@ -106,7 +110,7 @@ public class ScheduleDayDataLoader {
         }
         Set<String> warnings = new TreeSet<>();
         Map<Integer, DemographicCust> custom = loadCustom(ids, warnings);
-        Map<TicklerKey, List<String>> ticklers = loadTicklers(loggedInInfo, datesByPatient, warnings);
+        Map<TicklerKey, List<String>> ticklers = loadTicklers(access, datesByPatient, warnings);
         Map<Integer, String> preventions = loadPreventions(loggedInInfo, ids, warnings);
         Map<String, String> colours = doctorColour ? loadColours(demographics.values(), warnings) : Map.of();
         Map<Integer, String> pregnancy = loadPregnancy(ids, warnings);
@@ -124,25 +128,28 @@ public class ScheduleDayDataLoader {
         }
     }
 
-    private Map<TicklerKey, List<String>> loadTicklers(LoggedInInfo loggedInInfo,
+    private Map<TicklerKey, List<String>> loadTicklers(SecurityInfoManager.PrivilegeSnapshot access,
                                                        Map<Integer, Set<LocalDate>> datesByPatient,
                                                        Set<String> warnings) {
-        if (datesByPatient.isEmpty()
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.READ, null)) {
+        if (datesByPatient.isEmpty()) {
             return Map.of();
         }
-        Map<LocalDate, List<Integer>> patientsByDate = new HashMap<>();
-        datesByPatient.forEach((patient, dates) -> {
-            // The legacy cell checks _tickler against each patient before reading their ticklers.
-            if (securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", SecurityInfoManager.READ,
-                    String.valueOf(patient))) {
-                for (LocalDate date : dates) {
-                    patientsByDate.computeIfAbsent(date, d -> new ArrayList<>()).add(patient);
-                }
-            }
-        });
         Map<TicklerKey, List<String>> ticklers = new HashMap<>();
         try {
+            // Read-only: a patient whose ticklers the caller may not read is left out without the
+            // account lock a stateful check sets, which a passive poll must never trigger.
+            if (!access.hasPrivilege("_tickler", SecurityInfoManager.READ, null)) {
+                return Map.of();
+            }
+            Map<LocalDate, List<Integer>> patientsByDate = new HashMap<>();
+            for (Map.Entry<Integer, Set<LocalDate>> patientDates : datesByPatient.entrySet()) {
+                // The legacy cell checks _tickler against each patient before reading their ticklers.
+                if (access.hasPrivilege("_tickler", SecurityInfoManager.READ, String.valueOf(patientDates.getKey()))) {
+                    for (LocalDate date : patientDates.getValue()) {
+                        patientsByDate.computeIfAbsent(date, d -> new ArrayList<>()).add(patientDates.getKey());
+                    }
+                }
+            }
             for (Map.Entry<LocalDate, List<Integer>> entry : patientsByDate.entrySet()) {
                 Map<Integer, List<Tickler>> found = ticklerDao.findActiveByDemographicNosAndDate(entry.getValue(),
                         ScheduleWallClock.date(entry.getKey()));
@@ -167,7 +174,16 @@ public class ScheduleDayDataLoader {
     }
 
     private Map<Integer, String> loadPreventions(LoggedInInfo loggedInInfo, List<Integer> ids, Set<String> warnings) {
-        if (ids.isEmpty() || preventionManager.isDisabled()) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        try {
+            // A clinic that turned preventions off is silent; one whose setting cannot be read says so.
+            if (preventionManager.isDisabled()) {
+                return Map.of();
+            }
+        } catch (RuntimeException failure) {
+            warn("preventions", failure, warnings);
             return Map.of();
         }
         Map<Integer, String> preventions = new HashMap<>();
@@ -184,22 +200,47 @@ public class ScheduleDayDataLoader {
         return preventions;
     }
 
+    /**
+     * Each MRP's colour, read in batches of providers. Where legacy data holds several colour rows
+     * for one provider, the oldest wins, as {@link UserPropertyDAO#getProp(String, String)} reads it.
+     */
     private Map<String, String> loadColours(Collection<Demographic> demographics, Set<String> warnings) {
-        Map<String, String> colours = new HashMap<>();
+        List<String> mrps = new ArrayList<>();
+        for (Demographic demographic : demographics) {
+            String mrp = demographic.getProviderNo();
+            if (mrp != null && !mrp.isBlank() && !mrps.contains(mrp)) {
+                mrps.add(mrp);
+            }
+        }
+        Map<String, UserProperty> oldest = new TreeMap<>();
         try {
-            for (Demographic demographic : demographics) {
-                String mrp = demographic.getProviderNo();
-                if (mrp == null || mrp.isBlank() || colours.containsKey(mrp)) {
-                    continue;
+            for (int offset = 0; offset < mrps.size(); offset += BATCH) {
+                List<UserProperty> rows = userPropertyDao.getAllProperties(UserPropertyDAO.COLOR_PROPERTY,
+                        mrps.subList(offset, Math.min(mrps.size(), offset + BATCH)));
+                for (UserProperty row : rows == null ? List.<UserProperty>of() : rows) {
+                    if (row != null && mrps.contains(row.getProviderNo())) {
+                        oldest.merge(row.getProviderNo(), row, ScheduleDayDataLoader::older);
+                    }
                 }
-                UserProperty colour = userPropertyDao.getProp(mrp, UserPropertyDAO.COLOR_PROPERTY);
-                colours.put(mrp, colour == null ? null : colour.getValue());
             }
         } catch (RuntimeException failure) {
             warn("doctorColours", failure, warnings);
+            return Map.of();
         }
-        colours.values().removeIf(java.util.Objects::isNull);
+        Map<String, String> colours = new HashMap<>();
+        oldest.forEach((mrp, row) -> {
+            if (row.getValue() != null) {
+                colours.put(mrp, row.getValue());
+            }
+        });
         return colours;
+    }
+
+    private static UserProperty older(UserProperty one, UserProperty other) {
+        if (one.getId() == null) {
+            return other;
+        }
+        return other.getId() != null && other.getId() < one.getId() ? other : one;
     }
 
     private Map<Integer, String> loadPregnancy(List<Integer> ids, Set<String> warnings) {

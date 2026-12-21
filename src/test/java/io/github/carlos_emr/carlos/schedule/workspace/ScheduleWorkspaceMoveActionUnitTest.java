@@ -54,9 +54,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 class ScheduleWorkspaceMoveActionUnitTest {
 
     private static final ScheduleMoveValidator.Move MOVE = new ScheduleMoveValidator.Move(42, "1766300000000",
-            SELF, OTHER,
+            SELF, null, OTHER,
             new ScheduleWallClock.Stored(LocalDate.of(2026, 12, 22), LocalTime.of(10, 30), LocalTime.of(10, 59)),
-            List.of(), Set.of());
+            Set.of());
 
     private SecurityInfoManager security;
     private ScheduleMoveValidator validator;
@@ -172,7 +172,7 @@ class ScheduleWorkspaceMoveActionUnitTest {
         request.getSession().setAttribute("mobileOptimized", "true");
         request.getSession().setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, "FAKE Group");
         Appointment saved = stored("v2");
-        when(persister.store(any(), any())).thenReturn(new ScheduleMovePersister.Outcome(saved, null, false));
+        when(persister.store(any(), any())).thenReturn(new ScheduleMovePersister.Outcome(saved, null, false, null));
 
         action.execute();
 
@@ -185,7 +185,7 @@ class ScheduleWorkspaceMoveActionUnitTest {
     void shouldStoreMove_throughPersister() throws Exception {
         accept();
         Appointment saved = stored("1766300099000");
-        when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(saved, null, false));
+        when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(saved, null, false, null));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
@@ -200,7 +200,7 @@ class ScheduleWorkspaceMoveActionUnitTest {
     void shouldAnswerConfirmList_whenPersisterAsksAgain() throws Exception {
         accept();
         when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(null,
-                List.of("confirmBooking", "overlap"), false));
+                List.of("confirmBooking", "overlap"), false, null));
 
         assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
 
@@ -213,12 +213,25 @@ class ScheduleWorkspaceMoveActionUnitTest {
     @DisplayName("a target column no longer on file is answered 403 forbidden")
     void shouldAnswerForbidden_whenPersisterRefusesTarget() throws Exception {
         accept();
-        when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(null, null, true));
+        when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(null, null, true, null));
 
         action.execute();
 
         assertThat(response.getStatus()).isEqualTo(403);
         assertThat(json(response)).isEqualTo(Map.of("error", "forbidden"));
+    }
+
+    @Test
+    @DisplayName("a slot whose template rule changed to refuse the date under the lock is answered 422")
+    void shouldAnswerRule_whenPersisterRefusesTemplate() throws Exception {
+        accept();
+        when(persister.store(info, MOVE)).thenReturn(new ScheduleMovePersister.Outcome(null, null, false,
+                "templateSameDay"));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(json(response)).isEqualTo(Map.of("error", "templateSameDay"));
     }
 
     @Test

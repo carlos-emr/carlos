@@ -81,7 +81,13 @@ The workspace draws each appointment from the same data as the legacy day sheet:
 - the links: encounter, billing, master record, Rx, eForms, forms and quick links.
 
 The tooltip lines follow the legacy order. The template colours, the scheduled hours, the
-holidays and the appointment counts in the provider headers are also the legacy ones.
+holidays and the appointment counts in the provider headers are also the legacy ones, except that
+in a clinic with several sites a header counts only the appointments the schedule draws.
+
+The providers you can see follow the legacy month page's rules in every view: a provider or group
+you are restricted from, a provider outside your team when you see your team's schedule only, and
+a provider at another site when a site is selected or you see your own sites only, are left out.
+A saved group or provider that these rules leave out opens on your own schedule instead.
 
 An appointment for a patient you may not see is shown as **Occupied (Restricted)**. It has its
 time only: no name, no reason and no links.
@@ -90,7 +96,7 @@ time only: no name, no reason and no links.
 
 - **Previous / Today / Next**: move by a day, a week or a month, as the view does. The
   multiplier box moves several at once, as on the legacy page.
-- **Group and site selectors**: the same choices as the legacy selectors. A group you pick is
+- **Group and site selectors**: the choices of the legacy month page's selectors. A group you pick is
   saved to your preferences when you have `_pref` write, so the legacy schedule opens on it too.
   Without `_pref` write it applies to this session only, and the page says so.
 - **View all**: show providers who are not scheduled that day.
@@ -107,7 +113,8 @@ time only: no name, no reason and no links.
   template forbids is refused with the template's reason. A move that overlaps another
   appointment, or that the template allows only after a prompt, asks first. If another
   appointment lands in the same place while you answer, the workspace asks again about that one.
-  An appointment cannot cross midnight.
+  An appointment cannot cross midnight. You can move only an appointment whose patient you may
+  change, at a site the schedule shows, in a column you may see.
 - Click an empty slot, or a time in the time column when one provider is shown, to book an
   appointment there.
 - Click a week number in the month view to open that week, and a day number to open that day.

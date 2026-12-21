@@ -138,16 +138,15 @@ class ScheduleRangeComposerUnitTest {
         when(referenceLoader.reasonLabels()).thenReturn(Map.of());
         when(appointmentDao.findByProvidersAndDateRange(any(), any(), any(), any(), any())).thenReturn(appointments);
 
-        when(security.getReadableDemographicIds(any(), any())).thenAnswer(call -> {
-            Set<Integer> readable = new LinkedHashSet<>(call.<Collection<Integer>>getArgument(1));
-            readable.removeAll(denied);
-            return readable;
-        });
+        // The interface's own snapshot asks hasPrivilegeReadOnly and isAllowedAccessToPatientRecord.
+        when(security.readOnlySnapshot(any(), any())).thenCallRealMethod();
+        when(security.hasPrivilegeReadOnly(any(), eq("_demographic"), eq("r"), anyString()))
+                .thenAnswer(call -> !denied.contains(Integer.valueOf(call.<String>getArgument(3))));
         when(security.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("r"), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
-        when(dayDataLoader.load(any(), any(), any(), anyBoolean())).thenAnswer(call -> {
+        when(dayDataLoader.load(any(), any(), any(), any(), anyBoolean())).thenAnswer(call -> {
             Map<Integer, Demographic> demographics = new HashMap<>();
-            for (Integer patient : call.<Collection<Integer>>getArgument(1)) {
+            for (Integer patient : call.<Collection<Integer>>getArgument(2)) {
                 demographics.put(patient, demographic(patient));
             }
             return new ScheduleDayData(demographics, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), dataWarnings);
@@ -239,7 +238,7 @@ class ScheduleRangeComposerUnitTest {
             ArgumentCaptor<Collection<Integer>> readable = ArgumentCaptor.forClass(Collection.class);
             @SuppressWarnings("unchecked")
             ArgumentCaptor<Map<Integer, Set<LocalDate>>> dates = ArgumentCaptor.forClass(Map.class);
-            verify(dayDataLoader).load(eq(info), readable.capture(), dates.capture(), eq(false));
+            verify(dayDataLoader).load(eq(info), any(), readable.capture(), dates.capture(), eq(false));
             assertThat(readable.getValue()).containsExactly(READABLE);
             assertThat(dates.getValue()).containsOnlyKeys(READABLE);
 
@@ -282,8 +281,44 @@ class ScheduleRangeComposerUnitTest {
             assertThat(event(range, "3").restricted()).isFalse();
             // The booking's own name, cut to the clinic's long length like a patient's.
             assertThat(event(range, "3").name()).isEqualTo("FAKE-Booked");
-            verify(security, never()).getReadableDemographicIds(any(), any());
-            verify(security, never()).hasPrivilegeReadOnly(any(), any(), any(), any());
+            verify(security, never()).hasPrivilegeReadOnly(any(), any(), any(), anyString());
+            verify(security, never()).isAllowedAccessToPatientRecord(any(), any());
+        }
+
+        @Test
+        @DisplayName("every privilege question of a range is named to one read-only snapshot, none asked statefully")
+        void shouldAskOneSnapshot_forEveryPatientRule() {
+            book(1, OTHER, READABLE, "t");
+            book(2, OTHER, HIDDEN, "t");
+            denied.add(HIDDEN);
+
+            composer.compose(day(true), VIEW);
+
+            @SuppressWarnings("unchecked")
+            ArgumentCaptor<Collection<String>> objects = ArgumentCaptor.forClass(Collection.class);
+            verify(security).readOnlySnapshot(eq(info), objects.capture());
+            assertThat(objects.getValue()).contains("_demographic", "_appointment", "_tickler", "_billing",
+                    "_appointment.doctorLink", "_masterLink", "_program",
+                    "_demographic$" + READABLE, "_appointment$" + READABLE, "_eChart$" + READABLE,
+                    "_tickler$" + READABLE, "_demographic$" + HIDDEN, "_eChart$" + HIDDEN);
+            // A stateful check of a patient can lock the account; a schedule read must never make one.
+            verify(security, never()).hasPrivilege(any(), any(), any(), anyString());
+            verify(dayDataLoader).load(eq(info), any(), eq(Set.of(READABLE)), any(), anyBoolean());
+        }
+
+        @Test
+        @DisplayName("MRP colours are read only when the clinic shows them and the caller has the doctor link")
+        void shouldReadDoctorColours_onlyWithDoctorLink() {
+            when(settingsLoader.load(SELF)).thenReturn(settings().doctorColour().build());
+            book(1, OTHER, READABLE, "t");
+
+            composer.compose(day(true), VIEW);
+            verify(dayDataLoader).load(eq(info), any(), any(), any(), eq(false));
+
+            when(security.hasPrivilegeReadOnly(any(), eq("_appointment.doctorLink"), eq("r"), isNull()))
+                    .thenReturn(true);
+            composer.compose(day(true), VIEW);
+            verify(dayDataLoader).load(eq(info), any(), any(), any(), eq(true));
         }
 
         @Test
@@ -451,14 +486,15 @@ class ScheduleRangeComposerUnitTest {
         }
 
         @Test
-        @DisplayName("with All Clinics, a site the caller is not offered is not drawn but still counted")
-        void shouldHideButCount_unofferedSiteWhenNoneSelected() {
+        @DisplayName("with All Clinics, a site the caller is not offered is neither drawn nor counted")
+        void shouldHideAndNotCount_unofferedSiteWhenNoneSelected() {
             multisite(null);
 
             ScheduleRangeDto range = composer.compose(day(true), VIEW);
 
             assertThat(range.appointments()).extracting(AppointmentEventDto::id).containsExactly("1");
-            assertThat(header(range, OTHER).count()).isEqualTo(2);
+            // A count of bookings the caller cannot see would tell them another site's patients are there.
+            assertThat(header(range, OTHER).count()).isEqualTo(1);
         }
     }
 

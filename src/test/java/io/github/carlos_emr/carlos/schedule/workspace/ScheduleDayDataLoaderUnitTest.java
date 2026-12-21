@@ -77,7 +77,8 @@ class ScheduleDayDataLoaderUnitTest {
     private TicklerDao ticklerDao;
     private UserPropertyDAO userPropertyDao;
     private PreventionManager preventionManager;
-    private SecurityInfoManager security;
+    private SecurityInfoManager.PrivilegeSnapshot access;
+    private final Map<String, List<UserProperty>> colourRows = new HashMap<>();
     private final Map<Integer, String> pregnancyForms = new HashMap<>();
     private final LoggedInInfo info = loggedIn(SELF);
     private ScheduleDayDataLoader loader;
@@ -89,7 +90,7 @@ class ScheduleDayDataLoaderUnitTest {
         ticklerDao = mock(TicklerDao.class);
         userPropertyDao = mock(UserPropertyDAO.class);
         preventionManager = mock(PreventionManager.class);
-        security = mock(SecurityInfoManager.class);
+        access = mock(SecurityInfoManager.PrivilegeSnapshot.class);
         loader = loader(true);
 
         when(demographicDao.getDemographics(anyList())).thenAnswer(call -> {
@@ -100,8 +101,8 @@ class ScheduleDayDataLoaderUnitTest {
             return rows;
         });
         when(customDao.findByDemographicNos(any())).thenReturn(Map.of(ANNA, custom(ANNA)));
-        when(security.hasPrivilege(any(), eq("_tickler"), eq("r"), isNull())).thenReturn(true);
-        when(security.hasPrivilege(any(), eq("_tickler"), eq("r"), anyString())).thenReturn(true);
+        when(access.hasPrivilege(eq("_tickler"), eq("r"), isNull())).thenReturn(true);
+        when(access.hasPrivilege(eq("_tickler"), eq("r"), anyString())).thenReturn(true);
         when(ticklerDao.findActiveByDemographicNosAndDate(any(), any())).thenAnswer(call -> {
             Map<Integer, List<Tickler>> found = new HashMap<>();
             for (Integer patient : call.<List<Integer>>getArgument(0)) {
@@ -112,8 +113,14 @@ class ScheduleDayDataLoaderUnitTest {
         when(preventionManager.isDisabled()).thenReturn(false);
         when(preventionManager.getWarnings(any(), eq(String.valueOf(ANNA)))).thenReturn("[flu=FAKE flu due]");
         when(preventionManager.getWarnings(any(), eq(String.valueOf(BOB)))).thenReturn("  ");
-        when(userPropertyDao.getProp(SELF, UserPropertyDAO.COLOR_PROPERTY)).thenReturn(colour("#112233"));
-        when(userPropertyDao.getProp(OTHER, UserPropertyDAO.COLOR_PROPERTY)).thenReturn(null);
+        colourRows.put(SELF, List.of(colour(SELF, 7, "#112233")));
+        when(userPropertyDao.getAllProperties(eq(UserPropertyDAO.COLOR_PROPERTY), anyList())).thenAnswer(call -> {
+            List<UserProperty> rows = new ArrayList<>();
+            for (String provider : call.<List<String>>getArgument(1)) {
+                rows.addAll(colourRows.getOrDefault(provider, List.of()));
+            }
+            return rows;
+        });
         pregnancyForms.put(ANNA, "ON AR Enhanced");
     }
 
@@ -126,7 +133,7 @@ class ScheduleDayDataLoaderUnitTest {
             return form;
         };
         return new ScheduleDayDataLoader(demographicDao, customDao, ticklerDao, userPropertyDao, preventionManager,
-                security, forms, pregnancyEnabled);
+                forms, pregnancyEnabled);
     }
 
     private static Demographic demographic(int id, String mrp) {
@@ -151,8 +158,11 @@ class ScheduleDayDataLoaderUnitTest {
         return tickler;
     }
 
-    private static UserProperty colour(String value) {
+    private static UserProperty colour(String provider, int id, String value) {
         UserProperty property = new UserProperty();
+        property.setId(id);
+        property.setProviderNo(provider);
+        property.setName(UserPropertyDAO.COLOR_PROPERTY);
         property.setValue(value);
         return property;
     }
@@ -167,7 +177,7 @@ class ScheduleDayDataLoaderUnitTest {
     }
 
     private ScheduleDayData loadBoth(boolean doctorColour) {
-        return loader.load(info, List.of(ANNA, BOB), dates(ANNA, TODAY, BOB, TODAY), doctorColour);
+        return loader.load(info, access, List.of(ANNA, BOB), dates(ANNA, TODAY, BOB, TODAY), doctorColour);
     }
 
     @Test
@@ -191,7 +201,7 @@ class ScheduleDayDataLoaderUnitTest {
         List<Integer> patients = new ArrayList<>(IntStream.rangeClosed(1, 1001).boxed().toList());
         patients.add(1);
 
-        ScheduleDayData data = loader.load(info, patients, Map.of(), false);
+        ScheduleDayData data = loader.load(info, access, patients, Map.of(), false);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<List<Integer>> batches = ArgumentCaptor.forClass(List.class);
@@ -211,7 +221,7 @@ class ScheduleDayDataLoaderUnitTest {
     @Test
     @DisplayName("no patient: nothing patient-specific is read and there is no warning")
     void shouldReadNothing_forNoPatients() {
-        ScheduleDayData data = loader.load(info, List.of(), Map.of(), true);
+        ScheduleDayData data = loader.load(info, access, List.of(), Map.of(), true);
 
         assertThat(data.demographics()).isEmpty();
         assertThat(data.warnings()).isEmpty();
@@ -264,15 +274,41 @@ class ScheduleDayDataLoaderUnitTest {
         }
 
         @Test
-        @DisplayName("MRP colours: warns doctorColours and keeps the colours read before the failure")
+        @DisplayName("MRP colours: warns doctorColours and shows none rather than some")
         void shouldWarnDoctorColours_whenColourReadFails() {
-            when(userPropertyDao.getProp(OTHER, UserPropertyDAO.COLOR_PROPERTY))
+            when(userPropertyDao.getAllProperties(eq(UserPropertyDAO.COLOR_PROPERTY), anyList()))
                     .thenThrow(new IllegalStateException("FAKE failure"));
 
-            ScheduleDayData data = loader.load(info, List.of(ANNA, BOB), Map.of(), true);
+            ScheduleDayData data = loader.load(info, access, List.of(ANNA, BOB), Map.of(), true);
 
             assertThat(data.warnings()).containsExactly("doctorColours");
-            assertThat(data.doctorColours()).containsExactly(Map.entry(SELF, "#112233"));
+            assertThat(data.doctorColours()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("preventions: a prevention setting that cannot be read warns preventions")
+        void shouldWarnPreventions_whenSettingReadFails() {
+            when(preventionManager.isDisabled()).thenThrow(new IllegalStateException("FAKE failure"));
+
+            ScheduleDayData data = loadBoth(false);
+
+            assertThat(data.warnings()).containsExactly("preventions");
+            assertThat(data.preventions()).isEmpty();
+            assertThat(data.demographics()).hasSize(2);
+            verify(preventionManager, never()).getWarnings(any(), any());
+        }
+
+        @Test
+        @DisplayName("ticklers: a tickler right that cannot be answered warns ticklers")
+        void shouldWarnTicklers_whenRightCheckFails() {
+            when(access.hasPrivilege(eq("_tickler"), eq("r"), isNull()))
+                    .thenThrow(new IllegalStateException("FAKE failure"));
+
+            ScheduleDayData data = loadBoth(false);
+
+            assertThat(data.warnings()).containsExactly("ticklers");
+            assertThat(data.ticklers()).isEmpty();
+            verifyNoInteractions(ticklerDao);
         }
 
         @Test
@@ -308,7 +344,7 @@ class ScheduleDayDataLoaderUnitTest {
         @Test
         @DisplayName("without the tickler read right no tickler is read")
         void shouldSkipTicklers_withoutGlobalRight() {
-            when(security.hasPrivilege(any(), eq("_tickler"), eq("r"), isNull())).thenReturn(false);
+            when(access.hasPrivilege(eq("_tickler"), eq("r"), isNull())).thenReturn(false);
 
             ScheduleDayData data = loadBoth(false);
 
@@ -320,7 +356,7 @@ class ScheduleDayDataLoaderUnitTest {
         @Test
         @DisplayName("a patient the tickler right refuses is left out of the tickler query")
         void shouldSkipPatient_whenPatientTicklerRightRefused() {
-            when(security.hasPrivilege(any(), eq("_tickler"), eq("r"), eq(String.valueOf(BOB)))).thenReturn(false);
+            when(access.hasPrivilege(eq("_tickler"), eq("r"), eq(String.valueOf(BOB)))).thenReturn(false);
 
             ScheduleDayData data = loadBoth(false);
 
@@ -331,7 +367,7 @@ class ScheduleDayDataLoaderUnitTest {
         @Test
         @DisplayName("ticklers are read once per date, keyed by patient and appointment date")
         void shouldQueryOncePerDate_forSeveralDates() {
-            ScheduleDayData data = loader.load(info, List.of(ANNA, BOB),
+            ScheduleDayData data = loader.load(info, access, List.of(ANNA, BOB),
                     dates(ANNA, TODAY, ANNA, TOMORROW, BOB, TOMORROW), false);
 
             verify(ticklerDao, times(2)).findActiveByDemographicNosAndDate(any(), any());
@@ -353,18 +389,31 @@ class ScheduleDayDataLoaderUnitTest {
     }
 
     @Test
-    @DisplayName("MRP colours are read once per provider and only when asked for")
+    @DisplayName("MRP colours are read in one query naming each provider once, and only when asked for")
     void shouldReadColoursOncePerProvider_whenAsked() {
         doReturn(List.of(demographic(ANNA, THIRD), demographic(BOB, THIRD))).when(demographicDao)
                 .getDemographics(anyList());
-        when(userPropertyDao.getProp(THIRD, UserPropertyDAO.COLOR_PROPERTY)).thenReturn(colour("#abcdef"));
+        colourRows.put(THIRD, List.of(colour(THIRD, 3, "#abcdef")));
 
         ScheduleDayData without = loadBoth(false);
         ScheduleDayData with = loadBoth(true);
 
         assertThat(without.doctorColours()).isEmpty();
         assertThat(with.doctorColours()).containsExactly(Map.entry(THIRD, "#abcdef"));
-        verify(userPropertyDao, times(1)).getProp(THIRD, UserPropertyDAO.COLOR_PROPERTY);
+        verify(userPropertyDao, times(1)).getAllProperties(UserPropertyDAO.COLOR_PROPERTY, List.of(THIRD));
+        verify(userPropertyDao, never()).getProp(anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("MRP colours: of a provider's duplicate rows the oldest wins, and a provider without one has none")
+    void shouldTakeOldestColour_whenRowsDuplicated() {
+        colourRows.put(SELF, List.of(colour(SELF, 9, "#999999"), colour(SELF, 4, "#444444"),
+                colour(SELF, 6, null)));
+
+        ScheduleDayData data = loadBoth(true);
+
+        assertThat(data.doctorColours()).containsExactly(Map.entry(SELF, "#444444"));
+        verify(userPropertyDao).getAllProperties(UserPropertyDAO.COLOR_PROPERTY, List.of(SELF, OTHER));
     }
 
     @Test
@@ -372,7 +421,7 @@ class ScheduleDayDataLoaderUnitTest {
     void shouldSkipPregnancy_whenDisabled() {
         pregnancyForms.put(BOB, "FAIL");
 
-        ScheduleDayData data = loader(false).load(info, List.of(ANNA, BOB), Map.of(), false);
+        ScheduleDayData data = loader(false).load(info, access, List.of(ANNA, BOB), Map.of(), false);
 
         assertThat(data.pregnancyForms()).isEmpty();
         assertThat(data.warnings()).isEmpty();

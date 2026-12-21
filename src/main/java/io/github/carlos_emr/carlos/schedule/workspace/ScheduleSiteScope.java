@@ -49,13 +49,16 @@ public record ScheduleSiteScope(boolean multisites, List<String> offered, String
     }
 
     /**
-     * The legacy day sheet's rule for counting an appointment in a provider's header count.
+     * Whether an appointment counts in a provider's header count: exactly when it is drawn
+     * ({@link #shows}). The legacy day sheet also counted, with no site selected, appointments at
+     * sites this login is not offered; under access privacy that would tell the caller how busy a
+     * provider is at a site they may not see, and the count would not match the column.
      *
      * @param location the appointment's site
-     * @return {@code true} unless a site is selected and the appointment is elsewhere
+     * @return {@code true} when the appointment counts
      */
     public boolean counts(String location) {
-        return !multisites || selected == null || selected.equals(location);
+        return shows(location);
     }
 
     /**
@@ -68,9 +71,10 @@ public record ScheduleSiteScope(boolean multisites, List<String> offered, String
      * @return the site to show, or {@code null}
      */
     public String shiftSite(String reason) {
-        if (!multisites || reason == null || !offered.contains(reason)) {
+        String site = reason == null ? null : reason.trim();
+        if (!multisites || site == null || !offered.contains(site)) {
             return null;
         }
-        return selected == null || selected.equals(reason) ? reason : null;
+        return selected == null || selected.equals(site) ? site : null;
     }
 }

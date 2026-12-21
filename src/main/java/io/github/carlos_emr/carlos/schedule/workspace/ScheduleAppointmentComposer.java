@@ -7,8 +7,8 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -109,7 +109,9 @@ public class ScheduleAppointmentComposer {
         }
 
         String name = name(appointment, demographic);
-        String age = demographic == null ? null : demographic.getAgeAsOf(new Date(), context.request().locale());
+        // The page's today, as every other date of the range, rather than the server's clock again.
+        String age = demographic == null ? null
+                : demographic.getAgeAsOf(ScheduleWallClock.date(context.today()), locale(context));
         String timeRange = range(startTime, endTime);
         List<String> ticklers = demographicNo == 0 ? List.of()
                 : data.ticklers().getOrDefault(new TicklerKey(demographicNo, date), List.of());
@@ -136,7 +138,7 @@ public class ScheduleAppointmentComposer {
         ApptStatusData statusData = new ApptStatusData();
         statusData.setApptStatus(status);
         String nextStatus = statusData.getNextStatus();
-        String statusTitle = statusData.getTitleString(context.request().locale());
+        String statusTitle = statusData.getTitleString(locale(context));
         if (statusTitle == null || statusTitle.isEmpty()) {
             statusTitle = statusData.getTitle();
         }
@@ -456,6 +458,12 @@ public class ScheduleAppointmentComposer {
             return settings.patientNameLength();
         }
         return Math.max(1, settings.longNameLength());
+    }
+
+    /** The page's locale, or the server's when the request named none, as {@link ScheduleMessages} reads it. */
+    private static Locale locale(CellContext context) {
+        Locale locale = context.request().locale();
+        return locale == null ? Locale.getDefault() : locale;
     }
 
     private static String trim(String value) {

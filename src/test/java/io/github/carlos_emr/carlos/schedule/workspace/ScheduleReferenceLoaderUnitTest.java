@@ -33,8 +33,8 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleReferenceLoader.Te
 
 /**
  * The clinic's schedule reference data (#7452): template codes keyed by letter with the legacy
- * default colour and a whole-minute duration, reason labels keyed by lookup item id, both held
- * until {@link ScheduleReferenceLoader#invalidate()}, and a failed load never held.
+ * default colour and a whole-minute duration, and reason labels keyed by lookup item id, read
+ * through the DAOs' own evicting caches on every request so an edit from any screen shows at once.
  */
 @Tag("unit")
 @Tag("schedule")
@@ -210,27 +210,12 @@ class ScheduleReferenceLoaderUnitTest {
     }
 
     @Nested
-    @DisplayName("holding")
-    class Holding {
+    @DisplayName("freshness")
+    class Freshness {
 
         @Test
-        @DisplayName("should read the clinic's reference data once while it is held")
-        void shouldReadOnce_whileHeld() {
-            when(templateCodeDao.findAll()).thenReturn(List.of(code('A', "FAKE", "15", "#123456", "")));
-            when(lookupListDao.findByName("reasonCode")).thenReturn(reasons(item(1, "FAKE")));
-
-            loader.templateCodes();
-            loader.templateCodes();
-            loader.reasonLabels();
-            loader.reasonLabels();
-
-            verify(templateCodeDao, times(1)).findAll();
-            verify(lookupListDao, times(1)).findByName("reasonCode");
-        }
-
-        @Test
-        @DisplayName("should read again after invalidate, as a template code edit asks")
-        void shouldReadAgain_afterInvalidate() {
+        @DisplayName("should show an edit at once, from whichever screen made it")
+        void shouldShowEdit_onNextRead() {
             when(templateCodeDao.findAll())
                     .thenReturn(List.of(code('A', "FAKE old", "15", "#123456", "")))
                     .thenReturn(List.of(code('A', "FAKE new", "15", "#123456", "")));
@@ -240,8 +225,6 @@ class ScheduleReferenceLoaderUnitTest {
             loader.templateCodes();
             loader.reasonLabels();
 
-            loader.invalidate();
-
             assertThat(loader.templateCodes().get('A').description()).isEqualTo("FAKE new");
             assertThat(loader.reasonLabels()).containsEntry(1, "FAKE new");
             verify(templateCodeDao, times(2)).findAll();
@@ -249,7 +232,7 @@ class ScheduleReferenceLoaderUnitTest {
         }
 
         @Test
-        @DisplayName("should not hold a failed load, so the next request reads again")
+        @DisplayName("should let a failed read fail, and read again on the next request")
         void shouldReadAgain_afterFailedLoad() {
             when(templateCodeDao.findAll())
                     .thenThrow(new IllegalStateException("FAKE database unavailable"))

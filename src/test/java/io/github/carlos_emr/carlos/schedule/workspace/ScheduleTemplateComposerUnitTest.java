@@ -132,6 +132,26 @@ class ScheduleTemplateComposerUnitTest {
     }
 
     @Test
+    @DisplayName("a timecode longer than the day draws no empty interval and no zero-minute period")
+    void shouldSkipEmptyRuns_whenTimecodeLongerThanDay() {
+        // 2,880 slots of half a minute: each single-slot run rounds to no time, so only runs
+        // that cover at least a minute are drawn.
+        String timecode = "1B".repeat(1440).substring(0, 2878) + "11";
+        List<TemplateEventDto> events = composer.events(Map.of(new Column(SELF, TODAY), timecode), TODAY);
+
+        assertThat(events).isNotEmpty().allSatisfy(event -> {
+            assertThat(event.start()).isNotEqualTo(event.end());
+            assertThat(event.periodMinutes()).isEqualTo(1);
+        });
+        assertThat(events.getFirst().code()).isEqualTo("B");
+        assertThat(events.getLast()).satisfies(last -> {
+            assertThat(last.code()).isEqualTo("1");
+            assertThat(last.start()).isEqualTo("2026-12-21T23:59:00");
+            assertThat(last.end()).isEqualTo("2026-12-22T00:00:00");
+        });
+    }
+
+    @Test
     @DisplayName("same-day is allowed only today and same-week only before a week from today")
     void shouldMarkBookingWindows_relativeToToday() {
         Map<Column, String> timecodes = new LinkedHashMap<>();

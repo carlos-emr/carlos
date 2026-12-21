@@ -36,8 +36,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 
-import io.github.carlos_emr.carlos.commn.dao.SiteDao;
-import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -70,7 +68,6 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
     private ScheduleResourceResolver resourceResolver;
     private ClinicMessageManager clinicMessages;
     private SecurityInfoManager security;
-    private SiteDao siteDao;
     private Properties properties;
     private ScheduleWorkspaceViewModelAssembler assembler;
     private LoggedInInfo info;
@@ -81,10 +78,9 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
         resourceResolver = mock(ScheduleResourceResolver.class);
         clinicMessages = mock(ClinicMessageManager.class);
         security = mock(SecurityInfoManager.class);
-        siteDao = mock(SiteDao.class);
         properties = new Properties();
         assembler = new ScheduleWorkspaceViewModelAssembler(settingsLoader, resourceResolver, clinicMessages, security,
-                siteDao, properties, ScheduleWorkspaceFixtures.clock());
+                properties, ScheduleWorkspaceFixtures.clock());
         info = loggedIn(SELF);
         when(settingsLoader.load(SELF)).thenReturn(settings().build());
         when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(ScheduleSiteScope.SINGLE_SITE);
@@ -426,14 +422,13 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
     }
 
     @Test
-    @DisplayName("in a multisite clinic the offered sites, the selected site and its colour are listed")
+    @DisplayName("in a multisite clinic the scope's offered sites, the selected site and its colour are listed")
     void shouldListSites_whenMultisite() {
         when(settingsLoader.load(SELF)).thenReturn(settings().multisites().build());
+        // The scope holds only colours a style attribute may take; FAKE Annex's unsafe one was dropped.
         when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(new ScheduleSiteScope(true,
                 List.of("FAKE Clinic", "FAKE Annex"), "FAKE Clinic", Map.of("FAKE Clinic", "#00ff00"), Map.of(),
                 List.of(), List.of()));
-        when(siteDao.getAllActiveSites()).thenReturn(List.of(new Site("FAKE Clinic", "FC", "#00ff00", (byte) 1),
-                new Site("FAKE Annex", "FA", "expression(alert(1))", (byte) 1)));
 
         ScheduleWorkspaceViewModel model = assembler.assemble(day(), VIEW, PAGE);
 

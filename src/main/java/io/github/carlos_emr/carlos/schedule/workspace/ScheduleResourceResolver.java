@@ -19,7 +19,6 @@ import org.springframework.stereotype.Service;
 import io.github.carlos_emr.carlos.commn.SiteChoice;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.MyGroup;
 import io.github.carlos_emr.carlos.commn.model.MyGroupAccessRestriction;
@@ -32,8 +31,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Decides which providers a Schedule Workspace view shows, and which groups and sites its selectors
- * offer (#7452). The rules are the legacy day page's ({@code appointmentprovideradminday.jsp}), in
- * its order:
+ * offer (#7452). The columns follow the legacy day page ({@code appointmentprovideradminday.jsp}),
+ * in its order:
  *
  * <ol>
  *   <li>a "group" that is an active provider's number shows that provider alone;</li>
@@ -43,6 +42,15 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *   <li>an empty group, a caller under {@code _team_schedule_only}, or the mobile schedule shows the
  *       caller alone.</li>
  * </ol>
+ *
+ * <p>Every view, the day and week views included, keeps to what the legacy month page lets the
+ * caller see ({@link Reach}): nothing hidden by the caller's {@code mygroup_access_restriction} rows,
+ * only the caller's team under {@code _team_schedule_only}, and in a multisite clinic only the
+ * selected site's, or under access privacy the caller's sites', providers and groups. The legacy day
+ * page applies these rules to its selector but not to a saved group or provider, nor to a group's
+ * members; the workspace applies them to all three, so neither a stale saved choice nor an address
+ * reaches a column the selector withholds. A saved choice it no longer offers falls back to the
+ * caller's own schedule, as the selector then shows the default.</p>
  *
  * <p>The week view always shows its one provider. Hiding providers who are not scheduled that day
  * ({@code viewall=0}) needs the day's schedule rows and is applied by
@@ -60,18 +68,15 @@ public class ScheduleResourceResolver {
 
     private final SecurityInfoManager securityInfoManager;
     private final SiteDao siteDao;
-    private final ProviderSiteDao providerSiteDao;
     private final MyGroupDao myGroupDao;
     private final MyGroupAccessRestrictionDao restrictionDao;
     private final ProviderDao providerDao;
 
     @Autowired
-    public ScheduleResourceResolver(SecurityInfoManager securityInfoManager, SiteDao siteDao,
-                                    ProviderSiteDao providerSiteDao, MyGroupDao myGroupDao,
+    public ScheduleResourceResolver(SecurityInfoManager securityInfoManager, SiteDao siteDao, MyGroupDao myGroupDao,
                                     MyGroupAccessRestrictionDao restrictionDao, ProviderDao providerDao) {
         this.securityInfoManager = securityInfoManager;
         this.siteDao = siteDao;
-        this.providerSiteDao = providerSiteDao;
         this.myGroupDao = myGroupDao;
         this.restrictionDao = restrictionDao;
         this.providerDao = providerDao;
@@ -115,8 +120,10 @@ public class ScheduleResourceResolver {
             groupNos = nonNull(siteDao.getGroupBySiteManagerProviderNo(providerNo));
         }
         List<String> offered = new ArrayList<>();
-        for (Site site : offeredSites) {
-            offered.add(site.getName());
+        for (Site site : nonNull(offeredSites)) {
+            if (site != null && site.getName() != null) {
+                offered.add(site.getName());
+            }
         }
         return new ScheduleSiteScope(true, List.copyOf(offered), selected, Map.copyOf(colours),
                 Map.copyOf(shortNames), List.copyOf(providerNos), List.copyOf(groupNos));
@@ -137,29 +144,29 @@ public class ScheduleResourceResolver {
         if (request.mode() == ScheduleWorkspaceMode.WEEK) {
             return named(List.of(request.weekProvider()), self);
         }
+        Reach reach = reach(request.loggedInInfo(), sites);
         String group = settings.myGroupNo();
-        Provider groupProvider = activeProvider(group);
-        if (groupProvider != null) {
+        // The mobile schedule shows the caller alone, whatever was saved on another device; a zoom
+        // the address asks for is checked by mayView before it gets here.
+        Provider groupProvider = mobile ? null : activeProvider(group);
+        if (groupProvider != null && reach.provider(groupProvider.getProviderNo())) {
             return named(List.of(groupProvider.getProviderNo()), self);
         }
         if (request.zoomed()) {
             return named(List.of(request.zoomProvider()), self);
         }
-        if (mobile || teamScheduleOnly(request.loggedInInfo())) {
+        if (mobile || groupProvider != null || !reach.group(group)) {
+            // A saved provider or group the caller may no longer see falls back to their own
+            // schedule, as the selector then shows the default.
             return named(List.of(self), self);
         }
         List<MyGroup> members = new ArrayList<>(nonNull(myGroupDao.getGroupByGroupNo(group)));
-        List<String> providerNos = new ArrayList<>();
-        if (sites.selected() != null) {
-            Set<String> atSite = new HashSet<>(nonNull(providerSiteDao.findByProviderNoBySiteName(sites.selected())));
-            for (MyGroup member : members) {
-                if (atSite.contains(member.getId().getProviderNo())) {
-                    providerNos.add(member.getId().getProviderNo());
-                }
-            }
-        } else {
+        if (sites.selected() == null) {
             members.sort(MyGroup.MyGroupNoViewOrderComparator);
-            for (MyGroup member : members) {
+        }
+        List<String> providerNos = new ArrayList<>();
+        for (MyGroup member : members) {
+            if (reach.provider(member.getId().getProviderNo())) {
                 providerNos.add(member.getId().getProviderNo());
             }
         }
@@ -187,26 +194,13 @@ public class ScheduleResourceResolver {
                                                ScheduleSiteScope sites) {
         LoggedInInfo loggedInInfo = request.loggedInInfo();
         String self = request.providerNo();
-        Set<String> restrictedKeys = restrictedKeys(loggedInInfo);
-        Set<String> restricted = ScheduleWeekLink.restrictedProviders(restrictedKeys,
-                group -> nonNull(myGroupDao.getGroupByGroupNo(group)));
-        boolean teamOnly = teamScheduleOnly(loggedInInfo);
-        Set<String> team = new HashSet<>();
-        if (teamOnly) {
-            Provider viewer = providerDao.getProvider(self);
-            if (viewer != null && viewer.getTeam() != null && !viewer.getTeam().isBlank()) {
-                team.addAll(nonNull(providerDao.getProvidersInTeam(viewer.getTeam())));
-            }
-            team.add(self);
-        }
-        boolean scopeSite = sites.multisites() && (sites.selected() != null
-                || SiteChoice.hasAccessPrivacy(securityInfoManager, loggedInInfo));
-        List<String> active = new ArrayList<>();
+        Reach reach = reach(loggedInInfo, sites);
+        List<String> visible = new ArrayList<>();
         for (Provider provider : nonNull(providerDao.getActiveProviders())) {
-            active.add(provider.getProviderNo());
+            if (reach.provider(provider.getProviderNo())) {
+                visible.add(provider.getProviderNo());
+            }
         }
-        Set<String> visible = ScheduleWeekLink.monthProviders(active, restricted, teamOnly, team, scopeSite,
-                sites.providerNos());
         List<String> chosen = new ArrayList<>();
         String group = settings.myGroupNo();
         if (request.allProviders()) {
@@ -217,8 +211,8 @@ public class ScheduleResourceResolver {
             chosen.add(group);
         } else if (ScheduleWorkspaceSettings.DEFAULT_GROUP.equals(group)) {
             chosen.add(self);
-        } else if (!restrictedKeys.contains(group)
-                && (!scopeSite || sites.groupNos().contains(group))) {
+        } else if (!reach.restrictedKeys().contains(group)
+                && (!reach.scopeSite() || sites.groupNos().contains(group))) {
             List<MyGroup> members = new ArrayList<>(nonNull(myGroupDao.getGroupByGroupNo(group)));
             members.sort(MyGroup.MyGroupNoViewOrderComparator);
             for (MyGroup member : members) {
@@ -230,10 +224,10 @@ public class ScheduleResourceResolver {
     }
 
     /**
-     * Whether the caller may open one provider's schedule in this workspace: their own, one of the
-     * columns their saved view lists, or a provider the group selector offers them. A week view, a
-     * zoomed day sheet and a move's target column are all checked here, so an address cannot reach
-     * a schedule the selector withholds.
+     * Whether the caller may open one provider's schedule in this workspace: their own, or a provider
+     * within their {@link Reach} that their saved view lists or the group selector offers. A week
+     * view, a zoomed day sheet, a move's target column and the column a moved appointment leaves are
+     * all checked here, so an address cannot reach a schedule the selector withholds.
      *
      * @param loggedInInfo the caller
      * @param settings     the caller's settings
@@ -266,32 +260,28 @@ public class ScheduleResourceResolver {
     }
 
     /**
-     * The choices of the group selector, as the legacy day page lists them: under
-     * {@code _team_schedule_only} the active providers only; otherwise every group then every active
-     * provider. Groups and providers the caller is restricted from ({@code mygroup_access_restriction})
-     * are left out, and in a multisite clinic so are those outside the site filter.
+     * The choices of the group selector, in the legacy day page's order: every group the caller may
+     * see, then every active provider they may see ({@link Reach}). Under {@code _team_schedule_only}
+     * no group is offered, as the legacy page offers none, and only the caller's team is.
      *
      * @param loggedInInfo the caller
      * @param sites        the view's sites
      * @return the choices in display order
      */
     public List<GroupOption> groupOptions(LoggedInInfo loggedInInfo, ScheduleSiteScope sites) {
-        Set<String> restricted = restrictedKeys(loggedInInfo);
-        boolean teamOnly = teamScheduleOnly(loggedInInfo);
+        Reach reach = reach(loggedInInfo, sites);
         List<GroupOption> options = new ArrayList<>();
-        if (!teamOnly) {
+        if (!reach.teamOnly()) {
             for (MyGroup group : nonNull(myGroupDao.searchmygroupno())) {
                 String name = group.getId().getMyGroupNo();
-                if (!restricted.contains(name) && (sites.groupNos().isEmpty() || sites.groupNos().contains(name))) {
+                if (reach.group(name)) {
                     options.add(new GroupOption(GROUP_PREFIX + name, name, true));
                 }
             }
         }
         for (Provider provider : nonNull(providerDao.getActiveProviders())) {
-            String providerNo = provider.getProviderNo();
-            if (!restricted.contains(providerNo)
-                    && (teamOnly || sites.providerNos().isEmpty() || sites.providerNos().contains(providerNo))) {
-                options.add(new GroupOption(providerNo, provider.getFormattedName(), false));
+            if (reach.provider(provider.getProviderNo())) {
+                options.add(new GroupOption(provider.getProviderNo(), provider.getFormattedName(), false));
             }
         }
         return options;
@@ -312,6 +302,70 @@ public class ScheduleResourceResolver {
             restricted.add(restriction.getMyGroupNo());
         }
         return restricted;
+    }
+
+    /**
+     * What the caller may be shown, by the legacy month page's rules.
+     *
+     * @param loggedInInfo the caller
+     * @param sites        the view's sites
+     * @return the caller's reach
+     */
+    private Reach reach(LoggedInInfo loggedInInfo, ScheduleSiteScope sites) {
+        Set<String> restrictedKeys = restrictedKeys(loggedInInfo);
+        Set<String> restricted = ScheduleWeekLink.restrictedProviders(restrictedKeys,
+                group -> nonNull(myGroupDao.getGroupByGroupNo(group)));
+        boolean teamOnly = teamScheduleOnly(loggedInInfo);
+        Set<String> team = new HashSet<>();
+        if (teamOnly) {
+            String self = loggedInInfo.getLoggedInProviderNo();
+            Provider viewer = providerDao.getProvider(self);
+            if (viewer != null && viewer.getTeam() != null && !viewer.getTeam().isBlank()) {
+                team.addAll(nonNull(providerDao.getProvidersInTeam(viewer.getTeam())));
+            }
+            team.add(self);
+        }
+        boolean scopeSite = sites.multisites() && (sites.selected() != null
+                || SiteChoice.hasAccessPrivacy(securityInfoManager, loggedInInfo));
+        return new Reach(Set.copyOf(restrictedKeys), Set.copyOf(restricted), teamOnly, Set.copyOf(team), scopeSite,
+                Set.copyOf(sites.providerNos()), Set.copyOf(sites.groupNos()));
+    }
+
+    /**
+     * What a caller may be shown in any workspace view, as the legacy month page decides it
+     * ({@code appointmentprovideradminmonth.jsp}).
+     *
+     * @param restrictedKeys the groups and providers the caller's {@code mygroup_access_restriction}
+     *                       rows name
+     * @param restricted     those providers and the members of those groups
+     * @param teamOnly       whether the caller is under {@code _team_schedule_only}
+     * @param team           the caller's team and the caller, when {@code teamOnly}
+     * @param scopeSite      whether a site is selected, or access privacy limits the caller to their
+     *                       sites, in a multisite clinic
+     * @param siteProviders  the providers of that scope
+     * @param siteGroups     the groups of that scope
+     */
+    record Reach(Set<String> restrictedKeys, Set<String> restricted, boolean teamOnly, Set<String> team,
+                 boolean scopeSite, Set<String> siteProviders, Set<String> siteGroups) {
+
+        /**
+         * @param providerNo a provider
+         * @return whether the provider's schedule may be shown
+         */
+        boolean provider(String providerNo) {
+            return providerNo != null && !restricted.contains(providerNo)
+                    && (!teamOnly || team.contains(providerNo))
+                    && (!scopeSite || siteProviders.contains(providerNo));
+        }
+
+        /**
+         * @param group a group name
+         * @return whether the group may be offered and shown; never under {@code _team_schedule_only}
+         */
+        boolean group(String group) {
+            return !teamOnly && group != null && !restrictedKeys.contains(group)
+                    && (!scopeSite || siteGroups.contains(group));
+        }
     }
 
     private Provider activeProvider(String providerNo) {

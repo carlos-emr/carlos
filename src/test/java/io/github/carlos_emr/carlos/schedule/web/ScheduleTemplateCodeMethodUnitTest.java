@@ -51,8 +51,6 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
         var request = new MockHttpServletRequest(method, "/schedule/templateCode");
         var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao.class);
-        var references = createAndRegisterMock(
-                io.github.carlos_emr.carlos.schedule.workspace.ScheduleReferenceLoader.class);
         if ("Delete".equals(operation)) {
             var existing = org.mockito.Mockito.mock(io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode.class);
             when(existing.getId()).thenReturn(23);
@@ -71,14 +69,10 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
             assertThat(response.getStatus()).isEqualTo(200);
             if ("Save".equals(operation)) {
                 org.mockito.Mockito.verify(dao).persist(any());
-                // The Schedule Workspace's cached codes are dropped so the change shows at once.
-                org.mockito.Mockito.verify(references).invalidate();
             } else if ("Delete".equals(operation)) {
                 org.mockito.Mockito.verify(dao).remove(23);
-                org.mockito.Mockito.verify(references).invalidate();
             } else {
                 org.mockito.Mockito.verifyNoInteractions(dao);
-                org.mockito.Mockito.verifyNoInteractions(references);
             }
         }
     }
@@ -113,7 +107,6 @@ class ScheduleTemplateCodeMethodUnitTest extends CarlosUnitTestBase {
         var security = createAndRegisterMock(SecurityInfoManager.class);
         when(security.hasPrivilege(any(), eq("_admin.schedule"), eq("w"), isNull())).thenReturn(true);
         var dao = createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao.class);
-        createAndRegisterMock(io.github.carlos_emr.carlos.schedule.workspace.ScheduleReferenceLoader.class);
         var request = new MockHttpServletRequest("POST", "/schedule/templateCode");
         request.setParameter("code", "A");
         request.setParameter("color", colour);

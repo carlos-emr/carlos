@@ -27,10 +27,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.github.carlos_emr.CarlosProperties;
-import io.github.carlos_emr.carlos.commn.SiteChoice;
-import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.commn.model.SystemMessage;
 import io.github.carlos_emr.carlos.managers.ClinicMessageManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -219,7 +216,6 @@ public class ScheduleWorkspaceViewModelAssembler {
     private final ScheduleResourceResolver resourceResolver;
     private final ClinicMessageManager clinicMessageManager;
     private final SecurityInfoManager securityInfoManager;
-    private final SiteDao siteDao;
     private final Properties properties;
     private final Clock clock;
 
@@ -231,27 +227,25 @@ public class ScheduleWorkspaceViewModelAssembler {
      * @param resourceResolver     decides which provider columns the caller is offered
      * @param clinicMessageManager reads the clinic's banner message
      * @param securityInfoManager  checks the privileges that show or hide page controls
-     * @param siteDao              reads the sites for the site chooser
      */
     @Autowired
     public ScheduleWorkspaceViewModelAssembler(ScheduleWorkspaceSettingsLoader settingsLoader,
                                                ScheduleResourceResolver resourceResolver,
                                                ClinicMessageManager clinicMessageManager,
-                                               SecurityInfoManager securityInfoManager, SiteDao siteDao) {
-        this(settingsLoader, resourceResolver, clinicMessageManager, securityInfoManager, siteDao,
+                                               SecurityInfoManager securityInfoManager) {
+        this(settingsLoader, resourceResolver, clinicMessageManager, securityInfoManager,
                 CarlosProperties.getInstance(), Clock.systemDefaultZone());
     }
 
     ScheduleWorkspaceViewModelAssembler(ScheduleWorkspaceSettingsLoader settingsLoader,
                                         ScheduleResourceResolver resourceResolver,
                                         ClinicMessageManager clinicMessageManager,
-                                        SecurityInfoManager securityInfoManager, SiteDao siteDao,
+                                        SecurityInfoManager securityInfoManager,
                                         Properties properties, Clock clock) {
         this.settingsLoader = settingsLoader;
         this.resourceResolver = resourceResolver;
         this.clinicMessageManager = clinicMessageManager;
         this.securityInfoManager = securityInfoManager;
-        this.siteDao = siteDao;
         this.properties = properties;
         this.clock = clock;
     }
@@ -289,7 +283,7 @@ public class ScheduleWorkspaceViewModelAssembler {
         boolean canMonth = has(loggedInInfo, "_month", SecurityInfoManager.READ);
         boolean groupSessionOnly = view.sessionGroup() != null;
 
-        List<ScheduleWorkspaceViewModel.SiteOption> siteOptions = siteOptions(loggedInInfo, settings.multisites());
+        List<ScheduleWorkspaceViewModel.SiteOption> siteOptions = siteOptions(sites);
         String selectedSite = sites.selected() == null ? "" : sites.selected();
         String selectedSiteColour = sites.selected() == null ? ""
                 : sites.colours().getOrDefault(sites.selected(), "");
@@ -368,18 +362,11 @@ public class ScheduleWorkspaceViewModelAssembler {
         return group != null ? group : ScheduleWorkspaceSettings.DEFAULT_GROUP;
     }
 
-    private List<ScheduleWorkspaceViewModel.SiteOption> siteOptions(LoggedInInfo loggedInInfo, boolean multisites) {
-        if (!multisites) {
-            return List.of();
-        }
+    /** The site selector's choices: the sites the scope offers, with their colours, read once per page. */
+    private static List<ScheduleWorkspaceViewModel.SiteOption> siteOptions(ScheduleSiteScope sites) {
         List<ScheduleWorkspaceViewModel.SiteOption> options = new ArrayList<>();
-        List<Site> offered = SiteChoice.offeredSites(siteDao, loggedInInfo.getLoggedInProviderNo(),
-                SiteChoice.hasAccessPrivacy(securityInfoManager, loggedInInfo));
-        for (Site site : offered == null ? List.<Site>of() : offered) {
-            if (site.getName() != null) {
-                options.add(new ScheduleWorkspaceViewModel.SiteOption(site.getName(),
-                        SiteChoice.cssColor(site.getBgColor(), "")));
-            }
+        for (String site : sites.offered()) {
+            options.add(new ScheduleWorkspaceViewModel.SiteOption(site, sites.colours().getOrDefault(site, "")));
         }
         return List.copyOf(options);
     }

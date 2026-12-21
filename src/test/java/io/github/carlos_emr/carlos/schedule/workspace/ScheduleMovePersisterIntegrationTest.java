@@ -20,6 +20,7 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
@@ -150,8 +151,11 @@ class ScheduleMovePersisterIntegrationTest {
         ReflectionTestUtils.setField(manager, "appointmentArchiveDao", archives);
         ReflectionTestUtils.setField(manager, "securityInfoManager", security);
         ScheduleManager transactional = transactional(manager, ScheduleManager.class);
-        persister = transactional(new ScheduleMovePersister(scheduleDates, appointments, holdFirstEdit(transactional)),
-                ScheduleMovePersister.class);
+        // The slot's template rule is read again under the lock; these slots have none.
+        var templates = mock(ScheduleTemplateComposer.class);
+        when(templates.codeAt(any(), any(), any())).thenReturn(Optional.empty());
+        persister = transactional(new ScheduleMovePersister(scheduleDates, appointments, holdFirstEdit(transactional),
+                templates), ScheduleMovePersister.class);
 
         tx(em -> {
             em.createNativeQuery("CREATE TABLE provider (provider_no VARCHAR(6) NOT NULL PRIMARY KEY)").executeUpdate();
@@ -262,7 +266,7 @@ class ScheduleMovePersisterIntegrationTest {
     @DisplayName("should refuse a move whose appointment changed after the page drew it, nothing stored")
     void shouldRefuseTheMove_whenTheAppointmentChangedSinceTheCheck() {
         int moving = appointment(FROM, DAY, LocalTime.of(10, 0), LocalTime.of(10, 14), "t");
-        var outdated = new ScheduleMoveValidator.Move(moving, "1000", FROM, TARGET, NINE, List.of(), Set.of());
+        var outdated = new ScheduleMoveValidator.Move(moving, "1000", FROM, null, TARGET, NINE, Set.of());
 
         assertThatThrownBy(() -> store(clientA, outdated)).isInstanceOf(AppointmentUpdateException.class)
                 .extracting(failure -> ((AppointmentUpdateException) failure).getReason())
@@ -275,7 +279,7 @@ class ScheduleMovePersisterIntegrationTest {
     @DisplayName("should refuse a move to a column whose provider is no longer on file")
     void shouldRefuseTheMove_whenTheTargetProviderIsNotOnFile() {
         int moving = appointment(FROM, DAY, LocalTime.of(10, 0), LocalTime.of(10, 14), "t");
-        var gone = new ScheduleMoveValidator.Move(moving, version(moving), FROM, "FAKE09", NINE, List.of(), Set.of());
+        var gone = new ScheduleMoveValidator.Move(moving, version(moving), FROM, null, "FAKE09", NINE, Set.of());
 
         ScheduleMovePersister.Outcome outcome = store(clientA, gone);
 
@@ -293,7 +297,7 @@ class ScheduleMovePersisterIntegrationTest {
     }
 
     private ScheduleMoveValidator.Move move(int appointmentNo, Set<String> acknowledged) {
-        return new ScheduleMoveValidator.Move(appointmentNo, version(appointmentNo), FROM, TARGET, NINE, List.of(),
+        return new ScheduleMoveValidator.Move(appointmentNo, version(appointmentNo), FROM, null, TARGET, NINE,
                 acknowledged);
     }
 

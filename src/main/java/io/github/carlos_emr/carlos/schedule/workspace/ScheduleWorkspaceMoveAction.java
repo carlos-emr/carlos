@@ -110,6 +110,10 @@ public class ScheduleWorkspaceMoveAction extends ActionSupport {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
             return NONE;
         }
+        if (outcome.rule() != null) {
+            ScheduleJson.error(response, 422, outcome.rule());
+            return NONE;
+        }
         if (outcome.moved() == null) {
             ScheduleJson.write(response, ScheduleMoveValidator.PRECONDITION_REQUIRED,
                     new ScheduleJson.ErrorDto("confirm", outcome.confirm()));

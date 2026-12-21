@@ -4,6 +4,8 @@
  */
 package io.github.carlos_emr.carlos.schedule.workspace;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -30,18 +32,23 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * into the same free slot at the same moment would both pass it. This transaction first takes the
  * provider row lock every booking path takes ({@code ScheduleDateDao.lockProviderForScheduleChange}:
  * the Add Appointment form, REST, the SOAP reservation, schedule overrides), then reads the target
- * day with the booking path's locking read, previous-day overnight visits included. A move whose new
- * interval now meets another active appointment, and whose user has not confirmed an overlap, is
- * refused with the confirmation list again, nothing stored.</p>
+ * day with the booking path's locking read, previous-day overnight visits included, and then the
+ * target slot's template rule. A move the rule now refuses is refused with that rule; a move whose
+ * rule or new interval now needs a confirmation the user has not given (a template or date override
+ * changed in between, or another appointment took the slot) is refused with the confirmation list
+ * again. Nothing is stored either way. Schedule overrides take the same provider lock, so the rule
+ * read here is the one in force when the move commits.</p>
  *
  * <p>A move between columns locks both providers, in one order (by provider number), so two users
  * swapping appointments between the same two columns wait for each other instead of deadlocking.
  * The column the appointment leaves is the one {@link ScheduleMoveValidator} saw; if the appointment
- * has been moved or edited since, its version has changed and the move is refused as stale.
+ * has been moved or edited since (its version, provider or site differs), the move is refused as
+ * stale, and a deleted one as not found.
  * The edit itself is {@link ScheduleManager#updateAppointment}: it joins this transaction, so the
  * lock is held until the moved row commits.</p>
  *
- * <p>Nothing is read before the provider locks, and every read after them is a locking read. MariaDB
+ * <p>Nothing is read before the provider locks, and the appointment rows are read with locking
+ * reads; the template, which no move changes, is read after them. MariaDB
  * (11.6 and later, {@code innodb_snapshot_isolation}) takes a REPEATABLE READ transaction's snapshot
  * at its first plain read, and refuses a later locking read of a row committed after that snapshot
  * ("Record has changed since last read"). A plain read before the lock wait would therefore make
@@ -56,18 +63,28 @@ public class ScheduleMovePersister {
     private final ScheduleDateDao scheduleDateDao;
     private final OscarAppointmentDao appointmentDao;
     private final ScheduleManager scheduleManager;
+    private final ScheduleTemplateComposer templateComposer;
+    private final Clock clock;
 
     /**
-     * @param scheduleDateDao the provider lock shared with every booking path
-     * @param appointmentDao  the locking read of the target day
-     * @param scheduleManager the versioned, archived and audited appointment edit
+     * @param scheduleDateDao  the provider lock shared with every booking path
+     * @param appointmentDao   the locking read of the target day
+     * @param scheduleManager  the versioned, archived and audited appointment edit
+     * @param templateComposer the target slot's template rule
      */
     @Autowired
     public ScheduleMovePersister(ScheduleDateDao scheduleDateDao, OscarAppointmentDao appointmentDao,
-                                 ScheduleManager scheduleManager) {
+                                 ScheduleManager scheduleManager, ScheduleTemplateComposer templateComposer) {
+        this(scheduleDateDao, appointmentDao, scheduleManager, templateComposer, Clock.systemDefaultZone());
+    }
+
+    ScheduleMovePersister(ScheduleDateDao scheduleDateDao, OscarAppointmentDao appointmentDao,
+                          ScheduleManager scheduleManager, ScheduleTemplateComposer templateComposer, Clock clock) {
         this.scheduleDateDao = scheduleDateDao;
         this.appointmentDao = appointmentDao;
         this.scheduleManager = scheduleManager;
+        this.templateComposer = templateComposer;
+        this.clock = clock;
     }
 
     /**
@@ -75,8 +92,9 @@ public class ScheduleMovePersister {
      *
      * @param loggedInInfo the caller
      * @param move         the validated move
-     * @return the stored appointment, or what the user must confirm first
-     * @throws AppointmentUpdateException {@code NOT_FOUND} for a missing appointment,
+     * @return the stored appointment, the rule that now refuses the move, or what the user must
+     *         confirm first
+     * @throws AppointmentUpdateException {@code NOT_FOUND} for a missing or deleted appointment,
      *                                    {@code STALE_VERSION} for one changed since the check, or the
      *                                    versioned edit's own refusal
      * @throws SecurityException          when the caller may not write the patient's appointment
@@ -96,21 +114,29 @@ public class ScheduleMovePersister {
         }
         // Provider first, then the rows: the booking path's lock order.
         Appointment current = appointmentDao.findForUpdate(move.appointmentNo());
-        if (current == null) {
+        if (ScheduleMoveValidator.isGone(current)) {
             throw new AppointmentUpdateException(AppointmentUpdateException.Reason.NOT_FOUND);
         }
         if (!Objects.equals(current.getProviderNo(), move.sourceProviderNo())
+                || !Objects.equals(current.getLocation(), move.sourceLocation())
                 || !current.getEditVersion().equals(move.editVersion())) {
-            // Changed since the check: the column it leaves may not be the one locked above.
+            // Changed since the check: the column it leaves may not be the one locked above, nor the
+            // site the validator allowed.
             throw new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION);
         }
-        List<String> confirm = new ArrayList<>(move.template());
-        if (ScheduleMoveValidator.overlaps(appointmentDao.findDayForBooking(move.providerNo(),
-                ScheduleWallClock.date(move.stored().date())), move.appointmentNo(), move.stored())) {
+        LocalDate date = move.stored().date();
+        List<Appointment> day = appointmentDao.findDayForBooking(move.providerNo(), ScheduleWallClock.date(date));
+        List<String> confirm = new ArrayList<>();
+        String refused = ScheduleMoveValidator.templateRule(templateComposer.codeAt(move.providerNo(), date,
+                move.stored().start()), date, LocalDate.now(clock), confirm);
+        if (refused != null) {
+            return Outcome.ruleRefused(refused);
+        }
+        if (ScheduleMoveValidator.overlaps(day, move.appointmentNo(), move.stored())) {
             confirm.add(ScheduleMoveValidator.OVERLAP);
         }
         if (!move.acknowledged().containsAll(confirm)) {
-            return new Outcome(null, List.copyOf(confirm), false);
+            return new Outcome(null, List.copyOf(confirm), false, null);
         }
         Appointment moved = scheduleManager.updateAppointment(loggedInInfo, move.appointmentNo(), move.editVersion(),
                 AppointmentUpdateAction.UPDATE, appointment -> {
@@ -119,21 +145,27 @@ public class ScheduleMovePersister {
                     appointment.setEndTime(ScheduleWallClock.time(move.stored().end()));
                     appointment.setProviderNo(move.providerNo());
                 });
-        return new Outcome(moved, null, false);
+        return new Outcome(moved, null, false, null);
     }
 
     /**
      * What came of a move.
      *
      * @param moved     the stored appointment, or {@code null} when nothing was stored
-     * @param confirm   what the user must confirm first, when an overlap appeared since the
-     *                  validator's check
+     * @param confirm   what the user must confirm first, when the slot's rule or an overlap has changed
+     *                  since the validator's check
      * @param forbidden whether the target column is no longer a provider on file
+     * @param rule      the template rule that now refuses the move ({@code templateSameDay} or
+     *                  {@code templateSameWeek}), or {@code null}
      */
-    public record Outcome(Appointment moved, List<String> confirm, boolean forbidden) {
+    public record Outcome(Appointment moved, List<String> confirm, boolean forbidden, String rule) {
 
         static Outcome targetRefused() {
-            return new Outcome(null, null, true);
+            return new Outcome(null, null, true, null);
+        }
+
+        static Outcome ruleRefused(String rule) {
+            return new Outcome(null, null, false, rule);
         }
     }
 }

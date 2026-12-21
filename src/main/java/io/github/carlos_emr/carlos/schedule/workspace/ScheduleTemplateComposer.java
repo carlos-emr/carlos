@@ -151,16 +151,18 @@ public class ScheduleTemplateComposer {
                 run++;
             }
             ScheduleReferenceLoader.TemplateCode code = codes.get(letter);
-            if (code != null) {
-                int startMinute = i * MINUTES_PER_DAY / length;
-                int endMinute = run * MINUTES_PER_DAY / length;
+            int startMinute = i * MINUTES_PER_DAY / length;
+            int endMinute = run * MINUTES_PER_DAY / length;
+            // A timecode longer than the day has slots shorter than a minute; a run that rounds to
+            // no time at all draws nothing rather than an empty interval.
+            if (code != null && endMinute > startMinute) {
                 events.add(new TemplateEventDto(column.providerNo(),
                         ScheduleWallClock.iso(column.date().atTime(time(startMinute))),
                         ScheduleWallClock.iso(endMinute >= MINUTES_PER_DAY
                                 ? column.date().plusDays(1).atStartOfDay()
                                 : column.date().atTime(time(endMinute))),
                         String.valueOf(letter), code.description(), code.colour(), code.confirm(),
-                        code.duration(), allowDay, allowWeek, MINUTES_PER_DAY / length));
+                        code.duration(), allowDay, allowWeek, Math.max(1, MINUTES_PER_DAY / length)));
             }
             i = run;
         }

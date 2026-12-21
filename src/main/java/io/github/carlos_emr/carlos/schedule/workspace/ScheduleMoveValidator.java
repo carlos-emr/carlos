@@ -19,6 +19,8 @@ import org.springframework.stereotype.Component;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 
@@ -32,8 +34,13 @@ import jakarta.servlet.http.HttpServletRequest;
  *   <li>the target column is one the caller's own selector offers: 403;</li>
  *   <li>the interval is not empty and ends on the day it starts, as an appointment row stores one
  *       date: 422 {@code crossesMidnight};</li>
- *   <li>the appointment still exists (404 {@code notFound}) and is still the version the page drew
- *       (409 {@code stale});</li>
+ *   <li>the appointment exists and is not deleted ({@code status D}, never drawn): 404
+ *       {@code notFound};</li>
+ *   <li>the caller may write the patient's appointments ({@link AppointmentPatientAccess}), the
+ *       appointment is at a site the view draws, and the column it leaves is one the caller may see:
+ *       403. These come before anything else is said about the appointment, so a caller who may not
+ *       see it learns nothing of its version, its slot or its neighbours;</li>
+ *   <li>it is still the version the page drew: 409 {@code stale};</li>
  *   <li>the target slot's template rule, as the legacy booking prompt: a same-day ({@code Day}) or
  *       same-week ({@code Wk}) code refuses a date outside its window (422 {@code templateSameDay}
  *       or {@code templateSameWeek}); a {@code Yes} code, or an on-call ({@code Onc}) code on another
@@ -46,7 +53,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * once and sends the move again with {@code acknowledged} set to the codes the user confirmed, comma
  * separated. A move is accepted only when every code it needs is among them: confirming one prompt
  * never covers a different one that has appeared since. {@link ScheduleMovePersister} checks the
- * overlap again under the provider lock before storing.</p>
+ * slot's template rule and the overlap again under the provider lock before storing.</p>
  *
  * @since 2026-12-21
  */
@@ -66,27 +73,34 @@ public class ScheduleMoveValidator {
     static final String CONFIRM_ON_CALL = "confirmOnCall";
     /** Another active appointment of the target provider meets the new interval. */
     static final String OVERLAP = "overlap";
+    /** The status of a deleted appointment, which no schedule draws. */
+    private static final String DELETED = "D";
     private static final Set<String> CONFIRM_CODES = Set.of(CONFIRM_BOOKING, CONFIRM_ON_CALL, OVERLAP);
 
     private final ScheduleWorkspaceSettingsLoader settingsLoader;
     private final ScheduleResourceResolver resourceResolver;
     private final ScheduleTemplateComposer templateComposer;
     private final OscarAppointmentDao appointmentDao;
+    private final SecurityInfoManager securityInfoManager;
     private final Clock clock;
 
     @Autowired
     public ScheduleMoveValidator(ScheduleWorkspaceSettingsLoader settingsLoader,
                                  ScheduleResourceResolver resourceResolver,
-                                 ScheduleTemplateComposer templateComposer, OscarAppointmentDao appointmentDao) {
-        this(settingsLoader, resourceResolver, templateComposer, appointmentDao, Clock.systemDefaultZone());
+                                 ScheduleTemplateComposer templateComposer, OscarAppointmentDao appointmentDao,
+                                 SecurityInfoManager securityInfoManager) {
+        this(settingsLoader, resourceResolver, templateComposer, appointmentDao, securityInfoManager,
+                Clock.systemDefaultZone());
     }
 
     ScheduleMoveValidator(ScheduleWorkspaceSettingsLoader settingsLoader, ScheduleResourceResolver resourceResolver,
-                          ScheduleTemplateComposer templateComposer, OscarAppointmentDao appointmentDao, Clock clock) {
+                          ScheduleTemplateComposer templateComposer, OscarAppointmentDao appointmentDao,
+                          SecurityInfoManager securityInfoManager, Clock clock) {
         this.settingsLoader = settingsLoader;
         this.resourceResolver = resourceResolver;
         this.templateComposer = templateComposer;
         this.appointmentDao = appointmentDao;
+        this.securityInfoManager = securityInfoManager;
         this.clock = clock;
     }
 
@@ -131,34 +145,24 @@ public class ScheduleMoveValidator {
         // persister which column the appointment leaves, so it can take that column's lock before it
         // reads anything itself.
         Appointment current = appointmentDao.find(id);
-        if (current == null) {
+        if (isGone(current)) {
             return Result.refused(404, "notFound");
+        }
+        if (!mayMove(loggedInInfo, settings, sites, view.mobile(), current)) {
+            return Result.refused(403, "forbidden");
         }
         if (!version.equals(current.getEditVersion())) {
             return Result.refused(409, "stale");
         }
         LocalDate date = start.toLocalDate();
-        LocalDate today = LocalDate.now(clock);
         List<String> confirm = new ArrayList<>();
-        Optional<ScheduleReferenceLoader.TemplateCode> code = templateComposer.codeAt(providerNo, date,
-                start.toLocalTime());
-        if (code.isPresent()) {
-            String rule = code.get().confirm();
-            if ("Day".equals(rule) && !date.equals(today)) {
-                return Result.refused(UNPROCESSABLE, "templateSameDay");
-            }
-            if ("Wk".equals(rule) && !date.isBefore(today.plusDays(7))) {
-                return Result.refused(UNPROCESSABLE, "templateSameWeek");
-            }
-            if ("Yes".equals(rule)) {
-                confirm.add(CONFIRM_BOOKING);
-            } else if ("Onc".equals(rule) && !date.equals(today)) {
-                confirm.add(CONFIRM_ON_CALL);
-            }
+        String refused = templateRule(templateComposer.codeAt(providerNo, date, start.toLocalTime()), date,
+                LocalDate.now(clock), confirm);
+        if (refused != null) {
+            return Result.refused(UNPROCESSABLE, refused);
         }
-        List<String> template = List.copyOf(confirm);
-        // A first look without locks, so one prompt lists everything; the persister reads the day
-        // again under the provider lock and asks again if an overlap has appeared since.
+        // A first look without locks, so one prompt lists everything; the persister reads the slot's
+        // rule and the day again under the provider lock and asks again if either has changed since.
         if (overlaps(appointmentDao.findDayForAvailability(providerNo, ScheduleWallClock.date(date)), id,
                 stored.get())) {
             confirm.add(OVERLAP);
@@ -166,8 +170,69 @@ public class ScheduleMoveValidator {
         if (!acknowledged.containsAll(confirm)) {
             return confirmation(confirm);
         }
-        return new Result(new Move(id, version, current.getProviderNo(), providerNo, stored.get(), template,
-                Set.copyOf(acknowledged)), 200, null, null);
+        return new Result(new Move(id, version, current.getProviderNo(), current.getLocation(), providerNo,
+                stored.get(), Set.copyOf(acknowledged)), 200, null, null);
+    }
+
+    /**
+     * The target slot's template rule, as the legacy booking prompt applies it: a same-day
+     * ({@code Day}) or same-week ({@code Wk}) code refuses a date outside its window; a {@code Yes}
+     * code, or an on-call ({@code Onc}) code on another day, needs the user's confirmation.
+     *
+     * @param code    the template code at the new start, if any
+     * @param date    the new date
+     * @param today   the clinic's current date
+     * @param confirm receives the code the user must confirm, if any
+     * @return the refusal ({@code templateSameDay} or {@code templateSameWeek}), or {@code null}
+     */
+    static String templateRule(Optional<ScheduleReferenceLoader.TemplateCode> code, LocalDate date,
+                               LocalDate today, List<String> confirm) {
+        if (code.isEmpty()) {
+            return null;
+        }
+        String rule = code.get().confirm();
+        if ("Day".equals(rule) && !date.equals(today)) {
+            return "templateSameDay";
+        }
+        if ("Wk".equals(rule) && !date.isBefore(today.plusDays(7))) {
+            return "templateSameWeek";
+        }
+        if ("Yes".equals(rule)) {
+            confirm.add(CONFIRM_BOOKING);
+        } else if ("Onc".equals(rule) && !date.equals(today)) {
+            confirm.add(CONFIRM_ON_CALL);
+        }
+        return null;
+    }
+
+    /**
+     * Whether the caller may move this appointment at all: write access to its patient, as the
+     * versioned edit checks again before storing; a site the view draws; and a column the caller may
+     * see, unless the row names no provider.
+     */
+    private boolean mayMove(LoggedInInfo loggedInInfo, ScheduleWorkspaceSettings settings, ScheduleSiteScope sites,
+                            boolean mobile, Appointment current) {
+        try {
+            AppointmentPatientAccess.require(loggedInInfo, securityInfoManager, current.getDemographicNo(),
+                    SecurityInfoManager.WRITE);
+        } catch (SecurityException | jakarta.ws.rs.WebApplicationException denied) {
+            return false;
+        }
+        String source = current.getProviderNo();
+        return sites.shows(current.getLocation())
+                && (source == null || resourceResolver.mayView(loggedInInfo, settings, sites, mobile, source));
+    }
+
+    /**
+     * @param appointment an appointment as read, or {@code null}
+     * @return whether it is missing or deleted ({@code D}), which no schedule draws
+     */
+    static boolean isGone(Appointment appointment) {
+        return appointment == null || DELETED.equalsIgnoreCase(trim(appointment.getStatus()));
+    }
+
+    private static String trim(String value) {
+        return value == null ? "" : value.trim();
     }
 
     /**
@@ -240,18 +305,18 @@ public class ScheduleMoveValidator {
     /**
      * A move that passed every rule.
      *
-     * @param appointmentNo the appointment
-     * @param editVersion   the version the page drew
+     * @param appointmentNo    the appointment
+     * @param editVersion      the version the page drew
      * @param sourceProviderNo the provider the appointment was booked with when the move was checked,
-     *                      or {@code null} for a row with none; the persister locks this column too
-     * @param providerNo    the target provider
-     * @param stored        the date and times to store
-     * @param template      what the target slot's template rule needs confirmed, for the persister's
-     *                      second check
-     * @param acknowledged  the codes the user confirmed
+     *                         or {@code null} for a row with none; the persister locks this column too
+     * @param sourceLocation   the appointment's site when the move was checked; the persister refuses
+     *                         the move as stale if it has changed
+     * @param providerNo       the target provider
+     * @param stored           the date and times to store
+     * @param acknowledged     the codes the user confirmed
      */
-    public record Move(int appointmentNo, String editVersion, String sourceProviderNo, String providerNo,
-                       ScheduleWallClock.Stored stored, List<String> template, Set<String> acknowledged) {
+    public record Move(int appointmentNo, String editVersion, String sourceProviderNo, String sourceLocation,
+                       String providerNo, ScheduleWallClock.Stored stored, Set<String> acknowledged) {
     }
 
     /**

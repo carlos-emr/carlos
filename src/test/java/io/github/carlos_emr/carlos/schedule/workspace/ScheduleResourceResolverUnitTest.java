@@ -17,6 +17,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -34,11 +35,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupAccessRestrictionDao;
 import io.github.carlos_emr.carlos.commn.dao.MyGroupDao;
-import io.github.carlos_emr.carlos.commn.dao.ProviderSiteDao;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.MyGroup;
 import io.github.carlos_emr.carlos.commn.model.MyGroupAccessRestriction;
@@ -52,8 +54,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * Which provider columns a Schedule Workspace view shows, and which groups and providers its
- * selector offers, follow the legacy day and month pages in their order (#7452); a provider the
- * selector withholds can never be reached by naming it in the address.
+ * selector offers, follow the legacy day and month pages in their order (#7452), within what the
+ * legacy month page lets the caller see; a provider the selector withholds can never be reached by
+ * naming it in the address, nor through a saved group or provider.
  */
 @Tag("unit")
 @Tag("schedule")
@@ -66,7 +69,6 @@ class ScheduleResourceResolverUnitTest {
 
     private SecurityInfoManager security;
     private SiteDao siteDao;
-    private ProviderSiteDao providerSiteDao;
     private MyGroupDao myGroupDao;
     private MyGroupAccessRestrictionDao restrictionDao;
     private ProviderDao providerDao;
@@ -78,12 +80,10 @@ class ScheduleResourceResolverUnitTest {
     void setUp() {
         security = mock(SecurityInfoManager.class);
         siteDao = mock(SiteDao.class);
-        providerSiteDao = mock(ProviderSiteDao.class);
         myGroupDao = mock(MyGroupDao.class);
         restrictionDao = mock(MyGroupAccessRestrictionDao.class);
         providerDao = mock(ProviderDao.class);
-        resolver = new ScheduleResourceResolver(security, siteDao, providerSiteDao, myGroupDao, restrictionDao,
-                providerDao);
+        resolver = new ScheduleResourceResolver(security, siteDao, myGroupDao, restrictionDao, providerDao);
         info = loggedIn(SELF);
 
         providers.put(SELF, provider(SELF, "FAKE-Self", "FAKE-Doctor", "1"));
@@ -143,6 +143,16 @@ class ScheduleResourceResolverUnitTest {
 
     private static List<String> numbers(List<ScheduleResource> resources) {
         return resources.stream().map(ScheduleResource::providerNo).toList();
+    }
+
+    /**
+     * Turns multisite scheduling on for the clinic, as {@code _site_access_privacy} counts only then
+     * ({@code SiteChoice.isSiteAccessRestricted}). Close it after the test.
+     */
+    private static MockedStatic<IsPropertiesOn> multisites() {
+        MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class);
+        properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+        return properties;
     }
 
     private static ScheduleSiteScope site(String selected, List<String> providerNos, List<String> groupNos) {
@@ -234,20 +244,85 @@ class ScheduleResourceResolverUnitTest {
         @DisplayName("with a site selected only members working there are shown, in the group's stored order")
         void shouldKeepSiteMembers_inStoredOrder() {
             group(GROUP, member(GROUP, SELF, "3"), member(GROUP, OTHER, "1"), member(GROUP, THIRD, "2"));
-            when(providerSiteDao.findByProviderNoBySiteName("FAKE Clinic")).thenReturn(List.of(THIRD, SELF));
 
             assertThat(numbers(resolver.resolve(day(), settings().group(GROUP).build(),
-                    site("FAKE Clinic", List.of(), List.of()), false))).containsExactly(SELF, THIRD);
+                    site("FAKE Clinic", List.of(THIRD, SELF), List.of(GROUP)), false))).containsExactly(SELF, THIRD);
         }
 
         @Test
         @DisplayName("a group with no member at the selected site falls back to the caller")
         void shouldShowSelf_whenNoMemberAtSite() {
             group(GROUP, member(GROUP, OTHER, "1"));
-            when(providerSiteDao.findByProviderNoBySiteName("FAKE Clinic")).thenReturn(List.of(THIRD));
 
             assertThat(numbers(resolver.resolve(day(), settings().group(GROUP).build(),
-                    site("FAKE Clinic", List.of(), List.of()), false))).containsExactly(SELF);
+                    site("FAKE Clinic", List.of(THIRD), List.of(GROUP)), false))).containsExactly(SELF);
+        }
+
+        @Test
+        @DisplayName("a saved group the selected site does not list falls back to the caller")
+        void shouldShowSelf_whenGroupNotAtSite() {
+            group(GROUP, member(GROUP, OTHER, "1"));
+
+            assertThat(numbers(resolver.resolve(day(), settings().group(GROUP).build(),
+                    site("FAKE Clinic", List.of(OTHER), List.of()), false))).containsExactly(SELF);
+        }
+
+        @Test
+        @DisplayName("under access privacy with no site selected only members at the caller's sites are shown")
+        void shouldNarrowMembersToOwnSites_underAccessPrivacy() {
+            grant(security, "_site_access_privacy", "r");
+            group(GROUP, member(GROUP, OTHER, "1"), member(GROUP, THIRD, "2"));
+
+            try (MockedStatic<IsPropertiesOn> properties = multisites()) {
+                assertThat(numbers(resolver.resolve(day(), settings().group(GROUP).build(),
+                        site(null, List.of(SELF, OTHER), List.of(GROUP)), false))).containsExactly(OTHER);
+            }
+            // Without access privacy and with no site selected, every member is shown.
+            assertThat(numbers(resolver.resolve(day(), settings().group(GROUP).build(),
+                    site(null, List.of(SELF, OTHER), List.of(GROUP)), false))).containsExactly(OTHER, THIRD);
+        }
+
+        @Test
+        @DisplayName("a saved provider or group the caller is restricted from falls back to the caller")
+        void shouldShowSelf_whenSavedChoiceRestricted() {
+            restrict(OTHER, HIDDEN_GROUP);
+            group(HIDDEN_GROUP, member(HIDDEN_GROUP, THIRD, "1"));
+
+            assertThat(numbers(resolver.resolve(day(), settings().group(OTHER).build(),
+                    ScheduleSiteScope.SINGLE_SITE, false))).containsExactly(SELF);
+            assertThat(numbers(resolver.resolve(day(), settings().group(HIDDEN_GROUP).build(),
+                    ScheduleSiteScope.SINGLE_SITE, false))).containsExactly(SELF);
+        }
+
+        @Test
+        @DisplayName("a restricted member is left out, directly or through a restricted group")
+        void shouldLeaveOutRestrictedMembers_ofSavedGroup() {
+            restrict(OTHER, HIDDEN_GROUP);
+            group(HIDDEN_GROUP, member(HIDDEN_GROUP, INACTIVE, "1"));
+            group(GROUP, member(GROUP, OTHER, "1"), member(GROUP, THIRD, "2"), member(GROUP, INACTIVE, "3"));
+
+            assertThat(numbers(resolver.resolve(day(), settings().group(GROUP).build(),
+                    ScheduleSiteScope.SINGLE_SITE, false))).containsExactly(THIRD);
+        }
+
+        @Test
+        @DisplayName("under _team_schedule_only a saved provider is shown only from the caller's team")
+        void shouldShowSavedProvider_onlyFromTeam() {
+            grant(security, "_team_schedule_only", "r");
+            providers.get(SELF).setTeam("FAKE Team");
+            when(providerDao.getProvidersInTeam("FAKE Team")).thenReturn(List.of(OTHER));
+
+            assertThat(numbers(resolver.resolve(day(), settings().group(OTHER).build(),
+                    ScheduleSiteScope.SINGLE_SITE, false))).containsExactly(OTHER);
+            assertThat(numbers(resolver.resolve(day(), settings().group(THIRD).build(),
+                    ScheduleSiteScope.SINGLE_SITE, false))).containsExactly(SELF);
+        }
+
+        @Test
+        @DisplayName("the mobile schedule ignores a saved provider")
+        void shouldShowSelf_whenMobileWithSavedProvider() {
+            assertThat(numbers(resolver.resolve(day(), settings().group(OTHER).build(),
+                    ScheduleSiteScope.SINGLE_SITE, true))).containsExactly(SELF);
         }
 
         @Test
@@ -392,13 +467,26 @@ class ScheduleResourceResolverUnitTest {
         }
 
         @Test
-        @DisplayName("under _team_schedule_only only providers are offered, with no site filter")
-        void shouldListProvidersOnly_whenTeamScheduleOnly() {
+        @DisplayName("under _team_schedule_only only the caller's team is offered, no group, within the site")
+        void shouldListTeamOnly_whenTeamScheduleOnly() {
             grant(security, "_team_schedule_only", "r");
+            providers.get(SELF).setTeam("FAKE Team");
+            when(providerDao.getProvidersInTeam("FAKE Team")).thenReturn(List.of(OTHER, THIRD));
             when(myGroupDao.searchmygroupno()).thenReturn(List.of(member(GROUP, SELF, "1")));
 
-            assertThat(resolver.groupOptions(info, site(null, List.of(OTHER), List.of(GROUP))))
+            assertThat(resolver.groupOptions(info, ScheduleSiteScope.SINGLE_SITE))
                     .extracting(GroupOption::value).containsExactly(SELF, OTHER, THIRD);
+            assertThat(resolver.groupOptions(info, site("FAKE Clinic", List.of(SELF, THIRD), List.of(GROUP))))
+                    .extracting(GroupOption::value).containsExactly(SELF, THIRD);
+        }
+
+        @Test
+        @DisplayName("with a site selected a group the site does not list is not offered, even when it lists none")
+        void shouldOfferNoGroup_whenSiteListsNone() {
+            when(myGroupDao.searchmygroupno()).thenReturn(List.of(member(GROUP, SELF, "1")));
+
+            assertThat(resolver.groupOptions(info, site("FAKE Clinic", List.of(SELF), List.of())))
+                    .extracting(GroupOption::value).containsExactly(SELF);
         }
 
         @Test
@@ -458,10 +546,25 @@ class ScheduleResourceResolverUnitTest {
                     .isFalse();
             assertThat(resolver.mayView(info, settings().build(), ScheduleSiteScope.SINGLE_SITE, false, INACTIVE))
                     .isFalse();
-            assertThat(resolver.mayView(info, settings().build(), site(null, List.of(SELF), List.of()), false,
-                    THIRD)).isFalse();
+            grant(security, "_site_access_privacy", "r");
+            try (MockedStatic<IsPropertiesOn> properties = multisites()) {
+                assertThat(resolver.mayView(info, settings().build(), site(null, List.of(SELF), List.of()), false,
+                        THIRD)).isFalse();
+            }
             assertThat(resolver.mayView(info, settings().build(), ScheduleSiteScope.SINGLE_SITE, false, "999990"))
                     .isFalse();
+        }
+
+        @Test
+        @DisplayName("a restricted member of the caller's saved group is refused, as a move's target too")
+        void shouldRefuse_whenSavedGroupMemberRestricted() {
+            restrict(OTHER);
+            group(GROUP, member(GROUP, OTHER, "1"), member(GROUP, THIRD, "2"));
+
+            assertThat(resolver.mayView(info, settings().group(GROUP).build(), ScheduleSiteScope.SINGLE_SITE, false,
+                    OTHER)).isFalse();
+            assertThat(resolver.mayView(info, settings().group(GROUP).build(), ScheduleSiteScope.SINGLE_SITE, false,
+                    THIRD)).isTrue();
         }
 
         @Test

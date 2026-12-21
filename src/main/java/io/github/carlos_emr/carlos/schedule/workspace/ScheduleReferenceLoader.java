@@ -4,15 +4,11 @@
  */
 package io.github.carlos_emr.carlos.schedule.workspace;
 
-import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
-
-import com.github.benmanes.caffeine.cache.Caffeine;
-import com.github.benmanes.caffeine.cache.LoadingCache;
 
 import io.github.carlos_emr.carlos.commn.dao.LookupListDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
@@ -25,10 +21,11 @@ import io.github.carlos_emr.carlos.commn.model.ScheduleTemplateCode;
  * (colour, description, duration and booking rule of each code letter) and the appointment reason
  * code labels.
  *
- * <p>Both are clinic configuration, never patient data. They are held for a minute so that a
- * schedule polled by every front-desk screen does not read them on each poll; an edit in the
- * template code screen calls {@link #invalidate()}, and other edits show within the minute. A failed
- * load is not cached: the next request reads again.</p>
+ * <p>Both are clinic configuration, never patient data. They are read through their DAOs on every
+ * request: those DAOs already hold the rows in the application's caches
+ * ({@code CacheConfig.SCHEDULE_TEMPLATE_CODES}, {@code CacheConfig.LOOKUP_LISTS}) and drop them on
+ * every write, from any screen, so a schedule polled by every front-desk screen does not query the
+ * database each time and still shows an edit at once. A second copy here could only go stale.</p>
  *
  * @since 2026-12-21
  */
@@ -47,33 +44,23 @@ public class ScheduleReferenceLoader {
     private static final Pattern BARE_HEX = Pattern.compile("[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}");
 
     private static final String REASON_CODE_LIST = "reasonCode";
-    private static final Duration TIME_TO_LIVE = Duration.ofMinutes(1);
-    private static final String KEY = "clinic";
 
-    private final LoadingCache<String, Map<Character, TemplateCode>> templateCodes;
-    private final LoadingCache<String, Map<Integer, String>> reasonLabels;
+    private final ScheduleTemplateCodeDao scheduleTemplateCodeDao;
+    private final LookupListDao lookupListDao;
 
     public ScheduleReferenceLoader(ScheduleTemplateCodeDao scheduleTemplateCodeDao, LookupListDao lookupListDao) {
-        this.templateCodes = Caffeine.newBuilder().maximumSize(1).expireAfterWrite(TIME_TO_LIVE)
-                .build(key -> loadTemplateCodes(scheduleTemplateCodeDao));
-        this.reasonLabels = Caffeine.newBuilder().maximumSize(1).expireAfterWrite(TIME_TO_LIVE)
-                .build(key -> loadReasonLabels(lookupListDao));
+        this.scheduleTemplateCodeDao = scheduleTemplateCodeDao;
+        this.lookupListDao = lookupListDao;
     }
 
     /** @return the template codes by code letter, never {@code null} */
     public Map<Character, TemplateCode> templateCodes() {
-        return templateCodes.get(KEY);
+        return loadTemplateCodes(scheduleTemplateCodeDao);
     }
 
     /** @return the reason code labels by lookup item id, never {@code null} */
     public Map<Integer, String> reasonLabels() {
-        return reasonLabels.get(KEY);
-    }
-
-    /** Drops the held reference data, so the next read loads it again. */
-    public void invalidate() {
-        templateCodes.invalidateAll();
-        reasonLabels.invalidateAll();
+        return loadReasonLabels(lookupListDao);
     }
 
     private static Map<Character, TemplateCode> loadTemplateCodes(ScheduleTemplateCodeDao dao) {

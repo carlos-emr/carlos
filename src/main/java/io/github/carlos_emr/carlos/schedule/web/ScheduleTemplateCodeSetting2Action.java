@@ -95,7 +95,6 @@ public final class ScheduleTemplateCodeSetting2Action extends ActionSupport {
             var dao = SpringUtils.getBean(ScheduleTemplateCodeDao.class);
             ScheduleTemplateCode existing = dao.getByCode(value.charAt(0));
             if (existing != null) dao.remove(existing.getId());
-            forgetCachedCodes();
             return SUCCESS;
         }
         String colour = request.getParameter("color");
@@ -128,16 +127,7 @@ public final class ScheduleTemplateCodeSetting2Action extends ActionSupport {
         code.setBookinglimit(limit);
         if (existing == null) dao.persist(code);
         else dao.merge(code);
-        forgetCachedCodes();
         return SUCCESS;
-    }
-
-    /**
-     * The Schedule Workspace keeps the template codes for a few minutes; drop its copy so the
-     * change shows on its next load rather than after the copy expires.
-     */
-    private static void forgetCachedCodes() {
-        SpringUtils.getBean(io.github.carlos_emr.carlos.schedule.workspace.ScheduleReferenceLoader.class).invalidate();
     }
 
     private static final java.util.regex.Pattern HEX_COLOUR =

@@ -92,11 +92,11 @@ ScheduleWorkspaceEventsAction
   -> ScheduleWorkspaceRequestValidator   method, session, _appointment r, view object, dates, range width
   -> ScheduleRangeComposer
        ScheduleWorkspaceSettingsLoader   one preference row, one batch of user properties, clinic properties
-       ScheduleResourceResolver          provider columns, groups and sites (the legacy day page's rules)
+       ScheduleResourceResolver          provider columns, groups and sites (see "Who is shown")
        ScheduleShiftLoader               scheduled days and holidays, one query each
        OscarAppointmentDao               the visible columns' appointments, one query
        ScheduleDayDataLoader             demographics, alerts, ticklers, preventions in batches
-       ScheduleReferenceLoader           template codes and reason labels, held for a minute
+       ScheduleReferenceLoader           template codes and reason labels, from the DAOs' evicting caches
        ScheduleTemplateComposer          the template strip
        ScheduleAppointmentComposer       each appointment cell, as data
   -> ScheduleRangeDto (JSON)
@@ -109,7 +109,35 @@ notes, MRP colours, pregnancy forms) is left out and named in `warnings`; the pa
 notice. Demographics are the schedule itself, so their failure fails the request.
 
 A patient the caller may not read is drawn as a restricted block: its column and times only, no
-name, reason, tooltip or link. It still counts in the provider header, as on the legacy page.
+name, reason, tooltip or link. It still counts in the provider header, as on the legacy page. An
+appointment at a site the view does not draw is neither drawn nor counted: a count of bookings the
+caller cannot see would tell a caller under site access privacy that another site has patients
+there (`ScheduleSiteScope.counts`).
+
+An appointment is read by its own date, as on the legacy day sheet. The part of an overnight
+appointment that runs past midnight is therefore not drawn on the next day. The day grid starts at
+the clinic's first hour, so this matters only for a visit that ends after it, and a move or a
+booking into that time still asks about the overlap (`findDayForAvailability` reads the previous
+day's overnight rows).
+
+### Who is shown
+
+`ScheduleResourceResolver` applies the legacy month page's rules
+(`appointmentprovideradminmonth.jsp`) to every view, including the day and week views and the
+saved group or provider the legacy day page opens on. The day page does not filter a saved choice;
+the workspace does, because the same answer decides which columns the caller may read and move
+appointments into (`mayView`). A provider is shown only when:
+
+- no `mygroup_access_restriction` row of the caller names the provider or a group they belong to;
+- under `_team_schedule_only`, the provider is on the caller's team, or is the caller;
+- in a multisite clinic with a site selected, or under site or team access privacy with none
+  selected, the provider works at that site or one of the caller's sites.
+
+A group is offered only when the caller is not under `_team_schedule_only`, no restriction names
+it, and, in the same site cases, the site lists it. A saved provider or group that the rules leave
+out falls back to the caller's own column, as a restricted saved group does on the month page.
+Members a rule leaves out are left out of the group's columns. On a phone the saved choice is not
+used (the legacy mobile day page shows the caller only).
 
 Times are wall-clock times with no zone, as the legacy schedule shows them (`ScheduleWallClock`).
 The appointment table stores the last minute (`09:14`); the calendar uses an exclusive end
@@ -122,11 +150,16 @@ The appointment table stores the last minute (`09:14`); the calendar uses an exc
 1. every field is well formed, including the version the page drew (400);
 2. the target column is one the caller's selector offers (403);
 3. the interval is not empty and ends on the day it starts (422 `crossesMidnight`);
-4. the appointment still exists (404 `notFound`) and is still the version the page drew (409
-   `stale`), so a changed appointment is refused before the user is asked anything;
-5. the target slot's template rule: `Day` and `Wk` codes refuse a date outside their window
+4. the appointment still exists and is not deleted (404 `notFound`);
+5. the caller may move it: write access to its patient (`_appointment w` for that patient and
+   access to the patient's record), a site the view draws, and a column the caller's selector
+   offers (403). This comes before anything else is said about the appointment, so a refusal
+   tells the caller nothing about its version, its slot or its neighbours;
+6. the appointment is still the version the page drew (409 `stale`), so a changed appointment is
+   refused before the user is asked anything;
+7. the target slot's template rule: `Day` and `Wk` codes refuse a date outside their window
    (422), and a `Yes` code, or an on-call `Onc` code on another day, needs confirmation (428);
-6. an overlap with another active appointment of that provider, including the morning part of
+8. an overlap with another active appointment of that provider, including the morning part of
    an overnight appointment from the day before, needs confirmation (428).
 
 A 428 answer names each warning that applies in `confirm` (`confirmBooking`, `confirmOnCall`,
@@ -138,9 +171,13 @@ the warning it names: a warning that appears between the two requests is asked a
 locks every booking path takes (`ScheduleDateDao.lockProviderForScheduleChange`), for the column
 the validator saw the appointment in and the target column, in a fixed order, so no other booking
 or move can change either schedule until the commit. Only then does it read anything, and only
-with locking reads: the appointment (`findForUpdate`; 404 when it is gone, 409 when its column or
-version changed) and the target day (`findDayForBooking`), answering 428 when an overlap the user
-did not confirm has appeared since the check. It then calls `ScheduleManager.updateAppointment` in
+with locking reads: the appointment (`findForUpdate`; 404 when it is gone or deleted, 409 when its
+column, site or version changed) and the target day (`findDayForBooking`). It then reads the target
+slot's template rule again, after the locking reads so the snapshot rule below holds, answering 422
+when the rule now refuses the date and 428 when it now needs a confirmation the user did not give,
+and answers 428 too when an overlap the user did not confirm has appeared since the check. A
+template edited between the two requests is therefore never applied from the earlier reading. It
+then calls `ScheduleManager.updateAppointment` in
 the same transaction, which locks the row, checks the version again, archives the old row and
 checks the caller's write access to the patient.
 

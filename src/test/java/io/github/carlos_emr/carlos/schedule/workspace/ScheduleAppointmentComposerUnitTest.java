@@ -235,6 +235,24 @@ class ScheduleAppointmentComposerUnitTest {
     class Readable {
 
         @Test
+        @DisplayName("the age is the patient's age on the page's today, not on the server's clock")
+        void shouldGiveAge_asOfPageToday() {
+            // Turns ten the day after the fixture's today: still nine on the page, whatever day it runs.
+            Demographic turningTen = patient();
+            turningTen.setYearOfBirth("2016");
+            turningTen.setMonthOfBirth("12");
+            turningTen.setDateOfBirth("22");
+            ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, turningTen), Map.of(), Map.of(), Map.of(),
+                    Map.of(), Map.of(), List.of());
+
+            AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,
+                    dayContext(settings().build(), ALL_RIGHTS, data));
+
+            assertThat(event.age()).startsWith("9");
+            assertThat(event.birthday()).isFalse();
+        }
+
+        @Test
         @DisplayName("is named last, first (alias); pronoun, with age, birthday and editable times")
         void shouldNamePatient_asLegacyCell() {
             AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false,

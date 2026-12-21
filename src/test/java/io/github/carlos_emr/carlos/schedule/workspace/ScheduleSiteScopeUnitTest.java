@@ -67,11 +67,13 @@ class ScheduleSiteScopeUnitTest {
     }
 
     @Test
-    @DisplayName("the header counts every site with none selected, and only the selected site otherwise")
-    void shouldCountBySelectedSite_forHeaderCount() {
-        assertThat(scope(null).counts("FAKE Elsewhere")).isTrue();
-        assertThat(scope(null).counts(null)).isTrue();
-        assertThat(scope(CLINIC).counts(CLINIC)).isTrue();
+    @DisplayName("the header counts exactly the appointments drawn, never one at a site the login is not offered")
+    void shouldCountDrawnOnly_forHeaderCount() {
+        assertThat(scope(null).counts(CLINIC)).isTrue();
+        assertThat(scope(null).counts(" " + ANNEX)).isTrue();
+        assertThat(scope(null).counts("FAKE Elsewhere")).isFalse();
+        assertThat(scope(null).counts(null)).isFalse();
+        assertThat(scope(CLINIC).counts(CLINIC + " ")).isTrue();
         assertThat(scope(CLINIC).counts(ANNEX)).isFalse();
         assertThat(scope(CLINIC).counts(null)).isFalse();
     }
@@ -80,6 +82,7 @@ class ScheduleSiteScopeUnitTest {
     @DisplayName("a working day's site is shown only when offered and, with a site selected, that site")
     void shouldShowShiftSite_onlyWhenOfferedAndSelected() {
         assertThat(scope(null).shiftSite(ANNEX)).isEqualTo(ANNEX);
+        assertThat(scope(null).shiftSite(ANNEX + " ")).isEqualTo(ANNEX);
         assertThat(scope(CLINIC).shiftSite(CLINIC)).isEqualTo(CLINIC);
         assertThat(scope(CLINIC).shiftSite(ANNEX)).isNull();
         assertThat(scope(null).shiftSite("NONE")).isNull();

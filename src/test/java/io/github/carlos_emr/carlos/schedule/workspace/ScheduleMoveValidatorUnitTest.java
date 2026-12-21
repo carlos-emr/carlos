@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.OTHER;
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.SELF;
+import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.THIRD;
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.TODAY;
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.loggedIn;
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.settings;
@@ -27,6 +28,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -40,12 +42,15 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleReferenceLoader.TemplateCode;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
 /**
  * A drag or resize is checked in a fixed order before it is stored (#7452): well-formed fields
- * (400), a target column the caller is offered (403), one date (422), the target slot's template
+ * (400), a target column the caller is offered (403), one date (422), an appointment that exists and
+ * is not deleted (404), one the caller may move: its patient, its site and its column (403, before
+ * anything else is said about it), the version the page drew (409), the target slot's template
  * rule (422 or a confirmation), then overlaps (a confirmation). What needs confirming is refused
  * with 428 until the page sends back every code it asked about; one confirmation never covers
  * another. The day is read as booking reads it, overnight visits included.
@@ -62,6 +67,7 @@ class ScheduleMoveValidatorUnitTest {
     private ScheduleResourceResolver resourceResolver;
     private ScheduleTemplateComposer templateComposer;
     private OscarAppointmentDao appointmentDao;
+    private SecurityInfoManager security;
     private ScheduleMoveValidator validator;
     private LoggedInInfo info;
     private final List<Appointment> sameDay = new ArrayList<>();
@@ -72,8 +78,9 @@ class ScheduleMoveValidatorUnitTest {
         resourceResolver = mock(ScheduleResourceResolver.class);
         templateComposer = mock(ScheduleTemplateComposer.class);
         appointmentDao = mock(OscarAppointmentDao.class);
+        security = mock(SecurityInfoManager.class);
         validator = new ScheduleMoveValidator(settingsLoader, resourceResolver, templateComposer, appointmentDao,
-                ScheduleWorkspaceFixtures.clock());
+                security, ScheduleWorkspaceFixtures.clock());
         info = loggedIn(SELF);
         when(settingsLoader.load(SELF)).thenReturn(settings().build());
         when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(ScheduleSiteScope.SINGLE_SITE);
@@ -262,7 +269,6 @@ class ScheduleMoveValidatorUnitTest {
         assertThat(otherCode.status()).isEqualTo(428);
         assertThat(otherCode.confirm()).containsExactly("confirmBooking");
         assertThat(acknowledged.accepted()).isTrue();
-        assertThat(acknowledged.move().template()).containsExactly("confirmBooking");
         assertThat(acknowledged.move().acknowledged()).containsExactly("confirmBooking");
     }
 
@@ -280,7 +286,6 @@ class ScheduleMoveValidatorUnitTest {
         assertThat(templateOnly.status()).isEqualTo(428);
         assertThat(templateOnly.confirm()).containsExactly("confirmBooking", "overlap");
         assertThat(both.accepted()).isTrue();
-        assertThat(both.move().template()).containsExactly("confirmBooking");
         assertThat(both.move().acknowledged()).containsExactlyInAnyOrder("overlap", "confirmBooking");
     }
 
@@ -405,9 +410,9 @@ class ScheduleMoveValidatorUnitTest {
         assertThat(result.status()).isEqualTo(200);
         assertThat(result.error()).isNull();
         assertThat(result.confirm()).isNull();
-        assertThat(result.move()).isEqualTo(new ScheduleMoveValidator.Move(42, "1766300000000", SELF, OTHER,
+        assertThat(result.move()).isEqualTo(new ScheduleMoveValidator.Move(42, "1766300000000", SELF, null, OTHER,
                 new ScheduleWallClock.Stored(LocalDate.of(2026, 12, 22), LocalTime.of(10, 30), LocalTime.of(10, 59)),
-                List.of(), Set.of("overlap")));
+                Set.of("overlap")));
     }
 
     @Test
@@ -449,5 +454,79 @@ class ScheduleMoveValidatorUnitTest {
         assertThat(result.accepted()).isTrue();
         assertThat(result.move().sourceProviderNo()).isNull();
         assertThat(result.move().providerNo()).isEqualTo(OTHER);
+    }
+
+    @Test
+    @DisplayName("a deleted appointment is 404, as one no schedule draws, before anything else is read")
+    void shouldRefuseNotFound_whenAppointmentDeleted() {
+        Appointment deleted = stored(42, SELF, 1_766_300_000_000L);
+        deleted.setStatus("D");
+        when(appointmentDao.find(anyInt())).thenReturn(deleted);
+
+        ScheduleMoveValidator.Result result = validator.validate(move(), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(404);
+        assertThat(result.error()).isEqualTo("notFound");
+        verifyNoInteractions(templateComposer, security);
+    }
+
+    @Test
+    @DisplayName("a patient the caller may not write is 403 before the version, the slot or neighbours are said")
+    void shouldRefuseForbidden_whenPatientNotWritable() {
+        Appointment changed = stored(42, SELF, 1_766_300_001_000L);
+        changed.setDemographicNo(1001);
+        when(appointmentDao.find(anyInt())).thenReturn(changed);
+        templateRule("Yes");
+
+        ScheduleMoveValidator.Result result = validator.validate(move(), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(403);
+        assertThat(result.error()).isEqualTo("forbidden");
+        verify(security).hasPrivilege(info, "_appointment", "w", "1001");
+        verifyNoInteractions(templateComposer);
+        verify(appointmentDao, never()).findDayForAvailability(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("a patient whose record the caller may not open is 403 too")
+    void shouldRefuseForbidden_whenPatientRecordClosed() {
+        Appointment booked = stored(42, SELF, 1_766_300_000_000L);
+        booked.setDemographicNo(1001);
+        when(appointmentDao.find(anyInt())).thenReturn(booked);
+        when(security.hasPrivilege(info, "_appointment", "w", "1001")).thenReturn(true);
+
+        assertThat(validator.validate(move(), info, VIEW).status()).isEqualTo(403);
+
+        when(security.isAllowedAccessToPatientRecord(info, 1001)).thenReturn(true);
+        assertThat(validator.validate(move(), info, VIEW).accepted()).isTrue();
+    }
+
+    @Test
+    @DisplayName("an appointment at a site the view does not draw is 403")
+    void shouldRefuseForbidden_whenSiteNotDrawn() {
+        when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(new ScheduleSiteScope(true,
+                List.of("FAKE Clinic", "FAKE Annex"), "FAKE Clinic", Map.of(), Map.of(), List.of(), List.of()));
+        Appointment elsewhere = stored(42, SELF, 1_766_300_000_000L);
+        elsewhere.setLocation("FAKE Annex");
+        when(appointmentDao.find(anyInt())).thenReturn(elsewhere);
+
+        assertThat(validator.validate(move(), info, VIEW).status()).isEqualTo(403);
+
+        elsewhere.setLocation("FAKE Clinic");
+        ScheduleMoveValidator.Result accepted = validator.validate(move(), info, VIEW);
+        assertThat(accepted.accepted()).isTrue();
+        assertThat(accepted.move().sourceLocation()).isEqualTo("FAKE Clinic");
+    }
+
+    @Test
+    @DisplayName("an appointment in a column the caller may not see is 403, whatever the target")
+    void shouldRefuseForbidden_whenSourceColumnNotOffered() {
+        when(appointmentDao.find(anyInt())).thenReturn(stored(42, THIRD, 1_766_300_000_000L));
+        when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), eq(THIRD))).thenReturn(false);
+
+        ScheduleMoveValidator.Result result = validator.validate(move(), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(403);
+        verifyNoInteractions(templateComposer);
     }
 }

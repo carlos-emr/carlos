@@ -59,6 +59,12 @@ public class ScheduleRangeComposer {
     private static final int PROGRAM = 0;
     /** The legacy month cell prints at most this many characters of a provider's name. */
     private static final int MONTH_NAME_LENGTH = 15;
+    /** The rights a cell checks, read once per range. */
+    private static final List<String> GENERAL_OBJECTS = List.of("_demographic", "_appointment", "_tickler",
+            "_billing", "_appointment.doctorLink", "_masterLink", "_program");
+    /** The patient-specific rules each drawn patient is checked against. */
+    private static final List<String> PATIENT_OBJECTS = List.of("_demographic", "_appointment", "_eChart",
+            "_tickler");
 
     private final ScheduleWorkspaceSettingsLoader settingsLoader;
     private final ScheduleResourceResolver resourceResolver;
@@ -145,7 +151,11 @@ public class ScheduleRangeComposer {
                 }
             }
         }
-        Set<Integer> readable = readable(loggedInInfo, patients);
+        // One read-only snapshot answers every privilege question of the range: two batched reads
+        // instead of several per patient, and no account lock from a passive read or poll.
+        SecurityInfoManager.PrivilegeSnapshot access = securityInfoManager.readOnlySnapshot(loggedInInfo,
+                privilegeObjects(patients));
+        Set<Integer> readable = readable(access, patients);
         Map<Integer, Set<LocalDate>> datesByPatient = new HashMap<>();
         for (Appointment appointment : drawn) {
             if (readable.contains(appointment.getDemographicNo())) {
@@ -153,13 +163,14 @@ public class ScheduleRangeComposer {
                         .add(ScheduleWallClock.localDate(appointment.getAppointmentDate()));
             }
         }
-        ScheduleDayData data = dayDataLoader.load(loggedInInfo, readable, datesByPatient, settings.doctorColour());
-
         CellRights rights = new CellRights(canEdit,
-                has(loggedInInfo, "_billing", SecurityInfoManager.READ),
-                has(loggedInInfo, "_appointment.doctorLink", SecurityInfoManager.READ),
-                has(loggedInInfo, "_masterLink", SecurityInfoManager.READ),
-                has(loggedInInfo, "_program", SecurityInfoManager.WRITE));
+                access.hasPrivilege("_billing", SecurityInfoManager.READ, null),
+                access.hasPrivilege("_appointment.doctorLink", SecurityInfoManager.READ, null),
+                access.hasPrivilege("_masterLink", SecurityInfoManager.READ, null),
+                access.hasPrivilege("_program", SecurityInfoManager.WRITE, null));
+        // MRP colours are shown only with the doctor link, so a caller without it reads none.
+        ScheduleDayData data = dayDataLoader.load(loggedInInfo, access, readable, datesByPatient,
+                settings.doctorColour() && rights.doctorLink());
         CellContext context = new CellContext(view.contextPath(), loggedInInfo, request, settings, sites, today,
                 ScheduleMessages.of(request.locale()), rights, referenceLoader.reasonLabels(), data,
                 ScheduleAppointmentComposer.nameLength(settings));
@@ -252,18 +263,38 @@ public class ScheduleRangeComposer {
     }
 
     /**
-     * The patients whose appointments the caller may see in full: the appointment read policy for
-     * that patient, the patient's own access rule, and {@code _demographic r}. Read-only checks, so
-     * looking at a day sheet never locks the account for a patient the caller cannot open.
+     * The security objects a day or week read asks about, so the snapshot reads them in one batch:
+     * the cell rights, and for each drawn patient their appointment, demographic, chart and tickler
+     * rules.
+     *
+     * @param patients the drawn patients
+     * @return the object names, general ones first
      */
-    private Set<Integer> readable(LoggedInInfo loggedInInfo, Set<Integer> patients) {
-        if (patients.isEmpty()) {
-            return Set.of();
+    static List<String> privilegeObjects(Set<Integer> patients) {
+        List<String> objects = new ArrayList<>(GENERAL_OBJECTS);
+        for (Integer patient : patients) {
+            for (String object : PATIENT_OBJECTS) {
+                objects.add(object + "$" + patient);
+            }
         }
-        Set<Integer> readable = new HashSet<>(securityInfoManager.getReadableDemographicIds(loggedInInfo, patients));
-        readable.removeIf(patient -> !securityInfoManager.hasPrivilegeReadOnly(loggedInInfo, "_appointment",
-                SecurityInfoManager.READ, String.valueOf(patient))
-                || !securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, patient));
+        return objects;
+    }
+
+    /**
+     * The patients whose appointments the caller may see in full: {@code _demographic r} and the
+     * appointment read policy for that patient, and the patient's own access rule. Read-only checks,
+     * so looking at a day sheet never locks the account for a patient the caller cannot open.
+     */
+    private static Set<Integer> readable(SecurityInfoManager.PrivilegeSnapshot access, Set<Integer> patients) {
+        Set<Integer> readable = new HashSet<>();
+        for (Integer patient : patients) {
+            String id = String.valueOf(patient);
+            if (access.hasPrivilege("_demographic", SecurityInfoManager.READ, id)
+                    && access.hasPrivilege("_appointment", SecurityInfoManager.READ, id)
+                    && access.isAllowedAccessToPatientRecord(patient)) {
+                readable.add(patient);
+            }
+        }
         return readable;
     }
 
@@ -290,10 +321,6 @@ public class ScheduleRangeComposer {
                 contextPath + "/schedule/FlipView?originalpage=" + ScheduleUrl.encode(contextPath + "/provider/providercontrol")
                         + "&startDate=" + date + "&provider_no=" + provider, "_self", null, null, null));
         return links;
-    }
-
-    private boolean has(LoggedInInfo loggedInInfo, String object, String privilege) {
-        return securityInfoManager.hasPrivilege(loggedInInfo, object, privilege, null);
     }
 
     private static List<LocalDate> dates(ScheduleWorkspaceRequest request) {

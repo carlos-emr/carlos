@@ -175,9 +175,6 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             allowPrivilege("_admin.schedule", "w");
             var dao = mock(ScheduleTemplateCodeDao.class);
             replaceSpringUtilsBean(ScheduleTemplateCodeDao.class, dao);
-            var references = mock(io.github.carlos_emr.carlos.schedule.workspace.ScheduleReferenceLoader.class);
-            replaceSpringUtilsBean(io.github.carlos_emr.carlos.schedule.workspace.ScheduleReferenceLoader.class,
-                    references);
             mockRequest.setMethod("POST");
             addRequestParameter("dboperation", "Save");
             addRequestParameter("code", "A");
@@ -192,7 +189,6 @@ class Schedule2ActionsTest extends CarlosWebTestBase {
             assertThat(saved.getValue().getDuration()).isEqualTo("15");
             assertThat(saved.getValue().getColor()).isEqualTo("#00aaCC");
             assertThat(saved.getValue().getBookinglimit()).isEqualTo(2);
-            verify(references).invalidate();
         }
 
         @Test
