@@ -45,7 +45,7 @@
     // it: CommonMark decodes an entity in a destination into the URL, and keeps a backslash in an
     // autolink as part of the URL. These give the index after a destination that starts at i, or -1.
     var AUTOLINK = /^<[A-Za-z][A-Za-z0-9+.\-]{1,31}:[^<>\s]*>/;
-    var REFERENCE = /^(?: {0,3}>[ \t]?)* {0,3}\[(?:[^\]\\\n]|\\.)+\]:[ \t]*\n?[ \t]*(?:<[^<>\n]*>|\S+)/;
+    var REFERENCE = /^(?: {0,3}>[ \t]?)* {0,3}\[(?:[^\]\\\n]|\\.)+\]:[ \t]*(?:\n(?: {0,3}>[ \t]?)*)?[ \t]*(?:<[^<>\n]*>|\S+)/;
 
     function destinationEnd(text, i) {
         if (text.charAt(i) === '<') {

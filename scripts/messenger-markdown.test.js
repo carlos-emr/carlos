@@ -72,6 +72,11 @@ test('leaves a reference definition inside a quote alone', () => {
     '> [ref]: /report?a=1&amp;b=2\n>\n> [report][ref] \\&amp;');
 });
 
+test('leaves a quoted reference destination on the next quoted line alone', () => {
+  assert.equal(literalEntities('> [ref]:\n> /report?a=1&amp;b=2\n>\n> [report][ref] &amp;'),
+    '> [ref]:\n> /report?a=1&amp;b=2\n>\n> [report][ref] \\&amp;');
+});
+
 test('escapes after a bracket or angle bracket that does not start a link', () => {
   assert.equal(literalEntities('\\](x&amp;)'), '\\](x\\&amp;)');
   assert.equal(literalEntities('<b>&amp;</b>'), '<b>\\&amp;</b>');
