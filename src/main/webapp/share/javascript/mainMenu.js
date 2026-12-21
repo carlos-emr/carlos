@@ -1,0 +1,336 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ *
+ * Behaviour of the shared top menu, WEB-INF/jsp/provider/mainMenu.jsp. It was the inline
+ * <script> block and the inline onclick attributes of that page; it was moved here so the menu
+ * runs under a Content-Security-Policy of "script-src 'self'; script-src-attr 'none'", which the
+ * Schedule Workspace sends (issue #7452). It came from mainMenu.jsp, so it keeps that page's
+ * GPL-3.0-or-later licence.
+ *
+ * The menu markup says what each entry does with data- attributes, and nothing here builds
+ * markup or script from them:
+ *
+ *   data-menu-url      where the entry goes: a path inside CARLOS, rendered by the server
+ *   data-menu-popup    how it opens when it is not navigated in place:
+ *                        page2  popupPage2(url[, window])
+ *                        page   popupPage(height, width, url)
+ *                        rx     popupOscarRx(height, width, url)
+ *                        popup  popup(height, width, url, window)
+ *                        window newWindow(url, window)
+ *                        inbox  popupInboxManager(url, height)
+ *   data-menu-size     "HEIGHTxWIDTH" (or just "HEIGHT") for those helpers
+ *   data-menu-window   the window name, where the helper takes one
+ *   data-menu-section  present when the entry follows the schedule navigation mode
+ *                      (openScheduleMenuSection: in place in tab and focused mode, Alt-click
+ *                      for a new tab, the popup otherwise)
+ *   data-menu-action   an entry that is not a destination:
+ *                        review     the Schedule tab while "view all" is on (data-review-key)
+ *                        toggle     the mobile menu button (data-menu-target)
+ *                        help-url   the clinic help address (data-help-url; http and https only)
+ *                        help-show / help-hide   the clinic help panel
+ *
+ * It is a classic script loaded at the end of the menu, exactly where the inline block used to
+ * run. The globals it defines (contextPath, scheduleNavActive, openScheduleMenuSection,
+ * applyScheduleNavigationPreference and the popup fallbacks) are the ones the including pages
+ * already relied on, so they stay global on purpose.
+ */
+
+var mainMenuScript = document.currentScript;
+var scheduleNavActive = !!(mainMenuScript && mainMenuScript.getAttribute('data-schedule-nav') === 'true');
+var contextPath = document.getElementById("contextPath").value;
+
+function normalizeScheduleMenuNavigationMode(mode) {
+    if (mode === 'tab' || mode === 'focused') {
+        return mode;
+    }
+    return 'popup';
+}
+
+function applyScheduleMenuNavigationPreference(mode) {
+    var normalizedMode = normalizeScheduleMenuNavigationMode(mode);
+    scheduleNavActive = normalizedMode === 'tab' || normalizedMode === 'focused';
+}
+
+var existingApplyScheduleNavigationPreference = window.applyScheduleNavigationPreference;
+window.applyScheduleNavigationPreference = function(mode) {
+    applyScheduleMenuNavigationPreference(mode);
+    if (typeof existingApplyScheduleNavigationPreference === 'function'
+            && existingApplyScheduleNavigationPreference !== applyScheduleMenuNavigationPreference) {
+        existingApplyScheduleNavigationPreference(mode);
+    }
+};
+
+function handleScheduleMenuNavigationPreferenceMessage(message) {
+    if (message && message.mode) {
+        applyScheduleMenuNavigationPreference(message.mode);
+    }
+}
+
+try {
+    var scheduleNavigationPreferenceChannel = new BroadcastChannel('carlos_schedule_navigation_mode');
+    scheduleNavigationPreferenceChannel.onmessage = function(event) {
+        handleScheduleMenuNavigationPreferenceMessage(event.data);
+    };
+} catch(e) { /* BroadcastChannel not supported */ }
+
+try {
+    window.addEventListener('storage', function(event) {
+        if (event.key !== 'carlos_schedule_navigation_mode' || !event.newValue) {
+            return;
+        }
+        try {
+            handleScheduleMenuNavigationPreferenceMessage(JSON.parse(event.newValue));
+        } catch(e) {}
+    });
+} catch(e) {}
+
+function appendScheduleMenuQueryParam(url, key, value) {
+    var parts = String(url).split('#');
+    var base = parts[0];
+    var fragment = parts.length > 1 ? '#' + parts.slice(1).join('#') : '';
+    var joiner = base.indexOf('?') === -1 ? '?' : '&';
+    return base + joiner + encodeURIComponent(key) + '=' + encodeURIComponent(value) + fragment;
+}
+
+function openScheduleMenuSection(url, popupAction, clickEvent) {
+    if (scheduleNavActive && !(clickEvent && clickEvent.altKey)) {
+        window.location.href = appendScheduleMenuQueryParam(url, 'scheduleNav', '1');
+        return false;
+    }
+    if (scheduleNavActive && clickEvent && clickEvent.altKey) {
+        // Alt-click intentionally escapes the schedule shell without changing the user's saved mode.
+        if (typeof popupTab === 'function') {
+            popupTab(url);
+        } else {
+            window.open(url, '_blank', 'noopener');
+        }
+        return false;
+    }
+    if (typeof popupAction === 'function') {
+        popupAction(url);
+    }
+    return false;
+}
+
+function fallbackMenuPopup(height, width, url, windowName) {
+    var windowprops = "height=" + height + ",width=" + width
+        + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,screenX=50,screenY=50,top=0,left=0";
+    var opened = window.open(url, windowName, windowprops);
+    if (opened) {
+        opened.focus();
+    }
+    return opened;
+}
+
+function openMenuPopup(height, width, url, windowName) {
+    if (typeof window.popup === 'function' && !window.popup.scheduleMenuFallback) {
+        return window.popup(height, width, url, windowName);
+    }
+    return fallbackMenuPopup(height, width, url, windowName);
+}
+fallbackMenuPopup.scheduleMenuFallback = true;
+
+if (typeof window.popup !== 'function') {
+    // Some schedule-shell pages include this shared menu without the legacy popup helper.
+    window.popup = fallbackMenuPopup;
+}
+
+if (typeof newWindow !== 'function') {
+    window.newWindow = function(url, windowName) {
+        return openMenuPopup(window.innerHeight || 700, window.innerWidth || 1024, url, windowName);
+    };
+}
+
+if (typeof popupPage2 !== 'function') {
+    window.popupPage2 = function(varpage, windowname, vheight, vwidth) {
+        windowname = typeof windowname !== 'undefined' ? windowname : 'apptProviderSearch';
+        vheight = typeof vheight !== 'undefined' ? vheight : 700;
+        vwidth = typeof vwidth !== 'undefined' ? vwidth : 1024;
+        return openMenuPopup(vheight, vwidth, varpage, windowname);
+    };
+}
+
+if (typeof popupPage !== 'function') {
+    window.popupPage = function(vheight, vwidth, varpage) {
+        return openMenuPopup(vheight, vwidth, varpage, 'apptProviderSearch');
+    };
+}
+
+if (typeof popupOscarRx !== 'function') {
+    window.popupOscarRx = function(vheight, vwidth, varpage) {
+        return openMenuPopup(vheight, vwidth, varpage, 'oscarRx_appt');
+    };
+}
+
+if (typeof popupInboxManager !== 'function') {
+    window.popupInboxManager = function(varpage, height, width) {
+        return openMenuPopup(height || 700, width || 1215, varpage, 'apptProviderInbox');
+    };
+}
+
+function openPreferences(providerNumber) {
+    if (typeof jQuery !== 'function' || typeof jQuery.fn.dialog !== 'function') {
+        // Some pages include this shared menu without jQuery UI. Use the same popup path instead of loading jQuery twice.
+        popupPage(800, 1000, contextPath + "/provider/ViewProviderPreference?provider_no=" + encodeURIComponent(providerNumber));
+        return;
+    }
+    const $div = jQuery('<div />').appendTo('body');
+    const dialogContainer = $div.attr('id', 'preference-dialog');
+    const data = {
+        "provider_no": providerNumber
+    };
+    const url = contextPath + "/provider/ViewProviderPreference";
+    const dialog = dialogContainer.load(url, data).dialog({
+        modal: true,
+        width: 685,
+        height: 355,
+        draggable: false,
+        title: "Provider Preferences",
+    }).dialog("open");
+}
+
+/**
+ * Reads "HEIGHTxWIDTH" from data-menu-size. A missing part stays undefined, so each helper keeps
+ * its own default exactly as when the inline handler left that argument out.
+ */
+function mainMenuSize(entry) {
+    var parts = (entry.getAttribute('data-menu-size') || '').split('x');
+    var height = parseInt(parts[0], 10);
+    var width = parseInt(parts[1], 10);
+    return {
+        height: isNaN(height) ? undefined : height,
+        width: isNaN(width) ? undefined : width
+    };
+}
+
+/**
+ * Opens a menu destination with the helper its data-menu-popup names. The helpers are looked up
+ * on window when the entry is clicked, so a page that defines its own popupPage2, popupOscarRx
+ * or newWindow after the menu still wins, as it did for the inline handlers.
+ */
+function openMainMenuEntry(entry, url) {
+    var size = mainMenuSize(entry);
+    var windowName = entry.getAttribute('data-menu-window');
+    switch (entry.getAttribute('data-menu-popup')) {
+        case 'page2':
+            return windowName ? window.popupPage2(url, windowName) : window.popupPage2(url);
+        case 'page':
+            return window.popupPage(size.height, size.width, url);
+        case 'rx':
+            return window.popupOscarRx(size.height, size.width, url);
+        case 'popup':
+            return window.popup(size.height, size.width, url, windowName);
+        case 'window':
+            return window.newWindow(url, windowName);
+        case 'inbox':
+            return window.popupInboxManager(url, size.height);
+        default:
+            return null;
+    }
+}
+
+/**
+ * The Schedule tab while "view all" is on: the legacy day page defines review(key); the other
+ * pages that include this menu never did, and the inline review('0') threw there. Without a
+ * page-level review(), do what it meant: reload the current address with viewall set to the key.
+ */
+function reviewMainMenuSchedule(key) {
+    if (typeof window.review === 'function') {
+        window.review(key);
+        return;
+    }
+    var address = new window.URL(window.location.href);
+    address.searchParams.set('viewall', key);
+    window.location.href = address.toString();
+}
+
+function toggleMainMenuItem(id) {
+    if (typeof window.showHideItem === 'function') {
+        window.showHideItem(id);
+        return;
+    }
+    var item = document.getElementById(id);
+    if (item) {
+        item.style.display = item.style.display === 'none' ? '' : 'none';
+    }
+}
+
+function openMainMenuHelpUrl(text) {
+    if (!text || !text.trim()) {
+        return;
+    }
+    try {
+        var helpUrl = new window.URL(text, window.location.href);
+        if (helpUrl.protocol === 'https:' || helpUrl.protocol === 'http:') {
+            window.popupPage(600, 750, helpUrl.href);
+        }
+    } catch (invalidHelpUrl) { /* Invalid saved URLs cannot be opened. */ }
+}
+
+function showMainMenuHelp(visible) {
+    var help = document.getElementById('helpHtml');
+    if (!help) {
+        return;
+    }
+    if (visible) {
+        help.style.display = 'block';
+        help.style.right = '0px';
+    } else {
+        help.style.right = '-280px';
+        help.style.display = 'none';
+    }
+}
+
+function runMainMenuAction(entry) {
+    switch (entry.getAttribute('data-menu-action')) {
+        case 'review':
+            reviewMainMenuSchedule(entry.getAttribute('data-review-key') || '0');
+            break;
+        case 'toggle':
+            toggleMainMenuItem(entry.getAttribute('data-menu-target'));
+            break;
+        case 'help-url':
+            openMainMenuHelpUrl(entry.getAttribute('data-help-url'));
+            break;
+        case 'help-show':
+            showMainMenuHelp(true);
+            break;
+        case 'help-hide':
+            showMainMenuHelp(false);
+            break;
+        default:
+            break;
+    }
+}
+
+function handleMainMenuClick(event) {
+    var target = event.target;
+    if (!target || typeof target.closest !== 'function') {
+        return;
+    }
+    var entry = target.closest('[data-menu-url], [data-menu-action]');
+    if (!entry || !this.contains(entry)) {
+        return;
+    }
+    // Every entry used to end in "return false": the menu never follows its placeholder href.
+    event.preventDefault();
+    if (entry.hasAttribute('data-menu-action')) {
+        runMainMenuAction(entry);
+        return;
+    }
+    var url = entry.getAttribute('data-menu-url');
+    if (entry.hasAttribute('data-menu-section')) {
+        openScheduleMenuSection(url, function(u) { openMainMenuEntry(entry, u); }, event);
+    } else {
+        openMainMenuEntry(entry, url);
+    }
+}
+
+(function bindMainMenu() {
+    var menu = document.querySelector('table[data-carlos-main-menu]');
+    if (menu && !menu.hasAttribute('data-carlos-main-menu-bound')) {
+        menu.setAttribute('data-carlos-main-menu-bound', 'true');
+        menu.addEventListener('click', handleMainMenuClick);
+    }
+})();

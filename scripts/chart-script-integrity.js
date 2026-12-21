@@ -35,6 +35,7 @@ const views = [
     'includes/global-head.jspf',
     'includes/spinner.jspf',
     'provider/cpp_preferences.jsp',
+    'provider/mainMenu.jsp',
     'provider/providerpreference.jsp'
   ].map(name => web + 'WEB-INF/jsp/' + name),
   web + 'WEB-INF/jspf/carlos-phone-input.jspf',

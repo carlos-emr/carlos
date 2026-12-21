@@ -2,23 +2,26 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
+const {loadMainMenu, menuFile} = require('./lib/main-menu-sandbox');
 
-const page = fs.readFileSync(path.join(__dirname, '../src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp'), 'utf8');
-const handler = page.match(/data-help-url="[^\n]+"\s+onclick="([\s\S]*?)">/)[1];
+// The Help entry of the shared menu (mainMenu.jsp) carries the clinic's saved help address in
+// data-help-url; share/javascript/mainMenu.js opens it (issue #7452 moved this out of an inline
+// onclick so the menu runs under a script-src 'self' policy).
+const page = fs.readFileSync(menuFile, 'utf8');
 
 function openHelp(value) {
-  const opened = [];
-  const click = vm.runInNewContext(`(function () { ${handler} })`, {
-    // Inline event handlers resolve document.URL before the window constructor.
-    URL: 'https://clinic.invalid/carlos/administration',
-    window: {URL, location: {href: 'https://clinic.invalid/carlos/administration'}},
-    popupPage: (height, width, url) => opened.push({height, width, url}),
+  const menu = loadMainMenu({href: 'https://clinic.invalid/carlos/administration'});
+  const event = menu.click({'data-menu-action': 'help-url', 'data-help-url': value});
+  assert.equal(event.defaultPrevented, true);
+  return menu.calls.map(([name, [height, width, url]]) => {
+    assert.equal(name, 'popupPage');
+    return {height, width, url};
   });
-  assert.equal(click.call({dataset: {helpUrl: value}}), false);
-  return opened;
 }
+
+test('Help carries the encoded clinic address for the menu script', () => {
+  assert.match(page, /<a href="#" data-menu-action="help-url"\s+data-help-url="\$\{carlos:forHtmlAttribute\(clinicHelpUrl\)\}">/);
+});
 
 for (const value of ['https://help.invalid/clinic?a=1&b=2', 'http://help.invalid/', '/help/clinic', "https://help.invalid/?q='\"><img src=x>"]) {
   test(`Help opens the literal HTTP(S) destination: ${value}`, () => {

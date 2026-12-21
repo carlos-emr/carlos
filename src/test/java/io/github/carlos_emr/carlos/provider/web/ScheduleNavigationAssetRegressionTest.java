@@ -69,6 +69,9 @@ class ScheduleNavigationAssetRegressionTest {
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "tickler", "ticklerMain.jsp");
     private static final Path MAIN_MENU_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "provider", "mainMenu.jsp");
+    /** The menu's behaviour, linked from mainMenu.jsp so the menu runs under script-src 'self' (#7452). */
+    private static final Path MAIN_MENU_SCRIPT =
+            Path.of("src", "main", "webapp", "share", "javascript", "mainMenu.js");
     private static final Path REPORT_INDEX_JSP =
             Path.of("src", "main", "webapp", "WEB-INF", "jsp", "report", "reportindex.jsp");
     private static final Path APPOINTMENT_PROVIDER_DAY_JSP =
@@ -132,8 +135,8 @@ class ScheduleNavigationAssetRegressionTest {
     @Test
     @DisplayName("should compose menu preference opener hook")
     void shouldComposePreferenceHook_whenMenuIncluded() throws IOException {
-        String mainMenu = Files.readString(MAIN_MENU_JSP, StandardCharsets.UTF_8);
-        String normalizedMainMenu = normalizeWhitespace(mainMenu);
+        String mainMenuScript = Files.readString(MAIN_MENU_SCRIPT, StandardCharsets.UTF_8);
+        String normalizedMainMenu = normalizeWhitespace(mainMenuScript);
 
         assertThat(normalizedMainMenu)
                 .contains("var existingApplyScheduleNavigationPreference ="
@@ -164,6 +167,7 @@ class ScheduleNavigationAssetRegressionTest {
         String ticklerMain = Files.readString(TICKLER_MAIN_JSP, StandardCharsets.UTF_8);
         String normalizedTicklerMain = normalizeWhitespace(ticklerMain);
         String mainMenu = Files.readString(MAIN_MENU_JSP, StandardCharsets.UTF_8);
+        String mainMenuScript = Files.readString(MAIN_MENU_SCRIPT, StandardCharsets.UTF_8);
         String reportIndex = Files.readString(REPORT_INDEX_JSP, StandardCharsets.UTF_8);
         String appointmentProviderDay = Files.readString(APPOINTMENT_PROVIDER_DAY_JSP, StandardCharsets.UTF_8);
         String scheduleScript = Files.readString(SCHEDULE_PAGE_SCRIPT, StandardCharsets.UTF_8);
@@ -262,21 +266,31 @@ class ScheduleNavigationAssetRegressionTest {
                 .contains("scheduleTabActive")
                 .contains("messengerTabActive")
                 .contains("requestPathMatches(request, \"/provider/providercontrol\",")
-                .contains("\"/provider/appointmentprovideradmin\", \"/provider/appointmentprovideradminday\")")
+                .contains("\"/provider/appointmentprovideradmin\", \"/provider/appointmentprovideradminday\",")
+                .contains("\"/schedule/workspace\");")
                 .contains("class=\"<%= scheduleTabActive ? \"nav-active\" : \"\" %>\"")
                 .contains("class=\"<%= inboxTabActive ? \"nav-active\" : \"\" %>\"")
                 .contains("HREF=\"<%= scheduleNavActive ? request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm&scheduleNav=1\" : \"#\" %>\" id=\"inboxLink\"")
-                .contains("HREF=\"<%= scheduleNavActive ? request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm&unclaimed=1&scheduleNav=1\" : \"javascript:void(0)\" %>\"")
+                .contains("HREF=\"<%= scheduleNavActive ? request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm&unclaimed=1&scheduleNav=1\" : \"#\" %>\"")
                 .contains("class=\"<%= messengerTabActive ? \"nav-active\" : \"\" %>\"")
-                .contains("var inboxUrl = contextPath + \"/web/inboxhub/Inboxhub?method=displayInboxForm\";")
-                .contains("return openScheduleMenuSection('\" + inboxUrl + \"', function(u){ popupInboxManager(u, 800); }, event);")
-                .contains("!window.popup.scheduleMenuFallback")
-                .contains("fallbackMenuPopup.scheduleMenuFallback = true;")
-                .contains("window.popup = fallbackMenuPopup;")
+                .contains("String inboxUrl = request.getContextPath() + \"/web/inboxhub/Inboxhub?method=displayInboxForm\";")
+                .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(inboxUrl)%>\" data-menu-section")
+                .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(unclaimedLabUrl)%>\" data-menu-section")
+                .contains("/share/javascript/mainMenu.js\" integrity=\"sha384-")
+                .doesNotContainPattern("(?i)\\son[a-z]+\\s*=")
+                .doesNotContain("<script>")
                 .doesNotContain("navRequestPath")
                 .doesNotContain("(String) request.getAttribute")
                 .doesNotContain("resourceTabActive")
                 .doesNotContain("encounter.Index.clinicalResources");
+        assertThat(mainMenuScript)
+                .contains("var contextPath = document.getElementById(\"contextPath\").value;")
+                .contains("case 'inbox':")
+                .contains("return window.popupInboxManager(url, size.height);")
+                .contains("openScheduleMenuSection(url, function(u) { openMainMenuEntry(entry, u); }, event);")
+                .contains("!window.popup.scheduleMenuFallback")
+                .contains("fallbackMenuPopup.scheduleMenuFallback = true;")
+                .contains("window.popup = fallbackMenuPopup;");
         assertThat(appointmentProviderDay)
                 .contains("scheduleNavActiveClass = NavPath.requestPathMatches(request,")
                 .contains("/provider/appointmentprovideradminday")

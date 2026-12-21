@@ -568,7 +568,7 @@
 1	0	src/main/webapp/WEB-INF/jsp/provider/er_clerk.jsp
 10	0	src/main/webapp/WEB-INF/jsp/provider/formALPHAprint.jsp
 26	0	src/main/webapp/WEB-INF/jsp/provider/formALPHAprint1.jsp
-33	0	src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp
+32	0	src/main/webapp/WEB-INF/jsp/provider/mainMenu.jsp
 1	0	src/main/webapp/WEB-INF/jsp/provider/providerAddress.jsp
 2	0	src/main/webapp/WEB-INF/jsp/provider/providerColourPicker.jsp
 1	0	src/main/webapp/WEB-INF/jsp/provider/providerFax.jsp

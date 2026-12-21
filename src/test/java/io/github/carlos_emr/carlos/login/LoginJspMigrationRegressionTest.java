@@ -343,8 +343,7 @@ class LoginJspMigrationRegressionTest {
                 .doesNotContain("../administration/index");
         assertThat(mainMenu)
                 .contains("String administrationUrl = request.getContextPath() + \"/administration\"")
-                .contains("openScheduleMenuSection")
-                .contains("SafeEncode.forJavaScriptAttribute(administrationUrl)")
+                .contains("data-menu-url=\"<%=SafeEncode.forHtmlAttribute(administrationUrl)%>\" data-menu-section")
                 .doesNotContain("/administration/")
                 .doesNotContain("/administration/index");
         assertThat(appointmentProviderAdminDay)
