@@ -552,7 +552,6 @@ public final class SigParser {
      *         the steps do not share the frequency the whole directions read
      */
     private ParsedSig parseUnitDoseSequence(SigDocument doc, ProductContext ctx) {
-        boolean eyeContext = doc.eyeContext();
         ProductContext stepCtx = stepContext(ctx);
         // The caller has established two or more dosing steps, so there is a step before any end marker.
         List<SigStep> segments = doc.dosingSteps();
@@ -724,7 +723,7 @@ public final class SigParser {
             return ParsedSig.refused(written, SigClarification.COURSE, ctx.customNote());
         }
 
-        String finalRoute = resolveFinalRoute(schedule.route(), ctx.route());
+        String finalRoute = resolveFinalRoute(schedule.route());
         QuantityEligibility eligibility = !clarifications.isEmpty()
                 ? QuantityEligibility.CLARIFY_REQUIRED
                 : (suggestedQuantity != null && suggestedQuantity > 0
@@ -852,7 +851,7 @@ public final class SigParser {
         return null;
     }
 
-    private static String resolveFinalRoute(String parsedRoute, String existingRoute) {
+    private static String resolveFinalRoute(String parsedRoute) {
         if (parsedRoute != null && !parsedRoute.isEmpty()) {
             return parsedRoute;
         }
