@@ -41,10 +41,10 @@ import java.util.Map;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Attribute;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlAttribute;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.commn.dao.CVCImmunizationDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMappingDao;
 import io.github.carlos_emr.carlos.commn.dao.CVCMedicationDao;
@@ -126,16 +126,16 @@ public class PreventionDisplayConfig {
 
             List<String> addedSnomeds = new ArrayList<String>();
 
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-            Document doc = parser.build(is);
-            Element root = doc.getRootElement();
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            XmlDocument doc = parser.parse(is);
+            XmlElement root = doc.getRootElement();
             List items = root.getChildren("item");
             for (int i = 0; i < items.size(); i++) {
-                Element e = (Element) items.get(i);
+                XmlElement e = (XmlElement) items.get(i);
                 List attr = e.getAttributes();
                 HashMap<String, String> h = new HashMap<String, String>();
                 for (int j = 0; j < attr.size(); j++) {
-                    Attribute att = (Attribute) attr.get(j);
+                    XmlAttribute att = (XmlAttribute) attr.get(j);
                     h.put(att.getName(), att.getValue());
                 }
 
@@ -232,16 +232,16 @@ public class PreventionDisplayConfig {
                 is = this.getClass().getClassLoader().getResourceAsStream("oscar/prevention/PreventionConfigSets.xml");
             }
 
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-            Document doc = parser.build(is);
-            Element root = doc.getRootElement();
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            XmlDocument doc = parser.parse(is);
+            XmlElement root = doc.getRootElement();
             List items = root.getChildren("set");
             for (int i = 0; i < items.size(); i++) {
-                Element e = (Element) items.get(i);
+                XmlElement e = (XmlElement) items.get(i);
                 List attr = e.getAttributes();
                 Map<String, Object> h = new HashMap<String, Object>();
                 for (int j = 0; j < attr.size(); j++) {
-                    Attribute att = (Attribute) attr.get(j);
+                    XmlAttribute att = (XmlAttribute) attr.get(j);
                     if (att.getName().equals("prevList")) {
                         h.put(att.getName(), att.getValue().split(","));
                     } else {

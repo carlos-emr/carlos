@@ -37,9 +37,8 @@
 <%@ page import="io.github.carlos_emr.carlos.util.*" %>
 
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.all.util.CumulativeLabValuesComparator" %>
-<%@ page import="org.jdom2.*" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.xml.tree.*" %>
 
-<%@ page import="org.jdom2.input.*" %>
 <%@ page import="java.io.InputStream" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.MiscUtils" %>
 <%@ page import="io.github.carlos_emr.carlos.lab.ca.on.CommonLabTestValues" %>
@@ -99,15 +98,15 @@
 
     try {
         InputStream is = application.getResource("/WEB-INF/measurements.xml").openStream();
-        SAXBuilder saxParser = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureSAXBuilder();
-        Document doc = saxParser.build(is);
+        XmlTreeParser saxParser = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureXmlTreeParser();
+        XmlDocument doc = saxParser.parse(is);
         is.close();
 
-        Element root = doc.getRootElement();
+        XmlElement root = doc.getRootElement();
         List items = root.getChildren();
 
         for (int i = 0; i < items.size(); i++) {
-            Element elem = (Element) items.get(i);
+            XmlElement elem = (XmlElement) items.get(i);
             String loinc_code = elem.getAttributeValue("loinc_code");
             String name       = elem.getAttributeValue("name");
 
