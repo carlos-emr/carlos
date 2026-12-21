@@ -61,9 +61,22 @@ that runs both implementations side by side until the commit that deletes the de
    probes): 34,515 valid first characters, 35,121 valid later characters.
 6. **Upstream.** JDOM 2.0.6.1 (December 2021) is still the latest release; no advisory is open
    against it. This is maintenance work, not an emergency fix.
+7. **JDOM's own rules sit on top of the parser.** A plain JDK SAX parse into a tree would differ
+   from JDOM in three ways, and the plan reproduces each one:
+   - **It would accept well-formed XML that JDOM refuses** with unchecked exceptions: namespace
+     URIs that begin with a digit, `$`, `-` or white space, a processing-instruction target
+     with a colon, and an XML 1.1 prefix undeclaration (Appendix C, rows C7 to C9).
+   - **It would build different nodes around CDATA.** JDOM turns text that comes just before an
+     empty CDATA section into CDATA. So `<i>x<![CDATA[]]>y</i>` is written back as
+     `<i><![CDATA[x]]>y</i>`, and `<e>]]&gt;<![CDATA[]]></e>` is refused (Appendix D; rule in
+     Task 2 step 6, checked on 50,000 random documents).
+   - **It would read a null name as nothing.** JDOM reads it as "any name" (B30).
+
+   JDOM's `xml`/`xmlns` prefix checks are case-sensitive, although its messages say "any case"
+   (B25).
 
 The exact output, tree and parser behaviour that the new code must reproduce is in Appendices A
-to C. Those appendices are normative.
+to D. Those appendices are normative.
 
 ## Alternatives rejected
 
@@ -85,6 +98,20 @@ to C. Those appendices are normative.
   trailer lines the session supplies. No other model identifier anywhere.
 - **No behaviour change.** Golden files created in Task 1 are never edited by a later task. A
   later task that needs a golden to change has found a defect in the new code: fix the code.
+- **The only outputs allowed to differ**, both stated in the release note (Task 7 step 5):
+  1. Server log lines that print an exception from a failed parse or a refused value. They name
+     `SAXParseException` where they named `JDOMParseException`, and `IllegalArgumentException`
+     where they named JDOM's `IllegalNameException`, `IllegalDataException`,
+     `IllegalTargetException` or `IllegalAddException`. They show JDK stack frames, and their
+     message lacks JDOM's `Error on line N: ` prefix. This covers about 70 catch blocks in 15 of
+     the files, all server-side.
+     Checked at `4c13d85459`:
+     - No page, download or HTTP response carries an exception class or message from these paths.
+     - No script, configuration or document outside `docs/static/` names a JDOM exception class.
+  2. The CDS ruleset fingerprint, because the JDOM jar was part of it.
+
+  Also: the `org.jdom2.output.LineSeparator` system property, which JDOM read, no longer has an
+  effect. No CARLOS configuration sets it.
 - **Mechanical port.** In a ported method, change types, imports and the calls listed in the
   mapping table (Task 3). Do not reorder statements, merge branches, rename variables or "tidy".
   The only deletions allowed are the unused `XMLOutputter outp` local at
@@ -241,7 +268,7 @@ adapter method that Tasks 4 to 6 change.
       // the literal below is the one at MeasurementTemplateFlowSheetConfig lines 1282 and 1334; config is set up as in FlowsheetCopyRuleRetentionUnitTest
       String stripped = saved.replaceAll("<flowsheet xmlns=\"flowsheets.oscarehr.org\"", "<flowsheet");
       assertThat(stripped).doesNotContain("xmlns");
-      assertThat(config.validateFlowsheet(saved)).isNull();            // still namespaced: the loader refuses it
+      assertThat(config.validateFlowsheet(saved)).isNull();            // still namespaced: isNamedFlowsheet refuses a root in a namespace
       MeasurementFlowSheet loaded = config.validateFlowsheet(stripped);
       assertThat(loaded.getMeasurementList()).containsExactly("A1C", "BP");
       assertThat(loaded.getDSElements("A1C")).hasSize(1);
@@ -309,7 +336,11 @@ adapter method that Tasks 4 to 6 change.
 
   Extend `CarlosUnitTestBase`, register a mock `TableModificationDao`, call
   `recordRowsToBeDeleted(List.of(record), "999998", "providerLabRouting")`, capture
-  `TableModification.getResultSet()`.
+  `TableModification.getResultSet()`. Leave the record's `timestamp` null.
+  `Textualizer.toMap` writes a `Date` with `Date.toString()`, in the JVM's default time zone, so
+  a set timestamp would make the golden depend on the machine. Do not change the default time
+  zone in a test: Surefire runs tests in parallel. The element names are the `@Column` names in
+  `TreeMap` order.
   ```java
   @Test void shouldWriteOneEntryPerProperty_inPropertyNameOrder()
       assertThat(xml).startsWith("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\r\n<result><entry>").endsWith("</entry></result>\r\n");
@@ -406,18 +437,18 @@ public final class XmlCharacters {
     public static boolean isNcName(String name);        // non-null, non-empty, start then parts; ':' never allowed
     public static boolean isLegalText(String text);     // every char legal (Appendix B10), surrogates paired
 }
-public record XmlNamespace(String prefix, String uri) {
+public record XmlNamespace(String prefix, String uri) {  // equality: prefix and URI (B29); validated by `of` (B25)
     public static final XmlNamespace NONE;               // ("", "")
     public static final XmlNamespace XML;                // ("xml", "http://www.w3.org/XML/1998/namespace")
-    public static XmlNamespace of(String prefix, String uri);   // null means ""
+    public static XmlNamespace of(String prefix, String uri);   // null means "", for both
     public static XmlNamespace of(String uri);                  // default namespace
 }
 public sealed interface XmlContent permits XmlElement, XmlText, XmlCdata, XmlComment, XmlProcessingInstruction {
     String getValue();
 }
-public record XmlText(String text) implements XmlContent {}
-public record XmlCdata(String text) implements XmlContent {}                      // refuses "]]>"
-public record XmlComment(String text) implements XmlContent {}                    // refuses "--" and a trailing '-'
+public record XmlText(String text) implements XmlContent {}                       // null means "" (B28)
+public record XmlCdata(String text) implements XmlContent {}                      // null means ""; refuses "]]>"
+public record XmlComment(String text) implements XmlContent {}                    // refuses null, "--" and a trailing '-'
 public record XmlProcessingInstruction(String target, String data) implements XmlContent {}   // Appendix B21a
 public final class XmlAttribute {
     public XmlAttribute(String name, String value);
@@ -477,6 +508,9 @@ public static XmlTreeParser createSecureXmlTreeParser();  // returns new XmlTree
 ```
 
 Every list returned is an unmodifiable snapshot in document order. Semantics: Appendix B.
+Content is located by index or by identity (`==`), never by `equals`, `indexOf(Object)` or
+`remove(Object)`. Leaf nodes are records, so two `XmlText("a")` are equal; JDOM compared
+identity. No caller looks content up by equality (checked).
 
 - [ ] **Step 1: `XmlCharactersUnitTest`, failing**
 
@@ -512,6 +546,15 @@ Every list returned is an unmodifiable snapshot in document order. Semantics: Ap
       assertThatThrownBy(call).isInstanceOf(IllegalArgumentException.class);      // new XmlElement("1x"), setAttribute("a","\uD83D"),
                                                                                   // new XmlComment("a--b"), new XmlCdata("a]]>b")
   @Test void shouldRefuseSecondParent_untilDetached()
+  @Test void shouldMatchFrozenNamespaceUriRule_forEveryFirstCharacter()   // B25: for c in 0..0xFFFF, of("p", (char) c + "x") accepted or not
+      assertThat(hex).isEqualTo("de8862b8c833a9d989d185b99fd758b32e9724f37bfdd71994eec3f449e86463"); assertThat(refused).isEqualTo(376);
+  @ParameterizedTest @MethodSource("namespaceCases")   // every accepted and refused pair listed in B25
+  void shouldValidateNamespace_asListedInB25(String prefix, String uri, boolean accepted)
+  @Test void shouldReplaceAttributeByLocalNameAndUri_whenPrefixDiffers()   // B26
+  @ParameterizedTest @MethodSource("collisions")   // B27, each refused case
+  void shouldThrowIllegalArgument_whenPrefixWouldBeBoundTwice(ThrowingCallable call)
+  @Test void shouldHoldEmptyText_whenTextOrCdataIsNull()   // B28
+  @Test void shouldMatchAnyName_whenNameIsNull()   // B30, each case listed there
   ```
   Implementation notes that the signatures do not settle: attributes and content are
   `ArrayList`s; an element holds its parent (element or document) so `detach()` works and a
@@ -521,7 +564,7 @@ Every list returned is an unmodifiable snapshot in document order. Semantics: Ap
 
 - [ ] **Step 4: `XmlTreeWriterUnitTest`, failing**
 
-  One parameterized case per row of Appendix A (A1 to A31): build or parse the input as the row
+  One parameterized case per row of Appendix A (A1 to A40): build or parse the input as the row
   says, call `toXml` with the row's format, `isEqualTo` the row's expected string. Write expected
   strings with Java escapes exactly as the appendix prints them.
 
@@ -531,13 +574,16 @@ Every list returned is an unmodifiable snapshot in document order. Semantics: Ap
 
   ```java
   @Test void shouldKeepDocumentOrder_forAttributesAndContent()                 // Appendix A2 input: structure then raw output
-  @Test void shouldKeepCdataCommentsAndInstructions_asSeparateNodes()          // content kinds of A5 input: Text, Cdata, Text, Comment, PI, Element, Element, Element
+  @Test void shouldKeepCdataCommentsAndInstructions_asSeparateNodes()          // content kinds of A7 input: Text, Cdata, Text, Comment, PI, Element, Element, Element
   @Test void shouldMergeAdjacentCharacters_intoOneTextNode()                   // "<r>a&amp;b&#65;c</r>" has one XmlText "a&bAc"
-  @Test void shouldHonourDeclaredEncodingAndByteOrderMark_forByteInput()       // UTF-8 BOM + "<a/>"; ISO-8859-1 declared bytes with 0xE9 read as "\u00e9"
-  @Test void shouldThrowIoException_whenInputIsNull()                          // both overloads
+  @Test void shouldHonourDeclaredEncodingAndByteOrderMark_forByteInput()       // UTF-8 BOM + "<a/>"; UTF-16LE BOM + "<a/>"; ISO-8859-1 declared bytes with 0xE9 read as "\u00e9"
+  @Test void shouldThrowMalformedUrl_whenInputIsNull()                         // both overloads: java.net.MalformedURLException, as JDOM; the parser does not check for null
+  @Test void shouldPassUnsupportedEncodingThrough_whenDeclaredEncodingIsUnknown()   // encoding='FAKE-ENC': java.io.UnsupportedEncodingException, not wrapped
   @Test void shouldThrowSaxParseExceptionWithPosition_whenXmlIsMalformed()     // "<a><b></a>": SAXParseException, line 1, column 9
-  @ParameterizedTest void shouldRefuse_whenXmlIsNotWellFormed(String xml)      // "", "<a:b/>", "<a>&nbsp;</a>", "<a/><b/>", "<a>&#1;</a>"
+  @ParameterizedTest void shouldRefuse_whenXmlIsNotWellFormed(String xml)      // "", "<a:b/>", "<a>&nbsp;</a>", "<a/><b/>", "<a>&#1;</a>", bytes C3 28 (invalid UTF-8)
   @Test void shouldThrowIllegalArgument_whenXml11DocumentHoldsAControlCharacter()   // "<?xml version='1.1'?><a>&#1;</a>": unchecked, as JDOM did
+  @ParameterizedTest void shouldThrowIllegalArgument_whereTheOldReaderRefusedWellFormedXml(String xml)   // Appendix C, rows C7 to C9
+  @ParameterizedTest void shouldBuildTextAndCdataNodes_asTheOldReaderDid(String xml, String nodes)       // every row of Appendix D
   @Test void shouldPrintNothingToStandardError_whenParsingFails()              // swap System.err, parse "<a", assert no bytes written
   @Test void shouldParseEveryBundledResource_theOldReaderAccepted()            // the resource list of Jdom2SecurityUnitTest's last test
   ```
@@ -558,11 +604,29 @@ Every list returned is an unmodifiable snapshot in document order. Semantics: Ap
   `http://xml.org/sax/properties/lexical-handler` property (comments, CDATA boundaries), an
   `ErrorHandler` that ignores warnings and rethrows `error` and `fatalError`, and an
   `EntityResolver` that always throws `SAXException("External entities are not permitted")`.
-  Namespace declarations come from `startPrefixMapping`; qualified names from `qName`. Text is
-  buffered and flushed as one `XmlText` at the next non-text event; characters between
-  `startCDATA` and `endCDATA` become one `XmlCdata`. Comments and processing instructions before
-  and after the root go into the document. `IOException` and `SAXException` pass through
-  unwrapped. `IllegalArgumentException` from node construction is not caught.
+  Namespace declarations come from `startPrefixMapping`; qualified names from `qName`. Every
+  namespace the parser meets is built with `XmlNamespace.of`, so B25's refusals apply while
+  parsing: element and attribute namespaces, and every declaration, used or not. A declaration
+  that matches the element's own namespace (same prefix and URI) is not added as a declaration.
+  Text and CDATA follow this rule, measured against JDOM on 50,000 random documents with 0
+  differences:
+  1. Character data goes into one buffer. A `characters` call of length zero changes nothing.
+  2. Characters outside a CDATA section are text.
+  3. When a CDATA section's first characters arrive and the buffer holds text, that text is
+     emitted first as one `XmlText`.
+  4. At the end of every CDATA section, the whole buffer is emitted as one `XmlCdata`. This
+     happens even when the buffer is empty, and even when it holds only text that came before an
+     empty section.
+  5. Any other event (element start or end, comment, processing instruction) first emits
+     buffered text as one `XmlText`.
+
+  So `<i>x<![CDATA[]]>y</i>` gives `XmlCdata("x")`, `XmlText("y")`, and `<i>]]&gt;<![CDATA[]]></i>`
+  throws `IllegalArgumentException`, because the CDATA would hold `]]>`. Appendix D lists the
+  measured cases. Comments and processing instructions before and after the root go into the
+  document. Pass the input to `new InputSource(input)` exactly as received: no null check, no
+  system id. `IOException` and `SAXException` pass through unwrapped, and so does
+  `IllegalArgumentException` from building a node or namespace. The JDK parser does not wrap
+  runtime exceptions thrown by a handler (measured).
 
 - [ ] **Step 7: `XmlTreeParserSecurityUnitTest` (re-homes the eight cases of `Jdom2SecurityUnitTest`)**
 
@@ -575,6 +639,8 @@ Every list returned is an unmodifiable snapshot in document order. Semantics: Ap
   @Test void shouldLeaveXIncludeUnexpanded_withExternalHref()                    // one child named "include", href kept
   @Test void shouldKeepProtections_whenParserIsReusedAfterSuccessAndFailure()
   @Test void shouldEnforceJdkLimits_forAttributeCountAndDepth()                  // 201 attributes; depth 101: SAXParseException naming JAXP00010002 / JAXP00010006
+  @Test void shouldEnforceJdkLimits_forEntityReferences()                        // 100,000 "&amp;" in one element accepted; 100,001: SAXParseException naming JAXP00010003
+  @Test void shouldAcceptLargeText_asTheOldReaderDid()                           // 10 MB of text and 100,001 character references: accepted
   @Test void shouldPreserveNamespacesCdataUnicodeAndEscapes_whenXmlIsRoundTripped()   // same document and assertions as today
   @Test void shouldUseTheJdkParser_notADiscoveredProvider()
   ```
@@ -587,14 +653,19 @@ Every list returned is an unmodifiable snapshot in document order. Semantics: Ap
   `XMLOutputter.outputString` with the matching `Format` (`setExpandEmptyElements(true)`,
   `setEscapeStrategy(c -> false)`, `Format.getPrettyFormat()`); plus a structural dump of both
   trees (kind, qualified name, namespace URI, attributes in order, declared namespaces sorted,
-  text).
+  text). Where parsing fails, compare outcomes instead:
+  - `JDOMParseException` matches a `SAXParseException` with the same line and column.
+  - JDOM's `Illegal*Exception` matches `IllegalArgumentException`.
+  - Any other exception matches the same class.
 
   | Corpus | Cases |
   |---|---|
   | `shouldMatchJdom_forEveryXmlFileInTheSourceTree` | every `*.xml` under `src/main/resources` (94) and `src/main/webapp` (34). A file the JDOM secure builder refuses must be refused by `XmlTreeParser` too; 19 carry a `DOCTYPE` and are refused by both. Assert at least 100 files were compared, so an empty walk cannot pass. |
-  | `shouldMatchJdom_forGeneratedTrees` | 3,000 trees from `new Random(seed)` for seeds 1 to 3,000, built through both APIs from one operation list: depth up to 6; names from `a b item rule x-y _z`; no, default and prefixed namespaces, re-declarations and `xmlns=""`; 0 to 5 attributes in random order, some prefixed; text from an alphabet of ``< > & " ' \n \r \t`` space, U+00A0, U+0085, U+2028, U+1F600, `é`; whitespace-only text; CDATA; comments; processing instructions; `xml:space="preserve"` and `"default"`; `setText("")`; attribute replace and remove. |
+  | `shouldMatchJdom_forGeneratedTrees` | 3,000 trees from `new Random(seed)` for seeds 1 to 3,000, built through both APIs from one operation list: depth up to 6; names from `a b item rule x-y _z`; no, default and prefixed namespaces, re-declarations and `xmlns=""`; 0 to 5 attributes in random order, some prefixed; text from an alphabet of ``< > & " ' \n \r \t`` space, U+00A0, U+0085, U+2028, U+1F600, `é`; whitespace-only text; CDATA, including empty and whitespace-only CDATA; comments; processing instructions; `xml:space` set to `preserve`, `default`, `PRESERVE` and `foo`, and a no-namespace `space="preserve"`; `setText("")`, `setText(null)`, `XmlText(null)`, `XmlCdata(null)`; attribute replace (also through `setAttribute(XmlAttribute)` with another prefix for the same URI) and remove. |
   | `shouldMatchJdom_afterReparsingGeneratedTrees` | each generated tree written by JDOM raw, parsed by both parsers, compared again. |
-  | `shouldThrowLikeJdom_forIllegalInput` | for each call in step 3's illegal list plus 500 random names and strings: both throw `IllegalArgumentException`, or both `NullPointerException`, or both accept. |
+  | `shouldMatchJdom_forGeneratedTextAndCdataDocuments` | 50,000 documents from `new Random(seed)`, seeds 1 to 50,000. Each element `e<depth>` (depth up to 3) has 0 to 6 parts, each one of: text from `a`, space, two spaces, `&amp;`, `&#65;`, `&#x1F600;`, LF, CRLF, `]]&gt;`, `é`, `xyz`; a CDATA section holding one of `""`, space, `b`, LF, `]]`, `x y`, CRLF, `<&>`; an empty CDATA section; `<!--c-->` or `<?p d?>`; a child element. Measured on 2026-12-21: rule (Task 2 step 6) and JDOM agree on all 50,000; 1,429 are refused by both with an unchecked exception. |
+  | `shouldMatchJdom_forListedEdgeDocuments` | every parse input in Appendices A, C and D. Also: `<a xmlnsfoo='1' b='2'/>`, `<a xmlns-x='1'/>`, `<a xmlns:xmlnsx='urn:x' xmlnsx:y='1'/>`, `<a xml='1' xmlfoo='2'/>`, `<a xml:lang='en' xml:space='default'/>`, `<xmlns/>`, `<a xmlns:XML='urn:x'/>`, `<a xmlns:Xmlns='urn:x'/>`, `<a xmlns='x y'/>`, `<xmlfoo:a xmlns:xmlfoo='urn:x'/>`, `<a><?xml-stylesheet href='x'?></a>`, and XML 1.1 documents holding `&#x85;` and U+2028. |
+  | `shouldThrowLikeJdom_forIllegalInput` | for each call in step 3's illegal list, every pair of B25, every case of B27, plus 500 random names and strings: both throw `IllegalArgumentException`, or both `NullPointerException`, or both accept. |
 
   Where a case differs, JDOM is right: fix the tree or writer, add the case to
   `XmlTreeWriterUnitTest` or `XmlElementUnitTest`, and correct the appendix row in this plan.
@@ -636,6 +707,7 @@ The mapping table, used by Tasks 3 to 6:
 | `JDOMException` in `catch` or `throws` | `org.xml.sax.SAXException` |
 | `JDOMParseException` | `org.xml.sax.SAXParseException` (`getLineNumber()`, `getColumnNumber()` unchanged) |
 | `Document`, `Element`, `Attribute`, `Content`, `org.jdom2.Text` | `XmlDocument`, `XmlElement`, `XmlAttribute`, `XmlContent`, `XmlText` |
+| `new org.jdom2.Text(s)` (`ReportManager` lines 372, 379) | `new XmlText(s)` |
 | `Namespace.getNamespace(p, u)` | `XmlNamespace.of(p, u)` |
 | `content.getCType() != Content.CType.Text` | `!(content instanceof XmlText)` |
 | `new XMLOutputter().outputString(x)` | `x.toXml(XmlFormat.raw())` |
@@ -781,7 +853,11 @@ names a JDOM type.
   `root.getDescendants(key)`, takes `getFirst().getValue()` when the list is not empty, and
   catches `IOException | SAXException | IllegalArgumentException`.
 - [ ] **Step 3: Port `JDBCUtil.requiresColumnWrapper`** to
-  `return !XmlCharacters.isNcName(name);`.
+  `return name.indexOf(':') >= 0 || !XmlCharacters.isNcName(name);`. Keep the colon test even
+  though `isNcName` refuses a colon too: it keeps the `NullPointerException` a null name throws
+  today. The digest of Task 1 step 8 was recomputed from today's method
+  (`indexOf(':') >= 0 || Verifier.checkElementName(name) != null`) and is the one in Task 2
+  step 1.
 - [ ] **Step 4: Port the CDS import.** `CdsImmunizationPersister`: parser call by the table,
   catch `IOException | org.xml.sax.SAXException`, the comment says "the secure parser".
   `CdsRuntimeIdentity.dependencies()`: delete the line `org.jdom2.input.SAXBuilder.class,` (the
@@ -817,8 +893,9 @@ documentation listed in "File Structure"; delete `utility/Jdom2SecurityUnitTest.
       // pom.xml contains no "<artifactId>jdom2</artifactId>"; dependencies-lock.json contains no "jdom"
   @Test void shouldHoldNoXmlTreeNode_inAField()
       // no line of src/main/java outside utility/xml/tree matches
-      //   ^\s*(private|protected|public|static|final)[^(=]*\bXml(Element|Document|TreeParser)\b\s+\w+\s*(=|;)
-      // (zero matches for the JDOM equivalents today, apart from the deleted ResultSetBuilder)
+      //   ^\s*(private|protected|public|static)[^(=]*\bXml(Element|Document|TreeParser)\b\s+\w+\s*(=|;)
+      // (no `final`: it would match final locals. A package-private field is not caught; the reviewer checks.
+      //  The same pattern over Element|Document|SAXBuilder|XMLOutputter finds no line in the JDOM files today.)
   ```
   Run it. Expected: FAIL, naming `XmlUtils.java`, the two deleted tests and `pom.xml`.
 - [ ] **Step 3: Remove.** Delete `createSecureSAXBuilder()` and its two imports from
@@ -831,7 +908,7 @@ documentation listed in "File Structure"; delete `utility/Jdom2SecurityUnitTest.
   ```bash
   mvn -B -ntp validate                                     # enforcer passes
   mvn -B -ntp -DskipTests test-compile                     # compiles without the jar
-  git diff --stat dependencies-lock.json                   # exactly the 8-line jdom2 entry removed
+  git diff --numstat dependencies-lock.json                # "0	8	dependencies-lock.json": the jdom2 entry (lines 2028 to 2034) and one "}, {"
   mvn -B -ntp dependency:tree -Dincludes=org.jdom,jdom     # no match
   mvn -B -ntp test -Dtest='JdomRemovalPolicyUnitTest,Xml*UnitTest'   # PASS
   ```
@@ -848,7 +925,11 @@ documentation listed in "File Structure"; delete `utility/Jdom2SecurityUnitTest.
     paragraph: JDOM is no longer in the WAR; stored and exported XML text is unchanged; a
     site-local JSP, eForm scriptlet or plugin that imports `org.jdom2` must be changed before
     upgrading; `db.ResultSetBuilder` is gone; "The JDOM jar was part of the CDS ruleset
-    fingerprint, so finish or cancel CDS imports before upgrading, as for any upgrade."
+    fingerprint, so finish or cancel CDS imports before upgrading, as for any upgrade." Then the
+    log difference of Global Constraints, in one sentence. For example: "Server log lines about
+    unreadable XML now name `SAXParseException` or `IllegalArgumentException` instead of JDOM's
+    exception classes; log searches for `JDOMParseException` should look for `SAXParseException`."
+    And: "The `org.jdom2.output.LineSeparator` system property no longer has an effect."
   - `docs/upgrade-2026.08-java-api.md`, under "Subsequent removals and dependency changes": one
     row per changed signature (the "Produces" lists of Tasks 3 to 5), the removed
     `XmlUtils.createSecureSAXBuilder()` and `db.ResultSetBuilder`.
@@ -958,12 +1039,25 @@ Rules:
    text and attributes; written literally when `literalSupplementaryCharacters` is set.
 8. **CDATA, comment, processing instruction:** `<![CDATA[` text `]]>`, `<!--` text `-->`,
    `<?target data?>` or `<?target?>`; content verbatim, no escaping, no line-end conversion.
-9. **`pretty`:** indent two spaces per level, line break CRLF. Consecutive text and CDATA nodes
-   form a run; a run is trimmed of XML white space (space, TAB, CR, LF) at its two ends and
-   dropped when nothing remains. An element with no remaining content is empty (rule 4); with
-   exactly one run it is written on one line; otherwise each run or node goes on its own line one
-   level deeper and the end tag on its own line. `xml:space="preserve"` switches to `raw` for that
-   element's content; `xml:space="default"` switches back.
+9. **`pretty`:** indent two spaces per level; the line break is CRLF.
+   - **Runs.** Consecutive text and CDATA nodes form a run. A run is trimmed of XML white space
+     (space, TAB, CR, LF) at its two ends only:
+     - Nodes at either end that hold only white space, or nothing, are not written.
+     - The first node written loses its leading white space, and the last its trailing white
+       space.
+     - Every node between them is written unchanged, even when empty (A35).
+     - A run with nothing left is dropped.
+   - **Layout.** An element with no remaining content is empty (rule 4). If its remaining content
+     is a single run, that run is written on one line between the tags. Otherwise every run and
+     every other node (element, comment, processing instruction) goes on its own line, one level
+     deeper, and the end tag goes on its own line. A lone comment, processing instruction or child
+     element is therefore on its own line (A32).
+   - **`xml:space`.** The `space` attribute in the `xml` namespace controls the content of the
+     element that carries it, and of its descendants:
+     - Exactly `preserve`: the content is written as in `raw`.
+     - Exactly `default`: back to `pretty`.
+     - Any other value, another letter case (`PRESERVE`), or a `space` attribute in no namespace:
+       no change (A34).
 
 | Row | Input | Format | Expected |
 |---|---|---|---|
@@ -998,6 +1092,15 @@ Rules:
 | A29 | `i`: attributes `z="1"`, `a="2"`, text `x\ty`; `i` with text `\u00A0` | pretty | `<i z="1" a="2">x\ty</i>`; `<i>\u00A0</i>` |
 | A30 | wrapper (Appendix B21) for the report in each of: `<report a='1'/>`; `<report xmlns='urn:d'/>`; `<l xmlns='urn:d' xmlns:p='urn:p'><p:report/></l>`; `<l xmlns:p='urn:p' xmlns:q='urn:q'><p:report/></l>`; `<l xmlns:q='urn:q'><report/></l>` | raw + expand | `<report></report>`; `<report xmlns="urn:d"></report>`; `<p:report xmlns:p="urn:p" xmlns="urn:d"></p:report>`; `<p:report xmlns:p="urn:p" xmlns:q="urn:q"></p:report>`; `<report xmlns:q="urn:q"></report>` |
 | A31 | parse `<report>t1<a/>t2</report>`; `removeContent(0)`; `addContent(0, [XmlText("x"), XmlElement("param"), XmlText("y")])` | raw | `<report>x<param />y<a />t2</report>`, content size 5, `getText()` is `xyt2` |
+| A32 | parse, each a root: `<i><!--c--></i>`; `<i><?p d?></i>`; `<i><e/></i>`; `<i>  <!--c-->  </i>`; `<i><!--a--><!--b--></i>` | pretty | `<i>\r\n  <!--c-->\r\n</i>`; `<i>\r\n  <?p d?>\r\n</i>`; `<i>\r\n  <e />\r\n</i>`; `<i>\r\n  <!--c-->\r\n</i>`; `<i>\r\n  <!--a-->\r\n  <!--b-->\r\n</i>`. With `pretty + expand` the third is `<i>\r\n  <e></e>\r\n</i>` and the rest are unchanged |
+| A33 | parse, each a root: `<i>a<![CDATA[b]]>c</i>`; `<i><![CDATA[ ]]></i>`; `<i>\n</i>`; `<i>a<!--c-->b</i>`; `<i> a <e/></i>`; `<i><e/> a </i>` | pretty | `<i>a<![CDATA[b]]>c</i>`; `<i />`; `<i />`; `<i>\r\n  a\r\n  <!--c-->\r\n  b\r\n</i>`; `<i>\r\n  a\r\n  <e />\r\n</i>`; `<i>\r\n  <e />\r\n  a\r\n</i>`. With `pretty + expand`, `<i></i>` for the second and third and `<e></e>` for the last two |
+| A34 | parse, each a root: `<r xml:space='preserve'><a><b/> </a></r>`; `<r><a xml:space='preserve'><b> <c/> </b></a></r>`; `<r xml:space='PRESERVE'> <a/> </r>`; `<r><a xml:space='preserve'/><b/></r>`; `<r xml:space='preserve'><a xml:space='foo'> <b/> </a></r>`; `<r><a space='preserve'> <b/> </a></r>` | pretty | `<r xml:space="preserve"><a><b /> </a></r>`; `<r>\r\n  <a xml:space="preserve"><b> <c /> </b></a>\r\n</r>`; `<r xml:space="PRESERVE">\r\n  <a />\r\n</r>`; `<r>\r\n  <a xml:space="preserve" />\r\n  <b />\r\n</r>`; `<r xml:space="preserve"><a xml:space="foo"> <b /> </a></r>`; `<r>\r\n  <a space="preserve">\r\n    <b />\r\n  </a>\r\n</r>` |
+| A35 | built `i` with content, each a separate element: `XmlText("x"), XmlCdata(""), XmlText("y")`; `XmlText("x"), XmlCdata("")`; `XmlCdata(""), XmlText("y")`; `XmlText("  a  "), XmlCdata("  b  "), XmlText("  c  ")`; `XmlText(" "), XmlCdata(" a ")`; `XmlText("a\n"), XmlCdata("b"), XmlText("\nc")`; `XmlCdata(""), XmlCdata("")`; `XmlText("x"), XmlCdata(""), XmlElement("e")` | pretty | `<i>x<![CDATA[]]>y</i>`; `<i>x</i>`; `<i>y</i>`; `<i>a  <![CDATA[  b  ]]>  c</i>`; `<i><![CDATA[a]]></i>`; `<i>a\r\n<![CDATA[b]]>\r\nc</i>`; `<i />`; `<i>\r\n  x\r\n  <e />\r\n</i>` |
+| A36 | the same eight elements as A35 | raw | `<i>x<![CDATA[]]>y</i>`; `<i>x<![CDATA[]]></i>`; `<i><![CDATA[]]>y</i>`; `<i>  a  <![CDATA[  b  ]]>  c  </i>`; `<i> <![CDATA[ a ]]></i>`; `<i>a\r\n<![CDATA[b]]>\r\nc</i>`; `<i><![CDATA[]]><![CDATA[]]></i>`; `<i>x<![CDATA[]]><e /></i>` |
+| A37 | built `x`: `setText(null)`; `setText("a")` then `setText(null)`; `addContent(new XmlText(null))`; `addContent(new XmlCdata(null))` | raw / pretty | `<x />`, content size 0; `<x />`, size 0; `<x></x>`, size 1; `<x><![CDATA[]]></x>` / `<x />` |
+| A38 | parse, each a root: `<i>x<![CDATA[]]>y</i>`; `<i><![CDATA[]]>y</i>`; `<i>  <![CDATA[]]>  </i>` | raw / pretty | `<i><![CDATA[x]]>y</i>` / the same; `<i><![CDATA[]]>y</i>` / `<i>y</i>`; `<i><![CDATA[  ]]>  </i>` / `<i />` (the trees are those of Appendix D) |
+| A39 | parse, each a root: `<a xmlns:xml='http://www.w3.org/XML/1998/namespace'><b xml:lang='en'/></a>`; `<a xmlns:p='urn:p'><p:b xmlns:p='urn:p'/><c xmlns:p='urn:p' p:x='1'/></a>`; `<a xmlns='urn:d'><b xmlns='urn:d'/><c xmlns=''><d xmlns=''/></c></a>` | raw | `<a><b xml:lang="en" /></a>`; `<a xmlns:p="urn:p"><p:b /><c p:x="1" /></a>`; `<a xmlns="urn:d"><b /><c xmlns=""><d /></c></a>` |
+| A40 | built `s`: `addNamespaceDeclaration(of("p","u"))` then `(of("q","u"))`, both `true`; built `q`: declare `p=u1`, attribute `x="1"` in `p=u1`, then `setAttribute(new XmlAttribute("x","2", of("q","u1")))` | raw | `<s xmlns:p="u" xmlns:q="u" />`; `<q xmlns:p="u1" xmlns:q="u1" q:x="2" />` |
 
 ## Appendix B: Tree semantics (normative)
 
@@ -1013,7 +1116,7 @@ Rules:
 | B8 | `getAttributes()` | attributes in order; namespace declarations are never attributes |
 | B9 | `setAttribute(n, v)` | replaces in place when `n` exists, else appends; returns `this` |
 | B10 | legal character data | U+0009, U+000A, U+000D, U+0020 to U+D7FF, U+E000 to U+FFFD, and well-formed surrogate pairs; anything else throws `IllegalArgumentException` in every constructor and setter that takes text |
-| B11 | `setAttribute(n, null)` | `NullPointerException` |
+| B11 | `setAttribute(n, null)`; an attribute with a `null` name | `NullPointerException` (an element with a `null` name is `IllegalArgumentException`) |
 | B12 | illegal element or attribute name (not an NCName; attribute named `xmlns`) | `IllegalArgumentException` |
 | B13 | `removeAttribute(n)`, `removeChildren(n)` | `true` when something was removed |
 | B14 | `getText()` | concatenation of direct `XmlText` and `XmlCdata` children; `""` when none |
@@ -1023,22 +1126,69 @@ Rules:
 | B18 | `addContent(element that has a parent)` | `IllegalArgumentException`; allowed after `detach()` |
 | B19 | `detach()` | removes the element from its parent element or document; returns it |
 | B20 | `setNamespace(null)` | `NONE`; `getNamespaceURI()` is `""` for no namespace |
-| B21 | `addNamespaceDeclaration(ns)` | records the binding and returns `true`, including for the element's own namespace, `NONE` on a no-namespace element, and `XML` (the writer decides what is written); returns `false` when that exact binding was already added; throws `IllegalArgumentException` when the prefix is bound to another URI by the element's own namespace (so `NONE` on an element in a default namespace throws), by an earlier declaration or by one of its attributes |
-| B21a | `new XmlComment(s)`, `new XmlProcessingInstruction(target, data)` | a comment containing `--` or ending in `-` is refused; a target that is not an NCName or equals `xml` in any letter case is refused; data containing `?>` is refused; empty data is allowed; all `IllegalArgumentException` |
+| B21 | `addNamespaceDeclaration(ns)` | records the binding and returns `true`, including for the element's own namespace, `NONE` on a no-namespace element, and `XML` (the writer decides what is written); returns `false` when that exact binding (same prefix and same URI) was already added, so `p=u` then `q=u` are both recorded (A40); throws `IllegalArgumentException` when the prefix is bound to another URI by the element's own namespace (so `NONE` on an element in a default namespace throws), by an earlier declaration or by one of its attributes |
+| B21a | `new XmlComment(s)`, `new XmlProcessingInstruction(target, data)` | refused: a `null` comment; a comment containing `--` or ending in `-`; a `null` target, or one that is not an NCName (so `a:b`, `a b` and `""` are refused) or equals `xml` in any letter case (`xml-stylesheet` and `xmlfoo` are allowed); `null` data, or data containing `?>`; any illegal character (B10). Empty comment and empty data are allowed. All `IllegalArgumentException`. The parser builds instructions through this constructor, so `<a><?a:b d?></a>` throws while parsing (Appendix C) |
 | B22 | `getNamespacesInScope()` | the element's own namespace first, then every other binding in scope ordered by prefix, including `""` to `""` when no default namespace is bound, and `xml`. For `<r xmlns:a='urn:a'><b:e xmlns:b='urn:b' xmlns:z='urn:z'/><f xmlns='urn:d'/></r>`: `b:e` gives `b`, `""`, `a`, `xml`, `z`; `f` gives `""` (to `urn:d`), `a`, `xml` |
 | B23 | `XmlDocument.getRootElement()` with no root | `IllegalStateException("Root element not set")`; adding a second root throws `IllegalArgumentException` |
 | B24 | `detachRootElement()`, `removeContent()`, `setRootElement(e)` | as named; `removeContent()` returns what it removed |
+| B25 | `XmlNamespace.of(prefix, uri)` (`null` means `""` for both) | `("", "")` is `NONE`, `("xml", XML URI)` is `XML`, `("xmlns", "http://www.w3.org/2000/xmlns/")` is accepted. Otherwise `IllegalArgumentException` when any of these holds: (1) the URI is empty and the prefix is not; (2) the URI's first `char` is a digit by `Character.isDigit(char)` in any script (`\u0660x` is refused), `$`, `-`, space, TAB, CR or LF; no later position is checked (`x y`, `#x`, `.x` and `x\u0000y` are accepted); (3) the URI is the XML namespace URI and the prefix is not exactly `xml`; (4) the URI is `http://www.w3.org/2000/xmlns/` and the prefix is not exactly `xmlns`; (5) the prefix is exactly `xml` or exactly `xmlns` and the URI is not its own: the test is case-sensitive, so `XML`, `Xml`, `XMLNS`, `Xmlns`, `xmlfoo` and `XMLfoo` are ordinary prefixes; (6) the prefix is not an NCName (`1p`, `p:q`). Measured: 376 of the 65,536 first characters are refused. The parser builds every namespace through `of` (Task 2 step 6) |
+| B26 | `setAttribute(XmlAttribute a)` | replaces, in place, the attribute with the same local name and the same namespace URI, whatever its prefix (A40); else appends; B27 applies first |
+| B27 | prefix collisions (`IllegalArgumentException`) | `setNamespace(ns)` when `ns`'s prefix is bound to another URI by an earlier declaration or by an attribute; `addNamespaceDeclaration(ns)` as in B21; `setAttribute(XmlAttribute)` when the attribute's prefix is bound to another URI by the element's namespace, a declaration or any attribute, the one it would replace included; an attribute in a non-empty namespace with an empty prefix. Allowed: `setNamespace(of("u1"))` on an element with no-namespace attributes (`<e xmlns="u1" x="1" />`); `setNamespace(of("p","u2"))` on an element whose child is in `p=u1` (`<p:e xmlns:p="u2"><p:c xmlns:p="u1" /></p:e>`); a child in `p=u2` under a parent in `p=u1` (`<p:e xmlns:p="u1"><p:c xmlns:p="u2" /></p:e>`); `setAttribute("x","2")` when `p:x` exists appends (`<e xmlns:p="u1" p:x="1" x="2" />`); `removeAttribute("x")` when only `p:x` exists returns `false` |
+| B28 | `new XmlText(null)`, `new XmlCdata(null)` | hold `""` (A37). `XmlText` and `XmlCdata` text is checked against B10; `XmlCdata` also refuses `]]>` |
+| B29 | `XmlNamespace` equality | a record: equal when prefix and URI are both equal. JDOM's `Namespace` compared URIs only; no caller compares namespaces (checked at `4c13d85459`). Every lookup in this API compares the namespace URI and never the prefix (B2, B5, B26) |
+| B30 | `null` arguments (as JDOM; every caller passes a literal name, checked) | a `null` name in `getChild`, `getChildren`, `getChildText`, `getChildTextTrim` and `removeChildren` matches every name in no namespace, or in the given namespace's URI for the two-argument forms (`getChildren(null)` lists the no-namespace children; `removeChildren(null)` removes them); `getDescendants(null)` lists every descendant element and `getDescendants(null, ns)` every one in that URI; a `null` namespace argument means `NONE`; `getAttribute(null)` and `getAttributeValue(null)` are `null`, `getAttributeValue(null, d)` is `d`, `removeAttribute(null)` is `false`. None throws |
 
 ## Appendix C: Parse failures (normative)
 
-| Input | JDOM today | New parser |
-|---|---|---|
-| not well formed, undeclared prefix, undefined entity, two roots, illegal character reference, empty | `JDOMParseException` (cause `SAXParseException`), line and column. Measured: `<a><b></a>` line 1 column 9; `<flowsheet>\n<item></flowsheet>` line 2 column 9; empty input line 1 column 1 | `SAXParseException`, same line and column |
-| any `<!DOCTYPE` | `JDOMParseException`, message contains "DOCTYPE" | `SAXParseException`, message contains "DOCTYPE" |
-| more than 200 attributes; depth over 100 | `JDOMParseException` naming `JAXP00010002` / `JAXP00010006` | `SAXParseException`, same |
-| `null` stream or reader | `java.net.MalformedURLException` (an `IOException`) | `IOException("XML input is unavailable")` |
-| XML 1.1 document with a C0 control reference | unchecked `IllegalDataException` (an `IllegalArgumentException`) | unchecked `IllegalArgumentException` |
-| I/O error while reading | `IOException` | `IOException` |
+Measured on 2026-12-21 with JDOM 2.0.6.1 and with a JDK SAX parser configured as in Task 2
+step 6. A `JDOMParseException`'s message is `Error on line N: ` followed by the message of its
+`SAXParseException` cause. The new parser throws that cause's equivalent: the same class, line,
+column and message, without the prefix.
+
+| Row | Input | JDOM today | New parser |
+|---|---|---|---|
+| C1 | not well formed, undeclared prefix, undefined entity, two roots, illegal character reference, empty | `JDOMParseException` (cause `SAXParseException`), line and column. Measured: `<a><b></a>` line 1 column 9; `<flowsheet>\n<item></flowsheet>` line 2 column 9; empty input line 1 column 1 | `SAXParseException`, same line and column |
+| C2 | any `<!DOCTYPE` | `JDOMParseException`, message contains "DOCTYPE" | `SAXParseException`, message contains "DOCTYPE" |
+| C3 | more than 200 attributes; depth over 100 (200 and 100 are accepted) | `JDOMParseException` naming `JAXP00010002` / `JAXP00010006` | `SAXParseException`, same |
+| C4 | 100,001 `&amp;` in one document (100,000 are accepted) | `JDOMParseException`, line 1 column 500,009, naming `JAXP00010003` | `SAXParseException`, same |
+| C5 | bytes `<a>` `C3 28` `</a>` (invalid UTF-8); bytes `<a>` `E2 82` (truncated); declared `UTF-16` with UTF-8 bytes | `JDOMParseException`: line 1 column 1 "Invalid byte 2 of 2-byte UTF-8 sequence."; line 1 column 1 "Expected byte 3 of 3-byte UTF-8 sequence."; line 1 column 40 "Content is not allowed in prolog." | `SAXParseException`, same |
+| C6 | declared encoding the JDK does not know (`FAKE-ENC`) | `java.io.UnsupportedEncodingException`, not wrapped | the same |
+| C7 | a namespace B25 refuses: `<a xmlns='1abc'/>`, `<a xmlns='$x'/>`, `<a xmlns='-x'/>`, `<a xmlns=' x'/>`, `<p:a xmlns:p='1x'/>`, and the XML 1.1 undeclaration `<?xml version='1.1'?><p:a xmlns:p='urn:x'><b xmlns:p=''/></p:a>` | unchecked `IllegalNameException` | unchecked `IllegalArgumentException` |
+| C8 | a processing instruction target with a colon: `<a><?a:b d?></a>` | unchecked `IllegalTargetException` | unchecked `IllegalArgumentException` |
+| C9 | XML 1.1 document with a C0 control reference; text holding `]]>` before an empty CDATA section (`<e>]]&gt;<![CDATA[]]></e>`, Appendix D) | unchecked `IllegalDataException` | unchecked `IllegalArgumentException` |
+| C10 | `null` stream or reader | `java.net.MalformedURLException` (an `IOException`): `Cannot invoke "String.length()" because "spec" is null` | the same, from the JDK parser; `XmlTreeParser` does not check for null |
+| C11 | I/O error while reading | `IOException` | `IOException` |
+
+Accepted by both: a UTF-8 or UTF-16LE byte-order mark; `<a xmlns='x y'/>`; the prefixes
+`xmlfoo`, `XMLa`, `XML`, `Xmlns`; `<?xml-stylesheet href='x'?>`; XML 1.1 `&#x85;` and U+2028;
+10 MB of text; 100,001 character references. Refused by the JDK parser in both, as row C1:
+`<a xmlns='http://www.w3.org/XML/1998/namespace'/>` (column 48) and
+`<a xmlns:x='http://www.w3.org/2000/xmlns/'/>` (column 43).
+
+## Appendix D: Text and CDATA nodes from parsing (normative; measured from JDOM 2.0.6.1)
+
+The rule is in Task 2 step 6. Each input is a whole document; the result is the root's content.
+
+| Input | Content |
+|---|---|
+| `<i>x<![CDATA[]]>y</i>` | `XmlCdata("x")`, `XmlText("y")` |
+| `<i>x<![CDATA[]]></i>` | `XmlCdata("x")` |
+| `<i><![CDATA[]]>y</i>` | `XmlCdata("")`, `XmlText("y")` |
+| `<i><![CDATA[]]></i>` | `XmlCdata("")` |
+| `<i><![CDATA[a]]><![CDATA[b]]></i>` | `XmlCdata("a")`, `XmlCdata("b")` |
+| `<i><![CDATA[a]]><![CDATA[]]>b</i>` | `XmlCdata("a")`, `XmlCdata("")`, `XmlText("b")` |
+| `<i>a<![CDATA[b]]>c</i>` | `XmlText("a")`, `XmlCdata("b")`, `XmlText("c")` |
+| `<i><![CDATA[a]]>b<![CDATA[c]]></i>` | `XmlCdata("a")`, `XmlText("b")`, `XmlCdata("c")` |
+| `<i>a<![CDATA[]]><![CDATA[b]]>c</i>` | `XmlCdata("a")`, `XmlCdata("b")`, `XmlText("c")` |
+| `<i>x<![CDATA[]]><e/>y</i>` | `XmlCdata("x")`, element `e`, `XmlText("y")` |
+| `<i>x<![CDATA[]]><!--c-->y</i>` | `XmlCdata("x")`, comment, `XmlText("y")` |
+| `<i>a&amp;<![CDATA[]]>&lt;b</i>` | `XmlCdata("a&")`, `XmlText("<b")` |
+| `<i><![CDATA[a]]>&amp;</i>` | `XmlCdata("a")`, `XmlText("&")` |
+| `<i>x<![CDATA[ ]]>y</i>` | `XmlText("x")`, `XmlCdata(" ")`, `XmlText("y")` |
+| `<i>  <![CDATA[]]>  </i>` | `XmlCdata("  ")`, `XmlText("  ")` |
+| `<i>a<![CDATA[]]>b<![CDATA[]]>c</i>` | `XmlCdata("a")`, `XmlCdata("b")`, `XmlText("c")` |
+| `<i>a\r\nb<![CDATA[c\r\nd]]></i>` | `XmlText("a\nb")`, `XmlCdata("c\nd")` |
+| `<e>]]&gt;<![CDATA[]]></e>` | `IllegalArgumentException` (row C9); `<e>]]&gt;<![CDATA[x]]></e>` and `<e>]]&gt;</e>` are accepted |
 
 ## Self-review record
 
@@ -1053,6 +1203,31 @@ Rules:
 - **Checked while writing.** Every row of Appendix A, and rows B14, B16, B21, B21a, B22 and the
   Appendix C positions, were run through JDOM 2.0.6.1 on JDK 25.0.5 on 2026-12-21 and matched.
   Class, method, script and document names in the tasks were checked against `4c13d85459`.
+- **Verification pass (2026-12-21, after the first draft).** Rechecked against JDOM 2.0.6.1, the
+  JDK parser and `4c13d85459`:
+  - **The PR so far.** It changes only this document. The one failing check, "Evidence adapters
+    and reviewed matrix", also fails on the base commit and on `release/2026.08`.
+  - **Dependencies.** No jar on the runtime classpath (324) needs JDOM 2. FreeMarker's optional
+    adapter references JDOM 1, which is already banned and absent. `dependency:tree -Dverbose`
+    shows `jdom2` only as a direct dependency.
+  - **Calls.** Every JDOM method the 47 Java files of the inventory call, overloads included, maps to Task 2's API or
+    the Task 3 table. No caller modifies a returned list, compares namespaces, or locates
+    content by equality. Every name argument is a literal.
+  - **Exception paths.** No user-visible message carries JDOM text. What changes in server logs
+    is listed in Global Constraints.
+  - **Parse parity.** Null input, encodings, byte-order marks and JDK limits behave the same
+    (Appendix C).
+  - **New rules.** These came out of the pass and are now normative:
+    - the namespace validation (B25), the PI target colon (B21a), and the text and CDATA rule
+      (Appendix D);
+    - null handling (B28, B30), attribute replacement and prefix collisions (B26, B27);
+    - the refined `pretty` rule 9 with rows A32 to A40, and the null-input row C10.
+    The first draft would have missed each of them.
+  - **Re-derived values.** The column-name digest, recomputed from `JDBCUtil`'s current
+    method, is the same. Task 6 step 3 keeps the colon test, so a null name still throws
+    `NullPointerException`.
+  - **The archive golden.** It no longer depends on the machine's time zone (Task 1 step 5).
+  - **The field policy.** Its regex no longer matches `final` locals.
 - **Known limits of this plan.** The appendix covers the cases probed, not every case; the
   differential test of Task 2 step 8 is the arbiter and says what to do when it disagrees.
   Table and column names in Task 8 step 3 are to be read from the entities. No implementation
