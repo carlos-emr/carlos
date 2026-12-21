@@ -156,6 +156,8 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - [Timeline](../images/schedule-workspace/04-workspace-timeline.png): providers as rows.
 - [Day view with the reasons turned off](../images/schedule-workspace/05-workspace-day-reasons-off.png)
   by the provider header's **\*** button.
+- [Tickler opened from the top menu in focused mode](../images/schedule-workspace/08-workspace-menu-focused.png):
+  the section opens in place inside the schedule shell, as from the legacy day page.
 
 ## Differences from the legacy schedule
 
