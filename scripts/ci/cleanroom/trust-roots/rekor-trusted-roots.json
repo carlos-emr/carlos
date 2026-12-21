@@ -106,7 +106,7 @@
     },
     "track2-hrm-roleb-pubkey.pem": {
       "sha256": "174fe699f9f40077bd1bdf3bfa4145b11d8f38739040fee228aa2b6511ab157e",
-      "status": "active",
+      "status": "retired",
       "enrolledAt": "2026-12-20T19:35:40Z",
       "allowedPackageDirs": [
         "track2-hrm"
@@ -116,7 +116,8 @@
         "batch-9b",
         "batch-9c",
         "batch-9d"
-      ]
+      ],
+      "retiredAt": "2026-12-20T23:08:15Z"
     }
   }
 }

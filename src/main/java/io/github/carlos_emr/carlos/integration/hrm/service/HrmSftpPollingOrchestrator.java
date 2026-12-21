@@ -308,7 +308,7 @@ public class HrmSftpPollingOrchestrator {
         });
 
         try {
-            return runUnderLease(run, auditUser);
+            return runUnderLease(run, leaseToken, auditUser);
         } finally {
             Instant releaseTime = clock.instant();
             try {
@@ -328,7 +328,7 @@ public class HrmSftpPollingOrchestrator {
         return prefix + suffix;
     }
 
-    private HrmPollRun runUnderLease(HrmPollRun run, String auditUser) {
+    private HrmPollRun runUnderLease(HrmPollRun run, String leaseToken, String auditUser) {
         HrmDecryptedCredentials credentials;
         try {
             credentials = credentialVaultService.loadDecryptedCredentials();
@@ -363,10 +363,13 @@ public class HrmSftpPollingOrchestrator {
                 }
             }
 
+            java.util.Set<String> retainedHashes = loadRetainedFilenameHashes();
             List<HrmRemoteFile> remoteFiles;
             try {
                 sftpClient.connect(spec);
-                remoteFiles = sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll);
+                remoteFiles = retainedHashes.isEmpty()
+                        ? sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll)
+                        : sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll, retainedHashes);
             } catch (HrmSftpException sftpEx) {
                 boolean hostKeyMismatch = sftpEx.getCategory() == Category.HOST_KEY_MISMATCH;
                 return recordPollConnectionFailure(
@@ -386,9 +389,21 @@ public class HrmSftpPollingOrchestrator {
             int duplicate = 0;
             int failed = 0;
             boolean ackFailureOccurred = false;
+            boolean leaseLost = false;
 
-            // Process every discovered file independently: never abort remaining files on one bad report.
+            // Process every discovered file independently: renew the distributed lease across
+            // long batches and stop immediately if ownership is lost to prevent overlap.
             for (HrmRemoteFile remoteFile : remoteFiles) {
+                Instant renewNow = clock.instant();
+                boolean stillOwned = Boolean.TRUE.equals(inNewTransaction(() -> Boolean.valueOf(
+                        pollLockDao.renewLease(
+                                HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, renewNow, leaseDuration, auditUser))));
+                if (!stillOwned) {
+                    leaseLost = true;
+                    logger.warn("Lost HRM SFTP poll lease mid-batch for run={}; halting remaining files", run.getId());
+                    break;
+                }
+
                 HrmIngestionResult itemResult = ingestionPipelineService.ingestRemoteFile(
                         sftpClient,
                         creds.getRemoteDirectory(),
@@ -427,6 +442,9 @@ public class HrmSftpPollingOrchestrator {
                 }
             }
 
+            if (leaseLost) {
+                return finalizeCompletedRun(run, discovered, ingested, duplicate, failed + 1, true, auditUser);
+            }
             return finalizeCompletedRun(run, discovered, ingested, duplicate, failed, ackFailureOccurred, auditUser);
         } catch (RuntimeException unexpected) {
             logger.warn("Unexpected error during HRM poll run={}", run.getId());
@@ -434,6 +452,15 @@ public class HrmSftpPollingOrchestrator {
                     run, "UNEXPECTED_ERROR", "HRM poll cycle encountered an unexpected internal error",
                     false, auditUser);
         }
+    }
+
+    private java.util.Set<String> loadRetainedFilenameHashes() {
+        List<String> rows = inNewReadOnlyTransaction(
+                () -> pollItemDao.findRetainedProcessedFilenameHashes(5000));
+        if (rows == null || rows.isEmpty()) {
+            return java.util.Collections.emptySet();
+        }
+        return java.util.Set.copyOf(rows);
     }
 
     private void recordPollItemAndAlerts(Long pollRunId, HrmIngestionResult itemResult, String auditUser) {

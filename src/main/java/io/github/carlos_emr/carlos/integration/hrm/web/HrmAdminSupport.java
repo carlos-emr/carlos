@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.web;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -95,8 +96,18 @@ final class HrmAdminSupport {
         response.setHeader("X-Content-Type-Options", "nosniff");
     }
 
+    @SuppressFBWarnings(
+            value = "UNVALIDATED_REDIRECT",
+            justification = "relativePath is validated as a same-origin application-relative path starting with '/' without protocol-relative prefix or CR/LF")
     static void redirectSeeOther(
             HttpServletRequest request, HttpServletResponse response, String relativePath) {
+        if (relativePath == null
+                || !relativePath.startsWith("/")
+                || relativePath.startsWith("//")
+                || relativePath.indexOf('\r') >= 0
+                || relativePath.indexOf('\n') >= 0) {
+            throw new IllegalArgumentException("Redirect target must be an application-relative path");
+        }
         applyNoStoreHeaders(response);
         String ctx = request.getContextPath();
         String location = (ctx == null ? "" : ctx) + relativePath;

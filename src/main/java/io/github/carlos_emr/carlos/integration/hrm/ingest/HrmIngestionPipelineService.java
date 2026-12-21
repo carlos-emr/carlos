@@ -344,6 +344,10 @@ public class HrmIngestionPipelineService {
                 }
             }
 
+            if (parentReportId != null) {
+                reopenParentForUnsignedReview(parentReportId, report);
+            }
+
             return new CommittedPersistence(Outcome.INGESTED, documentId);
         });
 
@@ -351,6 +355,32 @@ public class HrmIngestionPipelineService {
             throw new IllegalStateException("HRM persistence transaction returned null outcome");
         }
         return result;
+    }
+
+    /**
+     * Ensures that when an amended, cancelled, or updated-demographic child version is linked to
+     * an existing root report, the root report's inbox routing rows are reopened as unsigned so
+     * clinical changes always resurface in {@code HRMDocumentDao}'s unsigned inbox query (which
+     * groups on root rows where {@code parentReport IS NULL}).
+     */
+    private void reopenParentForUnsignedReview(Integer parentReportId, HRMReport report) {
+        List<HRMDocumentToProvider> parentRoutes = hrmDocumentToProviderDao.findByHrmDocumentId(parentReportId);
+        if (parentRoutes != null) {
+            for (HRMDocumentToProvider parentRoute : parentRoutes) {
+                if (parentRoute == null) {
+                    continue;
+                }
+                if (Integer.valueOf(1).equals(parentRoute.getSignedOff())
+                        || Integer.valueOf(1).equals(parentRoute.getViewed())) {
+                    parentRoute.setSignedOff(Integer.valueOf(0));
+                    parentRoute.setSignedOffTimestamp(null);
+                    parentRoute.setViewed(Integer.valueOf(0));
+                    hrmDocumentToProviderDao.merge(parentRoute);
+                }
+            }
+        }
+        // Also deliver to the child report's addressed provider on the root if not already routed.
+        hrmRoutingService.deliverToProviders(parentReportId, report);
     }
 
     private Integer resolveParentReportId(HRMReport report, HrmReportDigests digests) {

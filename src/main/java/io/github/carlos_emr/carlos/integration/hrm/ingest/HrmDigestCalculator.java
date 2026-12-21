@@ -80,6 +80,7 @@ public final class HrmDigestCalculator {
             justification = "OSCAR 19 HRMDocument deduplication columns require MD5 hex digests for compatibility with historical records; operational auditing uses SHA-256")
     static String md5Hex(byte[] data) {
         try {
+            // nosemgrep: java.lang.security.audit.crypto.use-of-md5.use-of-md5 -- OSCAR 19 HRMDocument deduplication schema contract (non-cryptographic); audit digest uses SHA-256
             MessageDigest md = MessageDigest.getInstance("MD5");
             return HexFormat.of().formatHex(md.digest(data));
         } catch (NoSuchAlgorithmException e) {

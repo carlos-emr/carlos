@@ -58,4 +58,24 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
         query.setParameter("pollRunId", pollRunId);
         return query.getResultList();
     }
+
+    /**
+     * Returns SHA-256 hashes of remote filenames that were previously processed (ingested,
+     * duplicated, or failed) and remained on the remote server ({@code remoteDeleted = false}),
+     * ordered most-recent first and bounded by {@code maxCount}. Used when remote deletion is
+     * disabled or failed files accumulate so subsequent polls advance past retained prefixes.
+     *
+     * @param maxCount int maximum number of distinct filename hashes to return
+     * @return List of lowercase hex SHA-256 filename hashes
+     */
+    public List<String> findRetainedProcessedFilenameHashes(int maxCount) {
+        int limit = maxCount > 0 ? maxCount : 5000;
+        TypedQuery<String> query = entityManager.createQuery(
+                "SELECT DISTINCT i.remoteFilenameSha256 FROM HrmPollItem i "
+                        + "WHERE i.remoteDeleted = false AND i.remoteFilenameSha256 IS NOT NULL "
+                        + "ORDER BY i.remoteFilenameSha256 ASC",
+                String.class);
+        query.setMaxResults(limit);
+        return query.getResultList();
+    }
 }

@@ -141,6 +141,12 @@ public class JschHrmSftpClient implements HrmSftpClient {
 
     @Override
     public List<HrmRemoteFile> listFiles(String remoteDirectory, int maxFiles) throws HrmSftpException {
+        return listFiles(remoteDirectory, maxFiles, java.util.Collections.emptySet());
+    }
+
+    @Override
+    public List<HrmRemoteFile> listFiles(
+            String remoteDirectory, int maxFiles, java.util.Set<String> skipFilenameSha256s) throws HrmSftpException {
         ChannelSftp activeChannel = requireConnectedChannel();
         String safeDir;
         try {
@@ -152,7 +158,7 @@ public class JschHrmSftpClient implements HrmSftpClient {
         int cap = maxFiles > 0 ? maxFiles : DEFAULT_MAX_FILES_PER_POLL;
         try {
             Vector<ChannelSftp.LsEntry> entries = activeChannel.ls(safeDir);
-            return collectListedFiles(entries, cap);
+            return collectListedFiles(entries, cap, skipFilenameSha256s);
         } catch (SftpException e) {
             throw new HrmSftpException(Category.DIRECTORY_ERROR, "Failed to list remote HRM directory", e);
         }
@@ -169,6 +175,21 @@ public class JschHrmSftpClient implements HrmSftpClient {
      * @return List deterministically sorted {@link HrmRemoteFile} descriptors
      */
     static List<HrmRemoteFile> collectListedFiles(Iterable<ChannelSftp.LsEntry> entries, int cap) {
+        return collectListedFiles(entries, cap, java.util.Collections.emptySet());
+    }
+
+    /**
+     * Collects regular file entries, advancing past retained filenames whose UTF-8 SHA-256 hex
+     * digest is present in {@code skipFilenameSha256s} before applying the {@code cap} limit so
+     * directories with more than {@code cap} retained files never starve newer reports.
+     *
+     * @param entries             Iterable raw JSch directory entries
+     * @param cap                 int positive maximum entry count
+     * @param skipFilenameSha256s Set of SHA-256 filename hashes to skip
+     * @return List deterministically sorted {@link HrmRemoteFile} descriptors
+     */
+    static List<HrmRemoteFile> collectListedFiles(
+            Iterable<ChannelSftp.LsEntry> entries, int cap, java.util.Set<String> skipFilenameSha256s) {
         List<HrmRemoteFile> files = new ArrayList<>();
         if (entries != null) {
             for (ChannelSftp.LsEntry entry : entries) {
@@ -183,6 +204,11 @@ public class JschHrmSftpClient implements HrmSftpClient {
                 if (attrs == null || attrs.isDir() || attrs.isLink()) {
                     continue;
                 }
+                if (skipFilenameSha256s != null
+                        && !skipFilenameSha256s.isEmpty()
+                        && skipFilenameSha256s.contains(sha256FilenameHex(name))) {
+                    continue;
+                }
                 files.add(new HrmRemoteFile(name, attrs.getSize(), attrs.getMTime()));
             }
         }
@@ -191,6 +217,15 @@ public class JschHrmSftpClient implements HrmSftpClient {
             return List.copyOf(files.subList(0, cap));
         }
         return List.copyOf(files);
+    }
+
+    private static String sha256FilenameHex(String filename) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return java.util.HexFormat.of().formatHex(md.digest(filename.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 algorithm unavailable", e);
+        }
     }
 
     @Override
