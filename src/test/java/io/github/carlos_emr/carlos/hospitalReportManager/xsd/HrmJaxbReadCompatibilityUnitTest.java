@@ -63,9 +63,10 @@ import org.xml.sax.SAXException;
  *
  * <p>Each input is read twice with the production JAXB provider: with schema validation, as
  * {@link HRMReportParser#unmarshal} reads a stored report for display, and without, as
- * {@code ReadHRMFile} reads an HRM export. The outcome and every value the getters return are
- * compared with {@code src/test/resources/hrm/jaxb-read/expected-reads.txt}. Regenerate that file
- * only for an intended change in what is read, and review its diff:
+ * {@code ReadHRMFile} reads a stored report for the older demographic export. The outcome and
+ * every value the getters return are compared with
+ * {@code src/test/resources/hrm/jaxb-read/expected-reads.txt}. Regenerate that file only for an
+ * intended change in what is read, and review its diff:
  * {@code mvn test -Dtest=HrmJaxbReadCompatibilityUnitTest -Dcarlos.hrmJaxbRead.writeBaseline=true}.
  *
  * @since 2026-12-21
@@ -99,12 +100,12 @@ class HrmJaxbReadCompatibilityUnitTest {
             "#",
             "# What the OntarioMD HRM 1.1.2 binding classes (hospitalReportManager.xsd) read from each input of",
             "# HrmJaxbReadCompatibilityUnitTest, written by that test. \"with schema\" is the validating read of",
-            "# HRMReportParser.unmarshal; \"without schema\" is a plain read, as ReadHRMFile imports an export.",
-            "# A full section lists every value the getters return from the read without schema (a line",
-            "# \"path = ClassName\" marks an object that is present). A section for a variant of",
-            "# spec/every-element.xml lists only what differs from that report: \"-\" for a value the variant",
-            "# no longer reads and \"+\" for a value it reads instead. Regenerate only for an intended change",
-            "# in what CARLOS reads from a report, and review the diff:",
+            "# HRMReportParser.unmarshal; \"without schema\" is a plain read, as ReadHRMFile reads a stored",
+            "# report for the older demographic export. A full section lists every value the getters return",
+            "# from the read without schema (a line \"path = ClassName\" marks an object that is present). A",
+            "# section for a variant of spec/every-element.xml lists only what differs from that report: \"-\"",
+            "# for a value the variant no longer reads and \"+\" for a value it reads instead. Regenerate only",
+            "# for an intended change in what CARLOS reads from a report, and review the diff:",
             "#   mvn test -Dtest=HrmJaxbReadCompatibilityUnitTest -Dcarlos.hrmJaxbRead.writeBaseline=true");
 
     private static List<Input> inputs;
@@ -484,7 +485,7 @@ class HrmJaxbReadCompatibilityUnitTest {
         }
     }
 
-    /** Reads as an HRM export is imported: hardened parser, no schema, default event handling. */
+    /** Reads as {@code ReadHRMFile} does: hardened parser, no schema, default event handling. */
     private static Read readWithoutSchema(JAXBContext context, byte[] xml)
             throws ParserConfigurationException, SAXException {
         try {

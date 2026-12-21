@@ -3,12 +3,12 @@
 #
 # What the OntarioMD HRM 1.1.2 binding classes (hospitalReportManager.xsd) read from each input of
 # HrmJaxbReadCompatibilityUnitTest, written by that test. "with schema" is the validating read of
-# HRMReportParser.unmarshal; "without schema" is a plain read, as ReadHRMFile imports an export.
-# A full section lists every value the getters return from the read without schema (a line
-# "path = ClassName" marks an object that is present). A section for a variant of
-# spec/every-element.xml lists only what differs from that report: "-" for a value the variant
-# no longer reads and "+" for a value it reads instead. Regenerate only for an intended change
-# in what CARLOS reads from a report, and review the diff:
+# HRMReportParser.unmarshal; "without schema" is a plain read, as ReadHRMFile reads a stored
+# report for the older demographic export. A full section lists every value the getters return
+# from the read without schema (a line "path = ClassName" marks an object that is present). A
+# section for a variant of spec/every-element.xml lists only what differs from that report: "-"
+# for a value the variant no longer reads and "+" for a value it reads instead. Regenerate only
+# for an intended change in what CARLOS reads from a report, and review the diff:
 #   mvn test -Dtest=HrmJaxbReadCompatibilityUnitTest -Dcarlos.hrmJaxbRead.writeBaseline=true
 
 == stored/LabUpload.1234 unique id changed.xml.1691537353747
