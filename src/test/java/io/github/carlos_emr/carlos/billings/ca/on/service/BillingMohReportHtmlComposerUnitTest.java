@@ -1,0 +1,126 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.billings.ca.on.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Optional;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Covers the server-side transform of Ontario MOH ES/OU reports (#7425). Chromium 161 removed
+ * {@code XSLTProcessor}, so the report page can no longer transform in the browser.
+ *
+ * <p>Runs the real bundled stylesheets against FAKE reports.</p>
+ *
+ * @since 2026-12-21
+ */
+@Tag("unit")
+@Tag("billing")
+class BillingMohReportHtmlComposerUnitTest {
+
+    private static final Path STYLESHEETS = Path.of("src/main/webapp/billing/CA/ON");
+
+    private static String esReport(String reportName) {
+        return "<?xml version=\"1.0\"?><REPORT><REPORT-DTL><REPORT-NAME>" + reportName
+                + "</REPORT-NAME><REPORT-ID>FAKE-ES-0001</REPORT-ID><REPORT-DATE>20261221</REPORT-DATE>"
+                + "</REPORT-DTL><GROUP><GROUP-DTL><GROUP-TYPE>FAKE</GROUP-TYPE><GROUP-ID>0000</GROUP-ID>"
+                + "<GROUP-NAME>FAKE-GROUP</GROUP-NAME></GROUP-DTL><PROVIDER><PROVIDER-DTL>"
+                + "<PROVIDER-NUMBER>000000</PROVIDER-NUMBER><PROVIDER-LAST-NAME>FAKE-DOCTOR</PROVIDER-LAST-NAME>"
+                + "</PROVIDER-DTL></PROVIDER></GROUP></REPORT>";
+    }
+
+    private static Optional<String> compose(String report, String stylesheet) throws IOException {
+        try (InputStream xsl = Files.newInputStream(STYLESHEETS.resolve(stylesheet + ".xsl"))) {
+            return BillingMohReportHtmlComposer.compose(report, xsl);
+        }
+    }
+
+    @Test
+    @DisplayName("should render report text when an ES report is valid")
+    void shouldRenderReportText_whenEsReportIsValid() throws IOException {
+        Optional<String> html = compose(esReport("FAKE ERROR SUMMARY"), "ES");
+
+        assertThat(html).isPresent();
+        assertThat(html.get())
+                .contains("FAKE ERROR SUMMARY", "FAKE-ES-0001", "FAKE-DOCTOR", "<table")
+                // The fragment goes inside the page's own <div id="MOHreport">.
+                .doesNotContain("<html", "<body", "</body>");
+    }
+
+    @Test
+    @DisplayName("should render report text when an OU report is valid")
+    void shouldRenderReportText_whenOuReportIsValid() throws IOException {
+        String report = "<REPORT><REPORT-DTL><REPORT-NAME>FAKE OUTSIDE USE</REPORT-NAME>"
+                + "<REPORT-ID>FAKE-OU-0001</REPORT-ID><REPORT-PERIOD-START>20261101</REPORT-PERIOD-START>"
+                + "</REPORT-DTL><GROUP><PROVIDER><PATIENT><PATIENT-DTL><PATIENT-LAST-NAME>FAKE-PATIENT"
+                + "</PATIENT-LAST-NAME></PATIENT-DTL><SERVICE-DTL1><SERVICE-DATE>20261102</SERVICE-DATE>"
+                + "</SERVICE-DTL1></PATIENT></PROVIDER></GROUP></REPORT>";
+
+        Optional<String> html = compose(report, "OU");
+
+        assertThat(html).isPresent();
+        assertThat(html.get()).contains("FAKE OUTSIDE USE", "FAKE-OU-0001", "FAKE-PATIENT");
+    }
+
+    @Test
+    @DisplayName("should escape markup-like text when a report field contains tags")
+    void shouldEscapeMarkupLikeText_whenReportFieldContainsTags() throws IOException {
+        Optional<String> html = compose(esReport("&lt;script&gt;alert(1)&lt;/script&gt; &amp;lt;b&amp;gt;"), "ES");
+
+        assertThat(html).isPresent();
+        assertThat(html.get())
+                .contains("&lt;script&gt;alert(1)&lt;/script&gt;", "&amp;lt;b&amp;gt;")
+                .doesNotContainIgnoringCase("<script");
+    }
+
+    @Test
+    @DisplayName("should refuse a report when it has a DOCTYPE")
+    void shouldRefuse_whenReportHasDoctype() throws IOException {
+        String report = "<?xml version=\"1.0\"?><!DOCTYPE REPORT [<!ENTITY x SYSTEM \"file:///etc/passwd\">]>"
+                + "<REPORT><REPORT-DTL><REPORT-NAME>&x;</REPORT-NAME></REPORT-DTL></REPORT>";
+
+        assertThat(compose(report, "ES")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should refuse a report when its root is not REPORT")
+    void shouldRefuse_whenRootIsNotReport() throws IOException {
+        assertThat(compose("<OTHER><REPORT-DTL><REPORT-NAME>FAKE</REPORT-NAME></REPORT-DTL></OTHER>", "ES"))
+                .isEmpty();
+    }
+
+    @Test
+    @DisplayName("should refuse a report when its XML is malformed")
+    void shouldRefuse_whenXmlIsMalformed() throws IOException {
+        assertThat(compose("<REPORT><REPORT-DTL>FAKE", "ES")).isEmpty();
+        assertThat(compose("", "ES")).isEmpty();
+        assertThat(compose(null, "ES")).isEmpty();
+    }
+}

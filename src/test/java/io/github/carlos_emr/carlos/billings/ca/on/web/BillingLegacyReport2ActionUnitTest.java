@@ -45,7 +45,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.core.io.FileSystemResourceLoader;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockServletContext;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingLegacyReportViewModel;
@@ -58,6 +60,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @Tag("unit")
 @Tag("billing")
 class BillingLegacyReport2ActionUnitTest extends CarlosUnitTestBase {
+
+    private static final String FAKE_ES_REPORT = "<REPORT><REPORT-DTL><REPORT-NAME>FAKE ERROR SUMMARY</REPORT-NAME>"
+            + "<REPORT-ID>FAKE-ES-ARCHIVE</REPORT-ID></REPORT-DTL></REPORT>";
 
     private MockedStatic<ServletActionContext> servletActionContextMock;
     private MockedStatic<LoggedInInfo> loggedInInfoMock;
@@ -81,6 +86,9 @@ class BillingLegacyReport2ActionUnitTest extends CarlosUnitTestBase {
         servletActionContextMock = mockStatic(ServletActionContext.class);
         servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
         servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+        // Serves the real bundled ES.xsl and OU.xsl from the webapp source tree.
+        servletActionContextMock.when(ServletActionContext::getServletContext)
+                .thenReturn(new MockServletContext("src/main/webapp", new FileSystemResourceLoader()));
 
         loggedInInfoMock = mockStatic(LoggedInInfo.class);
         loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -101,7 +109,7 @@ class BillingLegacyReport2ActionUnitTest extends CarlosUnitTestBase {
     void shouldReadSelectedArchiveFolder_whenRenderingLegacyLReport() throws Exception {
         Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
         Path archive = Files.createDirectory(tempDir.resolve("archive"));
-        Files.writeString(archive.resolve("L1ES0001.txt"), "archive-report");
+        Files.writeString(archive.resolve("L1ES0001.txt"), FAKE_ES_REPORT);
 
         CarlosProperties props = mock(CarlosProperties.class);
         when(props.getProperty("ONEDT_INBOX")).thenReturn(inbox.toString());
@@ -118,8 +126,44 @@ class BillingLegacyReport2ActionUnitTest extends CarlosUnitTestBase {
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
             BillingLegacyReportViewModel model =
                     (BillingLegacyReportViewModel) request.getAttribute("lreportModel");
-            assertThat(model.getFileContents()).isEqualTo("archive-report");
+            assertThat(model.getReportHtml()).contains("FAKE-ES-ARCHIVE", "<table").doesNotContain("<REPORT");
+            assertThat(model.isRenderFailed()).isFalse();
         }
+    }
+
+    @Test
+    void shouldReportRenderFailure_whenSelectedFileIsNotAReport() throws Exception {
+        Path inbox = Files.createDirectory(tempDir.resolve("inbox"));
+        Files.writeString(inbox.resolve("L1ES0002.txt"), "<REPORT><REPORT-DTL>FAKE-TRUNCATED");
+
+        CarlosProperties props = mock(CarlosProperties.class);
+        when(props.getProperty("ONEDT_INBOX")).thenReturn(inbox.toString());
+
+        request.setParameter("filename", "L1ES0002.txt");
+        request.setParameter("folder", "inbox");
+
+        try (MockedStatic<CarlosProperties> propsMock = mockStatic(CarlosProperties.class)) {
+            propsMock.when(CarlosProperties::getInstance).thenReturn(props);
+
+            String result = new BillingLegacyReport2Action(securityInfoManager).execute();
+
+            assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+            BillingLegacyReportViewModel model =
+                    (BillingLegacyReportViewModel) request.getAttribute("lreportModel");
+            assertThat(model.getReportHtml()).isEmpty();
+            assertThat(model.isRenderFailed()).isTrue();
+        }
+    }
+
+    @Test
+    void shouldNotReportRenderFailure_whenNoFileIsSelected() throws Exception {
+        String result = new BillingLegacyReport2Action(securityInfoManager).execute();
+
+        assertThat(result).isEqualTo(ActionSupport.SUCCESS);
+        BillingLegacyReportViewModel model =
+                (BillingLegacyReportViewModel) request.getAttribute("lreportModel");
+        assertThat(model.getReportHtml()).isEmpty();
+        assertThat(model.isRenderFailed()).isFalse();
     }
 
     @Test
