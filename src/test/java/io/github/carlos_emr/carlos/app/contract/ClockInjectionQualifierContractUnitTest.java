@@ -30,11 +30,13 @@ import io.github.carlos_emr.carlos.integration.oneid.audit.OneIdSecurityAuditSer
  * Every component-scanned bean that has a {@link Clock} injected names the one it wants.
  *
  * <p>The HRM, OLIS, ONE ID and eReferral application contexts each define a {@code java.time.Clock}
- * bean ({@code hrmClock}, {@code olisClock}, {@code oneIdClock}, {@code smartClock}). A constructor or
- * field that asks for a {@code Clock} without {@link Qualifier} leaves Spring several candidates, and
- * the whole web application then fails to start: {@code OneIdSecurityAuditService} did exactly that,
- * and every page of an installed CARLOS answered 404. Scanning the classes rather than starting the
- * context catches a lazy bean too, which would otherwise fail only on first use.</p>
+ * bean ({@code hrmClock}, {@code olisClock}, {@code oneIdClock}, {@code smartClock}). Before
+ * {@code oneIdClock} was marked primary, a constructor or field that asked for a {@code Clock} without
+ * {@link Qualifier} left Spring several candidates and the whole web application failed to start:
+ * {@code OneIdSecurityAuditService} did exactly that, and every page of an installed CARLOS answered
+ * 404. The primary mark now hides the same mistake instead, handing the bean the ONE ID clock whatever
+ * its own context defines, so every component still names the clock it wants. Scanning the classes
+ * rather than starting the context catches a lazy bean too.</p>
  *
  * @since 2026-12-21
  */
