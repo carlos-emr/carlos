@@ -96,6 +96,23 @@ class ScheduleReferenceLoaderUnitTest {
         }
 
         @Test
+        @DisplayName("should add the # to a hex colour stored without it, as the legacy bgcolor reads it")
+        void shouldAddHash_forBareHexColour() {
+            when(templateCodeDao.findAll()).thenReturn(List.of(
+                    code('A', "FAKE", "15", "1b2c3d", null), code('B', "FAKE", "15", " FA0 ", null),
+                    code('C', "FAKE", "15", "#abc", null), code('D', "FAKE", "15", "beige", null),
+                    code('E', "FAKE", "15", "1b2c3", null)));
+
+            Map<Character, TemplateCode> codes = loader.templateCodes();
+
+            assertThat(codes.get('A').colour()).isEqualTo("#1b2c3d");
+            assertThat(codes.get('B').colour()).isEqualTo("#FA0");
+            assertThat(codes.get('C').colour()).isEqualTo("#abc");
+            assertThat(codes.get('D').colour()).isEqualTo("beige");
+            assertThat(codes.get('E').colour()).isEqualTo("1b2c3");
+        }
+
+        @Test
         @DisplayName("should paint a code without a colour in the legacy default colour")
         void shouldUseDefaultColour_forMissingOrBlankColour() {
             when(templateCodeDao.findAll()).thenReturn(List.of(

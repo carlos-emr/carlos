@@ -291,6 +291,39 @@ class ScheduleWorkspaceContextActionUnitTest {
         verify(resourceResolver).siteScope(info, "FAKE Annex", true);
     }
 
+    @Test
+    @DisplayName("a site and a group the new site does not offer are refused together: the old site is kept")
+    void shouldKeepSite_whenGroupRefusedForNewSite() throws Exception {
+        grant(security, "_appointment", "r");
+        multisites();
+        session().setAttribute(SITE_SELECTED, "FAKE Clinic");
+        request.setParameter("site", "FAKE Annex");
+        request.setParameter("group", "_grp_FAKE-Elsewhere");
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(json(response)).isEqualTo(Map.of("error", "groupNotOffered"));
+        assertThat(session().getAttribute(SITE_SELECTED)).isEqualTo("FAKE Clinic");
+        verify(resourceResolver).siteScope(info, "FAKE Annex", true);
+        verifyNoInteractions(persister);
+    }
+
+    @Test
+    @DisplayName("a group save that fails leaves the remembered site as it was")
+    void shouldKeepSite_whenGroupSaveFails() {
+        grant(security, "_appointment", "r");
+        grant(security, "_pref", "w");
+        multisites();
+        session().setAttribute(SITE_SELECTED, "FAKE Clinic");
+        request.setParameter("site", "FAKE Annex");
+        request.setParameter("group", "_grp_" + GROUP);
+        when(persister.saveGroup(SELF, GROUP)).thenThrow(new IllegalStateException("FAKE database failure"));
+
+        assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
+        assertThat(session().getAttribute(SITE_SELECTED)).isEqualTo("FAKE Clinic");
+    }
+
     @ParameterizedTest(name = "[{0}]")
     @ValueSource(strings = {"none", ""})
     @DisplayName("none or an empty site is All clinics")

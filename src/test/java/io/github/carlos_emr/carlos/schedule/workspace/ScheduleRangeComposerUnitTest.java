@@ -222,7 +222,9 @@ class ScheduleRangeComposerUnitTest {
             ScheduleRangeDto range = composer.compose(day(true), VIEW);
 
             assertThat(event(range, "1").restricted()).isFalse();
-            assertThat(event(range, "1").name()).isEqualTo("Fake-patient5001, Fake");
+            // Three provider columns: the cell shows the clinic's long length, the tooltip the whole name.
+            assertThat(event(range, "1").name()).isEqualTo("Fake-patien");
+            assertThat(event(range, "1").tooltip().get(0).text()).startsWith("Fake-patient5001, Fake");
             AppointmentEventDto hidden = event(range, "2");
             assertThat(hidden.restricted()).isTrue();
             assertThat(hidden.name()).isNull();
@@ -278,7 +280,8 @@ class ScheduleRangeComposerUnitTest {
             ScheduleRangeDto range = composer.compose(day(true), VIEW);
 
             assertThat(event(range, "3").restricted()).isFalse();
-            assertThat(event(range, "3").name()).isEqualTo("FAKE-Booked0");
+            // The booking's own name, cut to the clinic's long length like a patient's.
+            assertThat(event(range, "3").name()).isEqualTo("FAKE-Booked");
             verify(security, never()).getReadableDemographicIds(any(), any());
             verify(security, never()).hasPrivilegeReadOnly(any(), any(), any(), any());
         }
@@ -363,7 +366,7 @@ class ScheduleRangeComposerUnitTest {
 
             ScheduleRangeDto range = composer.compose(week, VIEW);
 
-            assertThat(range.resources()).allSatisfy(resource -> {
+            assertThat(range.resources()).isNotEmpty().allSatisfy(resource -> {
                 assertThat(resource.links()).isEmpty();
                 assertThat(resource.days()).hasSize(7);
             });

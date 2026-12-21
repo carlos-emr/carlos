@@ -161,7 +161,8 @@ public class ScheduleRangeComposer {
                 has(loggedInInfo, "_masterLink", SecurityInfoManager.READ),
                 has(loggedInInfo, "_program", SecurityInfoManager.WRITE));
         CellContext context = new CellContext(view.contextPath(), loggedInInfo, request, settings, sites, today,
-                ScheduleMessages.of(request.locale()), rights, referenceLoader.reasonLabels(), data);
+                ScheduleMessages.of(request.locale()), rights, referenceLoader.reasonLabels(), data,
+                ScheduleAppointmentComposer.nameLength(settings));
         List<AppointmentEventDto> events = new ArrayList<>();
         for (Appointment appointment : drawn) {
             boolean restricted = appointment.getDemographicNo() > 0 && !readable.contains(appointment.getDemographicNo());

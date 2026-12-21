@@ -11,6 +11,7 @@ import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFi
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.loggedIn;
 import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFixtures.settings;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mockStatic;
 
 import java.time.LocalDate;
@@ -156,7 +157,7 @@ class ScheduleAppointmentComposerUnitTest {
                                 ScheduleSiteScope sites, Map<Integer, String> reasonLabels, ScheduleDayData data) {
         ScheduleWorkspaceRequest request = ScheduleWorkspaceFixtures.range(info, mode, TODAY, mode.maxDays());
         return new CellContext(CONTEXT, info, request, settings, sites, TODAY, ScheduleMessages.of(Locale.ENGLISH),
-                rights, reasonLabels, data);
+                rights, reasonLabels, data, 0);
     }
 
     private CellContext dayContext(ScheduleWorkspaceSettings settings, CellRights rights, ScheduleDayData data) {
@@ -273,7 +274,39 @@ class ScheduleAppointmentComposerUnitTest {
                     dayContext(settings().showShortLetters().build(), ALL_RIGHTS, fullData()));
 
             assertThat(event.shortLetters()).isEqualTo("TD");
-            assertThat(event.shortLetterColour()).isEqualTo("#FF");
+            // The stored decimal 255 is blue: #0000FF, not the unpadded #FF the legacy helper gives.
+            assertThat(event.shortLetterColour()).isEqualTo("#0000FF");
+        }
+
+        @ParameterizedTest(name = "[{0}] -> {1}")
+        @CsvSource(nullValues = "null", value = {"#FF,#0000FF", "#ABC,#000ABC", "#FF0000,#FF0000",
+                "#ffff0000,#FF0000", "#0,#000000", "null,#FFFFFF", "'',#FFFFFF", "FF0000,#FFFFFF",
+                "#GG,#FFFFFF", "#123456789,#FFFFFF"})
+        @DisplayName("turns the legacy helper's unpadded hex into a #RRGGBB colour, white when there is none")
+        void shouldPadLetterColour_toSixDigits(String stored, String css) {
+            assertThat(ScheduleAppointmentComposer.letterColour(stored)).isEqualTo(css);
+        }
+
+        @Test
+        @DisplayName("cuts the cell's name to the view's limit and keeps it whole in the tooltip")
+        void shouldCutCellName_toLimitAndKeepTooltipWhole() {
+            ScheduleWorkspaceSettings settings = settings().build();
+            ScheduleWorkspaceRequest request = ScheduleWorkspaceFixtures.range(info, ScheduleWorkspaceMode.DAY, TODAY, 1);
+            CellContext limited = new CellContext(CONTEXT, info, request, settings, ScheduleSiteScope.SINGLE_SITE, TODAY,
+                    ScheduleMessages.of(Locale.ENGLISH), ALL_RIGHTS, Map.of(), fullData(), 11);
+
+            AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false, limited);
+
+            assertThat(event.name()).isEqualTo("Fake Patien");
+            assertThat(event.tooltip().get(0).text()).startsWith("Fake Patient, Fake Alex (Fake Al); they/them - ");
+        }
+
+        @ParameterizedTest(name = "own {0}, clinic {1} -> {2}")
+        @CsvSource({"0,11,11", "0,25,25", "5,11,5", "5,25,5", "40,11,40", "0,0,1", "-3,11,11"})
+        @DisplayName("the provider's own limit wins; otherwise the clinic's long length")
+        void shouldPickNameLength_asLegacyDaySheet(int own, int clinic, int expected) {
+            assertThat(ScheduleAppointmentComposer.nameLength(settings().nameLengths(own, clinic).build()))
+                    .isEqualTo(expected);
         }
 
         @Test
@@ -630,6 +663,19 @@ class ScheduleAppointmentComposerUnitTest {
             assertThat(ScheduleAppointmentComposer.name(new Appointment(), demographic))
                     .isEqualTo("Fake-patient, Anna");
         }
+    }
+
+    @Test
+    @DisplayName("a row without a date is refused rather than drawn somewhere")
+    void shouldRefuse_whenAppointmentHasNoDate() {
+        Appointment undated = appointment(PATIENT, "t");
+        undated.setAppointmentDate(null);
+        ScheduleDayData data = new ScheduleDayData(Map.of(PATIENT, patient()), Map.of(), Map.of(), Map.of(),
+                Map.of(), Map.of(), List.of());
+        CellContext context = dayContext(settings().build(), NO_RIGHTS, data);
+
+        assertThatThrownBy(() -> composer.compose(undated, false, context))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test

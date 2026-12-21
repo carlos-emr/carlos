@@ -63,9 +63,15 @@ public class ScheduleAppointmentComposer {
      * @param restricted  whether its patient is hidden from the caller
      * @param context     the range being composed
      * @return the event
+     * @throws IllegalStateException for a row with no appointment date, which no range read returns
      */
     public AppointmentEventDto compose(Appointment appointment, boolean restricted, CellContext context) {
         LocalDate date = ScheduleWallClock.localDate(appointment.getAppointmentDate());
+        if (date == null) {
+            // The range query matches rows by their date, so every row it returns has one; a row
+            // without a date has no place on the calendar and means the caller passed another list.
+            throw new IllegalStateException("an appointment to draw needs a date");
+        }
         LocalTime startTime = ScheduleWallClock.localTime(appointment.getStartTime());
         LocalTime endTime = ScheduleWallClock.localTime(appointment.getEndTime());
         ScheduleWallClock.Interval interval = ScheduleWallClock.read(date, startTime, endTime);
@@ -113,6 +119,9 @@ public class ScheduleAppointmentComposer {
                 : DemographicCust.patientNotesText(custom.getNotes());
         String prevention = preventionText(data.preventions().get(demographicNo));
 
+        // The cell shows the name cut to the provider's limit, as the legacy day sheet does; the
+        // tooltip keeps it whole.
+        String cellName = truncate(name, context.nameLength());
         List<TooltipLineDto> tooltip = new ArrayList<>();
         line(tooltip, "name", demographic != null && age != null ? name + " - " + age : name);
         line(tooltip, "time", timeRange);
@@ -133,8 +142,7 @@ public class ScheduleAppointmentComposer {
         }
         String imageName = statusData.getImageName();
         String shortLetters = settings.showShortLetters() ? statusData.getShortLetters() : null;
-        String shortColour = shortLetters == null ? null
-                : (statusData.getShortLetterColour() == null ? "#FFFFFF" : statusData.getShortLetterColour());
+        String shortColour = shortLetters == null ? null : letterColour(statusData.getShortLetterColour());
 
         boolean billed = status.indexOf('B') != -1;
         boolean cancelled = CANCELLED_STATUSES.contains(status);
@@ -181,7 +189,7 @@ public class ScheduleAppointmentComposer {
                 appointment.getId(), demographicNo, appointment.getEditVersion(), status,
                 nextStatus == null ? "" : nextStatus, statusTitle,
                 imageName == null ? null : "/images/" + imageName, shortLetters, shortColour,
-                statusData.getBgColor(), name, age, reasonText, type, notes, urgency,
+                statusData.getBgColor(), cellName, age, reasonText, type, notes, urgency,
                 settings.multisites() ? site : null,
                 settings.multisites() ? context.sites().colours().get(site) : null,
                 doctorColour, cancelled, billed, birthday, badges, tooltip,
@@ -410,7 +418,44 @@ public class ScheduleAppointmentComposer {
     }
 
     private static String truncate(String value, int length) {
-        return value == null ? "" : value.length() > length ? value.substring(0, length) : value;
+        return value == null ? "" : length > 0 && value.length() > length ? value.substring(0, length) : value;
+    }
+
+    /**
+     * The short letters' colour as CSS. {@code appointment_status.short_letter_colour} holds a
+     * decimal RGB value and {@link ApptStatusData#getShortLetterColour()} turns it into unpadded hex:
+     * 255 (blue) comes back as {@code #FF}, which is no CSS colour, and a negative ARGB value as eight
+     * digits, which CSS would read as transparent. Pad and mask it to {@code #RRGGBB}; no colour, or
+     * one that is not hex, is white, the legacy page's default.
+     *
+     * @param stored the value {@code ApptStatusData} gives, or {@code null}
+     * @return a {@code #RRGGBB} colour
+     */
+    static String letterColour(String stored) {
+        if (stored == null || !stored.matches("#[0-9A-Fa-f]{1,8}")) {
+            return "#FFFFFF";
+        }
+        return String.format("#%06X", Integer.parseUnsignedInt(stored.substring(1), 16) & 0xFFFFFF);
+    }
+
+    /**
+     * How many characters of a patient's name a cell shows: the provider's own limit
+     * ({@code patientNameLength}) whenever it is set, otherwise the clinic's long length (11, or 25
+     * with {@code APPT_SHOW_FULL_NAME=true}). That is what the legacy day sheet shows a provider
+     * viewing their own schedule, and a group of three or four scheduled providers.
+     *
+     * <p>The legacy page also changes the length by how many providers of a group are scheduled
+     * that day (30 for one, 20 for two, two letters for five or more). Those are not copied: a
+     * workspace cell clips a name at its own width, and its tooltip always has the whole name.</p>
+     *
+     * @param settings the caller's settings
+     * @return the limit, always positive
+     */
+    static int nameLength(ScheduleWorkspaceSettings settings) {
+        if (settings.patientNameLength() > 0) {
+            return settings.patientNameLength();
+        }
+        return Math.max(1, settings.longNameLength());
     }
 
     private static String trim(String value) {
@@ -447,10 +492,12 @@ public class ScheduleAppointmentComposer {
      * @param rights            the caller's cell privileges
      * @param reasonLabels      the reason code labels
      * @param data              the range's patient data
+     * @param nameLength        how many characters of a name a cell shows ({@link #nameLength}); {@code 0}
+     *                          for the whole name
      */
     public record CellContext(String contextPath, LoggedInInfo loggedInInfo, ScheduleWorkspaceRequest request,
                               ScheduleWorkspaceSettings settings, ScheduleSiteScope sites, LocalDate today,
                               ScheduleMessages messages, CellRights rights, Map<Integer, String> reasonLabels,
-                              ScheduleDayData data) {
+                              ScheduleDayData data, int nameLength) {
     }
 }

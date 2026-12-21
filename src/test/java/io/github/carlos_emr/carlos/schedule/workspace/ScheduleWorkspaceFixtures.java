@@ -170,6 +170,8 @@ final class ScheduleWorkspaceFixtures {
         private ScheduleWorkspaceSettings.ScreenLinks screenLinks = ScheduleWorkspaceSettings.ScreenLinks.NONE;
         private String navigationMode = "popup";
         private String resourceBaseUrl = "";
+        private int patientNameLength;
+        private int longNameLength = 11;
 
         SettingsBuilder hours(int start, int end) {
             this.startHour = start;
@@ -248,13 +250,20 @@ final class ScheduleWorkspaceFixtures {
             return this;
         }
 
+        SettingsBuilder nameLengths(int patient, int clinicLong) {
+            this.patientNameLength = patient;
+            this.longNameLength = clinicLong;
+            return this;
+        }
+
         SettingsBuilder screenLinks(ScheduleWorkspaceSettings.ScreenLinks links) {
             this.screenLinks = links;
             return this;
         }
 
         ScheduleWorkspaceSettings build() {
-            return new ScheduleWorkspaceSettings(startHour, endHour, everyMin, group, 0, 11, true, false, true,
+            return new ScheduleWorkspaceSettings(startHour, endHour, everyMin, group, patientNameLength,
+                    longNameLength, true, false, true,
                     receptionistAltView, showTypeWithReason, showShortLetters, showAlertBadge, showNotesBadge,
                     showEncounterLink, true, daySheetButton, eformInAppointment, doctorColour, multisites,
                     billRegion, "", 0, true, screenLinks, navigationMode, resourceBaseUrl);

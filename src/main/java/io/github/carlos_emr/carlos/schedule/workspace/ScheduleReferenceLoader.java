@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import org.springframework.stereotype.Service;
 
@@ -36,6 +37,14 @@ public class ScheduleReferenceLoader {
 
     /** The colour the legacy schedule paints a template code without one. */
     public static final String DEFAULT_TEMPLATE_COLOUR = "#486ebd";
+
+    /**
+     * A hex colour stored without its {@code #}. The legacy day sheet writes the column into a
+     * {@code bgcolor} attribute, whose legacy parsing accepts bare hex, so such codes paint there;
+     * CSS does not, so the workspace adds the {@code #}. No CSS colour name is made of hex digits
+     * alone, so a name is never mistaken for one.
+     */
+    private static final Pattern BARE_HEX = Pattern.compile("[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6}");
 
     private static final String REASON_CODE_LIST = "reasonCode";
     private static final Duration TIME_TO_LIVE = Duration.ofMinutes(1);
@@ -75,6 +84,9 @@ public class ScheduleReferenceLoader {
             }
             String colour = code.getColor() == null || code.getColor().isBlank()
                     ? DEFAULT_TEMPLATE_COLOUR : code.getColor().trim();
+            if (BARE_HEX.matcher(colour).matches()) {
+                colour = "#" + colour;
+            }
             codes.put(code.getCode(), new TemplateCode(code.getCode(), text(code.getDescription()),
                     duration(code.getDuration()), colour, text(code.getConfirm())));
         }

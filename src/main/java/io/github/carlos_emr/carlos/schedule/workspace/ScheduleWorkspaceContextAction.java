@@ -37,6 +37,10 @@ import jakarta.servlet.http.HttpSession;
  * session, as the legacy pages remember it ({@code site_selected}); {@code none} or an empty value is
  * "All clinics", and a site the caller is not offered is refused.</p>
  *
+ * <p>A request that changes both is all or nothing: the site is remembered only after the group has
+ * been checked against the new site's selector and saved, so a refused group leaves the session as it
+ * was.</p>
+ *
  * <p>POST only (405 otherwise), {@code _appointment r}. Answers 200 with the context now, 400 for a
  * malformed request, and 422 for a choice the caller is not offered.</p>
  *
@@ -58,6 +62,13 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
     private final transient ScheduleContextPersister contextPersister;
     private final transient SiteDao siteDao;
 
+    /**
+     * @param securityInfoManager the {@code _appointment} and {@code _pref} checks
+     * @param settingsLoader      the provider's schedule settings
+     * @param resourceResolver    the selector's site scope and choices
+     * @param contextPersister    saves the chosen view as the provider's preference
+     * @param siteDao             the sites a multisite login is offered
+     */
     @Autowired
     public ScheduleWorkspaceContextAction(SecurityInfoManager securityInfoManager,
                                           ScheduleWorkspaceSettingsLoader settingsLoader,
@@ -70,6 +81,13 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
         this.siteDao = siteDao;
     }
 
+    /**
+     * Checks and applies one change of view context, writing the JSON answer itself.
+     *
+     * @return {@link #NONE}: the response is complete
+     * @throws IOException when the response cannot be written
+     * @throws SecurityException without a session or {@code _appointment} read
+     */
     @Override
     public String execute() throws IOException {
         HttpServletRequest request = ServletActionContext.getRequest();
@@ -99,6 +117,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
                 chosenGroup ? chosenGroup : null;
         ScheduleWorkspaceSettings settings = settingsLoader.load(providerNo).withMyGroupNo(sessionGroup);
         String selectedSite = session.getAttribute(SITE_SELECTED) instanceof String remembered ? remembered : null;
+        boolean siteChosen = false;
         if (site != null && settings.multisites()) {
             String chosen = site.isEmpty() || ALL_SITES.equals(site) ? null : site;
             List<Site> offered = SiteChoice.offeredSites(siteDao, providerNo,
@@ -108,7 +127,7 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
                 return NONE;
             }
             selectedSite = chosen;
-            session.setAttribute(SITE_SELECTED, selectedSite); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
+            siteChosen = true;
         }
 
         String currentGroup = settings.myGroupNo();
@@ -131,6 +150,10 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
                 persisted = false;
             }
             currentGroup = stored;
+        }
+        // Remembered last: a refused or failed group change above leaves the session's site as it was.
+        if (siteChosen) {
+            session.setAttribute(SITE_SELECTED, selectedSite); // nosemgrep: tainted-session-from-http-request, tainted-session-from-http-request-deepsemgrep -- only a site this login is offered (SiteChoice.offeredOrNull), or null
         }
         ScheduleJson.write(response, HttpServletResponse.SC_OK, new ContextDto(currentGroup,
                 selectedSite == null ? ALL_SITES : selectedSite, persisted));
