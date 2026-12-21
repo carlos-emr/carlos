@@ -74,7 +74,8 @@ class ScheduleWorkspaceMoveActionUnitTest {
         security = mock(SecurityInfoManager.class);
         validator = mock(ScheduleMoveValidator.class);
         persister = mock(ScheduleMovePersister.class);
-        action = new ScheduleWorkspaceMoveAction(security, validator, persister);
+        action = new ScheduleWorkspaceMoveAction(security, validator, persister,
+                new ScheduleViewContextLoader(mock(ScheduleWorkspaceSettingsLoader.class)));
         info = loggedIn(SELF);
         response = new MockHttpServletResponse();
         use(ScheduleWorkspaceFixtures.request("POST", info));

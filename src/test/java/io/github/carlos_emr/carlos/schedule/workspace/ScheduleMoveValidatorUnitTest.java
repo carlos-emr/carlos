@@ -190,6 +190,18 @@ class ScheduleMoveValidatorUnitTest {
                 eq(ScheduleSiteScope.SINGLE_SITE), eq(true), eq(OTHER));
     }
 
+    @Test
+    @DisplayName("the target check uses the saved group read with the site, not the preference read again")
+    void shouldCheckTarget_withGroupSnapshot() {
+        ScheduleRangeComposer.ViewContext view = new ScheduleRangeComposer.ViewContext("/carlos", "FAKE Clinic", false,
+                null, "FAKE Snapshot");
+
+        validator.validate(move(), info, view);
+
+        verify(resourceResolver).mayView(eq(info), argThat(settings -> "FAKE Snapshot".equals(settings.myGroupNo())),
+                eq(ScheduleSiteScope.SINGLE_SITE), eq(false), eq(OTHER));
+    }
+
     @ParameterizedTest(name = "{0} -> {1}")
     @CsvSource({"2026-12-21T09:00,2026-12-21T09:00", "2026-12-21T09:15,2026-12-21T09:00",
             "2026-12-21T09:00:00,2026-12-21T09:00:30", "2026-12-21T09:00:30,2026-12-21T09:15:45",

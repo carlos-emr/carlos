@@ -115,7 +115,7 @@ public class ScheduleRangeComposer {
      */
     public ScheduleRangeDto compose(ScheduleWorkspaceRequest request, ViewContext view) {
         LoggedInInfo loggedInInfo = request.loggedInInfo();
-        ScheduleWorkspaceSettings settings = settingsLoader.load(request.providerNo()).withMyGroupNo(view.sessionGroup());
+        ScheduleWorkspaceSettings settings = settingsLoader.load(request.providerNo()).withMyGroupNo(view.group());
         ScheduleSiteScope sites = resourceResolver.siteScope(loggedInInfo, view.rememberedSite(), settings.multisites());
         requireOffered(request, settings, sites, view.mobile());
         LocalDate today = LocalDate.now(clock);
@@ -347,10 +347,30 @@ public class ScheduleRangeComposer {
      * @param mobile         the session uses the mobile schedule ({@code mobileOptimized})
      * @param sessionGroup   the schedule view chosen for this session only, by a caller who may not
      *                       save preferences; {@code null} for the saved one
+     * @param group          the schedule view in effect, read with the site under the session lock
+     *                       ({@link ScheduleViewContextLoader}): the session-only view, or else the
+     *                       saved one; {@code null} to read the saved one when the context is used
      */
-    public record ViewContext(String contextPath, String rememberedSite, boolean mobile, String sessionGroup) {
+    public record ViewContext(String contextPath, String rememberedSite, boolean mobile, String sessionGroup,
+                              String group) {
 
         /** The session attribute holding a session-only schedule view. */
         public static final String SESSION_GROUP = "scheduleWorkspaceGroup";
+
+        /**
+         * A context whose saved view is read when it is used: the group in effect is the
+         * session-only view, if any.
+         */
+        public ViewContext(String contextPath, String rememberedSite, boolean mobile, String sessionGroup) {
+            this(contextPath, rememberedSite, mobile, sessionGroup, sessionGroup);
+        }
+
+        /**
+         * @param site the site to read for instead of the remembered one
+         * @return this context with that site, the same group snapshot kept
+         */
+        public ViewContext withRememberedSite(String site) {
+            return new ViewContext(contextPath, site, mobile, sessionGroup, group);
+        }
     }
 }

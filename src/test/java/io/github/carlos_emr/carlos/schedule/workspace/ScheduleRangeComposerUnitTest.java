@@ -548,6 +548,19 @@ class ScheduleRangeComposerUnitTest {
     }
 
     @Test
+    @DisplayName("the group snapshot read with the site is used, not the preference read again")
+    void shouldUseGroupSnapshot_whenReadWithSite() {
+        ScheduleRangeComposer.ViewContext snapshot = new ScheduleRangeComposer.ViewContext("/carlos", null, false,
+                null, "FAKE Snapshot");
+
+        composer.compose(day(true), snapshot);
+
+        ArgumentCaptor<ScheduleWorkspaceSettings> used = ArgumentCaptor.forClass(ScheduleWorkspaceSettings.class);
+        verify(resourceResolver).resolve(any(), used.capture(), any(), anyBoolean());
+        assertThat(used.getValue().myGroupNo()).isEqualTo("FAKE Snapshot");
+    }
+
+    @Test
     @DisplayName("the month view lists working days instead of appointments, with names cut to 15 characters")
     void shouldListShifts_inMonthView() {
         when(resourceResolver.resolveMonth(any(), any(), any())).thenReturn(List.of(

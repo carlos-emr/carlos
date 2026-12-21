@@ -13,13 +13,11 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.context.annotation.Scope;
 import org.springframework.stereotype.Component;
-import org.springframework.web.util.WebUtils;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.servlet.http.HttpSession;
 
 /**
  * The Schedule Workspace's read endpoints (#7452): {@code /schedule/workspace/events}, the range the
@@ -45,12 +43,15 @@ public class ScheduleWorkspaceEventsAction extends ActionSupport {
 
     private final transient ScheduleWorkspaceRequestValidator validator;
     private final transient ScheduleRangeComposer rangeComposer;
+    private final transient ScheduleViewContextLoader viewContextLoader;
 
     @Autowired
     public ScheduleWorkspaceEventsAction(ScheduleWorkspaceRequestValidator validator,
-                                         ScheduleRangeComposer rangeComposer) {
+                                         ScheduleRangeComposer rangeComposer,
+                                         ScheduleViewContextLoader viewContextLoader) {
         this.validator = validator;
         this.rangeComposer = rangeComposer;
+        this.viewContextLoader = viewContextLoader;
     }
 
     @Override
@@ -61,7 +62,8 @@ public class ScheduleWorkspaceEventsAction extends ActionSupport {
         if (validated.isEmpty()) {
             return NONE;
         }
-        ScheduleRangeDto range = rangeComposer.compose(validated.get(), viewContext(request));
+        ScheduleRangeDto range = rangeComposer.compose(validated.get(),
+                viewContextLoader.load(request, validated.get().providerNo()));
         byte[] body = JSON.writeValueAsBytes(range);
         response.setContentType("application/json;charset=UTF-8");
         response.setHeader("Cache-Control", "no-store");
@@ -70,28 +72,5 @@ public class ScheduleWorkspaceEventsAction extends ActionSupport {
             response.getOutputStream().write(body); // nosemgrep: java.lang.security.audit.xss.no-direct-response-writer.no-direct-response-writer -- application/json serialized by Jackson from ScheduleRangeDto; nothing submitted is echoed raw
         }
         return NONE;
-    }
-
-    /**
-     * The session state a range depends on: the remembered site, the mobile schedule flag and a
-     * schedule view chosen for this session only.
-     */
-    static ScheduleRangeComposer.ViewContext viewContext(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session == null) {
-            return new ScheduleRangeComposer.ViewContext(request.getContextPath(), null, false, null);
-        }
-        Object site;
-        boolean mobile;
-        Object group;
-        // Under the lock the context action changes them under, so a read never pairs one
-        // choice's site with another's group.
-        synchronized (WebUtils.getSessionMutex(session)) {
-            site = session.getAttribute("site_selected");
-            mobile = session.getAttribute("mobileOptimized") != null;
-            group = session.getAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP);
-        }
-        return new ScheduleRangeComposer.ViewContext(request.getContextPath(),
-                site instanceof String name ? name : null, mobile, group instanceof String chosen ? chosen : null);
     }
 }

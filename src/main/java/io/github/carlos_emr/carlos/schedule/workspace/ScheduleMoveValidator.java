@@ -17,6 +17,7 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentPatientAccess;
@@ -131,7 +132,7 @@ public class ScheduleMoveValidator {
         }
 
         ScheduleWorkspaceSettings settings = settingsLoader.load(loggedInInfo.getLoggedInProviderNo())
-                .withMyGroupNo(view.sessionGroup());
+                .withMyGroupNo(view.group());
         ScheduleSiteScope sites = resourceResolver.siteScope(loggedInInfo, view.rememberedSite(), settings.multisites());
         if (!resourceResolver.mayView(loggedInInfo, settings, sites, view.mobile(), providerNo)) {
             return Result.refused(403, "forbidden");
@@ -228,6 +229,12 @@ public class ScheduleMoveValidator {
      * @param appointment an appointment as read, or {@code null}
      * @return whether it is missing or deleted ({@code D}), which no schedule draws
      */
+    // FindSecBugs IMPROPER_UNICODE: case-insensitive comparison of an internal/domain value (the
+    // appointment status code), matching the range query's status <> 'D' under MariaDB's
+    // case-insensitive collation. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "case-insensitive comparison of an internal/domain value (appointment status "
+                    + "code), matching the range query's case-insensitive SQL filter")
     static boolean isGone(Appointment appointment) {
         return appointment == null || DELETED.equalsIgnoreCase(trim(appointment.getStatus()));
     }

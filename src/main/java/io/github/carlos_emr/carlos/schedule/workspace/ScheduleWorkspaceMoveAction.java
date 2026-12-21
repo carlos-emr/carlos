@@ -47,18 +47,21 @@ public class ScheduleWorkspaceMoveAction extends ActionSupport {
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ScheduleMoveValidator moveValidator;
     private final transient ScheduleMovePersister movePersister;
+    private final transient ScheduleViewContextLoader viewContextLoader;
 
     /**
      * @param securityInfoManager the {@code _appointment} write check
      * @param moveValidator       the request and template checks
      * @param movePersister       the locked overlap check and versioned edit
+     * @param viewContextLoader   the session's site and schedule view, read as one snapshot
      */
     @Autowired
     public ScheduleWorkspaceMoveAction(SecurityInfoManager securityInfoManager, ScheduleMoveValidator moveValidator,
-                                       ScheduleMovePersister movePersister) {
+                                       ScheduleMovePersister movePersister, ScheduleViewContextLoader viewContextLoader) {
         this.securityInfoManager = securityInfoManager;
         this.moveValidator = moveValidator;
         this.movePersister = movePersister;
+        this.viewContextLoader = viewContextLoader;
     }
 
     /**
@@ -87,7 +90,7 @@ public class ScheduleWorkspaceMoveAction extends ActionSupport {
         }
 
         ScheduleMoveValidator.Result result = moveValidator.validate(request, loggedInInfo,
-                ScheduleWorkspaceEventsAction.viewContext(request));
+                viewContextLoader.load(request, loggedInInfo.getLoggedInProviderNo()));
         if (!result.accepted()) {
             ScheduleJson.write(response, result.status(), new ScheduleJson.ErrorDto(result.error(), result.confirm()));
             return NONE;

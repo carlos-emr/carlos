@@ -59,7 +59,9 @@ class ScheduleWorkspaceEventsActionUnitTest {
     void setUp() throws Exception {
         validator = mock(ScheduleWorkspaceRequestValidator.class);
         rangeComposer = mock(ScheduleRangeComposer.class);
-        action = new ScheduleWorkspaceEventsAction(validator, rangeComposer);
+        ScheduleWorkspaceSettingsLoader settingsLoader = mock(ScheduleWorkspaceSettingsLoader.class);
+        when(settingsLoader.savedGroup(SELF)).thenReturn("FAKE Saved");
+        action = new ScheduleWorkspaceEventsAction(validator, rangeComposer, new ScheduleViewContextLoader(settingsLoader));
         info = loggedIn(SELF);
         validated = ScheduleWorkspaceFixtures.range(info, ScheduleWorkspaceMode.DAY, TODAY, 1);
         response = new MockHttpServletResponse();
@@ -124,7 +126,8 @@ class ScheduleWorkspaceEventsActionUnitTest {
         assertThat(response.getContentType()).isEqualTo("application/json;charset=UTF-8");
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
-        verify(rangeComposer).compose(validated, new ScheduleRangeComposer.ViewContext("/carlos", null, false, null));
+        verify(rangeComposer).compose(validated,
+                new ScheduleRangeComposer.ViewContext("/carlos", null, false, null, "FAKE Saved"));
     }
 
     @Test
@@ -141,7 +144,7 @@ class ScheduleWorkspaceEventsActionUnitTest {
     }
 
     @Test
-    @DisplayName("the range is composed with the session's site, mobile flag and session-only group")
+    @DisplayName("the range is composed with the session's site, mobile flag and session-only group, not the saved one")
     void shouldComposeWithSessionState_forViewContext() throws Exception {
         request.getSession().setAttribute("site_selected", "FAKE Clinic");
         request.getSession().setAttribute("mobileOptimized", Boolean.TRUE);
@@ -151,20 +154,5 @@ class ScheduleWorkspaceEventsActionUnitTest {
 
         verify(rangeComposer).compose(validated,
                 new ScheduleRangeComposer.ViewContext("/carlos", "FAKE Clinic", true, "FAKE Group"));
-    }
-
-    @Test
-    @DisplayName("session values of the wrong type, or no session, give an empty view context")
-    void shouldIgnoreForeignSessionValues_forViewContext() {
-        MockHttpServletRequest foreign = ScheduleWorkspaceFixtures.request("GET", info);
-        foreign.getSession().setAttribute("site_selected", 7);
-        foreign.getSession().setAttribute(ScheduleRangeComposer.ViewContext.SESSION_GROUP, List.of("FAKE Group"));
-        MockHttpServletRequest anonymous = ScheduleWorkspaceFixtures.request("GET", null);
-
-        assertThat(ScheduleWorkspaceEventsAction.viewContext(foreign))
-                .isEqualTo(new ScheduleRangeComposer.ViewContext("/carlos", null, false, null));
-        assertThat(ScheduleWorkspaceEventsAction.viewContext(anonymous))
-                .isEqualTo(new ScheduleRangeComposer.ViewContext("/carlos", null, false, null));
-        assertThat(anonymous.getSession(false)).isNull();
     }
 }

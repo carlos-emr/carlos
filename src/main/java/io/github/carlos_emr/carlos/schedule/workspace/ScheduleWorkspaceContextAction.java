@@ -115,7 +115,8 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
         HttpSession session = request.getSession();
         Outcome outcome;
         // One change at a time per session, and never between a range read's site and group: the
-        // events action reads the context under the same lock (viewContext).
+        // range, move and page reads snapshot the site and the group, saved one included, under the same
+        // lock (ScheduleViewContextLoader).
         synchronized (WebUtils.getSessionMutex(session)) {
             outcome = apply(loggedInInfo, session, group, site);
         }

@@ -265,7 +265,7 @@ public class ScheduleWorkspaceViewModelAssembler {
                                                ScheduleRangeComposer.ViewContext view, PageContext page) {
         LoggedInInfo loggedInInfo = request.loggedInInfo();
         String self = request.providerNo();
-        ScheduleWorkspaceSettings settings = settingsLoader.load(self).withMyGroupNo(view.sessionGroup());
+        ScheduleWorkspaceSettings settings = settingsLoader.load(self).withMyGroupNo(view.group());
         ScheduleSiteScope sites = resourceResolver.siteScope(loggedInInfo, view.rememberedSite(), settings.multisites());
         String weekProviderName = "";
         if (request.weekProvider() != null) {

@@ -11,6 +11,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.HashMap;
@@ -193,6 +194,22 @@ class ScheduleWorkspaceSettingsLoaderUnitTest {
 
             stored(8, 18, 15).setMyGroupNo("  ");
             assertThat(load().myGroupNo()).isEqualTo(ScheduleWorkspaceSettings.DEFAULT_GROUP);
+        }
+
+        @Test
+        @DisplayName("the saved group alone is read as the full load reads it, the default when none is stored")
+        void shouldReadSavedGroupAlone_asLoadReadsIt() {
+            ScheduleWorkspaceSettingsLoader loader =
+                    new ScheduleWorkspaceSettingsLoader(preferenceDao, userPropertyDao, resolver, properties, false);
+            assertThat(loader.savedGroup(SELF)).isEqualTo(ScheduleWorkspaceSettings.DEFAULT_GROUP);
+
+            ProviderPreference preference = stored(8, 18, 15);
+            preference.setMyGroupNo("FAKE Group");
+            assertThat(loader.savedGroup(SELF)).isEqualTo("FAKE Group");
+
+            preference.setMyGroupNo("  ");
+            assertThat(loader.savedGroup(SELF)).isEqualTo(ScheduleWorkspaceSettings.DEFAULT_GROUP);
+            verifyNoInteractions(userPropertyDao, resolver);
         }
     }
 

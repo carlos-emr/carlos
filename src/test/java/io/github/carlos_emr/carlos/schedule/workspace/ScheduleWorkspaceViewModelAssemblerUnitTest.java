@@ -412,6 +412,18 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
     }
 
     @Test
+    @DisplayName("a saved group read with the site is selected and not marked session-only")
+    void shouldSelectGroupSnapshot_whenSavedGroupReadWithSite() throws Exception {
+        ScheduleRangeComposer.ViewContext snapshot = new ScheduleRangeComposer.ViewContext("/carlos", null, false,
+                null, GROUP);
+
+        ScheduleWorkspaceViewModel model = assembler.assemble(day(), snapshot, PAGE);
+
+        assertThat(model.groupSessionOnly()).isFalse();
+        assertThat(model.selectedGroup()).isEqualTo("_grp_" + GROUP);
+    }
+
+    @Test
     @DisplayName("a French request loads the French calendar locale")
     void shouldUseFrenchLocale_forFrenchRequest() throws Exception {
         ScheduleWorkspaceRequest french = new ScheduleWorkspaceRequest(info, ScheduleWorkspaceMode.DAY, TODAY,

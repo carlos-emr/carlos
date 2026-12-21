@@ -97,7 +97,8 @@ class ViewScheduleWorkspaceActionUnitTest {
     }
 
     private ViewScheduleWorkspaceAction action(boolean multisites) {
-        return new ViewScheduleWorkspaceAction(validator, assembler, security, siteDao, multisites);
+        return new ViewScheduleWorkspaceAction(validator, assembler, security, siteDao,
+                new ScheduleViewContextLoader(mock(ScheduleWorkspaceSettingsLoader.class)), multisites);
     }
 
     @Test

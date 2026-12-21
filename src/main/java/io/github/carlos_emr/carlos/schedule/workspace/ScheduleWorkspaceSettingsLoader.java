@@ -96,10 +96,7 @@ public class ScheduleWorkspaceSettingsLoader {
         }
         Integer every = preference.getEveryMin();
         int everyMin = every == null || every < 1 || every > MAX_EVERY_MIN ? DEFAULT_EVERY_MIN : every;
-        String group = preference.getMyGroupNo();
-        if (group == null || group.isBlank()) {
-            group = ScheduleWorkspaceSettings.DEFAULT_GROUP;
-        }
+        String group = group(preference);
 
         Map<String, String> user = userPropertyDao.getProviderPropertiesByNames(providerNo, USER_PROPERTIES);
         if (user == null) {
@@ -200,6 +197,25 @@ public class ScheduleWorkspaceSettingsLoader {
     private boolean active(String key) {
         String value = property(key, "").toLowerCase(Locale.ROOT);
         return "true".equals(value) || "yes".equals(value) || "on".equals(value);
+    }
+
+    /**
+     * The provider's saved schedule view alone, as {@link #load} reads it, for a caller that must
+     * read it together with other session state (see {@link ScheduleViewContextLoader}).
+     *
+     * @param providerNo the provider whose preference is read
+     * @return the saved group name, provider number or {@code .default}; never {@code null}
+     */
+    @Transactional(readOnly = true)
+    public String savedGroup(String providerNo) {
+        ProviderPreference stored = providerPreferenceDao.find(providerNo);
+        return group(stored != null ? stored : new ProviderPreference());
+    }
+
+    /** The saved view, {@code .default} when none is chosen. */
+    private static String group(ProviderPreference preference) {
+        String group = preference.getMyGroupNo();
+        return group == null || group.isBlank() ? ScheduleWorkspaceSettings.DEFAULT_GROUP : group;
     }
 
     private static int hour(Integer value, int fallback) {

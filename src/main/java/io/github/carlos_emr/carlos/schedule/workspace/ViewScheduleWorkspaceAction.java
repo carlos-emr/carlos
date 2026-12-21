@@ -59,6 +59,7 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
     private final transient ScheduleWorkspaceViewModelAssembler assembler;
     private final transient SecurityInfoManager securityInfoManager;
     private final transient SiteDao siteDao;
+    private final transient ScheduleViewContextLoader viewContextLoader;
     private final boolean multisites;
 
     /**
@@ -69,21 +70,25 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
      * @param assembler           builds the page's view model
      * @param securityInfoManager decides which sites this login is offered
      * @param siteDao             reads the sites
+     * @param viewContextLoader   the session's site and schedule view, read as one snapshot
      */
     @Autowired
     public ViewScheduleWorkspaceAction(ScheduleWorkspaceRequestValidator validator,
                                        ScheduleWorkspaceViewModelAssembler assembler,
-                                       SecurityInfoManager securityInfoManager, SiteDao siteDao) {
-        this(validator, assembler, securityInfoManager, siteDao, IsPropertiesOn.isMultisitesEnable());
+                                       SecurityInfoManager securityInfoManager, SiteDao siteDao,
+                                       ScheduleViewContextLoader viewContextLoader) {
+        this(validator, assembler, securityInfoManager, siteDao, viewContextLoader, IsPropertiesOn.isMultisitesEnable());
     }
 
     ViewScheduleWorkspaceAction(ScheduleWorkspaceRequestValidator validator,
                                 ScheduleWorkspaceViewModelAssembler assembler,
-                                SecurityInfoManager securityInfoManager, SiteDao siteDao, boolean multisites) {
+                                SecurityInfoManager securityInfoManager, SiteDao siteDao,
+                                ScheduleViewContextLoader viewContextLoader, boolean multisites) {
         this.validator = validator;
         this.assembler = assembler;
         this.securityInfoManager = securityInfoManager;
         this.siteDao = siteDao;
+        this.viewContextLoader = viewContextLoader;
         this.multisites = multisites;
     }
 
@@ -106,14 +111,13 @@ public class ViewScheduleWorkspaceAction extends ActionSupport {
         }
         ScheduleWorkspaceRequest page = validated.get();
         HttpSession session = request.getSession();
-        ScheduleRangeComposer.ViewContext view = ScheduleWorkspaceEventsAction.viewContext(request);
+        ScheduleRangeComposer.ViewContext view = viewContextLoader.load(request, page.providerNo());
         String site = request.getParameter("site");
         boolean siteChosen = site != null && multisites;
         if (siteChosen) {
             List<Site> offered = SiteChoice.offeredSites(siteDao, page.providerNo(),
                     SiteChoice.hasAccessPrivacy(securityInfoManager, page.loggedInInfo()));
-            view = new ScheduleRangeComposer.ViewContext(view.contextPath(), SiteChoice.offeredOrNull(site, offered),
-                    view.mobile(), view.sessionGroup());
+            view = view.withRememberedSite(SiteChoice.offeredOrNull(site, offered));
         }
         String contextPath = request.getContextPath();
         // Built with the chosen site; a page refused for it (a provider that site does not offer)
