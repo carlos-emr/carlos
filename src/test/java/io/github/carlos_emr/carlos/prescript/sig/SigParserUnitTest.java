@@ -198,6 +198,32 @@ class SigParserUnitTest {
     }
 
     @Test
+    @DisplayName("should read the first sentence's dose when a later verb sentence adds a dose")
+    void shouldReadTheFirstDose_whenALaterSentenceAddsADose() {
+        for (String form : List.of("TABLET", "CAPSULE")) {
+            ParsedSig parsed = parser.parse("1 tab BID x 7 days. Use 2 puffs before exercise", ProductContext.ofForm(form));
+
+            assertThat(parsed.minDose()).as(form).isEqualTo(ExactAmount.ONE);
+            assertThat(parsed.maxDose()).as(form).isEqualTo(ExactAmount.ONE);
+            assertThat(parsed.method()).as(form).isEmpty();
+            assertThat(parsed.route()).as(form).isEmpty();
+            assertThat(parsed.frequencyCode()).as(form).isEmpty();
+            assertThat(parsed.duration()).as(form).isEqualTo("7");
+            assertThat(parsed.durationUnit()).as(form).isEqualTo("D");
+            assertThat(parsed.suggestedQuantity()).as(form).isNull();
+            assertThat(parsed.eligibility()).as(form).isEqualTo(QuantityEligibility.MANUAL_ONLY);
+        }
+
+        // Control: a verb in the first sentence already opened the first dose.
+        ParsedSig control = parser.parse("Take 1 tab daily x 30 days. Take 2 tabs at night", ProductContext.ofForm("TABLET"));
+        assertThat(control.minDose()).isEqualTo(ExactAmount.ONE);
+        assertThat(control.method()).isEqualTo("Take");
+        assertThat(control.frequencyCode()).isEmpty();
+        assertThat(control.suggestedQuantity()).isNull();
+        assertThat(control.eligibility()).isEqualTo(QuantityEligibility.MANUAL_ONLY);
+    }
+
+    @Test
     @DisplayName("should take no dose from a mixed number whose fraction cannot be read")
     void shouldWithholdDose_whenMixedNumberFractionIsMalformed() {
         ProductContext tablet = ProductContext.ofForm("TABLET");

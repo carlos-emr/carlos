@@ -103,7 +103,16 @@ public final class ScheduleParser {
          * {@code written}, as the base parser read it.
          */
         static ScheduleResult withheld(SigClarification clarification, ScheduleResult written) {
-            return new ScheduleResult("", null, "", clarification, null,
+            return withheld("", clarification, written);
+        }
+
+        /**
+         * A withheld schedule that still saves {@code route}: no frequency or course is saved, but the
+         * dose is read against the route and frequency of {@code written}, so that a dose written in a
+         * later sentence or clause is never taken for the first one.
+         */
+        static ScheduleResult withheld(String route, SigClarification clarification, ScheduleResult written) {
+            return new ScheduleResult(route, null, "", clarification, null,
                     written.route(), written.frequencySpan(), written.frequencyCode(), written.frequencyRangeSpan());
         }
     }
@@ -247,10 +256,11 @@ public final class ScheduleParser {
         }
         if (step.scheduleHasLaterSentenceDose(eyeContext)) {
             // Two sentences, two schedules: no single frequency can be multiplied. The route the
-            // first sentence names still applies to the course, as the base parser saved it.
+            // first sentence names still applies to the course, as the base parser saved it, and the
+            // dose is read against the first sentence's frequency, never from the later sentence.
             String firstSentence = dosing.substring(0, step.scheduleSentenceBreak(eyeContext));
-            String route = readAdministration(step, firstSentence, eyeContext).route();
-            return new ScheduleResult(route, null, "", eyeContext ? SigClarification.FREQUENCY : null);
+            ScheduleResult first = readAdministration(step, firstSentence, eyeContext);
+            return ScheduleResult.withheld(first.route(), eyeContext ? SigClarification.FREQUENCY : null, first);
         }
         return readWrittenSchedule(step, dosing, eyeContext);
     }

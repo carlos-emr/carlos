@@ -80,6 +80,26 @@ class ScheduleParserUnitTest {
         assertThat(written(text, schedule.frequencyRangeSpan())).isEqualTo("1-2 times daily");
     }
 
+    @Test
+    void shouldReadTheDoseAgainstTheFirstSentence_whenALaterSentenceAddsADose() {
+        String text = "1 cap TID. Take 2 caps at bedtime";
+        SigClauseSplitter splitter = SigClauseSplitter.DEFAULT;
+        List<SigToken> tokens = SigLexer.DEFAULT.tokenize(text);
+        String dosing = splitter.dosingClause(text);
+        int sentenceBreak = splitter.laterDoseSentenceBreak(dosing, tokens);
+        SigStep step = new SigStep(1, text, dosing, new EyeSiteResolver.EyeDoseClause(dosing, null, null), false,
+                sentenceBreak, -1, List.of());
+
+        ScheduleResult schedule = schedules.readSchedule(step, false);
+
+        assertThat(step.scheduleHasLaterSentenceDose(false)).isTrue();
+        assertThat(schedule.frequencySpan()).isNull();
+        assertThat(schedule.frequencyCode()).isEmpty();
+        assertThat(schedule.clarification()).isNull();
+        assertThat(schedule.doseFrequencyCode()).isEqualTo("TID");
+        assertThat(schedule.doseFrequencySpan()).isEqualTo(new TextSpan(5, 9));
+    }
+
     @ParameterizedTest(name = "{0}")
     @CsvSource(delimiter = '|', value = {
         "Take 1 tab BID x 7 days      | 17 | 23 | 7 days",

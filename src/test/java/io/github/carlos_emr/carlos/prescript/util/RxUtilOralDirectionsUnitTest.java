@@ -8,6 +8,7 @@ import io.github.carlos_emr.carlos.prescript.data.RxPrescriptionData.Prescriptio
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -90,6 +91,76 @@ class RxUtilOralDirectionsUnitTest extends CarlosUnitTestBase {
         assertThat(rx.getRoute()).isEqualTo(route);
         assertThat(rx.getFrequencyCode()).isEqualTo(frequency);
         assertThat(rx.getQuantity()).isEqualTo(quantity);
+    }
+
+    // A later sentence with its own dose withholds the frequency and the quantity, but the saved dose
+    // is the first sentence's even when that sentence has no administration verb: the later
+    // sentence's verb never opens the dose. The method is then blank, as for the first sentence
+    // alone. The last row is the control, whose first sentence has a verb; the row before it has a
+    // third sentence.
+    @ParameterizedTest(name = "{0} ({1}) saves dose {2}-{3}")
+    @CsvSource(delimiter = '|', value = {
+            "1 cap TID. Take 2 caps at bedtime                                  | TABLET  | 1.0 | 1.0 | '' | 0  | ''",
+            "1 cap TID. Take 2 caps at bedtime                                  | CAPSULE | 1.0 | 1.0 | '' | 0  | ''",
+            "1 tab daily x 30 days. Take 2 tabs at night                        | TABLET  | 1.0 | 1.0 | '' | 30 | D",
+            "1 tab daily x 30 days. Take 2 tabs at night                        | CAPSULE | 1.0 | 1.0 | '' | 30 | D",
+            "1 tab BID x 7 days. Use 2 puffs before exercise                    | TABLET  | 1.0 | 1.0 | '' | 7  | D",
+            "1 tab BID x 7 days. Use 2 puffs before exercise                    | CAPSULE | 1.0 | 1.0 | '' | 7  | D",
+            "1 1/2 cap q8h. Use 2 puffs before exercise                         | TABLET  | 1.5 | 1.5 | '' | 0  | ''",
+            "1 1/2 cap q8h. Use 2 puffs before exercise                         | CAPSULE | 1.5 | 1.5 | '' | 0  | ''",
+            "1 tab BID x 7 days. Take 2 tabs at night. Take 3 tabs in the morning | TABLET | 1.0 | 1.0 | '' | 7 | D",
+            "Take 1 tab daily x 30 days. Take 2 tabs at night                   | TABLET  | 1.0 | 1.0 | Take | 30 | D"
+    })
+    void shouldSaveTheFirstDose_whenALaterSentenceAddsADose(String sig, String form, float takeMin, float takeMax,
+            String method, String duration, String durationUnit) {
+        Prescription rx = prescriptionOfProduct(sig, form, "");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMin()).isEqualTo(takeMin);
+        assertThat(rx.getTakeMax()).isEqualTo(takeMax);
+        assertThat(rx.getMethod()).isEqualTo(method);
+        assertThat(rx.getRoute()).isEmpty();
+        assertThat(rx.getFrequencyCode()).isEmpty();
+        assertThat(rx.getDuration()).isEqualTo(duration);
+        assertThat(rx.getDurationUnit()).isEqualTo(durationUnit);
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(rx.getPolicyViolations()).isEmpty();
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
+    // A taper whose last sentence adds a dose asks for every step's dose, frequency and duration: no
+    // dose is saved, so the later sentence's dose is not saved either.
+    @Test
+    void shouldSaveNoDose_whenATaperIsFollowedByADoseSentence() {
+        Prescription rx = prescriptionOfProduct(
+                "1 tab BID x 7 days then 1 tab daily x 7 days. Take 2 tabs at night", "TABLET", "");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMin()).isZero();
+        assertThat(rx.getTakeMax()).isZero();
+        assertThat(rx.getMethod()).isEmpty();
+        assertThat(rx.getRoute()).isEmpty();
+        assertThat(rx.getFrequencyCode()).isEmpty();
+        assertThat(rx.getDuration()).isEqualTo("0");
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(rx.getPolicyViolations()).containsExactly(TAPER_QUESTION);
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
+    }
+
+    // A hold or a dose change in a later sentence keeps the first sentence's dose, as before.
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "1 tab BID x 7 days. Hold if SBP < 100",
+            "1 tab BID x 7 days. Increase to 2 tabs BID after 1 week"})
+    void shouldSaveTheFirstDose_whenALaterSentenceHoldsOrChangesTheDose(String sig) {
+        Prescription rx = prescriptionOfProduct(sig, "TABLET", "");
+        RxUtil.instrucParser(rx);
+        assertThat(rx.getTakeMin()).isEqualTo(1.0f);
+        assertThat(rx.getTakeMax()).isEqualTo(1.0f);
+        assertThat(rx.getMethod()).isEmpty();
+        assertThat(rx.getFrequencyCode()).isEmpty();
+        assertThat(rx.getDuration()).isEqualTo("7");
+        assertThat(rx.getDurationUnit()).isEqualTo("D");
+        assertThat(rx.getQuantity()).isEqualTo("0");
+        assertThat(RxUtil.quantitySuggestionSites(rx)).isZero();
     }
 
     // A comma between digits groups a number ("4,000"): it never ends the note, so the schedule
