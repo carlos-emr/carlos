@@ -1,0 +1,239 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Compact CARLOS palette shared by the registration, summary and update screens. */
+#addDemographicPage, #editDemographicWrapper {
+    --record-title: #005b89;
+    --record-heading: #b9e5fa;
+    --record-panel: #f3f3f3;
+    --record-ink: #153347;
+}
+
+body#demographiceditdemographic .demographicSection > h3,
+#editDemographicWrapper .category_table_heading > :is(td, th),
+#addDemographicPage .record-heading {
+    background: var(--record-heading);
+    color: var(--record-ink);
+    text-align: left;
+    font: 650 var(--record-font, 13px)/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    padding: 0 5px;
+    margin: 0;
+}
+
+.demographicSection > h3 > i,
+.category_table_heading h3 > i,
+#addDemographicPage .record-heading > i {
+    width: 16px;
+    margin-right: 4px;
+    text-align: center;
+}
+:is(#addDemographicTbl, #editDemographic) img[id$="_cal"] {
+    box-sizing: content-box;
+    padding: 4px 3px;
+    cursor: pointer;
+}
+#addDemographicPage a { color: #154e87; }
+#addDemographicTbl .btn-outline-secondary { color: #364961; }
+#addDemographicTbl .btn-outline-secondary:hover { color: white; background: #364961; }
+#addDemographicTbl .text-danger { --bs-danger-rgb: 162, 26, 40; }
+#addDemographicTbl .btn { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+#addDemographicTbl .col-12:has(> input[type="submit"]) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+#addDemographicPage {
+    color: var(--record-ink);
+    font: var(--record-font, 13px)/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+}
+
+#addDemographicPage .card {
+    border: 0;
+    border-radius: 0;
+}
+
+#addDemographicPage .record-title {
+    background: var(--record-title);
+    color: white;
+    border-radius: 0;
+    padding: 5px 9px;
+}
+
+#addDemographicPage .record-title h1 {
+    font-size: var(--record-title-font, 17px);
+    font-weight: 650;
+}
+
+#addDemographicTbl {
+    background: var(--record-panel);
+    border: 1px solid var(--record-heading);
+}
+
+#addDemographicTbl .row {
+    --bs-gutter-x: 8px;
+    margin-inline: 0;
+    padding-block: var(--record-row-padding, 1px);
+}
+
+#addDemographicTbl .row.mb-2 {
+    /* Bootstrap's mb-2 utility uses !important, including on the nested rows. */
+    margin-bottom: 0 !important;
+}
+
+#addDemographicTbl .col-form-label {
+    font-size: var(--record-label-font, 12px);
+}
+
+#addDemographicTbl :is(.form-control, .form-select, .btn) {
+    font-size: var(--record-font, 13px);
+    min-height: var(--record-control-height, 26px);
+    border-radius: 3px;
+    padding-block: 2px;
+}
+
+#addDemographicTbl :is(.form-control, .form-select) {
+    padding-left: 5px;
+    border-color: #a0b9c6;
+}
+
+#addDemographicTbl .btn-primary {
+    --bs-btn-bg: #337ab7;
+    --bs-btn-border-color: #337ab7;
+    --bs-btn-hover-bg: #285b89;
+    --bs-btn-hover-border-color: #285b89;
+}
+
+#addDemographicTbl #referralDocNoCell a { white-space: nowrap; }
+#addDemographicTbl .record-custom :is(select, input[type="text"]) {
+    width: 100%;
+    min-height: var(--record-control-height, 26px);
+    padding: 2px 5px;
+    border: 1px solid #a0b9c6;
+    border-radius: 3px;
+}
+
+#addDemographicTbl .record-submit { padding-block: 4px; background: white; }
+
+/* At tablet widths let Preferred move below the number and extension. */
+@media (min-width: 576px) and (max-width: 899px) {
+    #addDemographicTbl :is(#phoneCell, #phoneWorkCell) > .d-flex { flex-wrap: wrap; }
+    #addDemographicTbl :is(#phone, #phone2) { flex: 1 1 6rem; min-width: 0; }
+}
+
+@media (max-width: 575px) {
+    #addDemographicTbl .text-end { text-align: left !important; }
+    #addDemographicTbl .col-form-label { margin-top: 3px; }
+    #addDemographicTbl :is(.form-control, .form-select, .btn) { min-height: 32px; }
+}
+
+@media print {
+    #addDemographicPage .record-title,
+    #addDemographicPage .record-heading { background: white; color: black; }
+}
+
+/* Keep the street and city on the same baseline. The search dialog is outside the patient form. */
+.record-address-line { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.record-address-line > input { flex: 1 1 auto; min-width: 0; }
+body#demographiceditdemographic .record-address-line > button,
+#addDemographicTbl .record-address-line > button {
+    padding: 2px 6px;
+    flex: none;
+    font-size: var(--record-label-font, 13px);
+    min-height: var(--record-control-height, 26px);
+}
+.record-address-picker {
+    width: min(30rem, 96vw);
+    max-height: 90dvh;
+    overflow: auto;
+    border: 1px solid #6996ae;
+    padding: 12px;
+    color: #153347;
+    background: #f3f3f3;
+    font-size: var(--record-font, 15px);
+    overflow-wrap: anywhere;
+}
+.record-address-picker::backdrop { background: rgb(18 35 60 / 36%); }
+.record-address-picker h2 {
+    background: #005b89;
+    color: white;
+    font-size: 1.1em;
+    padding: 7px 12px;
+    margin: -12px -12px 10px;
+}
+.record-address-picker label { display: block; width: 100%; margin-bottom: 6px; font-weight: 600; }
+.record-address-picker .form-control { font-size: 1em; min-height: 34px; }
+.record-address-actions { display: flex; gap: 4px; flex-wrap: wrap; margin-block: 8px; }
+body .record-address-picker .record-address-actions button { font-size: 1em; padding: 3px 10px; }
+.record-address-picker ul { list-style: none; margin: 5px 0; padding: 0; max-height: 33dvh; overflow: auto; }
+body:is(#demographiceditdemographic, #addDemographicPage) .record-address-picker li button {
+    width: 100%;
+    border: 1px solid #a0b9c6;
+    background: white;
+    color: #17415a;
+    font-size: 1em;
+    white-space: normal;
+    text-align: left;
+    padding: 6px;
+}
+body:is(#demographiceditdemographic, #addDemographicPage) .record-address-picker li button:is(:hover, :focus) {
+    color: white;
+    background: #005b89;
+}
+.record-address-picker :focus-visible { outline: 2px solid #005b89; outline-offset: 1px; }
+@media (min-width: 576px) and (max-width: 1199px) {
+    .record-address-open span { display: none; }
+}
+
+/* Keep compact section boundaries, with a larger reading size on desktop displays. */
+@media screen and (min-width: 1150px) {
+    body:is(#demographiceditdemographic, #addDemographicPage) {
+        --record-font: clamp(0.9375rem, 0.625rem + 0.4vw, 1.0625rem);
+        --record-label-font: calc(var(--record-font) - 1px);
+        --record-title-font: calc(var(--record-font) * 1.4);
+        --record-subtitle-font: calc(var(--record-font) * 1.15);
+        --record-control-height: calc(var(--record-font) * 2);
+        --record-sidebar: calc(var(--record-font) * 11.5);
+        --record-row-padding: 2px;
+    }
+    #editDemographicWrapper, #addDemographicPage > main {
+        max-width: 110rem;
+        margin-inline: auto;
+    }
+    #editDemographicWrapper .demographicSection li { line-height: 1.4; }
+    #editDemographicWrapper .MainTableLeftColumn :is(a, .eligibility-trigger) { padding-block: 4px; }
+    #editDemographicWrapper .category_table_heading > :is(td, th) { padding-block: 1px; }
+    #editDemographicWrapper :is(.demo-toolbar, .record-actions, .toolbar-row) :is(input, button, a, summary) {
+        min-height: var(--record-control-height);
+    }
+    #editDemographicWrapper :is(.demo-toolbar, .record-actions) :is(input, button, a, summary) {
+        padding-inline: 0.6em;
+    }
+    #addDemographicTbl .btn { flex-shrink: 0; }
+    #addDemographicTbl input[type="checkbox"], #editDemographic input[type="checkbox"] {
+        width: 1rem;
+        height: 1rem;
+        vertical-align: middle;
+    }
+    /* Keep related fields together. They can wrap naturally when labels are long. */
+    table#editDemographic tr td input:is([name="phone"], [name="phone2"]) {
+        width: max(9em, 100% - 15em);
+    }
+    table#editDemographic tr td input[name="r_doctor_ohip"] { width: min(100%, 12em); }
+    table#editDemographic tr td select#paper_chart_archived { width: 7em; }
+    table#editDemographic tr td:has(> select#country) > br,
+    table#editDemographic tr td:has(> select#residentialCountry) > br { display: none; }
+    table#editDemographic tr td select:is(#country, #residentialCountry) { width: 30%; }
+    table#editDemographic tr td select:is(#province, #residentialProvince) { width: 34%; }
+    #addDemographicTbl .col-sm-4:has(> select + .mt-1 > select:is(#country, #residentialCountry)) {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+    }
+    #addDemographicTbl .col-sm-4 > select:has(+ .mt-1) { flex: 1; min-width: 0; }
+    #addDemographicTbl .mt-1:has(> select:is(#country, #residentialCountry)) {
+        display: flex;
+        align-items: center;
+        margin-top: 0 !important;
+        max-width: 65%;
+    }
+    #addDemographicTbl .mt-1 > select:is(#country, #residentialCountry) { min-width: 0; max-width: 50%; }
+}

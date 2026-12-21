@@ -1,0 +1,47 @@
+<%-- Shared, localized qualifiers for controls that share a single visible field label. --%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<fmt:setBundle basename="oscarResources"/>
+<script defer src="${pageContext.request.contextPath}/js/demographic/record-labels.js" integrity="sha384-EAIkaJxOMg+FzcbsW2vNYZm/ELeiPhcYMstnYo9X9x4HyQfdZMSjA6/Pg+cU+XxP"></script>
+<div hidden>
+    <span id="record-year"><fmt:message key="global.year"/></span>
+    <span id="record-month"><fmt:message key="admin.jobs.month"/></span>
+    <span id="record-day"><fmt:message key="global.day"/></span>
+    <span id="record-ver"><fmt:message key="web.record.details.hinVer"/></span>
+    <span id="record-country"><fmt:message key="demographic.addFormPersonal.labelFilterByCountry"/></span>
+    <span id="record-ext"><fmt:message key="demographic.demographiceditdemographic.msgExt"/></span>
+    <span id="record-archive"><fmt:message key="demographic.demographiceditdemographic.paperChartIndicator.dateArchived"/></span>
+    <span id="record-calendar"><fmt:message key="oscar.billing.ca.on.billingON.chooseDate"/></span>
+</div>
+<template id="record-address-picker">
+    <button type="button" class="record-address-open btn btn-primary btn-sm" aria-haspopup="dialog">
+        <i class="fa-solid fa-location-dot" aria-hidden="true"></i> <span><fmt:message key="global.btnSearch"/></span>
+    </button>
+    <dialog class="record-address-picker">
+        <h2><fmt:message key="demographic.address.find"/></h2>
+        <label><fmt:message key="demographic.address.query"/>
+            <input class="form-control form-control-sm" type="search" autocomplete="off" maxlength="120"/>
+        </label>
+        <label><fmt:message key="demographic.address.unit"/>
+            <input class="form-control form-control-sm" type="text" autocomplete="off" maxlength="20"/>
+        </label>
+        <div class="record-address-actions">
+            <button type="button" class="btn btn-primary btn-sm"><fmt:message key="global.btnSearch"/></button>
+            <button type="button" class="btn btn-secondary btn-sm"><fmt:message key="global.btnClose"/></button>
+        </div>
+        <div role="status" aria-live="polite" aria-atomic="true"></div>
+        <ul></ul>
+        <small>Statistics Canada &middot; National Address Register &middot; 2026-06</small>
+    </dialog>
+</template>
+<div hidden id="record-address-messages">
+    <span data-key="mailing"><fmt:message key="demographic.demographiceditdemographic.formAddr"/></span>
+    <span data-key="residential"><fmt:message key="demographic.demographiceditdemographic.formResidentialAddr"/></span>
+    <span data-key="searching"><fmt:message key="demographic.address.searching"/></span>
+    <span data-key="empty"><fmt:message key="demographic.address.empty"/></span>
+    <span data-key="choose"><fmt:message key="demographic.address.choose"/></span>
+    <span data-key="failed"><fmt:message key="demographic.address.failed"/></span>
+    <span data-key="invalid"><fmt:message key="demographic.address.invalid"/></span>
+    <span data-key="applied"><fmt:message key="demographic.address.applied"/></span>
+</div>
+<script defer src="${pageContext.request.contextPath}/js/demographic/record-address.js" integrity="sha384-4ECD2OnXzf1E8ooR7p38pTi67q3zOYCY23vsiHREu+h41uiyQknjPjds53ri7uop"
+        data-endpoint="${pageContext.request.contextPath}/demographic/MasterRecordAddress"></script>

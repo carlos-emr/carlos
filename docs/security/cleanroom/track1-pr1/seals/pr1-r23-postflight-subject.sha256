@@ -1,0 +1,15 @@
+# batch=pr1-r23
+# batchCommit=aabf178cb4e4d311700ea7a1a3fad128f850a99f
+# cleanBaseManifestSha256=f0404335487f098bd719ae7c6df0cf5b983f4fc51aa4df949fb1d8fa9888563f
+# cleanBaseSha=a83311255f19ff75a7cab613d7695ea7dc4092bb
+762dfd939483405880bc2eeb6d7842c55a9b10088fd4a7252b9f2ed43a16bb7b  src/main/java/io/github/carlos_emr/carlos/billings/ca/on/assembler/OnMohFilesViewModelAssembler.java
+9430430fb3c46b5aae2b38b010daee454fd6d9a00d7a4cec2a1d9fcde8070c1b  src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/OnMohFileTransferService.java
+c576e29d9335c7cc9e7f8a8c744ac159d5fda6069da5f59116e91034f045e22e  src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDao.java
+5b56c8ab2b2112818d20eabcc4ae54319f75ad358de41ce763cee22e89c62388  src/main/java/io/github/carlos_emr/carlos/commn/dao/InboxResultsDao.java
+4df7e3dc97d949457df203e7560a7bd16a04db451571cf400fd093fff122c8a5  src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingDao.java
+00ea90507f43338121158960deb577721c8478f8694e9b7bc7555311fe2ae456  src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingJpaDao.java
+777e587ad3bfaf78e94957df0d5ee5037c5ee5548eb21aac28363fce97e0e816  src/main/webapp/WEB-INF/jsp/admin/clinicNbrManage.jsp
+5120a01a7e0276d510c90e41c1a82c82c90cf36f2db3040beca291afbd643d43  src/main/webapp/js/clinic-nbr-manage.js
+956b0c8978bda09fa8ce8da4807c71eebd6be5e6e447b8eaa67e663a6d9c6167  src/test/java/io/github/carlos_emr/carlos/billings/ca/on/web/OnMohFilesWorkflowUnitTest.java
+66b7c164996b894841bc53d1d01c8dcc11df193ee394345a33313f36f800f060  src/test/java/io/github/carlos_emr/carlos/commn/dao/InboxDocumentResultsDaoIntegrationTest.java
+9e99fb1953d52c45167cf108d227259c3ea2e5c632e09e8342d1c878b500f610  src/test/java/io/github/carlos_emr/carlos/commn/dao/ProviderLabRoutingJpaDaoIntegrationTest.java

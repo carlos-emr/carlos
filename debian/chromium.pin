@@ -1,0 +1,25 @@
+# The Chromium snapshot the carlos-emr package ships (its eForm renderer) when
+# CHROMIUM_DIST is not supplied.
+#
+# WHY A VENDORED BROWSER AT ALL. Ubuntu 26.04 has no Chromium .deb: every
+# chromium-* package in the archive is a transitional shim for the snap
+# (chromium-browser is literally "Transitional package - chromium-browser ->
+# chromium snap"). A confined snap cannot read the renderer's working
+# directories under /var/lib/carlos-emr, so it is not usable here even when
+# snapd is present.
+#
+# WHY THE SNAPSHOT BUILDS AND NOT CHROME FOR TESTING. The chrome-for-testing
+# downloads are Google Chrome binaries under Google's proprietary terms and are
+# not redistributable inside a GPL package. These are the upstream Chromium
+# continuous builds: BSD-3-Clause plus the licences enumerated in
+# debian/copyright, and redistributable.
+#
+# Pin an exact revision for a release build. The browser and the driver MUST
+# come from the SAME revision: chromedriver refuses to drive a browser whose
+# major version it does not match, and a mismatch surfaces as every eForm
+# render failing at launch rather than as an install-time error.
+# Includes the fixes for CVE-2026-141683 and CVE-2026-102299 (#7178).
+rev=1769342
+version=161.0.8214.0
+chrome_sha256=76ea7a46501c0c81270588a98e25ede6dad689d548ce754f7f7e3a7af5124868
+chromedriver_sha256=4e69f096f138185ede60d985ba52d216cbf45475acf4859f95d3b341b9f4a127

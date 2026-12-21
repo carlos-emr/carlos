@@ -1,0 +1,169 @@
+<%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
+
+--%>
+<%@ taglib uri="carlos" prefix="carlos" %>
+
+
+<div id="confirmModal" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="confirmModalLabel" aria-hidden="true">
+<div class="modal-dialog"><div class="modal-content">
+<div class="modal-header">
+<h3 id="confirmModalLabel">Modal header</h3>
+<button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+</div>
+<div class="modal-body" id="confirmModalBody">
+<p></p>
+</div>
+<div class="modal-footer">
+<button class="btn btn-secondary" data-bs-dismiss="modal" aria-hidden="true">Cancel</button>
+<a href="" class="btn btn-danger contentLink" id="dataConfirmed">Delete</a>
+</div>
+</div></div></div>
+
+
+
+<%-- Token handling for the confirm modal's POSTs; idempotent when the
+     Administration shell has already loaded it. --%>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
+<script>
+// Everything below is jQuery-based, and five of the seven eForm pages that
+// include this footer load no jQuery of their own -- they work only because the
+// Administration shell that injects them provides one. Opened standalone the
+// bare $(document).ready threw "ReferenceError: $ is not defined" before any of
+// it was wired, and because that throw happened in the INCLUDED footer it also
+// pre-empted each page's own scripts. The controls this file enhances all carry
+// their own inline onclick, so degrading quietly is correct; the alternative,
+// pulling jQuery onto every page, would load it twice inside the panel.
+if (window.jQuery) {
+$(document).ready(function() {
+    // Prevent re-initialization
+    if (window.confirmModalInitialized) { return; }
+    window.confirmModalInitialized = true;
+    
+    // Use event delegation for dynamic content
+    $(document).on("click", 'a[data-confirm]', function(e) {
+        var href = $(this).attr('href');
+        var parentForm = $(this).closest('form');
+        e.preventDefault();
+        $('#confirmModalBody').html($(this).attr('data-confirm'));
+        if (parentForm.length && parentForm.attr('method') === 'post') {
+            $('#dataConfirmed').removeAttr('href').data('confirmForm', parentForm);
+        } else {
+            $('#dataConfirmed').attr('href', href).removeData('confirmForm');
+        }
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('confirmModal')).show();
+        return false;
+    });
+
+    // Fix the double-handler issue
+    $(document).on("click", '#dataConfirmed', function(e) {
+        e.stopPropagation(); // Stop the contentLink handler from also firing
+        var confirmForm = $(this).data('confirmForm');
+        if (confirmForm && confirmForm.length) {
+            if (typeof window.carlosSubmitForm === 'function') {
+                // Trigger submit exactly as .submit() did, so the event still
+                // bubbles to delegated handlers and the inline onsubmit runs.
+                // jQuery ends a non-prevented trigger by calling the element's
+                // own submit(); that one call is routed to the helper, which
+                // waits for a pending CSRF token and refuses (with an alert)
+                // rather than send a token-less POST CSRFGuard would 403 (#4130).
+                var formEl = confirmForm[0];
+                formEl.submit = function () {
+                    delete formEl.submit;
+                    window.carlosSubmitForm(formEl);
+                };
+                try {
+                    confirmForm.trigger('submit');
+                } finally {
+                    delete formEl.submit;
+                }
+            } else {
+                // Without the helper this panel form has no token, and the POST
+                // would only be refused (403): say so and send nothing (#4130).
+                alert('This page did not finish loading. Please reload it and try again.');
+            }
+        }
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('confirmModal')).hide();
+    });
+    
+    <%-- The #dataConfirmOK handler that used to sit here was dead and carried
+         the same unguarded .load($(this).attr("href")) this file was fixed for.
+         Nothing in the codebase has that id — the modal's confirm button is
+         #dataConfirmed, handled above — so it could never fire, and leaving it
+         in place only invited the pattern being copied back. --%>
+
+    // Exclude #dataConfirmed from contentLink handler
+    $(document).on("click", '#dynamic-content a.contentLink:not(#dataConfirmed)', function(e) {
+        var href = $(this).attr("href");
+        // Only AJAX-load a real URL. Several eForm admin controls are
+        // href="javascript:void(0);" anchors that do their work in their own
+        // onclick (efmformmanager's delete -> confirmNDelete, the deleted-list
+        // Restore -> restoreEForm) and merely borrow .contentLink for styling.
+        // Loading that literal href cannot succeed, so jQuery completed with
+        // status 0 / statusText "error" and this handler painted
+        // "Sorry but there was an error: 0 error" over the page -- while the
+        // element's own onclick had already performed the delete successfully.
+        // Reported by a tester on 2026.08.0-alpha9 as "deleting eform from
+        // admin gives an error BUT it DOES delete".
+        //
+        // preventDefault() still runs for every anchor, exactly as before, so
+        // an href="#" cannot start jumping the page to the top. The element's
+        // own inline onclick is unaffected either way: it fires on the anchor
+        // during the target phase, before this delegated handler on document,
+        // and preventDefault cancels only the browser's default action.
+        e.preventDefault();
+        if (!href || href === "#" || /^\s*javascript:/i.test(href)) {
+            return;
+        }
+        $("#dynamic-content").load(href, function(response, status, xhr) {
+            if (status == "error") {
+                var msg = "Sorry but there was an error: ";
+                $("#dynamic-content").html(msg + xhr.status + " " + xhr.statusText);
+            }
+            // Re-initialize Bootstrap dropdowns for dynamically loaded content
+            document.querySelectorAll('#dynamic-content .dropdown-toggle').forEach(function(el) { new bootstrap.Dropdown(el); });
+        });
+    });
+
+    // The eForm Library's Visual eForm Editor links (#3166). The editor is a full page with its own
+    // jQuery UI, globals and keyboard handlers, so it cannot be injected as a fragment the way the
+    // HTML editor is; inside the Administration panel it is framed in the panel instead, through the
+    // shell's own iframe loader (leftNav.jspf). Opened standalone there is no panel and no loader,
+    // and the link navigates normally, the same tab the HTML editor opens in.
+    $(document).on("click", '#dynamic-content a.eformVisualEditorLink', function(e) {
+        var href = $(this).attr("href");
+        if (!href || typeof window.carlosOpenInAdminFrame !== 'function') {
+            return;
+        }
+        e.preventDefault();
+        window.carlosOpenInAdminFrame(href, $(this).attr("title"));
+    });
+});
+}
+</script>

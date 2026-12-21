@@ -1,0 +1,65 @@
+<%--
+    Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    CARLOS EMR Project
+    https://github.com/carlos-emr/carlos
+
+    Shared demographic field length limits fragment.
+
+    Purpose:
+    Provides one reusable JavaScript block for demographic add/edit pages so
+    client-side maxlength attributes stay aligned across both views.
+
+    Features:
+    - Uses server-derived Demographic, DemographicCust and WaitingList max-length constants
+    - Counts the alert and the waiting-list note in Unicode code points, like the names, with each
+      textarea line break as the two characters (CR LF) the browser submits (#5869)
+    - Applies limits on DOMContentLoaded so fields are updated after page markup loads
+    - Safely no-ops on pages where a particular field is not rendered
+
+    @since 2026-04-21
+--%>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources" var="demographicFieldLimitsBundle"/>
+<fmt:message key="admin.securityupdate.msgMaximumCharacters" bundle="${demographicFieldLimitsBundle}" var="demographicCodePointLimitMessage"/>
+<script src="${pageContext.request.contextPath}/js/demographic/field-length-limits.js" integrity="sha384-Npp+hD2J3y2NWIwyglqWgLO8IY/4GO5xLj9LwbE9y4LBMLqhF/0upEQcfkxTq+UR"
+                data-demographic-code-point-limit-message="${carlos:forHtmlAttribute(demographicCodePointLimitMessage)}"
+                data-last_name="<%= Demographic.LAST_NAME_MAX_LENGTH %>"
+                data-first_name="<%= Demographic.FIRST_NAME_MAX_LENGTH %>"
+                data-middle-names="<%= Demographic.MIDDLE_NAMES_MAX_LENGTH %>"
+                data-name-used="<%= Demographic.ALIAS_MAX_LENGTH %>"
+                data-pronouns="<%= Demographic.PRONOUN_MAX_LENGTH %>"
+                data-gender="<%= Demographic.GENDER_MAX_LENGTH %>"
+                data-address="<%= Demographic.ADDRESS_MAX_LENGTH %>"
+                data-city="<%= Demographic.CITY_MAX_LENGTH %>"
+                data-year_of_birth="<%= Demographic.YEAR_OF_BIRTH_MAX_LENGTH %>"
+                data-residential-address="<%= Demographic.RESIDENTIAL_ADDRESS_MAX_LENGTH %>"
+                data-residential-city="<%= Demographic.RESIDENTIAL_CITY_MAX_LENGTH %>"
+                data-postal="<%= Demographic.POSTAL_MAX_LENGTH %>"
+                data-residential-postal="<%= Demographic.RESIDENTIAL_POSTAL_MAX_LENGTH %>"
+                data-email="<%= Demographic.EMAIL_MAX_LENGTH %>"
+                data-hin="<%= Demographic.HIN_MAX_LENGTH %>"
+                data-ver="<%= Demographic.VER_MAX_LENGTH %>"
+                data-sin="<%= Demographic.SIN_MAX_LENGTH %>"
+                data-chart_no="<%= Demographic.CHART_NO_MAX_LENGTH %>"
+                data-r_doctor="<%= Demographic.REFERRING_DOCTOR_INPUT_MAX_LENGTH %>"
+                data-r_doctor_ohip="<%= Demographic.REFERRING_DOCTOR_OHIP_INPUT_MAX_LENGTH %>"
+                data-alert="<%= io.github.carlos_emr.carlos.commn.model.DemographicCust.ALERT_MAX_LENGTH %>"
+                data-cust3="<%= io.github.carlos_emr.carlos.commn.model.DemographicCust.ALERT_MAX_LENGTH %>"
+                data-waiting_list_note="<%= io.github.carlos_emr.carlos.commn.model.WaitingList.NOTE_MAX_LENGTH %>"></script>

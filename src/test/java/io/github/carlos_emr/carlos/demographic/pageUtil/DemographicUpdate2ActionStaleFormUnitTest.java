@@ -1,0 +1,800 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.demographic.pageUtil;
+
+import org.mockito.ArgumentMatchers;
+import org.mockito.Mockito;
+import java.util.Set;
+import org.assertj.core.groups.Tuple;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.test.util.ReflectionTestUtils;
+import io.github.carlos_emr.carlos.commn.model.DemographicArchive;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalRow;
+import io.github.carlos_emr.carlos.phone.archive.PhoneOriginalDao;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.OtherIdManager;
+import io.github.carlos_emr.carlos.commn.dao.OtherIdDAO;
+import io.github.carlos_emr.carlos.commn.dao.DemographicArchiveDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicCustDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtArchiveDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
+import io.github.carlos_emr.carlos.commn.dao.WaitingListDao;
+import io.github.carlos_emr.carlos.commn.model.ConsentType;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.DemographicCust;
+import io.github.carlos_emr.carlos.commn.model.DemographicExt;
+import io.github.carlos_emr.carlos.commn.model.DemographicExtArchive;
+import io.github.carlos_emr.carlos.demographic.pageUtil.DemographicEditVersion.Difference;
+import io.github.carlos_emr.carlos.managers.PatientConsentManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
+import io.github.carlos_emr.carlos.provider.model.PreventionManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.waitinglist.WaitingList;
+import io.github.carlos_emr.carlos.waitinglist.WaitingListAvailabilityService;
+import io.github.carlos_emr.carlos.waitinglist.util.WLWaitingListUtil;
+import jakarta.servlet.http.HttpServletRequest;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.AbstractPlatformTransactionManager;
+import org.springframework.transaction.support.DefaultTransactionStatus;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.nullable;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Unit tests for the stale-form protection of {@link DemographicUpdate2Action} (issue #4225): a
+ * Master Record form rendered before another user's save is refused with HTTP 409 and writes
+ * nothing, a current form saves, and extension rows are matched to the patient's rows by key.
+ *
+ * @since 2026-10-15
+ */
+@Tag("unit")
+@Tag("demographic")
+@DisplayName("DemographicUpdate2Action stale forms")
+class DemographicUpdate2ActionStaleFormUnitTest extends CarlosUnitTestBase {
+
+    private static final int PATIENT = 123;
+
+    private final DemographicMergeResolver merges = mock(DemographicMergeResolver.class);
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    private final DemographicDao demographics = mock(DemographicDao.class);
+    private final DemographicExtDao extensions = mock(DemographicExtDao.class);
+    private final DemographicCustDao customs = mock(DemographicCustDao.class);
+    private final DemographicArchiveDao archives = mock(DemographicArchiveDao.class);
+    private final DemographicExtArchiveDao extensionArchives = mock(DemographicExtArchiveDao.class);
+    private final PatientConsentManager consents = mock(PatientConsentManager.class);
+    private final PreventionManager preventions = mock(PreventionManager.class);
+    private final LoggedInInfo info = mock(LoggedInInfo.class);
+    private final RecordingTransactionManager transactions = new RecordingTransactionManager();
+    private final MockHttpServletRequest request = new MockHttpServletRequest();
+    private final MockHttpServletResponse response = new MockHttpServletResponse();
+
+    private MockedStatic<ServletActionContext> servlet;
+    private MockedStatic<LoggedInInfo> sessions;
+    private MockedStatic<OtherIdManager> otherIds;
+    private MockedStatic<WaitingList> waitingLists;
+
+    /** A no-op transaction manager that records how each transaction ended. */
+    static final class RecordingTransactionManager extends AbstractPlatformTransactionManager {
+        int commits;
+        int rollbacks;
+
+        @Override protected Object doGetTransaction() { return new Object(); }
+        @Override protected void doBegin(Object transaction, TransactionDefinition definition) { }
+        @Override protected void doCommit(DefaultTransactionStatus status) { commits++; }
+        @Override protected void doRollback(DefaultTransactionStatus status) { rollbacks++; }
+    }
+
+    @BeforeEach
+    void setUpAction() {
+        registerMock(SecurityInfoManager.class, security);
+        registerMock(DemographicDao.class, demographics);
+        registerMock(DemographicExtDao.class, extensions);
+        registerMock(DemographicCustDao.class, customs);
+        registerMock(DemographicArchiveDao.class, archives);
+        registerMock(DemographicExtArchiveDao.class, extensionArchives);
+        registerMock(DemographicMergeResolver.class, merges);
+        when(merges.findHead(PATIENT)).thenReturn(PATIENT);
+        registerMock(WaitingListDao.class, mock(WaitingListDao.class));
+        registerMock(OscarAppointmentDao.class, mock(OscarAppointmentDao.class));
+        registerMock(PatientConsentManager.class, consents);
+        registerMock(PreventionManager.class, preventions);
+        registerMock(PlatformTransactionManager.class, transactions);
+
+        servlet = mockStatic(ServletActionContext.class);
+        servlet.when(ServletActionContext::getRequest).thenReturn(request);
+        servlet.when(ServletActionContext::getResponse).thenReturn(response);
+        sessions = mockStatic(LoggedInInfo.class);
+        sessions.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(info);
+        // OtherIdManager resolves its DAO when the class is first loaded.
+        registerMock(OtherIdDAO.class, mock(OtherIdDAO.class));
+        otherIds = mockStatic(OtherIdManager.class);
+        WaitingList noWaitingList = mock(WaitingList.class);
+        when(noWaitingList.getFound()).thenReturn(false);
+        waitingLists = mockStatic(WaitingList.class);
+        waitingLists.when(WaitingList::getInstance).thenReturn(noWaitingList);
+
+        when(info.getLoggedInProviderNo()).thenReturn("999998");
+        org.mockito.Mockito.lenient().when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(PATIENT))).thenReturn(true);
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), nullable(String.class))).thenReturn(true);
+        when(consents.getActiveConsentTypes()).thenReturn(List.of());
+        when(archives.archiveRecord(any(Demographic.class))).thenReturn(5L);
+
+        request.setMethod("POST");
+        request.getSession().setAttribute("user", "999998");
+        request.setParameter("demographic_no", String.valueOf(PATIENT));
+        request.setParameter("last_name", "FAKE-PATIENT");
+        request.setParameter("first_name", "Check");
+        request.setParameter("city", "CITY-A");
+        request.setParameter("phone", "");
+        request.setParameter("demo_cell", "555-0100");
+        // A form rendered before the extension rows existed, or a tampered one, names another id.
+        request.setParameter("demo_cell_id", "999");
+        request.setParameter("CSRF-TOKEN", "token-from-the-form");
+    }
+
+    @AfterEach
+    void tearDownAction() {
+        for (MockedStatic<?> mocked : new MockedStatic<?>[]{waitingLists, otherIds, sessions, servlet}) {
+            if (mocked != null) mocked.close();
+        }
+    }
+
+    /** The patient as the database holds it; each call returns a fresh copy, as a new read would. */
+    private static Demographic stored(String phone) {
+        Demographic demographic = new Demographic(PATIENT);
+        demographic.setLastName("FAKE-PATIENT");
+        demographic.setFirstName("Check");
+        demographic.setCity("Toronto");
+        demographic.setPhone(phone);
+        demographic.setLastUpdateUser("999998");
+        demographic.setLastUpdateDate(new Date(1_700_000_000_000L));
+        return demographic;
+    }
+
+    @Test
+    void partialEditPreservesExistingEmailConsentUntilExplicitlyCleared() {
+        Demographic patient = stored("555-0100");
+        patient.setConsentToUseEmailForCare(Boolean.FALSE);
+        var action = new DemographicUpdate2Action();
+        ReflectionTestUtils.setField(action, "request", request);
+        ReflectionTestUtils.invokeMethod(action, "applyForm", patient, "999998");
+        assertThat(patient.getConsentToUseEmailForCare()).isFalse();
+        request.setParameter("consentToUseEmailForCare", "unset");
+        ReflectionTestUtils.invokeMethod(action, "applyForm", patient, "999998");
+        assertThat(patient.getConsentToUseEmailForCare()).isNull();
+    }
+
+    private static Map<String, String> storedExtensions() {
+        Map<String, String> rows = new HashMap<>();
+        rows.put("demo_cell", "555-0100");
+        rows.put("demo_cell_id", "77");
+        return rows;
+    }
+
+    private static DemographicCust storedCust() {
+        DemographicCust cust = new DemographicCust();
+        cust.setId(PATIENT);
+        cust.setAlert("");
+        cust.setNotes("<unotes></unotes>");
+        return cust;
+    }
+
+    /** The database now: session B saved the phone number after session A's form was rendered. */
+    private void databaseAfterAnotherSave() {
+        when(demographics.getDemographic(String.valueOf(PATIENT))).thenAnswer(inv -> stored("555-0187"));
+        when(demographics.findForUpdate(PATIENT)).thenAnswer(inv -> stored("555-0187"));
+        when(extensions.getAllValuesForDemo(PATIENT)).thenAnswer(inv -> storedExtensions());
+        when(customs.find(PATIENT)).thenAnswer(inv -> storedCust());
+        DemographicExt cell = new DemographicExt(77, "999998", PATIENT, "demo_cell", "555-0100");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(new ArrayList<>(List.of(cell)));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"bad", "2147483647"})
+    void invalidOrMissingPatientDoesNotWriteOrRevealThePatientNumber(String number) throws Exception {
+        if ("2147483647".equals(number)) {
+            when(security.isAllowedAccessToPatientRecord(any(LoggedInInfo.class), eq(Integer.MAX_VALUE))).thenReturn(true);
+        }
+        request.setParameter("demographic_no", number);
+        var action = new DemographicUpdate2Action();
+        assertThat(action.execute()).isEqualTo("error");
+        assertThat(action.getActionErrors()).hasSize(1).noneMatch(message -> message.contains(number));
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
+    @Test
+    void staleSubmissionWithoutHomePhoneStillRequiresReview() throws Exception {
+        databaseAfterAnotherSave();
+        request.removeParameter("phone");
+        request.setParameter(DemographicEditVersion.PARAMETER, "a".repeat(64));
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("conflict");
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldRefuseAndWriteNothing_whenTheFormWasRenderedBeforeAnotherSave() throws Exception {
+        String renderedVersion = DemographicEditVersion.of(stored(""), storedExtensions(), storedCust());
+        databaseAfterAnotherSave();
+        request.setParameter(DemographicEditVersion.PARAMETER, renderedVersion);
+
+        String result = new DemographicUpdate2Action().execute();
+
+        assertThat(result).isEqualTo("conflict");
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        verify(demographics, never()).save(any(Demographic.class));
+        verify(extensions, never()).saveEntity(any(DemographicExt.class));
+        verify(archives, never()).archiveRecord(any(Demographic.class));
+        verify(customs, never()).merge(any(DemographicCust.class));
+        verify(consents, never()).getActiveConsentTypes();
+        assertThat(transactions.rollbacks).isEqualTo(1);
+        assertThat(transactions.commits).isZero();
+    }
+
+    @Test
+    void shouldCompareThePostedPhonePreference_beforeOfferingToReplayAStaleSave() throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter(DemographicEditVersion.PARAMETER, DemographicEditVersion.of(stored(""),
+                Map.of("phone_preference", "home"), storedCust()));
+        when(extensions.getAllValuesForDemo(PATIENT)).thenReturn(Map.of("phone_preference", "work"));
+        request.setParameter("phone", "416-555-0100");
+        request.setParameter("phone2", "416-555-0101");
+        request.setParameter("phonePreferenceControls", "true");
+        request.setParameter("homePreferred", "on");
+
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("conflict");
+        @SuppressWarnings("unchecked")
+        List<Difference> differences = (List<Difference>) request.getAttribute("conflictDifferences");
+        assertThat(differences).extracting(Difference::name, Difference::yours, Difference::current)
+                .contains(Tuple.tuple("phone_preference", "home", "work"));
+
+        request.removeParameter("homePreferred");
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("conflict");
+        @SuppressWarnings("unchecked")
+        List<Difference> clearing = (List<Difference>) request.getAttribute("conflictDifferences");
+        assertThat(clearing).extracting(Difference::name, Difference::yours, Difference::current)
+                .contains(Tuple.tuple("phone_preference", "", "work"));
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldKeepTheRefusedEntriesAndTheCurrentValues_forTheConflictPage() throws Exception {
+        String renderedVersion = DemographicEditVersion.of(stored(""), storedExtensions(), storedCust());
+        databaseAfterAnotherSave();
+        request.setParameter(DemographicEditVersion.PARAMETER, renderedVersion);
+
+        new DemographicUpdate2Action().execute();
+
+        @SuppressWarnings("unchecked")
+        List<Difference> differences = (List<Difference>) request.getAttribute("conflictDifferences");
+        assertThat(differences).extracting(Difference::labelKey, Difference::yours, Difference::current)
+                .contains(Tuple.tuple("demographic.demographiceditdemographic.formCity", "CITY-A", "Toronto"),
+                        Tuple.tuple("demographic.demographiceditdemographic.formPhoneH", "", "555-0187"));
+        assertThat(request.getAttribute("conflictVersion"))
+                .isEqualTo(DemographicEditVersion.of(stored("555-0187"), storedExtensions(), storedCust()));
+        @SuppressWarnings("unchecked")
+        List<String[]> draft = (List<String[]>) request.getAttribute("conflictDraft");
+        assertThat(draft).extracting(entry -> entry[0])
+                .contains("city", "demo_cell", "demographic_no")
+                .doesNotContain("CSRF-TOKEN", DemographicEditVersion.PARAMETER);
+        assertThat(draft).anySatisfy(entry -> assertThat(entry).containsExactly("city", "CITY-A"));
+    }
+
+    @Test
+    void shouldSaveUnderTheLock_whenTheFormIsCurrent() throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter("phone", "555-0187");
+        request.setParameter(DemographicEditVersion.PARAMETER,
+                DemographicEditVersion.of(stored("555-0187"), storedExtensions(), storedCust()));
+
+        String result = new DemographicUpdate2Action().execute();
+
+        assertThat(result).isNull();
+        assertThat(response.getRedirectedUrl()).endsWith("/demographic/DemographicEdit?demographic_no=" + PATIENT);
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(saved.getValue().getCity()).isEqualTo("CITY-A");
+        assertThat(saved.getValue().getPhone()).isEqualTo("555-0187");
+        verify(demographics).findForUpdate(PATIENT);
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldConfirmCommittedUpdateWithoutRedirect_whenChartCannotReopen(boolean unavailable) throws Exception {
+        databaseAfterAnotherSave();
+        if (unavailable) {
+            when(merges.findHead(PATIENT)).thenThrow(new IllegalStateException("lookup unavailable"));
+        } else {
+            when(merges.findHead(PATIENT)).thenReturn(null);
+        }
+
+        String result = new DemographicUpdate2Action().execute();
+
+        assertThat(result).isEqualTo("success");
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(request.getAttribute("demographicNo")).isEqualTo(Integer.toString(PATIENT));
+        assertThat(transactions.commits).isEqualTo(1);
+        verify(demographics).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldKeepListConfirmationInsteadOfReopening_whenAWaitingListWasSelected() throws Exception {
+        databaseAfterAnotherSave();
+        var available = mock(WaitingListAvailabilityService.class);
+        registerMock(WaitingListAvailabilityService.class, available);
+        when(available.isSelectable(null, 12)).thenReturn(true);
+        request.setParameter("list_id", "12");
+        request.setParameter("waiting_list_note", "Follow up");
+        request.setParameter("waiting_list_referral_date", "2026-01-02");
+
+        try (var lists = mockStatic(WLWaitingListUtil.class)) {
+            assertThat(new DemographicUpdate2Action().execute()).isEqualTo("success");
+            lists.verify(() -> WLWaitingListUtil.updateWaitingListRecord("12", "Follow up",
+                    Integer.toString(PATIENT), "2026-01-02"));
+        }
+        assertThat(request.getAttribute("addToWl")).isEqualTo(true);
+        assertThat(request.getAttribute("wlNote")).isEqualTo("Follow up");
+        assertThat(request.getAttribute("wlReferralDate")).isEqualTo("2026-01-02");
+        assertThat(response.getRedirectedUrl()).isNull();
+        verify(merges, never()).findHead(anyInt());
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fixture", "deleteConsent_fixture", "duplicate"})
+    void shouldRejectInvalidConsentBeforeAnyWrite(String field) throws Exception {
+        databaseAfterAnotherSave();
+        var first = new ConsentType();
+        first.setId(1);
+        first.setType("valid");
+        var second = new ConsentType();
+        second.setId(2);
+        second.setType("fixture");
+        when(consents.getActiveConsentTypes()).thenReturn(List.of(first, second));
+        request.setParameter("valid", "1");
+        if ("duplicate".equals(field)) {
+            request.setParameter("fixture", new String[]{"0", "1"});
+        } else {
+            request.setParameter(field, "invalid");
+        }
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            assertThat(new DemographicUpdate2Action().execute()).isEqualTo("validationError");
+        }
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("invalidConsent")).isEqualTo(Boolean.TRUE);
+        verify(demographics, never()).save(any(Demographic.class));
+        verify(consents, never()).addEditConsentRecord(any(), anyInt(), anyInt(), anyBoolean(), anyBoolean());
+        verify(consents, never()).deleteConsent(any(), anyInt(), anyInt());
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isOne();
+    }
+
+    @Test
+    void shouldRollBackUpdate_whenConsentCannotBeRecorded() {
+        databaseAfterAnotherSave();
+        var type = new ConsentType();
+        type.setId(1);
+        type.setType("fixture");
+        when(consents.getActiveConsentTypes()).thenReturn(List.of(type));
+        when(consents.addEditConsentRecord(info, PATIENT, 1, true, true)).thenReturn(false);
+        request.setParameter("fixture", "1");
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            var update = new DemographicUpdate2Action();
+            org.assertj.core.api.Assertions.assertThatThrownBy(update::execute)
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("Consent");
+        }
+        assertThat(transactions.commits).isZero();
+        assertThat(transactions.rollbacks).isOne();
+        verify(demographics, never()).save(any(Demographic.class));
+    }
+
+    @Test
+    void shouldRetainConsentProcessing_whenReopeningIsUnavailableAfterCommit() throws Exception {
+        databaseAfterAnotherSave();
+        var types = new ArrayList<ConsentType>();
+        for (int id = 1; id <= 5; id++) {
+            var type = new ConsentType();
+            type.setId(id);
+            type.setType("fixture" + id);
+            types.add(type);
+        }
+        when(consents.getActiveConsentTypes()).thenReturn(types);
+        when(consents.addEditConsentRecord(info, PATIENT, 1, true, false)).thenReturn(true);
+        when(consents.addEditConsentRecord(info, PATIENT, 2, true, true)).thenReturn(true);
+        when(merges.findHead(PATIENT)).thenReturn(null);
+        request.setParameter("usSignedOrig", "0");
+        request.setParameter("fixture1", "0");
+        request.setParameter("fixture2", "1");
+        request.setParameter("deleteConsent_fixture3", "1");
+        request.setParameter("deleteConsent_fixture4", "0");
+        request.setParameter("deleteConsent_fixture2", "1");
+        var config = mock(CarlosProperties.class);
+        when(config.getBooleanProperty("USE_NEW_PATIENT_CONSENT_MODULE", "true")).thenReturn(true);
+        try (var properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(config);
+            assertThat(new DemographicUpdate2Action().execute()).isEqualTo("success");
+        }
+        verify(consents).addEditConsentRecord(info, PATIENT, 1, true, false);
+        verify(consents).addEditConsentRecord(info, PATIENT, 2, true, true);
+        verify(consents).deleteConsent(info, PATIENT, 3);
+        verify(consents, never()).deleteConsent(info, PATIENT, 4);
+        verify(consents, never()).addEditConsentRecord(info, PATIENT, 5, true, false);
+        assertThat(response.getRedirectedUrl()).isNull();
+        assertThat(transactions.commits).isEqualTo(1);
+    }
+
+    @Test
+    void omittedIdentityFieldsSurviveButAnExplicitBlankClearsTheValue() throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter("ethnicity", "");
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
+        verify(extensions, atLeastOnce()).saveEntity(saved.capture());
+        assertThat(saved.getAllValues()).extracting(DemographicExt::getKey).doesNotContain("aboriginal");
+        assertThat(saved.getAllValues()).filteredOn(row -> "ethnicity".equals(row.getKey()))
+                .singleElement().extracting(DemographicExt::getValue).isEqualTo("");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"6045550123", "(604) 555-0123", "1-604-555-0123 x22"})
+    void shouldSaveTheStoredForm_forEachUsualStyle(String phone) throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter("phone", phone);
+        new DemographicUpdate2Action().execute();
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(ReflectionTestUtils.getField(saved.getValue(), "phone"))
+                .isEqualTo("+16045550123" + (phone.endsWith("22") ? ";ext=22" : ""));
+    }
+
+    @Test
+    void shouldRefuseAndSaveNothing_whenAChangedValueIsNotANumber() throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter("demo_cell", "604-555-0123 (mom)");
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("phoneError");
+        assertThat(request.getParameter("demo_cell")).isEqualTo("604-555-0123 (mom)");
+        assertThat(request.getAttribute("phoneFormErrors")).isEqualTo(Map.of("demo_cell", "phone.error.noteBesideNumber"));
+        verify(demographics).findForUpdate(PATIENT);
+        verify(demographics, never()).save(any(Demographic.class));
+        verify(extensions, never()).saveEntity(any());
+        Mockito.verifyNoInteractions(archives, extensionArchives, consents);
+    }
+
+    @Test
+    void shouldWriteNoContactField_whenNoneWasChanged() throws Exception {
+        databaseAfterAnotherSave();
+        Demographic current = Mockito.spy(stored("Legacy desk"));
+        ReflectionTestUtils.setField(current, "phone2", null);
+        when(demographics.findForUpdate(PATIENT)).thenReturn(current);
+        request.setParameter("phone", "Legacy desk");
+        request.setParameter("phone2", "");
+        request.setParameter("demo_cell", "");
+        request.setParameter("hPhoneExt", "");
+        request.setParameter("wPhoneExt", "");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of());
+        new DemographicUpdate2Action().execute();
+        verify(demographics).save(current);
+        verify(current, never()).setPhone(any());
+        verify(current, never()).setPhone2(any());
+        assertThat(ReflectionTestUtils.getField(current, "phone2")).isNull();
+        var contactKeys = Set.of("demo_cell", "hPhoneExt", "wPhoneExt");
+        verify(extensions, never()).saveEntity(ArgumentMatchers.argThat(row ->
+                contactKeys.contains(row.getKey())));
+        verify(extensionArchives, never()).saveEntity(ArgumentMatchers.argThat(row ->
+                contactKeys.contains(row.getKey())));
+    }
+
+    @Test
+    void shouldPreserveTheDisabledHomeBox_whenItWasOmitted() throws Exception {
+        databaseAfterAnotherSave();
+        request.removeParameter("phone");
+        new DemographicUpdate2Action().execute();
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(saved.getValue().getPhone()).isEqualTo("555-0187");
+    }
+
+    @Test
+    void shouldRefuseThePreferenceWithoutTouchingTheChart_whenTheDatabaseFindsANonExactKey() throws Exception {
+        databaseAfterAnotherSave();
+        var legacy = new DemographicExt(79, "999998", PATIENT, "PHONE_PREFERENCE", "legacy data");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(legacy));
+        when(extensions.getLatestDemographicExt(PATIENT, "phone_preference")).thenReturn(legacy);
+        request.setParameter("phone", "604-555-0123");
+        request.removeParameter("demo_cell");
+        request.setParameter("homePreferred", "on");
+        request.setParameter("phonePreferenceControls", "true");
+
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("phoneError");
+        assertThat(request.getAttribute("phoneFormErrors"))
+                .isEqualTo(Map.of("phone_preference", "phone.error.preferenceKeyConflict"));
+        assertThat(legacy.getKey()).isEqualTo("PHONE_PREFERENCE");
+        assertThat(legacy.getValue()).isEqualTo("legacy data");
+        verify(demographics, never()).save(any(Demographic.class));
+        verify(extensions, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldClearAnEditableWorkPreference_whenTheCellFieldIsDisabled() throws Exception {
+        databaseAfterAnotherSave();
+        var selected = new DemographicExt(79, "999998", PATIENT, "phone_preference", "work");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(selected));
+        request.setParameter("phonePreferenceControls", "true");
+        request.setParameter("phone", "555-0187");
+        request.setParameter("phone2", "");
+        request.removeParameter("demo_cell");
+
+        new DemographicUpdate2Action().execute();
+
+        assertThat(selected.getValue()).isEmpty();
+        verify(extensions).saveEntity(selected);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = {true, false})
+    void shouldLeaveASelectedLegacyPlaceholderAlone_untilTheNumberIsExplicitlyCleared(boolean clear) throws Exception {
+        databaseAfterAnotherSave();
+        var selected = new DemographicExt(79, "999998", PATIENT, "phone_preference", "cell");
+        var cell = new DemographicExt(80, "999998", PATIENT, "demo_cell", "old text");
+        ReflectionTestUtils.setField(cell, "value", "none");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(selected, cell));
+        request.setParameter("phonePreferenceControls", "true");
+        request.setParameter("cellPreferred", "on");
+        request.setParameter("phone", "555-0187");
+        request.setParameter("demo_cell", clear ? "" : "none");
+
+        new DemographicUpdate2Action().execute();
+        verify(extensions, org.mockito.Mockito.times(clear ? 1 : 0)).saveEntity(selected);
+        assertThat(selected.getValue()).isEqualTo(clear ? "" : "cell");
+    }
+
+    @Test
+    void shouldKeepAPreferredCell_whenItsNumberAndCheckboxWereDisabled() throws Exception {
+        databaseAfterAnotherSave();
+        var selected = new DemographicExt(79, "999998", PATIENT, "phone_preference", "cell");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(selected));
+        request.setParameter("phonePreferenceControls", "true");
+        request.setParameter("phone", "555-0187");
+        request.setParameter("phone2", "");
+        request.removeParameter("demo_cell");
+
+        new DemographicUpdate2Action().execute();
+
+        assertThat(selected.getValue()).isEqualTo("cell");
+        verify(extensions, never()).saveEntity(selected);
+    }
+
+    @Test
+    void shouldReportAnExactCellKeyConflict_beforeAttemptingAnyWrite() throws Exception {
+        databaseAfterAnotherSave();
+        var legacy = new DemographicExt(79, "999998", PATIENT, "DEMO_CELL", "legacy data");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(legacy));
+        when(extensions.getLatestDemographicExt(PATIENT, "demo_cell")).thenReturn(legacy);
+        request.setParameter("phone", "555-0187");
+        request.setParameter("demo_cell", "416-555-0100");
+
+        assertThat(new DemographicUpdate2Action().execute()).isEqualTo("phoneError");
+        assertThat(request.getAttribute("phoneFormErrors"))
+                .isEqualTo(Map.of("demo_cell", "phone.error.contactKeyConflict"));
+        verify(extensions, never()).saveEntity(any());
+    }
+
+    @Test
+    void shouldArchiveEveryPhoneInFull_whenOnlyTheCityWasEdited() throws Exception {
+        databaseAfterAnotherSave();
+        Demographic locked = stored("6045550123 x1234567890");
+        locked.setPhone2("+44 1632 960123");
+        when(demographics.findForUpdate(PATIENT)).thenReturn(locked);
+        DemographicExt ext = new DemographicExt(79, "999998", PATIENT, "hPhoneExt", "22");
+        DemographicExt cell = new DemographicExt(77, "999998", PATIENT, "demo_cell", "legacy cell");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(List.of(ext, cell));
+        request.removeParameter("phone");
+        request.setParameter("demo_cell", "legacy cell");
+        new DemographicUpdate2Action().execute();
+        ArgumentCaptor<Demographic> snapshot = ArgumentCaptor.forClass(Demographic.class);
+        verify(archives).archiveRecord(snapshot.capture());
+        var history = new DemographicArchive(snapshot.getValue());
+        assertThat(history.getPhone()).isEqualTo("604-555-0123 ext. 1234567890");
+        assertThat(history.getPhone2()).isEqualTo("+44 1632 960123");
+        ArgumentCaptor<DemographicExtArchive> rows = ArgumentCaptor.forClass(DemographicExtArchive.class);
+        verify(extensionArchives, atLeastOnce()).saveEntity(rows.capture());
+        assertThat(rows.getAllValues()).extracting(DemographicExtArchive::getKey, DemographicExtArchive::getValue)
+                .contains(Tuple.tuple("demo_cell", "legacy cell"),
+                        Tuple.tuple("hPhoneExt", "22"));
+    }
+
+    @Test
+    void shouldArchiveThePhysicalExtra_whenTheFormFixesACellNumber() throws Exception {
+        databaseAfterAnotherSave();
+        var originals = Mockito.mock(PhoneOriginalDao.class);
+        registerMock(PhoneOriginalDao.class, originals);
+        request.setParameter("demo_cell", "604=555-0123");
+        Mockito.doAnswer(inv -> {
+            assertThat(TransactionSynchronizationManager
+                    .isActualTransactionActive()).isTrue();
+            List<PhoneOriginalRow> fixes = inv.getArgument(0);
+            assertThat(fixes).singleElement().satisfies(fix -> {
+                assertThat(fix.field()).isEqualTo("demo_cell");
+                assertThat(fix.rowKey()).isEqualTo("77");
+                assertThat(fix.before()).isEqualTo("604=555-0123");
+                assertThat(fix.after()).isEqualTo("+16045550123");
+            });
+            return null;
+        }).when(originals).save(any(), ArgumentMatchers.eq("77"));
+        new DemographicUpdate2Action().execute();
+        verify(originals).save(any(), ArgumentMatchers.eq("77"));
+    }
+
+    @Test
+    void shouldMatchExtensionRowsByKey_neverByThePostedId() throws Exception {
+        databaseAfterAnotherSave();
+        request.setParameter("demo_cell", "6045550199");
+        request.setParameter("hPhoneExt", "33");
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
+        verify(extensions, atLeastOnce()).saveEntity(saved.capture());
+        assertThat(saved.getAllValues()).filteredOn(extension -> "demo_cell".equals(extension.getKey()))
+                .singleElement().satisfies(extension -> {
+                    assertThat(extension.getId()).isEqualTo(77);
+                    assertThat(extension.getDemographicNo()).isEqualTo(PATIENT);
+                    assertThat(extension.getValue()).isEqualTo("604-555-0199");
+                });
+        // A key the patient has no row for yet is inserted once, as a new row.
+        assertThat(saved.getAllValues()).filteredOn(extension -> "hPhoneExt".equals(extension.getKey()))
+                .singleElement().satisfies(extension -> assertThat(extension.getId()).isNull());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "Active")
+    void shouldPreserveAnOmittedSelectAndSaveAnExplicitSelection(String posted) throws Exception {
+        String key = "FAKE_status";
+        CarlosProperties configuration = mock(CarlosProperties.class);
+        when(configuration.getProperty("demographicExt")).thenReturn("FAKE status");
+        when(configuration.getProperty("demographicExtForm")).thenReturn(
+                "<SELECT name=FAKE_status><OPTION>Active</OPTION>"
+                        + "<OPTGROUP disabled label=Retired><OPTION>Retired</OPTION></OPTGROUP></SELECT>");
+        databaseAfterAnotherSave();
+        request.removeParameter("demo_cell");
+        DemographicExt stored = new DemographicExt(78, "999998", PATIENT, key, "Retired");
+        when(extensions.getDemographicExtByDemographicNo(PATIENT)).thenReturn(
+                List.of(stored, new DemographicExt(79, "999998", PATIENT, "cytolNum", "previous")));
+        if (posted != null) {
+            request.setParameter(key, posted);
+        }
+
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(configuration);
+            new DemographicUpdate2Action().execute();
+        }
+
+        ArgumentCaptor<DemographicExt> saved = ArgumentCaptor.forClass(DemographicExt.class);
+        verify(extensions, atLeastOnce()).saveEntity(saved.capture());
+        var writes = saved.getAllValues().stream().filter(row -> key.equals(row.getKey())).toList();
+        if (posted == null) {
+            assertThat(writes).isEmpty();
+        } else {
+            assertThat(writes).singleElement().satisfies(row -> assertThat(row.getValue()).isEqualTo(posted));
+        }
+        ArgumentCaptor<DemographicExtArchive> archived = ArgumentCaptor.forClass(DemographicExtArchive.class);
+        verify(extensionArchives, atLeastOnce()).saveEntity(archived.capture());
+        assertThat(archived.getAllValues()).filteredOn(row -> key.equals(row.getKey())).singleElement()
+                .satisfies(row -> assertThat(row.getValue()).isEqualTo(posted == null ? "Retired" : posted));
+    }
+
+    @Test
+    void shouldWriteTheFormOntoTheLockedRow_keepingColumnsTheFormDoesNotWrite() throws Exception {
+        databaseAfterAnotherSave();
+        // Read before the lock, the copy still had the old value; the locked row has the newer one.
+        when(demographics.getDemographic(String.valueOf(PATIENT))).thenAnswer(inv -> {
+            Demographic before = stored("555-0187");
+            before.setPatientType("OLD");
+            return before;
+        });
+        Demographic locked = stored("555-0187");
+        locked.setPatientType("NEWER");
+        when(demographics.findForUpdate(PATIENT)).thenReturn(locked);
+
+        new DemographicUpdate2Action().execute();
+
+        ArgumentCaptor<Demographic> saved = ArgumentCaptor.forClass(Demographic.class);
+        verify(demographics).save(saved.capture());
+        assertThat(saved.getValue()).isSameAs(locked);
+        assertThat(saved.getValue().getPatientType()).isEqualTo("NEWER");
+        assertThat(saved.getValue().getCity()).isEqualTo("CITY-A");
+        verify(archives).archiveRecord(locked);
+    }
+
+    @Test
+    void shouldRefuseBeforeReadingThePatient_whenTheUserIsKeptFromThisRecord() {
+        databaseAfterAnotherSave();
+        when(security.hasPrivilege(any(LoggedInInfo.class), eq("_demographic"), eq("w"), eq(String.valueOf(PATIENT))))
+                .thenReturn(false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> new DemographicUpdate2Action().execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_demographic)");
+        verify(demographics, never()).getDemographic(anyString());
+        verify(demographics, never()).findForUpdate(any());
+    }
+
+    @Test
+    void shouldSaveWithoutTheCheck_whenTheFormCarriesNoVersion() throws Exception {
+        databaseAfterAnotherSave();
+
+        String result = new DemographicUpdate2Action().execute();
+
+        assertThat(result).isNull();
+        verify(demographics).save(any(Demographic.class));
+        verify(extensions, never()).getAllValuesForDemo(anyInt());
+    }
+
+    @Test
+    void shouldWriteNothing_whenThePatientRowIsGoneAtTheLock() throws Exception {
+        databaseAfterAnotherSave();
+        when(demographics.findForUpdate(PATIENT)).thenReturn(null);
+
+        String result = new DemographicUpdate2Action().execute();
+
+        assertThat(result).isEqualTo("error");
+        verify(demographics, never()).save(any(Demographic.class));
+        verify(extensions, never()).saveEntity(any(DemographicExt.class));
+        verify(preventions, never()).removePrevention(anyString());
+    }
+}

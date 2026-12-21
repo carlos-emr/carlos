@@ -1,0 +1,301 @@
+<%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
+
+--%>
+
+<%
+    String user_no = (String) session.getAttribute("user");
+%>
+<%@page import="java.util.*, java.sql.*" %>
+
+<%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.model.DiagnosticCode" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao" %>
+<%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<fmt:setBundle basename="oscarResources"/>
+<%
+    DiagnosticCodeDao diagnosticCodeDao = SpringUtils.getBean(DiagnosticCodeDao.class);
+%>
+<%
+    String search = "", search2 = "";
+    search = request.getParameter("search");
+    if (search.compareTo("") == 0) {
+        search = "search_diagnostic_code";
+    }
+    String codeName = request.getParameter("name");
+    //  int intCode = 0;
+    //    intCode = codeName.indexOf(',');
+    //    if (intCode == -1){
+%>
+<html>
+<head>
+    <%-- CSRFGuard's injector throws on this page's numerically-named dx
+         inputs and stops; this helper fills in the forms it missed (#4130). --%>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/carlosCsrfForm.js"></script>
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+    <title>Diagnostic Code Search</title>
+    <script LANGUAGE="JavaScript">
+        <!--
+        function CodeAttach(File2) {
+
+            self.close();
+            self.opener.document.serviceform.xml_diagnostic_detail.value = File2;
+        }
+
+        -->
+    </script>
+    <style>
+        .diagnostic-code-button { background: none; border: 0; padding: 0; font: inherit; color: #0000ee; text-decoration: underline; cursor: pointer; }
+        .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+    </style>
+</head>
+<body bgcolor="#FFFFFF" text="#000000"
+      onLoad="window.setTimeout('Refresh()',3000)" topmargin="0"
+      leftmargin="0" rightmargin="0">
+<table border="0" cellspacing="0" cellpadding="0" width="100%">
+    <tr bgcolor="#486ebd">
+        <th align=CENTER NOWRAP bgcolor="#CCCCFF"><font face="Helvetica"
+                                                        color="#000000">Diagnostic Code Search</font> <font
+                face="Arial, Helvetica, sans-serif" color="#FF0000">(Maximum 3
+            selections)</font></th>
+    </tr>
+</table>
+
+<pre>
+<%
+    String coderange = request.getParameter("coderange");
+    String codedesc = request.getParameter("codedesc");
+    if (codedesc != null) {
+        if (codedesc.compareTo("") == 0) {
+            codeName = coderange;
+        } else {
+            codeName = codedesc;
+        }
+    }
+%>
+</pre>
+<h3><font face="Arial, Helvetica, sans-serif"> </font></h3>
+<form name="codesearch" method=POST action="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingDigSearch">
+    <p><font face="Arial, Helvetica, sans-serif" size="2"> <b>Refine
+        Search</b> <br>
+        Code Range: <select name="coderange">
+            <option value="0" selected>000-099</option>
+            <option value="1">100-199</option>
+            <option value="2">200-299</option>
+            <option value="3">300-399</option>
+            <option value="4">400-499</option>
+            <option value="5">500-599</option>
+            <option value="6">600-699</option>
+            <option value="7">700-799</option>
+            <option value="8">800-899</option>
+            <option value="9">900-999</option>
+        </select> OR <br>
+        Description: <input type="text" name="codedesc" value="" size="30">
+    </font> <input type=submit name=search value="Search"></p>
+</form>
+<form name="diagcode" id="diagcode" method="post"
+      action="<%= request.getContextPath() %>/billing/CA/BC/ViewBillingDigUpdate">
+    <table width="600" border="1">
+        <tr bgcolor="#CCCCFF">
+            <td width="12%"><b> <font face="Arial, Helvetica, sans-serif"
+                                      size="2">Code</font> </b></td>
+            <td width="88%"><b> <font face="Arial, Helvetica, sans-serif"
+                                      size="2">Description</font> </b></td>
+        </tr>
+        <%
+            ResultSet rslocal = null;
+            ResultSet rslocal2 = null;
+            String Dcode = "", DcodeDesc = "", Dcode2 = "", DcodeDesc2 = "";
+            String codeName2 = "";
+            String color = "";
+            int Count = 0;
+            int intCount = 0;
+            String numCode = "";
+            String textCode = "";
+            String searchType = "";
+            for (int i = 0; i < codeName.length(); i++) {
+                String c = codeName.substring(i, i + 1);
+                if (c.hashCode() >= 48 && c.hashCode() <= 58)
+                    numCode += c;
+            }
+            for (int j = 0; j < codeName.length(); j++) {
+                String d = codeName.substring(j, j + 1);
+                if (d.hashCode() < 48 || d.hashCode() > 58)
+                    textCode += d;
+            }
+            if (textCode.compareTo("") == -1 && textCode != null) {
+                StringBuffer sBuffer = new StringBuffer(textCode);
+                int k = textCode.indexOf(' ');
+                sBuffer.deleteCharAt(k);
+                sBuffer.insert(k, "");
+                textCode = sBuffer.toString();
+            }
+            if (numCode.compareTo("") == 0) {
+                if (textCode.compareTo("") == 0) {
+                    // search all case
+                    codeName = numCode;
+                    search = "search_diagnostic_code";
+                    searchType = "N";
+                } else {
+                    //search text only
+                    codeName = "%" + textCode;
+                    search = "search_diagnostic_text";
+                    searchType = "N";
+                }
+            } else {
+                if (textCode.compareTo("") == 0) {
+                    // search number only
+                    codeName = numCode;
+                    search = "search_diagnostic_code";
+                    searchType = "N";
+                } else {
+                    //search both text and number only
+                    codeName = "%" + textCode;
+                    codeName2 = numCode;
+                    search = "search_diagnostic_text";
+                    search2 = "search_diagnostic_code";
+                    searchType = "BOTH";
+                }
+            }
+            List<DiagnosticCode> results = null;
+
+            if (searchType.length() == 1) {
+
+                if ("search_diagnostic_code".equals(search)) {
+                    results = diagnosticCodeDao.searchCode(codeName + "%");
+                } else if ("search_diagnostic_text".equals(search)) {
+                    results = diagnosticCodeDao.searchText(codeName + "%");
+                }
+                for (DiagnosticCode result : results) {
+                    intCount++;
+                    Dcode = result.getDiagnosticCode();
+                    DcodeDesc = result.getDescription().trim();
+                    if (Count == 0) {
+                        Count = 1;
+                        color = "#FFFFFF";
+                    } else {
+                        Count = 0;
+                        color = "#EEEEFF";
+                    }
+
+        %>
+        <tr bgcolor="<%=color%>">
+            <td width="12%"><font face="Arial, Helvetica, sans-serif"
+                                  size="2"> <button type="button" class="diagnostic-code-button"
+                    onclick="CodeAttach('<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScriptAttribute(Dcode)%>|<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScriptAttribute(DcodeDesc)%>'); return false;"><%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtml(Dcode)%>
+                </button></font></td>
+            <td width="88%"><font face="Arial, Helvetica, sans-serif"
+                                  size="2"> <label for="dxDescResult<%=intCount%>" class="visually-hidden">Description for <%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtml(Dcode)%></label><input type="text" id="dxDescResult<%=intCount%>" name="<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(Dcode)%>"
+                                                   value="<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(DcodeDesc)%>" size="60"> <input type="submit"
+                                                                                            name="update"
+                                                                                            value="Update <%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(Dcode)%>">
+            </font></td>
+        </tr>
+        <%
+            }
+        } else {
+            results = diagnosticCodeDao.searchText(codeName + "%");
+            for (DiagnosticCode result : results) {
+                intCount++;
+                Dcode = result.getDiagnosticCode();
+                DcodeDesc = result.getDescription().trim();
+                if (Count == 0) {
+                    Count = 1;
+                    color = "#FFFFFF";
+                } else {
+                    Count = 0;
+                    color = "#F9E6F0";
+                }
+        %>
+        <tr bgcolor="<%=color%>">
+            <td width="12%"><font face="Arial, Helvetica, sans-serif"
+                                  size="2"> <button type="button" class="diagnostic-code-button"
+                    onclick="CodeAttach('<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScriptAttribute(Dcode)%>|<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScriptAttribute(DcodeDesc)%>'); return false;"><%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtml(Dcode)%>
+                </button></font></td>
+            <td width="88%"><font face="Arial, Helvetica, sans-serif"
+                                  size="2"> <label for="dxDescText<%=intCount%>" class="visually-hidden">Description for <%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtml(Dcode)%></label><input type="text" id="dxDescText<%=intCount%>" name="<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(Dcode)%>"
+                                                   value="<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(DcodeDesc)%>" size="60"> <input type="submit"
+                                                                                            name="update"
+                                                                                            value="Update <%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(Dcode)%>">
+            </font></td>
+        </tr>
+        <%
+            }
+            results = diagnosticCodeDao.searchCode(codeName2 + "%");
+            for (DiagnosticCode result : results) {
+                intCount++;
+                Dcode2 = result.getDiagnosticCode();
+                DcodeDesc2 = result.getDescription().trim();
+                if (Count == 0) {
+                    Count = 1;
+                    color = "#FFFFFF";
+                } else {
+                    Count = 0;
+                    color = "#F9E6F0";
+                }
+        %>
+        <tr bgcolor="<%=color%>">
+            <td width="12%"><font face="Arial, Helvetica, sans-serif"
+                                  size="2"> <button type="button" class="diagnostic-code-button"
+                    onclick="CodeAttach('<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScriptAttribute(Dcode2)%>|<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScriptAttribute(DcodeDesc2)%>'); return false;"><%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtml(Dcode2)%>
+                </button></font></td>
+            <td width="88%"><font face="Arial, Helvetica, sans-serif"
+                                  size="2"> <label for="dxDescCode<%=intCount%>" class="visually-hidden">Description for <%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtml(Dcode2)%></label><input type="text" id="dxDescCode<%=intCount%>" name="<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(Dcode2)%>"
+                                                   value="<%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(DcodeDesc2)%>" size="60"> <input type="submit"
+                                                                                             name="update"
+                                                                                             value="Update <%=io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(Dcode2)%>">
+            </font></td>
+        </tr>
+        <%
+                }
+            }
+        %>
+        <%if (intCount == 0) {%>
+        <tr bgcolor="<%=color%>">
+            <td colspan="2"><font face="Arial, Helvetica, sans-serif"
+                                  size="2"> No match found. <%// =i      %></font></td>
+        </tr>
+        <%}%>
+        <%if (intCount == 1) {%>
+        <script LANGUAGE="JavaScript">
+            <!--
+            CodeAttach('<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(Dcode)%>|<%=io.github.carlos_emr.carlos.utility.SafeEncode.forJavaScript(DcodeDesc)%>');
+            -->
+
+        </script>
+        <%}%>
+    </table>
+    <form>
+        <p>&nbsp;</p>
+        <p>&nbsp;</p>
+        <h3>&nbsp;</h3>
+</body>
+</html>

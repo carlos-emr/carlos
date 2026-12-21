@@ -1,0 +1,381 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+package io.github.carlos_emr.carlos.encounter.oceanEReferal.pageUtil;
+
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
+import org.springframework.context.annotation.Scope;
+import org.springframework.stereotype.Component;
+
+import io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao;
+import io.github.carlos_emr.carlos.commn.model.EReferAttachment;
+import io.github.carlos_emr.carlos.commn.model.EReferAttachmentData;
+import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
+import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
+import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+
+/**
+ * Struts 7 POST action mapped to {@code encounter/eRefer} for attaching and updating
+ * Ocean eReferral consultation attachments with strict patient-record authorization and
+ * attachment ownership verification.
+ *
+ * @since 2026-12-19
+ */
+@Component
+@Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
+public class OceanEReferralAttachment2Action extends ActionSupport {
+
+    private static final long serialVersionUID = 1L;
+
+    private static final Pattern ATTACHMENT_TOKEN_PATTERN = Pattern.compile("^[A-Za-z]\\d{1,10}$");
+    private static final Pattern NON_NEGATIVE_INT_PATTERN = Pattern.compile("^\\d{1,10}$");
+
+    private static final String METHOD_ATTACH = "attachoceanereferralconsult";
+    private static final String METHOD_EDIT = "editoceanereferralconsult";
+
+    private static final List<DocumentType> ATTACHABLE_TYPES = List.of(
+            DocumentType.DOC,
+            DocumentType.LAB,
+            DocumentType.EFORM,
+            DocumentType.HRM);
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient DocumentAttachmentManager documentAttachmentManager;
+    private final transient EReferAttachmentDao eReferAttachmentDao;
+    private final transient AttachmentOwnershipService attachmentOwnershipService;
+
+    /**
+     * Constructs the action resolving collaborators from the Spring application context.
+     */
+    public OceanEReferralAttachment2Action() {
+        this(
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(DocumentAttachmentManager.class),
+                SpringUtils.getBean(EReferAttachmentDao.class),
+                SpringUtils.getBean(AttachmentOwnershipService.class));
+    }
+
+    /**
+     * Constructs the action with explicitly injected Spring collaborators.
+     *
+     * @param securityInfoManager SecurityInfoManager privilege and patient access guard
+     * @param documentAttachmentManager DocumentAttachmentManager consultation attachment service
+     * @param eReferAttachmentDao EReferAttachmentDao pending Ocean queue repository
+     * @param attachmentOwnershipService AttachmentOwnershipService attachment ownership verifier
+     */
+    @Autowired
+    public OceanEReferralAttachment2Action(
+            SecurityInfoManager securityInfoManager,
+            DocumentAttachmentManager documentAttachmentManager,
+            EReferAttachmentDao eReferAttachmentDao,
+            AttachmentOwnershipService attachmentOwnershipService) {
+        this.securityInfoManager = securityInfoManager;
+        this.documentAttachmentManager = documentAttachmentManager;
+        this.eReferAttachmentDao = eReferAttachmentDao;
+        this.attachmentOwnershipService = attachmentOwnershipService;
+    }
+
+    /**
+     * Enforces HTTP POST method gating, consultation write privilege checks, and dispatches
+     * {@code attachOceanEReferralConsult} or {@code editOceanEReferralConsult}.
+     *
+     * @return String always {@link ActionSupport#NONE}
+     * @throws IOException if writing the plain-text response fails
+     */
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+
+        if (!"POST".equalsIgnoreCase(request.getMethod())) {
+            response.setHeader("Allow", "POST");
+            writeBareStatus(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)) {
+            throw new SecurityException("missing required sec object (_con)");
+        }
+
+        String rawMethod = request.getParameter("method");
+        if (rawMethod == null || rawMethod.isBlank()) {
+            return NONE;
+        }
+
+        String normalizedMethod = rawMethod.trim().toLowerCase(Locale.ROOT);
+        if (METHOD_ATTACH.equals(normalizedMethod)) {
+            handleAttach(request, response, loggedInInfo);
+        } else if (METHOD_EDIT.equals(normalizedMethod)) {
+            handleEdit(request, response, loggedInInfo);
+        }
+        return NONE;
+    }
+
+    private void handleAttach(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            LoggedInInfo loggedInInfo) throws IOException {
+        String rawDemographicNo = request.getParameter("demographicNo");
+        String rawDocuments = request.getParameter("documents");
+        if (isBlank(rawDemographicNo) || isBlank(rawDocuments)) {
+            return;
+        }
+
+        Integer demographicNo = parseNonNegativeInt(rawDemographicNo);
+        if (demographicNo == null) {
+            writeBareStatus(response, HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+
+        ParsedAttachmentBatch parsedBatch = parseAttachmentTokens(rawDocuments);
+        if (parsedBatch == null) {
+            writeBareStatus(response, HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+
+        enforcePatientConsultWriteAccess(loggedInInfo, demographicNo);
+
+        if (parsedBatch.entries.isEmpty()) {
+            return;
+        }
+
+        if (!attachmentOwnershipService.allBelongToDemographic(parsedBatch.idsByType, demographicNo)) {
+            writeBareStatus(response, HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+
+        EReferAttachment queuedBatch = new EReferAttachment(demographicNo);
+        List<EReferAttachmentData> queuedItems = new ArrayList<>(parsedBatch.entries.size());
+        for (ParsedAttachmentEntry entry : parsedBatch.entries) {
+            queuedItems.add(new EReferAttachmentData(queuedBatch, entry.id, entry.type.getType()));
+        }
+        queuedBatch.setAttachments(queuedItems);
+
+        EReferAttachment savedBatch = eReferAttachmentDao.saveEntity(queuedBatch);
+        Integer savedId = savedBatch != null ? savedBatch.getId() : queuedBatch.getId();
+
+        response.setStatus(HttpServletResponse.SC_OK);
+        response.setContentType("text/plain; charset=UTF-8");
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        if (savedId != null) {
+            response.getWriter().write(String.valueOf(savedId));
+        }
+    }
+
+    private void handleEdit(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            LoggedInInfo loggedInInfo) {
+        String rawDemographicNo = request.getParameter("demographicNo");
+        String rawRequestId = request.getParameter("requestId");
+        String rawDocuments = request.getParameter("documents");
+        if (isBlank(rawDemographicNo) || isBlank(rawRequestId) || isBlank(rawDocuments)) {
+            return;
+        }
+
+        Integer demographicNo = parseNonNegativeInt(rawDemographicNo);
+        Integer requestId = parseNonNegativeInt(rawRequestId);
+        if (demographicNo == null || requestId == null) {
+            writeBareStatus(response, HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+
+        ParsedAttachmentBatch parsedBatch = parseAttachmentTokens(rawDocuments);
+        if (parsedBatch == null) {
+            writeBareStatus(response, HttpServletResponse.SC_BAD_REQUEST);
+            return;
+        }
+
+        enforcePatientConsultWriteAccess(loggedInInfo, demographicNo);
+
+        if (!attachmentOwnershipService.consultationRequestBelongsToDemographic(requestId, demographicNo)) {
+            writeBareStatus(response, HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+
+        Map<DocumentType, String[]> attachmentIdsByType = new EnumMap<>(DocumentType.class);
+        for (DocumentType type : ATTACHABLE_TYPES) {
+            List<Integer> typedIds = parsedBatch.idsByType.get(type);
+            String[] stringIds = new String[typedIds == null ? 0 : typedIds.size()];
+            if (typedIds != null) {
+                for (int i = 0; i < typedIds.size(); i++) {
+                    stringIds[i] = String.valueOf(typedIds.get(i));
+                }
+            }
+            attachmentIdsByType.put(type, stringIds);
+        }
+
+        try {
+            documentAttachmentManager.verifyConsultAttachments(
+                    loggedInInfo, requestId, demographicNo, attachmentIdsByType);
+        } catch (SecurityException ex) {
+            writeBareStatus(response, HttpServletResponse.SC_FORBIDDEN);
+            return;
+        }
+
+        String providerNo = loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : null;
+        for (DocumentType type : ATTACHABLE_TYPES) {
+            documentAttachmentManager.attachToConsult(
+                    loggedInInfo,
+                    type,
+                    attachmentIdsByType.get(type),
+                    providerNo,
+                    requestId,
+                    demographicNo,
+                    Boolean.TRUE);
+        }
+    }
+
+    private void enforcePatientConsultWriteAccess(LoggedInInfo loggedInInfo, Integer demographicNo) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, demographicNo)) {
+            throw new SecurityException("missing required sec object (_con)");
+        }
+        if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, demographicNo)) {
+            throw new SecurityException("missing required patient record access");
+        }
+    }
+
+    private static ParsedAttachmentBatch parseAttachmentTokens(String rawDocuments) {
+        String[] tokenSegments = rawDocuments.split("\\|", -1);
+        List<ParsedAttachmentEntry> entries = new ArrayList<>();
+        Map<DocumentType, Set<Integer>> seenIdsByType = new EnumMap<>(DocumentType.class);
+
+        for (String segment : tokenSegments) {
+            if (segment.isEmpty()) {
+                continue;
+            }
+            if (!ATTACHMENT_TOKEN_PATTERN.matcher(segment).matches()) {
+                return null;
+            }
+            String prefix = segment.substring(0, 1).toUpperCase(Locale.ROOT);
+            DocumentType type = mapTokenPrefix(prefix);
+            if (type == null) {
+                return null;
+            }
+            Integer parsedId = parseNonNegativeInt(segment.substring(1));
+            if (parsedId == null) {
+                return null;
+            }
+            if (type == DocumentType.FORM) {
+                continue;
+            }
+            if (seenIdsByType.computeIfAbsent(type, ignored -> new LinkedHashSet<>()).add(parsedId)) {
+                entries.add(new ParsedAttachmentEntry(type, parsedId));
+            }
+        }
+
+        Map<DocumentType, List<Integer>> idsByType = new EnumMap<>(DocumentType.class);
+        for (Map.Entry<DocumentType, Set<Integer>> entry : seenIdsByType.entrySet()) {
+            idsByType.put(entry.getKey(), new ArrayList<>(entry.getValue()));
+        }
+
+        return new ParsedAttachmentBatch(entries, idsByType);
+    }
+
+    private static DocumentType mapTokenPrefix(String prefix) {
+        switch (prefix) {
+            case "D":
+                return DocumentType.DOC;
+            case "L":
+                return DocumentType.LAB;
+            case "E":
+                return DocumentType.EFORM;
+            case "H":
+                return DocumentType.HRM;
+            case "F":
+                return DocumentType.FORM;
+            default:
+                return null;
+        }
+    }
+
+    private static Integer parseNonNegativeInt(String rawValue) {
+        if (rawValue == null) {
+            return null;
+        }
+        String trimmed = rawValue.trim();
+        if (!NON_NEGATIVE_INT_PATTERN.matcher(trimmed).matches()) {
+            return null;
+        }
+        try {
+            long parsed = Long.parseLong(trimmed);
+            if (parsed < 0 || parsed > Integer.MAX_VALUE) {
+                return null;
+            }
+            return (int) parsed;
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private static void writeBareStatus(HttpServletResponse response, int statusCode) {
+        response.setStatus(statusCode);
+        response.setHeader("X-Content-Type-Options", "nosniff");
+        response.setContentLength(0);
+    }
+
+    private static final class ParsedAttachmentEntry {
+        private final DocumentType type;
+        private final Integer id;
+
+        private ParsedAttachmentEntry(DocumentType type, Integer id) {
+            this.type = type;
+            this.id = id;
+        }
+    }
+
+    private static final class ParsedAttachmentBatch {
+        private final List<ParsedAttachmentEntry> entries;
+        private final Map<DocumentType, List<Integer>> idsByType;
+
+        private ParsedAttachmentBatch(
+                List<ParsedAttachmentEntry> entries,
+                Map<DocumentType, List<Integer>> idsByType) {
+            this.entries = entries;
+            this.idsByType = idsByType;
+        }
+    }
+}

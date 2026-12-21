@@ -1,0 +1,182 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ */
+package io.github.carlos_emr.carlos.messenger.pageUtil;
+
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.commn.dao.MessageTblDao;
+import io.github.carlos_emr.carlos.commn.dao.MsgDemoMapDao;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.MockedStatic;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+@Tag("unit")
+@Tag("security")
+@DisplayName("MsgDisplayDemographicMessages2Action")
+class MsgDisplayDemographicMessages2ActionUnitTest extends CarlosUnitTestBase {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GET", "HEAD"})
+    void shouldRejectUnlinkBeforeLoadingOrChangingMessages_whenRequestIsNotPost(String method) throws Exception {
+        SecurityInfoManager security = createAndRegisterMock(SecurityInfoManager.class);
+        MessageTblDao messages = createAndRegisterMock(MessageTblDao.class);
+        MsgDemoMapDao mappings = createAndRegisterMock(MsgDemoMapDao.class);
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("999998");
+        when(security.hasPrivilege(login, "_msg", "r", null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_msg", "r", "101")).thenReturn(true);
+        when(security.hasPrivilege(login, "_demographic", "r", "101")).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(login, 101)).thenReturn(true);
+        MockHttpServletRequest request = new MockHttpServletRequest(method, "/messenger/DisplayDemographicMessages");
+        request.setParameter("demographic_no", "101");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        MsgSessionBean bean = new MsgSessionBean();
+        bean.setProviderNo("999998");
+        request.getSession().setAttribute("msgSessionBean", bean);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        try (MockedStatic<ServletActionContext> servlet = mockStatic(ServletActionContext.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            MsgDisplayDemographicMessages2Action action = new MsgDisplayDemographicMessages2Action();
+            action.setMessageNo(new String[]{"100"});
+
+            assertThat(action.execute()).isEqualTo(org.apache.struts2.ActionSupport.NONE);
+
+            assertThat(response.getStatus()).isEqualTo(405);
+            assertThat(response.getHeader("Allow")).isEqualTo("POST");
+            verifyNoInteractions(messages, mappings);
+        }
+    }
+
+    @Test
+    @DisplayName("should use the stored provider name and session provider number")
+    void shouldSanitizeProviderValue_whenCreatingSessionBeanDebugLog() throws Exception {
+        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+        registerMock(SecurityInfoManager.class, securityInfoManager);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/demographic/messages");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        request.getSession(true).setAttribute("user", "999998\r\nforged-provider");
+        request.addParameter("userName", "Untrusted");
+        MsgSessionBean draft = new MsgSessionBean();
+        draft.setProviderNo("999998");
+        draft.setSubject("Unsent");
+        draft.setMessage("Draft body");
+        request.getSession().setAttribute("msgSessionBean", draft);
+        var providers = createAndRegisterMock(io.github.carlos_emr.carlos.managers.ProviderManager2.class);
+        var provider = new io.github.carlos_emr.carlos.commn.model.Provider();
+        provider.setFirstName("Unit");
+        provider.setLastName("Test");
+        request.addParameter("demographic_no", "123");
+        LoggedInInfo login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("999998");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        when(providers.getProvider(login, "999998")).thenReturn(provider);
+        when(securityInfoManager.hasPrivilege(login, "_msg", "r", "123")).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(login, "_demographic", "r", "123")).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(login, 123)).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_msg"), eq("r"), isNull())).thenReturn(true);
+
+        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class);
+             LogCapture capture = LogCapture.forLogger(MsgDisplayDemographicMessages2Action.class)) {
+            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+
+            MsgDisplayDemographicMessages2Action action = new MsgDisplayDemographicMessages2Action();
+
+            assertThat(action.execute()).isEqualTo("demoMsg");
+
+            MsgSessionBean stored = (MsgSessionBean) request.getSession().getAttribute("msgSessionBean");
+            assertThat(stored).isSameAs(draft);
+            assertThat(stored.getMessage()).isEqualTo("Draft body");
+            assertThat(stored.getSubject()).isEqualTo("Unsent");
+            assertThat(stored.getProviderNo()).isEqualTo("999998");
+            assertThat(stored.getUserName()).isEqualTo("Unit Test");
+            assertThat(capture.messages()).noneMatch(line -> line.contains("forged-provider"));
+        }
+    }
+
+    @Test
+    @DisplayName("should omit demographic number when rejecting non numeric value")
+    void shouldOmitDemographicNumber_whenRejectingNonNumericValue() throws Exception {
+        SecurityInfoManager securityInfoManager = mock(SecurityInfoManager.class);
+        registerMock(SecurityInfoManager.class, securityInfoManager);
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/demographic/messages");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        request.getSession(true).setAttribute("user", "999998");
+        request.addParameter("userName", "Unit Test");
+        request.addParameter("demographic_no", "123\r\nforged-demo");
+        when(securityInfoManager.hasPrivilege(any(), eq("_msg"), eq("r"), isNull())).thenReturn(true);
+
+        try (MockedStatic<ServletActionContext> servletActionContext = mockStatic(ServletActionContext.class);
+             LogCapture capture = LogCapture.forLogger(MsgDisplayDemographicMessages2Action.class)) {
+            servletActionContext.when(ServletActionContext::getRequest).thenReturn(request);
+            servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+
+            MsgDisplayDemographicMessages2Action action = new MsgDisplayDemographicMessages2Action();
+
+            assertThat(action.execute()).isEqualTo("error");
+
+            String logged = capture.messages().stream()
+                    .filter(message -> message.startsWith("Invalid non-numeric demographic_no"))
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(logged).doesNotContain("\r").doesNotContain("\n");
+            assertThat(logged).doesNotContain("123\r\nforged-demo", "123\\r\\nforged-demo", "forged-demo");
+        }
+    }
+
+    @Test
+    void shouldRollBackEarlierUnlinks_whenTheLastRemovalFails() {
+        var login = mock(LoggedInInfo.class);
+        when(login.getLoggedInProviderNo()).thenReturn("999998");
+        var providers = createAndRegisterMock(io.github.carlos_emr.carlos.managers.ProviderManager2.class);
+        when(providers.getProvider(login, "999998")).thenReturn(new io.github.carlos_emr.carlos.commn.model.Provider());
+        var security = createAndRegisterMock(SecurityInfoManager.class);
+        when(security.hasPrivilege(login, "_msg", "r", (String) null)).thenReturn(true);
+        when(security.hasPrivilege(login, "_msg", "w", (String) null)).thenReturn(true);
+        var mappings = createAndRegisterMock(MsgDemoMapDao.class);
+        var transactions = createAndRegisterMock(org.springframework.transaction.PlatformTransactionManager.class);
+        var status = mock(org.springframework.transaction.TransactionStatus.class);
+        when(transactions.getTransaction(any())).thenReturn(status);
+        var request = new MockHttpServletRequest("POST", "/demographic/messages");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), login);
+        request.addParameter("demographic_no", "123");
+        try (var servlet = mockStatic(ServletActionContext.class); var access = mockStatic(MsgAttachmentAccess.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+            access.when(() -> MsgAttachmentAccess.canReadChart(login, "123")).thenReturn(true);
+            var message = mock(io.github.carlos_emr.carlos.commn.model.MessageTbl.class);
+            access.when(() -> MsgAttachmentAccess.find(login, 41)).thenReturn(message);
+            access.when(() -> MsgAttachmentAccess.find(login, 42)).thenReturn(message);
+            org.mockito.Mockito.doThrow(new IllegalStateException()).when(mappings).remove(42, 123);
+            var action = new MsgDisplayDemographicMessages2Action();
+            action.setMessageNo(new String[]{"41", "42"});
+            org.assertj.core.api.Assertions.assertThatThrownBy(action::execute).isInstanceOf(IllegalStateException.class);
+            org.mockito.Mockito.verify(mappings).remove(41, 123);
+            org.mockito.Mockito.verify(transactions).rollback(status);
+            org.mockito.Mockito.verify(transactions, org.mockito.Mockito.never()).commit(any());
+        }
+    }
+}

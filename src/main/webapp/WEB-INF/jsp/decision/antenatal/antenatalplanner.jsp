@@ -1,0 +1,212 @@
+<%--
+
+    Copyright (c) 2001-2002. Department of Family Medicine, McMaster University. All Rights Reserved.
+    This software is published under the GPL GNU General Public License.
+    This program is free software; you can redistribute it and/or
+    modify it under the terms of the GNU General Public License
+    as published by the Free Software Foundation; either version 3
+    of the License, or (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program; if not, write to the Free Software
+    Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+
+    This software was written for the
+    Department of Family Medicine
+    McMaster University
+    Hamilton
+    Ontario, Canada
+
+
+    Now maintained by the CARLOS EMR Project (2026+).
+    https://github.com/carlos-emr/carlos
+    CARLOS has no affiliation with OSCAR or McMaster University.
+
+--%>
+
+<%
+    if (session.getAttribute("user") == null) {
+        response.sendRedirect(request.getContextPath() + "/logoutPage");
+        return;
+    }
+    String demographic_no = request.getParameter("demographic_no") != null ? request.getParameter("demographic_no") : ("null");
+    String form_no = request.getParameter("formId") != null ? request.getParameter("formId") : ("0");
+    String query_name = request.getParameter("query_name") != null ? request.getParameter("query_name") : ("");
+    String curUser_no = (String) session.getAttribute("user");
+
+%>
+<%@ page import="java.util.*, java.sql.*, io.github.carlos_emr.*, java.lang.*" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.PlannerSelections" %>
+<jsp:useBean id="risks" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerRisks_99_12" scope="page"/>
+<jsp:useBean id="checklist" class="io.github.carlos_emr.carlos.decision.DesAntenatalPlannerChecklist_99_12" scope="page"/>
+<%@ include file="/WEB-INF/jsp/admin/dbconnection.jsp" %>
+<%@page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
+<%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalConfigLocation" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalPlanner" %>
+<%@ page import="io.github.carlos_emr.carlos.commn.dao.AntenatalReportDao" %>
+<%@ page import="io.github.carlos_emr.carlos.decision.AntenatalPlannerCheckedFields" %>
+<%@page import="io.github.carlos_emr.carlos.commn.model.Desaprisk" %>
+<%@page import="io.github.carlos_emr.carlos.commn.dao.DesapriskDao" %>
+<%@ page import="io.github.carlos_emr.SxmlMisc" %>
+
+<%@ taglib uri="carlos" prefix="carlos" %>
+<%
+    DesapriskDao desapriskDao = SpringUtils.getBean(DesapriskDao.class);
+%>
+
+
+<html>
+<head>
+    <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
+    <title>Antenatal Planner</title>
+    <script type="text/javascript" language="Javascript">
+        function onExit() {
+            if (confirm("Are you sure you wish to exit without saving your changes?") == true) {
+                window.close();
+            }
+            return (false);
+        }
+
+        function popupPage(vheight, vwidth, varpage) { //open a new popup window
+            var page = "" + varpage;
+            windowprops = "height=" + vheight + ",width=" + vwidth + ",location=no,scrollbars=yes,menubars=no,toolbars=no,resizable=yes,top=5,left=5";//360,680
+            var popup = window.open(page, "editxml", windowprops);
+        }
+    </script>
+</head>
+<body bgproperties="fixed" topmargin="0" leftmargin="1" rightmargin="1">
+<form name="planner" method="post" action="<%= request.getContextPath() %>/decision/antenatal/antenatalplanner?demographic_no=<carlos:encode value='<%= demographic_no %>' context="uriComponent"/>&formId=<carlos:encode value='<%= form_no %>' context="uriComponent"/>">
+    <%
+        //save risk&checklist data if required
+        if (request.getParameter("submit") != null && (request.getParameter("submit").equals(" Save ") || request.getParameter("submit").equals("Save and Exit"))) {
+            String risk_content = "", checklist_content = "";
+            risk_content = SxmlMisc.createXmlDataString(request, "risk_");
+            checklist_content = SxmlMisc.createXmlDataString(request, "checklist_");
+            Desaprisk darp = new Desaprisk();
+            darp.setDesapriskDate(new java.util.Date());
+            darp.setDesapriskTime(new java.util.Date());
+            darp.setProviderNo(curUser_no);
+            darp.setRiskContent(risk_content);
+            darp.setChecklistContent(checklist_content);
+            darp.setDemographicNo(Integer.parseInt(demographic_no));
+            darp.setFormNo(Integer.parseInt(form_no));
+            desapriskDao.persist(darp);
+        }
+
+        //save & exit if required
+        if (request.getParameter("submit") != null && request.getParameter("submit").equals("Save and Exit")) {
+            out.print("<script type='text/javascript' language='Javascript'>window.close();</script>");
+            return;
+        }
+
+        AntenatalReportDao.PlannerRow plannerRow = AntenatalPlanner.find(SpringUtils.getBean(AntenatalReportDao.class),
+                Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+        String finalEDB = AntenatalPlanner.deliveryDate(plannerRow);
+        String riskFileLocation = AntenatalConfigLocation.readableResourceLocation(
+                AntenatalConfigLocation.RISK_FILE_NAME,
+                application.getResource(
+                        "/decision/antenatal/" + AntenatalConfigLocation.RISK_FILE_NAME));
+
+        //get the risk data from table desaprisk for other risk factors
+        Desaprisk darp = desapriskDao.search(Integer.parseInt(form_no), Integer.parseInt(demographic_no));
+        Properties riskDataBean = new Properties();
+        String checkedFieldsJson = "[]";
+
+        if (darp != null) {
+            String risk_content = darp.getRiskContent();
+            String checklist_content = darp.getChecklistContent();
+            checkedFieldsJson = AntenatalPlannerCheckedFields.toJsonArray(risk_content, checklist_content);
+
+            riskDataBean = PlannerSelections.savedRisks(risks.getRiskName(riskFileLocation), risk_content);
+        }
+    %>
+    <div id="checked_fields" data-checked-fields="<carlos:encode value='<%= checkedFieldsJson %>' context="htmlAttribute"/>" hidden></div>
+    <table bgcolor='silver' width='100%'>
+        <tr>
+            <td align="left">
+                <input type="submit" name="submit" value=" Save "/>
+                <input type="submit" name="submit" value="Save and Exit"/>
+                <input type="button" value="  Exit  " onclick="javascript:return onExit();"/>
+                <input type="button" name="action" value="Print"
+                       onclick="popupPage(700,800,'<%= request.getContextPath() %>/decision/antenatal/antenatalplannerprint?demographic_no=<carlos:encode value='<%= SafeEncode.forUriComponent(demographic_no) %>' context="javaScriptAttribute"/>&formId=<carlos:encode value='<%= SafeEncode.forUriComponent(form_no) %>' context="javaScriptAttribute"/>');return false;"/>
+            </td>
+            <td align="right">
+                <a href=# onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/antenatal/obarriskedit_99_12');return false;">Edit OB Risks</a> |
+                <a href=# onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/antenatal/obarchecklistedit_99_12');return false;">Edit CheckList</a>
+            </td>
+        </tr>
+    </table>
+
+    <table bgcolor='silver' width='100%'>
+        <tr>
+            <td width="10%" valign='top'>
+                <%
+                    out.println(risks.doStuff(riskFileLocation));
+                %>
+            </td>
+            <td>
+                    <%
+    AntenatalPlanner.apply(plannerRow, riskDataBean);
+    if (finalEDB == null) {
+        out.println("************No EDB, no check list!**************");
+    } else {
+        riskDataBean.setProperty("finalEDB", finalEDB);
+        String checklistName = "desantenatalplannerchecklist_99_12.xml";
+        String checklistLocation = AntenatalConfigLocation.readableResourceLocation(checklistName,
+                application.getResource("/decision/antenatal/" + checklistName));
+        out.println(checklist.doStuff(checklistLocation, riskDataBean));
+    }
+%>
+        </tr>
+    </table>
+    <table bgcolor='silver' width='100%'>
+        <tr>
+            <td align="left">
+                <input type="submit" name="submit" value=" Save "/>
+                <input type="submit" name="submit" value="Save and Exit"/>
+                <input type="button" value="  Exit  " onclick="javascript:return onExit();"/>
+                <input type="button" name="action" value="Print"
+                       onclick="popupPage(700,800,'<%= request.getContextPath() %>/decision/antenatal/antenatalplannerprint?demographic_no=<carlos:encode value='<%= SafeEncode.forUriComponent(demographic_no) %>' context="javaScriptAttribute"/>&formId=<carlos:encode value='<%= SafeEncode.forUriComponent(form_no) %>' context="javaScriptAttribute"/>');return false;"/>
+            </td>
+            <td align="right">
+                <a href=# onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/antenatal/obarriskedit_99_12');return false;">Edit OB Risks</a> |
+                <a href=# onClick="popupPage(600,930,'<%= request.getContextPath() %>/decision/antenatal/obarchecklistedit_99_12');return false;">Edit CheckList</a>
+            </td>
+        </tr>
+    </table>
+
+</form>
+<script type="text/javascript">
+    (function () {
+        var dataEl = document.getElementById("checked_fields");
+        if (!dataEl || !dataEl.dataset.checkedFields) {
+            return;
+        }
+        var ids;
+        try {
+            ids = JSON.parse(dataEl.dataset.checkedFields);
+        } catch (e) {
+            return;
+        }
+        if (!Array.isArray(ids)) {
+            return;
+        }
+        for (var i = 0; i < ids.length; i++) {
+            if (typeof ids[i] !== "string") {
+                continue;
+            }
+            var ele = document.getElementById(ids[i]);
+            if (ele && ele.type === "checkbox") {
+                ele.checked = true;
+            }
+        }
+    })();
+</script>
+</body>
+</html>

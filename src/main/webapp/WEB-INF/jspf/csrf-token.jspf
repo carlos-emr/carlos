@@ -1,0 +1,37 @@
+<%--
+    CSRF token bootstrap for JSPs that do AJAX POSTs reading
+    document.querySelector('input[name="CSRF-TOKEN"]').
+
+    CSRFGuard injects the hidden CSRF-TOKEN input only into forms with
+    a valid action URL and a non-GET method. On pages without such a form,
+    include this fragment so share/javascript/csrfTokenFetch.js populates
+    the token before the first POST.
+
+    Usage — place the include anywhere inside <body>, once per page:
+        <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
+
+    Notes:
+      * fetchCsrfToken(contextPath) returns a Promise that resolves after
+        the token is populated and rejects on fetch/parse failure. Callers
+        that trigger AJAX POSTs immediately on page load should await
+        resolution or handle rejection rather than relying on the fire-
+        and-forget DOMContentLoaded bootstrap below.
+      * The bootstrap's promise is published as window.csrfTokenReady so a
+        handler firing before it settles can await it instead of reading a
+        still-empty input. It is null until DOMContentLoaded, and rejects if
+        the fetch failed, so callers must handle both: `if (ready) await
+        ready` inside a try/catch, then re-check the input. A rejection
+        handler is attached here purely to keep an unawaited failure from
+        surfacing as an unhandled rejection; awaiting callers still see it.
+      * Include this fragment exactly once per page — duplicate includes
+        load csrfTokenFetch.js twice and register two DOMContentLoaded
+        handlers (idempotent, but wasteful).
+      * Pages with a nonce-based policy may supply cspNonce for both linked scripts.
+--%>
+<%@ taglib uri="carlos" prefix="carlos" %>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenFetch.js" integrity="sha384-pZaj0rqzf38rkMcnDhrFw1K6rYVxzcPEBElDjzYVTEFIOAE011v3JRtweD8SQYBv"
+        nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"></script>
+<input type="hidden" name="CSRF-TOKEN" value="">
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/csrfTokenReady.js" integrity="sha384-CPiavc2kHeaY9tsE3zO5E66le6QMivEFtml0k1bigzFzlPc4m9AFzUIm2h5by3eQ"
+        nonce="${carlos:forHtmlAttribute(requestScope.cspNonce)}"
+        data-context-path="${carlos:forHtmlAttribute(pageContext.request.contextPath)}"></script>

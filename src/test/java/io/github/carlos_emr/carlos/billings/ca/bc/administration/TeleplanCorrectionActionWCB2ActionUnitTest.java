@@ -1,0 +1,733 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.billings.ca.bc.administration;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.regex.Pattern;
+
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillRecipientsDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.BillingHistoryDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.dao.WcbDao;
+import io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb;
+import io.github.carlos_emr.carlos.billings.ca.bc.MSP.MSPReconcile;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.commn.dao.BillingDao;
+import io.github.carlos_emr.carlos.commn.model.Billing;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingHistoryDAO;
+import io.github.carlos_emr.carlos.providers.data.ProviderData;
+import io.github.carlos_emr.carlos.entities.Billingmaster;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.Mock;
+import org.mockito.MockedStatic;
+import org.mockito.MockedConstruction;
+import org.mockito.MockitoAnnotations;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+
+/**
+ * The BC WCB claim correction route (#4439 D11): the simulation's claim links open the correction page
+ * by GET, and the page's Submit and Settle Bill buttons post the save. Settle Bill settles the bill, and
+ * every save comes back to the bill's correction page.
+ *
+ * @since 2026-10-18
+ */
+@DisplayName("TeleplanCorrectionActionWCB2Action (BC WCB claim correction)")
+@Tag("unit")
+@Tag("billing")
+@Tag("security")
+class TeleplanCorrectionActionWCB2ActionUnitTest extends CarlosUnitTestBase {
+
+    private MockedStatic<ServletActionContext> servletActionContextMock;
+    private MockedStatic<LoggedInInfo> loggedInInfoMock;
+    private AutoCloseable mockitoCloseable;
+    private MockedConstruction<BillingHistoryDAO> billingHistoryConstruction;
+    private MockedConstruction<ProviderData> providerConstruction;
+
+    @Mock private PlatformTransactionManager transactions;
+    @Mock private TransactionStatus transaction;
+    @Mock private SecurityInfoManager mockSecurityInfoManager;
+    @Mock private BillingDao mockBillingDao;
+    @Mock private WcbDao mockWcbDao;
+    @Mock private DemographicManager mockDemographicManager;
+    @Mock private BillingmasterDAO mockBillingmasterDao;
+    @Mock private BillRecipientsDao mockBillRecipientsDao;
+    @Mock private BillingHistoryDao mockBillingHistoryDao;
+    @Mock private LoggedInInfo mockLoggedInInfo;
+
+    private Billingmaster lockedClaim;
+    private MockHttpServletRequest request;
+    private MockHttpServletResponse response;
+
+    @BeforeEach
+    void setUp() {
+        mockitoCloseable = MockitoAnnotations.openMocks(this);
+        request = new MockHttpServletRequest();
+        request.setContextPath("/carlos");
+        response = new MockHttpServletResponse();
+
+        servletActionContextMock = mockStatic(ServletActionContext.class);
+        servletActionContextMock.when(ServletActionContext::getRequest).thenReturn(request);
+        servletActionContextMock.when(ServletActionContext::getResponse).thenReturn(response);
+
+        registerMock(PlatformTransactionManager.class, transactions);
+        when(transactions.getTransaction(any())).thenReturn(transaction);
+        registerMock(SecurityInfoManager.class, mockSecurityInfoManager);
+        registerMock(BillingDao.class, mockBillingDao);
+        registerMock(WcbDao.class, mockWcbDao);
+        registerMock(DemographicManager.class, mockDemographicManager);
+        // The save's MSPReconcile and BillingHistoryDAO look these up when they are built.
+        registerMock(BillingmasterDAO.class, mockBillingmasterDao);
+        lockedClaim = new Billingmaster();
+        lockedClaim.setBillingNo(40);
+        lockedClaim.setBillingmasterNo(41);
+        lockedClaim.setDemographicNo(42);
+        when(mockBillingmasterDao.lockWcbCorrectionFormId(41)).thenReturn(43);
+        when(mockWcbDao.find(43)).thenReturn(new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb());
+        var chart = new io.github.carlos_emr.carlos.commn.model.Demographic(42, "Fixture", "Worker");
+        chart.setYearOfBirth("1990");
+        chart.setMonthOfBirth("01");
+        chart.setDateOfBirth("01");
+        when(mockDemographicManager.getDemographic(mockLoggedInInfo, "42")).thenReturn(chart);
+        lockedClaim.setBillingstatus("O");
+        when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(lockedClaim);
+        registerMock(BillRecipientsDao.class, mockBillRecipientsDao);
+        registerMock(BillingHistoryDao.class, mockBillingHistoryDao);
+        billingHistoryConstruction = org.mockito.Mockito.mockConstruction(BillingHistoryDAO.class);
+        providerConstruction = org.mockito.Mockito.mockConstruction(ProviderData.class);
+
+        loggedInInfoMock = mockStatic(LoggedInInfo.class);
+        loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(mockLoggedInInfo);
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(true);
+    }
+
+    @AfterEach
+    void tearDown() throws Exception {
+        if (providerConstruction != null) providerConstruction.close();
+        if (billingHistoryConstruction != null) billingHistoryConstruction.close();
+        if (loggedInInfoMock != null) loggedInInfoMock.close();
+        if (servletActionContextMock != null) servletActionContextMock.close();
+        if (mockitoCloseable != null) mockitoCloseable.close();
+    }
+
+    private TeleplanCorrectionActionWCB2Action postedSave(String submit) {
+        request.setMethod("POST");
+        request.addParameter("id", "41");
+        request.addParameter("billingNo", "40");
+        request.addParameter("submit", submit);
+        TeleplanCorrectionActionWCB2Action action = new TeleplanCorrectionActionWCB2Action();
+        // Struts binds the posted fields to the action's setters.
+        action.setId("41");
+        action.setBillingNo("40");
+        action.setProviderNo("101");
+        action.setW_duration("1");
+        action.setW_servicedate("2026-01-03");
+        action.setW_workdate("2026-01-03");
+        action.setW_estimatedate("2026-01-10");
+        action.setW_doi("2026-01-03");
+        return action;
+    }
+
+    @Test
+    @DisplayName("should open the correction page, without saving, from a simulation claim link")
+    void shouldOpenCorrectionPage_forClaimLinkWithBillingNo() throws Exception {
+        request.setMethod("GET");
+        request.addParameter("billing_no", "41");
+
+        assertThat(new TeleplanCorrectionActionWCB2Action().execute()).isEqualTo(ActionSupport.SUCCESS);
+        verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
+    }
+
+    @ParameterizedTest(name = "billing_no=[{0}]")
+    @ValueSource(strings = {"", " 41", "41x", "../41", "9999999999"})
+    @DisplayName("should answer 400, not a broken page, for a blank or malformed bill number")
+    void shouldRefuseToOpen_forBlankOrMalformedBillingNo(String value) throws Exception {
+        request.setMethod("GET");
+        request.addParameter("billing_no", value);
+
+        assertThat(new TeleplanCorrectionActionWCB2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
+    }
+
+    @Test
+    @DisplayName("should answer 400 when no bill is named")
+    void shouldRefuseToOpen_whenNoBillIsNamed() throws Exception {
+        request.setMethod("GET");
+
+        assertThat(new TeleplanCorrectionActionWCB2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
+    }
+
+    @ParameterizedTest(name = "{0} with {1}")
+    @CsvSource({"GET, id, 41", "HEAD, id, 41", "GET, billingNo, 40", "HEAD, billingNo, 40",
+            "GET, submit, Submit", "GET, submit, Settle Bill"})
+    @DisplayName("should refuse a GET or HEAD that carries a save parameter, before reading or writing a bill")
+    void shouldRejectGetOrHead_whenSaveParameterPresent(String method, String parameter, String value) throws Exception {
+        request.setMethod(method);
+        request.addParameter("billing_no", "41");
+        request.addParameter(parameter, value);
+
+        assertThat(new TeleplanCorrectionActionWCB2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        assertThat(response.getHeader("Allow")).isEqualTo("POST");
+        verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
+    }
+
+    @ParameterizedTest(name = "{0} with {1}")
+    @CsvSource({"POST, id, 41", "GET, billing_no, 41"})
+    @DisplayName("should require billing administration write rights before opening or saving anything")
+    void shouldThrowSecurityException_whenBillingAdminWritePrivilegeMissing(String method, String parameter, String value) {
+        when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), eq("_admin.billing"), eq("w"), isNull()))
+                .thenReturn(false);
+        request.setMethod(method);
+        request.addParameter(parameter, value);
+
+        assertThatThrownBy(new TeleplanCorrectionActionWCB2Action()::execute)
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (_admin.billing)");
+        verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
+    }
+
+    @ParameterizedTest(name = "id=[{0}] billingNo=[{1}]")
+    @CsvSource({"41x, 40", "'', 40", "41, ../40", "41, ''", "9999999999, 40"})
+    @DisplayName("should answer 400 to a save whose bill numbers are malformed, before reading or writing a bill")
+    void shouldRejectSave_whenBillNumbersMalformed(String id, String billingNo) throws Exception {
+        request.setMethod("POST");
+        request.addParameter("id", id);
+        request.addParameter("billingNo", billingNo);
+        request.addParameter("submit", "Submit");
+
+        assertThat(new TeleplanCorrectionActionWCB2Action().execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao, mockDemographicManager);
+    }
+
+    @Test
+    @DisplayName("should settle the bill when Settle Bill is posted, then reopen its correction page")
+    void shouldSettleBill_whenSettleBillButtonPosted() throws Exception {
+
+        assertThat(postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE).execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
+        verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/BC/billingTeleplanCorrectionWCB?billing_no=41");
+    }
+
+
+    @ParameterizedTest
+    @ValueSource(strings = {"id", "billingNo"})
+    void shouldRejectDuplicateIdentifiers_beforeAnySave(String parameter) throws Exception {
+        TeleplanCorrectionActionWCB2Action action = postedSave("Submit");
+        request.addParameter(parameter, "999");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(mockBillingDao, mockWcbDao, mockBillingmasterDao, mockBillingHistoryDao);
+    }
+
+    @Test
+    void shouldUseCanonicalPostedIdentifiers_whenBoundValuesDiffer() throws Exception {
+        TeleplanCorrectionActionWCB2Action action = postedSave("Submit");
+        action.setId("999");
+        action.setBillingNo("998");
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(mockBillingDao).findForUpdate(40);
+        verify(mockBillingmasterDao).updateWcbCorrectionUnits("", 40);
+        assertThat(action.getId()).isEqualTo("41");
+        assertThat(action.getBillingNo()).isEqualTo("40");
+        assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "  ", "\t"})
+    void shouldKeepRecordedDetails_whenTheChartContainsOnlyBlanks(String blank) throws Exception {
+        var form = new io.github.carlos_emr.carlos.billing.CA.BC.model.Wcb();
+        form.setfName("Alex");
+        form.setlName("Test");
+        form.setAddress("1 Example St");
+        form.setCity("Vancouver");
+        form.setPostal("V0V0V0");
+        when(mockWcbDao.find(43)).thenReturn(form);
+        var chart = mockDemographicManager.getDemographic(mockLoggedInInfo, "42");
+        chart.setFirstName(blank);
+        chart.setLastName(blank);
+        chart.setAddress(blank);
+        chart.setCity(blank);
+        chart.setPostal(blank);
+
+        postedSave("Settle Bill").execute();
+
+        verify(transactions).commit(transaction);
+        assertThat(form.getfName()).isEqualTo("Alex");
+        assertThat(form.getlName()).isEqualTo("Test");
+        assertThat(form.getAddress()).isEqualTo("1 Example St");
+        assertThat(form.getCity()).isEqualTo("Vancouver");
+        assertThat(form.getPostal()).isEqualTo("V0V0V0");
+    }
+
+    @Test
+    void shouldCorrectOnlyTheSelectedPrimaryFee_andPreserveTheBilledTotal() throws Exception {
+        var action = postedSave("Submit");
+        Wcb form = new Wcb();
+        form.setFeeItem("19950");
+        form.setExtraFeeItem("19937");
+        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedClaim.setBillingCode("19950");
+        lockedClaim.setBillAmount("12.34");
+        action.setW_feeitem("19951");
+        action.setW_icd9("724");
+        action.setStatus("O");
+
+        action.execute();
+
+        verify(transactions).commit(transaction);
+        assertThat(response.getStatus()).isEqualTo(302);
+        assertThat(form.getIcd9()).isEqualTo("724");
+        assertThat(lockedClaim.getDxCode1()).isEqualTo("724");
+        assertThat(form.getFeeItem()).isEqualTo("19951");
+        assertThat(lockedClaim.getBillingCode()).isEqualTo(form.getFeeItem());
+        assertThat(form.getExtraFeeItem()).isEqualTo("19937");
+        assertThat(form.getBillAmount()).isEqualTo("12.34");
+        assertThat(lockedClaim.getBillAmount()).isEqualTo("12.34");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "19937, 19937, 19951,",
+            "19950, 19937, 19937,",
+            "19952, 19937, 19951,",
+            "19950, 19950, 19951,",
+            "19950, 19937, 19951, 19952"
+    })
+    void shouldRejectFeeEditsForAnotherOrAmbiguousLine_beforeSettlement(
+            String selected, String extra, String replacement, String newExtra) throws Exception {
+        var action = postedSave("Settle Bill");
+        Wcb form = new Wcb();
+        form.setFeeItem("19950");
+        form.setExtraFeeItem(extra);
+        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedClaim.setBillingCode(selected);
+        action.setW_feeitem(replacement);
+        action.setW_extrafeeitem(newExtra);
+
+        action.execute();
+
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        verify(transactions).rollback(transaction);
+        assertThat(billingHistoryConstruction.constructed()).isEmpty();
+        assertThat(lockedClaim.getBillingCode()).isEqualTo(selected);
+        assertThat(form.getFeeItem()).isEqualTo("19950");
+        assertThat(form.getExtraFeeItem()).isEqualTo(extra);
+    }
+
+    @Test
+    void shouldKeepTheAdditionalClaim_whenBothPostedFeesAreUnchanged() throws Exception {
+        var action = postedSave("Submit");
+        Wcb form = new Wcb();
+        form.setFeeItem("19950");
+        form.setExtraFeeItem("19937");
+        form.setBillAmount("12.34");
+        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedClaim.setBillingCode("19937");
+        lockedClaim.setBillAmount("7.25");
+        action.setW_feeitem("19950");
+        action.setW_extrafeeitem("19937");
+
+        action.execute();
+
+        verify(transactions).commit(transaction);
+        assertThat(lockedClaim.getBillingCode()).isEqualTo("19937");
+        assertThat(lockedClaim.getBillAmount()).isEqualTo("7.25");
+        assertThat(form.getBillAmount()).isEqualTo("12.34");
+    }
+
+    @Test
+    void shouldRefuseToClearTheAdditionalFee_whenPostedBlank() throws Exception {
+        var action = postedSave("Submit");
+        request.setParameter("w_extrafeeitem", "");
+        action.execute();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(transactions, mockBillingmasterDao, mockWcbDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "199501", "1995X"})
+    void shouldRejectInvalidPostedFee_beforeSaving(String fee) throws Exception {
+        var action = postedSave("Submit");
+        request.setParameter("w_feeitem", fee);
+        action.setW_feeitem(fee);
+        action.execute();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(transactions, mockBillingmasterDao, mockWcbDao);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "  ")
+    void shouldKeepTheRecordedDateAndDiagnosis_whenLegacyFieldsAreOmitted(String diagnosis) throws Exception {
+        var form = new Wcb();
+        form.setFeeItem("19950");
+        lockedClaim.setBillingCode("19950");
+        form.setServiceDate(java.sql.Date.valueOf("2026-01-03"));
+        form.setIcd9("780");
+        when(mockWcbDao.find(43)).thenReturn(form);
+        lockedClaim.setServiceDate("20260103");
+        lockedClaim.setDxCode1("780");
+        var action = postedSave("Settle Bill");
+        action.setW_servicedate("");
+        action.setW_icd9(diagnosis);
+        action.execute();
+
+        verify(transactions).commit(transaction);
+        assertThat(form.getServiceDate()).isEqualTo("2026-01-03");
+        assertThat(form.getIcd9()).isEqualTo("780");
+        assertThat(lockedClaim.getServiceDate()).isEqualTo("20260103");
+        assertThat(lockedClaim.getDxCode1()).isEqualTo("780");
+        assertThat(form.getFeeItem()).isEqualTo("19950");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-02-30, 724", "2026-01-04, 123456"})
+    void shouldRefuseInvalidClaimCorrections_beforeAnyWrite(String date, String code) throws Exception {
+        var action = postedSave("Submit");
+        action.setW_servicedate(date);
+        action.setW_icd9(code);
+        action.execute();
+        assertThat(response.getStatus()).isEqualTo(400);
+        verifyNoInteractions(transactions, mockBillingmasterDao, mockWcbDao);
+    }
+
+    @Test
+    void shouldSettleHeaderAndClaim_whenPreviouslyNotSubmitted() throws Exception {
+        TeleplanCorrectionActionWCB2Action action = postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE);
+        action.setStatus(MSPReconcile.NOTSUBMITTED);
+        Billing header = new Billing();
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(lockedClaim.getBillingstatus()).isEqualTo("S");
+        assertThat(header.getStatus()).isEqualTo("S");
+        verify(transactions).commit(transaction);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRollBackBeforeWritingHistory_whenClaimIsMissingOrMoved(boolean missing) throws Exception {
+        lockedClaim.setBillingNo(42);
+        if (missing) when(mockBillingmasterDao.lockForRemittance(41)).thenReturn(null);
+        assertThat(postedSave("Settle Bill").execute()).isEqualTo(ActionSupport.NONE);
+        verify(transactions).rollback(transaction);
+        verify(mockBillingDao, never()).merge(any(Billing.class));
+        verifyNoInteractions(mockWcbDao);
+        assertThat(billingHistoryConstruction.constructed()).isEmpty();
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1, -2.75", "0, 2.75"})
+    void shouldCommitTheSignedAdjustment_whenReopeningTheClaim(String type, double expected) throws Exception {
+        var action = postedSave("Submit");
+        action.setStatus(MSPReconcile.NOTSUBMITTED);
+        action.setAdjType(type);
+        action.setAdjAmount("2.75");
+        var header = new Billing();
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(lockedClaim.getBillingstatus()).isEqualTo("W");
+        assertThat(header.getStatus()).isEqualTo("W");
+        assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
+                verify(history).createBillingHistoryArchive("41", expected, MSPReconcile.PAYTYPE_IA));
+        verify(transactions).commit(transaction);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_FOUND);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"121, 0, 0, 0", "0, 161, 0, 0", "0, 0, 241, 0", "0, 0, 0, 26"})
+    void shouldRefuseOversizedNotes_beforeSettling(int diagnosis, int problem, int reason, int treatment) throws Exception {
+        var action = postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE);
+        action.setW_diagnosis("D".repeat(diagnosis));
+        action.setW_problem("P".repeat(problem));
+        action.setW_capreason("R".repeat(reason));
+        action.setW_ftreatment("T".repeat(treatment));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_BAD_REQUEST);
+        verifyNoInteractions(transactions, mockBillingDao, mockBillingmasterDao, mockWcbDao);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldRefuseAChangedOrAmbiguousForm_beforeSettlement(boolean ambiguous) throws Exception {
+        var action = postedSave("Settle Bill");
+        request.addParameter("correctionFormId", "44");
+        if (ambiguous) when(mockBillingmasterDao.lockWcbCorrectionFormId(41)).thenReturn(null);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_CONFLICT);
+        assertThat(lockedClaim.getBillingstatus()).isEqualTo("O");
+        assertThat(billingHistoryConstruction.constructed()).isEmpty();
+        verify(mockBillingDao, never()).merge(any(Billing.class));
+        verifyNoInteractions(mockWcbDao);
+        verify(transactions).rollback(transaction);
+    }
+
+    @Test
+    void shouldRollBackSettlementAndHistory_whenSavingTheFormFails() throws Exception {
+        var action = postedSave(TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE);
+        action.setW_diagnosis("D".repeat(120));
+        action.setW_problem("P".repeat(160));
+        action.setW_capreason(null);
+        when(mockBillingDao.findForUpdate(40)).thenReturn(new Billing());
+        org.mockito.Mockito.doThrow(new IllegalStateException("Cannot save form")).when(mockWcbDao).merge(any(Wcb.class));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
+                verify(history).createBillingHistoryArchive("41"));
+        verify(mockBillingDao).merge(any(Billing.class));
+        verify(transactions).rollback(transaction);
+        verify(transactions, never()).commit(any());
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    void shouldReportSaveFailure_whenPersistenceThrows() throws Exception {
+        TeleplanCorrectionActionWCB2Action action = postedSave("Submit");
+        org.mockito.Mockito.doThrow(new IllegalStateException("Database unavailable"))
+                .when(mockBillingmasterDao).updateWcbCorrectionUnits("", 40);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    void shouldPreserveHeaderStatus_whenSubmitCarriesNoStatus() throws Exception {
+        Billing header = new Billing();
+        header.setStatus("O");
+        when(mockBillingDao.findForUpdate(40)).thenReturn(header);
+
+        var action = postedSave("Submit");
+        action.setAdjAmount("");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(billingHistoryConstruction.constructed()).anySatisfy(history ->
+                verify(history).createBillingHistoryArchive("41"));
+        assertThat(header.getStatus()).isEqualTo("O");
+        verify(mockBillingDao, never()).merge(any(Billing.class));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Submit", "Settle Bill"})
+    void shouldKeepTheClinicalCodesAndSeparateEstimateDate_whenCorrectingAnInvoice(String submit) throws Exception {
+        var action = postedSave(submit);
+        if ("Submit".equals(submit)) {
+            action.setW_reportype("F");
+        } else {
+            action.setW_reporttype("F");
+            action.setW_reportype("P");
+        }
+        assertThat(action.getW_reportype()).isEqualTo("F");
+        action.setW_icd9("780");
+        action.setW_bp("011");
+        action.setW_noi("022");
+        action.setW_estimate("2");
+        action.setW_estimatedate("2026-05-15");
+
+        Wcb saved = saveInvoiceClaim(action);
+
+        assertThat(saved.getReportType()).isEqualTo("F");
+        assertThat(saved.getIcd9()).isEqualTo("780");
+        assertThat(saved.getBp()).isEqualTo("011");
+        assertThat(saved.getNoi()).isEqualTo("022");
+        assertThat(saved.getEstimate()).isEqualTo("2");
+        assertThat(saved.getEstimateDate()).isEqualTo("2026-05-15");
+        assertThat(saved.getExtraFeeItem()).isEqualTo("12345");
+    }
+
+    @Test
+    void shouldPreserveOmittedLegacyCodes_butAllowAnExplicitClear() throws Exception {
+        var action = postedSave("Submit");
+        action.setW_bp("");
+        action.setW_estimatedate(null);
+
+        Wcb saved = saveInvoiceClaim(action);
+        assertThat(saved.getReportType()).isEqualTo("P");
+        assertThat(saved.getEstimateDate()).isEqualTo("2026-05-17");
+
+        assertThat(saved.getIcd9()).isEqualTo("401");
+        assertThat(saved.getBp()).isEmpty();
+        assertThat(saved.getNoi()).isEqualTo("012");
+    }
+
+    private Wcb saveInvoiceClaim(TeleplanCorrectionActionWCB2Action action) throws Exception {
+        request.addParameter("correctionFormId", "43");
+        lockedClaim.setBillingCode("19950");
+        var claim = new Wcb();
+        claim.setId(43);
+        claim.setBillingNo(40);
+        claim.setStatus("O");
+        claim.setFeeItem("19950");
+        claim.setReportType("P");
+        claim.setEstimateDate(java.sql.Date.valueOf("2026-05-17"));
+        claim.setIcd9("401");
+        claim.setBp("020");
+        claim.setNoi("012");
+        claim.setExtraFeeItem("12345");
+        when(mockWcbDao.find(43)).thenReturn(claim);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).endsWith("?billing_no=41");
+        verify(mockWcbDao).find(43);
+        verify(mockWcbDao).merge(claim);
+        verifyNoMoreInteractions(mockWcbDao);
+        return claim;
+    }
+
+    @Test
+    @DisplayName("should post one id field and the Settle Bill value the action reads, from the correction page")
+    void shouldPostOneIdAndTheSettleValue_fromCorrectionPage() throws IOException {
+        String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/billing/CA/BC/billingTeleplanCorrectionWCB.jsp"),
+                StandardCharsets.UTF_8);
+
+        assertThat(page).contains("<form name=\"TeleplanCorrectionFormWCB\"");
+        for (String field : List.of("hin", "w_area", "city", "postal", "w_icd9", "w_bp", "w_noi", "w_reporttype")) {
+            assertThat(page).contains("type=\"text\" name=\"" + field + "\"");
+        }
+        // Struts joins a repeated field ("41, 41"), so a second id made every save fail to read its bill.
+        assertThat(Pattern.compile("name=\"id\"").matcher(page).results().count()).isEqualTo(1);
+        assertThat(page).contains("name=\"submit\" value=\"" + TeleplanCorrectionActionWCB2Action.SUBMIT_SETTLE + "\"");
+    }
+
+    @Test
+    @DisplayName("should keep the bill's status when Submit is posted without one, then reopen its correction page")
+    void shouldKeepStatus_whenSubmitPostedWithoutStatus() throws Exception {
+        assertThat(postedSave("Submit").execute()).isEqualTo(ActionSupport.NONE);
+
+        verify(mockBillingmasterDao, never()).update(any(Billingmaster.class));
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/billing/CA/BC/billingTeleplanCorrectionWCB?billing_no=41");
+    }
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldPreserveFormDetailsAndUseOnlyTheTeleplanPhoneDigits_whenCorrectingAClaim(boolean fits) throws Exception {
+        var action = postedSave("Submit");
+        request.addParameter("correctionFormId", "43");
+        action.setDemographicNumber("99"); // Use the chart on the locked claim.
+        action.setProviderNo("101");
+        action.setW_duration("1");
+        action.setW_servicedate("2026-01-03");
+        action.setW_workdate("2026-01-03");
+        action.setW_reporttype("F");
+        action.setW_mname("Q");
+        if (fits) {
+            request.addParameter("w_extrafeeitem", "19951");
+            action.setW_extrafeeitem("19951");
+        }
+        action.setW_estimate("2");
+        action.setW_estimatedate("2026-01-10");
+        action.setW_doi("2026-01-03");
+        var patient = new io.github.carlos_emr.carlos.commn.model.Demographic(42, "Fixture", "Worker");
+        patient.setYearOfBirth("1990");
+        patient.setMonthOfBirth("01");
+        patient.setDateOfBirth("01");
+        patient.setHin("9012372173");
+        patient.setVer(fits ? "AB" : null);
+        patient.setPhone2("416-555-0100 ext. 22");
+        patient.setFirstName(fits ? "Worker" : "A".repeat(13));
+        patient.setLastName(fits ? "Fixture" : "B".repeat(19));
+        patient.setCity(fits ? "Victoria" : null);
+        patient.setAddress(fits ? "1 FAKE Way" : "C".repeat(26));
+        patient.setPostal(fits ? "V0V0V0" : "V0V 0V0");
+        when(mockDemographicManager.getDemographic(mockLoggedInInfo, "42")).thenReturn(patient);
+        var claim = new Wcb();
+        lockedClaim.setBillingCode("19950");
+        claim.setFeeItem("19937");
+        claim.setExtraFeeItem("19950");
+        claim.setfName("Recorded");
+        claim.setlName("Name");
+        claim.setCity("Vancouver");
+        claim.setAddress("2 FAKE Way");
+        claim.setPostal("V1V1V1");
+        when(mockWcbDao.find(43)).thenReturn(claim);
+
+        action.execute();
+
+        assertThat(response.getRedirectedUrl()).endsWith("billing_no=41");
+        assertThat(claim.getReportType()).isEqualTo("F");
+        assertThat(claim.getmName()).isEqualTo("Q");
+        assertThat(claim.getExtraFeeItem()).isEqualTo(fits ? "19951" : "19950");
+        assertThat(lockedClaim.getBillingCode()).isEqualTo(claim.getExtraFeeItem());
+        assertThat(claim.getFeeItem()).isEqualTo("19937");
+        assertThat(claim.getPhn()).isEqualTo(fits ? "9012372173AB" : "9012372173");
+        assertThat(claim.getEstimate()).isEqualTo("2");
+        assertThat(claim.getEstimateDate()).isEqualTo("2026-01-10");
+        assertThat(claim.getfName()).isEqualTo(fits ? "Worker" : "Recorded");
+        assertThat(claim.getlName()).isEqualTo(fits ? "Fixture" : "Name");
+        assertThat(claim.getCity()).isEqualTo(fits ? "Victoria" : "Vancouver");
+        assertThat(claim.getAddress()).isEqualTo(fits ? "1 FAKE Way" : "2 FAKE Way");
+        assertThat(claim.getPostal()).isEqualTo(fits ? "V0V0V0" : "V1V1V1");
+        assertThat(claim.getArea()).isEqualTo("416");
+        assertThat(claim.getPhone()).isEqualTo("5550100");
+        verify(mockWcbDao).merge(claim);
+    }
+
+}

@@ -1,0 +1,281 @@
+{
+  "schemaVersion": 1,
+  "fixtures": [
+    {
+      "id": "chart-draw-playwright-checks",
+      "command": [
+        "node",
+        "scripts/chart-draw-playwright-checks.js"
+      ],
+      "source": "scripts/chart-draw-playwright-checks.js",
+      "sourceSha256": "ccc9f3e358e2c38934526a7e5b74f9a342bfb358084b7c5d55ff2002ec40ff17",
+      "minimumAssertions": 1775
+    },
+    {
+      "id": "dependency-tables-playwright-checks",
+      "command": [
+        "node",
+        "scripts/dependency-tables-playwright-checks.js"
+      ],
+      "source": "scripts/dependency-tables-playwright-checks.js",
+      "sourceSha256": "2700d45695659300a5af97905abf61c52f811e9f4b536a233ad6c5c01ed359be",
+      "minimumAssertions": 47
+    },
+    {
+      "id": "server-table-page-playwright-checks",
+      "command": [
+        "node",
+        "scripts/server-table-page-playwright-checks.js"
+      ],
+      "source": "scripts/server-table-page-playwright-checks.js",
+      "sourceSha256": "ce183ab6cdce0d71d88459dec8a6bfe7a5e5cb7bc21c8303cd80cd83136bc1e7",
+      "minimumAssertions": 64
+    },
+    {
+      "id": "navigation-cancellation-browser-checks",
+      "command": [
+        "node",
+        "--test",
+        "scripts/navigation-cancellation-browser-checks.js"
+      ],
+      "source": "scripts/navigation-cancellation-browser-checks.js",
+      "sourceSha256": "7b65987407351e0bfeda1d378441fb0e666820d1511840142eada349ab9a4084",
+      "minimumAssertions": 88,
+      "requiredCases": [
+        "goto retains qualified XHR, font and image aborts without a strict failure",
+        "reload retains qualified XHR, font and image aborts without a strict failure",
+        "application XHR abort remains fatal",
+        "application XHR abort remains fatal after same-document navigation",
+        "old-document XHR started during pending navigation qualifies when the browser replaces its document",
+        "old-document XHR started during pending navigation remains fatal when the application aborts it"
+      ]
+    },
+    {
+      "id": "measurement-whtr-browser-check",
+      "command": [
+        "node",
+        "scripts/measurement-whtr-browser-check.js"
+      ],
+      "source": "scripts/measurement-whtr-browser-check.js",
+      "sourceSha256": "a52bf2eb2bbc2604a3c76c5cd2cb0430344b6ae526ded800b3b6776e0b6b0a4b",
+      "minimumAssertions": 31
+    },
+    {
+      "id": "clinical-risk-browser-check",
+      "command": [
+        "node",
+        "scripts/clinical-risk-browser-check.js"
+      ],
+      "source": "scripts/clinical-risk-browser-check.js",
+      "sourceSha256": "8ec955211551d86e159042af1bfd89cb5e6950e441ec6473618bfa32c9c24e38",
+      "minimumAssertions": 145
+    },
+    {
+      "id": "rtl-measurement-browser-check",
+      "command": [
+        "node",
+        "scripts/rtl-measurement-browser-check.js"
+      ],
+      "source": "scripts/rtl-measurement-browser-check.js",
+      "sourceSha256": "42025e8f1be7b5e19d92801a6ba2e3914934f239f90e92938ed9268ad127aad9",
+      "minimumAssertions": 202
+    },
+    {
+      "id": "eform-toolbar-browser-check",
+      "command": [
+        "node",
+        "scripts/eform-toolbar-browser-check.js"
+      ],
+      "source": "scripts/eform-toolbar-browser-check.js",
+      "sourceSha256": "46ae81141d77ea6f4d7e7eb44f90b045bf40732872a859a284b0c4ab5d658576",
+      "minimumAssertions": 1398
+    },
+    {
+      "id": "tablet-signature-browser-check",
+      "command": [
+        "node",
+        "scripts/tablet-signature-browser-check.js"
+      ],
+      "source": "scripts/tablet-signature-browser-check.js",
+      "sourceSha256": "d40a8ba0855d0d95c2833d0e1d0aa8e07446aa2e2e3ec7ca69ebe9fcf249d6b4",
+      "minimumAssertions": 43
+    },
+    {
+      "id": "eform-select-prefill-fixture-check",
+      "command": [
+        "node",
+        "scripts/eform-select-prefill-fixture-check.js"
+      ],
+      "source": "scripts/eform-select-prefill-fixture-check.js",
+      "sourceSha256": "54686b7b91154edf448b3586e7c85d065e4d80648b48ee5365c321678915fd19",
+      "minimumAssertions": 87
+    },
+    {
+      "id": "eform-pdf-import-browser-check",
+      "command": [
+        "node",
+        "scripts/eform-pdf-import-browser-check.js"
+      ],
+      "source": "scripts/eform-pdf-import-browser-check.js",
+      "sourceSha256": "94a3d639aaa2e2e70470025cf83d445d64c2f14827030295de3771642b920439",
+      "minimumAssertions": 147
+    },
+    {
+      "id": "dashboard-tickler-picker-browser-check",
+      "command": [
+        "node",
+        "scripts/dashboard-tickler-picker-browser-check.js"
+      ],
+      "source": "scripts/dashboard-tickler-picker-browser-check.js",
+      "sourceSha256": "b180457417b5d58bbd3924e95c97ad07410548a3bc4c8bf2a9afdc58e59e6c77",
+      "minimumAssertions": 314
+    },
+    {
+      "id": "calendar-eform-browser-check",
+      "command": [
+        "node",
+        "scripts/calendar-eform-browser-check.js"
+      ],
+      "source": "scripts/calendar-eform-browser-check.js",
+      "sourceSha256": "07c9ba95e46e64e206e7363709af5c63dc69e3c102e713bbdec75f90e05d4285",
+      "minimumAssertions": 86
+    },
+    {
+      "id": "prevention-print-popup-browser-check",
+      "command": [
+        "node",
+        "scripts/prevention-print-popup-browser-check.js"
+      ],
+      "source": "scripts/prevention-print-popup-browser-check.js",
+      "sourceSha256": "ba10f7e8dd3d04126e7df054030e65f1610335678b6f3ee865e9ad24fe9d2814",
+      "minimumAssertions": 12
+    },
+    {
+      "id": "echart-note-lifecycle-browser-check",
+      "command": [
+        "node",
+        "scripts/echart-note-lifecycle-browser-check.js"
+      ],
+      "source": "scripts/echart-note-lifecycle-browser-check.js",
+      "sourceSha256": "f83237b4227f429b18ac6dde14492e31badc96c475176715323a9e767382337c",
+      "minimumAssertions": 20
+    },
+    {
+      "id": "hrm-report-list-browser-check",
+      "command": [
+        "node",
+        "scripts/hrm-report-list-browser-check.js"
+      ],
+      "source": "scripts/hrm-report-list-browser-check.js",
+      "sourceSha256": "5af9ab64e498068ef6410530e1c9c5ebcc038c37220cb21b1f6c36a3abd9ce9d",
+      "minimumAssertions": 8
+    },
+    {
+      "id": "messenger-reply-form-browser-check",
+      "command": [
+        "node",
+        "scripts/messenger-reply-form-browser-check.js"
+      ],
+      "source": "scripts/messenger-reply-form-browser-check.js",
+      "sourceSha256": "44a413c83bb5567ffdb0f7d079ca43d34612d121b57df295b0b27faa6096c3c8",
+      "minimumAssertions": 12
+    },
+    {
+      "id": "search-sort-messenger-inbox-browser-check",
+      "command": [
+        "node",
+        "scripts/search-sort-messenger-inbox-browser-check.js"
+      ],
+      "source": "scripts/search-sort-messenger-inbox-browser-check.js",
+      "sourceSha256": "e43075c45c5e962eea9c6c6ba12ee1dcd00bfcb03d549abc5cb59f87bf3f3e52",
+      "minimumAssertions": 76
+    },
+    {
+      "id": "tickler-crud-browser-check",
+      "command": [
+        "node",
+        "scripts/tickler-crud-browser-check.js"
+      ],
+      "source": "scripts/tickler-crud-browser-check.js",
+      "sourceSha256": "8da6eef7c0c6dd791732a9cff5b388ecdaf2504023a88128b17cb9e244373b64",
+      "minimumAssertions": 44
+    },
+    {
+      "id": "ui-scroll-quick-pick-browser-check",
+      "command": [
+        "node",
+        "scripts/ui-scroll-quick-pick-browser-check.js"
+      ],
+      "source": "scripts/ui-scroll-quick-pick-browser-check.js",
+      "sourceSha256": "75ff8fdf4e0f48710c7f5c8cfbaa3c1563a585f77204d2258c876c19f12a266a",
+      "minimumAssertions": 61
+    },
+    {
+      "id": "facility-disable-browser-checks",
+      "command": [
+        "node",
+        "--test",
+        "scripts/facility-disable-browser-checks.js"
+      ],
+      "source": "scripts/facility-disable-browser-checks.js",
+      "sourceSha256": "f26970caad1ffb9af48613b04a317d2d1c63682a4e9ad5830b0652496eccc430",
+      "minimumAssertions": 10,
+      "requiredCases": [
+        "retired ListFacilities.jsp is removed",
+        "every parsed program row retains its own POST form",
+        "Deactivate submits only the selected active program",
+        "Activate submits only the selected inactive program"
+      ]
+    },
+    {
+      "id": "job-types-datatable-browser-check",
+      "command": [
+        "node",
+        "scripts/job-types-datatable-browser-check.js"
+      ],
+      "source": "scripts/job-types-datatable-browser-check.js",
+      "sourceSha256": "4ad51154e1b19364fe1fb610835422d83e82c4de8efe21d4369eac6d5a3f1ba1",
+      "minimumAssertions": 139
+    },
+    {
+      "id": "admin-jobs-save-browser-checks",
+      "command": [
+        "node",
+        "--test",
+        "scripts/admin-jobs-save-browser-checks.js"
+      ],
+      "source": "scripts/admin-jobs-save-browser-checks.js",
+      "sourceSha256": "c6f4cc99730792292bfda7275ea18b2b2590967c897a2ce76846badd6c86caaa",
+      "minimumAssertions": 98,
+      "requiredCases": [
+        "shouldKeepJobDialogOpen_whileItsSaveIsPending",
+        "shouldRetainJobDialogEntries_andRequireReadbackAfterALostReply",
+        "shouldKeepScheduleDialogOpen_whileItsSaveIsPending",
+        "shouldRetainScheduleDialogEntries_andRequireReadbackAfterALostReply",
+        "shouldKeepTheEditorOpen_forHtmlAcknowledgement",
+        "shouldKeepTheEditorOpen_forWrongAcknowledgement",
+        "shouldKeepTheEditorOpen_forEmptyAcknowledgement",
+        "shouldKeepTheEditorOpen_forZeroAcknowledgement",
+        "shouldKeepTheEditorOpen_forMultipleAcknowledgement",
+        "shouldKeepTheEditorOpen_forNullAcknowledgement",
+        "shouldBlockBlindCreationRetry_whenTheInsertCannotBeConfirmed",
+        "shouldIgnoreAnOldEditorLoad_afterOpeningANewDraft",
+        "shouldKeepTheDialogOpen_whenSavedChangesCannotBeScheduled (scheduleDialog)",
+        "shouldKeepTheDialogOpen_whenSavedChangesCannotBeScheduled (new-job)",
+        "shouldReleaseTheDialog_andKeepTheDraft_whenAnAcceptedPostTimesOut",
+        "shouldRetryTheSavedRow_whenNewJobActivationFails"
+      ]
+    },
+    {
+      "id": "phone-input-browser-check",
+      "command": [
+        "node",
+        "scripts/phone-input-browser-check.js"
+      ],
+      "source": "scripts/phone-input-browser-check.js",
+      "sourceSha256": "738a41bb5d2d953782748c922b0cea830b220ef0ba2b6862f677cd9852fc6816",
+      "minimumAssertions": 160
+    }
+  ],
+  "workflowSha256": "166a551c4611c5f695428690ee447a8d89267aa49b74ac41daceabd760c8e7f1"
+}

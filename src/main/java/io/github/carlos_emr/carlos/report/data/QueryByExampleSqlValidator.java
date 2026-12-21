@@ -1,0 +1,608 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GPL GNU General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA 02111-1307, USA.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ * Modifications made by CARLOS Contributors in 2026: enforce CDS maintenance and disclosure compatibility.
+ */
+package io.github.carlos_emr.carlos.report.data;
+
+import java.io.IOException;
+import java.sql.SQLException;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Properties;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+import io.github.carlos_emr.carlos.db.LegacyJdbcQuery;
+import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.expression.AnalyticExpression;
+import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.Function;
+import net.sf.jsqlparser.expression.MySQLGroupConcat;
+import net.sf.jsqlparser.expression.NextValExpression;
+import net.sf.jsqlparser.expression.UserVariable;
+import net.sf.jsqlparser.expression.WindowDefinition;
+import net.sf.jsqlparser.expression.WindowElement;
+import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.schema.Column;
+import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.statement.Statement;
+import net.sf.jsqlparser.statement.select.AllColumns;
+import net.sf.jsqlparser.statement.select.AllTableColumns;
+import net.sf.jsqlparser.statement.select.GroupByElement;
+import net.sf.jsqlparser.statement.select.Limit;
+import net.sf.jsqlparser.statement.select.OrderByElement;
+import net.sf.jsqlparser.statement.select.ParenthesedSelect;
+import net.sf.jsqlparser.statement.select.PlainSelect;
+import net.sf.jsqlparser.statement.select.Select;
+import net.sf.jsqlparser.statement.select.SetOperationList;
+import net.sf.jsqlparser.util.TablesNamesFinder;
+
+/**
+ * Fail-closed SQL validation for Query by Example and Report by Template.
+ *
+ * <p>Accepted input is one non-locking, non-output {@code SELECT} whose table
+ * references are unqualified or belong to the configured application schema.
+ * Comments, stacked statements, write/control keywords and prohibited database functions are
+ * rejected. Report by Template supports set operations for existing template definitions and
+ * checks every referenced table and hidden column against the reporting grants.</p>
+ *
+ * @since 2026-08-06
+ */
+public final class QueryByExampleSqlValidator {
+    public static final int MAX_SQL_CHARACTERS = 16_384;
+
+    private static final Pattern LOCKING_SELECT = Pattern.compile(
+            "\\bfor\\s+(?:update|share)\\b|\\block\\s+in\\s+share\\s+mode\\b",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern OUTPUT_OR_PROCEDURE_OPERATION = Pattern.compile(
+            "\\b(?:into|procedure)\\b", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern SELECT_KEYWORD = Pattern.compile("\\bselect\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PROHIBITED_FUNCTION = Pattern.compile(
+            "\\b(?:sleep|benchmark|get_lock|release_lock|release_all_locks|is_free_lock|is_used_lock"
+                    + "|master_pos_wait|master_gtid_wait|load_file)\\s*\\(",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Tables containing reusable authentication material, private cryptographic keys, live
+     * HTTP session identifiers or integration configuration. Query-by-Example is a reporting
+     * surface, so even administrators must use the purpose-built management flows rather than
+     * exporting these records as report data.
+     *
+     * <p>This list must name exactly the tables that {@code db/reporting/carlos_report_grants.sql}
+     * classifies as {@code restricted}: the database never grants them to the reporting account,
+     * and this application-level check refuses them before a query is sent, as defense in depth.
+     * {@code QueryByExampleReportingClassificationUnitTest} keeps the two in step (issue #3372).</p>
+     */
+    static final Set<String> SECURITY_SENSITIVE_TABLES = Set.of(
+            "appdefinition",
+            "appointmentsearch",
+            "appuser",
+            "casemgmt_note_lock",
+            "cds_export_attempt",
+            "cds_export_event",
+            "cds_export_held_patient",
+            "cds_export_run",
+            "cds_import_admission",
+            "cds_import_checkpoint",
+            "cds_import_dependency",
+            "cds_import_diagnostic",
+            "cds_import_event",
+            "cds_import_field",
+            "cds_import_file",
+            "cds_import_file_reference",
+            "cds_import_identity",
+            "cds_import_lineage",
+            "cds_import_patient",
+            "cds_import_preparation",
+            "cds_import_review",
+            "cds_import_run",
+            "cds_import_unit",
+            "cds_import_upload",
+            "cds_laboratory_result",
+            "clinical_program_referral",
+            "cms_context_log",
+            "cms_context_session",
+            "dhdr_config",
+            "dhdr_consent_override",
+            "dhdr_transaction_log",
+            "dhdr_viewlet_attempt",
+            "emailconfig",
+            "emaillog",
+            "fax_config",
+            "hrm_alert_event",
+            "hrm_poll_item",
+            "hrm_poll_lock",
+            "hrm_poll_run",
+            "hrm_sftp_config",
+            "labmeasurementfilingqueue",
+            "mobile_authorization",
+            "mobile_client",
+            "mobile_device",
+            "mobile_proof",
+            "mobile_revocation",
+            "oceansetting",
+            "o19_imported_signature_owner",
+            "olis_alert_event",
+            "olis_config",
+            "olis_consent_override_log",
+            "olis_poll_lock",
+            "olis_poll_run",
+            "olis_provider_poll_state",
+            "olis_request_nomenclature",
+            "olis_result_nomenclature",
+            "olis_transaction_log",
+            "oneid_account_link",
+            "oneid_account_link_history",
+            "oneid_auth_attempt",
+            "oneid_browser_grant",
+            "oneid_consumed_token_jti",
+            "oneid_gateway_transaction_log",
+            "oneid_notification_outbox",
+            "oneid_profile_config",
+            "oneid_security_audit",
+            "oneid_security_epoch",
+            "oneid_token_cleanup_queue",
+            "oneid_uao_authority",
+            "oscarcommlocations",
+            "oscarjob",
+            "oscarkeys",
+            "pagemonitor",
+            "phone_number_original",
+            "professionalspecialists",
+            "property",
+            "publickeys",
+            "report_date",
+            "rx_submission_receipt",
+            "security",
+            "securityarchive",
+            "securitytoken",
+            "serviceaccesstoken",
+            "serviceclient",
+            "serviceoauthnonce",
+            "servicerequesttoken",
+            "studylogin");
+
+    /**
+     * Reporting-safe built-ins. Anything not listed is rejected so stored functions and
+     * newly introduced vendor functions cannot silently cross the validation boundary.
+     */
+    private static final Set<String> ALLOWED_FUNCTIONS = Set.of(
+            "abs", "acos", "adddate", "addtime", "ascii", "asin", "atan", "atan2", "avg",
+            "bin", "bit_and", "bit_length", "bit_or", "bit_xor", "ceil", "ceiling", "char_length",
+            "character_length", "coalesce", "concat", "concat_ws", "conv", "convert_tz", "cos", "cot",
+            "count", "crc32", "curdate", "current_date", "current_time", "current_timestamp", "curtime",
+            "date", "date_add", "date_format", "date_sub", "datediff", "day", "dayname", "dayofmonth",
+            "dayofweek", "dayofyear", "degrees", "elt", "exp", "field", "find_in_set", "floor", "format",
+            "from_base64", "from_days", "from_unixtime", "get_format", "greatest", "hex", "hour", "if",
+            "ifnull", "instr", "lcase", "least", "left", "length", "ln", "localtime", "localtimestamp",
+            "locate", "log", "log10", "log2", "lower", "ltrim", "makedate", "maketime", "max",
+            "md5", "microsecond", "mid", "min", "minute", "mod", "month", "monthname", "now", "nullif",
+            "oct", "octet_length", "ord", "period_add", "period_diff", "pi", "pow", "power", "quarter",
+            "quote", "radians", "rand", "replace", "reverse", "right", "round", "rtrim", "sec_to_time",
+            "second", "sha", "sha1", "sha2", "sign", "sin", "soundex", "sqrt",
+            "std", "stddev", "stddev_pop", "stddev_samp", "str_to_date", "strcmp", "subdate", "substr",
+            "substring", "substring_index", "subtime", "sum", "sysdate", "tan", "time", "time_format",
+            "time_to_sec", "timediff", "timestamp", "timestampadd", "timestampdiff", "to_base64", "to_days",
+            "trim", "truncate", "ucase", "unhex", "unix_timestamp", "upper", "utc_date", "utc_time",
+            "utc_timestamp", "variance", "var_pop", "var_samp", "week", "weekday", "weekofyear", "year",
+            "yearweek", "cume_dist", "dense_rank", "first_value", "lag", "last_value", "lead", "nth_value",
+            "ntile", "percent_rank", "rank", "row_number");
+
+    private QueryByExampleSqlValidator() {
+    }
+
+    /** Shared recognition of side-effect-free built-ins; does not change reporting SQL policy. */
+    public static boolean isKnownReadOnlyBuiltin(String name) {
+        return name != null && ALLOWED_FUNCTIONS.contains(name.toLowerCase(Locale.ROOT));
+    }
+
+    /**
+     * Validates SQL and returns the same text wrapped for the trusted JDBC boundary.
+     *
+     * @param sql request-submitted SQL to validate
+     * @param properties application properties containing a non-blank {@code db_name}
+     * @return the unchanged SQL represented as {@link LegacyJdbcQuery.TrustedSql}
+     * @throws QueryByExampleValidationException if the SQL is empty, cannot be parsed,
+     *         is not one allowed {@code SELECT}, or references an unapproved schema or operation
+     */
+    public static LegacyJdbcQuery.TrustedSql validate(String sql, Properties properties)
+            throws QueryByExampleValidationException {
+        return validate(sql, properties, false);
+    }
+
+    /** Validates one template statement after its placeholders are converted to JDBC parameters. */
+    public static LegacyJdbcQuery.TrustedSql validateTemplateStatement(String sql, Properties properties)
+            throws QueryByExampleValidationException {
+        return validate(sql, properties, true);
+    }
+
+    private static LegacyJdbcQuery.TrustedSql validate(String sql, Properties properties, boolean template)
+            throws QueryByExampleValidationException {
+        validateSqlText(sql);
+        Select select = parseSingleSelect(sql, template);
+        String syntax = stripQuotedSections(sql);
+        rejectUnsafeTextOperations(syntax);
+        rejectUnsafeExpressionsAndTables(select, applicationSchema(properties), syntax, template);
+        try {
+            return template ? LegacyJdbcQuery.trustedReportSelectSql(sql) : LegacyJdbcQuery.trustedSelectSql(sql);
+        } catch (SQLException e) {
+            throw new QueryByExampleValidationException(e.getMessage(), e);
+        }
+    }
+
+    private static void validateSqlText(String sql) throws QueryByExampleValidationException {
+        if (sql == null) {
+            throw new QueryByExampleValidationException("SQL query must not be empty");
+        }
+        if (sql.length() > MAX_SQL_CHARACTERS) {
+            throw new QueryByExampleValidationException("SQL query exceeds the allowed length");
+        }
+        if (sql.isBlank()) {
+            throw new QueryByExampleValidationException("SQL query must not be empty");
+        }
+    }
+
+    private static Select parseSingleSelect(String sql, boolean template) throws QueryByExampleValidationException {
+        Statement statement;
+        try {
+            statement = CCJSqlParserUtil.parse(sql);
+        } catch (JSQLParserException | RuntimeException e) {
+            throw new QueryByExampleValidationException("The query could not be parsed as a single SELECT", e);
+        }
+
+        if (!(statement instanceof Select select) || (!template && containsSetOperation(select))) {
+            throw new QueryByExampleValidationException(
+                    template ? "Only SELECT statements are allowed" : "Only one SELECT statement is allowed");
+        }
+        return select;
+    }
+
+    private static void rejectUnsafeTextOperations(String sqlWithoutQuotedSections)
+            throws QueryByExampleValidationException {
+        if (LOCKING_SELECT.matcher(sqlWithoutQuotedSections).find()) {
+            throw new QueryByExampleValidationException("Locking SELECT statements are not allowed");
+        }
+        if (OUTPUT_OR_PROCEDURE_OPERATION.matcher(sqlWithoutQuotedSections).find()) {
+            throw new QueryByExampleValidationException("SELECT output operations are not allowed");
+        }
+    }
+
+    static String applicationSchema(Properties properties) throws QueryByExampleValidationException {
+        String configuredName = properties == null ? null : properties.getProperty("db_name");
+        if (configuredName == null || configuredName.isBlank()) {
+            throw new QueryByExampleValidationException("The application database schema is not configured");
+        }
+        String schema = configuredName.split("\\?", 2)[0].trim();
+        if (schema.isEmpty()) {
+            throw new QueryByExampleValidationException("The application database schema is not configured");
+        }
+        return unquoteIdentifier(schema);
+    }
+
+    private static void rejectUnsafeExpressionsAndTables(
+            Select select, String applicationSchema, String syntax, boolean template)
+            throws QueryByExampleValidationException {
+        SqlSafetyVisitor visitor = new SqlSafetyVisitor();
+        try {
+            visitor.getTables((Statement) select);
+        } catch (RuntimeException e) {
+            throw new QueryByExampleValidationException("The query table references could not be validated", e);
+        }
+        if (visitor.outputOperation) {
+            throw new QueryByExampleValidationException("SELECT output operations are not allowed");
+        }
+        if (visitor.lockingOperation) {
+            throw new QueryByExampleValidationException("Locking SELECT statements are not allowed");
+        }
+        if (!template && visitor.setOperation) {
+            throw new QueryByExampleValidationException("Set operations are not allowed");
+        }
+        if (visitor.variables) {
+            throw new QueryByExampleValidationException("Session and system variables are not allowed");
+        }
+        if (visitor.disallowedFunction || PROHIBITED_FUNCTION.matcher(syntax).find()) {
+            throw new QueryByExampleValidationException("The query uses a function outside the allowed set");
+        }
+        if (SELECT_KEYWORD.matcher(syntax).results().count() > visitor.queryBlocks.size()) {
+            throw new QueryByExampleValidationException("The query could not be fully analyzed");
+        }
+        Set<String> tables = new HashSet<>();
+        for (String table : visitor.tableReferences) {
+            tables.add(checkTableReference(table, applicationSchema));
+        }
+        if (template) {
+            checkReportingGrants(tables, visitor);
+        }
+    }
+
+    private static void checkReportingGrants(Set<String> tables, SqlSafetyVisitor visitor)
+            throws QueryByExampleValidationException {
+        ReportingGrantList grants;
+        try {
+            grants = ReportingGrantList.fromClasspath();
+        } catch (IOException | IllegalArgumentException e) {
+            throw new QueryByExampleValidationException("The reporting grant list cannot be read", e);
+        }
+        for (String table : tables) {
+            ReportingGrantList.Entry grant = grants.find(table, true).filter(ReportingGrantList.Entry::reportable)
+                    .orElseThrow(() -> new QueryByExampleValidationException(
+                            "Queries may only read tables the reporting account is granted"));
+            if (!grant.excludedColumns().isEmpty()) {
+                if (visitor.wildcard) {
+                    throw new QueryByExampleValidationException(
+                            "Name the columns to read from a table that has hidden columns");
+                }
+                if (visitor.columns.stream().anyMatch(grant::hides)) {
+                    throw new QueryByExampleValidationException("Queries may not read hidden columns");
+                }
+            }
+        }
+    }
+
+    private static String checkTableReference(String table, String applicationSchema)
+            throws QueryByExampleValidationException {
+        String normalizedTable = unquoteIdentifier(table);
+        int lastDot = normalizedTable.lastIndexOf('.');
+        if (lastDot > 0) {
+            String qualifier = normalizedTable.substring(0, lastDot);
+            if (!canonicalIdentifier(qualifier).equals(canonicalIdentifier(applicationSchema))) {
+                throw new QueryByExampleValidationException("Queries may only read the application database schema");
+            }
+        }
+        String unqualifiedTable = lastDot >= 0 ? normalizedTable.substring(lastDot + 1) : normalizedTable;
+        if (SECURITY_SENSITIVE_TABLES.contains(canonicalIdentifier(unqualifiedTable))) {
+            throw new QueryByExampleValidationException(
+                    "Queries may not read restricted tables holding credentials, keys, sessions or integration settings");
+        }
+        return unqualifiedTable;
+    }
+
+    private static boolean containsSetOperation(Select select) {
+        if (select instanceof SetOperationList) {
+            return true;
+        }
+        return select instanceof ParenthesedSelect parenthesedSelect
+                && containsSetOperation(parenthesedSelect.getSelect());
+    }
+
+    private static String stripQuotedSections(String sql) {
+        StringBuilder stripped = new StringBuilder(sql.length());
+        char quote = '\0';
+        int i = 0;
+        while (i < sql.length()) {
+            char current = sql.charAt(i);
+            char next = i + 1 < sql.length() ? sql.charAt(i + 1) : '\0';
+            if (quote == '\0') {
+                quote = sqlQuoteDelimiter(current);
+                stripped.append(quote == '\0' ? current : ' ');
+                i++;
+            } else if (current == quote && next == quote) {
+                stripped.append("  ");
+                i += 2;
+            } else {
+                if (current == quote) {
+                    quote = '\0';
+                }
+                stripped.append(' ');
+                i++;
+            }
+        }
+        return stripped.toString();
+    }
+
+    private static char sqlQuoteDelimiter(char candidate) {
+        return candidate == '\'' || candidate == '"' || candidate == '`' ? candidate : '\0';
+    }
+
+    private static String unquoteIdentifier(String identifier) {
+        return identifier.replace("`", "").replace("\"", "").trim();
+    }
+
+    private static String canonicalIdentifier(String identifier) {
+        return identifier.toLowerCase(Locale.ROOT);
+    }
+
+    private static final class SqlSafetyVisitor extends TablesNamesFinder<Void> {
+        private final Set<PlainSelect> queryBlocks = Collections.newSetFromMap(new IdentityHashMap<>());
+        private final Set<String> tableReferences = new HashSet<>();
+        private final Set<String> columns = new HashSet<>();
+        private boolean disallowedFunction;
+        private boolean wildcard;
+        private boolean variables;
+        private boolean outputOperation;
+        private boolean lockingOperation;
+        private boolean setOperation;
+
+        @Override
+        public <S> Void visit(Table table, S context) {
+            // The base finder removes names matching derived-table aliases globally.
+            // Security checks must include physical references even when a name is reused.
+            tableReferences.add(table.getFullyQualifiedName());
+            return super.visit(table, context);
+        }
+
+        @Override
+        public <S> Void visit(Column column, S context) {
+            columns.add(unquoteIdentifier(column.getColumnName()));
+            return super.visit(column, context);
+        }
+
+        @Override
+        public <S> Void visit(AllColumns allColumns, S context) {
+            wildcard = true;
+            return null;
+        }
+
+        @Override
+        public <S> Void visit(AllTableColumns allColumns, S context) {
+            wildcard = true;
+            return null;
+        }
+
+        @Override
+        public <S> Void visit(Function function, S context) {
+            List<String> nameParts = function.getMultipartName();
+            checkFunction(function.getName(), nameParts != null && nameParts.size() == 1);
+            visitOrderBy(function.getOrderByElements(), context);
+            visitExpression(function.getNamedParameters(), context);
+            visitLimit(function.getLimit(), context);
+            return super.visit(function, context);
+        }
+
+        @Override
+        public <S> Void visit(AnalyticExpression function, S context) {
+            checkFunction(function.getName(), true);
+            visitExpression(function.getExpression(), context);
+            visitExpression(function.getDefaultValue(), context);
+            visitExpression(function.getOffset(), context);
+            visitExpression(function.getFilterExpression(), context);
+            visitOrderBy(function.getFuncOrderBy(), context);
+            visitWindow(function.getWindowDefinition(), context);
+            visitLimit(function.getLimit(), context);
+            return null;
+        }
+
+        @Override
+        public <S> Void visit(MySQLGroupConcat groupConcat, S context) {
+            visitExpression(groupConcat.getExpressionList(), context);
+            visitOrderBy(groupConcat.getOrderByElements(), context);
+            return null;
+        }
+
+        private void checkFunction(String name, boolean unqualified) {
+            if (!unqualified || name == null || !isKnownReadOnlyBuiltin(unquoteIdentifier(name))) {
+                disallowedFunction = true;
+            }
+        }
+
+        @Override
+        public <S> Void visit(UserVariable variable, S context) {
+            variables = true;
+            return super.visit(variable, context);
+        }
+
+        @Override
+        public <S> Void visit(NextValExpression sequence, S context) {
+            variables = true;
+            return super.visit(sequence, context);
+        }
+
+        @Override
+        public <S> Void visit(PlainSelect select, S context) {
+            if (!queryBlocks.add(select)) {
+                return null;
+            }
+            if ((select.getIntoTables() != null && !select.getIntoTables().isEmpty())
+                    || select.getIntoTempTable() != null) {
+                outputOperation = true;
+            }
+            visitSelectTail(select, context);
+            GroupByElement groupBy = select.getGroupBy();
+            if (groupBy != null) {
+                visitExpression(groupBy.getGroupByExpressionList(), context);
+                if (groupBy.getGroupingSets() != null) {
+                    groupBy.getGroupingSets().forEach(group -> visitExpression(group, context));
+                }
+            }
+            if (select.getWindowDefinitions() != null) {
+                select.getWindowDefinitions().forEach(window -> visitWindow(window, context));
+            }
+            if (select.getJoins() != null) {
+                select.getJoins().forEach(join -> {
+                    if (join.getUsingColumns() != null) {
+                        join.getUsingColumns().forEach(column -> visit(column, context));
+                    }
+                });
+            }
+            visitExpression(select.getQualify(), context);
+            return super.visit(select, context);
+        }
+
+        @Override
+        public <S> Void visit(SetOperationList operations, S context) {
+            setOperation = true;
+            visitSelectTail(operations, context);
+            return super.visit(operations, context);
+        }
+
+        @Override
+        public <S> Void visit(ParenthesedSelect select, S context) {
+            visitSelectTail(select, context);
+            return super.visit(select, context);
+        }
+
+        private <S> void visitSelectTail(Select select, S context) {
+            if (select.getForMode() != null || select.getForClause() != null
+                    || select.getForUpdateTable() != null || select.isSkipLocked()
+                    || select.isNoWait() || select.getWait() != null) {
+                lockingOperation = true;
+            }
+            visitOrderBy(select.getOrderByElements(), context);
+            visitLimit(select.getLimit(), context);
+            visitLimit(select.getLimitBy(), context);
+            if (select.getOffset() != null) {
+                visitExpression(select.getOffset().getOffset(), context);
+            }
+        }
+
+        private <S> void visitWindow(WindowDefinition window, S context) {
+            if (window == null) {
+                return;
+            }
+            visitOrderBy(window.getOrderByElements(), context);
+            visitExpression(window.getPartitionExpressionList(), context);
+            WindowElement frame = window.getWindowElement();
+            if (frame != null) {
+                if (frame.getOffset() != null) {
+                    visitExpression(frame.getOffset().getExpression(), context);
+                }
+                if (frame.getRange() != null) {
+                    visitExpression(frame.getRange().getStart().getExpression(), context);
+                    visitExpression(frame.getRange().getEnd().getExpression(), context);
+                }
+            }
+        }
+
+        private <S> void visitLimit(Limit limit, S context) {
+            if (limit != null) {
+                visitExpression(limit.getOffset(), context);
+                visitExpression(limit.getRowCount(), context);
+                visitExpression(limit.getByExpressions(), context);
+            }
+        }
+
+        private <S> void visitOrderBy(List<OrderByElement> elements, S context) {
+            if (elements != null) {
+                elements.forEach(element -> visitExpression(element.getExpression(), context));
+            }
+        }
+
+        private <S> void visitExpression(Expression expression, S context) {
+            if (expression != null) {
+                expression.accept(this, context);
+            }
+        }
+    }
+}
