@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.SortedSet;
 import java.util.TreeSet;
 
@@ -35,8 +36,17 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  *
  * <p>A move between columns locks both providers, in one order (by provider number), so two users
  * swapping appointments between the same two columns wait for each other instead of deadlocking.
+ * The column the appointment leaves is the one {@link ScheduleMoveValidator} saw; if the appointment
+ * has been moved or edited since, its version has changed and the move is refused as stale.
  * The edit itself is {@link ScheduleManager#updateAppointment}: it joins this transaction, so the
  * lock is held until the moved row commits.</p>
+ *
+ * <p>Nothing is read before the provider locks, and every read after them is a locking read. MariaDB
+ * (11.6 and later, {@code innodb_snapshot_isolation}) takes a REPEATABLE READ transaction's snapshot
+ * at its first plain read, and refuses a later locking read of a row committed after that snapshot
+ * ("Record has changed since last read"). A plain read before the lock wait would therefore make
+ * the waiting move fail exactly when another move has just taken the slot, instead of asking.
+ * {@code ScheduleMovePersisterIntegrationTest} runs that race on H2 and on MariaDB.</p>
  *
  * @since 2026-12-21
  */
@@ -66,26 +76,33 @@ public class ScheduleMovePersister {
      * @param loggedInInfo the caller
      * @param move         the validated move
      * @return the stored appointment, or what the user must confirm first
-     * @throws AppointmentUpdateException {@code NOT_FOUND} for a missing appointment, or the versioned
-     *                                    edit's refusal ({@code STALE_VERSION} and the rest)
+     * @throws AppointmentUpdateException {@code NOT_FOUND} for a missing appointment,
+     *                                    {@code STALE_VERSION} for one changed since the check, or the
+     *                                    versioned edit's own refusal
      * @throws SecurityException          when the caller may not write the patient's appointment
      */
     @Transactional
     public Outcome store(LoggedInInfo loggedInInfo, ScheduleMoveValidator.Move move) {
-        Appointment current = appointmentDao.find(move.appointmentNo());
-        if (current == null) {
-            throw new AppointmentUpdateException(AppointmentUpdateException.Reason.NOT_FOUND);
-        }
         SortedSet<String> providers = new TreeSet<>();
         providers.add(move.providerNo());
-        if (current.getProviderNo() != null) {
-            providers.add(current.getProviderNo());
+        if (move.sourceProviderNo() != null) {
+            providers.add(move.sourceProviderNo());
         }
         for (String providerNo : providers) {
             // A historical row can name a provider no longer on file; only the target must exist.
             if (!scheduleDateDao.lockProviderForScheduleChange(providerNo) && providerNo.equals(move.providerNo())) {
                 return Outcome.targetRefused();
             }
+        }
+        // Provider first, then the rows: the booking path's lock order.
+        Appointment current = appointmentDao.findForUpdate(move.appointmentNo());
+        if (current == null) {
+            throw new AppointmentUpdateException(AppointmentUpdateException.Reason.NOT_FOUND);
+        }
+        if (!Objects.equals(current.getProviderNo(), move.sourceProviderNo())
+                || !current.getEditVersion().equals(move.editVersion())) {
+            // Changed since the check: the column it leaves may not be the one locked above.
+            throw new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION);
         }
         List<String> confirm = new ArrayList<>(move.template());
         if (ScheduleMoveValidator.overlaps(appointmentDao.findDayForBooking(move.providerNo(),

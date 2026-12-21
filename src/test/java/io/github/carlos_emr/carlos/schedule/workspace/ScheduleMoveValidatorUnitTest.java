@@ -12,10 +12,12 @@ import static io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspaceFi
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -23,6 +25,7 @@ import static org.mockito.Mockito.when;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -77,6 +80,16 @@ class ScheduleMoveValidatorUnitTest {
         when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), anyString())).thenReturn(true);
         when(templateComposer.codeAt(anyString(), any(), any())).thenReturn(Optional.empty());
         when(appointmentDao.findDayForAvailability(anyString(), any())).thenReturn(sameDay);
+        when(appointmentDao.find(anyInt())).thenAnswer(call -> stored(call.getArgument(0), SELF, 1_766_300_000_000L));
+    }
+
+    /** The appointment as stored, booked with {@code providerNo} at the given version. */
+    private static Appointment stored(int id, String providerNo, long version) {
+        Appointment appointment = new Appointment();
+        appointment.setId(id);
+        appointment.setProviderNo(providerNo);
+        appointment.setUpdateDateTime(new Date(version));
+        return appointment;
     }
 
     private static MockHttpServletRequest move(String... overrides) {
@@ -392,8 +405,49 @@ class ScheduleMoveValidatorUnitTest {
         assertThat(result.status()).isEqualTo(200);
         assertThat(result.error()).isNull();
         assertThat(result.confirm()).isNull();
-        assertThat(result.move()).isEqualTo(new ScheduleMoveValidator.Move(42, "1766300000000", OTHER,
+        assertThat(result.move()).isEqualTo(new ScheduleMoveValidator.Move(42, "1766300000000", SELF, OTHER,
                 new ScheduleWallClock.Stored(LocalDate.of(2026, 12, 22), LocalTime.of(10, 30), LocalTime.of(10, 59)),
                 List.of(), Set.of("overlap")));
+    }
+
+    @Test
+    @DisplayName("an appointment removed since the page drew it is 404 before the slot is checked")
+    void shouldRefuseNotFound_whenAppointmentRemoved() {
+        when(appointmentDao.find(anyInt())).thenReturn(null);
+
+        ScheduleMoveValidator.Result result = validator.validate(move(), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(404);
+        assertThat(result.error()).isEqualTo("notFound");
+        assertThat(result.confirm()).isNull();
+        verifyNoInteractions(templateComposer);
+        verify(appointmentDao, never()).findDayForAvailability(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("an appointment changed since the page drew it is 409 before anything is asked")
+    void shouldRefuseStale_whenVersionChanged() {
+        when(appointmentDao.find(anyInt())).thenReturn(stored(42, SELF, 1_766_300_001_000L));
+        templateRule("Yes");
+
+        ScheduleMoveValidator.Result result = validator.validate(move(), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(409);
+        assertThat(result.error()).isEqualTo("stale");
+        assertThat(result.confirm()).isNull();
+        verifyNoInteractions(templateComposer);
+        verify(appointmentDao, never()).findDayForAvailability(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("an accepted move names the column the appointment leaves, or none for a row without one")
+    void shouldCarrySourceColumn_whenAccepted() {
+        when(appointmentDao.find(anyInt())).thenReturn(stored(42, null, 1_766_300_000_000L));
+
+        ScheduleMoveValidator.Result result = validator.validate(move(), info, VIEW);
+
+        assertThat(result.accepted()).isTrue();
+        assertThat(result.move().sourceProviderNo()).isNull();
+        assertThat(result.move().providerNo()).isEqualTo(OTHER);
     }
 }

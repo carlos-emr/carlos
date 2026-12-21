@@ -53,7 +53,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 @DisplayName("ScheduleWorkspaceMoveAction")
 class ScheduleWorkspaceMoveActionUnitTest {
 
-    private static final ScheduleMoveValidator.Move MOVE = new ScheduleMoveValidator.Move(42, "1766300000000", OTHER,
+    private static final ScheduleMoveValidator.Move MOVE = new ScheduleMoveValidator.Move(42, "1766300000000",
+            SELF, OTHER,
             new ScheduleWallClock.Stored(LocalDate.of(2026, 12, 22), LocalTime.of(10, 30), LocalTime.of(10, 59)),
             List.of(), Set.of());
 

@@ -122,9 +122,11 @@ The appointment table stores the last minute (`09:14`); the calendar uses an exc
 1. every field is well formed, including the version the page drew (400);
 2. the target column is one the caller's selector offers (403);
 3. the interval is not empty and ends on the day it starts (422 `crossesMidnight`);
-4. the target slot's template rule: `Day` and `Wk` codes refuse a date outside their window
+4. the appointment still exists (404 `notFound`) and is still the version the page drew (409
+   `stale`), so a changed appointment is refused before the user is asked anything;
+5. the target slot's template rule: `Day` and `Wk` codes refuse a date outside their window
    (422), and a `Yes` code, or an on-call `Onc` code on another day, needs confirmation (428);
-5. an overlap with another active appointment of that provider, including the morning part of
+6. an overlap with another active appointment of that provider, including the morning part of
    an overnight appointment from the day before, needs confirmation (428).
 
 A 428 answer names each warning that applies in `confirm` (`confirmBooking`, `confirmOnCall`,
@@ -132,14 +134,22 @@ A 428 answer names each warning that applies in `confirm` (`confirmBooking`, `co
 `acknowledged` set to the comma list of every code the user confirmed. A confirmation covers only
 the warning it names: a warning that appears between the two requests is asked about again.
 
-`ScheduleMovePersister` then stores the move in one transaction. It takes the provider row locks
-every booking path takes (`ScheduleDateDao.lockProviderForScheduleChange`), for the current and
-the target provider in a fixed order, so no other booking or move can change either schedule
-until the commit. Under those locks it reads the target day again (`findDayForBooking`) and
-answers 428 when an overlap the user did not confirm has appeared since the check. It then calls
-`ScheduleManager.updateAppointment` in the same transaction, which locks the row, checks the
-version (409 when it changed), archives the old row and checks the caller's write access to the
-patient.
+`ScheduleMovePersister` then stores the move in one transaction. It first takes the provider row
+locks every booking path takes (`ScheduleDateDao.lockProviderForScheduleChange`), for the column
+the validator saw the appointment in and the target column, in a fixed order, so no other booking
+or move can change either schedule until the commit. Only then does it read anything, and only
+with locking reads: the appointment (`findForUpdate`; 404 when it is gone, 409 when its column or
+version changed) and the target day (`findDayForBooking`), answering 428 when an overlap the user
+did not confirm has appeared since the check. It then calls `ScheduleManager.updateAppointment` in
+the same transaction, which locks the row, checks the version again, archives the old row and
+checks the caller's write access to the patient.
+
+Reading nothing before the locks matters on MariaDB 11.6 and later. With
+`innodb_snapshot_isolation` (on by default) a REPEATABLE READ transaction's snapshot starts at its
+first plain read, and a later locking read of a row committed after it fails with "Record has
+changed since last read". A move that read the appointment and then waited for another move's
+lock would fail that way instead of asking about the overlap. `ScheduleMovePersisterIntegrationTest`
+runs two moves into one free slot at once, on H2 and on MariaDB.
 
 The confirmations for billed appointments and moves to another provider are asked in the browser,
 before the request is sent, when the provider's **Confirm before moving billed or cross-provider

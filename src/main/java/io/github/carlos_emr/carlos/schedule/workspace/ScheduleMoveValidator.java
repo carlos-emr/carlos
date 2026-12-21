@@ -32,6 +32,8 @@ import jakarta.servlet.http.HttpServletRequest;
  *   <li>the target column is one the caller's own selector offers: 403;</li>
  *   <li>the interval is not empty and ends on the day it starts, as an appointment row stores one
  *       date: 422 {@code crossesMidnight};</li>
+ *   <li>the appointment still exists (404 {@code notFound}) and is still the version the page drew
+ *       (409 {@code stale});</li>
  *   <li>the target slot's template rule, as the legacy booking prompt: a same-day ({@code Day}) or
  *       same-week ({@code Wk}) code refuses a date outside its window (422 {@code templateSameDay}
  *       or {@code templateSameWeek}); a {@code Yes} code, or an on-call ({@code Onc}) code on another
@@ -124,6 +126,17 @@ public class ScheduleMoveValidator {
             return Result.refused(UNPROCESSABLE, "crossesMidnight");
         }
         int id = Integer.parseInt(appointmentNo);
+        // The page's copy must still be the stored one: a moved or edited appointment is refused here,
+        // before the user is asked to confirm anything about it. This plain read also tells the
+        // persister which column the appointment leaves, so it can take that column's lock before it
+        // reads anything itself.
+        Appointment current = appointmentDao.find(id);
+        if (current == null) {
+            return Result.refused(404, "notFound");
+        }
+        if (!version.equals(current.getEditVersion())) {
+            return Result.refused(409, "stale");
+        }
         LocalDate date = start.toLocalDate();
         LocalDate today = LocalDate.now(clock);
         List<String> confirm = new ArrayList<>();
@@ -153,8 +166,8 @@ public class ScheduleMoveValidator {
         if (!acknowledged.containsAll(confirm)) {
             return confirmation(confirm);
         }
-        return new Result(new Move(id, version, providerNo, stored.get(), template, Set.copyOf(acknowledged)),
-                200, null, null);
+        return new Result(new Move(id, version, current.getProviderNo(), providerNo, stored.get(), template,
+                Set.copyOf(acknowledged)), 200, null, null);
     }
 
     /**
@@ -229,14 +242,16 @@ public class ScheduleMoveValidator {
      *
      * @param appointmentNo the appointment
      * @param editVersion   the version the page drew
+     * @param sourceProviderNo the provider the appointment was booked with when the move was checked,
+     *                      or {@code null} for a row with none; the persister locks this column too
      * @param providerNo    the target provider
      * @param stored        the date and times to store
      * @param template      what the target slot's template rule needs confirmed, for the persister's
      *                      second check
      * @param acknowledged  the codes the user confirmed
      */
-    public record Move(int appointmentNo, String editVersion, String providerNo, ScheduleWallClock.Stored stored,
-                       List<String> template, Set<String> acknowledged) {
+    public record Move(int appointmentNo, String editVersion, String sourceProviderNo, String providerNo,
+                       ScheduleWallClock.Stored stored, List<String> template, Set<String> acknowledged) {
     }
 
     /**
