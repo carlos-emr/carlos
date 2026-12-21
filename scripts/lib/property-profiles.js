@@ -16,6 +16,7 @@ const PROFILES = Object.freeze({
   'private-consent': {privateConsentEnabled: 'true',STUDENT_PARTICIPATION_CONSENT:'false'},
   'appointment-options': {mc_number: 'true', emailApptReminder: 'yes'},
   'appointment-lock-expiry': {appointment_locking_timeout: '20', allowMultipleSameDayGroupAppt: 'yes'},
+  'on-billing-single-click': {onBillingSingleClick: 'yes'},
 });
 function propertiesFor(name, env = process.env) {
   if (!Object.hasOwn(PROFILES, name)) throw new Error(`Unknown property profile ${name}`);

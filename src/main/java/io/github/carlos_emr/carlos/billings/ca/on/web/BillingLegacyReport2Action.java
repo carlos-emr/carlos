@@ -23,13 +23,16 @@
 package io.github.carlos_emr.carlos.billings.ca.on.web;
 
 import java.io.File;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.billing.CA.ON.util.EDTFolder;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingMohReportHtmlComposer;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingLegacyReportViewModel;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -125,10 +128,25 @@ public class BillingLegacyReport2Action extends ActionSupport {
             }
         }
 
+        // Transform on the server: browsers no longer offer XSLTProcessor (Chromium 161).
+        // xslName is only ever "ES" or "OU", so the resource path is fixed.
+        String reportHtml = "";
+        boolean renderFailed = false;
+        if (!filename.isEmpty()) {
+            Optional<String> html;
+            try (InputStream stylesheet = ServletActionContext.getServletContext()
+                    .getResourceAsStream("/billing/CA/ON/" + xslName + ".xsl")) {
+                html = BillingMohReportHtmlComposer.compose(fileContents, stylesheet);
+            }
+            reportHtml = html.orElse("");
+            renderFailed = html.isEmpty();
+        }
+
         BillingLegacyReportViewModel model = BillingLegacyReportViewModel.builder()
                 .filename(filename)
                 .xslName(xslName)
-                .fileContents(fileContents)
+                .reportHtml(reportHtml)
+                .renderFailed(renderFailed)
                 .build();
         request.setAttribute("lreportModel", model);
 

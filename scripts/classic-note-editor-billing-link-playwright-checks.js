@@ -14,7 +14,8 @@
  * window.opener. The editor shows the "add billing" button (billing role, not a TORONTO_RFQ install);
  * the E-Chart's own inline editor does not. The check clicks the button and follows the window it opens.
  *
- * Steps: the button opens an address whose path is the application's /billing with the context path
+ * Steps: the editor's Sign and include-issues checkboxes and its issue-row selects each have a label
+ * (SonarCloud Web:InputWithoutLabelCheck); the button opens an address whose path is the application's /billing with the context path
  * exactly once; the popup is a usable billing page (the strict-page harness refuses an error page)
  * that names the owned patient; the address carries the owned patient's demographic_no and no other.
  *
@@ -25,11 +26,11 @@ const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');
 
 /**
- * Closing the editor reloads its opener (the editor's own window.opener.location.reload), and the chart
- * sends its note-lock release as a beacon from pagehide, which Chromium reports as an aborted "ping" once
- * the document is gone. That is the browser abandoning a load, not an application failure. Excuse exactly
- * those entries recorded since `mark` (a ping to CaseManagementEntry, ERR_ABORTED), and only after the
- * caller saw the chart reload; every other failure stays a finding.
+ * Opening the editor reloads its opener (the editor's init() calls window.opener.location.reload), and
+ * the chart sends its note-lock release as a beacon from pagehide, which Chromium reports as an aborted
+ * "ping" once the document is gone. That is the browser abandoning a load, not an application failure.
+ * Excuse exactly those entries recorded since `mark` (a ping to CaseManagementEntry, ERR_ABORTED), and
+ * only after the caller saw the chart reload; every other failure stays a finding.
  */
 function consumeUnloadBeacons(recorder, mark) {
   for (let i = recorder.requestFailures.length - 1; i >= mark; i--) {
@@ -43,24 +44,56 @@ function consumeUnloadBeacons(recorder, mark) {
 
 const ADD_BILLING = 'input[type="button"][value="add billing"]';
 
-async function workflow(s) {
+/**
+ * Opens the classic note editor from the chart window, waits for the chart reload the editor's init()
+ * starts, runs `use(editor)`, then closes the editor and lets the chart settle.
+ */
+async function withEditor(s, use) {
   const { patient, provider, context, config, recorder } = s;
+  const chart = await s.chart();
+  const mark = recorder.requestFailures.length;
+  let chartReloads = 0;
+  chart.on('load', () => { chartReloads++; });
+  // Opened from the chart window, as the classic editor's own entry points do: its init and unload
+  // handlers read window.opener, and a page opened by direct navigation raises uncaught TypeErrors.
+  const editorUrl = h.appUrl(config.baseUrl, `/CaseManagementEntry?${new URLSearchParams({
+    method: 'edit', note_edit: 'new', from: 'casemgmt', demographicNo: patient, providerNo: provider })}`);
+  const [editor] = await Promise.all([
+    context.waitForEvent('page', { timeout: 20000 }),
+    chart.evaluate(url => { window.open(url, '_blank'); }, editorUrl),
+  ]);
+  try {
+    await editor.waitForLoadState('load');
+    // init() runs from the editor's body onload; nothing reloads the chart when the editor closes.
+    for (let waited = 0; chartReloads === 0 && waited < 20000; waited += 250) await editor.waitForTimeout(250);
+    h.assert(chartReloads > 0, 'Opening the classic editor did not reload the chart window that opened it');
+    await chart.waitForLoadState('load');
+    await use(editor);
+  } finally {
+    if (!editor.isClosed()) await editor.close().catch(() => {});
+    await chart.waitForLoadState('load').catch(() => {});
+    await chart.waitForTimeout(2000);
+    if (chartReloads > 0) consumeUnloadBeacons(recorder, mark);
+  }
+}
+
+async function workflow(s) {
+  const { patient, context, config } = s;
   const contextPath = new URL(config.baseUrl).pathname.replace(/\/+$/, '');
 
-  await s.step('The add billing button opens the billing route with the context path exactly once', async () => {
-    const chart = await s.chart();
-    const mark = recorder.requestFailures.length;
-    let chartReloads = 0;
-    chart.on('load', () => { chartReloads++; });
-    // Opened from the chart window, as the classic editor's own entry points do: its init and unload
-    // handlers read window.opener, and a page opened by direct navigation raises uncaught TypeErrors.
-    const editorUrl = h.appUrl(config.baseUrl, `/CaseManagementEntry?${new URLSearchParams({
-      method: 'edit', note_edit: 'new', from: 'casemgmt', demographicNo: patient, providerNo: provider })}`);
-    const [editor] = await Promise.all([
-      context.waitForEvent('page', { timeout: 20000 }),
-      chart.evaluate(url => { window.open(url, '_blank'); }, editorUrl),
-    ]);
-    await editor.waitForLoadState('domcontentloaded');
+  await s.step('The editor names its Sign, include-issues and issue-row controls by label', () => withEditor(s, async editor => {
+    await editor.locator(ADD_BILLING).first().waitFor({ state: 'visible', timeout: 30000 });
+    for (const [label, name] of [['Sign', 'sign'], ['include checked issues in note', 'includeIssue']]) {
+      const control = editor.getByLabel(label, { exact: true });
+      h.assert(await control.count() === 1, `No single control is labelled "${label}"`);
+      h.assert(await control.getAttribute('name') === name, `The control labelled "${label}" is not ${name}`);
+    }
+    const unlabelled = await editor.locator('select[name^="issueCheckList["]').evaluateAll(
+      selects => selects.filter(select => !select.labels || select.labels.length === 0).map(select => select.name));
+    h.assert(unlabelled.length === 0, `Issue-row selects without a label: ${unlabelled.join(', ')}`);
+  }));
+
+  await s.step('The add billing button opens the billing route with the context path exactly once', () => withEditor(s, async editor => {
     const button = editor.locator(ADD_BILLING).first();
     await button.waitFor({ state: 'visible', timeout: 30000 });
     const billing = await s.popup(editor, button, 'classic add billing');
@@ -78,14 +111,8 @@ async function workflow(s) {
       h.assert(served.status() === 200, `The billing address answered ${served.status()}, not 200`);
     } finally {
       if (!billing.isClosed()) await billing.close().catch(() => {});
-      if (!editor.isClosed()) await editor.close().catch(() => {});
-      // The editor reloads the chart on close; let that settle before judging the page's failures.
-      await chart.waitForLoadState('load').catch(() => {});
-      await chart.waitForTimeout(2000);
-      h.assert(chartReloads > 0, 'Closing the classic editor did not reload the chart window that opened it');
-      consumeUnloadBeacons(recorder, mark);
     }
-  });
+  }));
 }
 
 module.exports = { workflow };

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingLegacyReportViewModel.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "sourceBlob": "08e3fcb1b91749231399b59f19f59d06adbe3d89"
+  },
+  "evidenceSha256": "898a8e653217a2006bdd27713a507ad410ce00193bf8c61560f59729312c0fbe"
+}

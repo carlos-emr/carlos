@@ -8342,11 +8342,28 @@
       ],
       "timeoutSec": 1200,
       "env": [
-        "OHIP_DISK_DIR",
+        "OHIP_DISK_DIR"
+      ],
+      "notes": "Checks Ontario bill entry, corrections, batch and INR, provider claim files and creator attribution against committed synthetic rows and the generated and regenerated file bytes. Single-click service entry, which needs onBillingSingleClick=yes at startup, is billing-on-single-click under its own profile.",
+      "fixtures": "Owned FAKE- patients, billers, a private two-provider billing team and throwaway login, fee codes, claims and two-member OHIP disk. Requires an exclusive disposable installed ON host (EXCLUSIVE=1). No submission to MOH or MCEDT."
+    },
+    {
+      "name": "billing-on-single-click",
+      "script": "scripts/billing-on-single-click-playwright-checks.js",
+      "tiers": [
+        "core"
+      ],
+      "assertsDatabase": true,
+      "provinces": [
+        "ON"
+      ],
+      "timeoutSec": 240,
+      "profile": "on-billing-single-click",
+      "env": [
         "ON_BILLING_PROPERTIES"
       ],
-      "notes": "Checks Ontario bill entry, corrections, batch and INR, provider claim files and creator attribution against committed synthetic rows and the generated and regenerated file bytes. The installation enables onBillingSingleClick=yes.",
-      "fixtures": "Owned FAKE- patients, billers, a private two-provider billing team and throwaway login, fee codes, claims and two-member OHIP disk. Requires an exclusive disposable installed ON host (EXCLUSIVE=1). No submission to MOH or MCEDT."
+      "notes": "#7154 A14, moved from billing-on-7154-claims by #7425: with onBillingSingleClick=yes, one click on a service checkbox of the Ontario bill form's code grid adds that code to the bill once. The setting is read at startup, so the check runs only with --profile on-billing-single-click.",
+      "fixtures": "One owned appointment (lib/billing-on-bill-form.js), removed in cleanup; no bill is saved. The profile run switches the disposable install's onBillingSingleClick and restores it."
     },
     {
       "name": "billing-on-7154-remittance",

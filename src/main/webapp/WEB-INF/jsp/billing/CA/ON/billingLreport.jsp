@@ -22,8 +22,8 @@
 --%>
 <%--
   Purpose: Display the Ontario MOH XML report selected by the paired action.
-  Features: transforms report XML with its selected XSL stylesheet and supports printing.
-  Parameters: lreportModel request attribute supplies filename, xslName and fileContents.
+  Features: shows the report the action transformed with its XSL stylesheet, and supports printing.
+  Parameters: lreportModel request attribute supplies filename, xslName, reportHtml and renderFailed.
   @since 2026-07-07
   Keep request setup in the paired action and use CARLOS encoding helpers
   for dynamic output rendered by the page.
@@ -38,8 +38,8 @@
 <%@ page errorPage="/WEB-INF/jsp/error/errorpage.jsp" %>
 <%--
     File-read + XSL-name resolution moved to BillingLegacyReport2Action; the
-    ${lreportModel} request attribute now exposes filename, xslName, and
-    fileContents. _admin.billing w is enforced by the action.
+    ${lreportModel} request attribute now exposes filename, xslName, reportHtml
+    and renderFailed. _admin.billing w is enforced by the action.
 --%>
 
 <html>
@@ -50,8 +50,6 @@
         <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/billing.css">
         <link rel="stylesheet" type="text/css" media="all"
               href="${pageContext.request.contextPath}/share/css/extractedFromPages.css"/>
-
-        <script src="${pageContext.request.contextPath}/js/billing-moh-report.js" defer></script>
 
         <style>
             @media print {
@@ -74,11 +72,14 @@
             </td>
         </tr>
     </table>
-    <div id="MOHreportError" role="alert" hidden>Could not display the selected MOH report. Check that the file is a valid MOH XML report and try again.</div>
-    <div id="MOHreport"></div>
-    <label for="MOHreportSource" hidden>MOH report source</label>
-    <textarea id="MOHreportSource" hidden
-              data-stylesheet="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/billing/CA/ON/${carlos:forHtmlAttribute(lreportModel.xslName)}.xsl"><carlos:encode value="${lreportModel.fileContents}"/></textarea>
+    <div id="MOHreportError" role="alert" ${lreportModel.renderFailed ? '' : 'hidden'}>Could not display the selected MOH report. Check that the file is a valid MOH XML report and try again.</div>
+    <%--
+        reportHtml is markup, written as is: BillingMohReportHtmlComposer produced it on the server
+        with one of the two bundled stylesheets (ES.xsl, OU.xsl), which copy report values only
+        with xsl:value-of, and the XSLT html output method escapes every one of them. The report
+        file itself is never written to the page.
+    --%>
+    <div id="MOHreport">${lreportModel.reportHtml}</div>
 
     </body>
 </html>

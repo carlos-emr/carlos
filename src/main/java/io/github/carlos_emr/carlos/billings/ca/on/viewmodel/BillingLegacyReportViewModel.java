@@ -26,45 +26,51 @@ import io.github.carlos_emr.carlos.billings.ca.on.support.BillingViewStrings;
 
 /**
  * Immutable view model for {@code billingLreport.jsp}, the Ontario MOH
- * report renderer that XSL-transforms an EDT response file into HTML.
+ * report page that shows an EDT response file as HTML.
  *
- * <p>Captures the three pieces the legacy JSP body computed inline:</p>
  * <ul>
- *   <li>{@code fileContents} — the UTF-8 contents of the response file in
- *       {@code ONEDT_INBOX}, or empty when the filename was unsafe (the
- *       legacy guard rejected names containing {@code ".."}).</li>
- *   <li>{@code xslName} — {@code "OU"} or {@code "ES"} chosen by the third
- *       /fourth character of the filename (legacy heuristic).</li>
- *   <li>{@code filename} — the user-supplied filename echoed into the
- *       page for diagnostic / display use.</li>
+ *   <li>{@code reportHtml}: the report as an HTML fragment, transformed on the
+ *       server by {@code BillingMohReportHtmlComposer} with the bundled
+ *       stylesheet, which escapes every report value; empty when no file was
+ *       selected or the file could not be shown.</li>
+ *   <li>{@code renderFailed}: a file was selected but could not be read or
+ *       transformed, so the page shows its error banner.</li>
+ *   <li>{@code xslName}: {@code "OU"} or {@code "ES"} chosen by the third
+ *       and fourth characters of the filename (legacy heuristic).</li>
+ *   <li>{@code filename}: the user-supplied filename.</li>
  * </ul>
  *
  * @since 2026-04-25
  */
 public final class BillingLegacyReportViewModel {
 
-    private final String fileContents;
+    private final String reportHtml;
+    private final boolean renderFailed;
     private final String xslName;
     private final String filename;
 
     private BillingLegacyReportViewModel(Builder b) {
-        this.fileContents = BillingViewStrings.nullToEmpty(b.fileContents);
+        this.reportHtml = BillingViewStrings.nullToEmpty(b.reportHtml);
+        this.renderFailed = b.renderFailed;
         this.xslName = BillingViewStrings.nullToEmpty(b.xslName);
         this.filename = BillingViewStrings.nullToEmpty(b.filename);
     }
 
     public static Builder builder() { return new Builder(); }
 
-    public String getFileContents() { return fileContents; }
+    public String getReportHtml() { return reportHtml; }
+    public boolean isRenderFailed() { return renderFailed; }
     public String getXslName() { return xslName; }
     public String getFilename() { return filename; }
 
     public static final class Builder {
-        private String fileContents;
+        private String reportHtml;
+        private boolean renderFailed;
         private String xslName;
         private String filename;
 
-        public Builder fileContents(String v) { this.fileContents = v; return this; }
+        public Builder reportHtml(String v) { this.reportHtml = v; return this; }
+        public Builder renderFailed(boolean v) { this.renderFailed = v; return this; }
         public Builder xslName(String v) { this.xslName = v; return this; }
         public Builder filename(String v) { this.filename = v; return this; }
 
