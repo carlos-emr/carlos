@@ -1151,7 +1151,7 @@
                             <td></td>
                             <td><input type="checkbox" name="pg1_ResMegCord"
                                     <%= props.getProperty("pg1_ResMegCord", "") %> @oscar.formDB
-                                       dbType="tinyint(1)"/> MEG. BELOW CORDS
+                                       dbType="tinyint(1)"/> MEC. BELOW CORDS
                             </td>
                             <td><input type="checkbox" name="pg1_ResStoSuct"
                                     <%= props.getProperty("pg1_ResStoSuct", "") %> @oscar.formDB

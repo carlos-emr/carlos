@@ -27,6 +27,7 @@ Files: database/mysql/migration/common/V1.0.59.89__native_form_ledger.sql
        database/mysql/migration/on/V1.0.59.92__preserve_antenatal_2020_history.sql
        docs/native-forms/bc-wcb.md
        docs/native-forms/schema/*.schema.json
+       docs/native-forms/stable-2026-differences.md
        docs/native-forms/storage/contracts.py
        docs/native-forms/storage/mariadb_fixture.py
        docs/native-forms/storage/optional-invoice.sql

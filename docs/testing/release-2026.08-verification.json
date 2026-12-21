@@ -14116,7 +14116,7 @@
       ]
     },
     "src/main/resources/oscarResources_en.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Check for one pair of parentheses on the transfer note in each locale. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Check for one pair of parentheses on the transfer note in each locale. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
@@ -14138,7 +14138,7 @@
       ]
     },
     "src/main/resources/oscarResources_fr.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
@@ -14160,7 +14160,7 @@
       ]
     },
     "src/main/resources/oscarResources_es.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
@@ -14182,7 +14182,7 @@
       ]
     },
     "src/main/resources/oscarResources_pl.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
@@ -14204,7 +14204,7 @@
       ]
     },
     "src/main/resources/oscarResources_pt_BR.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
@@ -26250,7 +26250,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formBCNewBorn2008pg1.jsp": {
-      "reason": "The 2008 BC Newborn page 1 uses the shared labels. The physical examination keeps 12 numbered observations. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
+      "reason": "The 2008 BC Newborn page 1 uses the shared labels. The physical examination keeps 12 numbered observations. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. Check both 100 bpm thresholds, the Apgar legends, transition heading and three signer positions against the printed 2008 edition.",
       "tests": [
         "scripts/form-bc-newborn-labels.test.js",
         "scripts/native-form-integrity.test.js"
@@ -26294,7 +26294,7 @@
       ]
     },
     "src/main/webapp/WEB-INF/jsp/form/formbcnewbornpg1.jsp": {
-      "reason": "The original BC Newborn page 1 uses the shared labels. The physical examination keeps 12 numbered observations. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels.",
+      "reason": "The original BC Newborn page 1 uses the shared labels. The physical examination keeps 12 numbered observations. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. Confirm MEC on the original suction checkbox without changing the earlier scoring rubric.",
       "tests": [
         "scripts/form-bc-newborn-labels.test.js",
         "scripts/native-form-integrity.test.js"

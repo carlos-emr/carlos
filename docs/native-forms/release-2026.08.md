@@ -6,6 +6,8 @@ Use the [49-form results](release-trials.md) to distinguish baseline tests, migr
 
 See the [repeated installation and recovery checks](replay-and-recovery.md) for the 47 imported workflows, clock alignment, latest shortcuts and XML registration limits.
 
+Track the original observations, reasons for corrections and evidence in the [Stable 2026 differences register](stable-2026-differences.md). Its screen counts identify the builds that were compared.
+
 ## Reference builds and scope
 
 Use [OSCAR 19 Stable 2026](https://bitbucket.org/oscaremr/oscar/src/b425be066fa17f7dff0a4e0ee58e41bf89b83d81/) for current comparisons. The stable branch, the build 5040 manifest and the June 13 release record identify the same source revision. Track the application and schema independently. A 19.5036 application on a 5040 database is an earlier compatibility test.
@@ -78,6 +80,8 @@ The application at `a4822e65a0` opened 58 imported visits from 47 workflows on s
 * The study forms used a separate chart with 22 imported visits across ten workflows. The trial verified 1,466 original cells after 31 additional saves. Eight visits used mapped IDs in the test fixture to avoid collisions. The comparison retained the source identifiers and did not alter the original charts.
 * The Rourke 2017 import preserved 3,794 cells across two visits. Three manual submissions and one autosave created four further revisions. The BC-AR 2020 trial retained 185 source rows across seven visits. After restoration, six pages for each of eight visits exposed 9,152 controls. Three supported print requests succeeded. An unsupported selection produced an explicit HTTP 422. A further save and print check verified the ultrasound age of 20 weeks and 3 days with both dates unchanged.
 
+A second rehearsal on `18ac1b1870` opened eight Stable study visits using the original IDs and compared all 776 cells and 728 displayed fields with the earlier mapped-ID trial. The full backup retained all demonstration rows. Only a separate synthetic database was initialized without five chart 1 rows whose IDs collided. All 410 cells in those five rows matched the unmodified backup. This is a test fixture procedure. A clinical transfer must stop on unresolved identity conflicts. Twelve appends plus a new caregiver record produced 13 receipts. All 39 prior receipts stayed intact.
+
 For the 107 opening comparisons, 75 original CARLOS screens matched every pixel on the first pass. With the same date displayed, 98 matched. Check the nine differences on BC-AR 2012 page 3, the two three-page BC Newborn forms, CHF and FDI Function page 9. The Stable reference supplied 102 corresponding screens, of which 36 matched exactly. Stable has no native Rourke 2020. The five Rourke 2020 views all matched CARLOS. These are opening comparisons. The study, Rourke 2017, BC-AR 2020 and detached Rourke 2009 trials have separate evidence.
 
 ### Save and Exit after a browser upgrade
@@ -102,9 +106,15 @@ The modern chart loader returns false even when it starts the request. Its compl
 
 The packaged build at `18ac1b1870` has SHA-256 `68f93406aa9fb73531a375434a727fc7ed57beb416c4e63231b5724e60f69892`. Of 13,316 archive entries, 13,308 matched `96474dbbca` exactly. Changes were limited to three scripts, four hosting pages and the build identifier. Jasper compiled all four pages with source settings 11 and 1.8. Six separate popup trials with synthetic owners covered ordinary Tomcat caching and simulated no-store headers. The warm upgrade fetched the changed callback script and reused only the unchanged popup script. Both panels refreshed once in each trial.
 
+### BC Newborn 1.2.3 and BC Newborn 2008 1.2.5
+
+Match OSCAR 19 Stable 2026 when the printed edition agrees. The earlier form retains its own score descriptions and time threshold. Correct its suction abbreviation to MEC. The 2008 form includes 100 in the upper heart rate category and in the separate time prompt. Use the 2008 respiratory and stimulus descriptions, section 3 heading and RM/RN, RM/RN, MD signer order. The printed table says “Resp. Effort”. Keep the entered scores, time values and signatures exactly as stored. See N01–N04 and A01–A04 in the [differences register](stable-2026-differences.md).
+
+Check the three Apgar time points, pulse, minutes, seconds and all three signatures on screen, on the next revision and on paper. Repeat with marked history, an unmarked import and an absent reference package. Check all discharge pages. Do not replace their MD/RM labels. On the 2008 stillbirth report compare each individual Yes and No mark with its label, including both copies, empty pairs and historic dual answers. The corrected map changes twelve horizontal coordinates.
+
 ### BC Newborn 1.2.2 and BC Newborn 2008 1.2.4
 
-Keep every prior package in the archive with its original manifest. Check that the two gestational age fields still distinguish the antenatal history from the examination. The older edition corrects two English spelling errors in the stillbirth section. The 2008 edition restores the section number for Routine Procedures. The clinical prompts for Apgar scoring, time to heart rate, interventions and signer roles remain unchanged pending review.
+Keep every prior package in the archive with its original manifest. Check that the two gestational age fields still distinguish the antenatal history from the examination. The older edition corrects two English spelling errors in the stillbirth section. The 2008 edition restores the section number for Routine Procedures. These releases predate the clinical wording decision in 1.2.3 and 1.2.5 above.
 
 ### BC Newborn 2008 1.2.3
 
@@ -118,7 +128,7 @@ Keep the original and 2008 forms at version 1.2.0 in the archive when installing
 
 In the physical examination, item 12 is “Other”. The screening, risk and discharge choices called “Other” or “Other hospital” have no examination number. The original edition shows each of the three hyphenated examination terms once. The 2008 heading mentions stillbirths once. The original JSPs also use distinct translation keys for the numbered and unnumbered items. Check the links to the two sheets of Part 2 in the 2008 editor.
 
-Check both appearances of the shared screening and transfer answers after saving the second and third pages of the original form. The 2008 edition has independent answers on those pages. Do not use a caption change to reinterpret a saved selection or to change the APGAR threshold.
+Check both appearances of the shared screening and transfer answers after saving the second and third pages of the original form. The 2008 edition has independent answers on those pages. Never use a caption change to infer a new Apgar score. The original edition retains its own threshold.
 
 ### Reopening Ontario histories
 

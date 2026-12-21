@@ -129,7 +129,9 @@ The unconfigured patient JSP has no package ledger of its own. It distinguishes 
 
 For [BC Newborn 1.2.1](https://github.com/carlos-emr/carlos-forms/tree/be43212e16174d39886c6dc24d1c2e43bfbd05f4), preserve each complete [1.2.0 directory](https://github.com/carlos-emr/carlos-forms/tree/f2973b5a5c52a0d88a008787bf1929f4453bb5ca) under its own manifest digest in the archive. Follow the [BC Newborn checks](release-2026.08.md#bc-newborn-121) for both editions. Confirm that the earlier visit still uses the old caption and that a new visit uses the corrected caption.
 
-Keep the complete 1.2.1 package of the earlier edition when installing 1.2.2. For the 2008 edition, install [1.2.4](https://github.com/carlos-emr/carlos-forms/tree/6252007b1486955679c16587f1ad622b33416b16/bc-newborn-2008) and archive 1.2.3, 1.2.2, 1.2.1 and 1.2.0. A record bound to any of these five releases must open with its own complete definition. Confirm that the Public Health Nurse referral and date on each discharge sheet retain their independent values.
+For the current definitions, install [BC Newborn 1.2.3](https://github.com/carlos-emr/carlos-forms/tree/60788065007c5ce4a567eacc3a894728f1352a3b/bc-newborn) and [BC Newborn 2008 1.2.5](https://github.com/carlos-emr/carlos-forms/tree/60788065007c5ce4a567eacc3a894728f1352a3b/bc-newborn-2008). Retain 1.2.0 through 1.2.2 for the earlier edition and 1.2.0 through 1.2.4 for 2008. This includes [the preceding releases](https://github.com/carlos-emr/carlos-forms/tree/6252007b1486955679c16587f1ad622b33416b16). Each of the eight earlier versions needs its own complete package under its original manifest digest.
+
+Use the [Stable comparison register](stable-2026-differences.md) when verifying the threshold at exactly 100, the Apgar rubric, the two RM/RN signatures and the older suction caption. Display unmarked imports with their current edition. Keep marked revisions on their recorded package. Never infer the original rubric, a new score or a signer identity from a caption change. The two Public Health Nurse referrals and dates on the 2008 discharge sheets retain their own independent answers.
 
 ### Check changes during a save
 

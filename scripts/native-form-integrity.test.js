@@ -248,3 +248,97 @@ test('newborn follow-up keeps the nurse labels of each edition on both discharge
         }
     }
 });
+
+function newbornPage(stem, number = 1) {
+    const directory = path.resolve(__dirname, '../src/main/webapp/WEB-INF/jsp/form');
+    return fs.readFileSync(path.join(directory, stem + 'pg' + number + '.jsp'), 'utf8').replace(/\s+/g, ' ');
+}
+
+function newborn2008Labels(locale) {
+    const file = path.resolve(__dirname, '../src/main/resources/oscarResources_' + locale + '.properties');
+    const rows = fs.readFileSync(file, 'utf8').split(/\r?\n/);
+    const entries = rows.filter(row => row.startsWith('form.bcnewborn.2008.'));
+    const labels = new Map();
+    for (const entry of entries) {
+        const separator = entry.indexOf('=');
+        assert.ok(separator > 0 && entry.slice(separator + 1).trim(), locale + ' / ' + entry);
+        labels.set(entry.slice('form.bcnewborn.2008.'.length, separator), entry.slice(separator + 1));
+    }
+    assert.equal(labels.size, entries.length, locale + ' duplicate translation');
+    return labels;
+}
+
+test('BC Newborn 2008 includes 100 in both heart rate legends and keeps the pulse, minutes and seconds distinct', () => {
+    const jsp = newbornPage('formBCNewBorn2008');
+    assert.ok(jsp.includes('<td>&lt; 100</td> <td>&#8805; 100</td> <td align="center"><input size="1" name="HeartRate1min"'));
+    const pulse = jsp.indexOf('name="Section3HeartRate"');
+    const time = jsp.indexOf("<fmt:message key='form.bcnewborn.2008.timeToHr'/> &#8805;100");
+    const minutes = jsp.indexOf('name="Section3HeartRateMin"');
+    const seconds = jsp.indexOf('name="Section3HeartRateSec"');
+    assert.ok(pulse >= 0 && pulse < time && time < minutes && minutes < seconds);
+    const labels = newborn2008Labels('en');
+    assert.equal(labels.get('timeToHr'), 'Time to HR');
+    assert.equal(labels.get('transitionToOneHour'), '3. Transition to One Hour of Age');
+    assert.ok(jsp.includes("key='form.bcnewborn.2008.transitionToOneHour'"));
+});
+
+test('BC Newborn 2008 keeps the printed Apgar rubric next to each score and reads the split words intact', () => {
+    const jsp = newbornPage('formBCNewBorn2008');
+    const english = newborn2008Labels('en');
+    assert.equal(english.get('respEffort'), 'Resp.\\nEffort');
+    assert.equal(english.get('weakCryHypoventilationLabel'), 'Weak Cry Hypoventilation');
+    assert.equal(english.get('activeWithdrawalLabel'), 'Active Withdrawal');
+    for (const [key, field] of [['weakCryHypoventilation', 'Resp'], ['activeWithdrawal', 'ResptoStim']]) {
+        const legend = jsp.indexOf("key='form.bcnewborn.2008." + key + "'");
+        const end = jsp.indexOf('</tr>', legend);
+        assert.ok(legend >= 0 && end > legend);
+        const row = jsp.slice(jsp.lastIndexOf('<tr', legend), end);
+        assert.ok(row.includes("key='form.bcnewborn.2008." + key + "Label'"));
+        for (const minute of [1, 5, 10]) {
+            assert.ok(row.includes('name="' + field + minute + 'min" type="text"'));
+        }
+    }
+    for (const locale of ['en', 'es', 'fr', 'pl', 'pt_BR']) {
+        const labels = newborn2008Labels(locale);
+        for (const key of ['respEffort', 'transitionToOneHour', 'timeToHr', 'rmRn']) {
+            assert.ok(labels.has(key), locale + ' ' + key);
+        }
+        for (const key of ['weakCryHypoventilation', 'activeWithdrawal']) {
+            const spoken = labels.get(key).replaceAll('-\\n', '').replaceAll('\\n', ' ');
+            assert.equal(spoken, labels.get(key + 'Label'), locale + ' ' + key);
+        }
+    }
+});
+
+test('BC Newborn 2008 transition signatures identify RM/RN, RM/RN and MD without relabelling discharge', () => {
+    const jsp = newbornPage('formBCNewBorn2008');
+    const labels = newborn2008Labels('en');
+    assert.equal(labels.get('rmRn'), 'RM/RN');
+    for (const field of ['Section3SigRMRN1', 'Section3SigRMRN2', 'Section3SigMD']) {
+        const start = jsp.indexOf('name="' + field + '"');
+        assert.ok(start >= 0);
+        const cell = jsp.slice(start, jsp.indexOf('</td>', start)).trim();
+        const expected = field === 'Section3SigMD' ? 'MD' : "<fmt:message key='form.bcnewborn.2008.rmRn'/>";
+        assert.ok(cell.endsWith(expected), field);
+    }
+    for (const stem of ['formbcnewborn', 'formBCNewBorn2008']) {
+        for (const page of [2, 3]) {
+            const discharge = newbornPage(stem, page);
+            assert.ok(discharge.includes("key='form.bcnewborn.mdRm'"));
+            assert.ok(!discharge.includes('form.bcnewborn.2008.rmRn'));
+        }
+    }
+});
+
+test('earlier BC Newborn corrects MEC on the existing suction checkbox and retains its own rubric', () => {
+    const jsp = newbornPage('formbcnewborn');
+    const start = jsp.indexOf('type="checkbox" name="pg1_ResMegCord"');
+    assert.ok(start >= 0);
+    const cell = jsp.slice(start, jsp.indexOf('</td>', start));
+    assert.ok(cell.includes('props.getProperty("pg1_ResMegCord", "")'));
+    assert.ok(cell.trim().endsWith('MEC. BELOW CORDS'));
+    for (const key of ['below100', 'above100', 'timeToHr100', 'slowIrregular', 'coughOrSneeze', 'resuscitationSummary']) {
+        assert.ok(jsp.includes("key='form.bcnewborn." + key + "'"), key);
+    }
+    assert.ok(!jsp.includes('form.bcnewborn.2008.'));
+});

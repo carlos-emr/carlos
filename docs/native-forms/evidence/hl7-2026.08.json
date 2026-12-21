@@ -254,7 +254,7 @@
     {
       "resource": "carlos-forms/bc-newborn-2008/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "e076ad0033073e3f4094d5ea918475ee9f28cbc910de7124302190270271158c",
+      "sha256": "ee597521a710835fad416ec76c6a9c592480e1b8ac4174987fbb9175df135604",
       "counts": {
         "information": 16,
         "warning": 2
@@ -263,7 +263,7 @@
     {
       "resource": "carlos-forms/bc-newborn-2008/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "e076ad0033073e3f4094d5ea918475ee9f28cbc910de7124302190270271158c",
+      "sha256": "ee597521a710835fad416ec76c6a9c592480e1b8ac4174987fbb9175df135604",
       "counts": {
         "information": 2,
         "warning": 2
@@ -272,7 +272,7 @@
     {
       "resource": "carlos-forms/bc-newborn/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "f9e001b30d4a271d6347a886f98ead69a6fd43b4817c756a268832aca5fda1e9",
+      "sha256": "2b75cad5a47475587e8976f1a878e657396f058503dcfd2e13a54c0dcc536d65",
       "counts": {
         "information": 18,
         "warning": 2
@@ -281,7 +281,7 @@
     {
       "resource": "carlos-forms/bc-newborn/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "f9e001b30d4a271d6347a886f98ead69a6fd43b4817c756a268832aca5fda1e9",
+      "sha256": "2b75cad5a47475587e8976f1a878e657396f058503dcfd2e13a54c0dcc536d65",
       "counts": {
         "information": 2,
         "warning": 2
@@ -1176,8 +1176,8 @@
     "Validation checks FHIR structure and constraints. Clinical correctness, visual behaviour and storage safety require independent tests."
   ],
   "verification": {
-    "previousReceiptSha256": "6207196f61a750263b83554296c8504cd7de7a241050ced94f576d677d4bae58",
-    "method": "The offline HL7 validator checked the layout StructureDefinition against FHIR R4, then checked each of the 64 Questionnaires against R4 core and SDC Advanced Rendering. All 129 checks ran again on pinned inputs. The BC Newborn 1.2.2 and BC Newborn 2008 1.2.4 Questionnaire digests changed. All 129 issue counts match the previous receipt.",
+    "previousReceiptSha256": "cf1b886934b37dbcd56fce0925eb5676c26cb58f625e9372c23f2f2ab5af7cc9",
+    "method": "The offline HL7 validator checked the layout StructureDefinition against FHIR R4, then checked each of the 64 Questionnaires against R4 core and SDC Advanced Rendering. All 129 checks ran again on pinned inputs. The BC Newborn 1.2.3 and BC Newborn 2008 1.2.5 Questionnaire digests changed. All 129 issue counts match the previous receipt.",
     "questionnairesRechecked": [
       "carlos-forms-rourke/rourke-2000/assets/questionnaire-numeric.json",
       "carlos-forms-rourke/rourke-2000/assets/questionnaire.json",
@@ -1245,7 +1245,7 @@
       "carlos-forms/vascular-tracker/assets/questionnaire.json"
     ],
     "questionnairesRetained": 0,
-    "qualificationCatalogSha256": "5e7fbb2155b82b6081c35455f28dca6372805b37d43d784567a6c433fbe732d6",
+    "qualificationCatalogSha256": "ef6dac2e294a0fbc22bf90939972dce892311e9ecb31b82889c020fb0cfe6031",
     "separatePilot": "rourke-2009",
     "profileRunnerSha256": "d69744f489a8c290ae8faba5bc2d0d82ccf300ce8a845e85f13ca8e81a4d4a57",
     "counts": {
@@ -1262,7 +1262,7 @@
       "information / local answer code": 1187
     },
     "packageCommits": {
-      "carlos-forms": "6252007b1486955679c16587f1ad622b33416b16",
+      "carlos-forms": "60788065007c5ce4a567eacc3a894728f1352a3b",
       "carlos-forms-rourke": "29d9db1f065d4521e1e1a799f37873a1b73aba03"
     }
   }

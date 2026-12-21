@@ -8,6 +8,8 @@ Start with the [implementation and acceptance plan](implementation.md), [61-form
 
 The [earlier qualification report](qualification.md) covers the first twelve forms. The [earlier verification report](verification.md) records the initial three-form baseline.
 
+See the [Stable 2026 differences register](stable-2026-differences.md) for confirmed defect corrections, restorations of working behaviour, unresolved differences and the 61-workflow screen inventory.
+
 ## Scope and inputs
 
 For native-form comparisons, **OSCAR 19** means **OSCAR 19 Stable 2026**, build **5040**, from [stable commit b425be066fa](https://bitbucket.org/oscaremr/oscar/src/b425be066fa17f7dff0a4e0ee58e41bf89b83d81/) dated 13 June 2026. Record the application build and database profile separately. Earlier 19.5036 runs, including runs on a 5040 schema, provide historical comparisons only. A claim about Stable 2026 requires a matching application build.
@@ -15,7 +17,7 @@ For native-form comparisons, **OSCAR 19** means **OSCAR 19 Stable 2026**, build 
 | Input | Purpose |
 |---|---|
 | [CARLOS d09ece3](https://github.com/carlos-emr/carlos/tree/d09ece3dacb5cb3c127aa31cbb79ed88452aeb0c) | Unmodified baseline, ON and BC migrations, billing and native form services |
-| [carlos-forms 6252007](https://github.com/carlos-emr/carlos-forms/tree/6252007b1486955679c16587f1ad622b33416b16) | 56 non-Rourke package directories |
+| [carlos-forms 6078806](https://github.com/carlos-emr/carlos-forms/tree/60788065007c5ce4a567eacc3a894728f1352a3b) | 56 non-Rourke package directories |
 | [carlos-forms-rourke 29d9db1](https://github.com/carlos-emr/carlos-forms-rourke/tree/29d9db1f065d4521e1e1a799f37873a1b73aba03) | Five separately licensed Rourke packages |
 | OSCAR 19 Stable 2026 | Reference source, native JSPs, report resources and Ontario and BC database profiles |
 | OSCAR EMR 19.5036 | Earlier browser captures and imported records retained for regression testing |
