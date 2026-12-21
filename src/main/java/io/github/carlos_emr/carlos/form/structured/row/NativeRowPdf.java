@@ -291,7 +291,7 @@ final class NativeRowPdf {
     private static void checkFont(NativeRowSnapshot snapshot, NativeRowForm.Column column, String[] spec,
                                   boolean dingbat) throws IOException {
         boolean printedFlag = column.flag() && (snapshot.form().birth() || snapshot.form().newborn())
-                && ("X".equals(spec[6]) || "ar2_9Test1a".equals(column.name()) && "DEFERRED".equals(spec[6]));
+                && "X".equals(spec[6]);
         if (column.flag() != dingbat && !printedFlag) throw incompatible();
     }
 

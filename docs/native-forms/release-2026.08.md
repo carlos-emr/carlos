@@ -112,6 +112,44 @@ Match OSCAR 19 Stable 2026 when the printed edition agrees. The earlier form ret
 
 Check the three Apgar time points, pulse, minutes, seconds and all three signatures on screen, on the next revision and on paper. Repeat with marked history, an unmarked import and an absent reference package. Check all discharge pages. Do not replace their MD/RM labels. On the 2008 stillbirth report compare each individual Yes and No mark with its label, including both copies, empty pairs and historic dual answers. The corrected map changes twelve horizontal coordinates.
 
+#### BC Newborn continuation print template
+
+The original BC Newborn Record uses one scan for pages 2 and 3. Its deferred screening box and the word DEFERRED are printable PDF annotations. The legacy page importer drops annotations. The modular renderer preserves them. To give both paths the same background, the bundled PDF now incorporates the two original appearance streams into page content. The scan and existing appearance streams are unchanged.
+
+The two print configuration files each map `ar2_9Test1a` to a single X at (109, 43). Both pages use that physical answer. The caption is always present, including when the answer is missing or unchecked.
+
+##### Reproduce the PDF increment
+
+Run this with Python 3.12 and PyMuPDF 1.26.6 from the repository root. The template retains the complete original file as its first 452,859 bytes. The check reconstructs a temporary copy and verifies the output digest without modifying the checkout.
+
+```python
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import pymupdf
+
+template = Path("src/main/resources/oscar/form/prop/bcnewborn2.pdf").read_bytes()
+original = template[:452859]
+assert sha256(original).hexdigest() == "1f8611de4aa1933f9b14d618838b686b243d8b77f7ab20051caaa44aa0c62a80"
+with TemporaryDirectory() as directory:
+    copy = Path(directory) / "bcnewborn2.pdf"
+    copy.write_bytes(original)
+    with pymupdf.open(copy) as doc:
+        assert len(doc) == 1 and doc.can_save_incrementally()
+        assert [(a.type[1], a.info["content"], a.flags) for a in doc[0].annots()] == [
+            ("FreeText", "DEFERRED", 4), ("Square", "", 4)
+        ]
+        doc.bake(annots=True, widgets=False)
+        doc.save(copy, incremental=True, no_new_id=True, encryption=pymupdf.PDF_ENCRYPT_KEEP)
+    result = copy.read_bytes()
+    assert result.startswith(original)
+    assert sha256(result).hexdigest() == "16d4f3e54a6e0e904da4ca91c1498ba54c482a9d57ecf96a6c6c452d89df7883"
+    assert result == template
+```
+
+`NativeNewbornUnitTest` checks the marks on both continuation sheets through both PDF renderers. The legacy servlet imports onto Letter paper, placing the same mark 2.15 points lower relative to the page top.
+
 ### BC Newborn 1.2.2 and BC Newborn 2008 1.2.4
 
 Keep every prior package in the archive with its original manifest. Check that the two gestational age fields still distinguish the antenatal history from the examination. The older edition corrects two English spelling errors in the stillbirth section. The 2008 edition restores the section number for Routine Procedures. These releases predate the clinical wording decision in 1.2.3 and 1.2.5 above.

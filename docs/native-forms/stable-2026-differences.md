@@ -25,10 +25,11 @@ Keep the IDs stable. For every new intentional exception, record the edition, or
 | R05 · 2009 BC, isolated pilot | The BC table lacks the 347 default fields submitted and displayed on both original saves. Ontario stored them. Requesting the four JSP fragments directly returned 500 in both profiles. The combined editor opened. | Direct fragment access is a routing limitation. The pilot serves each guide and preserves the exact provincial source. Never treat a displayed default as a recorded choice. Keep the nine uncertain BC mappings available without guessing their meaning. | Reopen all four guides and the combined visit in each profile. Compare all 813 BC and 1,227 Ontario columns per visit. [Pilot scope](../../scripts/native-forms-pilot/README.md) |
 | R06 · 2017 choices | A SQL null in one stored choice caused HTTP 500. | Keep the visit readable. Preserve nulls, missing children, explicit negatives and unknown codes through unrelated edits. A null is insufficient evidence to write Not Discussed. | [Read and append contract](rourke-2017.md#read-and-append-contract). Compare the parent and child rows after manual save, autosave and stale submission. |
 | R07 · 2017 report | Both original Jasper templates used three misspelled concern keys on Guide IV. The two-month formula mark and two supplemental notes also lacked independent coverage. | Use the submitted keys at the original coordinates and give each additional answer its own placement. A recorded concern must reach the correct printed mark. | [Print coverage](rourke-2017.md#print-coverage-for-204). Of 565 original placements, 562 are unchanged. Three retain their positions with corrected names. Verify print warnings for answers lacking a symbol. |
+| R08 · 2009 BC, mixed imported answers | In a separate Stable 2026 trial an edit to birth remarks returned HTTP 200 and wrote zero to all 288 BC-only fields in the new row. It lost 72 nulls, 72 ones and 72 sevens. The other 72 values were already zero. | The screen supplies no controls for these columns. A note edit cannot establish 288 negative answers. Preserve the exact source values, including unfamiliar codes, across each appended visit. The BC replacement is an isolated pilot. | Seed four equal groups on a copy, change only birth remarks and compare every cell of the new and prior rows. All 2,439 cells in the three earlier Stable rows survived. Check the 216 overwritten values separately from history. [Procedure](release-2026.08.md#rourke-answer-preservation) |
 
 The standalone Guide III PDF in Stable is damaged. A separate pilot check uses the intact same-edition guide from the combined copy with matching drawing instructions and 214 retained positions. Verify the additional 414 placements independently before approval. Keep the original asset available.
 
-The [2009 pilot](../../scripts/native-forms-pilot/README.md) is separate from the shipping fallback and the 60-workflow catalogue. The Stable source directly demonstrates the binding errors in R01–R04. A source inspection and a live reproduction are different evidence. The original all-zero BC pair cannot demonstrate preservation of mixed values. The 19.5036 experiment with a newer schema is historical only.
+The [2009 pilot](../../scripts/native-forms-pilot/README.md) is separate from the shipping fallback and the 60-workflow catalogue. The Stable source directly demonstrates the binding errors in R01–R04. A source inspection and a live reproduction are different evidence. The first two BC visits only had zeros in the BC-specific fields. R08 uses a separate mixed-value visit on the Stable 2026 application and schema. The earlier 19.5036 experiment is historical only.
 
 ### BC Newborn
 
@@ -40,8 +41,9 @@ The [2009 pilot](../../scripts/native-forms-pilot/README.md) is separate from th
 | N04 · original, sections 7 and 8 | The original writes “descibe”, “umblical” and “GESTATIONAL AGE FROM BY EXAM”. | Correct the two spelling errors and remove the extra FROM. The printed form distinguishes examination from antenatal history. | Compare both fields with the printed section and [caption tests](../../scripts/native-form-integrity.test.js). Check both values on reopen. |
 | N05 · original, page 3 report | The original page 3 print map requests 28 page 2 fields. The two sheets use a common background but have independent dates, a signature and 13 note/date pairs. | Use the corresponding page 3 name at each existing position. Copying one page over the other can misattribute a signature or a note. | Compare the published `bcnb2PrintCfgPg2.txt` to the page 3 input names and [rendered report test](../../src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java). Use distinct synthetic text on each sheet. |
 | N06 · 2008, three reports | All three original placement maps omitted the city and placed the province and postal code on its row. | Restore `c_city` on the city line. Use the labelled positions on the next line for province and postal code. Leave the saved address intact. | Compare the three original `bcNB2008PrintCfgPg` maps with the printed backgrounds and verify each PDF with three different address components. |
+| N07 · original, pages 2 and 3 | Both original print maps assign the same key first to an X and then to the word DEFERRED. The second entry replaces the X. The box and caption exist only as printable annotations on the original scan. | A second caption cannot show whether the box is checked. Include the existing outline and caption in the page content so both renderers keep them. Use one placement for the X. Do not change the stored flag or the alias on page 3. | Compare the two original maps at lines 10 and 11. Test both renderers for a single caption and the selected mark on each page. Check a missing value and a cleared value separately. [Renderer tests](../../src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java) |
 
-N01, N05 and N06 can be identified directly in the maps from the published Stable WAR and in the printed headings. Record live print results separately. Identical template bytes alone say nothing about how a populated report renders.
+The published Stable WAR supplies the maps for N01, N05, N06 and N07. For N01 the **Stable 2026 server** printed two opposite sequences of six answers in the wrong columns. Both Print requests returned PDF responses, and neither inserted a Newborn row. For N07 the original maps and the two CARLOS renderers establish the defect. The Stable 2026 print requests were for N01 only.
 
 ### Other forms
 
@@ -91,6 +93,7 @@ N01, N05 and N06 can be identified directly in the maps from the published Stabl
 | D09 · presentation | Calendar implementations, active focus, visible validation and layout differences require separate visual checks. On FDI Function page 9 the module exposes the walking-aid instruction hidden by the original CARLOS script. Verify the aid branch and tab order. On BC-AR 2012 page 3 verify all three ultrasound calendar actions. White text on the original blue selected tabs and red allergy labels needs contrast review. Retaining the original colours alone cannot establish accessibility. |
 | D10 · Risk Assessment | Stable asks about hospital and physician visits over 12 months. CARLOS asks about one month. Stable asks about diabetes over 12 months and help from a friend, relative or neighbour. CARLOS asks about current diabetes and care by a relative. Preserve the source wording with its provenance for review. No answer can establish which recall period was intended. |
 | D11 · study instructions | The original Walk balance, walking and chair prompts differ. Stable defines the home setting and mentions nighttime conditions in HOME FAST. CARLOS shortens this introduction. The Internet Other prompt and SF-36 emphasis differ in punctuation and style. Verify the edition, instructions and answer together. |
+| D12 · opening the 2008 BC Newborn record | In the direct print exercise, opening the unsaved form in Stable changed three null demographic fields to empty strings. Login and the two subsequent Print requests made no further changes. Verify the demographic row separately from form history, including family_doctor, gender and pronoun. An empty text value cannot establish that the user cleared a field. The cause of the changes on opening remains under review. |
 
 ## Screen inventory
 
@@ -113,8 +116,8 @@ Each numbered column counts opening screens. “Size” counts a dimension misma
 | bc-birth-sum-2008 | 0 | 1 | 0 | No specific finding recorded |
 | bc-inr | 1 | 0 | 0 | No specific finding recorded |
 | bc-labourbirth | 0 | 0 | 1 | No specific finding recorded |
-| bc-newborn | 0 | 3 | 0 | N02, N04, N05 |
-| bc-newborn-2008 | 0 | 1 | 2 | N01, N03, N06, A01–A04 |
+| bc-newborn | 0 | 3 | 0 | N02, N04, N05, N07 |
+| bc-newborn-2008 | 0 | 1 | 2 | N01, N03, N06, A01–A04, D12 |
 | bc-wcb | 0 | 1 | 0 | B03 |
 | bpmh | 0 | 0 | 1 | D06 |
 | caregiver | 3 | 0 | 0 | No specific finding recorded |
@@ -152,7 +155,7 @@ Each numbered column counts opening screens. “Size” counts a dimension misma
 | risk-assessment | — | — | — | Separate trial · S01, D10 · 18 unchecked |
 | rourke-2000 | 0 | 0 | 3 | A06 |
 | rourke-2006 | 0 | 0 | 4 | No specific finding recorded |
-| rourke-2009 | — | — | — | Separate trial · R01–R05 |
+| rourke-2009 | — | — | — | Separate trial · R01–R05, R08 |
 | rourke-2017 | — | — | — | Separate trial · R06, R07, A05, D03, D09 |
 | rourke-2020 | — | — | — | D08, D09 · No native equivalent |
 | satisfaction-scale | — | — | — | Separate trial · S01 · 6 unchecked |

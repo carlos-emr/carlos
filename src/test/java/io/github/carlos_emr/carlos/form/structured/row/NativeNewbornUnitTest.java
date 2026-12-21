@@ -20,6 +20,9 @@
 package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServlet;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
@@ -28,8 +31,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockServletConfig;
+import org.springframework.mock.web.MockServletContext;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.ArrayList;
@@ -42,6 +50,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Tag("form")
 class NativeNewbornUnitTest {
+    private static final String DEFERRED_LABEL = "DEFERRED";
+    private static final String DEFERRED_TEST = "ar2_9Test1a";
     private static final NativeRowForm ORIGINAL = NativeRowForm.NEWBORN;
     private static final NativeRowForm REVISED = NativeRowForm.NEWBORN_2008;
 
@@ -152,6 +162,75 @@ class NativeNewbornUnitTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {2, 3})
+    void deferredTestPrintsOneMarkOnlyWhenCheckedOnEitherContinuation(int page) throws IOException {
+        var row = fresh(ORIGINAL);
+        var key = page == 2 ? DEFERRED_TEST : "ar2_9Test1a_2";
+        var fields = bindings(ORIGINAL);
+        row.put(DEFERRED_TEST, null);
+        assertDeferredMark(NativeRowPdf.render(open(ORIGINAL, row, page)), 43, false);
+        var checked = open(ORIGINAL, row, page).apply(fields, Map.of(key, "on"), "24");
+        var cleared = open(ORIGINAL, checked, page).apply(fields, Map.of(key, ""), "24");
+        assertNull(row.get(DEFERRED_TEST));
+        assertEquals("1", checked.get(DEFERRED_TEST));
+        assertEquals("0", cleared.get(DEFERRED_TEST));
+        assertDeferredMark(NativeRowPdf.render(open(ORIGINAL, checked, page)), 43, true);
+        assertDeferredMark(NativeRowPdf.render(open(ORIGINAL, cleared, page)), 43, false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2, 3})
+    void legacyPageImportKeepsTheDeferredLabelAndPrintsOnlySelectedMarks(int page) throws Exception {
+        var servlet = new FrmPDFServlet() {
+            byte[] print(boolean checked) throws Exception {
+                var request = new MockHttpServletRequest();
+                var actor = new LoggedInInfo();
+                var provider = new Provider();
+                provider.setFirstName("Ada");
+                provider.setLastName("Example");
+                actor.setLoggedInProvider(provider);
+                LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+                request.setParameter("demographic_no", "12");
+                request.setParameter("__template", "bcnewborn2");
+                request.setParameter("__cfgfile", "bcnb2PrintCfgPg" + (page - 1));
+                if (checked) request.setParameter(DEFERRED_TEST, "on");
+                return generatePDFDocumentBytes(request, getServletContext(), new ByteArrayOutputStream(), 0).toByteArray();
+            }
+        };
+        servlet.init(new MockServletConfig(new MockServletContext() {
+            @Override
+            public InputStream getResourceAsStream(String path) {
+                return getClass().getResourceAsStream(path.substring("/WEB-INF/classes".length()));
+            }
+        }));
+        // The legacy servlet imports the original scan into a slightly taller Letter page.
+        assertDeferredMark(servlet.print(false), 45, false);
+        assertDeferredMark(servlet.print(true), 45, true);
+    }
+
+    private static void assertDeferredMark(byte[] bytes, int baseline, boolean checked) throws IOException {
+        var marks = new ArrayList<Mark>();
+        try (var pdf = Loader.loadPDF(bytes)) {
+            // The template labels the box even when it is empty. A second caption is not a mark.
+            assertTrue(pdf.getPage(0).getAnnotations().isEmpty());
+            String content = new PDFTextStripper() {
+                @Override
+                protected void processTextPosition(TextPosition glyph) {
+                    int x = Math.round(glyph.getXDirAdj());
+                    int y = Math.round(glyph.getYDirAdj());
+                    if (x >= 107 && x <= 116 && y >= 34 && y <= 47 && "X".equals(glyph.getUnicode())) {
+                        marks.add(new Mark(x, y));
+                    }
+                    super.processTextPosition(glyph);
+                }
+            }.getText(pdf);
+            assertTrue(content.contains(DEFERRED_LABEL));
+            assertEquals(content.indexOf(DEFERRED_LABEL), content.lastIndexOf(DEFERRED_LABEL));
+        }
+        assertEquals(checked ? List.of(new Mark(109, baseline)) : List.of(), marks);
+    }
+
     // The 2008 scan prints No on the left and Yes on the right. Exercise
     // independent true, false, blank and conflicting history for every row.
     @ParameterizedTest
@@ -226,7 +305,7 @@ class NativeNewbornUnitTest {
                 assertEquals(page == 3, content.contains("PageThree"));
                 if (form == REVISED && page == 2) assertTrue(content.contains("LineTwo"));
                 if (form == REVISED && page == 3) assertTrue(content.contains("NoteTwo"));
-                if (form == ORIGINAL && page > 1) assertTrue(content.contains("DEFERRED"));
+                if (form == ORIGINAL && page > 1) assertTrue(content.contains(DEFERRED_LABEL));
             }
         }
     }

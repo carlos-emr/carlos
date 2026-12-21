@@ -25189,7 +25189,7 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/structured/row/NativeRowPdf.java": {
-      "reason": "Report dispatch tests check the correct newborn and passport pages, continued narrative and omission of unrecorded marks.",
+      "reason": "Report dispatch tests check the correct newborn and passport pages, continued narrative and omission of unrecorded marks. On both original BC Newborn continuations verify an X for a selected deferred test, a blank square for a clear or absent value and exactly one printed caption.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativePassportWorkflowUnitTest.java",
@@ -26350,6 +26350,42 @@
     },
     "src/main/resources/oscar/form/prop/bcNB2008PrintCfgPg1.txt": {
       "reason": "Render both 2008 BC Newborn report copies with each combination of checked and blank answers. Check each Yes and No mark against the printed Section 7 columns.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/form/prop/bcnb2PrintCfgPg1.txt": {
+      "reason": "Verify that a single marker maps the deferred test on this BC Newborn continuation and that a second caption cannot overwrite its selection.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/form/prop/bcnb2PrintCfgPg2.txt": {
+      "reason": "Verify that a single marker maps the deferred test on this BC Newborn continuation and that a second caption cannot overwrite its selection.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/form/prop/bcnewborn2.pdf": {
+      "reason": "Use the printed checkbox outline and caption in the original BC Newborn background in both PDF renderers.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeNewbornUnitTest.java"
       ],
