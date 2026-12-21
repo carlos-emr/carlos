@@ -6,6 +6,7 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.io.IOException;
 
+import org.apache.logging.log4j.Logger;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,7 +17,9 @@ import org.springframework.stereotype.Component;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.managers.AppointmentUpdateException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.DatabaseWriteConflict;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -43,6 +46,8 @@ import jakarta.servlet.http.HttpServletResponse;
 public class ScheduleWorkspaceMoveAction extends ActionSupport {
 
     public static final String SPRING_BEAN_NAME = "scheduleWorkspaceMoveAction";
+
+    private static final Logger LOGGER = MiscUtils.getLogger();
 
     private final transient SecurityInfoManager securityInfoManager;
     private final transient ScheduleMoveValidator moveValidator;
@@ -97,7 +102,7 @@ public class ScheduleWorkspaceMoveAction extends ActionSupport {
         }
         ScheduleMovePersister.Outcome outcome;
         try {
-            outcome = movePersister.store(loggedInInfo, result.move());
+            outcome = store(loggedInInfo, result.move());
         } catch (SecurityException | jakarta.ws.rs.ForbiddenException denied) {
             ScheduleJson.error(response, HttpServletResponse.SC_FORBIDDEN, "forbidden");
             return NONE;
@@ -125,6 +130,25 @@ public class ScheduleWorkspaceMoveAction extends ActionSupport {
         Appointment moved = outcome.moved();
         ScheduleJson.write(response, HttpServletResponse.SC_OK, new MovedDto(moved.getId(), moved.getEditVersion()));
         return NONE;
+    }
+
+    /**
+     * Stores the move, once more when the database ended the first transaction to resolve a conflict
+     * with another one (a deadlock, a lock wait that timed out, a row committed since its snapshot).
+     * That transaction stored nothing, and the second one checks everything again under its own locks:
+     * the appointment's version, the slots' rules and the overlap. A second conflict in a row is left
+     * to the caller.
+     */
+    private ScheduleMovePersister.Outcome store(LoggedInInfo loggedInInfo, ScheduleMoveValidator.Move move) {
+        try {
+            return movePersister.store(loggedInInfo, move);
+        } catch (RuntimeException failure) {
+            if (!DatabaseWriteConflict.isConflict(failure)) {
+                throw failure;
+            }
+            LOGGER.info("Schedule move ended by a database conflict; storing it again");
+            return movePersister.store(loggedInInfo, move);
+        }
     }
 
     /**

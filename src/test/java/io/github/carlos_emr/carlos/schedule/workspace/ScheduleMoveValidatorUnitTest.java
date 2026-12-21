@@ -29,7 +29,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -87,7 +86,8 @@ class ScheduleMoveValidatorUnitTest {
         when(settingsLoader.load(SELF)).thenReturn(settings().build());
         when(resourceResolver.siteScope(any(), any(), anyBoolean())).thenReturn(ScheduleSiteScope.SINGLE_SITE);
         when(resourceResolver.mayView(any(), any(), any(), anyBoolean(), anyString())).thenReturn(true);
-        when(templateComposer.codeInForceAt(anyString(), any(), any())).thenReturn(Optional.empty());
+        when(resourceResolver.worksAt(any(), anyString(), any())).thenReturn(true);
+        when(templateComposer.codesInForce(anyString(), any())).thenReturn(List.of());
         when(appointmentDao.findDayForAvailability(anyString(), any())).thenReturn(sameDay);
         when(appointmentDao.find(anyInt())).thenAnswer(call -> stored(call.getArgument(0), SELF, 1_766_300_000_000L));
     }
@@ -122,9 +122,12 @@ class ScheduleMoveValidatorUnitTest {
         return date + "T" + time;
     }
 
-    private void templateRule(String confirm) {
-        when(templateComposer.codeInForceAt(anyString(), any(), any())).thenReturn(Optional.of(
-                new TemplateCode('X', "FAKE Rule", 15, "#ffffff", confirm)));
+    private void templateRule(String... confirms) {
+        List<TemplateCode> codes = new ArrayList<>();
+        for (String confirm : confirms) {
+            codes.add(new TemplateCode((char) ('A' + codes.size()), "FAKE Rule", 15, "#ffffff", confirm));
+        }
+        when(templateComposer.codesInForce(anyString(), any())).thenReturn(codes);
     }
 
     private void existing(int id, String status, LocalTime start, LocalTime storedEnd) {
@@ -278,11 +281,37 @@ class ScheduleMoveValidatorUnitTest {
     }
 
     @Test
-    @DisplayName("the template rule is read at the target provider, date and start minute")
-    void shouldReadTemplate_atTargetSlot() {
-        validator.validate(move("start", "2026-12-23T14:30", "end", "2026-12-23T14:45"), info, VIEW);
+    @DisplayName("the template rules are read for the target provider from the first minute through the last")
+    void shouldReadTemplate_forTargetInterval() {
+        validator.validate(move("start", "2026-12-23T14:30", "end", "2026-12-23T15:30"), info, VIEW);
 
-        verify(templateComposer).codeInForceAt(OTHER, LocalDate.of(2026, 12, 23), LocalTime.of(14, 30));
+        verify(templateComposer).codesInForce(OTHER, new ScheduleWallClock.Stored(LocalDate.of(2026, 12, 23),
+                LocalTime.of(14, 30), LocalTime.of(15, 29)));
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource({"Day,templateSameDay", "Wk,templateSameWeek"})
+    @DisplayName("a same-day or same-week block after the first slot refuses the move too")
+    void shouldRefuseMove_whenLaterSlotRefuses(String rule, String error) {
+        templateRule("", rule);
+
+        ScheduleMoveValidator.Result result = validator.validate(move("start", day(TODAY.plusDays(8), "08:45"),
+                "end", day(TODAY.plusDays(8), "12:00")), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(422);
+        assertThat(result.error()).isEqualTo(error);
+    }
+
+    @Test
+    @DisplayName("every reserved or on-call slot the move covers is asked about, each kind once")
+    void shouldAskOncePerKind_whenSeveralSlotsNeedConfirming() {
+        templateRule("", "Yes", "Onc", "Yes");
+
+        ScheduleMoveValidator.Result result = validator.validate(move("start", day(TODAY.plusDays(1), "08:45"),
+                "end", day(TODAY.plusDays(1), "12:00")), info, VIEW);
+
+        assertThat(result.status()).isEqualTo(428);
+        assertThat(result.confirm()).containsExactly("confirmBooking", "confirmOnCall");
     }
 
     @Test
@@ -439,6 +468,33 @@ class ScheduleMoveValidatorUnitTest {
 
         assertThat(result.status()).isEqualTo(422);
         assertThat(result.error()).isEqualTo("templateSameDay");
+    }
+
+    @Test
+    @DisplayName("a provider who does not work at the appointment's site cannot take it: 422 siteMismatch")
+    void shouldRefuseSiteMismatch_whenTargetWorksElsewhere() {
+        templateRule("Yes");
+        when(appointmentDao.find(anyInt())).thenAnswer(call -> {
+            Appointment north = stored(call.getArgument(0), SELF, 1_766_300_000_000L);
+            north.setLocation("FAKE North");
+            return north;
+        });
+        when(resourceResolver.worksAt(any(), eq(OTHER), eq("FAKE North"))).thenReturn(false);
+
+        ScheduleMoveValidator.Result result = validator.validate(move(), info, VIEW);
+
+        // Refused outright, before the user is asked to confirm anything.
+        assertThat(result.status()).isEqualTo(422);
+        assertThat(result.error()).isEqualTo("siteMismatch");
+        assertThat(result.confirm()).isNull();
+    }
+
+    @Test
+    @DisplayName("a move within the appointment's own column does not ask where its provider works")
+    void shouldNotAskSite_forSameColumn() {
+        when(resourceResolver.worksAt(any(), anyString(), any())).thenReturn(false);
+
+        assertThat(validator.validate(move("providerNo", SELF), info, VIEW).accepted()).isTrue();
     }
 
     @Test

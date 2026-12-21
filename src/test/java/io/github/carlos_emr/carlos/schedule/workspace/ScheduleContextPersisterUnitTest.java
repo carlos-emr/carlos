@@ -57,7 +57,7 @@ class ScheduleContextPersisterUnitTest {
     @Test
     @DisplayName("should create the preference row when the provider has none")
     void shouldPersistNewPreference_whenProviderHasNone() {
-        when(providerPreferenceDao.find(PROVIDER)).thenReturn(null);
+        when(providerPreferenceDao.findForUpdate(PROVIDER)).thenReturn(null);
 
         ProviderPreference saved = persister.saveGroup(PROVIDER, "FAKE-GROUP");
 
@@ -76,7 +76,7 @@ class ScheduleContextPersisterUnitTest {
         stored.setProviderNo(PROVIDER);
         stored.setMyGroupNo(".default");
         stored.setStartHour(7);
-        when(providerPreferenceDao.find(PROVIDER)).thenReturn(stored);
+        when(providerPreferenceDao.findForUpdate(PROVIDER)).thenReturn(stored);
 
         ProviderPreference saved = persister.saveGroup(PROVIDER, "999997");
 
@@ -90,7 +90,7 @@ class ScheduleContextPersisterUnitTest {
     @Test
     @DisplayName("should commit each save in a read-committed transaction of its own")
     void shouldCommitOwnTransaction_forEverySave() {
-        when(providerPreferenceDao.find(PROVIDER)).thenReturn(new ProviderPreference());
+        when(providerPreferenceDao.findForUpdate(PROVIDER)).thenReturn(new ProviderPreference());
 
         persister.saveGroup(PROVIDER, "FAKE-GROUP");
 
@@ -109,7 +109,7 @@ class ScheduleContextPersisterUnitTest {
         ProviderPreference createdMeanwhile = new ProviderPreference();
         createdMeanwhile.setProviderNo(PROVIDER);
         createdMeanwhile.setMyGroupNo("FAKE-OTHER");
-        when(providerPreferenceDao.find(PROVIDER)).thenReturn(null, createdMeanwhile);
+        when(providerPreferenceDao.findForUpdate(PROVIDER)).thenReturn(null, createdMeanwhile);
         doThrow(new DataIntegrityViolationException("FAKE duplicate key")).doNothing()
                 .when(transactionManager).commit(any());
 
@@ -125,7 +125,7 @@ class ScheduleContextPersisterUnitTest {
     @Test
     @DisplayName("should retry a key conflict once only")
     void shouldPropagateConflict_whenRetryFailsToo() {
-        when(providerPreferenceDao.find(PROVIDER)).thenReturn(null);
+        when(providerPreferenceDao.findForUpdate(PROVIDER)).thenReturn(null);
         DataIntegrityViolationException second = new DataIntegrityViolationException("FAKE second");
         doThrow(new DataIntegrityViolationException("FAKE first")).doThrow(second)
                 .when(transactionManager).commit(any());
@@ -137,7 +137,7 @@ class ScheduleContextPersisterUnitTest {
     @Test
     @DisplayName("should hand back the collections the legacy schedule pages read from the session copy")
     void shouldReturnLoadedCollections_forSessionCopy() {
-        when(providerPreferenceDao.find(PROVIDER)).thenReturn(new ProviderPreference());
+        when(providerPreferenceDao.findForUpdate(PROVIDER)).thenReturn(new ProviderPreference());
 
         ProviderPreference saved = persister.saveGroup(PROVIDER, ".default");
 

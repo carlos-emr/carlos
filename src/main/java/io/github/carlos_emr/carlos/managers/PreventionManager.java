@@ -34,6 +34,7 @@ package io.github.carlos_emr.carlos.managers;
 
 import java.util.*;
 
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.prevention.dto.PreventionListItemDTO;
@@ -71,6 +72,16 @@ public interface PreventionManager {
     public List<Prevention> getPreventionsByDemographicNo(LoggedInInfo loggedInInfo, Integer demographicNo);
 
     public String getWarnings(LoggedInInfo loggedInInfo, String demo);
+
+    /**
+     * The prevention warnings of a patient the caller has already loaded and checked access to, for a
+     * page that reads many patients at once. It makes no access check of its own.
+     *
+     * @param demographic the patient
+     * @return each warning as {@code [name=message]} on its own line, or an empty string for none
+     * @since 2026-12-22
+     */
+    public String getWarnings(Demographic demographic);
 
     public String checkNames(String k);
 

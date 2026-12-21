@@ -260,6 +260,23 @@ public class ScheduleResourceResolver {
     }
 
     /**
+     * Whether a provider works at an appointment's site, asked before a move to another column. A
+     * move keeps the appointment's site, so on the column of a provider who does not work there it
+     * would leave that site's schedule while still taking the provider's time. This is asked for the
+     * caller's own column too, which {@link #mayView} always allows.
+     *
+     * @param sites      the view's sites
+     * @param providerNo the target provider
+     * @param location   the appointment's site, one the view draws
+     * @return {@code true} when the provider is assigned to it, or the clinic has no multisite
+     *         scheduling
+     */
+    public boolean worksAt(ScheduleSiteScope sites, String providerNo, String location) {
+        return !sites.multisites() || location == null || location.isBlank()
+                || nonNull(siteDao.getProviderNoBySiteLocation(location.trim())).contains(providerNo);
+    }
+
+    /**
      * The choices of the group selector, in the legacy day page's order: every group the caller may
      * see, then every active provider they may see ({@link Reach}). Under {@code _team_schedule_only}
      * no group is offered, as the legacy page offers none, and only the caller's team is.

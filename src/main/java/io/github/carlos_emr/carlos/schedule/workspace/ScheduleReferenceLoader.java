@@ -4,8 +4,12 @@
  */
 package io.github.carlos_emr.carlos.schedule.workspace;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -80,8 +84,13 @@ public class ScheduleReferenceLoader {
     }
 
     private static Map<Character, TemplateCode> loadTemplateCodes(ScheduleTemplateCodeDao dao) {
+        // In id order, so a letter with two rows (the ON and BC data give C twice) means its last
+        // one, as on the legacy day sheet, whatever order the database returned them in.
+        List<ScheduleTemplateCode> rows = new ArrayList<>(dao.findAll());
+        rows.removeIf(Objects::isNull);
+        rows.sort(Comparator.comparing(ScheduleTemplateCode::getId, Comparator.nullsFirst(Comparator.naturalOrder())));
         Map<Character, TemplateCode> codes = new HashMap<>();
-        for (ScheduleTemplateCode code : dao.findAll()) {
+        for (ScheduleTemplateCode code : rows) {
             if (code == null || code.getCode() == null) {
                 continue;
             }

@@ -43,10 +43,12 @@ import jakarta.servlet.http.HttpServletRequest;
  *       403. These come before anything else is said about the appointment, so a caller who may not
  *       see it learns nothing of its version, its slot or its neighbours;</li>
  *   <li>it is still the version the page drew: 409 {@code stale};</li>
- *   <li>the target slot's template rule, as the legacy booking prompt: a same-day ({@code Day}) or
- *       same-week ({@code Wk}) code refuses a date outside its window (422 {@code templateSameDay}
- *       or {@code templateSameWeek}); a {@code Yes} code, or an on-call ({@code Onc}) code on another
- *       day, needs the user's confirmation;</li>
+ *   <li>in a multisite clinic, a provider it is moved to works at the appointment's site, which the
+ *       move does not change: 422 {@code siteMismatch};</li>
+ *   <li>the template rules of every slot it would cover, as the legacy booking prompt: a same-day
+ *       ({@code Day}) or same-week ({@code Wk}) code refuses a date outside its window (422
+ *       {@code templateSameDay} or {@code templateSameWeek}); a {@code Yes} code, or an on-call
+ *       ({@code Onc}) code on another day, needs the user's confirmation;</li>
  *   <li>an overlap with another active appointment of the target provider needs the user's
  *       confirmation. The day is read as booking reads it: a visit stored ending before it starts
  *       runs past midnight and occupies the next morning too.</li>
@@ -55,7 +57,7 @@ import jakarta.servlet.http.HttpServletRequest;
  * once and sends the move again with {@code acknowledged} set to the codes the user confirmed, comma
  * separated. A move is accepted only when every code it needs is among them: confirming one prompt
  * never covers a different one that has appeared since. {@link ScheduleMovePersister} checks the
- * slot's template rule and the overlap again under the provider lock before storing.</p>
+ * template rules and the overlap again under the provider lock before storing.</p>
  *
  * @since 2026-12-21
  */
@@ -164,12 +166,16 @@ public class ScheduleMoveValidator {
         if (!version.equals(current.getEditVersion())) {
             return Result.refused(409, "stale");
         }
+        if (!providerNo.equals(current.getProviderNo())
+                && !resourceResolver.worksAt(sites, providerNo, current.getLocation())) {
+            return Result.refused(UNPROCESSABLE, "siteMismatch");
+        }
         LocalDate date = start.toLocalDate();
         List<String> confirm = new ArrayList<>();
         // The rule as stored, past this server's cache: a code an administrator has relaxed (here or on
         // another server, which never evicts this one's copy) must not be refused or asked about here,
         // since a refusal or an unneeded prompt ends the move before the persister reads the rule again.
-        String refused = templateRule(templateComposer.codeInForceAt(providerNo, date, start.toLocalTime()), date,
+        String refused = templateRule(templateComposer.codesInForce(providerNo, stored.get()), date,
                 LocalDate.now(clock), confirm);
         if (refused != null) {
             return Result.refused(UNPROCESSABLE, refused);
@@ -188,32 +194,33 @@ public class ScheduleMoveValidator {
     }
 
     /**
-     * The target slot's template rule, as the legacy booking prompt applies it: a same-day
-     * ({@code Day}) or same-week ({@code Wk}) code refuses a date outside its window; a {@code Yes}
-     * code, or an on-call ({@code Onc}) code on another day, needs the user's confirmation.
+     * The template rules of the slots a move would cover, each as the legacy booking prompt applies
+     * it: a same-day ({@code Day}) or same-week ({@code Wk}) code refuses a date outside its window; a
+     * {@code Yes} code, or an on-call ({@code Onc}) code on another day, needs the user's
+     * confirmation. Every covered slot counts, not only the first, as when an interval is dragged to
+     * book it: an appointment lengthened into a same-day block takes that block's time too.
      *
-     * @param code    the template code at the new start, if any
+     * @param codes   the template codes from the first minute through the last, in time order
      * @param date    the new date
      * @param today   the clinic's current date
-     * @param confirm receives the code the user must confirm, if any
-     * @return the refusal ({@code templateSameDay} or {@code templateSameWeek}), or {@code null}
+     * @param confirm receives each code the user must confirm, once
+     * @return the first refusal ({@code templateSameDay} or {@code templateSameWeek}), or {@code null}
      */
-    static String templateRule(Optional<ScheduleReferenceLoader.TemplateCode> code, LocalDate date,
+    static String templateRule(List<ScheduleReferenceLoader.TemplateCode> codes, LocalDate date,
                                LocalDate today, List<String> confirm) {
-        if (code.isEmpty()) {
-            return null;
-        }
-        String rule = code.get().confirm();
-        if ("Day".equals(rule) && !date.equals(today)) {
-            return "templateSameDay";
-        }
-        if ("Wk".equals(rule) && !date.isBefore(today.plusDays(7))) {
-            return "templateSameWeek";
-        }
-        if ("Yes".equals(rule)) {
-            confirm.add(CONFIRM_BOOKING);
-        } else if ("Onc".equals(rule) && !date.equals(today)) {
-            confirm.add(CONFIRM_ON_CALL);
+        for (ScheduleReferenceLoader.TemplateCode code : codes) {
+            String rule = code.confirm();
+            if ("Day".equals(rule) && !date.equals(today)) {
+                return "templateSameDay";
+            }
+            if ("Wk".equals(rule) && !date.isBefore(today.plusDays(7))) {
+                return "templateSameWeek";
+            }
+            if ("Yes".equals(rule) && !confirm.contains(CONFIRM_BOOKING)) {
+                confirm.add(CONFIRM_BOOKING);
+            } else if ("Onc".equals(rule) && !date.equals(today) && !confirm.contains(CONFIRM_ON_CALL)) {
+                confirm.add(CONFIRM_ON_CALL);
+            }
         }
         return null;
     }

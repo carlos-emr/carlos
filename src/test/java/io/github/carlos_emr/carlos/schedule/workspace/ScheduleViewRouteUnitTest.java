@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpServletRequest;
 
 /**
@@ -155,6 +156,19 @@ class ScheduleViewRouteUnitTest {
         assertThat(ScheduleViewRoute.legacyUrl("/carlos", request)).isEqualTo(
                 "/carlos/provider/providercontrol?scheduleView=legacy&displaymode=day"
                         + "&dboperation=searchappointmentday&provider_no=999998&weekView=true");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "999998<"})
+    @DisplayName("a week without a usable provider is drawn as the day sheet, and so is its legacy link")
+    void shouldOpenLegacyDay_whenWeekNamesNoProvider(String providerNo) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/schedule/workspace");
+        request.setParameter("mode", "week");
+        request.setParameter("provider_no", providerNo);
+
+        assertThat(ScheduleViewRoute.legacyUrl("/carlos", request)).isEqualTo(
+                "/carlos/provider/providercontrol?scheduleView=legacy&displaymode=day"
+                        + "&dboperation=searchappointmentday");
     }
 
     @ParameterizedTest

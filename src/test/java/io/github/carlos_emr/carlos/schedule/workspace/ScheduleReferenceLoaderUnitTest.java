@@ -25,6 +25,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import io.github.carlos_emr.carlos.commn.dao.LookupListDao;
 import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateCodeDao;
@@ -158,6 +159,19 @@ class ScheduleReferenceLoaderUnitTest {
             when(templateCodeDao.findAll()).thenReturn(rows);
 
             assertThat(loader.templateCodes()).containsOnlyKeys('C');
+        }
+
+        @Test
+        @DisplayName("should keep a letter's last row by id, whatever order the rows arrive in")
+        void shouldKeepLastRowById_whenLetterHasTwoRows() {
+            // The ON and BC reference data give C twice; the legacy day sheet keeps the later one.
+            ScheduleTemplateCode onCall = code('C', "FAKE On Call Clinic", "15", "green", "Onc");
+            ReflectionTestUtils.setField(onCall, "id", 23);
+            ScheduleTemplateCode audit = code('C', "FAKE Chart Audit Rounds", "15", "", "N");
+            ReflectionTestUtils.setField(audit, "id", 8);
+            when(templateCodeDao.findAll()).thenReturn(List.of(onCall, audit));
+
+            assertThat(loader.templateCodes().get('C').confirm()).isEqualTo("Onc");
         }
 
         @Test

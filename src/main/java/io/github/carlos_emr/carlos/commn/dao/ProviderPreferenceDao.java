@@ -34,4 +34,13 @@ import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 
 public interface ProviderPreferenceDao extends AbstractDao<ProviderPreference> {
 
+    /**
+     * Reads a provider's preference row and holds its lock until the transaction ends, so a change
+     * based on it cannot write back a column another session has just saved.
+     *
+     * @param providerNo the provider
+     * @return the row as last committed, or {@code null} when the provider has none
+     * @since 2026-12-22
+     */
+    ProviderPreference findForUpdate(String providerNo);
 }

@@ -112,7 +112,10 @@ public class ScheduleWorkspaceContextAction extends ActionSupport {
             ScheduleJson.error(response, HttpServletResponse.SC_BAD_REQUEST, "badRequest");
             return NONE;
         }
-        HttpSession session = request.getSession();
+        HttpSession session = request.getSession(false);
+        if (session == null) {
+            throw new SecurityException("missing session");
+        }
         Outcome outcome;
         // One change at a time per session, and never between a range read's site and group: the
         // range, move and page reads snapshot the site and the group, saved one included, under the same

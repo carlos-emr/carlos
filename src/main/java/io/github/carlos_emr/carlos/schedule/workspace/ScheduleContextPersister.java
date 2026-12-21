@@ -72,7 +72,9 @@ public class ScheduleContextPersister {
     }
 
     private ProviderPreference store(String providerNo, String myGroupNo) {
-        ProviderPreference preference = providerPreferenceDao.find(providerNo);
+        // Locked, not only read: the save below writes every column of the row, so a preference page
+        // that commits between an unlocked read and the save would have its change written back.
+        ProviderPreference preference = providerPreferenceDao.findForUpdate(providerNo);
         if (preference == null) {
             preference = new ProviderPreference();
             preference.setProviderNo(providerNo);

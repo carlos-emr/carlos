@@ -96,6 +96,27 @@ Comment:
  projects. See LICENSE-fullcalendar-scheduler.md and
  https://fullcalendar.io/license.
 
+Files: src/main/java/io/github/carlos_emr/carlos/schedule/workspace/*
+       src/main/webapp/WEB-INF/jsp/schedule/workspace.jsp
+       src/main/webapp/css/schedule-workspace.css
+       src/main/webapp/js/schedule-workspace/*
+       src/main/webapp/library/fullcalendar/7.2.0/README.md
+       src/test/java/io/github/carlos_emr/carlos/app/contract/ClockInjectionQualifierContractUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/providers/gate/ViewProviderControlWorkspaceRoutingUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/schedule/workspace/*
+       scripts/lib/main-menu-sandbox.js
+       scripts/lib/schedule-workspace-calendar-sandbox.js
+       scripts/main-menu-csp.test.js
+       scripts/schedule-workspace-*
+       docs/images/schedule-workspace/*
+       docs/schedule-workspace/*
+       docs/superpowers/plans/2026-12-21-schedule-workspace-fullcalendar.md
+Copyright: 2026 CARLOS Contributors
+License: AGPL-3.0-or-later
+Comment:
+ The Schedule Workspace. Matches the SPDX-License-Identifier headers inside the
+ files.
+
 Files: debian/build/addresses.zip
 Copyright: Statistics Canada and its data suppliers
 License: Statistics-Canada-Open-Licence and OGL-Yukon-2.0

@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -1270,4 +1271,27 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
         assertThat(calls.get()).isEqualTo(1);
     }
 
+    /** A schedule reads many patients at once, after checking and loading them itself. */
+    @Test
+    @DisplayName("should build warnings from a loaded patient without checking or reading the patient again")
+    void shouldBuildWarnings_fromLoadedPatient() throws Exception {
+        DemographicManager demographicManager = mock(DemographicManager.class);
+        registerMock(DemographicManager.class, demographicManager);
+        when(mockPreventionDao.findActiveByDemoId(TEST_DEMO_NO)).thenReturn(List.of());
+        doAnswer(call -> {
+            var prevention = call.<io.github.carlos_emr.carlos.prevention.Prevention>getArgument(0);
+            prevention.addWarning("Flu", "FAKE flu is overdue");
+            return prevention;
+        }).when(mockPreventionDS).getMessages(any());
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(TEST_DEMO_NO);
+        patient.setSex("F");
+
+        assertThat(preventionManager.getWarnings(patient)).isEqualTo("[Flu=FAKE flu is overdue]\n");
+
+        verify(mockPreventionDao).findActiveByDemoId(TEST_DEMO_NO);
+        verifyNoInteractions(demographicManager);
+        verify(mockSecurityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), any());
+        verify(mockSecurityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), anyInt());
+    }
 }

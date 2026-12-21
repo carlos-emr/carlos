@@ -20,7 +20,6 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.Date;
 import java.util.List;
-import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
@@ -155,7 +154,7 @@ class ScheduleMovePersisterIntegrationTest {
         ScheduleManager transactional = transactional(manager, ScheduleManager.class);
         // The slot's template rule is read again under the lock; these slots have none.
         var templates = mock(ScheduleTemplateComposer.class);
-        when(templates.codeInForceAt(any(), any(), any())).thenReturn(Optional.empty());
+        when(templates.codesInForce(any(), any())).thenReturn(List.of());
         persister = transactional(new ScheduleMovePersister(scheduleDates, appointments, holdFirstEdit(transactional),
                 templates), ScheduleMovePersister.class);
 

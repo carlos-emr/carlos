@@ -24,6 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -198,6 +199,17 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         verify(preferences, never()).resolve(any());
     }
 
+    @ParameterizedTest(name = "{0}={1}")
+    @CsvSource({"year,2026", "month,12", "day,21", "displaymode,''", "dboperation,FAKE"})
+    @DisplayName("a request that is not the bare landing and names no display mode keeps its legacy 404")
+    void shouldRenderLegacy_withoutDisplayMode(String name, String value) throws Exception {
+        request.setParameter(name, value);
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+        verify(preferences, never()).resolve(any());
+    }
+
     @Test
     @DisplayName("a POST stays on the legacy page")
     void shouldRenderLegacy_forPost() throws Exception {
@@ -281,14 +293,8 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     }
 
     @Test
-    @DisplayName("an empty displaymode is the landing, and an empty month providerview the caller's view")
-    void shouldRedirect_whenDisplayModeOrProviderViewEmpty() throws Exception {
-        request.setParameter("displaymode", "");
-        assertThat(execute()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getRedirectedUrl()).startsWith("/carlos/schedule/workspace?mode=day");
-
-        response = new MockHttpServletResponse();
-        servletActionContext.when(ServletActionContext::getResponse).thenReturn(response);
+    @DisplayName("an empty month providerview is the caller's view")
+    void shouldRedirect_whenMonthProviderViewEmpty() throws Exception {
         request.setParameter("displaymode", "month");
         request.setParameter("year", "2026");
         request.setParameter("month", "12");

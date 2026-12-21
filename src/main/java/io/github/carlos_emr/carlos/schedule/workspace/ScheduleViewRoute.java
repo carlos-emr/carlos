@@ -206,7 +206,8 @@ public final class ScheduleViewRoute {
                 .append(month ? "&displaymode=month&dboperation=searchappointmentmonth"
                         : "&displaymode=day&dboperation=searchappointmentday");
         url.append(context(request, LocalDate.now(), "weekView"));
-        if ("week".equals(mode)) {
+        // A week view without a provider is drawn as the day sheet, so its legacy link is the day too.
+        if ("week".equals(mode) && validated("provider_no", request.getParameter("provider_no")) != null) {
             url.append("&weekView=true");
         }
         return url.toString();

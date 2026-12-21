@@ -32,6 +32,7 @@
 package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
+import jakarta.persistence.LockModeType;
 import org.springframework.stereotype.Repository;
 
 @Repository
@@ -39,5 +40,10 @@ public class ProviderPreferenceDaoImpl extends AbstractDaoImpl<ProviderPreferenc
 
     public ProviderPreferenceDaoImpl() {
         super(ProviderPreference.class);
+    }
+
+    @Override
+    public ProviderPreference findForUpdate(String providerNo) {
+        return entityManager.find(ProviderPreference.class, providerNo, LockModeType.PESSIMISTIC_WRITE);
     }
 }

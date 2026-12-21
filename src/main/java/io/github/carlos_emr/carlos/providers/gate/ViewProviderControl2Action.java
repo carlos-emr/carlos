@@ -132,7 +132,9 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
         }
         String displayMode = request.getParameter("displaymode");
         boolean month = "month".equals(displayMode);
-        if (displayMode != null && !displayMode.isEmpty() && !"day".equals(displayMode) && !month) {
+        if (!"day".equals(displayMode) && !month && !ScheduleViewRoute.isLanding(request)) {
+            // Without a display mode only the bare landing request is a schedule: the legacy page
+            // answers any other such request with 404, and still does.
             return false;
         }
         String providerView = request.getParameter("providerview");

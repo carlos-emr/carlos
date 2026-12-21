@@ -155,7 +155,8 @@ class ScheduleWorkspaceStatusActionUnitTest {
     @CsvSource(nullValues = "null", value = {
             "appointmentNo,null", "appointmentNo,0", "appointmentNo,FAKE", "appointmentNo,12345678901",
             "appointmentNo,9999999999", "providerNo,null", "providerNo,'999998 '", "providerNo,'<b>'",
-            "currentStatus,null", "nextStatus,null", "nextStatus,1", "nextStatus,TTT", "nextStatus,''"})
+            "currentStatus,null", "currentStatus,''", "currentStatus,1", "currentStatus,FAKE",
+            "nextStatus,null", "nextStatus,1", "nextStatus,TTT", "nextStatus,''"})
     @DisplayName("a malformed field is 400 badRequest and the transition is never tried")
     void shouldAnswerBadRequest_forMalformedField(String name, String value) throws Exception {
         grant(security, "_appointment", "w");

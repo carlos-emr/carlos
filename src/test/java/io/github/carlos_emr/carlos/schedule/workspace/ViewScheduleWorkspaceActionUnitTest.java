@@ -266,6 +266,33 @@ class ViewScheduleWorkspaceActionUnitTest {
     }
 
     @Test
+    @DisplayName("a HEAD draws the page for the chosen site but changes nothing in the session")
+    void shouldLeaveSessionAlone_forHead() throws Exception {
+        use(ScheduleWorkspaceFixtures.request("HEAD", info));
+        request.getSession().setAttribute("site_selected", "FAKE Elsewhere");
+        request.setParameter("site", "FAKE Clinic");
+
+        assertThat(action(true).execute()).isEqualTo(ActionSupport.SUCCESS);
+
+        assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Elsewhere");
+        assertThat(request.getSession().getAttribute("programId_oscarView")).isNull();
+    }
+
+    @Test
+    @DisplayName("a site chosen elsewhere while the page was being built stands, with the group chosen with it")
+    void shouldKeepNewerSite_whenChangedWhileAssembling() throws Exception {
+        request.setParameter("site", "FAKE Clinic");
+        when(assembler.assemble(any(), any(), any())).thenAnswer(call -> {
+            request.getSession().setAttribute("site_selected", "FAKE Annex");
+            return model;
+        });
+
+        action(true).execute();
+
+        assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Annex");
+    }
+
+    @Test
     @DisplayName("without multisite scheduling a site parameter changes nothing")
     void shouldIgnoreSite_whenSingleSite() throws Exception {
         request.getSession().setAttribute("site_selected", "FAKE Clinic");

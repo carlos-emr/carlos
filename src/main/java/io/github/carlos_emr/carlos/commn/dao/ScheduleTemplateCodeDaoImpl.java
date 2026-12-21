@@ -130,12 +130,24 @@ public class ScheduleTemplateCodeDaoImpl extends AbstractDaoImpl<ScheduleTemplat
     @Override
     public ScheduleTemplateCode findByCodeUncached(char code) {
         // Its own query: neither a cache hit nor a deferred put (see the interface).
-        Query query = entityManager.createQuery("select s from ScheduleTemplateCode s where s.code=?1");
-        query.setParameter(1, code);
+        // The column compares without case on MariaDB (utf8mb4_general_ci), and a letter can have
+        // more than one row: the ON and BC reference data give C twice (Chart Audit Rounds, then
+        // On Call Clinic). The schedule sheets fill a map from findAll() in id order, so the letter
+        // means its own case and its last row. Ask for both cases on every database, so the choice
+        // is made here and the same on H2 and MariaDB.
+        Query query = entityManager.createQuery(
+                "select s from ScheduleTemplateCode s where upper(s.code) = ?1 order by s.id");
+        query.setParameter(1, String.valueOf(Character.toUpperCase(code)));
 
         @SuppressWarnings("unchecked")
         List<ScheduleTemplateCode> results = query.getResultList();
-        return results.isEmpty() ? null : ScheduleTemplateCode.copyOf(results.get(0));
+        ScheduleTemplateCode match = null;
+        for (ScheduleTemplateCode row : results) {
+            if (Character.valueOf(code).equals(row.getCode())) {
+                match = row;
+            }
+        }
+        return match == null ? null : ScheduleTemplateCode.copyOf(match);
     }
 
     private Cache cache() {

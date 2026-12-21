@@ -61,10 +61,10 @@ public class ScheduleRangeComposer {
     private static final int MONTH_NAME_LENGTH = 15;
     /** The rights a cell checks, read once per range. */
     private static final List<String> GENERAL_OBJECTS = List.of("_demographic", "_appointment", "_tickler",
-            "_billing", "_appointment.doctorLink", "_masterLink", "_program");
+            "_prevention", "_billing", "_appointment.doctorLink", "_masterLink", "_program");
     /** The patient-specific rules each drawn patient is checked against. */
     private static final List<String> PATIENT_OBJECTS = List.of("_demographic", "_appointment", "_eChart",
-            "_tickler");
+            "_tickler", "_prevention");
 
     private final ScheduleWorkspaceSettingsLoader settingsLoader;
     private final ScheduleResourceResolver resourceResolver;
@@ -169,7 +169,7 @@ public class ScheduleRangeComposer {
                 access.hasPrivilege("_masterLink", SecurityInfoManager.READ, null),
                 access.hasPrivilege("_program", SecurityInfoManager.WRITE, null));
         // MRP colours are shown only with the doctor link, so a caller without it reads none.
-        ScheduleDayData data = dayDataLoader.load(loggedInInfo, access, readable, datesByPatient,
+        ScheduleDayData data = dayDataLoader.load(access, readable, datesByPatient,
                 settings.doctorColour() && rights.doctorLink());
         CellContext context = new CellContext(view.contextPath(), loggedInInfo, request, settings, sites, today,
                 ScheduleMessages.of(request.locale()), rights, referenceLoader.reasonLabels(), data,
@@ -180,7 +180,7 @@ public class ScheduleRangeComposer {
             events.add(appointmentComposer.compose(appointment, restricted, context));
         }
 
-        Map<Column, String> timecodes = templateComposer.timecodes(providerNos, dates);
+        Map<Column, String> timecodes = templateComposer.timecodes(scheduled, providerNos, dates);
         List<TemplateEventDto> templates = templateComposer.events(timecodes, today);
         int slotMinutes = templateComposer.slotMinutes(settings, timecodes, providerNos.size() * dates.size());
 

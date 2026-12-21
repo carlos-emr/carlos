@@ -220,6 +220,62 @@ class ScheduleTemplateCodeDaoCacheIntegrationTest extends CarlosTestBase {
         assertThat(found).isNull();
     }
 
+    @Test
+    @DisplayName("should return the last row of a letter that has two, as the schedule sheets do")
+    void shouldReturnLastRow_whenLetterHasTwoRows() {
+        // The ON and BC reference data give C twice: Chart Audit Rounds, then On Call Clinic.
+        char code = nextUnusedCode();
+        persistCode(code, "FAKE first row", null);
+        persistCode(code, "FAKE second row", "Onc");
+
+        ScheduleTemplateCode found = transactionTemplate.execute(
+                status -> scheduleTemplateCodeDao.findByCodeUncached(code));
+
+        assertThat(found.getDescription()).isEqualTo("FAKE second row");
+        assertThat(found.getConfirm()).isEqualTo("Onc");
+    }
+
+    @Test
+    @DisplayName("should match the letter's own case when the other case has a row")
+    void shouldMatchOwnCase_whenOtherCaseHasRow() {
+        // MariaDB's code column compares without case; the letter must still mean its own case.
+        char upper = nextUnusedLetter();
+        char lower = Character.toLowerCase(upper);
+        persistCode(upper, "FAKE upper", "Wk");
+
+        ScheduleTemplateCode missing = transactionTemplate.execute(status ->
+                scheduleTemplateCodeDao.findByCodeUncached(lower));
+        assertThat(missing).as("a lowercase letter with no row of its own").isNull();
+
+        persistCode(lower, "FAKE lower", null);
+
+        assertThat(transactionTemplate.execute(status -> scheduleTemplateCodeDao.findByCodeUncached(upper))
+                .getDescription()).isEqualTo("FAKE upper");
+        assertThat(transactionTemplate.execute(status -> scheduleTemplateCodeDao.findByCodeUncached(lower))
+                .getDescription()).isEqualTo("FAKE lower");
+    }
+
+    private void persistCode(char code, String description, String confirm) {
+        transactionTemplate.executeWithoutResult(status -> {
+            ScheduleTemplateCode entity = buildScheduleTemplateCode(code);
+            entity.setDescription(description);
+            entity.setConfirm(confirm);
+            scheduleTemplateCodeDao.persist(entity);
+            idsToCleanUp.add(entity.getId());
+        });
+    }
+
+    /** An uppercase letter that neither it nor its lowercase form names a code. */
+    private char nextUnusedLetter() {
+        for (char candidate : "QJXVZYKGF".toCharArray()) {
+            if (scheduleTemplateCodeDao.findByCodeUncached(candidate) == null
+                    && scheduleTemplateCodeDao.findByCodeUncached(Character.toLowerCase(candidate)) == null) {
+                return candidate;
+            }
+        }
+        throw new AssertionError("No unused letter in either case is available for this test");
+    }
+
     private char persistCode() {
         char code = nextUnusedCode();
         transactionTemplate.executeWithoutResult(status -> {

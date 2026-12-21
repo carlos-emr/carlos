@@ -111,7 +111,8 @@ public class ScheduleWorkspaceStatusAction extends ActionSupport {
 
         String appointmentNo = request.getParameter("appointmentNo");
         String providerNo = request.getParameter("providerNo");
-        String currentStatus = request.getParameter("currentStatus");
+        String currentStatus = ProviderAddStatusValidator.buildValidatedAppointmentStatus("",
+                request.getParameter("currentStatus"));
         String nextStatus = ProviderAddStatusValidator.buildValidatedAppointmentStatus("",
                 request.getParameter("nextStatus"));
         // Ten digits fit the pattern but not always an int: past Integer.MAX_VALUE is malformed

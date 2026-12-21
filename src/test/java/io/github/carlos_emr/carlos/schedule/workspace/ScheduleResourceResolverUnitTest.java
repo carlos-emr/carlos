@@ -527,6 +527,25 @@ class ScheduleResourceResolverUnitTest {
     class MayView {
 
         @Test
+        @DisplayName("a provider works at a site only when assigned to it, the caller included")
+        void shouldAskSiteAssignment_forWorksAt() {
+            when(siteDao.getProviderNoBySiteLocation("FAKE Clinic")).thenReturn(List.of(OTHER));
+            ScheduleSiteScope sites = site("FAKE Clinic", List.of(OTHER), List.of());
+
+            assertThat(resolver.worksAt(sites, OTHER, "FAKE Clinic ")).isTrue();
+            assertThat(resolver.worksAt(sites, SELF, "FAKE Clinic")).isFalse();
+            assertThat(resolver.worksAt(sites, SELF, null)).isTrue();
+            assertThat(resolver.worksAt(sites, SELF, " ")).isTrue();
+        }
+
+        @Test
+        @DisplayName("without multisite scheduling every provider works everywhere, and no site is read")
+        void shouldNotReadSites_forWorksAtInSingleSiteClinic() {
+            assertThat(resolver.worksAt(ScheduleSiteScope.SINGLE_SITE, OTHER, "FAKE Clinic")).isTrue();
+            verifyNoInteractions(siteDao);
+        }
+
+        @Test
         @DisplayName("no provider is never shown")
         void shouldRefuse_whenProviderBlank() {
             assertThat(resolver.mayView(info, settings().build(), ScheduleSiteScope.SINGLE_SITE, false, null))

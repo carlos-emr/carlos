@@ -54,6 +54,11 @@ public interface ScheduleTemplateCodeDao extends AbstractDao<ScheduleTemplateCod
      * the entry, and then served to every reader until the entry expires. A save made through
      * another application server on the same database never evicts this server's copy at all.</p>
      *
+     * <p>The letter is matched with its case, and when the letter has more than one row the one
+     * with the highest id is returned: the row a schedule sheet's map, filled from
+     * {@link #findAll} in id order, keeps. MariaDB's {@code code} column compares without case, so
+     * a plain {@code code = ?} would also match the other case and return the first row.</p>
+     *
      * @param code the code letter
      * @return a detached copy of the code, or {@code null} when no code has that letter
      * @since 2026-12-21

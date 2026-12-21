@@ -7,13 +7,20 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.stereotype.Service;
 
 import io.github.carlos_emr.carlos.commn.dao.ScheduleDateDao;
+import io.github.carlos_emr.carlos.commn.dao.ScheduleTemplateDao;
+import io.github.carlos_emr.carlos.commn.model.ScheduleDate;
 import io.github.carlos_emr.carlos.commn.model.ScheduleTemplate;
+import io.github.carlos_emr.carlos.commn.model.ScheduleTemplatePrimaryKey;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.TemplateEventDto;
 
 /**
@@ -21,10 +28,14 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleRangeDto.TemplateE
  * the Schedule Workspace (#7452).
  *
  * <p>A template's timecode is one character per equal slice of the day ({@code 1440 / length}
- * minutes from midnight). As on the legacy day page, the template of a provider's day is the last
- * row the template query returns, a character paints only when a template code with that letter is
- * defined, and the code carries the description, appointment length and booking rule
- * ({@code Yes}, {@code Day}, {@code Wk}, {@code Onc}). Adjacent slices with the same code become one
+ * minutes from midnight). The template of a provider's day is the one named by the day's schedule row
+ * ({@link ScheduleShiftLoader}'s choice), the provider's own before the {@code Public} one of that
+ * name, and a day marked unavailable has none: the same reading as the booking services
+ * ({@code ScheduleManagerImpl}). The legacy day page joins every matching row without an order and
+ * keeps the last, so a name both the provider and {@code Public} use could draw either there. As on
+ * the legacy page, a character paints only when a template code with that letter is defined, and the
+ * code carries the description, appointment length and booking rule ({@code Yes}, {@code Day},
+ * {@code Wk}, {@code Onc}). Adjacent slices with the same code become one
  * interval, so a morning of 15-minute {@code 1} slices is one background event, not sixteen.</p>
  *
  * @since 2026-12-21
@@ -37,73 +48,97 @@ public class ScheduleTemplateComposer {
     private static final int DEFAULT_TIMECODE_LENGTH = 4 * 24;
 
     private final ScheduleDateDao scheduleDateDao;
+    private final ScheduleTemplateDao scheduleTemplateDao;
     private final ScheduleReferenceLoader references;
 
-    public ScheduleTemplateComposer(ScheduleDateDao scheduleDateDao, ScheduleReferenceLoader references) {
+    /**
+     * @param scheduleDateDao     one provider's scheduled day, for a move
+     * @param scheduleTemplateDao the templates by provider and name
+     * @param references          the template code definitions
+     */
+    public ScheduleTemplateComposer(ScheduleDateDao scheduleDateDao, ScheduleTemplateDao scheduleTemplateDao,
+                                    ScheduleReferenceLoader references) {
         this.scheduleDateDao = scheduleDateDao;
+        this.scheduleTemplateDao = scheduleTemplateDao;
         this.references = references;
     }
 
     /**
-     * Reads the timecode of each provider's dates.
+     * Reads the timecode of each provider's dates. Each template is read once, however many days
+     * use it.
      *
+     * @param scheduled   the providers' scheduled days ({@link ScheduleShiftLoader#scheduleDates})
      * @param providerNos the providers
      * @param dates       the dates
      * @return the timecodes found, keyed by provider and date
      */
-    public Map<Column, String> timecodes(List<String> providerNos, List<LocalDate> dates) {
-        Map<Column, String> timecodes = new java.util.HashMap<>();
+    public Map<Column, String> timecodes(Map<Column, ScheduleDate> scheduled, List<String> providerNos,
+                                         List<LocalDate> dates) {
+        Map<Column, String> timecodes = new HashMap<>();
+        Map<TemplateKey, Optional<String>> templates = new HashMap<>();
         for (String providerNo : providerNos) {
             for (LocalDate date : dates) {
-                String timecode = null;
-                List<Object[]> rows = scheduleDateDao.search_appttimecode(ScheduleWallClock.date(date), providerNo);
-                if (rows != null) {
-                    for (Object[] row : rows) {
-                        timecode = ((ScheduleTemplate) row[0]).getTimecode();
-                    }
-                }
-                if (timecode != null && !timecode.isEmpty()) {
-                    timecodes.put(new Column(providerNo, date), timecode);
-                }
+                Column column = new Column(providerNo, date);
+                timecode(providerNo, scheduled.get(column), templates)
+                        .ifPresent(timecode -> timecodes.put(column, timecode));
             }
         }
         return timecodes;
     }
 
-    /**
-     * The template code that covers one minute of a provider's day, for the booking rules of a move:
-     * the letter the strip draws there ({@link #events}), with its definition read from the database
-     * rather than the shared cache ({@link ScheduleReferenceLoader#templateCodeInForce}). Both looks at
-     * a move use it: the validator's, so a rule an administrator has relaxed is not refused from a
-     * cached copy, and the persister's, under the provider lock, inside the transaction that stores
-     * the move.
-     *
-     * @param providerNo the provider
-     * @param date       the date
-     * @param time       the minute
-     * @return the defined code there, or empty when the day has no template or the letter is not a
-     *         defined code
-     */
-    public java.util.Optional<ScheduleReferenceLoader.TemplateCode> codeInForceAt(String providerNo, LocalDate date,
-                                                                                 LocalTime time) {
-        return letterAt(providerNo, date, time).flatMap(references::templateCodeInForce);
+    private Optional<String> timecode(String providerNo, ScheduleDate day,
+                                      Map<TemplateKey, Optional<String>> templates) {
+        if (!ScheduleShiftLoader.available(day) || day.getHour() == null || day.getHour().isEmpty()) {
+            return Optional.empty();
+        }
+        return templates.computeIfAbsent(new TemplateKey(providerNo, day.getHour()), this::storedTimecode)
+                .filter(timecode -> !timecode.isEmpty());
     }
 
-    private java.util.Optional<Character> letterAt(String providerNo, LocalDate date, LocalTime time) {
-        String timecode = timecodes(List.of(providerNo), List.of(date)).get(new Column(providerNo, date));
-        if (timecode == null || timecode.isEmpty()) {
-            return java.util.Optional.empty();
+    /** The provider's own template before the public one of the same name, even an empty one. */
+    private Optional<String> storedTimecode(TemplateKey key) {
+        List<ScheduleTemplate> own = scheduleTemplateDao.findByProviderNoAndName(key.providerNo(), key.name());
+        List<ScheduleTemplate> found = own.isEmpty() ? scheduleTemplateDao.findByProviderNoAndName(
+                ScheduleTemplatePrimaryKey.DODGY_FAKE_PROVIDER_NO_USED_TO_HOLD_PUBLIC_TEMPLATES, key.name()) : own;
+        return found.stream().findFirst().map(ScheduleTemplate::getTimecode);
+    }
+
+    /**
+     * The template codes an appointment would cover, for the booking rules of a move: the letters the
+     * strip draws there ({@link #events}), with their definitions read from the database rather than
+     * the shared cache ({@link ScheduleReferenceLoader#templateCodeInForce}). Both looks at a move use
+     * it: the validator's, so a rule an administrator has relaxed is not refused from a cached copy,
+     * and the persister's, under the provider lock, inside the transaction that stores the move.
+     *
+     * @param providerNo the provider
+     * @param stored     the interval, first minute through last
+     * @return the defined codes there in time order, each once; empty when the day has no template or
+     *         none of the letters is a defined code
+     */
+    public List<ScheduleReferenceLoader.TemplateCode> codesInForce(String providerNo,
+                                                                   ScheduleWallClock.Stored stored) {
+        ScheduleDate day = scheduleDateDao.findByProviderNoAndDate(providerNo, ScheduleWallClock.date(stored.date()));
+        Optional<String> timecode = timecode(providerNo, day, new HashMap<>());
+        if (timecode.isEmpty()) {
+            return List.of();
         }
-        // The same slicing as the strip drawn by events(), so the rule checked is the one shown:
-        // the last slice whose drawn start (i * 1440 / length, rounded down) is at or before the
-        // minute. For a length that divides the day this is minute * length / 1440; for any other
-        // length that formula would read the previous slice at the first minute of each slice.
+        Set<Character> letters = new LinkedHashSet<>();
+        for (int i = slice(timecode.get(), stored.start()); i <= slice(timecode.get(), stored.end()); i++) {
+            letters.add(timecode.get().charAt(i));
+        }
+        return letters.stream().map(references::templateCodeInForce).flatMap(Optional::stream).toList();
+    }
+
+    /**
+     * The slice that holds a minute: the same slicing as the strip drawn by {@link #events}, so the
+     * rule checked is the one shown. That is the last slice whose drawn start
+     * ({@code i * 1440 / length}, rounded down) is at or before the minute. For a length that divides
+     * the day this is {@code minute * length / 1440}; for any other length that formula would read
+     * the previous slice at the first minute of each slice. Always below the length.
+     */
+    private static int slice(String timecode, LocalTime time) {
         int minute = time.getHour() * 60 + time.getMinute();
-        int index = ((minute + 1) * timecode.length() - 1) / MINUTES_PER_DAY;
-        if (index >= timecode.length()) {
-            return java.util.Optional.empty();
-        }
-        return java.util.Optional.of(timecode.charAt(index));
+        return ((minute + 1) * timecode.length() - 1) / MINUTES_PER_DAY;
     }
 
     /**
@@ -188,5 +223,9 @@ public class ScheduleTemplateComposer {
      * @param date       the date
      */
     public record Column(String providerNo, LocalDate date) {
+    }
+
+    /** A template as a scheduled day names it. */
+    private record TemplateKey(String providerNo, String name) {
     }
 }

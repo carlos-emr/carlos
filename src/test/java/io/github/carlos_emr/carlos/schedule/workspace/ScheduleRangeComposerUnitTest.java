@@ -17,6 +17,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -134,7 +135,7 @@ class ScheduleRangeComposerUnitTest {
         scheduled.put(new Column(THIRD, TODAY), scheduleDate(THIRD, TODAY, '0'));
         when(shiftLoader.scheduleDates(anyList(), any(), any())).thenReturn(scheduled);
         when(shiftLoader.holidays(any(), any())).thenReturn(List.of());
-        when(templateComposer.timecodes(anyList(), anyList())).thenReturn(Map.of());
+        when(templateComposer.timecodes(anyMap(), anyList(), anyList())).thenReturn(Map.of());
         when(templateComposer.events(any(), any())).thenReturn(List.of());
         when(templateComposer.slotMinutes(any(), any(), anyInt())).thenReturn(15);
         when(referenceLoader.reasonLabels()).thenReturn(Map.of());
@@ -146,9 +147,9 @@ class ScheduleRangeComposerUnitTest {
                 .thenAnswer(call -> !denied.contains(Integer.valueOf(call.<String>getArgument(3))));
         when(security.hasPrivilegeReadOnly(any(), eq("_appointment"), eq("r"), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
-        when(dayDataLoader.load(any(), any(), any(), any(), anyBoolean())).thenAnswer(call -> {
+        when(dayDataLoader.load(any(), any(), any(), anyBoolean())).thenAnswer(call -> {
             Map<Integer, Demographic> demographics = new HashMap<>();
-            for (Integer patient : call.<Collection<Integer>>getArgument(2)) {
+            for (Integer patient : call.<Collection<Integer>>getArgument(1)) {
                 demographics.put(patient, demographic(patient));
             }
             return new ScheduleDayData(demographics, Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), dataWarnings);
@@ -240,7 +241,7 @@ class ScheduleRangeComposerUnitTest {
             ArgumentCaptor<Collection<Integer>> readable = ArgumentCaptor.forClass(Collection.class);
             @SuppressWarnings("unchecked")
             ArgumentCaptor<Map<Integer, Set<LocalDate>>> dates = ArgumentCaptor.forClass(Map.class);
-            verify(dayDataLoader).load(eq(info), any(), readable.capture(), dates.capture(), eq(false));
+            verify(dayDataLoader).load(any(), readable.capture(), dates.capture(), eq(false));
             assertThat(readable.getValue()).containsExactly(READABLE);
             assertThat(dates.getValue()).containsOnlyKeys(READABLE);
 
@@ -299,13 +300,13 @@ class ScheduleRangeComposerUnitTest {
             @SuppressWarnings("unchecked")
             ArgumentCaptor<Collection<String>> objects = ArgumentCaptor.forClass(Collection.class);
             verify(security).readOnlySnapshot(eq(info), objects.capture());
-            assertThat(objects.getValue()).contains("_demographic", "_appointment", "_tickler", "_billing",
+            assertThat(objects.getValue()).contains("_demographic", "_appointment", "_tickler", "_prevention", "_billing",
                     "_appointment.doctorLink", "_masterLink", "_program",
                     "_demographic$" + READABLE, "_appointment$" + READABLE, "_eChart$" + READABLE,
-                    "_tickler$" + READABLE, "_demographic$" + HIDDEN, "_eChart$" + HIDDEN);
+                    "_tickler$" + READABLE, "_prevention$" + READABLE, "_demographic$" + HIDDEN, "_eChart$" + HIDDEN);
             // A stateful check of a patient can lock the account; a schedule read must never make one.
             verify(security, never()).hasPrivilege(any(), any(), any(), anyString());
-            verify(dayDataLoader).load(eq(info), any(), eq(Set.of(READABLE)), any(), anyBoolean());
+            verify(dayDataLoader).load(any(), eq(Set.of(READABLE)), any(), anyBoolean());
         }
 
         @Test
@@ -315,12 +316,12 @@ class ScheduleRangeComposerUnitTest {
             book(1, OTHER, READABLE, "t");
 
             composer.compose(day(true), VIEW);
-            verify(dayDataLoader).load(eq(info), any(), any(), any(), eq(false));
+            verify(dayDataLoader).load(any(), any(), any(), eq(false));
 
             when(security.hasPrivilegeReadOnly(any(), eq("_appointment.doctorLink"), eq("r"), isNull()))
                     .thenReturn(true);
             composer.compose(day(true), VIEW);
-            verify(dayDataLoader).load(eq(info), any(), any(), any(), eq(true));
+            verify(dayDataLoader).load(any(), any(), any(), eq(true));
         }
 
         @Test

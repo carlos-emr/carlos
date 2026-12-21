@@ -14,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -35,6 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
@@ -195,6 +197,39 @@ class ScheduleWorkspaceMoveActionUnitTest {
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(json(response)).isEqualTo(Map.of("appointmentNo", 42, "editVersion", "1766300099000"));
         assertThat(response.getHeader("Cache-Control")).isEqualTo("no-store");
+        verify(persister).store(info, MOVE);
+    }
+
+    @Test
+    @DisplayName("a move the database ended as a deadlock victim stored nothing, so it is stored again, once")
+    void shouldStoreAgain_whenDatabaseEndsTransaction() throws Exception {
+        accept();
+        Appointment saved = stored("1766300099000");
+        when(persister.store(info, MOVE)).thenThrow(new CannotAcquireLockException("FAKE deadlock"))
+                .thenReturn(new ScheduleMovePersister.Outcome(saved, null, false, null));
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(json(response)).isEqualTo(Map.of("appointmentNo", 42, "editVersion", "1766300099000"));
+        verify(persister, times(2)).store(info, MOVE);
+    }
+
+    @Test
+    @DisplayName("a second conflict in a row is not retried and is not answered as a stored move")
+    void shouldThrow_whenConflictRepeats() {
+        failWith(new CannotAcquireLockException("FAKE deadlock"));
+
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(CannotAcquireLockException.class);
+        verify(persister, times(2)).store(info, MOVE);
+    }
+
+    @Test
+    @DisplayName("any other failure is not retried")
+    void shouldNotStoreAgain_forOtherFailures() {
+        failWith(new IllegalStateException("FAKE failure"));
+
+        assertThatThrownBy(() -> action.execute()).isInstanceOf(IllegalStateException.class);
         verify(persister).store(info, MOVE);
     }
 

@@ -44,6 +44,7 @@ import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderLabRoutingDao;
 import io.github.carlos_emr.carlos.commn.interfaces.Immunization.ImmunizationProperty;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
 import io.github.carlos_emr.carlos.commn.model.Property;
@@ -318,8 +319,15 @@ public class PreventionManagerImpl implements Serializable, PreventionManager {
 
     @Override
     public String getWarnings(LoggedInInfo loggedInInfo, String demo) {
-        io.github.carlos_emr.carlos.prevention.Prevention prev = PreventionData.getPrevention(loggedInInfo,
-                Integer.parseInt(demo));
+        return getWarnings(PreventionData.getPrevention(loggedInInfo, Integer.parseInt(demo)));
+    }
+
+    @Override
+    public String getWarnings(Demographic demographic) {
+        return getWarnings(PreventionData.getPreventionOf(demographic, demographic.getDemographicNo()));
+    }
+
+    private String getWarnings(io.github.carlos_emr.carlos.prevention.Prevention prev) {
         String message = "";
 
         try {

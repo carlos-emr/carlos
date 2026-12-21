@@ -25,7 +25,6 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
 
@@ -84,7 +83,7 @@ class ScheduleMovePersisterUnitTest {
         templateComposer = mock(ScheduleTemplateComposer.class);
         persister = new ScheduleMovePersister(scheduleDateDao, appointmentDao, scheduleManager, templateComposer,
                 ScheduleWorkspaceFixtures.clock());
-        when(templateComposer.codeInForceAt(anyString(), any(), any())).thenReturn(Optional.empty());
+        when(templateComposer.codesInForce(anyString(), any())).thenReturn(List.of());
         info = loggedIn(SELF);
         current = appointment(42, SELF, DAY, LocalTime.of(9, 0), LocalTime.of(9, 14), "t");
         current.setUpdateDateTime(new Date(VERSION));
@@ -101,7 +100,7 @@ class ScheduleMovePersisterUnitTest {
     }
 
     private void templateRule(String confirm) {
-        when(templateComposer.codeInForceAt(anyString(), any(), any())).thenReturn(Optional.of(
+        when(templateComposer.codesInForce(anyString(), any())).thenReturn(List.of(
                 new TemplateCode('X', "FAKE Rule", 15, "#ffffff", confirm)));
     }
 
@@ -127,11 +126,12 @@ class ScheduleMovePersisterUnitTest {
         // OTHER (999997) sorts before SELF (999998), whichever is the target.
         order.verify(scheduleDateDao).lockProviderForScheduleChange(OTHER);
         order.verify(scheduleDateDao).lockProviderForScheduleChange(SELF);
-        order.verify(appointmentDao).findForUpdate(42);
+        // The target day before the moved row: the multi-row paths lock appointments in id order.
         order.verify(appointmentDao).findDayForBooking(OTHER, ScheduleWallClock.date(DAY));
+        order.verify(appointmentDao).findForUpdate(42);
         // The template, which no move changes, is read after the locking reads, and its code's rule
         // from the database rather than the shared cache.
-        order.verify(templateComposer).codeInForceAt(OTHER, DAY, LocalTime.of(10, 30));
+        order.verify(templateComposer).codesInForce(OTHER, STORED);
         ArgumentCaptor<Consumer<Appointment>> edit = ArgumentCaptor.forClass(Consumer.class);
         order.verify(scheduleManager).updateAppointment(eq(info), eq(42), eq("1766300000000"),
                 eq(AppointmentUpdateAction.UPDATE), edit.capture());
@@ -182,7 +182,7 @@ class ScheduleMovePersisterUnitTest {
                 .extracting(failure -> ((AppointmentUpdateException) failure).getReason())
                 .isEqualTo(AppointmentUpdateException.Reason.NOT_FOUND);
         verify(scheduleDateDao).lockProviderForScheduleChange(OTHER);
-        verify(appointmentDao, never()).findDayForBooking(anyString(), any());
+        verify(scheduleManager, never()).updateAppointment(any(), any(), anyString(), any(AppointmentUpdateAction.class), any());
         verifyNoInteractions(scheduleManager);
     }
 
@@ -196,7 +196,7 @@ class ScheduleMovePersisterUnitTest {
                 .extracting(failure -> ((AppointmentUpdateException) failure).getReason())
                 .isEqualTo(AppointmentUpdateException.Reason.STALE_VERSION);
         verify(scheduleDateDao, never()).lockProviderForScheduleChange("999996");
-        verify(appointmentDao, never()).findDayForBooking(anyString(), any());
+        verify(scheduleManager, never()).updateAppointment(any(), any(), anyString(), any(AppointmentUpdateAction.class), any());
         verifyNoInteractions(scheduleManager);
     }
 
@@ -210,7 +210,7 @@ class ScheduleMovePersisterUnitTest {
                 .isInstanceOf(AppointmentUpdateException.class)
                 .extracting(failure -> ((AppointmentUpdateException) failure).getReason())
                 .isEqualTo(AppointmentUpdateException.Reason.STALE_VERSION);
-        verify(appointmentDao, never()).findDayForBooking(anyString(), any());
+        verify(scheduleManager, never()).updateAppointment(any(), any(), anyString(), any(AppointmentUpdateAction.class), any());
         verifyNoInteractions(scheduleManager);
     }
 
@@ -288,7 +288,7 @@ class ScheduleMovePersisterUnitTest {
                 .isInstanceOf(AppointmentUpdateException.class)
                 .extracting(failure -> ((AppointmentUpdateException) failure).getReason())
                 .isEqualTo(AppointmentUpdateException.Reason.NOT_FOUND);
-        verify(appointmentDao, never()).findDayForBooking(anyString(), any());
+        verify(scheduleManager, never()).updateAppointment(any(), any(), anyString(), any(AppointmentUpdateAction.class), any());
         verifyNoInteractions(scheduleManager, templateComposer);
     }
 

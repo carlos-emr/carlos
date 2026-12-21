@@ -32,16 +32,16 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * into the same free slot at the same moment would both pass it. This transaction first takes the
  * provider row lock every booking path takes ({@code ScheduleDateDao.lockProviderForScheduleChange}:
  * the Add Appointment form, REST, the SOAP reservation, schedule overrides), then reads the target
- * day with the booking path's locking read, previous-day overnight visits included, and then the
- * target slot's template rule. A move the rule now refuses is refused with that rule; a move whose
- * rule or new interval now needs a confirmation the user has not given (a template or date override
- * changed in between, or another appointment took the slot) is refused with the confirmation list
- * again. Nothing is stored either way. Schedule overrides take the same provider lock, so the rule
- * read here is the one in force when the move commits.</p>
+ * day with the booking path's locking read, previous-day overnight visits included, then the moved
+ * appointment, and then the template rules of the slots it would cover. A move a rule now refuses is
+ * refused with that rule; a move whose rules or new interval now need a confirmation the user has not
+ * given (a template or date override changed in between, or another appointment took the slot) is
+ * refused with the confirmation list again. Nothing is stored either way. Schedule overrides take the
+ * same provider lock, so the rules read here are the ones in force when the move commits.</p>
  *
  * <p>The template code definitions (a letter's confirm rule) are shared by every provider and are
  * saved without the provider lock, so they are read here from the database, past the shared cache
- * ({@link ScheduleTemplateComposer#codeInForceAt}). That read sees the transaction's snapshot, which
+ * ({@link ScheduleTemplateComposer#codesInForce}). That read sees the transaction's snapshot, which
  * MariaDB takes at the first plain read: the template's own rows, read just before the definition,
  * after every lock above is held. A definition committed before that snapshot is the one applied.
  * One committed after it, while this transaction is still open, is ordered after the move: the move
@@ -125,7 +125,18 @@ public class ScheduleMovePersister {
                 return Outcome.targetRefused();
             }
         }
-        // Provider first, then the rows: the booking path's lock order.
+        // Provider first, then the rows: the booking path's lock order. Of the rows, the target day
+        // comes first, in one statement, and the moved appointment after it: when the move stays in
+        // its own column and day it is one of the day's rows, already locked with them. The paths
+        // that lock several appointments (the day sheet's acknowledge, group cancel and delete,
+        // recurring changes) take no provider lock, so a move that locked its own row first could
+        // hold a row one of them needs while waiting for a row that one holds. The order cannot rule
+        // that out for a move between days, and the database locks a day's rows in the order it
+        // scans them: it then ends one of the two, which stores nothing, and the action stores a
+        // move ended that way again.
+        LocalDate date = move.stored().date();
+        List<Appointment> day = appointmentDao.findDayForBooking(move.providerNo(), ScheduleWallClock.date(date));
+        // Locks the moved row when it is not one of the day's, and reads it again either way.
         Appointment current = appointmentDao.findForUpdate(move.appointmentNo());
         if (ScheduleMoveValidator.isGone(current)) {
             throw new AppointmentUpdateException(AppointmentUpdateException.Reason.NOT_FOUND);
@@ -137,11 +148,9 @@ public class ScheduleMovePersister {
             // site the validator allowed.
             throw new AppointmentUpdateException(AppointmentUpdateException.Reason.STALE_VERSION);
         }
-        LocalDate date = move.stored().date();
-        List<Appointment> day = appointmentDao.findDayForBooking(move.providerNo(), ScheduleWallClock.date(date));
         List<String> confirm = new ArrayList<>();
-        String refused = ScheduleMoveValidator.templateRule(templateComposer.codeInForceAt(move.providerNo(), date,
-                move.stored().start()), date, LocalDate.now(clock), confirm);
+        String refused = ScheduleMoveValidator.templateRule(
+                templateComposer.codesInForce(move.providerNo(), move.stored()), date, LocalDate.now(clock), confirm);
         if (refused != null) {
             return Outcome.ruleRefused(refused);
         }

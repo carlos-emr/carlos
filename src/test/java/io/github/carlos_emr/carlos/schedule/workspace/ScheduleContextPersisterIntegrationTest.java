@@ -5,6 +5,7 @@
 package io.github.carlos_emr.carlos.schedule.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
@@ -13,7 +14,9 @@ import java.util.Properties;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
@@ -165,6 +168,33 @@ class ScheduleContextPersisterIntegrationTest {
         assertThat(rows()).isEqualTo(1L);
     }
 
+    @Test
+    @DisplayName("should keep a preference another session is saving at the same moment")
+    void shouldKeepOtherColumns_whenPreferencePageSavesAtOnce() throws Exception {
+        var persister = new ScheduleContextPersister(preferences, transactions);
+        persister.saveGroup(PROVIDER, ".default");
+        AtomicReference<Future<ProviderPreference>> switching = new AtomicReference<>();
+        // The preference page has changed the start hour and not committed yet when the group is
+        // switched. The switch waits for it instead of saving the hour it would have read before.
+        tx(em -> {
+            em.createNativeQuery("UPDATE ProviderPreference SET startHour = 7 WHERE providerNo = ?1")
+                    .setParameter(1, PROVIDER).executeUpdate();
+            switching.set(otherSession.submit(() -> persister.saveGroup(PROVIDER, "FAKE-GROUP")));
+            assertThatThrownBy(() -> switching.get().get(500, TimeUnit.MILLISECONDS))
+                    .isInstanceOf(TimeoutException.class);
+            return null;
+        });
+
+        ProviderPreference saved = switching.get().get(10, TimeUnit.SECONDS);
+
+        assertThat(saved.getStartHour()).isEqualTo(7);
+        assertThat(saved.getMyGroupNo()).isEqualTo("FAKE-GROUP");
+        assertThat(this.<Object>tx(em -> em.createNativeQuery(
+                "SELECT startHour FROM ProviderPreference WHERE providerNo = ?1")
+                .setParameter(1, PROVIDER).getSingleResult())).isEqualTo(7);
+        assertThat(storedGroup()).isEqualTo("FAKE-GROUP");
+    }
+
     private String storedGroup() {
         return tx(em -> (String) em.createNativeQuery("SELECT myGroupNo FROM ProviderPreference WHERE providerNo = ?1")
                 .setParameter(1, PROVIDER).getSingleResult());
@@ -197,7 +227,7 @@ class ScheduleContextPersisterIntegrationTest {
                     } catch (InvocationTargetException failure) {
                         throw failure.getCause();
                     }
-                    if ("find".equals(method.getName()) && result == null && first.compareAndSet(true, false)) {
+                    if ("findForUpdate".equals(method.getName()) && result == null && first.compareAndSet(true, false)) {
                         between.run();
                     }
                     return result;

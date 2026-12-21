@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.commn.model.Tickler;
 import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
 /**
@@ -42,10 +41,10 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
  * patients a query, ticklers one query per date.
  *
  * <p>Only patients the caller may read are loaded; the caller passes them in, with the read-only
- * privilege snapshot it decided that from, so a tickler right is answered from the same batch read and
- * looking at a schedule never changes the session's account-lock state. A failure reading an
- * auxiliary source (ticklers, prevention warnings, alerts and notes, the MRP colour, pregnancy
- * forms) does not fail the schedule: the source is left out and its token is added to
+ * privilege snapshot it decided that from, so a tickler or prevention right is answered from the
+ * same batch read and looking at a schedule never changes the session's account-lock state. A
+ * failure reading an auxiliary source (ticklers, prevention warnings, alerts and notes, the MRP
+ * colour, pregnancy forms) does not fail the schedule: the source is left out and its token is added to
  * {@link ScheduleDayData#warnings()}, so the page can say what is missing instead of showing an
  * absence that looks like "no ticklers". Patient demographics are the schedule itself and a
  * failure there propagates.</p>
@@ -88,18 +87,17 @@ public class ScheduleDayDataLoader {
     }
 
     /**
-     * @param loggedInInfo   the caller
      * @param access         the caller's read-only privilege snapshot for this range, naming
-     *                       {@code _tickler} and each patient's {@code _tickler$id}
+     *                       {@code _tickler} and {@code _prevention}, and each patient's
+     *                       {@code _tickler$id} and {@code _prevention$id}
      * @param patients       readable patient numbers (no {@code 0})
      * @param datesByPatient the dates each patient has an appointment on, for their ticklers
      * @param doctorColour   whether to read the patients' MRP colours: the clinic shows them and the
      *                       caller may see them
      * @return the loaded data, never {@code null}
      */
-    public ScheduleDayData load(LoggedInInfo loggedInInfo, SecurityInfoManager.PrivilegeSnapshot access,
-                                Collection<Integer> patients, Map<Integer, Set<LocalDate>> datesByPatient,
-                                boolean doctorColour) {
+    public ScheduleDayData load(SecurityInfoManager.PrivilegeSnapshot access, Collection<Integer> patients,
+                                Map<Integer, Set<LocalDate>> datesByPatient, boolean doctorColour) {
         List<Integer> ids = new ArrayList<>(new LinkedHashSet<>(patients));
         Map<Integer, Demographic> demographics = new HashMap<>();
         for (int offset = 0; offset < ids.size(); offset += BATCH) {
@@ -111,7 +109,7 @@ public class ScheduleDayDataLoader {
         Set<String> warnings = new TreeSet<>();
         Map<Integer, DemographicCust> custom = loadCustom(ids, warnings);
         Map<TicklerKey, List<String>> ticklers = loadTicklers(access, datesByPatient, warnings);
-        Map<Integer, String> preventions = loadPreventions(loggedInInfo, ids, warnings);
+        Map<Integer, String> preventions = loadPreventions(access, demographics, warnings);
         Map<String, String> colours = doctorColour ? loadColours(demographics.values(), warnings) : Map.of();
         Map<Integer, String> pregnancy = loadPregnancy(ids, warnings);
         return new ScheduleDayData(demographics, custom, ticklers, preventions, colours, pregnancy,
@@ -173,13 +171,27 @@ public class ScheduleDayDataLoader {
         return ticklers;
     }
 
-    private Map<Integer, String> loadPreventions(LoggedInInfo loggedInInfo, List<Integer> ids, Set<String> warnings) {
-        if (ids.isEmpty()) {
-            return Map.of();
-        }
+    /**
+     * The overdue prevention warnings of the patients whose preventions the caller may read. The
+     * legacy cell shows them to anyone who sees the schedule; they are clinical, so here they need
+     * {@code _prevention r}, for the patient too, as the prevention pages do. The rights come from the
+     * snapshot and the patient from the batch already read, so no patient is looked up again and no
+     * stateful check runs.
+     */
+    private Map<Integer, String> loadPreventions(SecurityInfoManager.PrivilegeSnapshot access,
+                                                 Map<Integer, Demographic> demographics, Set<String> warnings) {
+        List<Demographic> permitted = new ArrayList<>();
         try {
+            if (demographics.isEmpty() || !access.hasPrivilege("_prevention", SecurityInfoManager.READ, null)) {
+                return Map.of();
+            }
+            demographics.forEach((patient, demographic) -> {
+                if (access.hasPrivilege("_prevention", SecurityInfoManager.READ, String.valueOf(patient))) {
+                    permitted.add(demographic);
+                }
+            });
             // A clinic that turned preventions off is silent; one whose setting cannot be read says so.
-            if (preventionManager.isDisabled()) {
+            if (permitted.isEmpty() || preventionManager.isDisabled()) {
                 return Map.of();
             }
         } catch (RuntimeException failure) {
@@ -187,11 +199,11 @@ public class ScheduleDayDataLoader {
             return Map.of();
         }
         Map<Integer, String> preventions = new HashMap<>();
-        for (Integer patient : ids) {
+        for (Demographic demographic : permitted) {
             try {
-                String warning = preventionManager.getWarnings(loggedInInfo, String.valueOf(patient));
+                String warning = preventionManager.getWarnings(demographic);
                 if (warning != null && !warning.isBlank()) {
-                    preventions.put(patient, warning);
+                    preventions.put(demographic.getDemographicNo(), warning);
                 }
             } catch (RuntimeException failure) {
                 warn("preventions", failure, warnings);
