@@ -20,8 +20,11 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Keeps JDOM out of CARLOS (#5482) and keeps XML tree nodes out of shared state. The Maven enforcer
- * rule {@code ban-obsolete-jdom} stops the jar; this test stops a stray import, a dependency
- * declaration or a lock-file entry, and a tree node cached in a field.
+ * rule {@code ban-obsolete-jdom} stops the jar; this test stops a JDOM package reference in
+ * {@code src/main/java}, {@code src/main/webapp} (JSPs included) and {@code src/test/java}, a
+ * dependency declaration or a lock-file entry, and a modifier-declared field in
+ * {@code src/main/java} that holds a tree node or parser. It does not read {@code src/main/resources},
+ * package-private fields or JSP {@code <%! %>} declarations; reviewers check those by hand.
  *
  * <p>Paths are relative to the Maven module root, which is the working directory under Surefire.
  * Each scan asserts how many files it walked, so a wrong working directory cannot pass by finding
@@ -37,12 +40,16 @@ class JdomRemovalPolicyUnitTest {
     private static final String FORBIDDEN_ARTIFACT = "<artifactId>" + "jdom2" + "</artifactId>";
 
     /**
-     * A field declaration of a tree node or its parser: a modifier, then the type, then a name and
-     * {@code =} or {@code ;}. {@code final} is not a modifier here, so a {@code final} local does
-     * not match. A package-private field is not caught; a reviewer checks those.
+     * A field declared on one line with at least one modifier, optionally after same-line
+     * annotations, where a tree type appears anywhere in the declared type before the field name,
+     * generics included ({@code Map<String, XmlDocument> CACHE}). A {@code (} before the name keeps
+     * methods and constructors out, and a line that starts with the type keeps locals and parameters
+     * out. Not caught, so a reviewer checks them: a package-private field (no modifier), a
+     * declaration split over several lines, and a JSP {@code <%! %>} declaration.
      */
     private static final Pattern TREE_NODE_FIELD = Pattern.compile(
-            "^\\s*(private|protected|public|static)[^(=]*\\bXml(Element|Document|TreeParser)\\b\\s+\\w+\\s*(=|;)");
+            "^\\s*(?:@\\w+(?:\\([^)]*\\))?\\s+)*(?:private|protected|public|static|final)\\b"
+                    + "[^(=;]*\\bXml(?:Element|Document|TreeParser)\\b[^(=;]*\\s\\w+\\s*[=;]");
 
     private static final String TREE_PACKAGE_DIRECTORY = "utility/xml/tree/";
 
@@ -107,6 +114,21 @@ class JdomRemovalPolicyUnitTest {
         assertThat(offenders)
                 .as("tree nodes and parsers are not thread-safe: create them where they are used")
                 .isEmpty();
+    }
+
+    @Test
+    @DisplayName("the field pattern matches a modifier-declared holder and not a method or local")
+    void shouldMatchOnlyFieldDeclarations_inTheFieldPattern() {
+        assertThat(TREE_NODE_FIELD.matcher(
+                        "    private static final Map<String, XmlDocument> CACHE = null;").find())
+                .isTrue();
+        assertThat(TREE_NODE_FIELD.matcher("    @Deprecated private XmlElement root;").find()).isTrue();
+        assertThat(TREE_NODE_FIELD.matcher("    static XmlTreeParser PARSER;").find()).isTrue();
+        assertThat(TREE_NODE_FIELD.matcher("    public XmlDocument parse(InputStream in)").find())
+                .isFalse();
+        assertThat(TREE_NODE_FIELD.matcher("        XmlElement child = root.getChild(\"x\");").find())
+                .isFalse();
+        assertThat(TREE_NODE_FIELD.matcher("    void use(XmlElement element)").find()).isFalse();
     }
 
     private static String read(Path file) throws IOException {

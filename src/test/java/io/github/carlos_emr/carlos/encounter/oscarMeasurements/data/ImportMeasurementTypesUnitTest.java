@@ -21,11 +21,11 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.EctFindMeasu
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.io.ByteArrayInputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -33,6 +33,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.MockedStatic;
+import org.xml.sax.SAXParseException;
 
 /**
  * Reads a measurement export document (the shape {@code ExportMeasurementType} writes) through
@@ -210,6 +211,8 @@ class ImportMeasurementTypesUnitTest extends CarlosUnitTestBase {
                                                 stream(
                                                         "<!DOCTYPE measurements [<!ENTITY fake 'FAKE'>]>"
                                                                 + "<measurements/>")))
-                .isInstanceOf(Exception.class);
+                .isInstanceOf(SAXParseException.class)
+                .hasMessageContaining("DOCTYPE is disallowed");
+        verifyNoInteractions(measurementTypeDao);
     }
 }
