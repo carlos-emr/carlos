@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenc
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.PMmodule.web.utils.UserRoleUtils;
 import io.github.carlos_emr.carlos.utility.LogSafe;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -92,8 +93,14 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
      * mode (status changes, preference saves, group pages) and every {@code POST} stays on the
      * legacy page exactly as before. The mobile and archive views, the ER clerk landing,
      * {@code scheduleView=legacy} (the workspace's "Open legacy schedule" link) and a caller
-     * without the day ({@code _day r}) or month ({@code _month r}) schedule privilege stay too.
+     * without the day ({@code _day r}) or month ({@code _month r}) schedule privilege stay too. So
+     * does a month page that picks one provider or group ({@code providerview} other than
+     * {@code all}, the legacy month's own selector): the workspace month draws the caller's
+     * schedule view or every provider, and would show a different month than the one asked for.
      * With the preference off, which is the default, nothing here changes the legacy page.</p>
+     *
+     * <p>A bare request, which the legacy page answers by redirecting to today with the clinic's
+     * {@code default_schedule_viewall}, carries that same {@code viewall} to the workspace.</p>
      */
     // FindSecBugs UNVALIDATED_REDIRECT: the redirect goes to this application's own workspace route
     // (ScheduleViewRoute.workspaceUrl: context path, fixed path, fixed mode, re-encoded parameters
@@ -105,8 +112,14 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
         if (workspacePreferences == null || !opensInWorkspace(request, loggedInInfo)) {
             return null;
         }
-        response.sendRedirect(ScheduleViewRoute.workspaceUrl(request.getContextPath(), request));
+        response.sendRedirect(ScheduleViewRoute.workspaceUrl(request.getContextPath(), request, landingViewAll()));
         return NONE;
+    }
+
+    /** The {@code viewall} the legacy landing page adds to a bare request ({@code providercontrol.jsp}). */
+    private static String landingViewAll() {
+        return CarlosProperties.getInstance().getProperty("default_schedule_viewall", "").startsWith("false")
+                ? "0" : "1";
     }
 
     private boolean opensInWorkspace(HttpServletRequest request, LoggedInInfo loggedInInfo) {
@@ -120,6 +133,10 @@ public final class ViewProviderControl2Action extends BaseProviderViewGate2Actio
         String displayMode = request.getParameter("displaymode");
         boolean month = "month".equals(displayMode);
         if (displayMode != null && !displayMode.isEmpty() && !"day".equals(displayMode) && !month) {
+            return false;
+        }
+        String providerView = request.getParameter("providerview");
+        if (month && providerView != null && !providerView.isEmpty() && !"all".equals(providerView)) {
             return false;
         }
         HttpSession session = request.getSession(false);

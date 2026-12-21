@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.io.IOException;
 import java.time.Clock;
-import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
@@ -33,7 +32,8 @@ import jakarta.servlet.http.HttpServletResponse;
  * refuses a range wider than the view allows, so one request can never read a year of
  * appointments. The page takes the legacy schedule's {@code year}/{@code month}/{@code day}, which
  * the legacy navigation links compute leniently (day {@code 0} is the last day of the previous
- * month), so they are resolved the same lenient way.</p>
+ * month, day {@code -1} the day before), so they are resolved the same lenient way
+ * ({@link ScheduleViewRoute#lenientDate}).</p>
  *
  * @since 2026-12-21
  */
@@ -41,7 +41,6 @@ import jakarta.servlet.http.HttpServletResponse;
 public class ScheduleWorkspaceRequestValidator {
 
     private static final Pattern ISO_DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
-    private static final Pattern NUMBER = Pattern.compile("\\d{1,4}");
     private static final int MIN_YEAR = 1900;
     private static final int MAX_YEAR = 2999;
     /** The legacy month view's {@code providerview} value for "All providers". */
@@ -50,6 +49,11 @@ public class ScheduleWorkspaceRequestValidator {
     private final SecurityInfoManager securityInfoManager;
     private final Clock clock;
 
+    /**
+     * Creates the validator; dates without a value default to today in the server's time zone.
+     *
+     * @param securityInfoManager checks the caller's schedule read privileges
+     */
     @Autowired
     public ScheduleWorkspaceRequestValidator(SecurityInfoManager securityInfoManager) {
         this(securityInfoManager, Clock.systemDefaultZone());
@@ -157,19 +161,7 @@ public class ScheduleWorkspaceRequestValidator {
      * values fall back to today, as the legacy page does for a missing value.
      */
     LocalDate lenientDate(String year, String month, String day) {
-        LocalDate today = LocalDate.now(clock);
-        int y = number(year, today.getYear());
-        int m = number(month, today.getMonthValue());
-        int d = number(day, today.getDayOfMonth());
-        if (y < MIN_YEAR || y > MAX_YEAR) {
-            return today;
-        }
-        try {
-            LocalDate resolved = LocalDate.of(y, 1, 1).plusMonths(m - 1L).plusDays(d - 1L);
-            return resolved.getYear() < MIN_YEAR || resolved.getYear() > MAX_YEAR ? today : resolved;
-        } catch (DateTimeException outOfRange) {
-            return today;
-        }
+        return ScheduleViewRoute.lenientDate(year, month, day, LocalDate.now(clock));
     }
 
     private void requireView(LoggedInInfo loggedInInfo, ScheduleWorkspaceMode mode) {
@@ -219,9 +211,5 @@ public class ScheduleWorkspaceRequestValidator {
         } catch (DateTimeParseException invalid) {
             return null;
         }
-    }
-
-    private static int number(String value, int fallback) {
-        return value != null && NUMBER.matcher(value).matches() ? Integer.parseInt(value) : fallback;
     }
 }

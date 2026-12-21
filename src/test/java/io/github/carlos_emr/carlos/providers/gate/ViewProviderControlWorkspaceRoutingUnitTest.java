@@ -94,10 +94,69 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     }
 
     @Test
-    @DisplayName("the post-login landing opens the workspace for a provider who chose it")
+    @DisplayName("the bare landing opens the workspace with the landing page's viewall default")
     void shouldRedirectToWorkspace_whenLandingAndPreferenceOn() throws Exception {
         assertThat(execute()).isEqualTo(ActionSupport.NONE);
-        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/schedule/workspace?mode=day");
+        // default_schedule_viewall is unset in the test properties: the legacy landing adds viewall=1.
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=1");
+    }
+
+    @Test
+    @DisplayName("an explicit viewall on the bare landing is kept")
+    void shouldKeepExplicitViewAll_onLanding() throws Exception {
+        request.setParameter("viewall", "0");
+
+        execute();
+
+        assertThat(response.getRedirectedUrl()).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=0");
+    }
+
+    @Test
+    @DisplayName("the previous-week link's negative day opens the same date in the workspace")
+    void shouldResolveNegativeDay_beforeRedirect() throws Exception {
+        request.setParameter("displaymode", "day");
+        request.setParameter("dboperation", "searchappointmentday");
+        request.setParameter("year", "2026");
+        request.setParameter("month", "12");
+        request.setParameter("day", "-1");
+        request.setParameter("weekView", "true");
+        request.setParameter("provider_no", "999998");
+
+        execute();
+
+        assertThat(response.getRedirectedUrl()).isEqualTo(
+                "/carlos/schedule/workspace?mode=week&year=2026&month=11&day=29&weekView=true&provider_no=999998");
+    }
+
+    @ParameterizedTest(name = "providerview={0}")
+    @ValueSource(strings = {"999997", "_grp_FAKE Group"})
+    @DisplayName("a month that picks one provider or group stays on the legacy month page")
+    void shouldRenderLegacy_forMonthPickingProviderOrGroup(String providerView) throws Exception {
+        request.setParameter("displaymode", "month");
+        request.setParameter("dboperation", "searchappointmentmonth");
+        request.setParameter("year", "2026");
+        request.setParameter("month", "12");
+        request.setParameter("day", "1");
+        request.setParameter("providerview", providerView);
+
+        assertThat(execute()).isNotEqualTo(ActionSupport.NONE);
+        assertThat(response.getRedirectedUrl()).isNull();
+    }
+
+    @Test
+    @DisplayName("a month of all providers opens the workspace month of all providers")
+    void shouldRedirectMonth_forAllProviders() throws Exception {
+        request.setParameter("displaymode", "month");
+        request.setParameter("dboperation", "searchappointmentmonth");
+        request.setParameter("year", "2026");
+        request.setParameter("month", "12");
+        request.setParameter("day", "1");
+        request.setParameter("providerview", "all");
+
+        execute();
+
+        assertThat(response.getRedirectedUrl())
+                .isEqualTo("/carlos/schedule/workspace?mode=month&year=2026&month=12&day=1&providerview=all");
     }
 
     @Test

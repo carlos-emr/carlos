@@ -6,6 +6,8 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
+import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -25,6 +27,11 @@ import jakarta.servlet.http.HttpServletRequest;
  * <p>{@code scheduleView=legacy} marks a legacy URL so the routing seam never sends it back to the
  * workspace: it is how the workspace's "Open legacy schedule" link works for a provider who chose
  * the workspace.</p>
+ *
+ * <p>The legacy navigation links compute dates leniently ({@code day=-1} on the previous-week link
+ * is two days before the first of the month, {@code month=0} is December of the year before), as
+ * {@code GregorianCalendar} reads them. The date travels resolved the same way, as plain calendar
+ * values, so the other page opens on the same day.</p>
  *
  * @since 2026-12-21
  */
@@ -46,6 +53,11 @@ public final class ScheduleViewRoute {
     public static final String MODE_PARAMETER = "mode";
 
     private static final Pattern NUMBER = Pattern.compile("\\d{1,4}");
+    /** A legacy date part: the navigation links can send a day or month below one. */
+    private static final Pattern SIGNED_NUMBER = Pattern.compile("-?\\d{1,4}");
+    private static final int MIN_YEAR = 1900;
+    private static final int MAX_YEAR = 2999;
+    private static final java.util.Set<String> DATE_PARAMETERS = java.util.Set.of("year", "month", "day");
     private static final Pattern FLAG = Pattern.compile("[01]");
     private static final Pattern BOOLEAN = Pattern.compile("true|false");
     private static final Pattern PROVIDER = Pattern.compile("[A-Za-z0-9._-]{1,32}");
@@ -105,15 +117,75 @@ public final class ScheduleViewRoute {
     }
 
     /**
+     * @param request a schedule request
+     * @return {@code true} for the bare landing request ({@code providercontrol.jsp} answers it by
+     *         redirecting to today with the clinic's {@code default_schedule_viewall}): no date,
+     *         {@code displaymode} or {@code dboperation}
+     */
+    public static boolean isLanding(HttpServletRequest request) {
+        return request.getParameter("year") == null && request.getParameter("month") == null
+                && request.getParameter("day") == null && request.getParameter("displaymode") == null
+                && request.getParameter("dboperation") == null;
+    }
+
+    /**
      * The workspace URL for a legacy schedule request.
      *
-     * @param contextPath the web application context path
-     * @param request     the legacy request whose context parameters travel along
+     * @param contextPath    the web application context path
+     * @param request        the legacy request whose context parameters travel along
+     * @param landingViewAll the {@code viewall} the legacy landing page would add to a bare request
+     *                       ({@code 1} unless {@code default_schedule_viewall=false}), or
+     *                       {@code null} for none; an explicit {@code viewall} always wins
      * @return {@code <context>/schedule/workspace?mode=...} with the validated context parameters
      */
-    public static String workspaceUrl(String contextPath, HttpServletRequest request) {
+    public static String workspaceUrl(String contextPath, HttpServletRequest request, String landingViewAll) {
+        return workspaceUrl(contextPath, request, landingViewAll, LocalDate.now());
+    }
+
+    static String workspaceUrl(String contextPath, HttpServletRequest request, String landingViewAll,
+                               LocalDate today) {
         String mode = modeForLegacy(request.getParameter("displaymode"), request.getParameter("weekView"));
-        return contextPath + WORKSPACE_PATH + "?" + MODE_PARAMETER + "=" + mode + context(request);
+        String context = context(request, today);
+        if (landingViewAll != null && FLAG.matcher(landingViewAll).matches() && isLanding(request)
+                && validated("viewall", request.getParameter("viewall")) == null) {
+            context += "&viewall=" + landingViewAll;
+        }
+        return contextPath + WORKSPACE_PATH + "?" + MODE_PARAMETER + "=" + mode + context;
+    }
+
+    /**
+     * The date legacy {@code year}, {@code month} and {@code day} values mean, read as
+     * {@code GregorianCalendar} reads them: leniently, so {@code day=0} is the last day of the
+     * previous month and {@code day=-1} the day before. A missing or malformed part is today's; a
+     * year outside 1900 to 2999, before or after resolving, gives today.
+     *
+     * @param year  the {@code year} parameter, or {@code null}
+     * @param month the {@code month} parameter, or {@code null}
+     * @param day   the {@code day} parameter, or {@code null}
+     * @param today the clinic's current date
+     * @return the resolved date
+     */
+    public static LocalDate lenientDate(String year, String month, String day, LocalDate today) {
+        int y = part(year, today.getYear());
+        int m = part(month, today.getMonthValue());
+        int d = part(day, today.getDayOfMonth());
+        if (y < MIN_YEAR || y > MAX_YEAR) {
+            return today;
+        }
+        try {
+            LocalDate resolved = LocalDate.of(y, 1, 1).plusMonths(m - 1L).plusDays(d - 1L);
+            return resolved.getYear() < MIN_YEAR || resolved.getYear() > MAX_YEAR ? today : resolved;
+        } catch (DateTimeException outOfRange) {
+            return today;
+        }
+    }
+
+    private static boolean wellFormed(String value) {
+        return value != null && SIGNED_NUMBER.matcher(value).matches();
+    }
+
+    private static int part(String value, int fallback) {
+        return value != null && SIGNED_NUMBER.matcher(value).matches() ? Integer.parseInt(value) : fallback;
     }
 
     /**
@@ -131,7 +203,7 @@ public final class ScheduleViewRoute {
                 .append(VIEW_PARAMETER).append('=').append(LEGACY)
                 .append(month ? "&displaymode=month&dboperation=searchappointmentmonth"
                         : "&displaymode=day&dboperation=searchappointmentday");
-        String context = context(request);
+        String context = context(request, LocalDate.now());
         if ("week".equals(mode) && request.getParameter("weekView") == null) {
             context += "&weekView=true";
         }
@@ -174,9 +246,25 @@ public final class ScheduleViewRoute {
         return true;
     }
 
-    private static String context(HttpServletRequest request) {
+    private static String context(HttpServletRequest request, LocalDate today) {
         StringBuilder query = new StringBuilder();
+        LocalDate date = null;
+        // Carried only when some part is a number: malformed parts alone are dropped, as any other
+        // malformed value is, and the other page opens on today.
+        if (wellFormed(request.getParameter("year")) || wellFormed(request.getParameter("month"))
+                || wellFormed(request.getParameter("day"))) {
+            date = lenientDate(request.getParameter("year"), request.getParameter("month"),
+                    request.getParameter("day"), today);
+        }
         for (String name : CONTEXT_PARAMETERS.keySet()) {
+            if (DATE_PARAMETERS.contains(name)) {
+                if (date != null) {
+                    int value = "year".equals(name) ? date.getYear()
+                            : "month".equals(name) ? date.getMonthValue() : date.getDayOfMonth();
+                    query.append('&').append(name).append('=').append(value);
+                }
+                continue;
+            }
             String value = validated(name, request.getParameter(name));
             if (value != null) {
                 query.append('&').append(name).append('=').append(URLEncoder.encode(value, StandardCharsets.UTF_8));

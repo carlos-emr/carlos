@@ -6,6 +6,8 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.LocalDate;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -36,7 +38,7 @@ class ScheduleViewRouteUnitTest {
         request.setParameter("site", "FAKE Clinic & Annex");
         request.setParameter("scheduleNav", "1");
 
-        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", request)).isEqualTo(
+        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", request, null)).isEqualTo(
                 "/carlos/schedule/workspace?mode=day&year=2026&month=12&day=21&view=0&viewall=1"
                         + "&site=FAKE+Clinic+%26+Annex&scheduleNav=1");
     }
@@ -68,8 +70,57 @@ class ScheduleViewRouteUnitTest {
         request.setParameter("module", "../x");
         request.setParameter("redirect", "https://evil.example.test");
 
-        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", request))
+        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", request, null))
                 .isEqualTo("/carlos/schedule/workspace?mode=day");
+    }
+
+    private static MockHttpServletRequest legacyDay(String year, String month, String day) {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/carlos/provider/providercontrol");
+        request.setParameter("displaymode", "day");
+        if (year != null) {
+            request.setParameter("year", year);
+        }
+        if (month != null) {
+            request.setParameter("month", month);
+        }
+        if (day != null) {
+            request.setParameter("day", day);
+        }
+        return request;
+    }
+
+    @ParameterizedTest(name = "year={0} month={1} day={2} -> {3}")
+    @CsvSource(nullValues = "null", value = {
+            "2026,12,-1,year=2026&month=11&day=29",
+            "2026,12,0,year=2026&month=11&day=30",
+            "2026,0,15,year=2025&month=12&day=15",
+            "2026,13,1,year=2027&month=1&day=1",
+            "2026,1,-30,year=2025&month=12&day=1",
+            "null,null,5,year=2026&month=12&day=5",
+            "2026<script>,null,-1,year=2026&month=11&day=29"})
+    @DisplayName("a legacy link's lenient date travels resolved, as GregorianCalendar reads it")
+    void shouldResolveLenientDate_beforeCarrying(String year, String month, String day, String carried) {
+        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", legacyDay(year, month, day), null,
+                LocalDate.of(2026, 12, 21))).isEqualTo("/carlos/schedule/workspace?mode=day&" + carried);
+    }
+
+    @Test
+    @DisplayName("the bare landing carries the landing page's viewall; any other request carries only its own")
+    void shouldAddLandingViewAll_onlyToBareRequest() {
+        MockHttpServletRequest bare = new MockHttpServletRequest("GET", "/carlos/provider/providercontrol");
+        MockHttpServletRequest explicit = new MockHttpServletRequest("GET", "/carlos/provider/providercontrol");
+        explicit.setParameter("viewall", "0");
+        MockHttpServletRequest dated = legacyDay("2026", "12", "21");
+
+        assertThat(ScheduleViewRoute.isLanding(bare)).isTrue();
+        assertThat(ScheduleViewRoute.isLanding(dated)).isFalse();
+        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", bare, "1")).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=1");
+        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", bare, "0")).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=0");
+        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", bare, null)).isEqualTo("/carlos/schedule/workspace?mode=day");
+        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", bare, "yes")).isEqualTo("/carlos/schedule/workspace?mode=day");
+        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", explicit, "1")).isEqualTo("/carlos/schedule/workspace?mode=day&viewall=0");
+        assertThat(ScheduleViewRoute.workspaceUrl("/carlos", dated, "1", LocalDate.of(2026, 12, 21)))
+                .isEqualTo("/carlos/schedule/workspace?mode=day&year=2026&month=12&day=21");
     }
 
     @Test

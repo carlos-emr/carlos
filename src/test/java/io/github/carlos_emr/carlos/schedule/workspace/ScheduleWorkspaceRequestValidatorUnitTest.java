@@ -431,7 +431,10 @@ class ScheduleWorkspaceRequestValidatorUnitTest {
                 "1899,6,1,2026-12-21",
                 "3000,6,1,2026-12-21",
                 "2999,12,9999,2026-12-21",
-                "12345,6,1,2026-06-01"})
+                "12345,6,1,2026-06-01",
+                "2026,12,-1,2026-11-29",
+                "2026,-1,1,2025-11-01",
+                "2026,1,-9999,1998-08-16"})
         @DisplayName("the legacy year, month and day resolve leniently, falling back to today")
         void shouldResolveLeniently_forLegacyDate(String year, String month, String day, String expected) {
             assertThat(validator.lenientDate(year, month, day)).isEqualTo(LocalDate.parse(expected));
