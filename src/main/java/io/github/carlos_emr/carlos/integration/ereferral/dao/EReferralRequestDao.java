@@ -98,6 +98,118 @@ public class EReferralRequestDao extends AbstractDaoImpl<EReferralRequest> {
         return query.getResultList();
     }
 
+    /**
+     * Searches non-revoked {@link EReferralRequest} rows with all FHIR search predicates applied in
+     * SQL before offset/limit pagination, so older records past 100 rows remain searchable and
+     * reachable across pages.
+     *
+     * @param demographicNo Integer optional patient demographic number filter
+     * @param status        String optional lower-case ServiceRequest status filter
+     * @param taskStatus    String optional lower-case Task status filter
+     * @param workflowKind  String optional lower-case workflow kind filter
+     * @param identifier    String optional placer identifier or FHIR ServiceRequest id filter
+     * @param offset        int zero-based result offset
+     * @param maxResults    int maximum rows to return ({@code <= 0} returns all matching rows)
+     * @return List matching non-revoked {@link EReferralRequest} rows
+     */
+    public List<EReferralRequest> searchActive(
+            Integer demographicNo,
+            String status,
+            String taskStatus,
+            String workflowKind,
+            String identifier,
+            int offset,
+            int maxResults) {
+        String jpql = buildActiveWhereClause(
+                "SELECT r FROM EReferralRequest r WHERE r.revoked = FALSE",
+                demographicNo, status, taskStatus, workflowKind, identifier)
+                + " ORDER BY r.createdAt DESC, r.id DESC";
+        TypedQuery<EReferralRequest> query = entityManager.createQuery(jpql, EReferralRequest.class);
+        bindActiveSearchParams(query, demographicNo, status, taskStatus, workflowKind, identifier);
+        if (offset > 0) {
+            query.setFirstResult(offset);
+        }
+        if (maxResults > 0) {
+            query.setMaxResults(maxResults);
+        }
+        return query.getResultList();
+    }
+
+    /**
+     * Counts non-revoked {@link EReferralRequest} rows matching the given FHIR search predicates.
+     *
+     * @param demographicNo Integer optional patient demographic number filter
+     * @param status        String optional lower-case ServiceRequest status filter
+     * @param taskStatus    String optional lower-case Task status filter
+     * @param workflowKind  String optional lower-case workflow kind filter
+     * @param identifier    String optional placer identifier or FHIR ServiceRequest id filter
+     * @return long total matching non-revoked rows
+     */
+    public long countActive(
+            Integer demographicNo,
+            String status,
+            String taskStatus,
+            String workflowKind,
+            String identifier) {
+        String jpql = buildActiveWhereClause(
+                "SELECT COUNT(r) FROM EReferralRequest r WHERE r.revoked = FALSE",
+                demographicNo, status, taskStatus, workflowKind, identifier);
+        TypedQuery<Long> query = entityManager.createQuery(jpql, Long.class);
+        bindActiveSearchParams(query, demographicNo, status, taskStatus, workflowKind, identifier);
+        Long count = query.getSingleResult();
+        return count != null ? count : 0L;
+    }
+
+    private static String buildActiveWhereClause(
+            String prefix,
+            Integer demographicNo,
+            String status,
+            String taskStatus,
+            String workflowKind,
+            String identifier) {
+        StringBuilder sb = new StringBuilder(prefix);
+        if (demographicNo != null) {
+            sb.append(" AND r.demographicNo = :demoNo");
+        }
+        if (status != null) {
+            sb.append(" AND LOWER(r.status) = :status");
+        }
+        if (taskStatus != null) {
+            sb.append(" AND LOWER(r.taskStatus) = :taskStatus");
+        }
+        if (workflowKind != null) {
+            sb.append(" AND LOWER(r.workflowKind) = :workflowKind");
+        }
+        if (identifier != null) {
+            sb.append(" AND (r.placerIdentifier = :identifier OR r.fhirServiceRequestId = :identifier)");
+        }
+        return sb.toString();
+    }
+
+    private static void bindActiveSearchParams(
+            TypedQuery<?> query,
+            Integer demographicNo,
+            String status,
+            String taskStatus,
+            String workflowKind,
+            String identifier) {
+        if (demographicNo != null) {
+            query.setParameter("demoNo", demographicNo);
+        }
+        if (status != null) {
+            query.setParameter("status", status);
+        }
+        if (taskStatus != null) {
+            query.setParameter("taskStatus", taskStatus);
+        }
+        if (workflowKind != null) {
+            query.setParameter("workflowKind", workflowKind);
+        }
+        if (identifier != null) {
+            query.setParameter("identifier", identifier);
+        }
+    }
+
     public int erasePayloadOnRevocation(Long requestId, LocalDateTime revokedAt, String actorUser) {
         if (requestId == null) {
             return 0;

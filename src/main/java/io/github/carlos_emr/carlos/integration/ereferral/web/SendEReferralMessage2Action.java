@@ -132,8 +132,9 @@ public class SendEReferralMessage2Action extends ActionSupport {
 
         boolean isRmsTarget = EReferralActorRole.RMS_TARGET.getWireCode().equals(entity.getActorRole());
         LocalDateTime now = LocalDateTime.now(clock.withZone(ZoneOffset.UTC));
+        String fhirCommId = "comm-" + UUID.randomUUID();
         EReferralCommunication comm = new EReferralCommunication();
-        comm.setFhirCommunicationId("comm-" + UUID.randomUUID());
+        comm.setFhirCommunicationId(fhirCommId);
         comm.setEreferralRequestId(entity.getId());
         comm.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
         comm.setSenderRole(isRmsTarget ? "PROVIDER" : "REQUESTER");
@@ -150,7 +151,7 @@ public class SendEReferralMessage2Action extends ActionSupport {
                     ? EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER
                     : EReferralEventCode.SEND_COMMUNICATION_FROM_REQUESTER;
             EReferralMessageLog staged = new EReferralMessageLog();
-            staged.setMessageHeaderId("mh-" + UUID.randomUUID());
+            staged.setMessageHeaderId("mh-" + fhirCommId);
             staged.setEventCode(eventCode.getCode());
             staged.setDirection(EReferralMessageLog.DIRECTION_OUTBOUND);
             staged.setServiceRequestRef(entity.getFhirServiceRequestId());
