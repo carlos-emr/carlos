@@ -293,6 +293,9 @@ public class CdsExportDataSummaryReadDao {
             default -> null;
         };
         if (root == null) return null;
+        // This query requires native_form_ledger. For a captured 2017 revision its companion
+        // note table must also be available in the snapshot, even if this visit has no notes.
+        if ("formRourke2017".equals(root) && !"InnoDB".equals(engine("native_form_note"))) throw invalid();
         String statement = """
                 SELECT f.ID, l.form_key, l.edition, l.manifest_sha256
                   FROM %s f LEFT JOIN native_form_ledger l

@@ -140,7 +140,7 @@ class PilotPreparationTest(unittest.TestCase):
                 expected_pages = ("native.jsp",) if script.name == "native.js" else ("native.jsp", "specialized.jsp")
                 self.assertEqual(expected_pages, names)
                 pages = [self.temp / VIEW_JSP / name for name in names]
-                version = b"?v=5" if script.name == "native.js" else b""
+                version = b"?v=6" if script.name == "native.js" else b""
                 url = b"/js/native-forms/" + script.name.encode() + version
                 markup = b'<script src="' + url + b'" integrity="' + before + b'"></script>'
                 for page in pages:
@@ -165,20 +165,20 @@ class PilotPreparationTest(unittest.TestCase):
         before = integrity(self.temp / native)
         shared = integrity(self.temp / tools)
         (self.temp / native).write_bytes(b"detached editor")
-        editor = b'<script src="/js/native-forms/native.js?v=5" integrity="' + before + b'"></script>'
-        common = b'<script src="/js/native-forms/tools.js?v=2" integrity="' + shared + b'"></script>'
+        editor = b'<script src="/js/native-forms/native.js?v=6" integrity="' + before + b'"></script>'
+        common = b'<script src="/js/native-forms/tools.js?v=3" integrity="' + shared + b'"></script>'
         page = self.temp / VIEW_JSP / "native.jsp"
         other = self.temp / VIEW_JSP / "specialized.jsp"
         page.write_bytes(common + editor)
         other.write_bytes(common)
         verify_shared_tools(self.temp)
-        for invalid in self.invalid_references(common, b"?v=2", shared, before):
+        for invalid in self.invalid_references(common, b"?v=3", shared, before):
             with self.subTest(tools=invalid):
                 other.write_bytes(invalid)
                 with self.assertRaisesRegex(ValueError, "Unverified host view"):
                     verify_shared_tools(self.temp)
         other.write_bytes(common)
-        for invalid in self.invalid_references(editor, b"?v=5", before, shared):
+        for invalid in self.invalid_references(editor, b"?v=6", before, shared):
             with self.subTest(native=invalid):
                 page.write_bytes(common + invalid)
                 with self.assertRaisesRegex(ValueError, "Unverified host view"):
@@ -195,7 +195,7 @@ class PilotPreparationTest(unittest.TestCase):
         unversioned = script.replace(version, b"")
         yield unversioned
         yield script + unversioned
-        for wrong in (b"?v=1", b"?v=2", b"?v=3", b"?v=4", b"?v=5", b"?v=6"):
+        for wrong in (b"?v=1", b"?v=2", b"?v=3", b"?v=4", b"?v=5", b"?v=6", b"?v=7"):
             if wrong != version:
                 yield script.replace(version, wrong)
         yield script.replace(version, version + b"&extra")

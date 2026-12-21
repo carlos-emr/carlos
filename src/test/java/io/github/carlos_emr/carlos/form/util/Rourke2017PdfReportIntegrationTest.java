@@ -1,0 +1,98 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.util;
+
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.rendering.PDFRenderer;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.util.List;
+import java.util.Properties;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+@Tag("integration")
+@Tag("report")
+class Rourke2017PdfReportIntegrationTest {
+    private record Answer(String field, int x, int y) {
+        int[] pixels(BufferedImage sheet) {
+            return sheet.getRGB(x, y, 20, 24, null, 0, 20);
+        }
+    }
+
+    // The coordinates are anchored on the printed questions, independently of the JRXML.
+    private record Sheet(int guide, List<Answer> selected, List<Answer> untouched) {}
+
+    private static Stream<Sheet> sheets() {
+        var bath = new Answer("p1_hotWater", 73, 987);
+        var pacifier = new Answer("p1_pacifier", 73, 1036);
+        var formula = new Answer("p2_formulaFeeding2m", 73, 738);
+        var nutrition = List.of(new Answer("p4_breastFeeding18m", 72, 645),
+                new Answer("p4_breastFeeding24m", 598, 645), new Answer("p4_foodguide24m", 913, 645));
+        var first = List.of(new Answer("p4_points2body18m", 72, 1402),
+                new Answer("p4_feedsSelf18m", 72, 1577), new Answer("p4_eyes48m", 1131, 1702));
+        var second = List.of(new Answer("p4_recsName18m", 72, 1441),
+                new Answer("p4_walksbackAlone18m", 382, 1577), new Answer("p4_hearing48m", 1431, 1702));
+        return Stream.of(
+                new Sheet(1, List.of(bath), List.of(pacifier)),
+                new Sheet(1, List.of(pacifier), List.of(bath)),
+                new Sheet(2, List.of(formula), List.of()),
+                new Sheet(4, nutrition, List.of()),
+                new Sheet(4, first, second),
+                new Sheet(4, second, first));
+    }
+
+    @ParameterizedTest
+    @MethodSource("sheets")
+    void shouldMarkOnlyTheSelectedQuestionsForBothAnswers(Sheet sheet) throws Exception {
+        var blank = render(sheet, null);
+        var check = render(sheet, "Ok");
+        var cross = render(sheet, "OkConcerns");
+        for (var answer : sheet.selected()) {
+            assertThat(answer.pixels(check)).as(answer.field()).isNotEqualTo(answer.pixels(blank));
+            assertThat(answer.pixels(cross)).as(answer.field())
+                    .isNotEqualTo(answer.pixels(blank)).isNotEqualTo(answer.pixels(check));
+        }
+        for (var answer : sheet.untouched()) {
+            assertThat(answer.pixels(check)).as(answer.field()).isEqualTo(answer.pixels(blank));
+            assertThat(answer.pixels(cross)).as(answer.field()).isEqualTo(answer.pixels(blank));
+        }
+    }
+
+    private static BufferedImage render(Sheet sheet, String choice) throws Exception {
+        var properties = new Properties();
+        if (choice != null) {
+            for (var answer : sheet.selected()) {
+                properties.setProperty(answer.field() + choice, "checked='checked'");
+            }
+        }
+        var bytes = new ByteArrayOutputStream();
+        Rourke2017PdfReport.write(bytes, properties, List.of(sheet.guide()));
+        try (var pdf = Loader.loadPDF(bytes.toByteArray())) {
+            assertThat(pdf.getNumberOfPages()).isOne();
+            return new PDFRenderer(pdf).renderImageWithDPI(0, 72);
+        }
+    }
+}

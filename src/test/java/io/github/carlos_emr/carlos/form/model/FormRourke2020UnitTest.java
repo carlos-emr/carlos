@@ -44,6 +44,25 @@ class FormRourke2020UnitTest {
     }
 
     @Test
+    void shouldKeepRotavirusDosesSeparate_whenProjectingGuideVProperties() {
+        Properties values = recordProperties();
+        values.setProperty("p5_1InjeRota", "first");
+        values.setProperty("p5_2InjeRota", "second");
+        values.setProperty("p5_3InjeRota", "third");
+        FormRourke2020 stored = new FormRourke2020(values);
+
+        assertThat(stored.toProperties())
+                .containsEntry("p5_1InjeRota", "first")
+                .containsEntry("p5_2InjeRota", "second")
+                .containsEntry("p5_3InjeRota", "third");
+
+        stored.setP5_3InjeRota(null);
+        assertThat(stored.toProperties())
+                .containsEntry("p5_2InjeRota", "second")
+                .containsEntry("p5_3InjeRota", "");
+    }
+
+    @Test
     void shouldPrintBlankFields_whenStoredColumnsAreNull() {
         // A record loaded with NULL text, date and edit-time columns used to fail the whole Print
         // (Properties.setProperty rejects null); each prints as a blank field, as Rourke 2017 does.

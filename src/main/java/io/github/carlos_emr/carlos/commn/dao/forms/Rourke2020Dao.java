@@ -96,10 +96,12 @@ public class Rourke2020Dao extends AbstractDaoImpl<FormRourke2020> {
     /** Lock, merge and append in a single Spring transaction, including every batch of child rows. */
     @Transactional
     public int appendRevision(FormRourke2020 draft, Properties posted) {
-        entityManager.unwrap(Session.class).doWork(connection ->
-                LegacyRourkeRevision.requireCurrent(connection, draft, posted.getProperty("formId")));
-        draft.preserveBooleanValues(posted, this::find, FormRourke2020Constants.BOOLEAN_FIELD_NAMES,
-                FormRourke2020Constants.BOOLEAN_FIELD_SUFFIXES);
+        int sourceId = entityManager.unwrap(Session.class).doReturningWork(connection ->
+                LegacyRourkeRevision.lockSource(connection, draft, posted.getProperty("formId")));
+        FormRourke2020 source = sourceId == 0 ? null : find(sourceId);
+        draft.preserveBooleanValues(posted, id -> id == sourceId ? source : null,
+                FormRourke2020Constants.BOOLEAN_FIELD_NAMES, FormRourke2020Constants.BOOLEAN_FIELD_SUFFIXES);
+        if (source != null) LegacyRourkeRevision.retain2020Fields(source, draft);
         return saveEntity(draft).getId();
     }
 

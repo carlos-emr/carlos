@@ -20,6 +20,8 @@
 package io.github.carlos_emr.carlos.form.structured.rourke;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.structured.persistence.TransactionalFormTables;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import io.github.carlos_emr.carlos.form.structured.model.LegacyFormValues;
 
 import java.sql.Connection;
@@ -243,7 +245,30 @@ final class RourkeStore {
         }
     }
 
-    private void readNotes(int patient, int id, boolean lock, Map<String, String> notes) throws SQLException {
+    /**
+     * A pre-migration database has neither child storage nor a release ledger. A view, a
+     * nontransactional replacement, or a partial migration must never look like an empty visit.
+     */
+    boolean legacyNotesAvailable() throws SQLException {
+        if (TransactionalFormTables.available(connection, Set.of(NOTE_TABLE))) return true;
+        String sql = switch (connection.getMetaData().getDatabaseProductName()) {
+            case "MariaDB", "MySQL" -> """
+                    SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()
+                      AND TABLE_NAME IN ('native_form_note', 'native_form_ledger')
+                    """;
+            case "H2" -> """
+                    SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = CURRENT_SCHEMA()
+                      AND TABLE_NAME IN ('NATIVE_FORM_NOTE', 'NATIVE_FORM_LEDGER')
+                    """;
+            default -> throw new StorageUnavailable();
+        };
+        try (var query = connection.prepareStatement(sql); var rows = query.executeQuery()) {
+            if (rows.next()) throw new StorageUnavailable();
+        }
+        return false;
+    }
+
+    void readNotes(int patient, int id, boolean lock, Map<String, String> notes) throws SQLException {
         try (var statement = connection.prepareStatement(lock ? LOCK_NOTES : READ_NOTES)) {
             statement.setInt(1, patient);
             statement.setInt(2, id);
@@ -281,7 +306,7 @@ final class RourkeStore {
         int id = appendParent(old, columns);
         var unusual = revision.unusual();
         appendFlags(id, candidate, unusual);
-        if (!edition.noteKeys.isEmpty()) appendNotes(patient, id, provider, candidate);
+        if (!edition.noteKeys.isEmpty()) appendNotes(patient, id, provider, candidate.extensions());
         var persisted = read(patient, id, id, true);
         columns.put("ID", Integer.toString(id));
         columns.put(FORM_EDITED, Objects.requireNonNull(persisted.values().columns().get(FORM_EDITED)));
@@ -334,21 +359,21 @@ final class RourkeStore {
         }
     }
 
-    private void appendNotes(int patient, int id, String provider, LegacyFormValues candidate) throws SQLException {
+    void appendNotes(int patient, int id, String provider, Map<String, String> notes) throws SQLException {
         try (var statement = connection.prepareStatement("""
                 INSERT INTO native_form_note(form_class,demographic_no,form_id,note_key,note_text,lastUpdateUser)
                 VALUES ('Rourke2017',?,?,?,?,?)""")) {
-            if (!candidate.extensions().isEmpty()) {
+            if (!notes.isEmpty()) {
                 statement.setInt(1, patient);
                 statement.setInt(2, id);
                 statement.setString(5, provider);
             }
-            for (var entry : candidate.extensions().entrySet()) {
+            for (var entry : notes.entrySet()) {
                 statement.setString(3, entry.getKey());
                 statement.setString(4, entry.getValue());
                 statement.addBatch();
             }
-            verifyBatch(statement, candidate.extensions().size());
+            verifyBatch(statement, notes.size());
         }
     }
 

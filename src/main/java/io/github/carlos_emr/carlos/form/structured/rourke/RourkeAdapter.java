@@ -251,6 +251,7 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
 
     private Opening opening(LoggedInInfo actor, Definition definition, int patient, int source,
                                    boolean readOnly, boolean resume) {
+        var print = RourkeReprint.forDisplay(definition);
         return transaction(edition, actor, patient, source, false, store -> {
             boolean atomic = store.transactional();
             var snapshot = load(actor, store, patient, source, resume);
@@ -259,7 +260,7 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
             for (var field : definition.bindings().fields()) {
                 if (snapshot.unusual().containsKey(field.key())) issues.put(field.key(), "unrecognized");
             }
-            var context = context(definition, snapshot, actor.getLocale());
+            var context = context(definition, snapshot, actor.getLocale(), print);
             if (!atomic) context.put("storageReadOnly", true);
             return new Opening(snapshot.created(), "", snapshot.fingerprint(), snapshot.values(), edition.noteKeys,
                     context, issues, !atomic || readOnly || edition.archived(snapshot.values().columns()));
@@ -405,7 +406,8 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
         }
     }
 
-    private Map<String, Object> context(Definition definition, RourkeSnapshot snapshot, Locale locale) {
+    private Map<String, Object> context(Definition definition, RourkeSnapshot snapshot, Locale locale,
+                                        RourkeReprint print) {
         var english = ResourceBundle.getBundle("oscarResources", Locale.ENGLISH);
         var labels = resources(locale, english);
         java.util.function.UnaryOperator<String> label = key ->
@@ -415,7 +417,10 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
         result.put("storageDateRange", Map.of("minYear", 1000, "maxYear", 9999));
         result.put("autosave", true);
         result.put("measurementsUrl", "/encounter/MeasurementData");
-        result.put("printOmissions", RourkeReport.omissions(definition, snapshot.values()));
+        var omitted = RourkeReport.disclosures(definition.bindings(), snapshot.values(), print.layout());
+        result.put("printOmissions", omitted.labels());
+        result.put("printDisclosure", printDisclosure(omitted, label));
+        if (print.unavailable()) result.put("printCorrectionUnavailable", true);
         result.put("demographicNo", snapshot.patient());
         LocalDate today = LocalDate.now(ZoneId.systemDefault());
         result.put("today", today.toString());
@@ -432,6 +437,16 @@ public final class RourkeAdapter implements NativeFormAdapter, NativeFormAdapter
         result.put("sex", female == male ? "" : "(" + label.apply(sexKey) + ")");
         if (snapshot.source() > 0) projectReports(result, snapshot, female, male);
         return result;
+    }
+
+    private static Map<String, Object> printDisclosure(RourkeReport.Omitted omitted,
+                                                        java.util.function.UnaryOperator<String> label) {
+        var notice = new HashMap<String, Object>();
+        notice.put("indexes", omitted.defaults());
+        for (String key : List.of("title", "detail", "caption", "cancel", "proceed", "unavailable", "reason")) {
+            notice.put(key, label.apply("form.rourke.printNotice." + key));
+        }
+        return Map.copyOf(notice);
     }
 
     private void projectAge(Map<String, Object> result, JsonNode workflow, LocalDate birth, LocalDate today) {

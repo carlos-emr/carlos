@@ -19,6 +19,76 @@
  */
 'use strict';
 
+// The server supplies complete field labels and the positions of any repeatable defaults.
+// No answer values or language-dependent guesses enter the disclosure dialog.
+class NativePrintDisclosure {
+    static validate(context) {
+        const {printOmissions: labels, printDisclosure: notice, printCorrectionUnavailable: blocked} = context;
+        if (labels === undefined && notice === undefined && blocked === undefined) return;
+        if (!Array.isArray(labels) || labels.length > 10000 ||
+                labels.some(label => typeof label !== 'string' || !label.trim() || label.length > 8192))
+            throw new Error('Invalid print coverage');
+        if (blocked !== undefined && typeof blocked !== 'boolean') throw new Error('Invalid print status');
+        if (notice === undefined && !blocked) return; // Older responses contain a flat list.
+        const keys = ['title', 'detail', 'caption', 'cancel', 'proceed', 'unavailable', 'reason'];
+        if (!keys.every(key => typeof notice?.[key] === 'string' && notice[key].trim() && notice[key].length <= 1024))
+            throw new Error('Invalid print notice');
+        const indexes = notice.indexes;
+        if (!Array.isArray(indexes) || indexes.length > labels.length ||
+                indexes.some((n, i) => !Number.isInteger(n) || n < 0 || n >= labels.length || (i && n <= indexes[i - 1])))
+            throw new Error('Invalid print disclosure group');
+    }
+
+    static refresh(context, result) {
+        NativePrintDisclosure.validate(result);
+        if (Object.hasOwn(result, 'printOmissions')) {
+            for (const key of ['printOmissions', 'printDisclosure', 'printCorrectionUnavailable']) {
+                context[key] = result[key];
+            }
+        } else if (Object.hasOwn(context, 'printOmissions')) {
+            // The save is still confirmed, but never reuse stale print coverage.
+            delete result.printUrl;
+        }
+    }
+
+    static review(context, print) {
+        const {printOmissions: labels, printDisclosure: notice, printCorrectionUnavailable: blocked} = context;
+        if (!blocked && !labels?.length) return print();
+        const title = blocked ? notice.unavailable : notice?.title ?? 'Some answers will not appear in the report';
+        const box = makeDialog('print-coverage', title);
+        if (blocked) box.append(element('p', null, notice.reason));
+        if (labels.length) {
+            box.append(element('p', null, notice?.detail ??
+                'The following answers are saved in the chart. The official print template has no space for them.'));
+            this.#answers(box, labels, notice);
+        }
+        const footer = element('footer');
+        footer.append(makeButton(notice?.cancel ?? 'Cancel', null, () => box.close()));
+        if (!blocked) footer.append(makeButton(notice?.proceed ?? 'Continue to print', 'print', () => {
+            box.close();
+            print();
+        }));
+        box.append(footer);
+        box.showModal();
+    }
+
+    static #answers(box, labels, notice) {
+        const grouped = new Set(notice?.indexes);
+        const primary = element('ul');
+        const defaults = element('ul');
+        labels.forEach((label, index) => {
+            const list = grouped.size > 1 && grouped.has(index) ? defaults : primary;
+            list.append(element('li', null, label));
+        });
+        if (primary.childElementCount) box.append(primary);
+        if (defaults.childElementCount) {
+            const details = element('details');
+            details.append(element('summary', null, notice.caption + ' (' + grouped.size + ')'), defaults);
+            box.append(details);
+        }
+    }
+}
+
 // Only host-authorized application paths are used for chart data, never
 // URLs embedded in definitions. POST via XHR uses the CARLOS CSRF interceptor.
 class NativeTools {
@@ -51,7 +121,7 @@ class NativeTools {
     #checkReports(ctx) {
         this.reportKeys = new Set(['printUrl']);
         if (ctx.fullReportUrl) this.reportKeys.add('fullReportUrl');
-        if (Object.hasOwn(ctx, 'printOmissions')) NativeTools.validateOmissions(ctx.printOmissions);
+        NativePrintDisclosure.validate(ctx);
         const graphs = ctx.graphs ?? [];
         if (!Array.isArray(graphs) || graphs.length > 32) throw new Error('Invalid graph list');
         for (const {label, urlKey} of graphs) {
@@ -287,11 +357,6 @@ class NativeTools {
         if (!opened) return window.alert('The window was blocked. Allow pop-ups for this site and try again.');
         opened.opener = null;
     }
-    static validateOmissions(labels) {
-        if (!Array.isArray(labels) || labels.length > 10000 ||
-                labels.some(label => typeof label !== 'string' || !label.trim() || label.length > 8192))
-            throw new Error('Invalid print coverage');
-    }
     report(key) {
         if (NativeChartRefresh.blocksReport(this.context, this.changes.pending.size)) return;
         if (!this.reportKeys.has(key)) return window.alert('Report unavailable.');
@@ -299,20 +364,7 @@ class NativeTools {
         if (!url) return window.alert('Save and reopen this record to view the report.');
         if (key !== 'printUrl') return this.popup(url);
         const print = () => this.context.printPages ? this.printPages(url) : this.popup(url);
-        if (!this.context.printOmissions?.length) return print();
-        // This revision's adapter supplies field labels only. Never send the
-        // answers, modify the clinical report or append an unofficial page.
-        const box = makeDialog('print-coverage', 'Some answers will not appear in the report');
-        const list = element('ul');
-        for (const label of this.context.printOmissions) list.append(element('li', null, label));
-        const footer = element('footer');
-        footer.append(makeButton('Cancel', null, () => box.close()), makeButton('Continue to print', 'print', () => {
-            box.close();
-            print();
-        }));
-        box.append(element('p', null, 'The following answers are saved in the chart. The official print template has no space for them.'),
-            list, footer);
-        box.showModal();
+        return NativePrintDisclosure.review(this.context, print);
     }
     printPages(url) {
         const {title = 'Print', reminder, selectAll = 'All pages'} = this.context.printDialog ?? {};

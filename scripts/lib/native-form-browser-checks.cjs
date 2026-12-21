@@ -2115,6 +2115,75 @@ async function scoreChecks(browser) {
     console.log('PASS explicit scoring, unchanged history, inconsistent results, partial groups and empty selection');
 }
 
+async function groupedPrintChecks(browser) {
+    const data = synthetic();
+    const notices = Array.from({length: 450}, (_, i) => 'Stored topic ' + i);
+    const coverage = {
+        indexes: notices.map((_, i) => i), title: 'Avis', detail: 'Contenu enregistré',
+        caption: 'Non abordé', cancel: 'Annuler', proceed: 'Continuer',
+        unavailable: 'Indisponible', reason: 'Document indisponible'
+    };
+    Object.assign(data.context, {autosave: true, printUrl: '/reports/current',
+        printOmissions: [...notices, 'Not Discussed <stored>'], printDisclosure: coverage});
+    const {page, close} = await mount(browser, data, {clock: true, xhr: route => route.fulfill({
+        json: {formId: 100, structuredEditor: 'new', printUrl: '/reports/next', printOmissions: ['Other']}
+    })});
+    await page.evaluate(() => {
+        window.requests = [];
+        window.open = url => {
+            window.requests.push(url);
+            return {};
+        };
+    });
+    const print = page.locator('[data-action="browserPrint"]');
+    const dialog = page.locator('#print-coverage');
+    const summary = dialog.locator('summary');
+    await print.click();
+    assert.equal(await dialog.getAttribute('aria-label'), 'Avis');
+    assert.deepEqual(await dialog.locator('li:visible').allTextContents(), ['Not Discussed <stored>']);
+    assert.equal(await summary.textContent(), 'Non abordé (450)');
+    await summary.press('Enter');
+    assert.deepEqual(await dialog.locator('details li:visible').allTextContents(), notices);
+    await dialog.getByRole('button', {name: 'Annuler'}).click();
+    await dialog.waitFor({state: 'detached'});
+    assert.deepEqual(await page.evaluate(() => window.requests), []);
+    await print.click();
+    await dialog.getByRole('button', {name: 'Continuer'}).click();
+    await dialog.waitFor({state: 'detached'});
+    assert.deepEqual(await page.evaluate(() => window.requests), ['/reports/current']);
+    await page.locator('#item-note').fill('Updated');
+    await page.clock.runFor(20001);
+    await page.getByText(/Autosaved at/).waitFor();
+    await print.click();
+    assert.equal(await summary.count(), 0);
+    assert.deepEqual(await dialog.locator('li').allTextContents(), ['Other']);
+    await dialog.getByRole('button', {name: 'Continue to print'}).click();
+    assert.deepEqual(await page.evaluate(() => window.requests), ['/reports/current', '/reports/next']);
+    await close();
+
+    data.readOnly = true;
+    data.context.printCorrectionUnavailable = true;
+    for (const labels of [[], ['One saved answer']]) {
+        data.context.printOmissions = labels;
+        data.context.printDisclosure = {...coverage, indexes: labels.map((_, i) => i)};
+        const history = await mount(browser, data);
+        const saved = history.page.locator('#print-coverage');
+        await history.page.evaluate(() => { window.open = () => { throw new Error('Unexpected report'); }; });
+        await history.page.locator('[data-action="browserPrint"]').click();
+        assert.equal(await saved.getAttribute('aria-label'), 'Indisponible');
+        assert(await saved.getByText('Document indisponible').isVisible());
+        assert.deepEqual(await saved.locator('li:visible').allTextContents(), labels);
+        assert.equal(await saved.getByRole('button').count(), 1);
+        await saved.getByRole('button', {name: 'Annuler'}).click();
+        await saved.waitFor({state: 'detached'});
+        assert.equal(await history.page.locator('#item-note').inputValue(), data.record.note);
+        await history.close();
+    }
+    data.context.printDisclosure.indexes = [0, 0];
+    await (await mount(browser, data, {invalid: true})).close();
+    console.log('PASS translated grouped print disclosures, keyboard expansion, saved coverage and unavailable reprints');
+}
+
 async function printCoverageChecks(browser) {
     const data = synthetic();
     data.record.note = 'Value must stay in chart';
@@ -2175,6 +2244,7 @@ async function nativeBrowserChecks(browser) {
     await orderChecks(browser);
     await calendarChecks(browser);
     await printCoverageChecks(browser);
+    await groupedPrintChecks(browser);
     await patchChecks(browser);
     await textCounterChecks(browser);
     await workflowChecks(browser);

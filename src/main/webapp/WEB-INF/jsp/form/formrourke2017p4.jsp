@@ -1650,13 +1650,14 @@
                 <tr>
                     <td colspan="9" style="vertical-align:bottom;">
                         <textarea id="p4_immunization" name="p4_immunization" rows="5" cols="25"
-                                  class="wide"></textarea>
+                                  class="wide" aria-labelledby="p4-investigations-label">
+${carlos:forHtmlContent(frmProperties.p4_immunization)}</textarea>
                     </td>
                 </tr>
             </table>
         </td>
         <td class="column">
-            <a><fmt:message key="encounter.formRourke2017.msgInvestigationsScreeningAndImmunization"/></a><br>
+            <a id="p4-investigations-label"><fmt:message key="encounter.formRourke2017.msgInvestigationsScreeningAndImmunization"/></a><br>
             <fmt:message key="encounter.formRourke2017.msgInvestigationsScreeningAndImmunizationDesc"/><br/>
             <img height="15" width="20" src="${pageContext.request.contextPath}/form/graphics/Checkmark_Lwhite.gif">
             <fmt:message key="encounter.formRourke2009.msgProblemsLegend"/>

@@ -32,7 +32,7 @@ function verifyHost(name, expected) {
     assert.deepEqual(assets.map(match => match[1]), expected, name);
     const fixture = pinnedAssets(host);
     assert.deepEqual([...fixture.keys()], expected.filter(url => url !== 'images/favicon.ico'));
-    assert.throws(() => pinnedAssets(host.replace('tools.js?v=2', 'tools.js?v=2&extra=1')), /Invalid clinical asset/);
+    assert.throws(() => pinnedAssets(host.replace('tools.js?v=3', 'tools.js?v=3&extra=1')), /Invalid clinical asset/);
     assert.throws(() => pinnedAssets(host.replace('integrity="sha384-', 'integrity="invalid-')), /Stale clinical asset/);
     for (const [, url, attributes] of assets) {
         const [file] = url.split('?');
@@ -65,11 +65,11 @@ const commonAssets = [
 const formScripts = [
     'js/native-forms/definition.js', 'js/native-forms/geometry.js', 'js/native-forms/navigation.js',
     'js/native-forms/view.js', 'js/native-forms/rules.js', 'js/native-forms/changes.js', 'js/native-forms/rehab.js',
-    'js/native-forms/calendar.js', 'js/native-forms/tools.js?v=2', 'js/native-forms/actions.js'
+    'js/native-forms/calendar.js', 'js/native-forms/tools.js?v=3', 'js/native-forms/actions.js'
 ];
 
 test('the form host pins every external script and the form stylesheet to the shipped bytes', () => {
-    verifyHost('native.jsp', [...commonAssets, 'form/form-completion.js?v=3', ...formScripts, 'js/native-forms/native.js?v=5']);
+    verifyHost('native.jsp', [...commonAssets, 'form/form-completion.js?v=3', ...formScripts, 'js/native-forms/native.js?v=6']);
 });
 
 test('the specialized host independently pins every shared and specialized asset to the shipped bytes', () => {

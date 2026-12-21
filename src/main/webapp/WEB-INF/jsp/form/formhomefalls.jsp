@@ -77,7 +77,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="form.homeFalls.title"/></title>
+        <title><fmt:message key="form.homeFalls.stable.title"/></title>
         <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
     </head>
@@ -229,7 +229,7 @@
                                                 <tr>
                                                     <td valign="top" width="15%"><font
                                                             style="font-weight: bold"><fmt:message key="form.homeFalls.definitionLabel"/></font></td>
-                                                    <td valign="top" width="85%"><fmt:message key="form.homeFalls.definitionText"/></td>
+                                                    <td valign="top" width="85%"><fmt:message key="${param.formId gt 0 ? 'form.homeFalls.unmarked.definitionText' : 'form.homeFalls.stable.definitionText'}"/></td>
                                                     </td>
                                                 </tr>
                                             </table>
@@ -465,7 +465,7 @@
                                     </tr>
                                     <tr>
                                         <th class="question" width="5%">9.</th>
-                                        <th class="question" colspan="3"><fmt:message key="form.homeFalls.q9"/>
+                                        <th class="question" colspan="3"><fmt:message key="${param.formId gt 0 ? 'form.homeFalls.unmarked.q9' : 'form.homeFalls.stable.q9'}"/>
                                         </th>
                                     </tr>
                                     <tr>

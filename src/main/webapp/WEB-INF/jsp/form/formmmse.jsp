@@ -206,8 +206,8 @@
                                                                  name="r_objects"
                                                                  value="<%=props.getProperty("r_objects", "")%>"/></td>
                                         <td class="score">3</td>
-                                        <td><fmt:message key="form.mmse.registrationInstructions"/><br>
-                                            Ask patient to repeat all 3.<br>
+                                        <td><fmt:message key="form.mmse.nameThreeObjects"/><br>
+                                            <fmt:message key="form.mmse.registrationInstructions"/><br>
                                             Score 1 pt. for each right answer at first try.<br>
                                             (Repeat up to 6 times until all are learned)
                                         </td>

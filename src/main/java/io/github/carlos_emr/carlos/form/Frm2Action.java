@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
+import io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeRevision;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
@@ -176,6 +177,9 @@ public final class Frm2Action extends ActionSupport {
             if (warning.isPresent()) {
                 response.sendError(422, warning.get());
                 return NONE;
+            }
+            if (rec instanceof FrmRourke2017Record) {
+                LegacyRourkeRevision.check2017Parameters(request::getParameterValues);
             }
             writer = NativeFormController.checkLegacy(request, loggedInInfo, rec);
         } catch (SecurityException denied) {

@@ -63,7 +63,7 @@ public final class Rourke2017PdfReport {
     private Rourke2017PdfReport() { }
 
     /**
-     * Writes the selected pages, in order.
+     * Writes the selected pages, in order, followed by their nonempty note sheets.
      *
      * @param output receives the PDF only after every page filled and validated
      * @param recordData the form's properties as the clinician's print fills them
@@ -85,6 +85,7 @@ public final class Rourke2017PdfReport {
             parameters.put("background_image", resourceUrl("page" + page + ".png"));
             pages.add(Rourke2020PdfReport.fill(template, parameters, family, FORM));
         }
+        Rourke2020PdfReport.appendNotes(pages, pagesToPrint, recordData, family, Rourke2020PdfReport.Edition.GUIDE_2017);
         JRPdfExporter exporter = new JRPdfExporter(Rourke2020PdfReport.context());
         SimplePdfExporterConfiguration configuration = new SimplePdfExporterConfiguration();
         configuration.setCompressed(true);

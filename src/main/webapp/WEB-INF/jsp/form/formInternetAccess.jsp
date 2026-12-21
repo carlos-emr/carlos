@@ -194,7 +194,7 @@
                                         <td width="5%" align="right"></td>
                                         <td width="95%"><input type="checkbox" class="checkbox"
                                                                name="internetOther"
-                                                <%= props.getProperty("internetOther", "") %> /> <fmt:message key="form.internetAccess.other"/>; <fmt:message key="form.internetAccess.specifyWhere"/> <input type="text" size="20" name="internetOtherTx"
+                                                <%= props.getProperty("internetOther", "") %> /> <fmt:message key="form.internetAccess.other"/>; <fmt:message key="form.internetAccess.stable.specifyWhere"/> <input type="text" size="20" name="internetOtherTx"
                                                           value='<%= FormPropertyEncoder.propAttr(props, "internetOtherTx") %>'/></td>
                                     </tr>
 

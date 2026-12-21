@@ -48,6 +48,7 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib prefix="guides" tagdir="/WEB-INF/tags" %>
 <fmt:setBundle basename="oscarResources"/>
 <fmt:message key="form.rourke2020.saving" var="rourkeSavingMessage"/>
 <fmt:message key="form.rourke2020.preparingPrint" var="rourkePreparingPrintMessage"/>
@@ -108,10 +109,11 @@
     </script>
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
-    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-forms/tools.js?v=2" integrity="sha384-aTaN+WbtXztUnuZGkdl6tM0V0fdn4PlS/4hKFIGNMRQraPoPX0hDCgJqLpT4tNwN"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-forms/tools.js?v=3" integrity="sha384-WT76bzglYGNTrCgJGpQTjoRMw2hUInGY5JQX3RI67YC/uDyCzlqUWBZGqtxUk+XL"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/forms-timed-autosave.js?v=6" integrity="sha384-gbAJsIEKbmQDabhdIUrssEOmQyqlxH8C/SYZji4qK+GeMalH/AjP20Uv/hntv5tG"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-revision-autosave.js?v=5" integrity="sha384-u6181s9cq6K41iZuhVsD61L3Bf3AW+Q3Yk2kt+X0PGMpo0Liv2xbXLl8Nx1uJacH"></script>
     <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/forms/form-choice-history.js?v=3" integrity="sha384-rxxQXgLSLkFuosgP7BYCGucOv1Z2RRlbNAnVZbwaZYeE3yg4+QdnNlakxZTOLFbp"></script>
+    <guides:legacyRourkeAge birthDate="${frmProperties.c_birthDate}" chooseByAge="true"/>
     <title><%= "Rourke2020 Record for " + SafeEncode.forHtmlAttribute(props.getProperty("c_pName", "")) + " DOB: " + props.getProperty("c_birthDate", "")%>
     </title>
 
@@ -420,111 +422,6 @@
             }
         }
 
-        var ageUnits = new Array("days", "weeks", "months", "years");
-        var curUnit = 0;
-
-        function calcDefaultCurUnit() {
-            // In Days if Baby is under 30 days old
-            // In Months if Baby is under 24 months old
-            // In Years if Toddler is above 24 months old
-            const birthDateStr = document.getElementById("c_birthDate").value;
-
-            if (birthDateStr != "") {
-                const birthDateArr = birthDateStr.split("/");
-                const birthDate = new Date(birthDateArr[2], birthDateArr[1] - 1, birthDateArr[0], 0, 0, 0, 0);
-                const age = calcAgeInMths(birthDate);
-                if (age < 1) {
-                    curUnit = 0;
-                } else if (age >= 1 && age < 24) {
-                    curUnit = 2;
-                } else {
-                    curUnit = 3;
-                }
-            }
-        }
-
-        function calcAge() {
-            var ageElements = new Array("currentAge", "currentAge2", "currentAge3", "currentAge4");
-            var age;
-
-            if (curUnit == ageUnits.length) {
-                curUnit = 0;
-            }
-
-            var birthDateStr = document.getElementById("c_birthDate").value;
-
-            if (birthDateStr != "") {
-                var birthDateArr = birthDateStr.split("/");
-                var birthDate = new Date(birthDateArr[2], birthDateArr[1] - 1, birthDateArr[0], 0, 0, 0, 0);
-
-                if (ageUnits[curUnit] == "days") {
-                    age = calcAgeInDays(birthDate);
-                } else if (ageUnits[curUnit] == "weeks") {
-                    age = calcAgeInWeeks(birthDate);
-                } else if (ageUnits[curUnit] == "months") {
-                    age = calcAgeInMths(birthDate);
-                } else if (ageUnits[curUnit] == "years") {
-                    age = calcAgeInYears(birthDate);
-                }
-
-                age = age + " " + ageUnits[curUnit];
-                ++curUnit;
-            } else {
-                age = "N/A";
-            }
-
-            for (var idx = 0; idx < ageElements.length; ++idx) {
-                document.getElementById(ageElements[idx]).value = age;
-            }
-        }
-
-        function calcAgeInDays(birthDate) {
-            var now = new Date();
-            var numDays = Math.floor((now.getTime() - birthDate.getTime()) / 1000 / 60 / 60 / 24);
-
-            return numDays;
-
-        }
-
-        function calcAgeInWeeks(birthDate) {
-            var now = new Date();
-            var numDays = Math.floor((now.getTime() - birthDate.getTime()) / 1000 / 60 / 60 / 24 / 7);
-
-            return numDays;
-
-        }
-
-        function calcAgeInMths(birthDate) {
-            var mths = new Array(31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31);
-            var numDays = calcAgeInDays(birthDate);
-            var numMths = 0;
-            var mth = 0;
-
-            while (numDays > 0) {
-                numDays -= mths[mth];
-
-                if (numDays > 0) {
-                    ++numMths;
-                }
-
-                if (mth == 11) {
-                    mth = 0;
-                } else {
-                    ++mth;
-                }
-
-            }
-
-            return numMths;
-        }
-
-        function calcAgeInYears(birthDate) {
-            var now = new Date();
-            var numYrs = now.getFullYear() - birthDate.getFullYear();
-
-            return numYrs;
-        }
-
         //set as default "not discussed" for all radio buttons if no value is set for a group
         //e.g. if no value is found for p3_formulaFeeding9m then set p3_formulaFeeding9mNotDiscussed to checked
         function setDefaultValues() {
@@ -730,7 +627,6 @@
             setDefaultValues();
 
             //set age
-            calcDefaultCurUnit();
             calcAge();
 
             //adjust height of divs/tables so they align properly

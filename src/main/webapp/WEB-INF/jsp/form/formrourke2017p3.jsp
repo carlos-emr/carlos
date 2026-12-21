@@ -1294,7 +1294,7 @@
     </tr>
     <tr id="immunizationp3">
         <td class="column">
-            <a><fmt:message key="encounter.formRourke2017.msgInvestigationsScreeningAndImmunization"/></a><br>
+            <a id="p3-investigations-label"><fmt:message key="encounter.formRourke2017.msgInvestigationsScreeningAndImmunization"/></a><br>
             <fmt:message key="encounter.formRourke2017.msgInvestigationsScreeningAndImmunizationDesc"/><br/>
             <img height="15" width="20" src="${pageContext.request.contextPath}/form/graphics/Checkmark_Lwhite.gif">
             <fmt:message key="encounter.formRourke2009.msgProblemsLegend"/>
@@ -1336,8 +1336,10 @@
                 </tr>
                 <tr>
                     <td colspan="9" style="vertical-align:bottom;">
+                        <input type="hidden" name="__rourke2017NotesVersion" value="1"/>
                         <textarea id="p3_immunization" name="p3_immunization" rows="5" cols="25"
-                                  class="wide"></textarea>
+                                  class="wide" aria-labelledby="p3-investigations-label">
+${carlos:forHtmlContent(frmProperties.p3_immunization)}</textarea>
                     </td>
                 </tr>
             </table>

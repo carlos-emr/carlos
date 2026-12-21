@@ -126,8 +126,6 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             if (selected.isPresent()) {
                 var definition = selected.get();
                 RourkeReport.write(output, definition, properties(group, plan.demographic(), definition.bindings()), PAGES);
-            } else if (group.rows().stream().anyMatch(row -> "native_form_note".equals(row.table()))) {
-                throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
             } else if (edition2017) {
                 Rourke2017PdfReport.write(output, properties(group, plan.demographic()), PAGES);
             } else {
@@ -247,14 +245,15 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
         }
     }
 
-    /** A mounted release prints the captured revision exactly, including the two note extensions. */
+    /** Only the 2017 edition accepts captured note extensions, in both pinned and Jasper reports. */
     static Properties properties(CdsExportDataSummaryPlanner.Group group, Map<String, String> demographic,
                                  FormBindings bindings)
             throws CdsExportDataSummaryOccurrenceService.PrintRefusal {
         boolean edition2017 = FormRourke2017.FORM_TABLE.equals(group.table());
         var root = group.rows().getFirst();
         boolean mounted = bindings != null;
-        if (mounted && (!group.id().equals(root.text("ID")) || demographic.get(DEMOGRAPHIC_COLUMN) == null
+        boolean hasNotes = group.rows().stream().anyMatch(row -> "native_form_note".equals(row.table()));
+        if ((mounted || hasNotes) && (!group.id().equals(root.text("ID")) || demographic.get(DEMOGRAPHIC_COLUMN) == null
                 || !demographic.get(DEMOGRAPHIC_COLUMN).equals(root.text(DEMOGRAPHIC_COLUMN)))) {
             throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
         }
@@ -266,10 +265,11 @@ public class CdsExportRourkeChartComposer implements CdsExportDataSummaryOccurre
             form.setBooleanValueMap(booleans);
             props = form.toProperties();
             startOfGestation = form.getStartOfGestation();
-            if (mounted) addCapturedNotes(group, root, props);
+            addCapturedNotes(group, root, props);
             setSavedAge(props, startOfGestation, form.getC_birthDate());
             return props;
         } else {
+            if (hasNotes) throw new CdsExportDataSummaryOccurrenceService.PrintRefusal(MAPPING_MISMATCH);
             var form = entity(FormRourke2020.class, root);
             form.setBooleanValueMap(booleans);
             props = form.toProperties();

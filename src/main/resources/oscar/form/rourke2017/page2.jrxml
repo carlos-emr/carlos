@@ -45,6 +45,8 @@
 	<parameter name="p2_breastFeeding2mOkConcerns" />
 	<parameter name="p2_vitaminD2mOk" />
 	<parameter name="p2_vitaminD2mOkConcerns" />
+	<parameter name="p2_formulaFeeding2mOk" />
+	<parameter name="p2_formulaFeeding2mOkConcerns" />
 	<parameter name="p2_supplementationWater2mOk" />
 	<parameter name="p2_supplementationWater2mOkConcerns" />
 	<parameter name="p2_supplementationOtherFluids2mOk" />
@@ -365,6 +367,9 @@
 			</element>
 			<element kind="image" uuid="d0765abe-d693-4fa1-aa55-6a82eacc78f2" x="100" y="714" width="20" height="24">
 				<expression><![CDATA[$P{p2_vitaminD2mOk} != null ? $P{check_image} : ($P{p2_vitaminD2mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
+			</element>
+			<element kind="image" uuid="9e94bcb5-c689-5077-933e-55f09c0618a6" x="73" y="738" width="20" height="24">
+				<expression><![CDATA[$P{p2_formulaFeeding2mOk} != null ? $P{check_image} : ($P{p2_formulaFeeding2mOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="96a13cc7-c7b2-43b9-9b1d-2fedd0d45d04" x="75" y="780" width="20" height="24">
 				<expression><![CDATA[($P{p2_supplementationWater2mOk} != null && $P{p2_supplementationOtherFluids2mOk} != null && $P{p2_supplementationSolids2mOk} != null) ? $P{check_image} 

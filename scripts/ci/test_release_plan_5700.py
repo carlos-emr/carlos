@@ -62,9 +62,14 @@ class RequiredExecutionsTest(unittest.TestCase):
             self.assertIn({'name': method, 'container': ''}, h2['routedSkips'][rehab]['cases'])
         catalog = 'io.github.carlos_emr.carlos.form.structured.service.NativeFormCatalogIntegrationTest'
         for method in ('sf36DistinguishesNewAndUnmarkedAnswersWithoutChangingTheStoredBindings',
-                       'caregiverSf36KeepsItsOwnTableAndEmotionalPromptForUnmarkedHistory'):
+                       'caregiverSf36KeepsItsOwnTableAndEmotionalPromptForUnmarkedHistory',
+                       'walkKeepsVerifiedInstructionsSeparateFromUnmarkedObservations',
+                       'homeFastRetainsTheLightingCriteriaAndAllThreeAnswerStates',
+                       'internetLocationPromptKeepsItsTextBoxAndOriginalPunctuation',
+                       'riskAssessmentNeverInfersARecallPeriodFromSavedAnswers',
+                       'riskAssessmentRequiresTheExactEarlierManifestForMarkedOneMonthVisits'):
             self.assertIn({'name': method, 'container': ''}, h2['routedSkips'][catalog]['cases'])
-        for lane, skips, executions in ((forms, 49, 114), (rourke, 4, 4)):
+        for lane, skips, executions in ((forms, 54, 119), (rourke, 4, 4)):
             self.assertIn(lane['id'], streams['requiredChecks'])
             self.assertTrue(lane['requireClassIdentity'] and lane['requireCoverage'])
             self.assertEqual(set(lane['requiresEnvironment']), set(lane['environmentInputs'].values()))

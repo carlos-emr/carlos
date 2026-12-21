@@ -50,6 +50,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
 
@@ -71,6 +72,15 @@ class LegacyRourkeRevisionIntegrationTest {
     private static final String VERSION = "__choiceHistoryVersion";
     private static final String FIRST = "Original note";
     private static final String SECOND = "Updated note";
+    private static final String PAGE3 = "p3_immunization";
+    private static final String PAGE4 = "p4_immunization";
+    private static final String BOUND = "__rourke2017NotesVersion";
+    private static final String PROVIDER = "provider_no";
+    private static final String AUTHOR = "111111";
+    private static final String INSERT_NOTE = """
+            INSERT INTO native_form_note(form_class, demographic_no, form_id, note_key, note_text, lastUpdateUser)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """;
     private static final String ALL_FLAGS = "SELECT field_name FROM form_boolean_value ORDER BY form_id, field_name";
 
     private DriverManagerDataSource database;
@@ -319,6 +329,235 @@ class LegacyRourkeRevisionIntegrationTest {
             assertThatThrownBy(() -> writer.saveFormRecord(submission))
                     .isInstanceOf(StorageUnavailable.class);
         }
+    }
+
+    private void installNotes() {
+        jdbc.execute("""
+                CREATE TABLE native_form_note (
+                    form_class VARCHAR(64) NOT NULL, demographic_no INT NOT NULL, form_id INT NOT NULL,
+                    note_key VARCHAR(64) NOT NULL, note_text CLOB NOT NULL, lastUpdateUser VARCHAR(100) NOT NULL,
+                    PRIMARY KEY (form_class, demographic_no, form_id, note_key))
+                """);
+    }
+
+    private static Properties bound(int source) {
+        var posted = post(source, SECOND);
+        posted.setProperty(PROVIDER, AUTHOR);
+        posted.setProperty(BOUND, "1");
+        return posted;
+    }
+
+    private static Map<String, String> reopen(int id) {
+        return SpringUtils.getBean(Rourke2017Dao.class).supplementalNotes(7, id);
+    }
+
+    @Test
+    void shouldReopen2017NotesCarryOmissionsAndRetainTheExactOriginalAfterAClear() throws SQLException {
+        installNotes();
+        var writer = editor(2017);
+        var submitted = bound(-1);
+        String raw = "\n  1 < 2 & </textarea> \r\nÉ–✓  ";
+        submitted.setProperty(PAGE3, raw);
+        submitted.setProperty(PAGE4, "");
+        int first = writer.saveFormRecord(submitted);
+        assertThat(reopen(first)).isEqualTo(Map.of(PAGE3, raw));
+        jdbc.update(INSERT_NOTE, "Rourke2017", 8, first, PAGE4, "different patient", AUTHOR);
+        jdbc.update(INSERT_NOTE, "Rourke2020", 7, first, PAGE4, "different edition", AUTHOR);
+        assertThat(reopen(first)).isEqualTo(Map.of(PAGE3, raw));
+
+        var edit = bound(first);
+        edit.setProperty(PAGE3, raw.replace("\r\n", "\n"));
+        edit.setProperty(PAGE4, "  ");
+        edit.setProperty(PROVIDER, "222222");
+        int next = writer.saveFormRecord(edit);
+        assertThat(reopen(next)).isEqualTo(Map.of(PAGE3, raw, PAGE4, "  "));
+        assertThat(jdbc.queryForList("SELECT lastUpdateUser FROM native_form_note WHERE form_id=?", String.class, next))
+                .containsExactly("222222", "222222");
+
+        var clear = bound(next);
+        clear.setProperty(PAGE3, "");
+        int last = writer.saveFormRecord(clear);
+        assertThat(reopen(last)).isEqualTo(Map.of(PAGE3, "", PAGE4, "  "));
+        assertThat(reopen(first)).isEqualTo(Map.of(PAGE3, raw));
+        assertThat(reopen(next)).isEqualTo(Map.of(PAGE3, raw, PAGE4, "  "));
+        assertThatThrownBy(() -> writer.saveFormRecord(clear)).isInstanceOf(RehabSubmission.Stale.class);
+        int independent = writer.saveFormRecord(bound(0));
+        assertThat(reopen(independent)).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseAmbiguousCached2017EditsButAllowAFirstNoteAndAnAbsentControl() throws SQLException {
+        installNotes();
+        var writer = editor(2017);
+        var old = post(0, FIRST);
+        old.setProperty(PROVIDER, AUTHOR);
+        old.setProperty(PAGE4, FIRST);
+        int first = writer.saveFormRecord(old);
+        assertThat(reopen(first)).isEqualTo(Map.of(PAGE4, FIRST));
+        var edit = bound(first);
+        edit.remove(BOUND);
+        for (String cached : List.of("", SECOND)) {
+            edit.setProperty(PAGE4, cached);
+            assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(RehabSubmission.Stale.class);
+        }
+        edit.remove(PAGE4);
+        edit.setProperty(BOUND, "unknown");
+        assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(RehabSubmission.Stale.class);
+        edit.remove(BOUND);
+        int retained = writer.saveFormRecord(edit);
+        assertThat(reopen(retained)).isEqualTo(Map.of(PAGE4, FIRST));
+        assertThat(notes(2017)).containsExactly(FIRST, SECOND);
+    }
+
+    @Test
+    void shouldPreserveAbsentAndBlankOnAPreMigration2017SchemaAndRefuseAnyNote() throws SQLException {
+        var writer = editor(2017);
+        var empty = bound(0);
+        empty.setProperty(PAGE3, "");
+        empty.setProperty(PAGE4, "");
+        int first = writer.saveFormRecord(empty);
+        assertThat(reopen(first)).isEmpty();
+        for (int id : new int[]{0, first}) {
+            var attempt = bound(id);
+            attempt.setProperty(PAGE3, " ");
+            assertThatThrownBy(() -> writer.saveFormRecord(attempt)).isInstanceOf(StorageUnavailable.class);
+        }
+        assertThat(notes(2017)).containsExactly(SECOND);
+        assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK);
+    }
+
+    @Test
+    void shouldRefuseAViewOrRemovedNoteTableOnAMigrated2017Schema() throws SQLException {
+        installNotes();
+        var writer = editor(2017);
+        var submission = bound(0);
+        submission.setProperty(PAGE4, FIRST);
+        int first = writer.saveFormRecord(submission);
+        jdbc.execute("ALTER TABLE native_form_note RENAME TO preserved");
+        jdbc.execute("CREATE VIEW native_form_note AS SELECT * FROM preserved");
+        assertThatThrownBy(() -> writer.saveFormRecord(bound(first))).isInstanceOf(StorageUnavailable.class);
+        assertThatThrownBy(() -> reopen(first)).isInstanceOf(StorageUnavailable.class);
+        jdbc.execute("DROP VIEW native_form_note");
+        jdbc.execute("CREATE TABLE native_form_ledger (record_id INT)");
+        assertThatThrownBy(() -> writer.saveFormRecord(bound(first))).isInstanceOf(StorageUnavailable.class);
+        assertThatThrownBy(() -> reopen(first)).isInstanceOf(StorageUnavailable.class);
+        jdbc.execute("ALTER TABLE preserved RENAME TO native_form_note");
+        assertThat(reopen(first)).isEqualTo(Map.of(PAGE4, FIRST));
+        assertThat(notes(2017)).hasSize(1);
+    }
+
+    @Test
+    void shouldRejectBad2017SourceOrNoteMetadataBeforeAppending() throws SQLException {
+        installNotes();
+        var writer = editor(2017);
+        int first = writer.saveFormRecord(post(0, FIRST));
+        var edit = bound(first);
+        edit.setProperty(PAGE3, "a\0b");
+        assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(IllegalArgumentException.class);
+        edit.setProperty(PAGE3, SECOND);
+        edit.setProperty(PATIENT, "8");
+        assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(SecurityException.class);
+        edit.setProperty(PATIENT, "7");
+        edit.remove(PROVIDER);
+        assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(IllegalArgumentException.class);
+        jdbc.update(INSERT_NOTE, "Rourke2017", 7, first, "unknown", FIRST, AUTHOR);
+        assertThatThrownBy(() -> writer.saveFormRecord(bound(first))).isInstanceOf(IllegalStateException.class);
+        assertThat(notes(2017)).containsExactly(FIRST);
+        assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK);
+    }
+
+    @Test
+    void shouldRollBack2017ParentFlagsAndNotesIfTheSecondNoteIsRefused() throws SQLException {
+        installNotes();
+        var writer = editor(2017);
+        var original = bound(0);
+        original.setProperty(PAGE3, FIRST);
+        int first = writer.saveFormRecord(original);
+        jdbc.execute("ALTER TABLE native_form_note ADD CONSTRAINT refuse_page4 CHECK (note_key <> 'p4_immunization')");
+        var edit = bound(first);
+        edit.setProperty(PAGE4, SECOND);
+        assertThatThrownBy(() -> writer.saveFormRecord(edit)).hasRootCauseInstanceOf(SQLException.class);
+        assertThat(reopen(first)).isEqualTo(Map.of(PAGE3, FIRST));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM native_form_note", Integer.class)).isOne();
+        assertThat(notes(2017)).hasSize(1);
+        assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).containsExactly(OK);
+    }
+
+    @Test
+    void shouldRefuseAttachingAnOrphaned2017NoteToANewGeneratedRevision() {
+        installNotes();
+        jdbc.update(INSERT_NOTE, "Rourke2017", 7, 1, PAGE4, FIRST, AUTHOR);
+        var writer = editor(2017);
+        assertThatThrownBy(() -> writer.saveFormRecord(bound(0))).isInstanceOf(StorageUnavailable.class);
+        assertThat(notes(2017)).isEmpty();
+        assertThat(jdbc.queryForList(ALL_FLAGS, String.class)).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM native_form_note", Integer.class)).isOne();
+    }
+
+    @Test
+    void shouldPreserveExactUndisplayed2017ColumnsWithoutReassigningThem() throws SQLException {
+        var writer = editor(2017);
+        int first = writer.saveFormRecord(post(0, FIRST));
+        jdbc.update("UPDATE formRourke2017 SET c_lastVisited=NULL, c_riskFactors=' retained ' WHERE ID=?", first);
+        for (String field : List.of("c_lastVisited", "c_riskFactors")) {
+            for (int id : new int[]{0, first}) {
+                var edit = post(id, SECOND);
+                edit.setProperty(field, "unexpected");
+                assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(RehabSubmission.Stale.class);
+            }
+        }
+        assertThat(writer.saveFormRecord(post(first, SECOND))).isGreaterThan(first);
+        assertThat(jdbc.queryForObject("""
+                SELECT count(*) FROM formRourke2017 WHERE c_lastVisited IS NULL AND c_riskFactors=' retained '
+                """, Integer.class)).isEqualTo(2);
+        int independent = writer.saveFormRecord(post(0, "New visit"));
+        assertThat(jdbc.queryForObject("SELECT c_riskFactors FROM formRourke2017 WHERE ID=?", String.class, independent))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldCarryForwardOnlyUnrenderedColumnsFromLocked2020Source() throws SQLException {
+        var writer = editor(2020);
+        int first = writer.saveFormRecord(post(0, FIRST));
+        assertThat(jdbc.update("""
+                UPDATE formRourke2020
+                   SET c_lastVisited='p5', c_riskFactors='prior', p5_1GiveDtRota=DATE '2024-01-02',
+                       p5_1ExpDtRota=NULL, p5_1InjeRota=NULL, p5_2InjeRota='second', p5_3InjeRota='third',
+                       p5_4CommentsPneu='prior comment', p4_immunization='formerly entered'
+                 WHERE ID=?
+                """, first)).isOne();
+
+        var edit = post(first, SECOND);
+        edit.setProperty("p4_immunization", "");
+        int next = writer.saveFormRecord(edit);
+        assertThat(next).isGreaterThan(first);
+        assertThat(notes(2020)).containsExactly(FIRST, SECOND);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM formRourke2020
+                 WHERE c_lastVisited='p5' AND c_riskFactors='prior' AND p5_1GiveDtRota=DATE '2024-01-02'
+                   AND p5_1ExpDtRota IS NULL AND p5_1InjeRota IS NULL
+                   AND p5_2InjeRota='second' AND p5_3InjeRota='third' AND p5_4CommentsPneu='prior comment'
+                """, Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForList("SELECT p4_immunization FROM formRourke2020 ORDER BY ID", String.class))
+                .containsExactly("formerly entered", "");
+
+        assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(RehabSubmission.Stale.class);
+        int independent = writer.saveFormRecord(post(0, "New visit"));
+        assertThat(jdbc.queryForObject("SELECT p5_3InjeRota FROM formRourke2020 WHERE ID=?", String.class, independent))
+                .isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"p5_1GiveDtRota", "p5_3InjeRota", "c_lastVisited", "c_riskFactors"})
+    void shouldRejectUndisplayed2020FieldsOnNewAndExistingVisits(String key) throws SQLException {
+        var writer = editor(2020);
+        int first = writer.saveFormRecord(post(0, FIRST));
+        for (int id : new int[]{0, first}) {
+            var edit = post(id, SECOND);
+            edit.setProperty(key, "unexpected");
+            assertThatThrownBy(() -> writer.saveFormRecord(edit)).isInstanceOf(RehabSubmission.Stale.class);
+        }
+        assertThat(notes(2020)).containsExactly(FIRST);
     }
 
     @Test

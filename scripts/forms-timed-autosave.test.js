@@ -201,7 +201,7 @@ function legacyVisit(year, id) {
   const setup = section('function init() {', '\n        }').replaceAll(/<%=.*?%>/g, '') + '\n}';
   const measurementCheck = section('function checkMeasures()', 'function popPage(');
   const actions = (section('function reset()', 'function checkMeasures()') + measurementCheck +
-    section('function resetDate(textbox)', 'var ageUnits') + setup +
+    section('function resetDate(textbox)', 'function setDefaultValues()') + setup +
     section('let validationFailedMessage =', 'let limitRowsTextAreas =')).replaceAll(/<fmt:message [^>]*\/>/g, 'Confirm')
     .replaceAll('<%=request.getContextPath()%>', '/carlos').replaceAll('<%=project_home%>', 'carlos');
   const handlers = {};
@@ -298,7 +298,7 @@ function legacyVisit(year, id) {
     document: {forms: {0: form, frmP1: form}, baseURI: 'https://example.invalid/carlos/form/',
       getElementById: key => ({frmP1: form, rourkeSaveStatus: progress, p1_date1w: date})[key], getElementsByName: () => [status]},
     location, history: browserHistory, Event, SubmitEvent: Event,
-    setDefaultValues() {}, calcAge() {}, calcDefaultCurUnit() {}, adjustSizes() {},
+    setDefaultValues() {}, calcAge() {}, adjustSizes() {},
     window: {location, confirm: message => { prompts.push(message); return form.openSaved; }, addEventListener(name, callback) { handlers[name] = callback; },
       completeEncounterForm: (source, ...args) => { exits.push([source === ctx.window, ...args]); },
       refreshEncounterForms: (source, patient) => { refreshes.push([source === ctx.window, patient]); },
@@ -876,7 +876,7 @@ test('a measurement changed during a confirmed manual save stays editable on the
 test('both legacy editors load the pinned revision component after the shared timer and before use', () => {
   const assets = [
     ['form/form-completion.js', '?v=3'],
-    ['js/native-forms/tools.js', '?v=2'],
+    ['js/native-forms/tools.js', '?v=3'],
     ['share/javascript/forms/forms-timed-autosave.js', '?v=6'],
     ['share/javascript/forms/form-revision-autosave.js', '?v=5'],
     ['share/javascript/forms/form-choice-history.js', '?v=3'],

@@ -449,6 +449,95 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldKeepEachMarkBesideItsQuestionOnThePaperGuide() throws Exception {
+        // Sample the centre of each circle so adjacent, tightly spaced images cannot overlap the test area.
+        assertOnlySelectedRows(1, List.of(
+                new PaperMark("p1_nightWakingOk", 598, 900),
+                new PaperMark("p1_makingEndsMeetInquiryOk", 598, 997)), List.of(
+                new PaperMark("p1_cryingOk", 598, 925),
+                new PaperMark("p1_pFatigueOk", 598, 973)));
+        assertOnlySelectedRows(2, List.of(
+                new PaperMark("p2_iron6mOk", 1126, 759),
+                new PaperMark("p2_formulaFeeding2mOk", 72, 715),
+                new PaperMark("p2_HeartLungsAbdomen4mOk", 593, 1588)),
+                List.of(new PaperMark("p2_allergenic6mOk", 1126, 804),
+                        new PaperMark("p2_HeartLungsAbdomen6mOk", 1126, 1611)));
+        assertOnlySelectedRows(3, List.of(
+                new PaperMark("p3_inquireVegetarian15mOk", 1131, 823),
+                new PaperMark("p3_SafeSleepOk", 72, 985),
+                new PaperMark("p3_firearmSafetyOk", 71, 1028),
+                new PaperMark("p3_hotWaterOk", 71, 1071)), List.of(
+                new PaperMark("p3_independentSelfFeed15mOk", 1131, 802),
+                new PaperMark("p3_pacifierOk", 71, 1049)));
+    }
+
+    private record PaperMark(String field, int x, int y) {
+        int[] centre(BufferedImage page) {
+            return page.getRGB(x + 4, y + 5, 12, 14, null, 0, 12);
+        }
+    }
+
+    private static void assertOnlySelectedRows(int page, List<PaperMark> first, List<PaperMark> second) throws Exception {
+        var blank = atTemplateScale(recordProperties(""), page);
+        var checks = recordProperties("");
+        var concerns = recordProperties("");
+        first.forEach(mark -> checks.setProperty(mark.field(), "checked"));
+        second.forEach(mark -> concerns.setProperty(mark.field() + "Concerns", "checked"));
+        var checked = atTemplateScale(checks, page);
+        var crossed = atTemplateScale(concerns, page);
+        for (var mark : first) {
+            assertThat(mark.centre(checked)).as(mark.field()).isNotEqualTo(mark.centre(blank));
+            assertThat(mark.centre(crossed)).as(mark.field()).isEqualTo(mark.centre(blank));
+        }
+        for (var mark : second) {
+            assertThat(mark.centre(crossed)).as(mark.field()).isNotEqualTo(mark.centre(blank));
+            assertThat(mark.centre(checked)).as(mark.field()).isEqualTo(mark.centre(blank));
+        }
+    }
+
+
+    @Test
+    void shouldPrintTheSelectedSixMonthHandAndLaterNutritionAnswers() throws Exception {
+        var development = recordProperties("");
+        String hand = "p2_NoPersistentClosed6m";
+        development.setProperty(hand + "NotDiscussed", "checked");
+        int[] absent = markPixels(development, 2, 1126, 1423);
+        development.remove(hand + "NotDiscussed");
+        assertThat(markPixels(development, 2, 1126, 1423)).isEqualTo(absent);
+        development.setProperty(hand + "Ok", "checked");
+        int[] check = markPixels(development, 2, 1126, 1423);
+        assertThat(check).isNotEqualTo(absent);
+        development.remove(hand + "Ok");
+        development.setProperty(hand + "OkConcerns", "checked");
+        assertThat(markPixels(development, 2, 1126, 1423)).isNotEqualTo(absent).isNotEqualTo(check);
+
+        var nutrition = recordProperties("");
+        BufferedImage blank = atTemplateScale(nutrition, 4);
+        nutrition.setProperty("p4_breastFeeding18mOkConcerns", "checked");
+        nutrition.setProperty("p4_breastFeeding24mOkConcerns", "checked");
+        nutrition.setProperty("p4_foodguide24mOkConcerns", "checked");
+        BufferedImage marked = atTemplateScale(nutrition, 4);
+        assertVisibleMark(blank, marked, 72, 613);
+        assertVisibleMark(blank, marked, 598, 613);
+        assertVisibleMark(blank, marked, 598, 696);
+    }
+
+    private static BufferedImage atTemplateScale(Properties values, int page) throws Exception {
+        try (PDDocument pdf = Loader.loadPDF(print(values, List.of(page)))) {
+            return new PDFRenderer(pdf).renderImageWithDPI(0, 72);
+        }
+    }
+
+    private static int[] markPixels(Properties values, int page, int x, int y) throws Exception {
+        return atTemplateScale(values, page).getRGB(x, y, 20, 24, null, 0, 20);
+    }
+
+    private static void assertVisibleMark(BufferedImage blank, BufferedImage marked, int x, int y) {
+        assertThat(marked.getRGB(x, y, 20, 24, null, 0, 20)).as("nutrition mark at (%s, %s)", x, y)
+                .isNotEqualTo(blank.getRGB(x, y, 20, 24, null, 0, 20));
+    }
+
+    @Test
     void shouldPrintAllSevenNotes_onLabelledContinuationPages() throws Exception {
         Properties values = recordProperties("FAKE-NOTES");
         List<String> fields = List.of("p2_development2m", "p2_development4m", "p2_development6m",

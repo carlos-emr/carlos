@@ -43,6 +43,7 @@ import io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeRevision;
 import jakarta.persistence.Query;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Properties;
 
 
@@ -89,14 +90,25 @@ public class Rourke2017Dao extends AbstractDaoImpl<FormRourke2017> {
     }
 
 
+    /** Load only this chart's exact visit, including when the current editor is unavailable. */
+    @Transactional(readOnly = true)
+    public Map<String, String> supplementalNotes(int patient, int id) {
+        return entityManager.unwrap(Session.class).doReturningWork(connection ->
+                LegacyRourkeRevision.read2017Notes(connection, patient, id));
+    }
+
     /** Lock, merge and append in a single Spring transaction, including every batch of child rows. */
     @Transactional
     public int appendRevision(FormRourke2017 draft, Properties posted) {
-        entityManager.unwrap(Session.class).doWork(connection ->
-                LegacyRourkeRevision.requireCurrent(connection, draft, posted.getProperty("formId")));
-        draft.preserveBooleanValues(posted, this::find, FormRourke2017Constants.BOOLEAN_FIELD_NAMES,
-                FormRourke2017Constants.BOOLEAN_FIELD_SUFFIXES);
-        return saveEntity(draft).getId();
+        Session session = entityManager.unwrap(Session.class);
+        var locked = session.doReturningWork(connection -> LegacyRourkeRevision.lock2017(connection, draft, posted));
+        FormRourke2017 source = locked.source() == 0 ? null : find(locked.source());
+        draft.preserveBooleanValues(posted, id -> id == locked.source() ? source : null,
+                FormRourke2017Constants.BOOLEAN_FIELD_NAMES, FormRourke2017Constants.BOOLEAN_FIELD_SUFFIXES);
+        if (source != null) LegacyRourkeRevision.retain2017Fields(source, draft);
+        FormRourke2017 saved = saveEntity(draft);
+        session.doWork(connection -> locked.appendNotes(connection, saved));
+        return saved.getId();
     }
 
     public FormRourke2017 saveEntity(FormRourke2017 form) {

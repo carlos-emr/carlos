@@ -75,7 +75,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <title><fmt:message key="form.2MinWalk.title"/></title>
+        <title><fmt:message key="form.2MinWalk.stable.title"/></title>
         <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
     </head>
@@ -103,7 +103,7 @@
                     return true;
                 }
             } else {
-                alert("<fmt:message key="form.2MinWalk.msgDistanceFormat"/>");
+                alert("<fmt:message key="form.2MinWalk.stable.msgDistanceFormat"/>");
                 return false;
             }
 
@@ -143,7 +143,7 @@
                     <table border="0" cellspacing="0" cellpadding="0" width="740px"
                            height="10%">
                         <tr>
-                            <th class="subject"><fmt:message key="form.2MinWalk.heading"/></th>
+                            <th class="subject"><fmt:message key="form.2MinWalk.stable.heading"/></th>
                         </tr>
                     </table>
                 </td>
@@ -157,7 +157,7 @@
                                 <table width="740px" height="620px" border="0" cellspacing="0"
                                        cellpadding="0">
                                     <tr class="title">
-                                        <th colspan="5"><fmt:message key="form.2MinWalk.section.walk"/></th>
+                                        <th colspan="5"><fmt:message key="form.2MinWalk.stable.section.walk"/></th>
                                     </tr>
                                     <tr>
                                         <td valign="top" align="right">
@@ -181,7 +181,7 @@
                                         <td colspan="4"><fmt:message key="form.2MinWalk.distance"/>: <input type="text" size="10"
                                                                          name="distance"
                                                                          value="<%= FormPropertyEncoder.propAttr(props, "distance") %>"/>
-                                            <fmt:message key="form.2MinWalk.unitMeter"/>
+                                            <fmt:message key="form.2MinWalk.stable.unitMeter"/>
                                         </td>
                                     </tr>
                                     <tr class="title">
@@ -200,31 +200,31 @@
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="Q1FullTandem3To9"
                                                 <%= props.getProperty("Q1FullTandem3To9", "") %> /></td>
-                                        <td width="55%"><fmt:message key="form.2MinWalk.fullTandem3To9Secs"/></td>
+                                        <td width="55%"><fmt:message key="form.2MinWalk.stable.fullTandem3To9Secs"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"></td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="Q1SideBySide10"
                                                 <%= props.getProperty("Q1SideBySide10", "") %> /></td>
-                                        <td width="40%"><fmt:message key="form.2MinWalk.sideBySide10Secs"/></td>
+                                        <td width="40%"><fmt:message key="form.2MinWalk.stable.sideBySide10Secs"/></td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="Q1FullTandem10"
                                                 <%= props.getProperty("Q1FullTandem10", "") %> /></td>
-                                        <td width="55%"><fmt:message key="form.2MinWalk.fullTandem10Secs"/></td>
+                                        <td width="55%"><fmt:message key="form.2MinWalk.stable.fullTandem10Secs"/></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"></td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="Q1SemiTandem10"
                                                 <%= props.getProperty("Q1SemiTandem10", "") %> /></td>
-                                        <td width="40%"><fmt:message key="form.2MinWalk.semiTandem10Secs"/></td>
+                                        <td width="40%"><fmt:message key="form.2MinWalk.stable.semiTandem10Secs"/></td>
                                         <td width="5%"></td>
                                         <td width="55%"></td>
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"></td>
-                                        <td colspan="4"><fmt:message key="form.2MinWalk.comments"/> <input type="text" size="80"
+                                        <td colspan="4"><fmt:message key="form.2MinWalk.stable.comments"/> <input type="text" size="80"
                                                                          name="Q1Cmt"
                                                                          value="<%= FormPropertyEncoder.propAttr(props, "Q1Cmt") %>"/>
                                         </td>
@@ -241,9 +241,9 @@
                                             <li>Measure 8 feet (But allow 10 feet in which they can
                                                 walk)
                                             </li>
-                                            <li><fmt:message key="form.2MinWalk.walkPrompt"/></li>
-                                            <li><fmt:message key="form.2MinWalk.beginTiming"/></li>
-                                            <li><fmt:message key="form.2MinWalk.recordSeconds"/></li>
+                                            <li><fmt:message key="${param.formId gt 0 ? 'form.2MinWalk.unmarked.walkPrompt' : 'form.2MinWalk.stable.walkPrompt'}"/></li>
+                                            <li><fmt:message key="${param.formId gt 0 ? 'form.2MinWalk.unmarked.beginTiming' : 'form.2MinWalk.stable.beginTiming'}"/></li>
+                                            <li><fmt:message key="form.2MinWalk.stable.recordSeconds"/></li>
                                             <li>Repeat walk</li>
                                             <br>
                                             * Should begin with feet together and end when both feet past the
@@ -270,7 +270,7 @@
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"></td>
-                                        <td colspan="4"><fmt:message key="form.2MinWalk.comments"/> <input type="text" size="80"
+                                        <td colspan="4"><fmt:message key="form.2MinWalk.stable.comments"/> <input type="text" size="80"
                                                                          name="Q2Cmt"
                                                                          value="<%= FormPropertyEncoder.propAttr(props, "Q2Cmt") %>"/>
                                         </td>
@@ -285,11 +285,11 @@
                                             <li>Armless at front and straight backed chair 18" high and
                                                 16" deep
                                             </li>
-                                            <li><fmt:message key="form.2MinWalk.standPrompt"/></li>
+                                            <li><fmt:message key="${param.formId gt 0 ? 'form.2MinWalk.unmarked.standPrompt' : 'form.2MinWalk.stable.standPrompt'}"/></li>
                                             <li>If they are not able to stand unaided, code "Can't
                                                 stand"
                                             </li>
-                                            <li><fmt:message key="form.2MinWalk.recordUnsafe"/></li>
+                                            <li><fmt:message key="${param.formId gt 0 ? 'form.2MinWalk.unmarked.recordUnsafe' : 'form.2MinWalk.stable.recordUnsafe'}"/></li>
                                         </td>
                                     </tr>
                                     <tr bgcolor="white">
@@ -297,7 +297,7 @@
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="Q3Unable"
                                                 <%= props.getProperty("Q3Unable", "") %> /></td>
-                                        <td width="40%"><fmt:message key="form.2MinWalk.unableToStand"/></td>
+                                        <td width="40%"><fmt:message key="${param.formId gt 0 ? 'form.2MinWalk.unmarked.unableToStand' : 'form.2MinWalk.stable.unableToStand'}"/></td>
                                         <td width="5%" align="right"><input type="checkbox"
                                                                             class="checkbox" name="Q3From11To13s"
                                                 <%= props.getProperty("Q3From11To13s", "") %> /></td>
@@ -325,7 +325,7 @@
                                     </tr>
                                     <tr bgcolor="white">
                                         <td width="5%" align="right"></td>
-                                        <td colspan="4"><fmt:message key="form.2MinWalk.comments"/> <input type="text" size="80"
+                                        <td colspan="4"><fmt:message key="form.2MinWalk.stable.comments"/> <input type="text" size="80"
                                                                          name="Q3Cmt"
                                                                          value="<%= FormPropertyEncoder.propAttr(props, "Q3Cmt") %>"/>
                                         </td>

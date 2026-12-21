@@ -45,6 +45,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.OutputStream;
 import java.sql.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
 
@@ -144,6 +145,8 @@ class FrmRourke2017EditorUnitTest extends CarlosUnitTestBase {
         var dao = createAndRegisterMock(Rourke2017Dao.class);
         var form = new FormRourke2017();
         form.setDemographicNo(PATIENT);
+        when(dao.supplementalNotes(PATIENT, SOURCE))
+                .thenReturn(Map.of("p3_immunization", "   raw </textarea>", "p4_immunization", "\nA & B"));
         form.setC_pName(patient.getFormattedName());
         form.setC_birthDate(Date.valueOf("2020-02-29"));
         form.setStartOfGestation(Date.valueOf("2019-05-25"));
@@ -155,6 +158,8 @@ class FrmRourke2017EditorUnitTest extends CarlosUnitTestBase {
             var editor = new FrmRourke2017Record();
             var fields = editor.getEditorRecord(actor, PATIENT, SOURCE);
             assertThat(fields).containsEntry("updated", "false").containsEntry("c_gestationalAge", "40 weeks");
+            assertThat(fields).containsEntry("p3_immunization", "   raw </textarea>")
+                    .containsEntry("p4_immunization", "\nA & B");
             var out = OutputStream.nullOutputStream();
             var pages = List.of(1);
             editor.PrintJasperPdf(out, actor, PATIENT, SOURCE, pages);

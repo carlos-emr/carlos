@@ -332,7 +332,7 @@ public final class NativeFormController {
                 && adapter.legacyReports().contains(request.getParameter(SUBMIT))) {
             return _ -> { throw new RehabSubmission.Stale(); };
         }
-        // A pre-installation visit-grid writer cannot persist the two supplemental notes.
+        // An editor opened before installation has no mounted release pin for this visit grid.
         if (!adapter.canFinishLegacyWindow() || request.getParameter(NATIVE_PATCH) != null) {
             throw new RehabSubmission.Stale();
         }
@@ -518,8 +518,8 @@ public final class NativeFormController {
                 var opened = current.adapter().resumeAutosave(actor, current, patient, result);
                 if (opened.readOnly()) throw new RehabSubmission.Stale();
                 var next = links(request, opened);
-                if (opened.context().containsKey(PRINT_OMISSIONS)) {
-                    next.put(PRINT_OMISSIONS, opened.context().get(PRINT_OMISSIONS));
+                for (String key : List.of(PRINT_OMISSIONS, "printDisclosure", "printCorrectionUnavailable")) {
+                    if (opened.context().containsKey(key)) next.put(key, opened.context().get(key));
                 }
                 next.put(STRUCTURED_EDITOR, editors.issue(actor, current, patient, result, opened.fingerprint(), appointment));
                 return next;

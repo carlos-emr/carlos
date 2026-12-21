@@ -40,10 +40,11 @@ import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.SequencedMap;
 import java.util.Set;
 
 /** Draw the pinned edition's inert placements. Never execute report expressions supplied by a package. */
@@ -245,14 +246,47 @@ public final class RourkeReport {
 
     /** Static labels only. Neither clinical values nor arbitrary imported field names enter the notice. */
     static List<String> omissions(Definition definition, LegacyFormValues values) {
-        var layout = definition.asset("assets/print.json");
+        return disclosures(definition.bindings(), values, definition.asset("assets/print.json")).labels();
+    }
+
+    /** Positions in the full legacy list, never inferred from words in a translated label. */
+    record Omitted(List<String> labels, List<Integer> defaults) {
+        Omitted {
+            labels = List.copyOf(labels);
+            defaults = List.copyOf(defaults);
+        }
+
+        private static Omitted ordered(SequencedMap<String, Boolean> entries) {
+            var labels = new ArrayList<String>();
+            var defaults = new ArrayList<Integer>();
+            entries.forEach((text, initial) -> {
+                if (initial) defaults.add(labels.size());
+                labels.add(text);
+            });
+            return new Omitted(labels, defaults);
+        }
+    }
+
+    private static Set<String> conflictingChoices(FormBindings bindings, LegacyFormValues values) {
+        // Never collapse a conflicting stored selection into a group of routine choices.
+        var conflicts = new HashSet<String>();
+        for (var group : bindings.groups()) {
+            if (group.stream().filter(key -> Boolean.TRUE.equals(values.flags().get(key))).count() > 1) {
+                conflicts.addAll(group);
+            }
+        }
+        return conflicts;
+    }
+
+    static Omitted disclosures(FormBindings bindings, LegacyFormValues values, JsonNode layout) {
         // Union the symbols actually drawn. A partial composite cannot hide an omission,
         // and an independent printed symbol still covers its answer.
         var mapped = mapped(layout, members -> allSelected(members, values));
         var labels = layout.path(UNPLACED_LABELS);
         var remaining = new HashSet<>(values.flags().keySet());
-        var result = new LinkedHashSet<String>();
-        for (var field : definition.bindings().fields()) {
+        var conflicts = conflictingChoices(bindings, values);
+        var result = new LinkedHashMap<String, Boolean>();
+        for (var field : bindings.fields()) {
             String key = field.key();
             if (field.kind().flag()) remaining.remove(key);
             // Visual suggestions are absent from values.flags(). An explicitly saved answer
@@ -262,17 +296,19 @@ public final class RourkeReport {
             // Older pinned releases have the same identifiers, but no label catalogue.
             if (label == null) label = key.replaceFirst("^[pc][0-4]?_", "")
                     .replaceFirst("(OkConcerns|Ok|No)$", "").replaceAll("([a-z])([A-Z0-9])", "$1 $2");
-            result.add("Page " + field.page() + " – " + label);
+            // A shared label belongs in the main list if even one of its answers is not a default.
+            boolean initial = field.kind().flag() && field.semantics().emptyHint() && !conflicts.contains(key);
+            result.merge("Page " + field.page() + " – " + label, initial, Boolean::logicalAnd);
         }
-        if (FieldValueRules.hasText(values.columns().get("c_riskFactors"))) result.add("Historical risk factors");
+        if (FieldValueRules.hasText(values.columns().get("c_riskFactors"))) result.put("Historical risk factors", false);
         if (values.columns().entrySet().stream().anyMatch(entry ->
                 entry.getKey().startsWith("p5_") && FieldValueRules.hasText(entry.getValue()))) {
-            result.add("Historical Guide V immunization data");
+            result.put("Historical Guide V immunization data", false);
         }
         if (remaining.stream().anyMatch(key -> Boolean.TRUE.equals(values.flags().get(key)))) {
-            result.add("Additional historical selections");
+            result.put("Additional historical selections", false);
         }
-        return List.copyOf(result);
+        return Omitted.ordered(result);
     }
 
     private static boolean hasAnswer(FormBindings.Field field, LegacyFormValues values) {
@@ -286,12 +322,14 @@ public final class RourkeReport {
     /** Fully render all requested pages before sending any bytes to the clinician. */
     public static void write(OutputStream output, Definition definition, Properties values, List<Integer> pages)
             throws IOException {
-        var specification = verify(definition);
+        var print = RourkeReprint.forPrint(definition, verify(definition));
+        var specification = print.layout();
         verifySelection(definition, values, pages);
         var layout = specification.required(PAGES);
         var buffer = new ByteArrayOutputStream();
         try (var document = new PDDocument(); var stream = RourkeReport.class.getResourceAsStream(FONT)) {
             if (stream == null) throw new RenderingException(Reason.FONT_UNAVAILABLE, "Rourke Baby Record");
+            print.identify(document.getDocumentInformation(), definition.digest());
             var font = PDType0Font.load(document, stream);
             var symbols = new Symbols(image(document, definition, "check.png"), image(document, definition, "cross.png"));
             for (int number : pages) {

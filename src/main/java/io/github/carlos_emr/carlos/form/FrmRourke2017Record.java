@@ -95,6 +95,7 @@ public class FrmRourke2017Record extends FrmRecord implements JasperReportPdfPri
             throw new SecurityException("Exact form revision unavailable");
         }
         var props = form.toProperties();
+        props.putAll(dao.supplementalNotes(demographicNo, existingID));
         Date dob = form.getC_birthDate();
         boolean updated = false;
         if (editing && !props.containsKey("__unavailableChoices")

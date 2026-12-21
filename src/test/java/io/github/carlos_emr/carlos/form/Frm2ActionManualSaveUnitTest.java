@@ -21,11 +21,14 @@ package io.github.carlos_emr.carlos.form;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController.Saved;
+import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -134,6 +137,45 @@ class Frm2ActionManualSaveUnitTest extends CarlosUnitTestBase {
         } else {
             logActionMock.verifyNoInteractions();
         }
+    }
+
+    private void legacyPost(String submit) {
+        createAndRegisterMock(DemographicManager.class);
+        createAndRegisterMock(DemographicExtDao.class);
+        request.removeParameter("structuredEditor");
+        request.setParameter("submit", submit);
+        request.setParameter("__rourke2017NotesVersion", "1");
+        request.setParameter("p3_immunization", "one\nline");
+        request.setParameter("p4_immunization", "");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"save,p3_immunization", "exit,p4_immunization", "autosaveAjax,__rourke2017NotesVersion"})
+    void shouldRejectRepeatedLegacyNoteValuesBeforeReducingTheRequestToProperties(String submit, String name) {
+        legacyPost(submit);
+        request.addParameter(name, "duplicate");
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(request.getAttribute("saveSuccess")).isNull();
+        logActionMock.verifyNoInteractions();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"save", "autosaveAjax"})
+    void shouldSendBothLegacyNotesAndRejectMissingStorageWithoutASuccessReceipt(String submit) {
+        legacyPost(submit);
+        NativeFormController.LegacyWriter unavailable = props -> {
+            assertThat(props).containsEntry("p3_immunization", "one\nline").containsEntry("p4_immunization", "")
+                    .containsEntry("__rourke2017NotesVersion", "1").containsEntry("provider_no", "999998");
+            throw new StorageUnavailable();
+        };
+        controller.when(() -> NativeFormController.checkLegacy(eq(request), eq(actor), any(FrmRourke2017Record.class)))
+                .thenReturn(unavailable);
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(request.getAttribute("nativeFormStorageUnavailable")).isEqualTo(true);
+        assertThat(request.getAttribute("saveSuccess")).isNull();
+        logActionMock.verifyNoInteractions();
     }
 
     @Test

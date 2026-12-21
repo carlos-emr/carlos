@@ -58,6 +58,8 @@ import static org.mockito.Mockito.when;
 @Tag("form")
 @EnabledIfSystemProperty(named = "carlos.forms.test.root", matches = ".+")
 class NativeFormCatalogIntegrationTest {
+    private static final String RISK_VIEW = "formselfadministered";
+    private static final String RISK_ID = "risk-assessment";
     private static final String ROOT = System.getProperty("carlos.forms.test.root");
     private static final Path CATALOG = Path.of("docs/native-forms/qualification-catalog.json").toAbsolutePath();
 
@@ -232,6 +234,142 @@ class NativeFormCatalogIntegrationTest {
         assertThatThrownBy(() -> NativeFormRegistry.historical(d, Optional.of(new Release("2minwalk", "9999", d.digest()))))
                 .isInstanceOf(IOException.class);
     }
+
+    @Test
+    void walkKeepsVerifiedInstructionsSeparateFromUnmarkedObservations() throws IOException {
+        var current = studyEdition("form2minwalk", "2minwalk", 16);
+        var unmarked = NativeFormRegistry.historical(current, Optional.empty());
+        assertThat(current.json()).contains("Stand 5X", "ending with standing", "without using arms",
+                "When the respondent starts", "1 to 4 digits and one decimal place");
+        assertThat(unmarked.json()).contains("number of chair stands", "arm use criterion unknown")
+                .doesNotContain("Stand 5X");
+        assertStudyLabels(current, Map.of("Q3Unable", "form.2MinWalk.stable.unableToStand"));
+        assertStudyLabels(unmarked, Map.of("Q3Unable", "form.2MinWalk.unmarked.unableToStand"));
+
+        var older = new Release("2minwalk-o19", "5036", current.digest());
+        var verified = NativeFormRegistry.historical(current, Optional.of(older));
+        assertThat(verified.release()).isEqualTo(older);
+        assertThat(verified.json()).contains("Stand 5X", "####.#").doesNotContain("arm use criterion unknown");
+    }
+
+    @Test
+    void homeFastRetainsTheLightingCriteriaAndAllThreeAnswerStates() throws IOException {
+        var current = studyEdition("formhomefalls", "home-fast", 63);
+        var unmarked = NativeFormRegistry.historical(current, Optional.empty());
+        assertThat(current.json()).contains("inside and outside", "home environment at night", "well lit at night");
+        assertThat(unmarked.json()).contains("original assessment instructions are unknown",
+                "presence or adequacy of lighting");
+        assertStudyLabels(current, lightingAnswers("form.homeFalls.stable.q9"));
+        assertStudyLabels(unmarked, lightingAnswers("form.homeFalls.unmarked.q9"));
+    }
+
+    private static Map<String, String> lightingAnswers(String prompt) {
+        return Map.of("lighting9Y", prompt, "lighting9N", prompt, "lighting9NA", prompt);
+    }
+
+    @Test
+    void internetLocationPromptKeepsItsTextBoxAndOriginalPunctuation() throws IOException {
+        var current = new NativeFormRegistry().lookup("formInternetAccess", ROOT, CATALOG.toString(), null).orElseThrow();
+        assertThat(current.bindings().fields()).hasSize(12);
+        assertThat(current.json()).contains("Other; Specify where:");
+        assertThat(NativeFormRegistry.historical(current, Optional.empty())).isEqualTo(current);
+        assertStudyLabels(current, Map.of("internetOtherTx", "form.internetAccess.stable.specifyWhere"));
+    }
+
+    @Test
+    void riskAssessmentNeverInfersARecallPeriodFromSavedAnswers() throws IOException {
+        var current = studyEdition(RISK_VIEW, RISK_ID, 27);
+        var unmarked = NativeFormRegistry.historical(current, Optional.empty());
+        assertThat(current.json()).contains("previous 12 months", "stayed overnight", "physician or clinic",
+                "did you have diabetes", "Have you ever had", "for a few days").doesNotContain("last month");
+        assertThat(unmarked.json()).contains("wording of questions 2, 3, 4, 5 and 7 is unknown",
+                "previous 12 months", "last month", "at the time of the questionnaire");
+        assertStudyLabels(current, riskLabels("form.selfAdministered.stable."));
+        assertStudyLabels(unmarked, riskLabels("form.selfAdministered.unmarked."));
+    }
+
+    private static Map<String, String> riskLabels(String prefix) {
+        return Map.of("stayInHospNo", prefix + "q2", "visitPhy1", prefix + "q3", "diabetesY", prefix + "q4",
+                "heartDiseaseY", prefix + "q5", "relativeTakeCareY", prefix + "q7");
+    }
+
+    @Test
+    void riskAssessmentRequiresTheExactEarlierManifestForMarkedOneMonthVisits() throws IOException {
+        var registry = new NativeFormRegistry();
+        var approved = NativeFormCatalog.read(Path.of(ROOT), CATALOG.toString()).get(RISK_VIEW);
+        // These three earlier CARLOS editions all use one month and the same storage columns.
+        for (var digest : List.of(
+                "ab997fdd5eb8c309dc4ee2c2b8f2f008379b5fad83d241e62bdf601557fe98cb",
+                "4773e12b19cc0decc78a863dfe10f65bc77f47fc680abcff05f30a89021d60c2",
+                "3f5546978cec2e3513219f415f4c39860871a55f6dc0b697448fa99bcf05261e")) {
+            assertThat(approved.manifests()).contains(digest);
+            assertThat(approved.active()).isNotEqualTo(digest);
+            var earlier = new Release(RISK_ID, "legacy", digest);
+            var root = Path.of(ROOT);
+            var archive = root.resolveSibling(root.getFileName() + ".archive").resolve(digest);
+            if (Files.notExists(archive)) {
+                // An installation with only the current content must refuse a marked older visit.
+                assertThatThrownBy(() -> registry.lookup(RISK_VIEW, ROOT, CATALOG.toString(), earlier))
+                        .isInstanceOf(IOException.class);
+            } else {
+                var prior = registry.lookup(RISK_VIEW, ROOT, CATALOG.toString(), earlier).orElseThrow();
+                assertThat(prior.release()).isEqualTo(earlier);
+                assertThat(prior.json()).contains("last month", "Do you have diabetes?", "Does a relative take care")
+                        .doesNotContain("previous 12 months");
+                // Risk 1.1.0 predates the screen asset. It still supplies every displayed prompt.
+                assertThat(prior.assets().containsKey("assets/screen.json"))
+                        .isEqualTo(!digest.equals("3f5546978cec2e3513219f415f4c39860871a55f6dc0b697448fa99bcf05261e"));
+                assertStudyLabels(prior, riskLabels("form.selfAdministered."));
+            }
+        }
+    }
+
+    private static Definition studyEdition(String view, String id, int count) throws IOException {
+        var current = new NativeFormRegistry().lookup(view, ROOT, CATALOG.toString(), null).orElseThrow();
+        assertThat(current.release()).isEqualTo(new Release(id, "legacy", current.digest()));
+        assertThat(current.unmarked()).isEqualTo("unmarked");
+        assertThat(NativeFormRegistry.historical(current, Optional.of(current.release()))).isEqualTo(current);
+        var unmarked = NativeFormRegistry.historical(current, Optional.empty());
+        assertThat(unmarked.release()).isEqualTo(new Release(id, "legacy-unmarked", current.digest()));
+        assertThat(unmarked.bindings().fields()).hasSize(count).containsExactlyElementsOf(current.bindings().fields());
+        assertThat(unmarked.bindings().groups()).isEqualTo(current.bindings().groups());
+        assertThat(unmarked.bindings().pageCompletion()).isEqualTo(current.bindings().pageCompletion());
+        var continued = NativeFormRegistry.historical(current, Optional.of(unmarked.release()));
+        assertThat(continued.release()).isEqualTo(unmarked.release());
+        assertThat(continued.json()).isEqualTo(unmarked.json());
+        return current;
+    }
+
+    private static void assertStudyLabels(Definition definition, Map<String, String> keys) throws IOException {
+        var defaults = new Properties();
+        defaults.setProperty("demographic_no", "42");
+        defaults.setProperty("studyID", "Example");
+        defaults.setProperty("formCreated", "2026/01/10");
+        var fresh = RehabSnapshot.initial(RehabAdapter.type(definition), 42, 17, defaults);
+        var saved = new RehabSnapshot(42, 17, 17, fresh.created(), fresh.studyId(), fresh.values(), Map.of());
+        var assembler = new NativeFormPageAssembler();
+        var mapper = new ObjectMapper();
+        for (var locale : List.of(Locale.ENGLISH, Locale.CANADA_FRENCH, Locale.of("es"), Locale.of("pl"),
+                Locale.of("pt", "BR"))) {
+            var bundle = ResourceBundle.getBundle("oscarResources", locale);
+            var data = mapper.readTree(assembler.assemble(definition, saved, "", locale).scriptData());
+            assertThat(data.required("readOnly").booleanValue()).isTrue();
+            var names = data.at("/context/accessibleNames");
+            var presentation = definition.asset("assets/presentation.json").required("labels");
+            boolean hasScreen = definition.assets().containsKey("assets/screen.json");
+            assertThat(names.isObject()).isEqualTo(hasScreen);
+            for (var label : keys.entrySet()) {
+                String expected = bundle.getString(label.getValue()).replaceAll("\\s+", " ").strip();
+                var targets = presentation.propertyStream()
+                        .filter(entry -> entry.getValue().valueStream().anyMatch(token -> label.getValue().equals(token.textValue())))
+                        .map(Map.Entry::getKey).toList();
+                assertThat(targets).hasSize(1);
+                assertThat(data.required("definition").at(targets.getFirst()).textValue()).contains(expected);
+                if (hasScreen) assertThat(names.required(label.getKey()).textValue()).contains(expected);
+            }
+        }
+    }
+
 
     @Test
     void sf36DistinguishesNewAndUnmarkedAnswersWithoutChangingTheStoredBindings() throws IOException {

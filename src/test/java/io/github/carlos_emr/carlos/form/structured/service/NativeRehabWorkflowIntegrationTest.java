@@ -240,7 +240,10 @@ class NativeRehabWorkflowIntegrationTest {
         var variant = parser.project(new ObjectMapper().readTree(history));
         var workflow = (ObjectNode) current.asset(WORKFLOW);
         workflow.put("form", current.bindings().id()).put("edition", current.bindings().edition());
-        var assets = Map.of(WORKFLOW, workflow.toString(), "assets/history-5036.json", history);
+        var assets = new HashMap<>(current.assets());
+        assets.put(WORKFLOW, workflow.toString());
+        assertThat(assets).containsEntry("assets/history-5036.json", history)
+                .containsKey("assets/history-unmarked.json");
         var packageForm = new Definition(current.family(), current.view(), current.formClass(), current.table(),
                 current.bindings(), current.digest(), current.title(), current.json(), assets, null, current.views());
         var historical = new Definition(current.family(), current.view(), current.formClass(), current.table(),

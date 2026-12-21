@@ -399,13 +399,13 @@
 			<element kind="image" uuid="f8ac5a8d-c93d-47d4-a26c-2e93fd9d48be" x="73" y="963" width="20" height="24">
 				<expression><![CDATA[$P{p1_firearmSafetyOk} != null ? $P{check_image} : ($P{p1_firearmSafetyOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="b28fe42b-71bd-4768-9a48-8bfe4a513b59" x="73" y="1036" width="20" height="24">
+			<element kind="image" uuid="b28fe42b-71bd-4768-9a48-8bfe4a513b59" x="73" y="987" width="20" height="24">
 				<expression><![CDATA[$P{p1_hotWaterOk} != null ? $P{check_image} : ($P{p1_hotWaterOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="dead5e88-eeb6-45cb-b168-e58a9ecbe1c9" x="73" y="1010" width="20" height="24">
 				<expression><![CDATA[$P{p1_safeToysOk} != null ? $P{check_image} : ($P{p1_safeToysOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
-			<element kind="image" uuid="c45f1a94-bc69-4452-ba22-3637ce30a055" x="73" y="987" width="20" height="24">
+			<element kind="image" uuid="c45f1a94-bc69-4452-ba22-3637ce30a055" x="73" y="1036" width="20" height="24">
 				<expression><![CDATA[$P{p1_pacifierOk} != null ? $P{check_image} : ($P{p1_pacifierOkConcerns} != null ? $P{cross_image} : null)]]></expression>
 			</element>
 			<element kind="image" uuid="84f38e1c-fd95-4f47-b6e6-eccf79ba0b33" x="73" y="1060" width="20" height="24">

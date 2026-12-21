@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.structured.rourke;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.form.structured.assembler.StructuredFormViewModelAssembler;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings;
 import io.github.carlos_emr.carlos.form.structured.model.FormBindings.Field;
@@ -91,6 +92,42 @@ class RourkeInitialChoicesUnitTest extends CarlosUnitTestBase {
         var readable = bindings.fields().stream().map(Field::key).collect(Collectors.toSet());
         return new StructuredFormViewModelAssembler().assemble(bindings, snapshot.values(), readable,
                 snapshot.edition().noteKeys).controls();
+    }
+
+    @ParameterizedTest
+    @EnumSource(RourkeEdition.class)
+    void shouldGroupOnlyRecordedInitialChoices_whenDisclosingPrintCoverage(RourkeEdition edition) {
+        var fields = bindings(edition);
+        var layout = new ObjectMapper().createObjectNode();
+        layout.putArray("pages");
+        var labels = layout.putObject("unplacedLabels");
+        labels.put(INITIAL, "First topic");
+        labels.put(SECOND_INITIAL, "Second topic");
+        labels.put(OTHER, "Not Discussed");
+        var blank = opening(edition, 0, 0, Map.of());
+        assertThat(RourkeReport.disclosures(fields, blank.values(), layout).labels()).isEmpty();
+
+        var values = new LegacyFormValues(Map.of("c_riskFactors", "Never include this answer"),
+                Map.of(INITIAL, true, SECOND_INITIAL, true, OTHER, true, "legacy", true), Map.of());
+        var notice = RourkeReport.disclosures(fields, values, layout);
+        assertThat(notice.labels()).containsExactly("Page 1 – Not Discussed", "Page 1 – First topic",
+                "Page 1 – Second topic", "Historical risk factors", "Additional historical selections");
+        // A contradictory recorded pair stays explicit despite its initial-choice marker.
+        assertThat(notice.defaults()).containsExactly(2);
+
+        // A matching label on a different answer cannot conceal it inside the summary.
+        labels.put(OTHER, "Second topic");
+        var shared = RourkeReport.disclosures(fields, values, layout);
+        assertThat(shared.labels()).containsExactly("Page 1 – Second topic", "Page 1 – First topic",
+                "Historical risk factors", "Additional historical selections");
+        assertThat(shared.defaults()).isEmpty();
+
+        var original = blank.patch(fields, blank.fingerprint(), posted());
+        var all = RourkeReport.disclosures(fields, original.values(), layout);
+        // posted() also supplies a birth remark. It must stay above every grouped selection.
+        assertThat(all.labels()).hasSize(edition.groups).startsWith("Page 1 – birth Remarks");
+        assertThat(all.defaults()).containsExactlyElementsOf(
+                java.util.stream.IntStream.range(1, edition.groups).boxed().toList());
     }
 
     @ParameterizedTest

@@ -24,9 +24,12 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao;
+import io.github.carlos_emr.carlos.commn.dao.CdsExportPhysicalSchemaReadSupport;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportPrintedFormReadDao;
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryPlanner.Group;
@@ -237,6 +240,7 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
         assertThat(printed.metadata()).containsOnlyKeys("formCreated", "provider_no");
         try (var pdf = Loader.loadPDF(printed.pdf())) {
             assertThat(pdf.getNumberOfPages()).isGreaterThanOrEqualTo(4);
+            if ("formRourke2017".equals(table)) assertThat(pdf.getNumberOfPages()).isEqualTo(4);
             String text = new PDFTextStripper().getText(pdf);
             assertThat(text).contains(table.equals("formRourke2017") ? "STORED, NAME" : "FIXTURE, BABY", "3.4");
             // A value the revision does not hold (here every visit date) prints blank, never the
@@ -279,6 +283,68 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
                 1, 1, null, false);
 
         assertThatThrownBy(() -> CdsExportRourkeChartComposer.properties(group, demographic("FIXTURE")))
+                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
+                .hasMessage("FORM_MAPPING_MISMATCH");
+    }
+
+    @Test
+    void shouldRequireNoteStorageWhenCapturingA2017Revision() {
+        var plan = CdsExportDataSummaryReadDao.plan("formRourke2017");
+        var pass = mock(CdsExportPhysicalSchemaReadSupport.Pass.class);
+        var dao = new CdsExportDataSummaryReadDao();
+        try (var scope = mockStatic(CdsExportPhysicalSchemaReadSupport.class)) {
+            scope.when(CdsExportPhysicalSchemaReadSupport::current).thenReturn(pass);
+            when(pass.named("native_form_note")).thenReturn(List.of());
+            assertThatThrownBy(() -> dao.reportRevision(plan, 27))
+                    .isInstanceOf(IllegalStateException.class).hasMessage("CDS_EXPORT_NATIVE_SOURCE_INVALID");
+        }
+    }
+
+    private static Row capturedNote(String edition, String chart, String visit, String key, String text) {
+        return CdsExportDataSummaryPlannerUnitTest.row("native_form_note", key, "form_class", edition,
+                "demographic_no", chart, "form_id", visit, "note_key", key, "note_text", text);
+    }
+
+    @Test
+    void shouldPrintCaptured2017NotesOnceOnTheirOwnJasperGuides() throws Exception {
+        var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27",
+                "c_pName", "STORED, NAME", "formCreated", "2024-02-01"));
+        var rows = new ArrayList<>(group.rows());
+        rows.add(capturedNote("Rourke2017", "27", "12", "p3_immunization", "QA third guide"));
+        rows.add(capturedNote("Rourke2017", "27", "12", "p4_immunization", "QA fourth guide"));
+        var captured = group.withRows(rows);
+        var printed = composer().print(captured, plan(captured, "NEW"));
+        try (var pdf = Loader.loadPDF(printed.pdf())) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(6);
+            var text = new PDFTextStripper().getText(pdf);
+            assertThat(text).containsOnlyOnce("QA third guide").containsOnlyOnce("QA fourth guide")
+                    .containsSubsequence("Page III notes", "QA third guide", "Page IV notes", "QA fourth guide")
+                    .contains("STORED, NAME").doesNotContain("NEW, BABY");
+        }
+    }
+
+    @Test
+    void shouldRefuseUnrelatedOrAmbiguousFallbackNotes() {
+        var group = group("formRourke2017", 1, 1, Map.of("ID", "12", "demographic_no", "27"));
+        var valid = capturedNote("Rourke2017", "27", "12", "p3_immunization", "Retained");
+        for (var invalid : List.of(
+                capturedNote("Rourke2020", "27", "12", "p4_immunization", "Wrong edition"),
+                capturedNote("Rourke2017", "28", "12", "p4_immunization", "Different chart"),
+                capturedNote("Rourke2017", "27", "13", "p4_immunization", "Different visit"),
+                capturedNote("Rourke2017", "27", "12", "p5_immunization", "Unknown key"),
+                capturedNote("Rourke2017", "27", "12", "p4_immunization", null),
+                capturedNote("Rourke2017", "27", "12", "p3_immunization", "Conflict"))) {
+            var rows = new ArrayList<>(group.rows());
+            rows.add(valid);
+            rows.add(invalid);
+            assertThatThrownBy(() -> composer().print(group.withRows(rows), plan(group, "STORED")))
+                    .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
+                    .hasMessage("FORM_MAPPING_MISMATCH");
+        }
+        var current = group("formRourke2020", 1, 1, Map.of("ID", "12", "demographic_no", "27"));
+        var rows = new ArrayList<>(current.rows());
+        rows.add(valid);
+        assertThatThrownBy(() -> composer().print(current.withRows(rows), plan(current, "STORED")))
                 .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
                 .hasMessage("FORM_MAPPING_MISMATCH");
     }

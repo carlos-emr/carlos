@@ -28,6 +28,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -38,6 +39,7 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
+import net.sf.jasperreports.engine.JRDataSource;
 import net.sf.jasperreports.engine.JREmptyDataSource;
 import net.sf.jasperreports.engine.JRException;
 import net.sf.jasperreports.engine.JRTextElement;
@@ -47,6 +49,7 @@ import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReport;
 import net.sf.jasperreports.engine.JasperReportsContext;
 import net.sf.jasperreports.engine.SimpleJasperReportsContext;
+import net.sf.jasperreports.engine.data.JRMapCollectionDataSource;
 import net.sf.jasperreports.engine.fonts.FontFamily;
 import net.sf.jasperreports.export.SimpleExporterInput;
 import net.sf.jasperreports.export.SimpleOutputStreamExporterOutput;
@@ -65,8 +68,6 @@ public final class Rourke2020PdfReport {
      */
     private static final float MIN_FONT_SIZE = 8f;
     private static final JasperReportsContext REPORT_CONTEXT = reportContext();
-    private static final List<String> NOTE_FIELDS = List.of("p2_development2m", "p2_development4m",
-            "p2_development6m", "p2_physical2m", "p2_physical4m", "p2_physical6m", "p2_immunization6m");
     private static final Map<Integer, Template> TEMPLATES = new HashMap<>();
     private static JasperReport notesReport;
 
@@ -121,7 +122,7 @@ public final class Rourke2020PdfReport {
         return context;
     }
 
-    /** Writes selected pages, followed by expandable page II notes when page II is selected. */
+    /** Writes the selected pages, in order, followed by their nonempty note sheets. */
     public static void write(OutputStream output, Properties recordData, List<Integer> pagesToPrint)
             throws JRException {
         FontFamily family = fontFamily();
@@ -135,10 +136,7 @@ public final class Rourke2020PdfReport {
             parameters.put("background_image", template.background());
             pages.add(fill(template.report(), parameters, family));
         }
-        if (pagesToPrint.contains(2) && NOTE_FIELDS.stream()
-                .anyMatch(field -> !recordData.getProperty(field, "").isBlank())) {
-            pages.add(fill(notesReport(), parameters, family));
-        }
+        appendNotes(pages, pagesToPrint, recordData, family, Edition.GUIDE_2020);
         JRPdfExporter exporter = new JRPdfExporter(REPORT_CONTEXT);
         SimplePdfExporterConfiguration configuration = new SimplePdfExporterConfiguration();
         configuration.setCompressed(true);
@@ -176,14 +174,92 @@ public final class Rourke2020PdfReport {
     /** Fills one page and refuses it when any text would print in another face, lose a character or clip. */
     static JasperPrint fill(JasperReport report, Map<String, Object> parameters, FontFamily family, String form)
             throws JRException {
-        JasperPrint print = JasperFillManager.getInstance(REPORT_CONTEXT)
-                .fill(report, parameters, new JREmptyDataSource());
+        return fill(report, parameters, family, form, new JREmptyDataSource());
+    }
+
+    private static JasperPrint fill(JasperReport report, Map<String, Object> parameters, FontFamily family,
+                                    String form, JRDataSource rows) throws JRException {
+        JasperPrint print = JasperFillManager.getInstance(REPORT_CONTEXT).fill(report, parameters, rows);
         try {
             JasperTextGuard.check(print, family, MIN_FONT_SIZE);
         } catch (JasperTextGuard.RenderingFailure e) {
             throw new RenderingException(RenderingException.Reason.valueOf(e.reason().name()), form);
         }
         return print;
+    }
+
+    enum Edition {
+        GUIDE_2017("2017"), GUIDE_2020("2020");
+
+        private final String year;
+
+        Edition(String year) {
+            this.year = year;
+        }
+    }
+
+    /** Leave every selected guide in place. Append only its own off-sheet answers, at most once. */
+    static void appendNotes(List<JasperPrint> output, List<Integer> selected, Properties values, FontFamily family,
+                            Edition edition) throws JRException {
+        for (int page : new LinkedHashSet<>(selected)) {
+            var notes = new GuideNotes(page, values);
+            if (notes.rows.isEmpty()) continue;
+            var parameters = new HashMap<String, Object>();
+            parameters.put("noteTitle", "Rourke Baby Record " + edition.year + " — " + notes.caption);
+            parameters.put("noteSection", notes.caption);
+            parameters.put("c_pName", values.getProperty("c_pName", ""));
+            parameters.put("c_birthDate", values.getProperty("c_birthDate", ""));
+            output.add(fill(notesReport(), parameters, family, "Rourke " + edition.year,
+                    new JRMapCollectionDataSource(notes.rows)));
+        }
+    }
+
+    /** The two fallback schemas share these text slots. Never infer answer keys from submitted properties. */
+    private static final class GuideNotes {
+        private static final List<String> ROMAN = List.of("I", "II", "III", "IV");
+        private static final List<List<String>> VISITS = List.of(
+                List.of("1w", "2w", "1m"), List.of("2m", "4m", "6m"),
+                List.of("9m", "12m", "15m"), List.of("18m", "24m", "48m"));
+        private final List<Map<String, ?>> rows = new ArrayList<>();
+        private final Properties values;
+        private final String caption;
+        private final String prefix;
+
+        private GuideNotes(int page, Properties values) {
+            this.values = values;
+            caption = "Page " + ROMAN.get(page - 1) + " notes";
+            prefix = "p" + page + "_";
+            var visits = VISITS.get(page - 1);
+            series(page == 1 ? "pNutrition" : "nutrition", "Nutrition", visits);
+            series("education", "Education", visits);
+            series("development", "Development", visits);
+            if (page == 4) series("development", "Development", List.of("36m", "60m"));
+            series(page == 1 ? "pPhysical" : "physical", "Physical examination", visits);
+            if (page == 1) {
+                series("immunization", "Immunization", visits);
+            } else if (page == 2) {
+                add("immunization6m", "6 months — Immunization");
+            } else {
+                add("immunization", "Immunization");
+            }
+        }
+
+        private void series(String key, String heading, List<String> visits) {
+            for (String visit : visits) {
+                String age = switch (visit) {
+                    case "1w" -> "1 week";
+                    case "2w" -> "2 weeks";
+                    case "1m" -> "1 month";
+                    default -> visit.substring(0, visit.length() - 1) + " months";
+                };
+                add(key + visit, age + " — " + heading);
+            }
+        }
+
+        private void add(String suffix, String heading) {
+            String answer = values.getProperty(prefix + suffix, "");
+            if (!answer.isBlank()) rows.add(Map.of("heading", heading, "answer", answer));
+        }
     }
 
     private static synchronized Template template(Integer page) throws JRException {

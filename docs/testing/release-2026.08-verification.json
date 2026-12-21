@@ -1799,7 +1799,7 @@
         "RourkeStorageIntegrationTest": 4,
         "NativeRowPackageIntegrationTest": 1,
         "PregnancyRecordIntegrationTest": 5,
-        "NativeFormCatalogIntegrationTest": 9,
+        "NativeFormCatalogIntegrationTest": 14,
         "NativeInstalledPackageIntegrationTest": 2,
         "NativeRehabEditionIntegrationTest": 6,
         "NativeRehabWorkflowIntegrationTest": 16,
@@ -6052,6 +6052,26 @@
           "check": "java-native-forms",
           "cases": [
             {
+              "name": "walkKeepsVerifiedInstructionsSeparateFromUnmarkedObservations",
+              "container": ""
+            },
+            {
+              "name": "homeFastRetainsTheLightingCriteriaAndAllThreeAnswerStates",
+              "container": ""
+            },
+            {
+              "name": "internetLocationPromptKeepsItsTextBoxAndOriginalPunctuation",
+              "container": ""
+            },
+            {
+              "name": "riskAssessmentNeverInfersARecallPeriodFromSavedAnswers",
+              "container": ""
+            },
+            {
+              "name": "riskAssessmentRequiresTheExactEarlierManifestForMarkedOneMonthVisits",
+              "container": ""
+            },
+            {
               "name": "sf36DistinguishesNewAndUnmarkedAnswersWithoutChangingTheStoredBindings",
               "container": ""
             },
@@ -6687,12 +6707,12 @@
         "-Djacoco.dataFile={run}/jacoco.exec",
         "-Dtest.coverageDirectory={run}/coverage"
       ],
-      "minimumCases": 114,
+      "minimumCases": 119,
       "requiredFamilies": {
         "BcarAdapterTest": 16,
         "NativeRowPackageIntegrationTest": 33,
         "PregnancyRecordIntegrationTest": 6,
-        "NativeFormCatalogIntegrationTest": 9,
+        "NativeFormCatalogIntegrationTest": 14,
         "NativeInstalledPackageIntegrationTest": 4,
         "NativeRehabEditionIntegrationTest": 16,
         "NativeRehabWorkflowIntegrationTest": 26,
@@ -14116,18 +14136,20 @@
       ]
     },
     "src/main/resources/oscarResources_en.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Check for one pair of parentheses on the transfer note in each locale. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Check for one pair of parentheses on the transfer note in each locale. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "scripts/native-form-integrity.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all"
+        "node-all",
+        "java-native-forms"
       ],
       "workstreams": [
         "T09",
@@ -14138,18 +14160,20 @@
       ]
     },
     "src/main/resources/oscarResources_fr.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "scripts/native-form-integrity.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all"
+        "node-all",
+        "java-native-forms"
       ],
       "workstreams": [
         "T09",
@@ -14160,18 +14184,20 @@
       ]
     },
     "src/main/resources/oscarResources_es.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "scripts/native-form-integrity.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all"
+        "node-all",
+        "java-native-forms"
       ],
       "workstreams": [
         "T09",
@@ -14182,18 +14208,20 @@
       ]
     },
     "src/main/resources/oscarResources_pl.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "scripts/native-form-integrity.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all"
+        "node-all",
+        "java-native-forms"
       ],
       "workstreams": [
         "T09",
@@ -14204,18 +14232,20 @@
       ]
     },
     "src/main/resources/oscarResources_pt_BR.properties": {
-      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree.",
+      "reason": "The schedule edit and BC Teleplan upload refusals must resolve in this locale. The Java suite loads each bundle and checks its message keys. The installed schedule workflow verifies the recoverable refusal on a stale template. The newborn label test distinguishes numbered examination rows, other choices and hospital transfers in the same bundle. Confirm the gestational age by examination caption stays separate from the antenatal history. Check the procedure heading and original cord and anomaly labels. BC Newborn 2008 has separate transition and Apgar labels. Verify that visual and spoken words agree. Resolve the separate MMSE naming and repetition prompts and keep study instructions distinct for verified and unmarked visits.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
         "src/test/java/io/github/carlos_emr/carlos/utility/RefusalNoticeUnitTest.java",
         "scripts/schedule-template-day-sheet-playwright-checks.js",
         "scripts/form-bc-newborn-labels.test.js",
-        "scripts/native-form-integrity.test.js"
+        "scripts/native-form-integrity.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
       ],
       "checks": [
         "java-all",
         "packaged-full",
-        "node-all"
+        "node-all",
+        "java-native-forms"
       ],
       "workstreams": [
         "T09",
@@ -17008,9 +17038,12 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/Frm2Action.java": {
-      "reason": "Pins the generic form action refusing every BCAR 2020 save, update, autosave and saveFormLetter submission with a failure result, no acknowledgement, audit or write (#6286).",
+      "reason": "Pins the generic form action refusing every BCAR 2020 save, update, autosave and saveFormLetter submission with a failure result, no acknowledgement, audit or write (#6286). Verify separate Guide III and IV immunization notes through the legacy editor, locked append, exact reopen and rollback without changing the previous record.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR2020LegacySaveUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmBCAR2020LegacySaveUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24746,10 +24779,12 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/LegacyRourkeRevision.java": {
-      "reason": "A legacy Rourke revision must identify the selected patient and an admissible draft. Archived 2020 revisions cannot become writable.",
+      "reason": "A legacy Rourke revision must identify the selected patient and an admissible draft. Archived 2020 revisions cannot become writable. The 2020 writer also retains undisplayed values from the locked visit and rejects user-supplied replacements. Verify separate Guide III and IV immunization notes through the legacy editor, locked append, exact reopen and rollback without changing the previous record.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/LegacyRourkeRevisionUnitTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24759,11 +24794,12 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeAdapter.java": {
-      "reason": "Rourke adapter tests verify revision-specific reports, current-chart confirmation and initial or explicitly cleared answers.",
+      "reason": "Rourke adapter tests verify revision-specific reports, current-chart confirmation and initial or explicitly cleared answers. Keep all disclosures available and distinguish verified default choices from explicit answers on historical reprints.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/NativeFormRourke2020IntegrationTest.java",
         "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeChartRefreshIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeInitialChoicesUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeInitialChoicesUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeReprintUnitTest.java"
       ],
       "checks": [
         "java-all"
@@ -24801,10 +24837,12 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeReport.java": {
-      "reason": "Rourke report tests verify selected guides, complete notes, mark placement and the disclosure of answers omitted from the printed template.",
+      "reason": "Rourke report tests verify selected guides, complete notes, mark placement and the disclosure of answers omitted from the printed template. Keep all disclosures available and distinguish verified default choices from explicit answers on historical reprints.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/NativeFormRourke2020IntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStorageIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStorageIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeReprintUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeInitialChoicesUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -24846,10 +24884,13 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStore.java": {
-      "reason": "A real MariaDB append and forced late failure check persistence and rollback. The statement-plan tests reopen both editions in source-column order.",
+      "reason": "A real MariaDB append and forced late failure check persistence and rollback. The statement-plan tests reopen both editions in source-column order. Verify separate Guide III and IV immunization notes through the legacy editor, locked append, exact reopen and rollback without changing the previous record.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStatementPlanIntegrationTest.java",
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStorageIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeStorageIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java"
       ],
       "checks": [
         "java-all",
@@ -25841,9 +25882,10 @@
       ]
     },
     "src/main/resources/native-forms/catalog.json": {
-      "reason": "The default catalogue and the explicit qualification catalogue must resolve independently. The tests check a route absent from the default install before enabling it in the separate fixture.",
+      "reason": "The default catalogue and the explicit qualification catalogue must resolve independently. The tests check a route absent from the default install before enabling it in the separate fixture. Pin the installed study questionnaires by digest and keep marked historical visits separate from uncertain wording.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeRehabWorkflowIntegrationTest.java"
       ],
       "checks": [
         "java-native-forms"
@@ -26407,6 +26449,444 @@
       "workstreams": [
         "T07"
       ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2020Dao.java": {
+      "reason": "Only the locked source visit on the same chart may supply unrendered Guide V columns and prior choices.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T23",
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2020Record.java": {
+      "reason": "Reject submitted values for undisplayed 2020 fields on both a first visit and an existing visit.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2020RecordUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/model/FormRourke2020.java": {
+      "reason": "Project all three rotavirus doses to separate Guide V keys when reopening a 2020 visit.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/model/FormRourke2020UnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/LegacyRourkeAge.java": {
+      "reason": "Calculate completed calendar units at the reference date and leave the age unavailable for invalid dates.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/LegacyRourkeAgeUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/form/rourke2017/page1.jrxml": {
+      "reason": "Keep hot water and pacifier marks in their respective Guide I rows.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/form/rourke2017/page2.jrxml": {
+      "reason": "Print two-month formula feeding on Guide II for each recorded response.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/form/rourke2017/page4.jrxml": {
+      "reason": "Keep the 18- and 24-month breastfeeding and food guide responses separate on Guide IV.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/form/rourke2020/page1.jrxml": {
+      "reason": "Keep night waking, crying, parental fatigue and financial concerns on their own Guide I rows.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/form/rourke2020/page2.jrxml": {
+      "reason": "Place formula feeding, iron, the six-month hand item and examination answers on their own Guide II rows.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/form/rourke2020/page3.jrxml": {
+      "reason": "Keep dietary, self-feeding, safe sleep, firearm, pacifier and hot water answers on distinct Guide III rows.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/form/rourke2020/page4.jrxml": {
+      "reason": "Place the later nutrition answers beside the matching ages and questions on Guide IV.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T18",
+        "T27"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formrourke2017complete.jsp": {
+      "reason": "The 2017 editor initializes the shared age display and retains the saved revision during timed and manual saves.",
+      "tests": [
+        "scripts/native-form-age.test.js",
+        "scripts/forms-timed-autosave.test.js",
+        "scripts/calendar-eform-browser-check.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile",
+        "fixture-calendar-eform"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formrourke2017p1.jsp": {
+      "reason": "The 2017 gestation date must accept the complete date without widening the displayed field.",
+      "tests": [
+        "scripts/native-form-age.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formrourke2020complete.jsp": {
+      "reason": "The 2020 editor initializes the shared age display and retains the saved revision during timed and manual saves.",
+      "tests": [
+        "scripts/native-form-age.test.js",
+        "scripts/forms-timed-autosave.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formRourke2020p1.jsp": {
+      "reason": "The 2020 gestation date must accept the complete date without widening the displayed field.",
+      "tests": [
+        "scripts/native-form-age.test.js"
+      ],
+      "checks": [
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/tags/legacyRourkeAge.tag": {
+      "reason": "Both legacy guides use completed calendar units and preserve the age cycle on all four pages.",
+      "tests": [
+        "scripts/native-form-age.test.js",
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/LegacyRourkeAgeUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "node-all",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/form2minwalk.jsp": {
+      "reason": "Keep the walking cue, chair stands, safety instruction and distance format separate from unidentified historical instructions.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-forms",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formhomefalls.jsp": {
+      "reason": "Keep the indoor and outdoor assessment and night lighting criterion distinct from unidentified prior wording.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/RawLabelPagesI18nKeysUnitTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-forms",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formInternetAccess.jsp": {
+      "reason": "Retain the location text field with the restored punctuation in its prompt.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-forms",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formselfadministered.jsp": {
+      "reason": "Do not infer the risk questionnaire recall period from answers in an unmarked visit.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/service/NativeFormCatalogIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java"
+      ],
+      "checks": [
+        "java-all",
+        "java-native-forms",
+        "jsp-compile"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formmmse.jsp": {
+      "reason": "Keep naming and repetition as two MMSE registration instructions and preserve the saved score on reopen.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/i18n/OscarResourcesBundleParseTest.java",
+        "scripts/clinical-forms-save-reopen-playwright-checks.js"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "packaged-full"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeReprint.java": {
+      "reason": "Use only the reviewed print layout for a pinned visit. Preserve source fields and artwork and reject missing or incompatible repairs.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/structured/rourke/RourkeReprintUnitTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReport.java": {
+      "reason": "Print each selected nonempty Rourke note once with its guide and patient identifiers. Preserve long text and the original guide order.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReport.java": {
+      "reason": "Print each selected nonempty Rourke note once with its guide and patient identifiers. Preserve long text and the original guide order.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/resources/oscar/form/rourke2020/page2-notes.jrxml": {
+      "reason": "Print each selected nonempty Rourke note once with its guide and patient identifiers. Preserve long text and the original guide order.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2020PdfReportIntegrationTest.java"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "workstreams": [
+        "T27"
+      ]
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2017Dao.java": {
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java"
+      ],
+      "workstreams": [
+        "T27"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "reason": "Verify separate Guide III and IV immunization notes through the legacy editor, locked append, exact reopen and rollback without changing the previous record."
+    },
+    "src/main/java/io/github/carlos_emr/carlos/form/FrmRourke2017Record.java": {
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java"
+      ],
+      "workstreams": [
+        "T27"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "reason": "Verify separate Guide III and IV immunization notes through the legacy editor, locked append, exact reopen and rollback without changing the previous record."
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formrourke2017p3.jsp": {
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java",
+        "scripts/forms-timed-autosave.test.js"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "node-all"
+      ],
+      "reason": "Reopen each later immunization note under its original guide. Keep encoded text, line endings and older windows distinct from an explicit clear."
+    },
+    "src/main/webapp/WEB-INF/jsp/form/formrourke2017p4.jsp": {
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/form/model/LegacyRourkeRevisionIntegrationTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/FrmRourke2017EditorUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/form/Frm2ActionManualSaveUnitTest.java",
+        "scripts/forms-timed-autosave.test.js"
+      ],
+      "workstreams": [
+        "T27",
+        "T40"
+      ],
+      "checks": [
+        "java-all",
+        "jsp-compile",
+        "node-all"
+      ],
+      "reason": "Reopen each later immunization note under its original guide. Keep encoded text, line endings and older windows distinct from an explicit clear."
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDao.java": {
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposerUnitTest.java"
+      ],
+      "workstreams": [
+        "T27"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "reason": "Require transactional note storage and verify unmounted 2017 exports include exactly the saved visit notes. Reject wrong edition, patient, visit, missing text or duplicate keys."
+    },
+    "src/main/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposer.java": {
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/demographic/cdsexport/service/CdsExportRourkeChartComposerUnitTest.java"
+      ],
+      "workstreams": [
+        "T27"
+      ],
+      "checks": [
+        "java-all"
+      ],
+      "reason": "Require transactional note storage and verify unmounted 2017 exports include exactly the saved visit notes. Reject wrong edition, patient, visit, missing text or duplicate keys."
     }
   },
   "lifecycleBaselineManifest": "docs/testing/release-2026.08-lifecycle-baselines.json",

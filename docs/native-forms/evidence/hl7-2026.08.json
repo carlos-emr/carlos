@@ -20,7 +20,7 @@
     {
       "resource": "carlos-forms/2minwalk/assets/questionnaire-5036.json",
       "profile": "core",
-      "sha256": "dd598799c8bbf1056a4d875ee0785fb2b67d3476b81c606496ee6daa0d941f04",
+      "sha256": "b5cdfe8820172fd62248952f264eb8313393ec4fa74ea8401de32614a50f803f",
       "counts": {
         "information": 1,
         "warning": 2
@@ -29,7 +29,25 @@
     {
       "resource": "carlos-forms/2minwalk/assets/questionnaire-5036.json",
       "profile": "sdc",
-      "sha256": "dd598799c8bbf1056a4d875ee0785fb2b67d3476b81c606496ee6daa0d941f04",
+      "sha256": "b5cdfe8820172fd62248952f264eb8313393ec4fa74ea8401de32614a50f803f",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/2minwalk/assets/questionnaire-unmarked.json",
+      "profile": "core",
+      "sha256": "9921a430fe5dd7e72be726b56bc718bca8c63a63452663d7a55f30a07f8312a2",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/2minwalk/assets/questionnaire-unmarked.json",
+      "profile": "sdc",
+      "sha256": "9921a430fe5dd7e72be726b56bc718bca8c63a63452663d7a55f30a07f8312a2",
       "counts": {
         "information": 2,
         "warning": 2
@@ -38,7 +56,7 @@
     {
       "resource": "carlos-forms/2minwalk/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "80e9cf9d82025d020cad5510641992e0118d04660be64aec8e494e9ada018fff",
+      "sha256": "656c10e9e59736df85960b6d5e927bdd74199b3d1594581bc16fcde091405715",
       "counts": {
         "information": 1,
         "warning": 2
@@ -47,7 +65,7 @@
     {
       "resource": "carlos-forms/2minwalk/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "80e9cf9d82025d020cad5510641992e0118d04660be64aec8e494e9ada018fff",
+      "sha256": "656c10e9e59736df85960b6d5e927bdd74199b3d1594581bc16fcde091405715",
       "counts": {
         "information": 2,
         "warning": 2
@@ -576,9 +594,27 @@
       }
     },
     {
+      "resource": "carlos-forms/home-fast/assets/questionnaire-unmarked.json",
+      "profile": "core",
+      "sha256": "11e665a5029bf4f6a7a2f2eeacd1f16c3c46bc35360308736f23b99d4b1db45e",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/home-fast/assets/questionnaire-unmarked.json",
+      "profile": "sdc",
+      "sha256": "11e665a5029bf4f6a7a2f2eeacd1f16c3c46bc35360308736f23b99d4b1db45e",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
       "resource": "carlos-forms/home-fast/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "b205889f2c83f89c46468615aabbdc4d337a20cbcbf1fd3155b5796ae4dd537d",
+      "sha256": "420c91a09ebd3492f3f180e850a64836df5ce62a7104c180bb73c47858e0d742",
       "counts": {
         "information": 1,
         "warning": 2
@@ -587,7 +623,7 @@
     {
       "resource": "carlos-forms/home-fast/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "b205889f2c83f89c46468615aabbdc4d337a20cbcbf1fd3155b5796ae4dd537d",
+      "sha256": "420c91a09ebd3492f3f180e850a64836df5ce62a7104c180bb73c47858e0d742",
       "counts": {
         "information": 2,
         "warning": 2
@@ -632,7 +668,7 @@
     {
       "resource": "carlos-forms/internet-access/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "c6f0520743511aca231033681a65466009e85a992492e6a30b1d5f84e1040950",
+      "sha256": "d7af9ed97326553756da3384e5fa3b9d1bff4fac427895118a396b23ffc9fc7d",
       "counts": {
         "information": 1,
         "warning": 2
@@ -641,7 +677,7 @@
     {
       "resource": "carlos-forms/internet-access/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "c6f0520743511aca231033681a65466009e85a992492e6a30b1d5f84e1040950",
+      "sha256": "d7af9ed97326553756da3384e5fa3b9d1bff4fac427895118a396b23ffc9fc7d",
       "counts": {
         "information": 2,
         "warning": 2
@@ -812,7 +848,7 @@
     {
       "resource": "carlos-forms/mmse/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "bde97638ddca70d3bd8bec03d8b99bf4af9553f457a3bd2aa2ab0f9ac537aaba",
+      "sha256": "703321bbe96daacd21aee4f5de6a87a0e70717834ae408447950776a95ae0c1e",
       "counts": {
         "information": 1,
         "warning": 2
@@ -821,7 +857,7 @@
     {
       "resource": "carlos-forms/mmse/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "bde97638ddca70d3bd8bec03d8b99bf4af9553f457a3bd2aa2ab0f9ac537aaba",
+      "sha256": "703321bbe96daacd21aee4f5de6a87a0e70717834ae408447950776a95ae0c1e",
       "counts": {
         "information": 2,
         "warning": 2
@@ -900,9 +936,27 @@
       }
     },
     {
+      "resource": "carlos-forms/risk-assessment/assets/questionnaire-unmarked.json",
+      "profile": "core",
+      "sha256": "8511c262e3d755585ae92264a112eed5de894b942aa2501170312c1f5f10c6b1",
+      "counts": {
+        "information": 1,
+        "warning": 2
+      }
+    },
+    {
+      "resource": "carlos-forms/risk-assessment/assets/questionnaire-unmarked.json",
+      "profile": "sdc",
+      "sha256": "8511c262e3d755585ae92264a112eed5de894b942aa2501170312c1f5f10c6b1",
+      "counts": {
+        "information": 2,
+        "warning": 2
+      }
+    },
+    {
       "resource": "carlos-forms/risk-assessment/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "511cebbda8b9b65894a00671372f9063bc05a9d6b5ae253407a27eb899ade0a7",
+      "sha256": "ab94b86b132a0b662b81a8d7bf6a949dbb868e23d3443513defba628afbe0383",
       "counts": {
         "information": 1,
         "warning": 2
@@ -911,7 +965,7 @@
     {
       "resource": "carlos-forms/risk-assessment/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "511cebbda8b9b65894a00671372f9063bc05a9d6b5ae253407a27eb899ade0a7",
+      "sha256": "ab94b86b132a0b662b81a8d7bf6a949dbb868e23d3443513defba628afbe0383",
       "counts": {
         "information": 2,
         "warning": 2
@@ -1136,7 +1190,7 @@
     {
       "resource": "carlos-forms-rourke/rourke-2017/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "d17042e1d7746c164e891ac857b5b1139e354bc373fa803ea33946a2287fb729",
+      "sha256": "1793bc3ae80686d8662e9bb87f481414c65c5d0feac4da992b78d40728025ca9",
       "counts": {
         "information": 25,
         "warning": 2
@@ -1145,7 +1199,7 @@
     {
       "resource": "carlos-forms-rourke/rourke-2017/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "d17042e1d7746c164e891ac857b5b1139e354bc373fa803ea33946a2287fb729",
+      "sha256": "1793bc3ae80686d8662e9bb87f481414c65c5d0feac4da992b78d40728025ca9",
       "counts": {
         "information": 2,
         "warning": 2
@@ -1154,7 +1208,7 @@
     {
       "resource": "carlos-forms-rourke/rourke-2020/assets/questionnaire.json",
       "profile": "core",
-      "sha256": "e43cab64f440deba09882718821e6d1cdb2644da68df1d1dc937a5ff2687cb50",
+      "sha256": "604d4fd83a0455414ce4aff189d0a98f78fd1ed930901771877b02bc46764c1c",
       "counts": {
         "information": 25,
         "warning": 2
@@ -1163,7 +1217,7 @@
     {
       "resource": "carlos-forms-rourke/rourke-2020/assets/questionnaire.json",
       "profile": "sdc",
-      "sha256": "e43cab64f440deba09882718821e6d1cdb2644da68df1d1dc937a5ff2687cb50",
+      "sha256": "604d4fd83a0455414ce4aff189d0a98f78fd1ed930901771877b02bc46764c1c",
       "counts": {
         "information": 2,
         "warning": 2
@@ -1171,13 +1225,13 @@
     }
   ],
   "limitations": [
-    "Offline validation cannot validate terminology bindings against a terminology server. All 64 Questionnaires report a BCP 47 warning.",
+    "Offline validation cannot validate terminology bindings against a terminology server. All 67 Questionnaires report a BCP 47 warning.",
     "Generated Questionnaires and the layout StructureDefinition have no narrative (dom-6). Rendering requires a compatible host.",
     "Validation checks FHIR structure and constraints. Clinical correctness, visual behaviour and storage safety require independent tests."
   ],
   "verification": {
-    "previousReceiptSha256": "cf1b886934b37dbcd56fce0925eb5676c26cb58f625e9372c23f2f2ab5af7cc9",
-    "method": "The offline HL7 validator checked the layout StructureDefinition against FHIR R4, then checked each of the 64 Questionnaires against R4 core and SDC Advanced Rendering. All 129 checks ran again on pinned inputs. The BC Newborn 1.2.3 and BC Newborn 2008 1.2.5 Questionnaire digests changed. All 129 issue counts match the previous receipt.",
+    "previousReceiptSha256": "1d31cac7a56088b13cb0d85f273d3851619b113bf530659bff8abd93745a2f90",
+    "method": "The offline HL7 validator checked the layout StructureDefinition against FHIR R4 and all 67 Questionnaires against R4 core and SDC Advanced Rendering. All 135 checks ran on pinned inputs. Eight existing Questionnaires changed and three alternate layouts were added. The 129 previous profiles retained identical diagnostics. Each new alternate produced the same diagnostics as its primary layout. The 2017 print-only revision reuses these results after a byte-for-byte check of all 67 Questionnaires and the layout StructureDefinition.",
     "questionnairesRechecked": [
       "carlos-forms-rourke/rourke-2000/assets/questionnaire-numeric.json",
       "carlos-forms-rourke/rourke-2000/assets/questionnaire.json",
@@ -1186,6 +1240,7 @@
       "carlos-forms-rourke/rourke-2017/assets/questionnaire.json",
       "carlos-forms-rourke/rourke-2020/assets/questionnaire.json",
       "carlos-forms/2minwalk/assets/questionnaire-5036.json",
+      "carlos-forms/2minwalk/assets/questionnaire-unmarked.json",
       "carlos-forms/2minwalk/assets/questionnaire.json",
       "carlos-forms/adfv2/assets/questionnaire.json",
       "carlos-forms/alpha/assets/questionnaire.json",
@@ -1216,6 +1271,7 @@
       "carlos-forms/growth-0-36m/assets/questionnaire.json",
       "carlos-forms/growth-charts/assets/questionnaire.json",
       "carlos-forms/health-passport/assets/questionnaire.json",
+      "carlos-forms/home-fast/assets/questionnaire-unmarked.json",
       "carlos-forms/home-fast/assets/questionnaire.json",
       "carlos-forms/immunallergies/assets/questionnaire.json",
       "carlos-forms/intake-information/assets/questionnaire.json",
@@ -1234,6 +1290,7 @@
       "carlos-forms/perimenopausal/assets/questionnaire.json",
       "carlos-forms/position-hazard/assets/questionnaire.json",
       "carlos-forms/rh-immune-globulin/assets/questionnaire.json",
+      "carlos-forms/risk-assessment/assets/questionnaire-unmarked.json",
       "carlos-forms/risk-assessment/assets/questionnaire.json",
       "carlos-forms/satisfaction-scale/assets/questionnaire.json",
       "carlos-forms/self-assessment/assets/questionnaire.json",
@@ -1245,25 +1302,25 @@
       "carlos-forms/vascular-tracker/assets/questionnaire.json"
     ],
     "questionnairesRetained": 0,
-    "qualificationCatalogSha256": "ef6dac2e294a0fbc22bf90939972dce892311e9ecb31b82889c020fb0cfe6031",
+    "qualificationCatalogSha256": "d4f9c54e001d5710414a9869b5ddb9b10046bde82a1757deb4b8eaed15e8fae5",
     "separatePilot": "rourke-2009",
     "profileRunnerSha256": "d69744f489a8c290ae8faba5bc2d0d82ccf300ce8a845e85f13ca8e81a4d4a57",
     "counts": {
       "fatal": 0,
       "error": 0,
-      "warning": 257,
-      "information": 1379
+      "warning": 269,
+      "information": 1388
     },
     "issueCategories": {
-      "warning / missing narrative": 129,
-      "warning / offline BCP 47": 128,
-      "information / offline attachment MIME": 128,
-      "information / open extension slice": 64,
+      "warning / missing narrative": 135,
+      "warning / offline BCP 47": 134,
+      "information / offline attachment MIME": 134,
+      "information / open extension slice": 67,
       "information / local answer code": 1187
     },
     "packageCommits": {
-      "carlos-forms": "60788065007c5ce4a567eacc3a894728f1352a3b",
-      "carlos-forms-rourke": "29d9db1f065d4521e1e1a799f37873a1b73aba03"
+      "carlos-forms": "498fc28b62308728c7a2eb1c3cd44cf84f239e11",
+      "carlos-forms-rourke": "f378051e3a089d064546fdc60ddf5675036e72ce"
     }
   }
 }

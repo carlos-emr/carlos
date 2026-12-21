@@ -27,6 +27,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -160,6 +161,48 @@ class NativeRowPdfUnitTest {
         var snapshot = data(NativeRowForm.MENTAL_1, Map.of("facts", "clinical narrative\n".repeat(100)));
         assertThrows(IOException.class, () -> NativeRowPdf.render(snapshot));
     }
+
+    @Test
+    void longInvoiceValuesKeepTheirLabelsAndCompleteTextOnTheContinuation() throws IOException {
+        var labels = Map.of("invoiceTo", "Invoice recipient", "invoiceRef", "Reference",
+                "serviceType", "Service", "signature", "Signature", "c_address", "Patient address",
+                "c_address2", "City, province and postal code", "c_phone", "Patient telephone",
+                "c_phn", "Patient health number");
+        var row = new HashMap<String, String>();
+        labels.forEach((key, label) -> row.put(key, "W".repeat(120) + " END" + key));
+        try (var pdf = Loader.loadPDF(NativeRowPdf.render(data(NativeRowForm.INVOICE, row)))) {
+            assertTrue(pdf.getNumberOfPages() >= 2);
+            var strip = new PDFTextStripper();
+            strip.setEndPage(1);
+            String original = strip.getText(pdf);
+            strip.setStartPage(2);
+            strip.setEndPage(pdf.getNumberOfPages());
+            String continuation = strip.getText(pdf).replaceAll("\\s+", "");
+            labels.forEach((key, label) -> {
+                assertTrue(original.contains(label + " - see attached continuation"), key);
+                String expected = (label + row.get(key)).replace(" ", "");
+                assertTrue(continuation.contains(expected), key);
+                assertEquals(continuation.indexOf(expected), continuation.lastIndexOf(expected), key);
+            });
+        }
+    }
+
+    @Test
+    void invoiceSingleLineFieldsRejectLineBreaksAndOutOfBoundsValues() {
+        for (var invalid : List.of("Line\rbreak", "Line\nbreak", "W".repeat(1025))) {
+            var snapshot = data(NativeRowForm.INVOICE, Map.of("invoiceTo", invalid));
+            assertThrows(IOException.class, () -> NativeRowPdf.render(snapshot));
+        }
+    }
+
+    @Test
+    void newbornReportsRejectPagesOutsideTheThreeSheetGuide() {
+        var saved = data(NativeRowForm.NEWBORN, Map.of());
+        var snapshot = new NativeRowSnapshot(saved.form(), 19, 7, 8, saved.raw(), saved.details(),
+                false, false, Map.of(), 0);
+        assertThrows(IllegalArgumentException.class, () -> NativeRowPdf.render(snapshot));
+    }
+
 
     @Test
     void selfAssessmentHasNoPrintCommandOrTemplate() {

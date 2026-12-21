@@ -10,14 +10,15 @@
       "table": "form2MinWalk",
       "family": "rehab",
       "manifests": [
+        "7dc7c58073526a8e9bf321749d58e7f74cb542bdec0f55af00c8e0420e0146e4",
         "fa98631296f8b848d9e5980061c3ecb485f693756752d1c5d35b8355beebbbcc",
         "f8020f8e2ed7f16ae4fd46c87318feb1c2b7db5d64cf4da69f0abc9b4ecd884f",
         "f73103098971ce97ba0fdd3e3b64ab87be815820dd0ac0b37642dd5c5c004ab4",
         "1b4d798f9172d4a9aa02ac96d4f24cc465ca9a941884ca2129f8f05e470847f5"
       ],
       "required": true,
-      "unmarked": "current",
-      "active": "fa98631296f8b848d9e5980061c3ecb485f693756752d1c5d35b8355beebbbcc"
+      "unmarked": "unmarked",
+      "active": "7dc7c58073526a8e9bf321749d58e7f74cb542bdec0f55af00c8e0420e0146e4"
     },
     {
       "id": "internet-access",
@@ -28,13 +29,14 @@
       "table": "formInternetAccess",
       "family": "rehab",
       "manifests": [
+        "d1a91f7b4ea9489a32e432753e0447da74a14b8dbc414b7bb62f410e920f7991",
         "ba20ad8510ad2dcf8ab1fb0cf33dc9368266d60da7d39e67376ddeaa89d4d4e5",
         "fb0add9a38fe5d5efb2154aa7257fe869c62b55ee5c403b08f987f8f31685ce9",
         "caadc8405ad0ef7c026b8c298f7a9f1609f68ff911f307833c22c4af4a23a10b",
         "2e1b06f6031966713e2d009a8307f889b4a7999e5540623c30e9dbf96e8aff9d"
       ],
       "required": true,
-      "active": "ba20ad8510ad2dcf8ab1fb0cf33dc9368266d60da7d39e67376ddeaa89d4d4e5"
+      "active": "d1a91f7b4ea9489a32e432753e0447da74a14b8dbc414b7bb62f410e920f7991"
     },
     {
       "id": "treatment-preference",
@@ -78,12 +80,13 @@
       "table": "formRourke2017",
       "family": "native-row-and-flags",
       "manifests": [
+        "34db3eda5bf615cba2934fba81d26cd7711c53a82204bd1b904185a0e1e0ee4e",
         "444ef275cb2059b693a7b64632dec67ad474a59824873d040869d06c936e737d",
         "d006832ebdc966fb29c3737cb08126af6cebd6dba5510c9bdba82ebb50850137",
         "f103eec9cab21a6076ba3f0cf9bacdf5cf9937dbfddb7534e013ca327a3a0df7"
       ],
       "required": true,
-      "active": "444ef275cb2059b693a7b64632dec67ad474a59824873d040869d06c936e737d"
+      "active": "34db3eda5bf615cba2934fba81d26cd7711c53a82204bd1b904185a0e1e0ee4e"
     },
     {
       "id": "bc-ar-2020",
@@ -116,12 +119,14 @@
       "table": "formSelfAdministered",
       "family": "rehab",
       "manifests": [
+        "a96e52f400f508523b209b2525662e0c7866f1b499497c031ea7fd527b62f130",
         "ab997fdd5eb8c309dc4ee2c2b8f2f008379b5fad83d241e62bdf601557fe98cb",
         "4773e12b19cc0decc78a863dfe10f65bc77f47fc680abcff05f30a89021d60c2",
         "3f5546978cec2e3513219f415f4c39860871a55f6dc0b697448fa99bcf05261e"
       ],
       "required": true,
-      "active": "ab997fdd5eb8c309dc4ee2c2b8f2f008379b5fad83d241e62bdf601557fe98cb"
+      "active": "a96e52f400f508523b209b2525662e0c7866f1b499497c031ea7fd527b62f130",
+      "unmarked": "unmarked"
     },
     {
       "id": "satisfaction-scale",
@@ -148,12 +153,14 @@
       "table": "formHomeFalls",
       "family": "rehab",
       "manifests": [
+        "d514633be5a58b8b466216129c0cb72420dfdd02d2bfe0f41facdd81bfec4652",
         "d5147e9adb4c0cc88f38f7af851864e20d69e4cdfd0f99ac327e5c52875fa525",
         "6ea6a83605068a66465457694a8240d86a5e4453e3fb25dcf67467dc96083a20",
         "b803cc43a70481b1fb3e3e9507cd2dbc99c61b0cf224e9ec61cd4a627f8aed9c"
       ],
       "required": true,
-      "active": "d5147e9adb4c0cc88f38f7af851864e20d69e4cdfd0f99ac327e5c52875fa525"
+      "active": "d514633be5a58b8b466216129c0cb72420dfdd02d2bfe0f41facdd81bfec4652",
+      "unmarked": "unmarked"
     },
     {
       "id": "sf36",
@@ -336,10 +343,11 @@
       "table": "formRourke2020",
       "family": "native-row-and-flags",
       "manifests": [
+        "1df5097bc366613dafeb763cab4d33ec3a12c4e0a22d5d66cf52756f17ac400a",
         "43f7b3c6a80732aea7b50eb7ed0b702e7d68727f771429a746c2dbb9171d1fa2"
       ],
       "required": true,
-      "active": "43f7b3c6a80732aea7b50eb7ed0b702e7d68727f771429a746c2dbb9171d1fa2"
+      "active": "1df5097bc366613dafeb763cab4d33ec3a12c4e0a22d5d66cf52756f17ac400a"
     },
     {
       "id": "mental-health-form1",
@@ -467,10 +475,11 @@
       "table": "formMMSE",
       "family": "native-row",
       "manifests": [
+        "ca8929fd65a19036cd1749f708ce0fcfd047f47e52218c7ba37f3317389550cb",
         "e8ee10173d0ae252759f1ffd805de39e4fde83464dc6ceae876289073111854f"
       ],
       "required": true,
-      "active": "e8ee10173d0ae252759f1ffd805de39e4fde83464dc6ceae876289073111854f"
+      "active": "ca8929fd65a19036cd1749f708ce0fcfd047f47e52218c7ba37f3317389550cb"
     },
     {
       "id": "perimenopausal",

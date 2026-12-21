@@ -82,6 +82,7 @@ Files: database/mysql/migration/common/V1.0.59.89__native_form_ledger.sql
        src/main/java/io/github/carlos_emr/carlos/util/FormXmlChecksum.java
        src/main/webapp/WEB-INF/jsp/form/structured/*.jsp
        src/main/webapp/WEB-INF/tags/legacyGrowthGraphs.tag
+       src/main/webapp/WEB-INF/tags/legacyRourkeAge.tag
        src/main/webapp/css/native-forms/*.css
        src/main/webapp/js/native-forms/*.js
        src/main/webapp/share/javascript/forms/form-choice-history.js
@@ -110,6 +111,11 @@ Files: database/mysql/migration/common/V1.0.59.89__native_form_ledger.sql
        src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletLabCoverageUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/structured/*.java
        src/test/java/io/github/carlos_emr/carlos/form/util/JasperTextGuardUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplay2ActionUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollingDaoUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/integration/hrm/sftp/JschHrmSftpClientFactoryUnitTest.java
 Copyright: 2026 CARLOS Contributors
 License: AGPL-3.0-only
 

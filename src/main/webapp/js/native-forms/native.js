@@ -539,13 +539,7 @@
             for (const key of tools.reportKeys) {
                 if (result[key]) NativeTools.local(result[key]);
             }
-            if (Object.hasOwn(result, 'printOmissions')) {
-                NativeTools.validateOmissions(result.printOmissions);
-                context.printOmissions = result.printOmissions;
-            } else if (Object.hasOwn(context, 'printOmissions')) {
-                // The save is still confirmed, but never reuse stale print coverage.
-                delete result.printUrl;
-            }
+            NativePrintDisclosure.refresh(context, result);
             header('formId').value = String(result.formId);
             header('structuredEditor').value = result.structuredEditor;
             for (const key of tools.reportKeys) context[key] = result[key];

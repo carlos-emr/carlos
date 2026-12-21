@@ -38,6 +38,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
 import io.github.carlos_emr.carlos.form.util.JasperReportPdfPrint;
+import io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeRevision;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeDemographics;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeReport;
@@ -110,6 +111,7 @@ public class FrmRourke2020Record extends FrmRecord implements JasperReportPdfPri
 
     @Override
     public int saveFormRecord(Properties props) throws SQLException {
+        LegacyRourkeRevision.check2020Fields(props);
         var draft = new FormRourke2020(props);
         draft.createBooleanValueMapFromFormProperties(props);
         return SpringUtils.getBean(Rourke2020Dao.class).appendRevision(draft, props);
