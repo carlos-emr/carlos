@@ -163,6 +163,40 @@
         <constructor-arg ref="securityInfoManagerImpl"/>
     </bean>
 
+    <bean id="olisFhirBundleParser"
+          class="io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirBundleParser"
+          lazy-init="true">
+        <constructor-arg ref="olisFhirConsentDetector"/>
+        <constructor-arg ref="olisNomenclatureLoaderService"/>
+    </bean>
+
+    <bean id="olisFhirToHl7Converter"
+          class="io.github.carlos_emr.carlos.integration.olis.parser.OlisFhirToHl7Converter"
+          lazy-init="true"/>
+
+    <bean id="olisHl7v251ResponseParser"
+          class="io.github.carlos_emr.carlos.integration.olis.parser.OlisHl7v251ResponseParser"
+          lazy-init="true">
+        <constructor-arg ref="olisNomenclatureLoaderService"/>
+    </bean>
+
+    <bean id="olisInboxIngestionService"
+          class="io.github.carlos_emr.carlos.integration.olis.ingest.OlisInboxIngestionService"
+          lazy-init="true">
+        <constructor-arg ref="olisHl7v251ResponseParser"/>
+        <constructor-arg ref="olisFhirBundleParser"/>
+        <constructor-arg ref="olisFhirToHl7Converter"/>
+        <constructor-arg ref="hl7TextMessageDaoImpl"/>
+        <constructor-arg ref="hl7TextInfoDaoImpl"/>
+        <constructor-arg ref="providerLabRoutingDao"/>
+        <constructor-arg ref="patientLabRoutingDaoImpl"/>
+        <constructor-arg ref="labRoutingLookupDao"/>
+        <constructor-arg ref="measurementDaoImpl"/>
+        <constructor-arg ref="measurementsExtDaoImpl"/>
+        <constructor-arg ref="measurementMapDaoImpl"/>
+        <constructor-arg ref="olisClock"/>
+    </bean>
+
     <bean id="olisPollingOrchestrator"
           class="io.github.carlos_emr.carlos.integration.olis.service.OlisPollingOrchestrator"
           lazy-init="true">
@@ -176,6 +210,7 @@
         <constructor-arg ref="securityInfoManagerImpl"/>
         <constructor-arg ref="transactionManager"/>
         <constructor-arg ref="olisClock"/>
+        <property name="ingestionCallback" ref="olisInboxIngestionService"/>
     </bean>
 
     <bean id="olisPollingScheduler"

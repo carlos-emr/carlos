@@ -1,0 +1,166 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.lab.ca.all.parsers;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.integration.olis.nomenclature.OlisNomenclatureLoaderService;
+import io.github.carlos_emr.carlos.integration.olis.parser.OlisNormalizedReport;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * Unit tests for {@link OlisHl7DisplayHandler}, {@code message_config.xml} registration,
+ * {@link Factory} stale-override protection, historical OSCAR 19 {@code OLIS_HL7} compatibility,
+ * and blocked-result confidentiality masking.
+ *
+ * @since 2026-12-20
+ */
+@Tag("unit")
+@Tag("lab")
+@Tag("olis")
+@DisplayName("Track 2 Batch 10b — OlisHl7DisplayHandler & Factory Protection")
+class OlisHl7DisplayHandlerUnitTest {
+
+    private static final String FAKE_OLIS_HL7_REPORT = String.join("\r",
+            "MSH|^~\\&|OLIS|FAKE-OLIS-LAB^4040|CARLOS|CARLOS|20261219120000||ORU^R01^ORU_R01|FAKE-CTRL-1|P|2.5.1",
+            "PID|1||9999999991^^^ON^JHN^AB||FAKE-LAST^FAKE-FIRST^M||19820515|F|||123 FAKE ST^^TORONTO^ON^M5V1A1||416-555-0100|416-555-0101|||||9999999991AB",
+            "NTE|1|L|Patient fasting confirmed\\.br\\Second line",
+            "ORC|RE|FAKE-PLAC-1|FAKE-FILL-1|FAKE-PGN-1||||||||55555^FAKE-DOC^JANE^^^Dr.",
+            "OBR|1|FAKE-PLAC-1|FAKE-FILL-1|TR10101-1^CBC^LN|C|202612190800|202612190900|||||||202612191000|Blood|55555^FAKE-DOC^JANE^^^Dr.||||||||HEMATOLOGY|F|||66666^FAKE-CC^ALEX^^^Dr.",
+            "ZBR|1|FAKE-COLL-LAB|FAKE-PERF-LAB|FAKE-OLIS-LAB|FAKE-DEST-LAB",
+            "NTE|1|L|Order note",
+            "OBX|1|NM|718-7^Hemoglobin^LN|1|62|g/L|120-160|CR|||F|||202612191100|FAKE-PERF-LAB",
+            "NTE|1|L|Critical anemia alert",
+            "OBX|2|NM|6690-2^WBC^LN|2|14.5|10*9/L|4.0-11.0|H|||F|||202612191100|FAKE-PERF-LAB",
+            "OBX|3|ST|777-3^Platelets^LN|3|250|10*9/L|150-400|N|||F|||202612191100|FAKE-PERF-LAB",
+            "OBX|4|ST|99999-9^Confidential Test^LN|4|FAKE-SECRET-RESULT|||AB|||F|||202612191100|FAKE-PERF-LAB",
+            "ZBX|4|4|Y|N");
+
+    @Test
+    void shouldResolveOlisHl7DisplayHandler_throughBundledFactoryConfiguration() {
+        MessageHandler handler = Factory.getHandler("OLIS_HL7", FAKE_OLIS_HL7_REPORT);
+
+        assertThat(handler).isInstanceOf(OlisHl7DisplayHandler.class);
+        assertThat(handler.getMsgType()).isEqualTo("OLIS_HL7");
+        assertThat(handler.getPatientName()).isEqualTo("FAKE-FIRST FAKE-LAST");
+        assertThat(handler.getHealthNum()).isEqualTo("9999999991");
+        assertThat(handler.getHealthNumVersion()).isEqualTo("AB");
+        assertThat(handler.getAccessionNum()).isEqualTo("FAKE-PGN-1");
+        assertThat(handler.getFillerOrderNumber()).isEqualTo("FAKE-FILL-1");
+        assertThat(handler.getOrderStatus()).isEqualTo("F");
+        assertThat(handler.getOBXFinalResultCount()).isEqualTo(4);
+        assertThat(handler.getHeaders()).containsExactly("CBC");
+        assertThat(handler.getNteForPID())
+                .contains("Patient fasting confirmed<br />Second line")
+                .contains("[OLIS 320]");
+        assertThat(handler.getNteForOBX(0, 0)).isEqualTo("Critical anemia alert");
+        assertThat(handler.getPatientAddress()).isEqualTo("123 FAKE ST");
+        assertThat(handler.getPatientCity()).isEqualTo("TORONTO");
+        assertThat(handler.getPatientProvince()).isEqualTo("ON");
+        assertThat(handler.getPatientPostal()).isEqualTo("M5V1A1");
+        assertThat(handler.getDocName()).isEqualTo("Dr. JANE FAKE-DOC");
+        assertThat(handler.getCCDocs()).isEqualTo("Dr. ALEX FAKE-CC");
+        assertThat(handler.getDocNums()).containsExactly("55555", "66666");
+
+        OlisHl7DisplayHandler olis = (OlisHl7DisplayHandler) handler;
+        assertThat(olis.isOBXAbnormal(0, 0)).isTrue();
+        assertThat(olis.isOBXCritical(0, 0)).isTrue();
+        assertThat(olis.isOBXAbnormal(0, 1)).isTrue();
+        assertThat(olis.isOBXCritical(0, 1)).isFalse();
+        assertThat(olis.isOBXAbnormal(0, 2)).isFalse();
+        assertThat(olis.isTestResultBlocked(0, 3)).isTrue();
+        assertThat(olis.getOBXResult(0, 3)).isEqualTo(OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER);
+        assertThat(olis.getOBXResult(0, 3)).doesNotContain("FAKE-SECRET-RESULT");
+    }
+
+    @Test
+    void shouldProtectOlisHl7FromStaleLabTypesOverride_andNeverDegradeToDefaultGenericHandler(@TempDir Path tempDir)
+            throws Exception {
+        Path staleOverride = tempDir.resolve("stale-lab-types.xml");
+        Files.writeString(staleOverride, "<handlers><handler name='PATHL7' className='PATHL7Handler'/></handlers>");
+
+        Path wrongOverride = tempDir.resolve("wrong-olis-types.xml");
+        Files.writeString(wrongOverride, "<handlers><handler name='OLIS_HL7' className='PATHL7Handler'/></handlers>");
+
+        CarlosProperties props = mock(CarlosProperties.class);
+        try (var settings = mockStatic(CarlosProperties.class, CALLS_REAL_METHODS);
+             LogCapture log = LogCapture.forLogger(Factory.class)) {
+            settings.when(CarlosProperties::getInstance).thenReturn(props);
+
+            // Stale override omitting OLIS_HL7 still resolves OlisHl7DisplayHandler
+            when(props.getProperty("LAB_TYPES")).thenReturn(staleOverride.toString());
+            assertThat(Factory.getHandler("OLIS_HL7", FAKE_OLIS_HL7_REPORT))
+                    .isInstanceOf(OlisHl7DisplayHandler.class);
+
+            // Override mapping OLIS_HL7 to another parser returns null with explicit error log
+            when(props.getProperty("LAB_TYPES")).thenReturn(wrongOverride.toString());
+            assertThat(Factory.getHandler("OLIS_HL7", PathL7EmbeddedDocumentMessage.message())).isNull();
+            assertThat(log.messages()).anyMatch(m -> m.contains("maps OLIS_HL7 to")
+                    && m.contains("OlisHl7DisplayHandler"));
+
+            // Unparseable OLIS_HL7 payload returns null rather than silently degrading to DefaultGenericHandler
+            when(props.getProperty("LAB_TYPES")).thenReturn(null);
+            assertThat(Factory.getHandler("OLIS_HL7", "NOT-AN-HL7-MESSAGE")).isNull();
+        }
+    }
+
+    @Test
+    void shouldParseHistoricalOscar19OlisMessageWithOptionalNomenclatureEnrichment_withoutNullValues()
+            throws Exception {
+        String historicalOscar19 = String.join("\r",
+                "MSH|^~\\&|OLIS|FAKE-HISTORICAL-LAB|OSCAR|CLINIC|20190315101500||ORU^R01|HIST-1|P|2.3.1",
+                "PID|1||9999999992||FAKE-HIST-LAST^FAKE-HIST-FIRST||196508||M||||||||||9999999992XY",
+                "OBR|1||HIST-FILL-1|TR20001-1||201903150900|||||||||||||||||||F",
+                "OBX|1|NM|2345-7||5.4|mmol/L|3.6-6.0|N|||F");
+
+        OlisNomenclatureLoaderService nomenclature = mock(OlisNomenclatureLoaderService.class);
+        when(nomenclature.findRequestNameByCode("TR20001-1")).thenReturn(Optional.of("Glucose Fasting"));
+        when(nomenclature.findResultNameByCode("2345-7")).thenReturn(Optional.of("Glucose Serum"));
+
+        OlisHl7DisplayHandler handler = new OlisHl7DisplayHandler(nomenclature);
+        handler.init(historicalOscar19);
+
+        assertThat(handler.getMsgType()).isEqualTo("OLIS_HL7");
+        assertThat(handler.getOBRName(0)).isEqualTo("Glucose Fasting");
+        assertThat(handler.getOBXName(0, 0)).isEqualTo("Glucose Serum");
+        assertThat(handler.getHealthNum()).isEqualTo("9999999992");
+        assertThat(handler.getHealthNumVersion()).isEqualTo("XY");
+        assertThat(handler.getDOB()).isEqualTo("1965-08");
+        assertThat(handler.getAge()).isEqualTo("N/A");
+        assertThat(handler.getNteForPID()).isNotNull();
+        assertThat(handler.getNteForOBX(0, 0)).isNotNull();
+        assertThat(handler.getHeaders()).isNotEmpty();
+    }
+}
