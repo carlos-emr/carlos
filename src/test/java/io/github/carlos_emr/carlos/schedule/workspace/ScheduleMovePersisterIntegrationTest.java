@@ -73,6 +73,8 @@ import jakarta.persistence.EntityManager;
  * plain read taken before the wait makes the later locking read fail with "Record has changed since
  * last read" instead of asking about the overlap. The {@code provider} table holds only the key
  * the booking lock reads; every row is FAKE.</p>
+ *
+ * @since 2026-12-21
  */
 @Tag("integration")
 @Tag("dao")

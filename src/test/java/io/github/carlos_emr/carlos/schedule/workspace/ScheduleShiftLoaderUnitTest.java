@@ -44,6 +44,8 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleTemplateComposer.C
  * provider's day is the active row of highest priority, then highest id, as the legacy day page
  * picks it; the month view lists only available days of the listed providers, by date and then
  * the listed order; holidays are those within the range, by date.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

@@ -55,16 +55,14 @@ public class ScheduleWorkspacePreferenceResolver {
                 : userPropertyDao.getProviderPropertiesByNames(providerNo, PROPERTY_NAMES);
         String open = stored == null ? null : stored.get(UserProperty.SCHEDULE_WORKSPACE_ENABLED);
         String confirm = stored == null ? null : stored.get(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG);
-        boolean openWorkspace;
-        if ("true".equals(open)) {
-            openWorkspace = true;
-        } else if ("false".equals(open)) {
-            openWorkspace = false;
-        } else {
-            openWorkspace = systemPreferencesDao.isReadBooleanPreference(
-                    SystemPreferences.SCHEDULE_PREFERENCE_KEYS.schedule_workspace_default_enabled);
-        }
-        return new ScheduleWorkspacePreferences(openWorkspace, !"false".equals(confirm), open != null);
+        // Only "true" or "false" is a provider's own choice; anything else stored there is treated as
+        // no choice, so the clinic default decides.
+        boolean providerChose = "true".equals(open) || "false".equals(open);
+        boolean openWorkspace = providerChose
+                ? "true".equals(open)
+                : systemPreferencesDao.isReadBooleanPreference(
+                        SystemPreferences.SCHEDULE_PREFERENCE_KEYS.schedule_workspace_default_enabled);
+        return new ScheduleWorkspacePreferences(openWorkspace, !"false".equals(confirm), providerChose);
     }
 
     /**

@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 /**
  * The legacy schedule sends a provider who chose the Schedule Workspace there, and only for a plain
  * day or month view (#7452). Every other request renders the legacy page exactly as before.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

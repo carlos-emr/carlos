@@ -16,6 +16,8 @@ import org.junit.jupiter.api.Test;
 /**
  * In a multisite clinic the Schedule Workspace draws, counts and labels by site exactly as the
  * legacy day sheet and month cell do (#7452); without multisite scheduling nothing is filtered.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

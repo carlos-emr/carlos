@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * {@code /schedule/workspace/events} and {@code /poll} (#7452) validate the read first, then write
  * the composed range as uncached, unsniffed JSON (no body for HEAD) and always end Struts processing
  * with {@code NONE}.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

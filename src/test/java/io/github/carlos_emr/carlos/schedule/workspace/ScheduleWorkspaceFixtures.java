@@ -32,6 +32,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * Shared FAKE fixtures for the Schedule Workspace unit tests (#7452): a signed-in provider, request
  * and session wiring, a settings builder with the loader's defaults, and a fixed clock. Not a test
  * class itself; its name keeps it out of Surefire's discovery.
+ *
+ * @since 2026-12-21
  */
 final class ScheduleWorkspaceFixtures {
 

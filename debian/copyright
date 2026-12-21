@@ -86,11 +86,12 @@ Comment:
 Files: src/main/webapp/library/fullcalendar/7.2.0/fullcalendar-scheduler.global.js
        src/main/webapp/library/fullcalendar/7.2.0/LICENSE-fullcalendar-scheduler.md
 Copyright: 2026 Adam Shaw
-License: AGPL-3.0-or-later
+License: AGPL-3.0
 Comment:
  FullCalendar Premium 7.2.0 (npm package "fullcalendar-scheduler"), unmodified.
  FullCalendar Premium is offered under a commercial licence, CC BY-NC-ND 4.0 or
- the GNU AGPL version 3; CARLOS uses it under the AGPL, and the Schedule
+ the GNU AGPL version 3 (upstream grants version 3, with no "or any later
+ version" option); CARLOS uses it under the AGPL, and the Schedule
  Workspace passes the AGPL licence key that upstream documents for open-source
  projects. See LICENSE-fullcalendar-scheduler.md and
  https://fullcalendar.io/license.
@@ -128,6 +129,19 @@ License: AGPL-3.0-or-later
  under the terms of the GNU Affero General Public License as published by
  the Free Software Foundation, either version 3 of the License, or (at your
  option) any later version.
+ .
+ This program is distributed in the hope that it will be useful, but WITHOUT
+ ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
+ details.
+ .
+ On Debian systems, the complete text of the GNU Affero General Public License
+ version 3 can be found in "/usr/share/common-licenses/AGPL-3".
+
+License: AGPL-3.0
+ This program is free software: you can redistribute it and/or modify it
+ under the terms of the GNU Affero General Public License, version 3, as
+ published by the Free Software Foundation.
  .
  This program is distributed in the hope that it will be useful, but WITHOUT
  ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS

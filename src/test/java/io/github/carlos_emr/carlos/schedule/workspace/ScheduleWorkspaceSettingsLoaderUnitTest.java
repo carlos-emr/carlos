@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenc
  * outside a usable range falling back to those defaults, the provider's user properties and the
  * clinic properties read with the legacy page's rules, and the appointment screen links copied
  * only from a stored preference.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

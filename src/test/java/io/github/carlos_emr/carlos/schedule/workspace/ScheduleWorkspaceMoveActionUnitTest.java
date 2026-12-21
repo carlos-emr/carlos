@@ -47,6 +47,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * {@code POST /schedule/workspace/move} (#7452) refuses every other method before any work, needs a
  * session and {@code _appointment w}, answers the move validator's refusal as it stands, stores an
  * accepted move only through the locked persister, and maps its refusals to fixed tokens.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

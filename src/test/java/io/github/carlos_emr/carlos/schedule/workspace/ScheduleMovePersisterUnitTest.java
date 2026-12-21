@@ -53,6 +53,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * site) is refused as stale and a deleted one as not found, the target slot's template rule is read
  * again, a rule or overlap that changed since the page asked is refused with the rule or the
  * confirmation list, and only then is the move stored through the versioned appointment edit.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

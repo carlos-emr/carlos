@@ -24,6 +24,8 @@ import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
  * Saving the schedule view picked in the Schedule Workspace's group selector (#7452): the same
  * {@code provider_preference.mygroup_no} the legacy selector saves, creating the row when the
  * provider has none, and handing back the stored row for the session copy.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

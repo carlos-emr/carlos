@@ -54,6 +54,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * rule (422 or a confirmation), then overlaps (a confirmation). What needs confirming is refused
  * with 428 until the page sends back every code it asked about; one confirmation never covers
  * another. The day is read as booking reads it, overnight visits included.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

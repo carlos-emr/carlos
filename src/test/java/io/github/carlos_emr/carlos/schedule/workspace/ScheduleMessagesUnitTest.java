@@ -15,6 +15,8 @@ import org.junit.jupiter.api.Test;
 /**
  * The Schedule Workspace's server-built labels (#7452): the trimmed {@code oscarResources} message
  * of the request locale, and the caller's fallback for a missing or blank key, never an exception.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

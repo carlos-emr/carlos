@@ -37,6 +37,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.ProviderPreference;
 import io.github.carlos_emr.carlos.commn.model.Site;
@@ -50,6 +51,8 @@ import jakarta.servlet.http.HttpSession;
  * {@code POST /schedule/workspace/context} (#7452) accepts only a schedule view and site the caller's
  * selectors offer. With {@code _pref w} the view is saved as the provider's preference and the
  * session copy refreshed; without it the view applies to this session only and the answer says so.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")
@@ -289,6 +292,50 @@ class ScheduleWorkspaceContextActionUnitTest {
         assertThat(json(response)).containsEntry("site", "FAKE Annex");
         assertThat(session().getAttribute(SITE_SELECTED)).isEqualTo("FAKE Annex");
         verify(resourceResolver).siteScope(info, "FAKE Annex", true);
+    }
+
+    @Test
+    @DisplayName("under _site_access_privacy only the login's own sites are offered: a clinic site it is not assigned to is 422")
+    void shouldRefuseUnassignedSite_whenSiteAccessPrivacy() throws Exception {
+        grant(security, "_appointment", "r");
+        grant(security, "_site_access_privacy", "r");
+        multisites();
+        when(siteDao.getActiveSitesByProviderNo(SELF)).thenReturn(List.of(
+                new Site("FAKE Clinic", "FC", "#00ff00", (byte) 1)));
+        session().setAttribute(SITE_SELECTED, "FAKE Clinic");
+        request.setParameter("site", "FAKE Annex");
+
+        try (MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class)) {
+            properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+            action.execute();
+        }
+
+        assertThat(response.getStatus()).isEqualTo(422);
+        assertThat(json(response)).isEqualTo(Map.of("error", "siteNotOffered"));
+        assertThat(session().getAttribute(SITE_SELECTED)).isEqualTo("FAKE Clinic");
+        verify(siteDao).getActiveSitesByProviderNo(SELF);
+        verify(siteDao, never()).getAllActiveSites();
+    }
+
+    @Test
+    @DisplayName("under _site_access_privacy a site the login is assigned to is remembered")
+    void shouldRememberAssignedSite_whenSiteAccessPrivacy() throws Exception {
+        grant(security, "_appointment", "r");
+        grant(security, "_site_access_privacy", "r");
+        multisites();
+        when(siteDao.getActiveSitesByProviderNo(SELF)).thenReturn(List.of(
+                new Site("FAKE Annex", "FA", "#0000ff", (byte) 1)));
+        request.setParameter("site", "FAKE Annex");
+
+        try (MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class)) {
+            properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+            action.execute();
+        }
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(json(response)).containsEntry("site", "FAKE Annex");
+        assertThat(session().getAttribute(SITE_SELECTED)).isEqualTo("FAKE Annex");
+        verify(siteDao, never()).getAllActiveSites();
     }
 
     @Test

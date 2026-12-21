@@ -573,9 +573,10 @@
 
       // The server names what needs confirming (a Yes or on-call template code, an overlap) and
       // accepts the move only when every one of those codes comes back. Ask only about codes not
-      // yet confirmed: an overlap that appears between the first answer and the second is asked
-      // about on its own, never covered by the earlier confirmation. Each round adds at least one
-      // code, so this ends.
+      // yet confirmed: a code that appears between the first answer and the second (an overlap
+      // after a template prompt) is asked about on its own, never covered by the earlier answer;
+      // a code already confirmed covers any appointment it applies to. Each round adds at least
+      // one code, so this ends.
       function send(acknowledged) {
         fields.acknowledged = acknowledged.length ? acknowledged.join(',') : null;
         api.postForm(ctx + '/schedule/workspace/move', fields).then(function () {

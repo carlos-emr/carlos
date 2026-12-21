@@ -23,6 +23,8 @@ import org.junit.jupiter.params.provider.ValueSource;
  * The appointment table stores an inclusive last minute and the calendar draws an exclusive end
  * (#7452): a read adds one minute, a write takes it off, 23:59 is drawn as the next midnight, and a
  * row whose stored times cannot be drawn is marked invalid instead of being dropped.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleTemplateComposer.C
  * A template timecode is one character per equal slice of the day (#7452): the strip coalesces
  * adjacent identical defined codes into one interval, the booking rule checked for a move reads the
  * same slice the strip draws, and the slot length follows the provider or the finest template.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

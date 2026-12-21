@@ -72,6 +72,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * bookings but still counts restricted ones; with {@code viewall=0} the day views hide providers
  * without an available schedule except the caller; a week or zoomed provider the caller is not
  * offered is refused before any appointment is read.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

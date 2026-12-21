@@ -133,8 +133,13 @@ async function dragTo(page, event, slotTitle) {
  * Policy violations are read from every workspace document before it goes away: the listener in
  * collectViolations keeps them per document, so they are read before the document is replaced.
  */
+/**
+ * Fails on any Content-Security-Policy violation the page reported, and when the collector did
+ * not run or the page could not be read: neither may pass for a clean page.
+ */
 async function assertNoViolations(page, label) {
-  const violations = await page.evaluate(() => window.__swViolations || []).catch(() => []);
+  const violations = await page.evaluate(() => window.__swViolations);
+  h.assert(Array.isArray(violations), `${label}: the Content-Security-Policy violation collector did not run`);
   h.assert(violations.length === 0, `${label}: ${violations.length} Content-Security-Policy violation(s): ${violations.join(' | ')}`);
 }
 

@@ -18,6 +18,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
@@ -27,6 +29,8 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 /**
  * The Schedule Workspace opens only for a provider who chose it, or whose clinic turned it on for
  * providers who never chose (#7452).
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")
@@ -94,16 +98,20 @@ class ScheduleWorkspacePreferenceResolverUnitTest {
         assertThat(prefs.confirmRiskyDrag()).isFalse();
     }
 
-    @Test
-    @DisplayName("a malformed stored value counts as no choice and confirmation stays on")
-    void shouldFallBackToClinicDefault_whenStoredValueMalformed() {
+    @ParameterizedTest(name = "clinic default {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("a malformed stored value counts as no choice: the clinic default decides and confirmation stays on")
+    void shouldFallBackToClinicDefault_whenStoredValueMalformed(boolean clinicDefault) {
         when(properties.getProviderPropertiesByNames(anyString(), any())).thenReturn(Map.of(
                 UserProperty.SCHEDULE_WORKSPACE_ENABLED, "yes",
                 UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "no"));
+        when(system.isReadBooleanPreference(
+                SystemPreferences.SCHEDULE_PREFERENCE_KEYS.schedule_workspace_default_enabled)).thenReturn(clinicDefault);
 
         var prefs = resolver.resolve("999998");
 
-        assertThat(prefs.openWorkspace()).isFalse();
+        assertThat(prefs.openWorkspace()).isEqualTo(clinicDefault);
+        assertThat(prefs.providerChose()).isFalse();
         assertThat(prefs.confirmRiskyDrag()).isTrue();
     }
 

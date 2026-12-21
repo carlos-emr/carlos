@@ -48,6 +48,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * offered choices: never a patient. The selected group follows the legacy selector, clinic message
  * dismissal keys match the legacy page character for character, a failed clinic message load does
  * not stop the schedule, and a week or zoom provider the caller is not offered is refused.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

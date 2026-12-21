@@ -20,6 +20,7 @@
 const { createHash } = require('node:crypto');
 const { existsSync, readFileSync, writeFileSync } = require('node:fs');
 const { join, resolve } = require('node:path');
+const chartScripts = require('./chart-script-integrity');
 
 const root = resolve(__dirname, '..');
 const web = join(root, 'src/main/webapp');
@@ -27,6 +28,16 @@ const web = join(root, 'src/main/webapp');
 /** The views of the workspace, relative to the web root. */
 const views = [
   'WEB-INF/jsp/schedule/workspace.jsp',
+];
+
+/**
+ * Views the workspace includes whose scripts are pinned by chart-script-integrity.js (the shared
+ * top menu, which holds JSP expressions this tool refuses). Their pins are checked and rewritten
+ * here too, so a change to mainMenu.js cannot pass the workspace's check while the menu's stale
+ * pin blocks the script on the workspace page.
+ */
+const included = [
+  'WEB-INF/jsp/provider/mainMenu.jsp',
 ];
 
 /** Assets a workspace view may link: first-party code, shared CSRF bootstrap, vendored FullCalendar. */
@@ -65,8 +76,14 @@ function pin(view, tag, attribute) {
     throw new Error(view + ' contains an inline script or a link without ' + attribute);
   }
   const value = integrity(assetOf(view, url));
-  if (/\sintegrity="[^"]*"/.test(tag)) {
-    return tag.replace(/\sintegrity="[^"]*"/, ' integrity="' + value + '"');
+  // Whatever its quoting, spacing or case: a second attribute would be ignored by the browser,
+  // which keeps the first, so an old one is replaced and two are refused.
+  const existing = tag.match(/\sintegrity\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'>]+)/gi) || [];
+  if (existing.length > 1) {
+    throw new Error(view + ' has more than one integrity attribute: ' + tag);
+  }
+  if (existing.length === 1) {
+    return tag.replace(existing[0], ' integrity="' + value + '"');
   }
   return tag.replace(attribute + '="' + url + '"', attribute + '="' + url + '" integrity="' + value + '"');
 }
@@ -117,14 +134,20 @@ function refresh(view, source) {
  */
 function synchronize(write = false) {
   const stale = [];
-  for (const view of views) {
+  const check = (view, rewrite) => {
     const file = join(web, view);
     const source = readFileSync(file, 'utf8');
-    const result = refresh(view, source);
+    const result = rewrite(view, source);
     if (result !== source) {
       stale.push(view);
       if (write) writeFileSync(file, result);
     }
+  };
+  for (const view of views) {
+    check(view, refresh);
+  }
+  for (const view of included) {
+    check(view, (name, source) => chartScripts.refresh('src/main/webapp/' + name, source));
   }
   return stale;
 }
@@ -138,4 +161,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { synchronize, refresh, integrity, assetOf, views, web };
+module.exports = { synchronize, refresh, integrity, assetOf, views, included, web };

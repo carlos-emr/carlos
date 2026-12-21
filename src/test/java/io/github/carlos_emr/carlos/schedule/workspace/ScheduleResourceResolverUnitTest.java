@@ -57,6 +57,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * selector offers, follow the legacy day and month pages in their order (#7452), within what the
  * legacy month page lets the caller see; a provider the selector withholds can never be reached by
  * naming it in the address, nor through a saved group or provider.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

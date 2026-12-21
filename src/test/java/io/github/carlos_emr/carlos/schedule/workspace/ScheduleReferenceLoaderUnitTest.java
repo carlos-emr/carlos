@@ -35,6 +35,8 @@ import io.github.carlos_emr.carlos.schedule.workspace.ScheduleReferenceLoader.Te
  * The clinic's schedule reference data (#7452): template codes keyed by letter with the legacy
  * default colour and a whole-minute duration, and reason labels keyed by lookup item id, read
  * through the DAOs' own evicting caches on every request so an edit from any screen shows at once.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

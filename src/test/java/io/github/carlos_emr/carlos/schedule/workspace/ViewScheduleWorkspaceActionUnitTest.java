@@ -11,8 +11,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -33,6 +35,7 @@ import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import io.github.carlos_emr.carlos.commn.IsPropertiesOn;
 import io.github.carlos_emr.carlos.commn.dao.SiteDao;
 import io.github.carlos_emr.carlos.commn.model.Site;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -42,6 +45,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * {@code GET /schedule/workspace} (#7452) answers under its own Content-Security-Policy with a fresh
  * per-response nonce that the CSRF and logout inline blocks read from the request, is never cached
  * or sniffed, and remembers a {@code site} parameter only when the login is offered that site.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")
@@ -180,6 +185,46 @@ class ViewScheduleWorkspaceActionUnitTest {
         assertThat(request.getSession().getAttribute("site_selected")).isNull();
         verify(assembler).assemble(eq(page), eq(new ScheduleRangeComposer.ViewContext("/carlos", null, false, null)),
                 any());
+    }
+
+    @Test
+    @DisplayName("under _site_access_privacy a clinic site the login is not assigned to means all its own clinics")
+    void shouldClearUnassignedSite_whenSiteAccessPrivacy() throws Exception {
+        when(security.hasPrivilege(any(), eq("_site_access_privacy"), eq("r"), isNull())).thenReturn(true);
+        when(siteDao.getActiveSitesByProviderNo(SELF)).thenReturn(List.of(new Site("FAKE Annex", "FA", "#0000ff",
+                (byte) 1)));
+        request.getSession().setAttribute("site_selected", "FAKE Annex");
+        request.setParameter("site", "FAKE Clinic");
+
+        try (MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class)) {
+            properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+            action(true).execute();
+        }
+
+        assertThat(request.getSession().getAttribute("site_selected")).isNull();
+        verify(assembler).assemble(eq(page), eq(new ScheduleRangeComposer.ViewContext("/carlos", null, false, null)),
+                any());
+        verify(siteDao).getActiveSitesByProviderNo(SELF);
+        verify(siteDao, never()).getAllActiveSites();
+    }
+
+    @Test
+    @DisplayName("under _site_access_privacy a site the login is assigned to is remembered")
+    void shouldRememberAssignedSite_whenSiteAccessPrivacy() throws Exception {
+        when(security.hasPrivilege(any(), eq("_site_access_privacy"), eq("r"), isNull())).thenReturn(true);
+        when(siteDao.getActiveSitesByProviderNo(SELF)).thenReturn(List.of(new Site("FAKE Annex", "FA", "#0000ff",
+                (byte) 1)));
+        request.setParameter("site", "FAKE Annex");
+
+        try (MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class)) {
+            properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(true);
+            action(true).execute();
+        }
+
+        assertThat(request.getSession().getAttribute("site_selected")).isEqualTo("FAKE Annex");
+        verify(assembler).assemble(eq(page),
+                eq(new ScheduleRangeComposer.ViewContext("/carlos", "FAKE Annex", false, null)), any());
+        verify(siteDao, never()).getAllActiveSites();
     }
 
     @Test

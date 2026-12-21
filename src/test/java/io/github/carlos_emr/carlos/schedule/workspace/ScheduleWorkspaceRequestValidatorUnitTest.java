@@ -42,6 +42,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * method (405), the session, {@code _appointment r}, the view's parameters (400) and then the view's
  * own object ({@code _day r} or {@code _month r}). The events range is exact and bounded; the page
  * reads the legacy navigation's lenient date.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

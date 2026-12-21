@@ -9,7 +9,7 @@ const { createHash } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const test = require('node:test');
-const { assetOf, integrity, refresh, synchronize, web } = require('./schedule-workspace-integrity');
+const { assetOf, included, integrity, refresh, synchronize, web } = require('./schedule-workspace-integrity');
 
 const CONTEXT = '${carlos:forHtmlAttribute(pageContext.request.contextPath)}';
 const CORE = 'library/fullcalendar/7.2.0/fullcalendar.global.js';
@@ -68,6 +68,32 @@ test('refresh adds and corrects SRI values and leaves a pinned view unchanged', 
 
   const sheet = '<link rel="stylesheet" href="' + CONTEXT + '/library/fullcalendar/7.2.0/skeleton.css">';
   assert.match(refresh('view', sheet), /href="[^"]+skeleton\.css" integrity="sha384-/);
+});
+
+test('refresh replaces an existing integrity attribute whatever its quoting, and refuses two', () => {
+  const address = 'src="' + CONTEXT + '/' + CORE + '"';
+  for (const old of [" integrity='sha384-stale'", ' integrity=sha384-stale', ' integrity = "sha384-stale"',
+    ' INTEGRITY="sha384-stale"']) {
+    const tag = '<script' + old + ' ' + address + '></script>';
+    const pinned = refresh('view', tag);
+    assert.equal((pinned.match(/\sintegrity\s*=/gi) || []).length, 1, 'one integrity attribute: ' + old);
+    assert.equal(/ integrity="([^"]*)"/.exec(pinned)[1], integrity(CORE), old);
+    assert.equal(refresh('view', pinned), pinned);
+  }
+  const sheet = "<link rel=\"stylesheet\" integrity='sha384-stale' href=\"" + CONTEXT
+    + '/library/fullcalendar/7.2.0/skeleton.css">';
+  assert.equal((refresh('view', sheet).match(/\sintegrity\s*=/gi) || []).length, 1);
+  assert.throws(() => refresh('view', '<script integrity="a" ' + address + " integrity='b'></script>"),
+    /more than one integrity attribute/);
+});
+
+test('the check covers the shared menu the workspace includes', () => {
+  assert.deepEqual(included, ['WEB-INF/jsp/provider/mainMenu.jsp']);
+  const menu = readFileSync(join(web, included[0]), 'utf8');
+  assert.match(menu, /\/share\/javascript\/mainMenu\.js" integrity="sha384-/);
+  // The workspace page includes it, so a stale menu pin would block the menu there.
+  const page = readFileSync(join(web, 'WEB-INF/jsp/schedule/workspace.jsp'), 'utf8');
+  assert.match(page, /<jsp:include page="\/WEB-INF\/jsp\/provider\/mainMenu\.jsp"\/>/);
 });
 
 test('refresh refuses executable markup the workspace policy would block or that bypasses it', () => {

@@ -18,6 +18,8 @@ import org.springframework.mock.web.MockHttpServletRequest;
 /**
  * The routes between the legacy schedule and the Schedule Workspace (#7452) carry only checked,
  * re-encoded context and never a URL from the request.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

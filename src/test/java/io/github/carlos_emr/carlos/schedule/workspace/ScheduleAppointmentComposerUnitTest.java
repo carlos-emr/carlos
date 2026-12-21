@@ -55,6 +55,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * marker or link. A readable cell carries the legacy name, hover lines, markers and links, each
  * shown under the same privilege and clinic setting as the legacy day page, and the week view
  * leaves out the encounter, billing and Rx links.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")

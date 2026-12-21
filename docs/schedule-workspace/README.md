@@ -113,9 +113,11 @@ time only: no name, no reason and no links.
   meantime, the workspace refuses the change and reloads.
 - Drag an appointment to move it, or drag its bottom edge to change its length. A move the
   template forbids is refused with the template's reason. A move that overlaps another
-  appointment, or that the template allows only after a prompt, asks first. If another
-  appointment lands in the same place while you answer, the workspace asks again about that one.
-  An appointment cannot cross midnight. You can move only an appointment whose patient you may
+  appointment, or that the template allows only after a prompt, asks first. Your answer covers
+  that kind of warning: if a warning of another kind appears while you answer (an overlap after
+  a template prompt, say), the workspace asks about it too, but another appointment that lands in
+  the same place is covered by an overlap you already accepted. An appointment cannot cross
+  midnight. You can move only an appointment whose patient you may
   change, at a site the schedule shows, in a column you may see.
 - Click an empty slot, or a time in the time column when one provider is shown, to book an
   appointment there.
@@ -165,8 +167,11 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - **A missing part says so.** If ticklers, prevention warnings, alerts or notes cannot be loaded,
   the schedule still opens and a notice names what is missing. It does not look like "no
   ticklers".
-- **A background refresh is not activity.** The legacy page's refresh keeps a session alive. The
-  workspace's does not, so the inactivity timeout still applies.
+- **Background refreshes and your own clicks are told apart.** The legacy page's refresh and its
+  own navigation both load `/provider/providercontrol`, which the inactivity timer ignores. The
+  workspace's background refresh (`/schedule/workspace/poll`) is ignored the same way, so an idle
+  session still times out, while the page and the ranges you ask for (`/schedule/workspace` and
+  `/schedule/workspace/events`) count as activity.
 - **Patient names are cut at one length.** A cell shows as many characters of a name as your
   **Maximum Patient Name Length** preference, or else the clinic's length (11, or 25 with
   `APPT_SHOW_FULL_NAME=true`), as the legacy page does for your own schedule. The legacy page's

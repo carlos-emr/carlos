@@ -165,8 +165,10 @@ The appointment table stores the last minute (`09:14`); the calendar uses an exc
 
 A 428 answer names each warning that applies in `confirm` (`confirmBooking`, `confirmOnCall`,
 `overlap`). The page asks about the codes it has not confirmed yet and sends the move again with
-`acknowledged` set to the comma list of every code the user confirmed. A confirmation covers only
-the warning it names: a warning that appears between the two requests is asked about again.
+`acknowledged` set to the comma list of every code the user confirmed. A confirmation covers the
+kind of warning it names, not one appointment: a warning of another kind that appears between the
+two requests is asked about, while a second overlapping appointment is covered by an `overlap`
+already confirmed (the request carries codes only).
 
 `ScheduleMovePersister` then stores the move in one transaction. It first takes the provider row
 locks every booking path takes (`ScheduleDateDao.lockProviderForScheduleChange`), for the column

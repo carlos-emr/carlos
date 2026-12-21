@@ -62,6 +62,8 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * ticklers, prevention warnings, MRP colours, pregnancy forms) drops only that source and adds its
  * warning token, while the other sources still load. Ticklers are read only under the caller's
  * global and per-patient tickler privilege.
+ *
+ * @since 2026-12-21
  */
 @Tag("unit")
 @Tag("schedule")
