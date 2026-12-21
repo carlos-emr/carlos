@@ -90,7 +90,20 @@ function refresh(view, source) {
   if (/<script\b(?![^>]*>[\s\S]*?<\/script\b[^>]*>)/i.test(result)) {
     throw new Error(view + ' contains an unclosed script tag');
   }
-  result = result.replace(/<link\b[^>]*\brel="stylesheet"[^>]*>/gi, tag => pin(view, tag, 'href'));
+  // Every stylesheet link is pinned, so one written in a form this tool does not rewrite (a
+  // single-quoted or unquoted rel, spaces around '=', another rel token beside it) is refused
+  // rather than left unpinned.
+  result = result.replace(/<link\b[^>]*>/gi, tag => {
+    const rel = /\srel\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/i.exec(tag);
+    const tokens = rel ? (rel[1] ?? rel[2] ?? rel[3]).toLowerCase().split(/\s+/) : [];
+    if (!tokens.includes('stylesheet')) {
+      return tag;
+    }
+    if (!/\srel="stylesheet"/i.test(tag)) {
+      throw new Error(view + ' links a stylesheet without rel="stylesheet" exactly: ' + tag);
+    }
+    return pin(view, tag, 'href');
+  });
   if (/<style\b/i.test(result)) {
     throw new Error(view + ' contains an inline style element');
   }

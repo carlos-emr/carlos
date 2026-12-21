@@ -89,6 +89,17 @@ test('refresh refuses executable markup the workspace policy would block or that
     /does not exist/);
 });
 
+test('refresh refuses a stylesheet link it would not pin, and leaves other links alone', () => {
+  const href = ' href="' + CONTEXT + '/library/fullcalendar/7.2.0/skeleton.css"';
+  for (const rel of ["rel='stylesheet'", 'rel = "stylesheet"', 'rel=stylesheet', 'rel="alternate stylesheet"',
+    'rel="stylesheet preload"']) {
+    assert.throws(() => refresh('view', '<link ' + rel + href + '>'), /rel="stylesheet" exactly/, rel);
+  }
+  assert.match(refresh('view', '<link REL="stylesheet"' + href + '>'), /integrity="sha384-/);
+  const icon = '<link rel="icon" href="' + CONTEXT + '/images/FAKE.ico">';
+  assert.equal(refresh('view', icon), icon);
+});
+
 test('directives and JSP comments are not scriptlets', () => {
   const markup = '<%@ page contentType="text/html; charset=UTF-8" %>\n<%-- comment --%>\n<p>x</p>';
   assert.equal(refresh('view', markup), markup);

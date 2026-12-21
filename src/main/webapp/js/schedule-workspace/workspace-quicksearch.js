@@ -421,6 +421,9 @@
     });
     if (clearButton) {
       clearButton.addEventListener('click', function () {
+        // A search still waiting out the debounce would otherwise run after the box is cleared.
+        root.clearTimeout(debounceTimer);
+        debounceTimer = null;
         input.value = '';
         clearButton.hidden = true;
         if (abortController) {
@@ -432,6 +435,11 @@
       });
     }
     input.addEventListener('keydown', function (event) {
+      // The rows of a hidden dropdown stay in the DOM until the next search; never let the keys
+      // pick one the user cannot see.
+      if (dropdown.hidden) {
+        return;
+      }
       var rows = dropdown.querySelectorAll('.qs-result-row');
       if (event.key === 'ArrowDown') {
         event.preventDefault();

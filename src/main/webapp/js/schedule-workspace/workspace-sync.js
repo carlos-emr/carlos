@@ -55,6 +55,19 @@
   }
 
   /**
+   * Whether an address leaves CARLOS: anything that does not resolve to the page's own origin
+   * (the URL parser reads "//host" and "/\host" as other sites, as browsers do). An address
+   * that cannot be parsed counts as leaving.
+   */
+  function external(url, base) {
+    try {
+      return new URL(String(url), base).origin !== new URL(base).origin;
+    } catch (invalid) {
+      return true;
+    }
+  }
+
+  /**
    * Copies the tab alert fragment into the menu slot as new nodes: spans (with the tabalert class
    * and the message count ids), sup and the scratch pad image. Any other element contributes only
    * its text, so the fragment can never add a link, a handler or a script to the page.
@@ -137,7 +150,22 @@
       return mode === 'tab' && !forcedWindow(url);
     }
 
+    function leaves(url) {
+      return external(url, root.location.href);
+    }
+
+    // A page on another site (a clinic quick link, the resource or help address) opens with
+    // noopener, so it gets no handle on this page. open() then answers null by design: that is not
+    // a blocked popup, and nothing here treats it as one.
+    function openExternal(url, name, windowFeatures) {
+      root.open(url, name, windowFeatures ? windowFeatures + ',noopener' : 'noopener');
+      return null;
+    }
+
     function openTab(url) {
+      if (leaves(url)) {
+        return openExternal(url, '_blank', '');
+      }
       if (typeof root.popupTab === 'function') {
         return root.popupTab(url);
       }
@@ -152,6 +180,9 @@
     function openWindow(height, width, url, name) {
       if (inTab(url)) {
         return openTab(url);
+      }
+      if (leaves(url)) {
+        return openExternal(url, name, features(height, width));
       }
       var opened = root.open(url, name, features(height, width));
       if (opened) {
@@ -263,6 +294,7 @@
     features: features,
     normalizeMode: normalizeMode,
     forcedWindow: forcedWindow,
+    external: external,
     copyAllowed: copyAllowed,
     replaceSlot: replaceSlot,
     install: install

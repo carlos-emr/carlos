@@ -49,17 +49,19 @@
     return String(number).padStart(2, '0') + ':00:00';
   }
 
-  function readStorage(storage, key) {
+  // The storage is named, not passed: reading root.localStorage itself throws a SecurityError
+  // where the browser blocks storage, so the lookup has to happen inside the try.
+  function readStorage(name, key) {
     try {
-      return storage.getItem(key);
+      return root[name].getItem(key);
     } catch (unavailable) {
       return null;
     }
   }
 
-  function writeStorage(storage, key, value) {
+  function writeStorage(name, key, value) {
     try {
-      storage.setItem(key, value);
+      root[name].setItem(key, value);
     } catch (unavailable) {
       // Private browsing: the choice lasts for this page only.
     }
@@ -101,7 +103,7 @@
       weekProvider: config.weekProvider || null,
       viewAll: !!config.viewAll,
       allProviders: !!config.allProviders,
-      hideCancelled: readStorage(root.localStorage, 'hideCancelled') === 'true',
+      hideCancelled: readStorage('localStorage', 'hideCancelled') === 'true',
       extra: extra
     };
     var range = null;
@@ -245,8 +247,7 @@
       reloadPage: function () {
         // refresh1(): the legacy page leaves a zoomed view; so does this one.
         if (state.zoomProvider) {
-          state.zoomProvider = null;
-          navigateTo(state.date, state.mode);
+          unzoomTo(state.date, state.mode);
           return;
         }
         reloadPage();
@@ -413,7 +414,7 @@
 
     // The legacy page applies a stored choice (reason_<provider>) whatever the toggle setting.
     function reasonShown(resourceId) {
-      var stored = readStorage(root.localStorage, 'reason_' + resourceId);
+      var stored = readStorage('localStorage', 'reason_' + resourceId);
       if (stored === 'true' || stored === 'false') {
         return stored === 'true';
       }
@@ -421,7 +422,7 @@
     }
 
     function toggleReason(resourceId) {
-      writeStorage(root.localStorage, 'reason_' + resourceId, reasonShown(resourceId) ? 'false' : 'true');
+      writeStorage('localStorage', 'reason_' + resourceId, reasonShown(resourceId) ? 'false' : 'true');
       redraw();
     }
 
@@ -468,7 +469,7 @@
       }
       var show = !providers.some(reasonShown);
       providers.forEach(function (providerNo) {
-        writeStorage(root.localStorage, 'reason_' + providerNo, show ? 'true' : 'false');
+        writeStorage('localStorage', 'reason_' + providerNo, show ? 'true' : 'false');
       });
       redraw();
     }
@@ -867,7 +868,7 @@
     /**
      * Shows a date (and optionally another mode). A new range arrives through datesSet, which
      * loads it; a date inside the range already shown sends no datesSet, so only the toolbar
-     * changes.
+     * changes. Returns whether a new range is coming.
      */
     function navigateTo(date, mode) {
       state.date = date;
@@ -881,13 +882,30 @@
           calendar.setOption('weekends', mode === 'week' ? !!config.weekends : true);
           calendar.changeView(VIEWS[mode], date);
         });
-        return;
+        return true;
       }
       var shown = calendar.view;
       var inside = render.isoDate(shown.activeStart) <= date && date < render.isoDate(shown.activeEnd);
       calendar.gotoDate(date);
       if (inside) {
         renderToolbar();
+      }
+      return !inside;
+    }
+
+    /**
+     * Leaves a zoomed provider for a date, as refresh1(), Today and the quick search do. The
+     * columns change even when the range does not, and a range already shown sends no datesSet,
+     * so that case loads here.
+     */
+    function unzoomTo(date, mode) {
+      var zoomed = !!state.zoomProvider;
+      state.zoomProvider = null;
+      if (zoomed) {
+        resourcesKey = '';
+      }
+      if (!navigateTo(date, mode) && zoomed) {
+        load();
       }
     }
 
@@ -941,16 +959,27 @@
 
     function setHideCancelled(on) {
       state.hideCancelled = !!on;
-      writeStorage(root.localStorage, 'hideCancelled', on ? 'true' : 'false');
+      writeStorage('localStorage', 'hideCancelled', on ? 'true' : 'false');
       redraw();
       renderToolbar();
     }
 
+    // Group and site choices go to the server one at a time, in the order they were made, so a
+    // quick second change can never be applied before the first.
+    var contextQueue = Promise.resolve();
+
+    /**
+     * Posts a group or site choice. A select's data-sw-value is the last value the server accepted
+     * for it; a refused choice puts the select back to that value, unless a later choice has
+     * already replaced the refused one on screen.
+     */
     function postContext(fields, select) {
-      var previous = select ? select.getAttribute('data-sw-value') : null;
-      api.postForm(ctx + '/schedule/workspace/context', fields).then(function (answer) {
+      var submitted = select ? select.value : null;
+      contextQueue = contextQueue.then(function () {
+        return api.postForm(ctx + '/schedule/workspace/context', fields);
+      }).then(function (answer) {
         if (select) {
-          select.setAttribute('data-sw-value', select.value);
+          select.setAttribute('data-sw-value', submitted);
         }
         var sessionOnly = doc.getElementById('sw-session-only');
         if (sessionOnly && answer && 'group' in fields) {
@@ -959,11 +988,14 @@
         state.zoomProvider = null;
         resourcesKey = '';
         load();
-      }).catch(function (failure) {
-        if (select && previous !== null) {
-          select.value = previous;
+      }, function (failure) {
+        var accepted = select ? select.getAttribute('data-sw-value') : null;
+        if (select && accepted !== null && select.value === submitted) {
+          select.value = accepted;
         }
         report(failure, 'context');
+      }).catch(function () {
+        // Keep the queue usable whatever went wrong above.
       });
     }
 
@@ -984,8 +1016,7 @@
       },
       changeMode: changeMode,
       today: function () {
-        state.zoomProvider = null;
-        navigateTo(config.today, 'day');
+        unzoomTo(config.today, 'day');
       },
       setViewAll: setViewAll,
       setAllProviders: setAllProviders,
@@ -1266,8 +1297,7 @@
           return state.date;
         },
         gotoDate: function (date) {
-          state.zoomProvider = null;
-          navigateTo(date, 'day');
+          unzoomTo(date, 'day');
         }
       });
     }

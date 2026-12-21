@@ -173,17 +173,19 @@
       + '&param=' + encodeURIComponent(queryTail(params));
   }
 
-  function readStorage(storage, key) {
+  // The storage is named, not passed: reading root.localStorage itself throws a SecurityError
+  // where the browser blocks storage, so the lookup has to happen inside the try.
+  function readStorage(name, key) {
     try {
-      return storage.getItem(key);
+      return root[name].getItem(key);
     } catch (unavailable) {
       return null;
     }
   }
 
-  function writeStorage(storage, key, value) {
+  function writeStorage(name, key, value) {
     try {
-      storage.setItem(key, value);
+      root[name].setItem(key, value);
     } catch (unavailable) {
       // Private browsing: the choice lasts for this page only.
     }
@@ -233,14 +235,14 @@
 
     var multiplierInput = byId('dateMultiplier');
     if (multiplierInput) {
-      var stored = multiplier(readStorage(root.localStorage, 'dateMultiplier') || '');
+      var stored = multiplier(readStorage('localStorage', 'dateMultiplier') || '');
       if (stored) {
         multiplierInput.value = String(stored);
       }
       multiplierInput.addEventListener('change', function () {
         var value = multiplier(multiplierInput.value);
         if (value) {
-          writeStorage(root.localStorage, 'dateMultiplier', String(value));
+          writeStorage('localStorage', 'dateMultiplier', String(value));
         }
       });
     }
@@ -404,13 +406,13 @@
     }
     Array.prototype.forEach.call(banner.querySelectorAll('.clinic-message-item[data-dismiss-key]'), function (item) {
       var key = item.getAttribute('data-dismiss-key');
-      if (readStorage(root.sessionStorage, key) === '1') {
+      if (readStorage('sessionStorage', key) === '1') {
         item.hidden = true;
       }
       var button = item.querySelector('.clinic-msg-dismiss-btn');
       if (button) {
         button.addEventListener('click', function () {
-          writeStorage(root.sessionStorage, key, '1');
+          writeStorage('sessionStorage', key, '1');
           item.hidden = true;
           update();
         });

@@ -80,3 +80,90 @@ test('takePending reports nothing when storage is unavailable', () => {
   assert.equal(quickSearch.takePending({getItem() {throw new Error('SecurityError');}}), null);
   assert.equal(quickSearch.takePending(storage()), null);
 });
+
+// A minimal stand-in for the page's quick-search elements: enough for install() to bind its
+// handlers, so the keyboard and Clear behaviour can be driven without a browser.
+function fakeElement(extra) {
+  const handlers = {};
+  return Object.assign({
+    hidden: false,
+    value: '',
+    attributes: {},
+    addEventListener(type, handler) {
+      handlers[type] = handler;
+    },
+    fire(type, event) {
+      handlers[type](Object.assign({preventDefault() {}}, event));
+    },
+    setAttribute(name, value) {
+      this.attributes[name] = value;
+    },
+    focus() {},
+    contains() {
+      return true;
+    }
+  }, extra);
+}
+
+// The fakes stay in place until the test ends: the handlers read document and the timers when
+// they fire, not when they are bound.
+function installed(t, rows) {
+  const elements = {
+    quickSearch: fakeElement(),
+    quickSearchClear: fakeElement(),
+    quickSearchDropdown: fakeElement({hidden: true, querySelectorAll: () => rows}),
+    quickSearchWrapper: fakeElement()
+  };
+  const timers = new Map();
+  let nextTimer = 1;
+  const saved = {document: globalThis.document, setTimeout: globalThis.setTimeout,
+    clearTimeout: globalThis.clearTimeout};
+  globalThis.document = Object.assign(fakeElement(), {getElementById: (id) => elements[id] || null});
+  globalThis.setTimeout = (callback) => {
+    timers.set(nextTimer, callback);
+    return nextTimer++;
+  };
+  globalThis.clearTimeout = (id) => timers.delete(id);
+  t.after(() => Object.assign(globalThis, saved));
+  const searched = [];
+  quickSearch.install({
+    config: {contextPath: '/carlos', providerNo: '999998'},
+    api: {csrfToken: () => {
+      searched.push('token');
+      return new Promise(() => {});
+    }},
+    label: (key, fallback) => fallback,
+    today: () => '2026-12-21'
+  });
+  return {elements, timers, searched};
+}
+
+test('Clear cancels a search still waiting out its debounce', (t) => {
+  const {elements, timers, searched} = installed(t, []);
+  elements.quickSearch.value = 'FAKE';
+  elements.quickSearch.fire('input');
+  assert.equal(timers.size, 1);
+  elements.quickSearchClear.fire('click');
+  assert.equal(timers.size, 0, 'the debounced search was cancelled');
+  assert.equal(elements.quickSearch.value, '');
+  assert.deepEqual(searched, []);
+});
+
+test('the arrow and Enter keys do nothing while the results are hidden', (t) => {
+  let clicked = 0;
+  const row = {classList: {toggle() {}}, setAttribute() {}, scrollIntoView() {}, click: () => clicked++};
+  const {elements} = installed(t, [row]);
+  const dropdown = elements.quickSearchDropdown;
+  let prevented = 0;
+  const key = (name) => elements.quickSearch.fire('keydown', {key: name, preventDefault: () => prevented++});
+
+  key('ArrowDown');
+  key('Enter');
+  assert.equal(clicked, 0, 'a hidden row was never chosen');
+  assert.equal(prevented, 0, 'the keys keep their usual meaning while nothing is shown');
+
+  dropdown.hidden = false;
+  key('ArrowDown');
+  key('Enter');
+  assert.equal(clicked, 1, 'a shown row is chosen');
+});

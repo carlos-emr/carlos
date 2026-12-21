@@ -153,3 +153,52 @@ test('replaceSlot empties the slot first so a refreshed count keeps its id', () 
   assert.equal(slotChildren[0].id, 'totalMessageCount');
   assert.equal(slotChildren[0].className, 'tabalert');
 });
+
+test('external tells a page on another site from one of CARLOS', () => {
+  const base = 'https://emr.fake.example/carlos/schedule/workspace?mode=day';
+  for (const url of ['/carlos/provider/x', 'ViewThing?a=1', 'https://emr.fake.example/carlos/x']) {
+    assert.equal(sync.external(url, base), false, url);
+  }
+  for (const url of ['https://help.fake.example/', '//other.fake.example/x', '/\\other.fake.example/x',
+    'http://emr.fake.example/carlos/x', 'https://emr.fake.example:8443/carlos/x', 'http://[bad']) {
+    assert.equal(sync.external(url, base), true, url);
+  }
+});
+
+test('a page on another site opens with noopener and no opener; a CARLOS page keeps its opener', (t) => {
+  const opened = [];
+  const saved = {open: globalThis.open, location: globalThis.location, document: globalThis.document,
+    BroadcastChannel: globalThis.BroadcastChannel};
+  const names = ['popupPage', 'popupPage2', 'popup', 'popUpEncounter', 'popupOscarRx', 'popupInboxManager',
+    'newWindow', 'refresh', 'refresh1', 'applyScheduleNavigationPreference', 'refreshTabAlerts',
+    'callRefreshTabAlerts', 'refreshAllTabAlerts'];
+  const before = Object.fromEntries(names.map(name => [name, globalThis[name]]));
+  t.after(() => {
+    for (const [name, value] of Object.entries(Object.assign({}, saved, before))) {
+      if (value === undefined) delete globalThis[name];
+      else globalThis[name] = value;
+    }
+  });
+  globalThis.location = {href: 'https://emr.fake.example/carlos/schedule/workspace'};
+  globalThis.document = {};
+  globalThis.BroadcastChannel = class {};
+  globalThis.open = (url, name, features) => {
+    const handle = {opener: null, focused: false, focus() {this.focused = true;}};
+    opened.push({url, name, features, handle});
+    return /noopener/.test(features || '') ? null : handle;
+  };
+  const popups = sync.install({config: {contextPath: '/carlos', navigationMode: 'popup'},
+    refresh() {}, reloadPage() {}, notify() {}});
+
+  assert.equal(popups.openWindow(700, 1024, 'https://help.fake.example/FAKE', 'apptProvider'), null);
+  assert.match(opened[0].features, /^height=700,width=1024,.*,noopener$/);
+
+  const own = popups.openWindow(700, 1024, '/carlos/provider/FAKE', 'apptProvider');
+  assert.equal(opened[1].features, sync.features(700, 1024));
+  assert.equal(own.opener, globalThis, 'a CARLOS popup can call refresh() on this page');
+  assert.equal(own.focused, true);
+
+  globalThis.applyScheduleNavigationPreference('tab');
+  assert.equal(popups.openTab('https://help.fake.example/FAKE'), null);
+  assert.deepEqual([opened[2].name, opened[2].features], ['_blank', 'noopener']);
+});
