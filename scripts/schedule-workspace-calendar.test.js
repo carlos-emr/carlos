@@ -650,3 +650,13 @@ test('Today does not pull the page back when another date was chosen before its 
   await page.answer(rangeAnswer({start: '2026-12-24', end: '2026-12-25', today: '2026-12-22'}));
   assert.equal(page.controller.state().date, '2026-12-24');
 });
+
+test('the date label follows a step to another day before its range arrives', async () => {
+  const toolbarRenders = [];
+  const page = await shown({toolbarRenders});
+  page.controller.step(1);
+  assert.equal(page.unanswered().length, 1, 'the next day is being read');
+  assert.equal(toolbarRenders[toolbarRenders.length - 1], '2026-12-22', 'the label names the day the grid shows');
+  await page.answer(rangeAnswer({start: '2026-12-22', end: '2026-12-23', today: '2026-12-21'}));
+  assert.equal(toolbarRenders[toolbarRenders.length - 1], '2026-12-22');
+});

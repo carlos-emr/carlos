@@ -1612,6 +1612,9 @@
           // FullCalendar moved the view itself (a month view opens on its first day).
           state.date = state.mode === 'month' ? render.isoDate(info.view.currentStart) : startDate;
         }
+        // The grid shows the new dates now: so do the date label, the legacy link and the address,
+        // while the range is read (a slot clicked meanwhile books nothing; see book()).
+        renderToolbar();
         load();
       }
     });

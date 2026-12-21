@@ -176,12 +176,19 @@ density. Each appointment is painted in its status colour, as on the legacy day 
 - [Month view printed](../images/schedule-workspace/10-workspace-month-print.png) and
   [day view printed](../images/schedule-workspace/11-workspace-day-print.png): the toolbar, menu
   and month strip are left out, and the whole day prints, not the part scrolled into view.
+- [A slot clicked while the next day is loading](../images/schedule-workspace/12-workspace-range-loading.png):
+  the date has moved on, the day's appointments and template are still being read, and the click
+  books nothing and says so.
 
 ## Differences from the legacy schedule
 
 - **Moves are checked on the server.** A move or resize carries the version of the appointment
   the page drew. If someone else edited it in the meantime, the move is refused and the page
   reloads; it never overwrites a newer edit.
+- **A slot is booked only from a loaded day.** The legacy page draws a day only once it has read
+  it. The workspace moves to a new date at once and reads it in the background; a slot clicked
+  before that read arrives opens nothing, so a booking never skips that day's template rules, and
+  the page says the schedule is still loading.
 - **Patient data is loaded in batches.** The legacy page reads each patient once per appointment.
   The workspace reads each range's patients, alerts and ticklers in a few queries.
 - **A missing part says so.** If ticklers, prevention warnings, alerts or notes cannot be loaded,

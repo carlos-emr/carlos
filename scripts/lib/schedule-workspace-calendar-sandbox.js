@@ -176,7 +176,13 @@ function startCalendar(options = {}) {
     FullCalendar: {Calendar: FakeCalendar},
     CarlosScheduleWorkspace: {
       api: fakeApi, render,
-      toolbar: Object.assign({}, toolbar, {install: () => ({render() {}})}),
+      toolbar: Object.assign({}, toolbar, {install: () => ({
+        render(state) {
+          if (options.toolbarRenders) {
+            options.toolbarRenders.push(state.date);
+          }
+        }
+      })}),
       sync: {install: () => ({})},
       quickSearch: null,
       shortcuts: options.shortcuts || null
