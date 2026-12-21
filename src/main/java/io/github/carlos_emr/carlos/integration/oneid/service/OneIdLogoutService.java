@@ -218,6 +218,25 @@ public class OneIdLogoutService {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
+    private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartRevocationProvider;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSmartGrantRevocation(
+            org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> provider) {
+        this.smartRevocationProvider = provider;
+    }
+
+    private void revokeSmartByOneIdGrantId(Long grantId, String reason) {
+        if (grantId == null || smartRevocationProvider == null
+                || !new io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability().isOntarioBillingRegion()) {
+            return;
+        }
+        var smart = smartRevocationProvider.getIfAvailable();
+        if (smart != null) {
+            smart.revokeByOneIdBrowserGrantId(grantId, reason);
+        }
+    }
+
     /**
      * Disconnects ONE ID for the current browser session ({@code POST /oneId/disconnect}).
      *
@@ -508,6 +527,7 @@ public class OneIdLogoutService {
             grant.setUpdatedAt(now);
             browserGrantDao.merge(grant);
             cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
+            revokeSmartByOneIdGrantId(grant.getId(), "ONEID_FULL_LOGOUT");
             denyLatch.denyGrantHandle(handleSha, false);
 
             if (loadedOpt.isEmpty()) {
@@ -770,6 +790,7 @@ public class OneIdLogoutService {
                 grant.setUpdatedAt(now);
                 browserGrantDao.merge(grant);
                 cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
+                revokeSmartByOneIdGrantId(grant.getId(), "ONEID_BACKCHANNEL_LOGOUT");
                 denyLatch.denyGrantHandle(grant.getGrantHandleSha256(), false);
                 count++;
             }
@@ -801,6 +822,7 @@ public class OneIdLogoutService {
             browserGrantDao.merge(grant);
             cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
             grantId = grant.getId();
+            revokeSmartByOneIdGrantId(grantId, "ONEID_" + endStatus);
         }
         denyLatch.denyGrantHandle(handleSha, false);
         return grantId;

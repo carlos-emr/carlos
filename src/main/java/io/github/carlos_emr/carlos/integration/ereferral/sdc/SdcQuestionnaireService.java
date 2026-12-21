@@ -1,0 +1,468 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.ereferral.sdc;
+
+import ca.uhn.fhir.context.FhirContext;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
+import io.github.carlos_emr.carlos.utility.SafeEncode;
+import java.math.BigDecimal;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import org.hl7.fhir.r4.model.BooleanType;
+import org.hl7.fhir.r4.model.Coding;
+import org.hl7.fhir.r4.model.DateTimeType;
+import org.hl7.fhir.r4.model.DateType;
+import org.hl7.fhir.r4.model.DecimalType;
+import org.hl7.fhir.r4.model.Extension;
+import org.hl7.fhir.r4.model.IntegerType;
+import org.hl7.fhir.r4.model.Quantity;
+import org.hl7.fhir.r4.model.Questionnaire;
+import org.hl7.fhir.r4.model.QuestionnaireResponse;
+import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.StringType;
+import org.hl7.fhir.r4.model.Type;
+
+/**
+ * Ontario eForms HL7 FHIR Structured Data Capture (SDC) v1.2.0 service implementing:
+ * <ul>
+ *   <li>Strict parsing and structural validation of {@link Questionnaire} and
+ *       {@link QuestionnaireResponse}.</li>
+ *   <li><strong>Population Engine:</strong> pre-populates a {@link QuestionnaireResponse} from
+ *       {@link SdcPatientPopulationContext} (demographics, active problems, medications, allergies).</li>
+ *   <li><strong>Extraction Engine:</strong> extracts structured key/value summary answers and
+ *       observation entries from a {@link QuestionnaireResponse} for referral display and PDF rendering.</li>
+ *   <li><strong>EN/FR Translation &amp; XSS-Safe Narrative Generation:</strong> renders deterministic
+ *       XHTML strictly encoding every label and respondent value via {@link SafeEncode#forHtmlContent}
+ *       and rejecting unsafe script/event-handler payloads — never evaluating templates.</li>
+ * </ul>
+ *
+ * @since 2026-12-21
+ */
+public class SdcQuestionnaireService {
+
+    /** Standard HL7 FHIR translation extension URI for bilingual EN/FR Questionnaire labels. */
+    public static final String TRANSLATION_EXTENSION_URL =
+            "http://hl7.org/fhir/StructureDefinition/translation";
+
+    private static final FhirContext FHIR_R4 = EReferralMessageBundleBuilder.FHIR_R4;
+    private static final int MAX_NESTING_DEPTH = 16;
+    private static final Pattern UNSAFE_CONTENT_PATTERN = Pattern.compile(
+            "(?i)<\\s*/?\\s*(?:script|iframe|object|embed|svg|math|form|style)\\b"
+                    + "|javascript\\s*:|vbscript\\s*:|data\\s*:\\s*text/html|on[a-z]{2,24}\\s*=");
+
+    /**
+     * Structured extracted answer row suitable for referral summaries and PDF rendering.
+     */
+    public record ExtractedAnswer(String linkId, String questionText, List<String> answers) {
+        public ExtractedAnswer {
+            answers = answers == null ? List.of() : List.copyOf(answers);
+        }
+    }
+
+    /**
+     * Parses and validates a FHIR R4 {@link Questionnaire} JSON payload.
+     */
+    public Questionnaire parseQuestionnaire(String json) {
+        if (json == null || json.isBlank()) {
+            throw new EReferralMessageValidationException(
+                    400, "required", "EMPTY_QUESTIONNAIRE", "Questionnaire payload is required");
+        }
+        Questionnaire q;
+        try {
+            q = FHIR_R4.newJsonParser().parseResource(Questionnaire.class, json);
+        } catch (RuntimeException ex) {
+            throw new EReferralMessageValidationException(
+                    400, "structure", "INVALID_QUESTIONNAIRE", "Malformed FHIR R4 Questionnaire JSON");
+        }
+        if (q.getItem().isEmpty()) {
+            throw new EReferralMessageValidationException(
+                    422, "required", "EMPTY_QUESTIONNAIRE_ITEMS", "Questionnaire must contain at least one item");
+        }
+        return q;
+    }
+
+    /**
+     * Parses and validates a FHIR R4 {@link QuestionnaireResponse} JSON payload.
+     */
+    public QuestionnaireResponse parseQuestionnaireResponse(String json) {
+        if (json == null || json.isBlank()) {
+            throw new EReferralMessageValidationException(
+                    400, "required", "EMPTY_QUESTIONNAIRE_RESPONSE", "QuestionnaireResponse payload is required");
+        }
+        QuestionnaireResponse qr;
+        try {
+            qr = FHIR_R4.newJsonParser().parseResource(QuestionnaireResponse.class, json);
+        } catch (RuntimeException ex) {
+            throw new EReferralMessageValidationException(
+                    400, "structure", "INVALID_QUESTIONNAIRE_RESPONSE", "Malformed FHIR R4 QuestionnaireResponse JSON");
+        }
+        validateResponse(qr);
+        return qr;
+    }
+
+    /**
+     * Validates mandatory SDC fields on a {@link QuestionnaireResponse}.
+     */
+    public void validateResponse(QuestionnaireResponse response) {
+        Objects.requireNonNull(response, "response");
+        if (response.getStatus() == null) {
+            throw new EReferralMessageValidationException(
+                    422, "required", "MISSING_QR_STATUS", "QuestionnaireResponse.status is required");
+        }
+        if (response.getItem().isEmpty()) {
+            throw new EReferralMessageValidationException(
+                    422, "required", "EMPTY_QR_ITEMS", "QuestionnaireResponse must include at least one item");
+        }
+    }
+
+    /**
+     * Pre-populates an SDC {@link QuestionnaireResponse} from a {@link Questionnaire} definition
+     * and clean patient context DTO.
+     */
+    public QuestionnaireResponse populate(
+            Questionnaire questionnaire,
+            SdcPatientPopulationContext context,
+            Locale locale) {
+        Objects.requireNonNull(questionnaire, "questionnaire");
+        Objects.requireNonNull(context, "context");
+        String lang = normalizeLanguage(locale);
+
+        QuestionnaireResponse response = new QuestionnaireResponse();
+        response.setId("qr-" + UUID.randomUUID());
+        response.setQuestionnaire(questionnaire.getUrl());
+        response.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.INPROGRESS);
+        response.setSubject(new Reference("Patient/carlos-" + context.demographicNo()));
+        response.setAuthored(new Date());
+
+        for (Questionnaire.QuestionnaireItemComponent qItem : questionnaire.getItem()) {
+            QuestionnaireResponse.QuestionnaireResponseItemComponent rItem =
+                    populateItem(qItem, context, lang, 0);
+            if (rItem != null) {
+                response.addItem(rItem);
+            }
+        }
+        return response;
+    }
+
+    /**
+     * Extracts flat, ordered clinical summary answers from a {@link QuestionnaireResponse}.
+     */
+    public List<ExtractedAnswer> extractAnswers(QuestionnaireResponse response) {
+        Objects.requireNonNull(response, "response");
+        List<ExtractedAnswer> extracted = new ArrayList<>();
+        collectExtracted(response.getItem(), extracted, 0);
+        return List.copyOf(extracted);
+    }
+
+    /**
+     * Extracts a deterministic {@code linkId -> joined answer} summary map from a
+     * {@link QuestionnaireResponse} for referral summary indexing.
+     */
+    public Map<String, String> extractSummaryMap(QuestionnaireResponse response) {
+        Map<String, String> summary = new LinkedHashMap<>();
+        for (ExtractedAnswer row : extractAnswers(response)) {
+            if (!row.answers().isEmpty() && row.linkId() != null && !row.linkId().isBlank()) {
+                summary.put(row.linkId(), String.join("; ", row.answers()));
+            }
+        }
+        return summary;
+    }
+
+    /**
+     * Renders a deterministic, XSS-safe XHTML narrative ({@code <div xmlns="http://www.w3.org/1999/xhtml">})
+     * in English ({@code en}) or French ({@code fr}) with optional translated labels from the
+     * source {@link Questionnaire}.
+     *
+     * <p>Throws {@link EReferralMessageValidationException} if any respondent answer contains
+     * active HTML/script/event-handler payloads, and strictly encodes all labels and answers
+     * via {@link SafeEncode#forHtmlContent(String)}.</p>
+     */
+    public String renderSafeNarrative(
+            QuestionnaireResponse response,
+            Questionnaire optionalQuestionnaire,
+            Locale locale) {
+        Objects.requireNonNull(response, "response");
+        String lang = normalizeLanguage(locale);
+        Map<String, String> translatedLabels = new LinkedHashMap<>();
+        if (optionalQuestionnaire != null) {
+            indexTranslatedLabels(optionalQuestionnaire.getItem(), lang, translatedLabels, 0);
+        }
+
+        String heading = "fr".equals(lang)
+                ? "R\u00e9sum\u00e9 du formulaire \u00e9lectronique"
+                : "eForm Questionnaire Summary";
+
+        StringBuilder html = new StringBuilder(512);
+        html.append("<div xmlns=\"http://www.w3.org/1999/xhtml\" lang=\"")
+                .append(SafeEncode.forHtmlAttribute(lang))
+                .append("\"><h3>")
+                .append(SafeEncode.forHtmlContent(heading))
+                .append("</h3><dl>");
+
+        appendNarrativeItems(response.getItem(), translatedLabels, html, 0);
+        html.append("</dl></div>");
+        return html.toString();
+    }
+
+    /**
+     * Resolves a translated label from a {@link Questionnaire.QuestionnaireItemComponent}'s
+     * {@code _text} translation extension for {@code en} or {@code fr}.
+     */
+    public static String resolveItemLabel(Questionnaire.QuestionnaireItemComponent item, String language) {
+        if (item == null) {
+            return "";
+        }
+        if (item.getTextElement() != null && !"en".equals(language)) {
+            for (Extension ext : item.getTextElement().getExtensionsByUrl(TRANSLATION_EXTENSION_URL)) {
+                Extension langExt = ext.getExtensionByUrl("lang");
+                Extension contentExt = ext.getExtensionByUrl("content");
+                if (langExt != null && contentExt != null
+                        && langExt.getValue() != null && contentExt.getValue() != null) {
+                    String extLang = langExt.getValue().primitiveValue();
+                    if (extLang != null && extLang.toLowerCase(Locale.ROOT).startsWith(language)) {
+                        return contentExt.getValue().primitiveValue();
+                    }
+                }
+            }
+        }
+        return item.getText() != null ? item.getText() : Objects.toString(item.getLinkId(), "");
+    }
+
+    /**
+     * Validates that respondent text does not contain active script or event-handler markup.
+     */
+    public static void assertSafeRespondentText(String value) {
+        if (value != null && UNSAFE_CONTENT_PATTERN.matcher(value).find()) {
+            throw new EReferralMessageValidationException(
+                    422, "security", "UNSAFE_SDC_NARRATIVE_CONTENT",
+                    "Unsafe HTML or script markup rejected in QuestionnaireResponse");
+        }
+    }
+
+    private QuestionnaireResponse.QuestionnaireResponseItemComponent populateItem(
+            Questionnaire.QuestionnaireItemComponent qItem,
+            SdcPatientPopulationContext ctx,
+            String lang,
+            int depth) {
+        if (depth > MAX_NESTING_DEPTH) {
+            return null;
+        }
+        QuestionnaireResponse.QuestionnaireResponseItemComponent rItem =
+                new QuestionnaireResponse.QuestionnaireResponseItemComponent();
+        rItem.setLinkId(qItem.getLinkId());
+        rItem.setText(resolveItemLabel(qItem, lang));
+
+        List<String> populatedValues = matchPopulationValues(qItem.getLinkId(), ctx);
+        for (String val : populatedValues) {
+            if (val != null && !val.isBlank()) {
+                assertSafeRespondentText(val);
+                if (qItem.getType() == Questionnaire.QuestionnaireItemType.DATE && ctx.birthDate() != null) {
+                    rItem.addAnswer().setValue(new DateType(
+                            Date.from(ctx.birthDate().atStartOfDay().toInstant(ZoneOffset.UTC))));
+                } else {
+                    rItem.addAnswer().setValue(new StringType(val));
+                }
+            }
+        }
+        for (Questionnaire.QuestionnaireItemComponent child : qItem.getItem()) {
+            QuestionnaireResponse.QuestionnaireResponseItemComponent childResp =
+                    populateItem(child, ctx, lang, depth + 1);
+            if (childResp != null) {
+                rItem.addItem(childResp);
+            }
+        }
+        return rItem;
+    }
+
+    private static List<String> matchPopulationValues(String linkId, SdcPatientPopulationContext ctx) {
+        if (linkId == null || linkId.isBlank()) {
+            return List.of();
+        }
+        String key = linkId.trim().toLowerCase(Locale.ROOT);
+        if (key.contains("given") || key.contains("firstname") || "patient.name.given".equals(key)) {
+            return nonEmptyList(ctx.givenName());
+        }
+        if (key.contains("family") || key.contains("lastname") || "patient.name.family".equals(key)) {
+            return nonEmptyList(ctx.familyName());
+        }
+        if (key.contains("hin") || key.contains("hcn") || key.contains("healthcard")) {
+            return nonEmptyList(ctx.healthCardNumber());
+        }
+        if (key.contains("birth") || key.contains("dob")) {
+            return ctx.birthDate() != null ? List.of(ctx.birthDate().toString()) : List.of();
+        }
+        if (key.contains("gender") || key.equals("patient.sex")) {
+            return nonEmptyList(ctx.gender());
+        }
+        if (key.contains("problem") || key.contains("condition") || key.contains("diagnosis")) {
+            return ctx.activeProblems();
+        }
+        if (key.contains("medication") || key.contains("meds")) {
+            return ctx.currentMedications();
+        }
+        if (key.contains("allerg")) {
+            return ctx.allergies();
+        }
+        return List.of();
+    }
+
+    private static List<String> nonEmptyList(String value) {
+        return (value == null || value.isBlank()) ? List.of() : List.of(value.trim());
+    }
+
+    private void collectExtracted(
+            List<QuestionnaireResponse.QuestionnaireResponseItemComponent> items,
+            List<ExtractedAnswer> out,
+            int depth) {
+        if (items == null || depth > MAX_NESTING_DEPTH) {
+            return;
+        }
+        for (QuestionnaireResponse.QuestionnaireResponseItemComponent item : items) {
+            List<String> values = new ArrayList<>();
+            for (QuestionnaireResponse.QuestionnaireResponseItemAnswerComponent ans : item.getAnswer()) {
+                String formatted = formatAnswerValue(ans.getValue());
+                if (formatted != null && !formatted.isBlank()) {
+                    assertSafeRespondentText(formatted);
+                    values.add(formatted);
+                }
+                if (!ans.getItem().isEmpty()) {
+                    collectExtracted(ans.getItem(), out, depth + 1);
+                }
+            }
+            if (!values.isEmpty()) {
+                String label = item.getText() != null ? item.getText() : Objects.toString(item.getLinkId(), "");
+                out.add(new ExtractedAnswer(item.getLinkId(), label, values));
+            }
+            if (!item.getItem().isEmpty()) {
+                collectExtracted(item.getItem(), out, depth + 1);
+            }
+        }
+    }
+
+    private void appendNarrativeItems(
+            List<QuestionnaireResponse.QuestionnaireResponseItemComponent> items,
+            Map<String, String> translatedLabels,
+            StringBuilder html,
+            int depth) {
+        if (items == null || depth > MAX_NESTING_DEPTH) {
+            return;
+        }
+        for (QuestionnaireResponse.QuestionnaireResponseItemComponent item : items) {
+            String linkId = item.getLinkId();
+            String label = (linkId != null && translatedLabels.containsKey(linkId))
+                    ? translatedLabels.get(linkId)
+                    : (item.getText() != null ? item.getText() : Objects.toString(linkId, ""));
+            assertSafeRespondentText(label);
+
+            List<String> formattedAnswers = new ArrayList<>();
+            for (QuestionnaireResponse.QuestionnaireResponseItemAnswerComponent ans : item.getAnswer()) {
+                String val = formatAnswerValue(ans.getValue());
+                if (val != null && !val.isBlank()) {
+                    assertSafeRespondentText(val);
+                    formattedAnswers.add(val);
+                }
+                if (!ans.getItem().isEmpty()) {
+                    appendNarrativeItems(ans.getItem(), translatedLabels, html, depth + 1);
+                }
+            }
+            if (!formattedAnswers.isEmpty()) {
+                html.append("<dt>").append(SafeEncode.forHtmlContent(label)).append("</dt><dd>")
+                        .append(SafeEncode.forHtmlContent(String.join(", ", formattedAnswers)))
+                        .append("</dd>");
+            }
+            if (!item.getItem().isEmpty()) {
+                appendNarrativeItems(item.getItem(), translatedLabels, html, depth + 1);
+            }
+        }
+    }
+
+    private void indexTranslatedLabels(
+            List<Questionnaire.QuestionnaireItemComponent> items,
+            String lang,
+            Map<String, String> out,
+            int depth) {
+        if (items == null || depth > MAX_NESTING_DEPTH) {
+            return;
+        }
+        for (Questionnaire.QuestionnaireItemComponent item : items) {
+            if (item.getLinkId() != null && !item.getLinkId().isBlank()) {
+                out.put(item.getLinkId(), resolveItemLabel(item, lang));
+            }
+            if (!item.getItem().isEmpty()) {
+                indexTranslatedLabels(item.getItem(), lang, out, depth + 1);
+            }
+        }
+    }
+
+    private static String formatAnswerValue(Type value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof StringType s) {
+            return s.getValue();
+        }
+        if (value instanceof BooleanType b) {
+            return b.getValueAsString();
+        }
+        if (value instanceof IntegerType i) {
+            return i.getValueAsString();
+        }
+        if (value instanceof DecimalType d) {
+            BigDecimal bd = d.getValue();
+            return bd != null ? bd.toPlainString() : null;
+        }
+        if (value instanceof DateType dt) {
+            return dt.getValueAsString();
+        }
+        if (value instanceof DateTimeType dtt) {
+            return dtt.getValueAsString();
+        }
+        if (value instanceof Coding c) {
+            return c.getDisplay() != null && !c.getDisplay().isBlank() ? c.getDisplay() : c.getCode();
+        }
+        if (value instanceof Quantity q) {
+            String unit = q.getUnit() != null ? " " + q.getUnit() : "";
+            return q.getValue() != null ? q.getValue().toPlainString() + unit : null;
+        }
+        if (value instanceof Reference r) {
+            return r.getDisplay() != null && !r.getDisplay().isBlank() ? r.getDisplay() : r.getReference();
+        }
+        return value.primitiveValue();
+    }
+
+    private static String normalizeLanguage(Locale locale) {
+        if (locale != null && "fr".equals(locale.getLanguage().toLowerCase(Locale.ROOT))) {
+            return "fr";
+        }
+        return "en";
+    }
+}

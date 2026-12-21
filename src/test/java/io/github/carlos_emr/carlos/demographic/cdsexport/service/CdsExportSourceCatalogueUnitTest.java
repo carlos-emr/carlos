@@ -55,16 +55,21 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
-        assertThat(catalogue.tables()).hasSize(557);
+        assertThat(catalogue.tables()).hasSize(569);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
-                .containsExactly(504, 505);
+                .containsExactly(516, 505);
         for (String table : List.of("mobile_authorization", "mobile_client", "mobile_device", "mobile_proof",
                 "mobile_revocation", "oneid_profile_config", "oneid_browser_grant",
                 "dhdr_config", "dhdr_transaction_log", "cms_context_session",
                 "hrm_sftp_config", "hrm_poll_lock", "hrm_poll_run", "hrm_poll_item", "hrm_alert_event",
                 "olis_config", "olis_provider_poll_state", "olis_poll_lock", "olis_poll_run",
-                "olis_transaction_log", "olis_consent_override_log", "olis_alert_event")) {
+                "olis_transaction_log", "olis_consent_override_log", "olis_alert_event",
+                "fhir_smart_client", "fhir_smart_launch_context", "fhir_smart_authorization",
+                "fhir_smart_jti_replay", "fhir_smart_signing_key",
+                "ereferral_config", "ereferral_credential_vault", "ereferral_request",
+                "ereferral_message_log", "ereferral_communication",
+                "ereferral_questionnaire_response", "ereferral_audit_log")) {
             assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
         }
         for (String table : List.of("olis_request_nomenclature", "olis_result_nomenclature")) {

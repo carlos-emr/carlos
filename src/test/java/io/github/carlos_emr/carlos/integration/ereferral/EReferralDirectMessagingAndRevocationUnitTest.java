@@ -1,0 +1,584 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.ereferral;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralMessageLogDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralEventCode;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageBundleBuilder;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralMessageLog;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralDirectMessagingService;
+import io.github.carlos_emr.carlos.integration.ereferral.service.EReferralRevocationService;
+import io.github.carlos_emr.carlos.integration.ereferral.web.FhirProcessMessageDispatcher;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartProtocolException;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import io.github.carlos_emr.carlos.integration.smart.service.SmartAuthorizationService;
+import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+import org.hl7.fhir.r4.model.Appointment;
+import org.hl7.fhir.r4.model.Bundle;
+import org.hl7.fhir.r4.model.CodeableConcept;
+import org.hl7.fhir.r4.model.Coding;
+import org.hl7.fhir.r4.model.Communication;
+import org.hl7.fhir.r4.model.Identifier;
+import org.hl7.fhir.r4.model.Patient;
+import org.hl7.fhir.r4.model.PractitionerRole;
+import org.hl7.fhir.r4.model.QuestionnaireResponse;
+import org.hl7.fhir.r4.model.Reference;
+import org.hl7.fhir.r4.model.ServiceRequest;
+import org.hl7.fhir.r4.model.StringType;
+import org.hl7.fhir.r4.model.Task;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+/**
+ * Clean-room unit tests for Ontario eReferral–eConsult FHIR R4 Direct Messaging
+ * ({@code $process-message}), all 10+ IG events, idempotency, eConsult conversion, and mandatory
+ * Revocation PHI erasure using synthetic {@code FAKE-*} data only.
+ *
+ * @since 2026-12-21
+ */
+@Tag("unit")
+@DisplayName("Track 2 Batch 11b — FHIR Direct Messaging ($process-message) & Revocation PHI Erasure")
+class EReferralDirectMessagingAndRevocationUnitTest {
+
+    private static final String CANARY_NAME = "FAKE-CANARY-PATIENT-NAME";
+    private static final String CANARY_HIN = "9991112222";
+    private static final String CANARY_REASON = "FAKE-CANARY-CLINICAL-REASON";
+    private static final String CANARY_QR_ANSWER = "FAKE-CANARY-QUESTIONNAIRE-ANSWER";
+    private static final String CANARY_COMM = "FAKE-CANARY-COMMUNICATION-MESSAGE";
+
+    private final Clock fixedClock = Clock.fixed(Instant.parse("2026-12-21T07:05:00Z"), ZoneOffset.UTC);
+    private final AtomicLong seq = new AtomicLong(100);
+
+    private Map<String, EReferralRequest> requestStore;
+    private Map<String, EReferralMessageLog> msgLogStore;
+    private Map<String, EReferralCommunication> commStore;
+    private Map<String, EReferralQuestionnaireResponse> qrStore;
+
+    private SmartFeatureAvailability onAvailability;
+    private SmartPlatformConfigDao configDao;
+    private EReferralRequestDao requestDao;
+    private EReferralMessageLogDao messageLogDao;
+    private EReferralCommunicationDao communicationDao;
+    private EReferralQuestionnaireResponseDao qrDao;
+    private io.github.carlos_emr.carlos.managers.SecurityInfoManager securityInfoManager;
+    private EReferralRevocationService revocationService;
+    private EReferralDirectMessagingService messagingService;
+
+    @BeforeEach
+    void setUp() {
+        requestStore = new ConcurrentHashMap<>();
+        msgLogStore = new ConcurrentHashMap<>();
+        commStore = new ConcurrentHashMap<>();
+        qrStore = new ConcurrentHashMap<>();
+
+        onAvailability = mock(SmartFeatureAvailability.class);
+        when(onAvailability.isOntarioBillingRegion()).thenReturn(true);
+
+        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        cfg.setId(1);
+        cfg.setEnabled(true);
+        cfg.setSmartEnabled(true);
+        cfg.setDirectMessagingEnabled(true);
+        cfg.setFhirBaseUrl("https://emr.example.test/carlos/fhir/r4");
+
+        configDao = mock(SmartPlatformConfigDao.class);
+        when(configDao.findSingleton()).thenReturn(Optional.of(cfg));
+
+        requestDao = mock(EReferralRequestDao.class);
+        when(requestDao.findByFhirServiceRequestId(anyString())).thenAnswer(inv ->
+                Optional.ofNullable(requestStore.get(inv.getArgument(0, String.class))));
+        when(requestDao.find(any(Long.class))).thenAnswer(inv -> {
+            Long id = inv.getArgument(0);
+            return requestStore.values().stream().filter(r -> id.equals(r.getId())).findFirst().orElse(null);
+        });
+        doAnswer(inv -> {
+            EReferralRequest r = inv.getArgument(0);
+            if (r.getId() == null) {
+                r.setId(seq.incrementAndGet());
+            }
+            requestStore.put(r.getFhirServiceRequestId(), r);
+            return null;
+        }).when(requestDao).persist(any(EReferralRequest.class));
+        doAnswer(inv -> {
+            EReferralRequest r = inv.getArgument(0);
+            requestStore.put(r.getFhirServiceRequestId(), r);
+            return r;
+        }).when(requestDao).merge(any(EReferralRequest.class));
+
+        messageLogDao = mock(EReferralMessageLogDao.class);
+        when(messageLogDao.findByMessageHeaderId(anyString())).thenAnswer(inv ->
+                Optional.ofNullable(msgLogStore.get(inv.getArgument(0, String.class))));
+        doAnswer(inv -> {
+            EReferralMessageLog m = inv.getArgument(0);
+            if (m.getId() == null) {
+                m.setId(seq.incrementAndGet());
+            }
+            msgLogStore.put(m.getMessageHeaderId(), m);
+            return null;
+        }).when(messageLogDao).persist(any(EReferralMessageLog.class));
+
+        communicationDao = mock(EReferralCommunicationDao.class);
+        when(communicationDao.findByFhirCommunicationId(anyString())).thenAnswer(inv ->
+                Optional.ofNullable(commStore.get(inv.getArgument(0, String.class))));
+        when(communicationDao.findByEReferralRequestId(any(Long.class))).thenAnswer(inv -> {
+            Long id = inv.getArgument(0);
+            return commStore.values().stream().filter(c -> id.equals(c.getEreferralRequestId())).toList();
+        });
+        doAnswer(inv -> {
+            EReferralCommunication c = inv.getArgument(0);
+            if (c.getId() == null) {
+                c.setId(seq.incrementAndGet());
+            }
+            commStore.put(c.getFhirCommunicationId(), c);
+            return null;
+        }).when(communicationDao).persist(any(EReferralCommunication.class));
+        doAnswer(inv -> {
+            EReferralCommunication c = inv.getArgument(0);
+            commStore.put(c.getFhirCommunicationId(), c);
+            return c;
+        }).when(communicationDao).merge(any(EReferralCommunication.class));
+
+        qrDao = mock(EReferralQuestionnaireResponseDao.class);
+        when(qrDao.findByFhirQrId(anyString())).thenAnswer(inv ->
+                Optional.ofNullable(qrStore.get(inv.getArgument(0, String.class))));
+        when(qrDao.findByEReferralRequestId(any(Long.class))).thenAnswer(inv -> {
+            Long id = inv.getArgument(0);
+            return qrStore.values().stream().filter(q -> id.equals(q.getEreferralRequestId())).toList();
+        });
+        doAnswer(inv -> {
+            EReferralQuestionnaireResponse q = inv.getArgument(0);
+            if (q.getId() == null) {
+                q.setId(seq.incrementAndGet());
+            }
+            qrStore.put(q.getFhirQrId(), q);
+            return null;
+        }).when(qrDao).persist(any(EReferralQuestionnaireResponse.class));
+        doAnswer(inv -> {
+            EReferralQuestionnaireResponse q = inv.getArgument(0);
+            qrStore.put(q.getFhirQrId(), q);
+            return q;
+        }).when(qrDao).merge(any(EReferralQuestionnaireResponse.class));
+
+        securityInfoManager = mock(io.github.carlos_emr.carlos.managers.SecurityInfoManager.class);
+        when(securityInfoManager.hasPrivilege(any(), org.mockito.ArgumentMatchers.eq("_demographic"),
+                org.mockito.ArgumentMatchers.eq("r"), org.mockito.ArgumentMatchers.eq("1001")))
+                .thenReturn(true);
+
+        revocationService = new EReferralRevocationService(
+                requestDao, communicationDao, qrDao, null, fixedClock);
+        messagingService = new EReferralDirectMessagingService(
+                onAvailability, configDao, requestDao, messageLogDao, communicationDao, qrDao,
+                revocationService, new SdcQuestionnaireService(), null, null, null,
+                securityInfoManager, null, fixedClock);
+    }
+
+    @Test
+    void shouldProcessAllTenPlusEventsAcrossAllFourMessageFamilies_andEnforceIdempotency() {
+        String srId = "fake-sr-all-events";
+        ServiceRequest sr = buildFakeServiceRequest(srId, "eConsult");
+        Patient patient = buildFakePatient("1001");
+        QuestionnaireResponse qr = buildFakeQr("fake-qr-1");
+
+        // 1. add-service-request
+        Bundle addBundle = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-1",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, patient, List.of(qr));
+        String addJson = EReferralMessageBundleBuilder.encode(addBundle);
+        var addRes = messagingService.processInboundMessage(addJson, "fake-client", "999998", 1001, "corr-1");
+        assertThat(addRes.httpStatus()).isEqualTo(200);
+        assertThat(addRes.idempotentReplay()).isFalse();
+        assertThat(requestStore.get(srId).getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_ECONSULT);
+        assertThat(qrStore).containsKey("fake-qr-1");
+
+        // Idempotent replay of exact MessageHeader.id -> no duplicate persistence
+        var replayRes = messagingService.processInboundMessage(addJson, "fake-client", "999998", 1001, "corr-1b");
+        assertThat(replayRes.idempotentReplay()).isTrue();
+        assertThat(msgLogStore).hasSize(1);
+
+        // 2. notify-update-service-request (must preserve taskStatus history)
+        requestStore.get(srId).setTaskStatus("in-progress");
+        Bundle updBundle = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_UPDATE_SERVICE_REQUEST, "mh-2",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, patient, List.of());
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(updBundle), "fake-client", "999998", 1001, "corr-2");
+        assertThat(requestStore.get(srId).getTaskStatus()).isEqualTo("in-progress");
+
+        // 3. notify-add-service-record & 4. notify-update-service-record (Central Intake routing)
+        ServiceRequest routed = new ServiceRequest();
+        routed.setId("fake-ci-routed-1");
+        routed.setStatus(ServiceRequest.ServiceRequestStatus.ACTIVE);
+        routed.addBasedOn(new Reference("ServiceRequest/" + srId));
+        Bundle ciAdd = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_ADD_SERVICE_RECORD, "mh-3",
+                "https://intake.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                routed, null, List.of());
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(ciAdd), "fake-client", "999998", 1001, "corr-3");
+        assertThat(requestStore.get(srId).getCentralIntakeRoutingId()).isEqualTo("fake-ci-routed-1");
+
+        Bundle ciUpd = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_UPDATE_SERVICE_RECORD, "mh-4",
+                "https://intake.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                routed, null, List.of());
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(ciUpd), "fake-client", "999998", 1001, "corr-4");
+
+        // 5. notify-add-process-request & 6. notify-update-process-request (with need-to-be-seen -> eReferral conversion!)
+        Bundle addTask = EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_ADD_PROCESS_REQUEST, "mh-5", null,
+                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                srId, Task.TaskStatus.RECEIVED, EReferralRequest.WORKFLOW_ECONSULT, null, false);
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(addTask), "fake-client", "999998", 1001, "corr-5");
+        assertThat(requestStore.get(srId).getTaskStatus()).isEqualTo("received");
+
+        Bundle updTask = EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-6", null,
+                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                srId, Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_ECONSULT, "In-person consult needed", true);
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(updTask), "fake-client", "999998", 1001, "corr-6");
+        assertThat(requestStore.get(srId).getTaskStatus()).isEqualTo("accepted");
+        assertThat(requestStore.get(srId).getWorkflowKind()).isEqualTo(EReferralRequest.WORKFLOW_EREFERRAL);
+
+        // 7. notify-add-appointment
+        Appointment appt = new Appointment();
+        appt.setId("fake-appt-1");
+        appt.setStatus(Appointment.AppointmentStatus.BOOKED);
+        appt.setStart(Date.from(Instant.parse("2027-01-15T14:00:00Z")));
+        Bundle apptBundle = EReferralMessageBundleBuilder.buildAppointmentBundle(
+                "mh-7", "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                srId, appt);
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(apptBundle), "fake-client", "999998", 1001, "corr-7");
+        assertThat(requestStore.get(srId).getStatus()).isEqualTo("booked");
+
+        // 8. send-communication-from-requester & 9. send-communication-from-provider
+        Communication reqComm = new Communication();
+        reqComm.setId("fake-comm-req");
+        reqComm.setStatus(Communication.CommunicationStatus.COMPLETED);
+        reqComm.addPayload().setContent(new StringType(CANARY_COMM));
+        PractitionerRole senderRole = new PractitionerRole();
+        senderRole.setId("fake-pr-1");
+        Bundle commReqBundle = EReferralMessageBundleBuilder.buildCommunicationBundle(
+                EReferralEventCode.SEND_COMMUNICATION_FROM_REQUESTER, "mh-8",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                srId, reqComm, senderRole);
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(commReqBundle), "fake-client", "999998", 1001, "corr-8");
+
+        Communication provComm = new Communication();
+        provComm.setId("fake-comm-prov");
+        provComm.setStatus(Communication.CommunicationStatus.COMPLETED);
+        provComm.addPayload().setContent(new StringType("FAKE Specialist clarification"));
+        Bundle commProvBundle = EReferralMessageBundleBuilder.buildCommunicationBundle(
+                EReferralEventCode.SEND_COMMUNICATION_FROM_PROVIDER, "mh-9",
+                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                srId, provComm, senderRole);
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(commProvBundle), "fake-client", "999998", 1001, "corr-9");
+        assertThat(commStore).containsKeys("fake-comm-req", "fake-comm-prov");
+
+        // 10. notify-data-correction (queues review without overwriting patient chart)
+        Bundle dcBundle = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_DATA_CORRECTION, "mh-10",
+                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, patient, List.of());
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(dcBundle), "fake-client", "999998", 1001, "corr-10");
+        assertThat(requestStore.get(srId).getStatus()).isEqualTo("data-correction-pending");
+
+        // 11. revoke-service-request -> MANDATORY ATOMIC PHI ERASURE
+        Bundle revokeBundle = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-11",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, null, List.of());
+        var revokeRes = messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(revokeBundle), "fake-client", "999998", 1001, "corr-11");
+        assertThat(revokeRes.responseJson()).contains("\"cancelled\"");
+
+        // Canary verification: ZERO PHI remains in request, communications, or questionnaire responses!
+        EReferralRequest tomb = requestStore.get(srId);
+        assertThat(tomb.isRevoked()).isTrue();
+        assertThat(tomb.getStatus()).isEqualTo(EReferralRequest.STATUS_REVOKED);
+        assertThat(tomb.getTaskStatus()).isEqualTo("cancelled");
+        assertThat(tomb.getRevokedAt()).isNotNull();
+        assertThat(tomb.getPayloadJson()).isNull();
+
+        for (EReferralCommunication c : commStore.values()) {
+            assertThat(c.isPayloadRedacted()).isTrue();
+            assertThat(c.getMessageText()).isNull();
+        }
+        for (EReferralQuestionnaireResponse q : qrStore.values()) {
+            assertThat(q.getResponseJson()).isNull();
+            assertThat(q.getNarrativeHtml()).isNull();
+            assertThat(q.getStatus()).isEqualTo("entered-in-error");
+        }
+        String allPersisted = requestStore.values() + "|" + commStore.values() + "|"
+                + qrStore.values() + "|" + msgLogStore.values();
+        assertThat(allPersisted)
+                .doesNotContain(CANARY_NAME)
+                .doesNotContain(CANARY_HIN)
+                .doesNotContain(CANARY_REASON)
+                .doesNotContain(CANARY_QR_ANSWER)
+                .doesNotContain(CANARY_COMM);
+    }
+
+    @Test
+    void shouldRejectInvalidBundlesAndExecuteZeroSqlOutsideOntario() {
+        // Invalid bundle type
+        Bundle searchset = new Bundle();
+        searchset.setType(Bundle.BundleType.SEARCHSET);
+        String badTypeJson = EReferralMessageBundleBuilder.encode(searchset);
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                badTypeJson, "fake-client", "999998", 1001, "corr-bad"))
+                .isInstanceOf(EReferralMessageValidationException.class)
+                .hasMessageContaining("Bundle.type");
+
+        // Appointment event missing Appointment resource
+        Bundle badAppt = new Bundle();
+        badAppt.setType(Bundle.BundleType.MESSAGE);
+        org.hl7.fhir.r4.model.MessageHeader mh = new org.hl7.fhir.r4.model.MessageHeader();
+        mh.setId("mh-bad-appt");
+        mh.setEvent(new Coding(EReferralEventCode.EVENT_CODE_SYSTEM, "notify-add-appointment", "Appt"));
+        badAppt.addEntry().setResource(mh);
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(badAppt), "fake-client", "999998", 1001, "corr-appt"))
+                .isInstanceOf(EReferralMessageValidationException.class)
+                .hasMessageContaining("Appointment");
+
+        // Zero SQL outside Ontario
+        SmartFeatureAvailability bcAvail = mock(SmartFeatureAvailability.class);
+        when(bcAvail.isOntarioBillingRegion()).thenReturn(false);
+        SmartPlatformConfigDao freshConfigDao = mock(SmartPlatformConfigDao.class);
+        EReferralDirectMessagingService bcService = new EReferralDirectMessagingService(
+                bcAvail, freshConfigDao, requestDao, messageLogDao, communicationDao, qrDao,
+                revocationService, new SdcQuestionnaireService(), null, null, null, null, fixedClock);
+        assertThatThrownBy(() -> bcService.processInboundMessage(badTypeJson, "c", "1", 1, "corr-bc"))
+                .isInstanceOf(EReferralMessageValidationException.class);
+        verify(freshConfigDao, never()).findSingleton();
+    }
+
+    @Test
+    void shouldEnforceSmartScopeAndFhirContentTypeInProcessMessageDispatcher() throws Exception {
+        FhirProcessMessageDispatcher dispatcher = new FhirProcessMessageDispatcher(messagingService);
+        assertThat(dispatcher.handles("/$process-message", "POST")).isTrue();
+        assertThat(dispatcher.handles("/$process-message", "GET")).isFalse();
+
+        // Read-only scope must be refused with 403 insufficient_scope
+        SmartAuthorizationService.SmartPrincipal readOnlyPrincipal = new SmartAuthorizationService.SmartPrincipal(
+                "grant-1", "client-1", "999998", 1, 1001, null, null, "patient/Patient.r", null, "NATIVE_MFA");
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/carlos/fhir/r4/$process-message");
+        req.setContentType("application/fhir+json; fhirVersion=4.0");
+        MockHttpServletResponse resp = new MockHttpServletResponse();
+        assertThatThrownBy(() -> dispatcher.handle(req, resp, readOnlyPrincipal, "/$process-message", "corr-scope"))
+                .isInstanceOf(SmartProtocolException.class)
+                .hasMessageContaining("scope");
+
+        // Write scope with valid bundle returns 200 application/fhir+json
+        SmartAuthorizationService.SmartPrincipal writePrincipal = new SmartAuthorizationService.SmartPrincipal(
+                "grant-2", "client-1", "999998", 1, 1001, null, null,
+                "user/Bundle.c user/ServiceRequest.crus", null, "NATIVE_MFA");
+        Bundle addBundle = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-disp-1",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                buildFakeServiceRequest("fake-sr-disp-1", "eReferral"), buildFakePatient("1001"), List.of());
+        req.setContent(EReferralMessageBundleBuilder.encode(addBundle).getBytes(StandardCharsets.UTF_8));
+        dispatcher.handle(req, resp, writePrincipal, "/$process-message", "corr-ok");
+        assertThat(resp.getStatus()).isEqualTo(200);
+        assertThat(resp.getContentType()).startsWith("application/fhir+json");
+        assertThat(resp.getContentAsString()).contains("notify-add-process-request");
+    }
+
+    @Test
+    void shouldEnforceSmartPatientIsolation3903AuthAnd409RevokedImmutability_andPurgeStagedAttachments() {
+        // Phase C M3 & NEW-BLOCKER-2: wire real EReferralStagedAttachmentPurger with EReferAttachmentDataDao
+        // and an UNMODIFIABLE attachments list so calling staged.getAttachments().clear() would immediately fail!
+        io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao attDao =
+                mock(io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDao.class);
+        io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao attDataDao =
+                mock(io.github.carlos_emr.carlos.commn.dao.EReferAttachmentDataDao.class);
+        io.github.carlos_emr.carlos.commn.model.EReferAttachment stagedBatch =
+                new io.github.carlos_emr.carlos.commn.model.EReferAttachment();
+        stagedBatch.setId(505);
+        stagedBatch.setDemographicNo(1001);
+        stagedBatch.setArchived(false);
+        io.github.carlos_emr.carlos.commn.model.EReferAttachmentData childRow =
+                new io.github.carlos_emr.carlos.commn.model.EReferAttachmentData(stagedBatch, 777, "DOC");
+        stagedBatch.setAttachments(List.of(childRow));
+        when(attDao.getRecentByDemographic(org.mockito.ArgumentMatchers.eq(1001), any()))
+                .thenReturn(stagedBatch)
+                .thenReturn(null);
+        when(attDao.find(Integer.valueOf(505))).thenReturn(stagedBatch);
+        revocationService.setStagedAttachmentPurger(
+                new io.github.carlos_emr.carlos.integration.ereferral.service.EReferralStagedAttachmentPurger(
+                        requestDao, attDao, attDataDao));
+
+        // Phase C B3a: patient/* SMART token bound to 1001 MUST NOT create or mutate Patient 2002
+        SmartAuthorizationService.SmartPrincipal pat1001Principal = new SmartAuthorizationService.SmartPrincipal(
+                "g-pat-1001", "client-1", "999998", 1, 1001, null, null,
+                "patient/Bundle.c patient/ServiceRequest.crus", null, "NATIVE_MFA");
+        Bundle addPat2002 = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-cross-2002",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                buildFakeServiceRequest("fake-sr-2002", "eReferral"), buildFakePatient("2002"), List.of());
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(addPat2002), pat1001Principal, "corr-b3-cross"))
+                .isInstanceOf(EReferralMessageValidationException.class)
+                .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(403));
+
+        // Phase C B3b: user/* SMART token lacking #3903 chart authorization for Patient 2002 -> 403
+        SmartAuthorizationService.SmartPrincipal userPrincipal = new SmartAuthorizationService.SmartPrincipal(
+                "g-user-1", "client-1", "999998", 1, null, null, null,
+                "user/Bundle.c user/ServiceRequest.crus", null, "NATIVE_MFA");
+        assertThatThrownBy(() -> messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(addPat2002), userPrincipal, "corr-b3-3903"))
+                .isInstanceOf(EReferralMessageValidationException.class)
+                .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus()).isEqualTo(403));
+
+        // Create and revoke a valid referral for Patient 1001 -> child removed via EReferAttachmentDataDao & parent archived
+        String srId = "fake-sr-immut-1";
+        ServiceRequest sr = buildFakeServiceRequest(srId, "eReferral");
+        Patient pat1001 = buildFakePatient("1001");
+        Bundle createBundle = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-immut-add",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, pat1001, List.of());
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(createBundle), pat1001Principal, "corr-immut-add");
+
+        Bundle revBundle = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.REVOKE_SERVICE_REQUEST, "mh-immut-rev",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, null, List.of());
+        messagingService.processInboundMessage(
+                EReferralMessageBundleBuilder.encode(revBundle), pat1001Principal, "corr-immut-rev");
+        assertThat(requestStore.get(srId).isRevoked()).isTrue();
+        assertThat(stagedBatch.isArchived()).isTrue();
+        verify(attDataDao).removeFromPendingQueue(childRow);
+        verify(attDao).merge(stagedBatch);
+
+        // Phase C B3c: ALL inbound mutations against already-revoked ServiceRequest MUST fail closed with 409!
+        Bundle reAdd = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.ADD_SERVICE_REQUEST, "mh-immut-readd",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, pat1001, List.of());
+        Bundle dataCorr = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_DATA_CORRECTION, "mh-immut-dc",
+                "https://source.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                sr, pat1001, List.of());
+        ServiceRequest routed = new ServiceRequest();
+        routed.setId("fake-ci-rev");
+        routed.setStatus(ServiceRequest.ServiceRequestStatus.ACTIVE);
+        routed.addBasedOn(new Reference("ServiceRequest/" + srId));
+        Bundle routing = EReferralMessageBundleBuilder.buildServiceRequestBundle(
+                EReferralEventCode.NOTIFY_ADD_SERVICE_RECORD, "mh-immut-route",
+                "https://intake.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                routed, null, List.of());
+        Bundle taskUpd = EReferralMessageBundleBuilder.buildTaskBundle(
+                EReferralEventCode.NOTIFY_UPDATE_PROCESS_REQUEST, "mh-immut-task", null,
+                "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                srId, Task.TaskStatus.ACCEPTED, EReferralRequest.WORKFLOW_EREFERRAL, null, false);
+        Appointment appt = new Appointment();
+        appt.setId("fake-appt-rev");
+        appt.setStatus(Appointment.AppointmentStatus.BOOKED);
+        appt.setStart(Date.from(Instant.parse("2027-02-01T14:00:00Z")));
+        Bundle addAppt = EReferralMessageBundleBuilder.buildAppointmentBundle(
+                "mh-immut-appt", "https://target.example.test/fhir/r4", "https://emr.example.test/carlos/fhir/r4",
+                srId, appt);
+
+        for (Bundle forbidden : List.of(reAdd, dataCorr, routing, taskUpd, addAppt)) {
+            assertThatThrownBy(() -> messagingService.processInboundMessage(
+                    EReferralMessageBundleBuilder.encode(forbidden), pat1001Principal, "corr-immut-409"))
+                    .isInstanceOf(EReferralMessageValidationException.class)
+                    .satisfies(ex -> assertThat(((EReferralMessageValidationException) ex).getHttpStatus())
+                            .isEqualTo(409));
+        }
+        assertThat(requestStore.get(srId).isRevoked()).isTrue();
+    }
+
+    private static ServiceRequest buildFakeServiceRequest(String id, String categoryCode) {
+        ServiceRequest sr = new ServiceRequest();
+        sr.setId(id);
+        sr.setStatus(ServiceRequest.ServiceRequestStatus.ACTIVE);
+        sr.setIntent(ServiceRequest.ServiceRequestIntent.ORDER);
+        sr.addIdentifier(new Identifier().setSystem("urn:fake:placer").setValue("FAKE-PLACER-1"));
+        sr.addCategory(new CodeableConcept().addCoding(new Coding("urn:fake:cat", categoryCode, categoryCode)));
+        sr.addReasonCode(new CodeableConcept().setText(CANARY_REASON));
+        return sr;
+    }
+
+    private static Patient buildFakePatient(String id) {
+        Patient p = new Patient();
+        p.setId(id);
+        p.addIdentifier(new Identifier().setSystem(EReferralEventCode.ONTARIO_HCN_SYSTEM).setValue(CANARY_HIN));
+        p.addName().setFamily(CANARY_NAME).addGiven("FAKE");
+        return p;
+    }
+
+    private static QuestionnaireResponse buildFakeQr(String id) {
+        QuestionnaireResponse qr = new QuestionnaireResponse();
+        qr.setId(id);
+        qr.setQuestionnaire("https://eforms.example.test/Questionnaire/fake-cardio");
+        qr.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.COMPLETED);
+        qr.addItem().setLinkId("reason").setText("Clinical Reason")
+                .addAnswer().setValue(new StringType(CANARY_QR_ANSWER));
+        return qr;
+    }
+}
