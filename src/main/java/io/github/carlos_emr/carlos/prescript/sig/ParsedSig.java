@@ -54,7 +54,12 @@ import java.util.List;
  *                                {@code CALCULABLE}
  * @param clarifications          List&lt;SigClarification&gt; questions to surface on the Rx card; each
  *                                {@link SigClarification#message()} is the prompt shown
- * @param residualNumericTokens   List&lt;SigToken&gt; unconsumed numeric tokens flagged by safety accounting
+ * @param residualNumericTokens   List&lt;SigToken&gt; the numbers of the dosing clause no parser read
+ *                                ({@link ResidualNumberValidator}); while one is left the parse
+ *                                suggests no quantity ({@code suggestedQuantity} {@code null},
+ *                                {@code MANUAL_ONLY}, no suggestion sites). Each token's span indexes
+ *                                the administration text of the document it was read in: the whole
+ *                                direction's, or a taper step's own
  * @param reversedBounds          boolean {@code true} when a written dose range has max below min
  * @param customNote              boolean {@code true} when product context marks a custom note
  * @param tapered                 boolean {@code true} when parsed as a multi-step tapering course
@@ -165,9 +170,11 @@ public record ParsedSig(
      * @param duration      String calendar course length text
      * @param durationUnit  String calendar course unit ({@code D}, {@code W}, {@code M})
      * @param treatmentDays BigDecimal exact count of active dosing days within the calendar course
+     * @param span          TextSpan where the cycle and its course are written, in the dosing text the
+     *                      schedule was read from (a prefix of the step's administration text)
      * @since 2026-12-15
      */
-    public record IntermittentCourse(String duration, String durationUnit, BigDecimal treatmentDays) {}
+    public record IntermittentCourse(String duration, String durationUnit, BigDecimal treatmentDays, TextSpan span) {}
 
     /**
      * Single ordered dosing step inside a prescription (analogous to one FHIR {@code Dosage} sequence entry).

@@ -81,7 +81,8 @@ class SigArchitectureUnitTest {
     private static final Pattern IMPORT = Pattern.compile("(?m)^import\\s++(?:static\\s++)?([\\w.]++)");
     /** The segmentation questions a document answers once: a call of any of them, by name. */
     private static final Pattern SEGMENTATION_CALL = Pattern.compile("\\b(administrationText|splitTaperSteps"
-            + "|isTaperEndMarker|laterDoseSentenceBreak|dosingClause|splitClauses|clauseSpans|firstSentenceBreak)\\s*+\\(");
+            + "|isTaperEndMarker|laterDoseSentenceBreak|dosingClause|splitClauses|clauseSpans|firstSentenceBreak"
+            + "|dispensedCourseStart)\\s*+\\(");
     /** A call that lexes a text: the lexer itself, or a method that lexes for its caller, by name. */
     private static final Pattern LEXING_CALL =
             Pattern.compile("\\b(tokenize|lexed|clauseTokens|withoutClosingStop)\\s*+\\(");
@@ -213,13 +214,15 @@ class SigArchitectureUnitTest {
      * administration text, the taper steps, a step's dosing clause, its end marker, its first
      * sentence break and the clauses of the directions are derived is decided once per document,
      * in {@code document} and the step readings it calls ({@code SigDocument}), and the clause spans
-     * the directions are lexed by in {@code clauseTokens}, which both the document and the audit
-     * use. The other entries
+     * the directions are lexed by in {@code clauseTokens}, which the document uses. The other entries
      * are the questions a parse still asks of a text no document holds: a taper step with its
      * blanks set aside or with an inherited route ({@code inheritTaperContext}, {@code readTaper},
-     * {@code eyeSitesOf}), the dosing clause after the frequency a parse read
-     * ({@code parseSingleStep}), and the public audit of any text. A new caller, in any class or any
-     * method, fails here until it is reviewed and listed.
+     * {@code eyeSitesOf}), and the dosing clause after the frequency a parse read
+     * ({@code parseSingleStep}), and the sentences of that clause after the first, which the residual
+     * number check walks once to set aside a note sentence no parser read from ({@code unreadNumbers}),
+     * and, once a number is left over, where the administration text set a dispensing schedule aside,
+     * whose course belongs to the supply note ({@code dispensedCourse}).
+     * A new caller, in any class or any method, fails here until it is reviewed and listed.
      */
     private static final Map<String, Set<String>> SIG_PARSER_SEGMENTATION = Map.of(
             "document", Set.of("administrationText", "splitTaperSteps", "dosingClause", "splitClauses"),
@@ -229,8 +232,9 @@ class SigArchitectureUnitTest {
             "inheritTaperContext", Set.of("dosingClause"),
             "readTaper", Set.of("dosingClause"),
             "parseSingleStep", Set.of("dosingClause"),
-            "clauseTokens", Set.of("clauseSpans"),
-            "auditResidualNumericTokens", Set.of("splitClauses"));
+            "unreadNumbers", Set.of("firstSentenceBreak"),
+            "dispensedCourse", Set.of("dispensedCourseStart"),
+            "clauseTokens", Set.of("clauseSpans"));
 
     /**
      * Comments and string literals are blanked first, so a Javadoc link that names a method is not a call.
@@ -279,8 +283,6 @@ class SigArchitectureUnitTest {
                     + " site rule reads its whole input, so a pass over all clauses would let one decide another"),
             Map.entry("SigParser.java#eyeSitesOf calls tokenize x1", "a taper step text with an inherited route"
                     + " that this parse composed; no document holds it"),
-            Map.entry("SigParser.java#auditResidualNumericTokens calls clauseTokens x1", "the public audit of"
-                    + " any text it is given; no document holds it"),
             Map.entry("SigLexer.java#tokenize calls tokenize x1", "the one-argument overload, which hands its"
                     + " input to the two-argument one with no context"),
             Map.entry("SigLexer.java#withoutClosingStop calls tokenize x1", "a dotted spelling without the full"
@@ -369,7 +371,8 @@ class SigArchitectureUnitTest {
             Map.entry("SigClauseSplitter", Set.of("DoseConditionParser", "DailyLimitParser")));
     private static final Set<String> COMPONENTS = Set.of(
             "SigParser", "SigLexer", "SigClauseSplitter", "ScheduleParser", "DoseParser", "RouteResolver",
-            "EyeSiteResolver", "DoseConditionParser", "DailyLimitParser", "DispenseCountParser", "DispenseCalculator");
+            "EyeSiteResolver", "DoseConditionParser", "DailyLimitParser", "DispenseCountParser", "DispenseCalculator",
+            "ResidualNumberValidator");
     /** Words that only a word list holds: a route code, a frequency code, a dose unit and a number word. */
     private static final Set<String> LISTED_WORDS = Set.of("po", "bid", "tab", "one");
 

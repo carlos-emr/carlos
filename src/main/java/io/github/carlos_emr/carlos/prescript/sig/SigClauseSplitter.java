@@ -480,6 +480,27 @@ public final class SigClauseSplitter {
      * @return String administration text ready for step and schedule parsing
      */
     public String administrationText(String written) {
+        return administration(written, null);
+    }
+
+    /**
+     * Where {@link #administrationText} set a dispensing schedule aside
+     * ({@code (dispense 8 tablets for 5 days)} is read as {@code (  for 5 days)}): the offset, in the
+     * administration text, of the space written in its place, before the course the schedule was
+     * dispensed for. The course stays in the text for the schedule to be read from; when it is not,
+     * it still belongs to the supply note, not to the dose.
+     *
+     * @param written String raw instruction text
+     * @return int the offset in {@code administrationText(written)}, or {@code -1} when no dispensing
+     *         schedule was set aside
+     */
+    public int dispensedCourseStart(String written) {
+        int[] dispensedAt = {-1};
+        administration(written, dispensedAt);
+        return dispensedAt[0];
+    }
+
+    private String administration(String written, int[] dispensedAt) {
         if (written == null || written.isEmpty()) {
             return "";
         }
@@ -503,6 +524,9 @@ public final class SigClauseSplitter {
         text = stripTestSupplyUse(text);
         Matcher supply = DISPENSING_SCHEDULE.matcher(text);
         if (supply.find() && hasSchedule(text.substring(0, supply.start()))) {
+            if (dispensedAt != null) {
+                dispensedAt[0] = supply.start();
+            }
             text = supply.replaceFirst(" ");
         }
         return text;

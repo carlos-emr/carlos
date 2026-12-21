@@ -593,8 +593,10 @@ class RxUtilInstrucParserUnitTest extends CarlosUnitTestBase {
             "1000 mg #30 tabs po tid x 7 days | 1 | 1 | 21",
             "1000 mg dispense 30 tabs po tid x 7 days | 1 | 1 | 21",
             "1000 mg dispense 30 tabs po tid x 4 weeks; follow up in 7 days | 1 | 1 | 84",
-            "1000 mg po tid x 7 days (2 tabs) | 1 | 1 | 21",
-            "1000 mg 1 tab or 2 tabs po tid x 7 days | 1 | 1 | 21"
+            // A second count no parser reads ("(2 tabs)", "or 2 tabs") may be the dose: the dose read is
+            // kept, and no quantity is suggested while that number is unread (R8).
+            "1000 mg po tid x 7 days (2 tabs) | 1 | 1 | 0",
+            "1000 mg 1 tab or 2 tabs po tid x 7 days | 1 | 1 | 0"
         })
         void shouldUseExplicitCount_whenStrengthIsFollowedByCountedDoseForm(String instructions,
                 float minimum, float maximum, String quantity) {

@@ -46,15 +46,26 @@ class DailyLimitParserUnitTest {
         String written = "Take 1-2 tabs Q4H PRN. Max 8 tablets per day. Do not exceed 4 tabs in 24 hours";
 
         assertThat(limits.limits(written))
-                .containsExactly(new DailyLimit("8", "tablets"), new DailyLimit("4", "tabs"));
+                .containsExactly(new DailyLimit("8", "tablets", new TextSpan(23, 44)),
+                        new DailyLimit("4", "tabs", new TextSpan(46, 78)));
         assertThat(limits.hasLimit(written)).isTrue();
+    }
+
+    @Test
+    void shouldReportTheCeilingWhereItIsWritten_afterABoundSetAsideInANote() {
+        // The note's "up to twice" is set aside before the ceilings are read; the span of the
+        // ceiling after it still indexes the directions as written.
+        String written = "Take 1 tab daily, check BP up to twice daily, max 8 tablets per day";
+
+        assertThat(limits.limits(written)).containsExactly(new DailyLimit("8", "tablets", new TextSpan(46, 67)));
+        assertThat(written.substring(46, 67)).isEqualTo("max 8 tablets per day");
     }
 
     @Test
     void shouldReadCeilingWithoutAmount_whenNoAmountADayIsWritten() {
         String written = "Take 1 tab up to twice daily";
 
-        assertThat(limits.limits(written)).containsExactly(new DailyLimit(null, null));
+        assertThat(limits.limits(written)).containsExactly(new DailyLimit(null, null, new TextSpan(11, 16)));
         assertThat(limits.hasLimit(written)).isTrue();
     }
 

@@ -1309,7 +1309,10 @@ class RxWriteScript2ActionCardCorrectionUnitTest extends CarlosUnitTestBase {
         action.setDosage("10 mg");
         action.setDurationUnit("D");
         action.setQuantity("30");
-        action.setSpecial("SYNTHETIC DRUG\nTake 1/2-2/3 Tabs PO OD\nQty:30\nRepeats:0");
+        // The directions are written so the parser reads every number in them: "1/2-2/3 Tabs" is a
+        // fraction range it does not read, and an unread number withholds the suggestion multiplier
+        // the duration below is derived with (rule R8).
+        action.setSpecial("SYNTHETIC DRUG\nTake 1/2 to 2/3 Tab PO OD\nQty:30\nRepeats:0");
 
         assertThat(action.execute()).isEqualTo("refresh");
         action.calculateStagedQuantity(card, "30");

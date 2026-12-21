@@ -46,9 +46,10 @@ public final class DailyLimitParser {
      * @param amount String the written amount (digits or a number word), or {@code null} when the
      *               ceiling states no amount a day
      * @param unit   String the word written after the amount, or {@code null} when none is written
+     * @param span   TextSpan where the ceiling is written in the text it was read from
      * @since 2026-12-20
      */
-    public record DailyLimit(String amount, String unit) {}
+    public record DailyLimit(String amount, String unit, TextSpan span) {}
 
     private static final Pattern NOTE_TEXT = Pattern.compile("(?:" + NON_DOSING_CLAUSE.pattern() + ")[^.,;()\\r\\n]*+", Pattern.CASE_INSENSITIVE);
     private static final Pattern NOTE_BOUND = Pattern.compile(
@@ -57,14 +58,16 @@ public final class DailyLimitParser {
 
     /**
      * Returns a matcher over daily dose limit clauses in {@code instructions}, ignoring bounds
-     * written inside monitoring or supply notes (such as {@code check BP up to twice daily}).
+     * written inside monitoring or supply notes (such as {@code check BP up to twice daily}). Such a
+     * bound is set aside as spaces of its own length, so the matcher's offsets index {@code instructions}.
      *
      * @param instructions String full written directions
      * @return Matcher matcher positioned at the start of normalized text
      */
     private Matcher dailyLimits(String instructions) {
         String text = NOTE_TEXT.matcher(instructions).replaceAll(note ->
-                Matcher.quoteReplacement(NOTE_BOUND.matcher(note.group()).replaceAll(" ")));
+                Matcher.quoteReplacement(NOTE_BOUND.matcher(note.group())
+                        .replaceAll(bound -> " ".repeat(bound.end() - bound.start()))));
         return DAILY_LIMIT.matcher(text);
     }
 
@@ -79,7 +82,7 @@ public final class DailyLimitParser {
         Matcher limit = dailyLimits(written);
         List<DailyLimit> found = new ArrayList<>();
         while (limit.find()) {
-            found.add(new DailyLimit(limit.group(1), limit.group(2)));
+            found.add(new DailyLimit(limit.group(1), limit.group(2), new TextSpan(limit.start(), limit.end())));
         }
         return List.copyOf(found);
     }

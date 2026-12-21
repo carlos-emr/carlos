@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.prescript.sig;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -57,9 +58,18 @@ public final class EyeSiteResolver {
      *
      * @param text        String dosing text without trailing course drop count or opposite-eye warning
      * @param courseCount String trailing course drop count digits, or {@code null} when absent
+     * @param spans       List&lt;TextSpan&gt; where the drop counts the eye reading reads are written: the
+     *                    trailing course drop count, two equal per-eye doses, and a drop total or its
+     *                    allocation between the eyes; offsets in the dosing clause the clause was read from
      * @since 2026-12-15
      */
-    public record EyeDoseClause(String text, String courseCount) {}
+    public record EyeDoseClause(String text, String courseCount, List<TextSpan> spans) {
+
+        /** Copies {@code spans}. */
+        public EyeDoseClause {
+            spans = List.copyOf(spans);
+        }
+    }
 
     private static final Pattern EYE_DIRECTION =
             Pattern.compile("\\b(?:eyes?|ophthalmic|ocular|drops?|gtts?|instill)\\b", Pattern.CASE_INSENSITIVE);
@@ -260,9 +270,50 @@ public final class EyeSiteResolver {
             }
         }
         Matcher course = COURSE_DROP_COUNT.matcher(dosing);
-        return course.find()
-                ? new EyeDoseClause(dosing.substring(0, course.start(1)), course.group(2))
-                : new EyeDoseClause(dosing, null);
+        if (!course.find()) {
+            return new EyeDoseClause(dosing, null, dropCountSpans(dosing));
+        }
+        String text = dosing.substring(0, course.start(1));
+        List<TextSpan> spans = new ArrayList<>(dropCountSpans(text));
+        spans.add(new TextSpan(course.start(1), course.end(1)));
+        return new EyeDoseClause(text, course.group(2), spans);
+    }
+
+    /**
+     * Where the drop counts {@link #dispensingSites} reads in {@code dosing} are written: two equal
+     * per-eye doses ({@code 1 drop right eye and 1 drop left eye}), a total allocated between the eyes
+     * or broken down per eye, the drop counts written after either that are checked against it, and
+     * a drop total. Each is read only to count sites, so its span is
+     * reported whichever answer the count gives.
+     */
+    private List<TextSpan> dropCountSpans(String dosing) {
+        List<TextSpan> spans = new ArrayList<>();
+        if (separateEyeDoses(dosing) == EyePair.EQUAL) {
+            Matcher amounts = EYE_AMOUNT.matcher(dosing);
+            while (amounts.find()) {
+                spans.add(new TextSpan(amounts.start(), amounts.end()));
+            }
+        }
+        int laterFrom = -1;
+        for (Pattern counted : List.of(ALLOCATED_DROPS, PER_EYE_WITH_TOTAL, TOTAL_DROPS)) {
+            Matcher found = counted.matcher(dosing);
+            while (found.find()) {
+                spans.add(new TextSpan(found.start(), found.end()));
+                if (counted != TOTAL_DROPS && laterFrom < 0) {
+                    laterFrom = found.end();
+                }
+            }
+        }
+        if (laterFrom >= 0) {
+            // The drop counts written after an allocation or a per-eye breakdown are each read to
+            // check they restate it (hasOtherDropCountAfter): "4 drops total, 2 drops each eye,
+            // 2 drops OU".
+            Matcher later = LATER_DROP_COUNT.matcher(dosing).region(laterFrom, dosing.length());
+            while (later.find()) {
+                spans.add(new TextSpan(later.start(), later.end()));
+            }
+        }
+        return List.copyOf(spans);
     }
 
     /**

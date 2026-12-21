@@ -61,6 +61,17 @@ public final class DoseConditionParser {
                     + "\\h*+(?:[<>=\\u2264\\u2265]|(?:above|below|over|under|high(?:er)?|low(?:er)?|(?:greater|more|less|fewer|higher|lower)\\h++than)\\b)",
             Pattern.CASE_INSENSITIVE);
 
+    /**
+     * The value a condition is measured against, read directly after it: one number or a range
+     * ({@code 140}, {@code 120-140}, {@code 2.0 to 3.0}), with an optional comparison sign and the
+     * readings, verb and comparison word {@link #THRESHOLD_AFTER} reads.
+     */
+    private static final Pattern THRESHOLD_VALUE = Pattern.compile(
+            THRESHOLD_QUALIFIER + THRESHOLD_VERB
+                    + "(?:\\h*+(?:[<>=\\u2264\\u2265]++|(?:above|below|over|under|between|(?:greater|more|less|fewer|higher|lower)\\h++than)\\b))?+"
+                    + "\\h*+\\d++(?:\\.\\d++)?+(?:\\h*+(?:-|to|and)\\h*+\\d++(?:\\.\\d++)?+)?+",
+            Pattern.CASE_INSENSITIVE);
+
     private static final Pattern HOLD_VERB = Pattern.compile("\\b(?:withhold|hold|skip|omit)\\b", Pattern.CASE_INSENSITIVE);
     private static final Set<String> HOLD_NEGATION_WORDS = Set.of("not", "never", "avoid", "don't", "dont", "can't", "cant", "cannot");
     /** Joins that keep a list of verbs under one negation: {@code do not crush, chew or split}. */
@@ -203,6 +214,25 @@ public final class DoseConditionParser {
             }
         }
         return found;
+    }
+
+    /**
+     * Finds the earliest clinical condition in {@code text}, as {@link #findMeasurementCondition(String)}
+     * does, together with the value it is measured against when one is written directly after it
+     * ({@code if BP 120-140}, {@code if INR 2.0-3.0}, {@code hold if SBP < 100}). The span says
+     * where the condition and its threshold are written, so that their numbers are known to be
+     * read; nothing else is decided by it.
+     *
+     * @param text String text to inspect
+     * @return TextSpan span of the condition and its threshold, or {@code null} when there is no condition
+     */
+    public TextSpan findMeasurementConditionWithThreshold(String text) {
+        TextSpan condition = findMeasurementCondition(text);
+        if (condition == null) {
+            return null;
+        }
+        Matcher value = THRESHOLD_VALUE.matcher(text).region(condition.end(), text.length());
+        return value.lookingAt() ? new TextSpan(condition.start(), value.end()) : condition;
     }
 
     /**

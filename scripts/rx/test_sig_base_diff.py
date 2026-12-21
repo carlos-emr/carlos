@@ -304,9 +304,24 @@ class SigBaseDiffTest(unittest.TestCase):
         question = 'Write one supported administration frequency for each dosing step.'
         base = dict(NO_DOSE, ex='0/1', exmin='0/1', viol='[' + question + ']', sites='1', clar=question)
         self.assertEqual(self.classify_one(sig, base, dict(base, sites='0')), ({'B34': 1}, 0))
-        # Without a save blocker a withheld multiplier is not this rule's.
+        # Without a save blocker a withheld multiplier is not this rule's: with a number written it is
+        # B37's (a number no parser read), and with none written it is explained by no rule.
         unblocked = dict(base, viol='[]', clar='<null>')
-        self.assertEqual(self.classify_one(sig, unblocked, dict(unblocked, sites='0')), ({}, 1))
+        self.assertEqual(self.classify_one(sig, unblocked, dict(unblocked, sites='0')), ({'B37': 1}, 0))
+        self.assertEqual(self.classify_one('Qty: tabs', unblocked, dict(unblocked, sites='0')), ({}, 1))
+
+    def test_no_suggestion_while_a_number_is_unread(self):
+        sig = 'Take 1 tab 2 BID x 7 days'
+        withheld = dict(PLAIN, qty='0', sites='0', findDur='<null>', whole='<null>')
+        self.assertEqual(self.classify_one(sig, PLAIN, withheld), ({'B37': 1}, 0))
+        # The quantity is withheld only while the dose and the frequency it is computed from are read.
+        self.assertEqual(self.classify_one(sig, PLAIN, dict(withheld, freq='')), ({}, 1))
+        self.assertEqual(self.classify_one(sig, PLAIN, dict(withheld, qty='14', findDur='14', whole='15',
+                                                            sites='1')), ({}, 1))
+        # A duration and a whole-unit count go only with the multiplier.
+        self.assertEqual(self.classify_one(sig, PLAIN, dict(PLAIN, qty='0', findDur='<null>')), ({}, 1))
+        # B37 changes no other answer.
+        self.assertEqual(self.classify_one(sig, PLAIN, dict(withheld, route='')), ({}, 1))
 
     def classify_full(self, sig, base, now, form='TABLET', dosage=''):
         """(claims, shared, unclassified count) of one row, each map holding only the rules it names."""

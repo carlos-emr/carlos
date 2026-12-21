@@ -52,6 +52,20 @@ class DoseConditionParserUnitTest {
     }
 
     @Test
+    void shouldReportTheThresholdWithTheCondition_whenAValueOrRangeFollowsIt() {
+        String range = "Take 1 tablet BID if BP 120-140 for 7 days";
+        assertThat(conditions.findMeasurementConditionWithThreshold(range)).isEqualTo(new TextSpan(18, 31));
+        String decimal = "Take 1 tablet daily if INR 2.0 to 3.0 for 7 days";
+        assertThat(conditions.findMeasurementConditionWithThreshold(decimal)).isEqualTo(new TextSpan(20, 37));
+        String compared = "Take 1 tab daily; if SBP < 100 hold";
+        assertThat(conditions.findMeasurementConditionWithThreshold(compared)).isEqualTo(new TextSpan(18, 30));
+        String bare = "Take 1 tab daily if BP high";
+        assertThat(conditions.findMeasurementConditionWithThreshold(bare))
+                .isEqualTo(conditions.findMeasurementCondition(bare));
+        assertThat(conditions.findMeasurementConditionWithThreshold("Take 1 tab daily x 7 days")).isNull();
+    }
+
+    @Test
     @DisplayName("should read a supply range after a label as a supply, and one amount after a colon as a dose")
     void shouldFindNoAdditionalDose_whenALabelOpensASupplyRange() {
         String range = "Take as directed\nQty:30-60 tablets Repeats:0";

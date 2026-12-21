@@ -52,7 +52,7 @@ class SigDocumentUnitTest {
     /** A step as {@code SigParser} reads it; only the text, its dosing clause and its end marker matter here. */
     private SigStep step(int index, String text) {
         String dosing = splitter.dosingClause(text);
-        return new SigStep(index, text, dosing, new EyeDoseClause(dosing, null), splitter.isTaperEndMarker(text),
+        return new SigStep(index, text, dosing, new EyeDoseClause(dosing, null, List.of()), splitter.isTaperEndMarker(text),
                 -1, -1, List.of());
     }
 

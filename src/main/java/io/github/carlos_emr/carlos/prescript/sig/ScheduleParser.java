@@ -70,6 +70,9 @@ public final class ScheduleParser {
      *                          or {@code null}; equal to {@code frequencySpan} unless the schedule is withheld
      * @param doseFrequencyCode String canonical code of the written frequency, or {@code ""}; equal to
      *                          {@code frequencyCode} unless the schedule is withheld
+     * @param frequencyRangeSpan TextSpan where a range of frequencies ({@code Q4-6H},
+     *                          {@code 1-2 times daily}) is written that was read and withholds the
+     *                          frequency, or {@code null}
      * @since 2026-12-15
      */
     public record ScheduleResult(
@@ -80,7 +83,8 @@ public final class ScheduleParser {
             IntermittentCourse intermittent,
             String doseRoute,
             TextSpan doseFrequencySpan,
-            String doseFrequencyCode) {
+            String doseFrequencyCode,
+            TextSpan frequencyRangeSpan) {
 
         ScheduleResult(String route, TextSpan frequencySpan, String frequencyCode, SigClarification clarification) {
             this(route, frequencySpan, frequencyCode, clarification, null);
@@ -88,7 +92,8 @@ public final class ScheduleParser {
 
         ScheduleResult(String route, TextSpan frequencySpan, String frequencyCode, SigClarification clarification,
                 IntermittentCourse intermittent) {
-            this(route, frequencySpan, frequencyCode, clarification, intermittent, route, frequencySpan, frequencyCode);
+            this(route, frequencySpan, frequencyCode, clarification, intermittent, route, frequencySpan, frequencyCode,
+                    null);
         }
 
         /**
@@ -98,7 +103,7 @@ public final class ScheduleParser {
          */
         static ScheduleResult withheld(SigClarification clarification, ScheduleResult written) {
             return new ScheduleResult("", null, "", clarification, null,
-                    written.route(), written.frequencySpan(), written.frequencyCode());
+                    written.route(), written.frequencySpan(), written.frequencyCode(), written.frequencyRangeSpan());
         }
     }
 
@@ -108,9 +113,12 @@ public final class ScheduleParser {
      * @param duration          String duration value text ({@code "0"} when omitted or alternate)
      * @param durationUnit      String unit code ({@code D}, {@code W}, {@code M}, or {@code ""})
      * @param alternateDuration boolean {@code true} when a range of durations (e.g. {@code 5-7 days}) was written
+     * @param span              TextSpan where the course that was read is written (the course, the
+     *                          {@code n/7} shorthand, the range of durations, or the intermittent
+     *                          course), in the dosing text it was read from; {@code null} when none was read
      * @since 2026-12-15
      */
-    public record DurationResult(String duration, String durationUnit, boolean alternateDuration) {}
+    public record DurationResult(String duration, String durationUnit, boolean alternateDuration, TextSpan span) {}
 
     private static final String CLOCK_TIME =
             "(?:[0-9]{1,2}(?::[0-9]{2})?\\h*+[ap]\\.?m\\.?|[0-9]{1,2}:[0-9]{2}|[0-2][0-9][0-5][0-9])";
@@ -292,9 +300,11 @@ public final class ScheduleParser {
         String duration = "0";
         String durationUnit = "";
         String durationUnitSpec = "";
+        TextSpan span = null;
         if (intermittent != null) {
             duration = intermittent.duration();
             durationUnit = intermittent.durationUnit();
+            span = intermittent.span();
         } else {
             Matcher course = COURSE.matcher(dosing);
             while (course.find()) {
@@ -310,6 +320,7 @@ public final class ScheduleParser {
                 String amount = course.group(1);
                 duration = amount.startsWith(".") ? "0" + amount : amount;
                 durationUnitSpec = course.group(2);
+                span = new TextSpan(course.start(), course.end());
                 break;
             }
             if (durationUnitSpec.isEmpty()) {
@@ -320,6 +331,7 @@ public final class ScheduleParser {
                     boolean dated = !introduced && DATE_WORDS.contains(lowerCase(wordBefore(dosing, shorthand.start(2))));
                     if ((introduced || afterFrequency) && !dated && !isTimingInterval(dosing, shorthand.start(2))) {
                         duration = shorthand.group(2);
+                        span = new TextSpan(shorthand.start(2), shorthand.end());
                         durationUnitSpec = switch (shorthand.group(3)) {
                             case "7" -> "days";
                             case "52" -> "weeks";
@@ -338,11 +350,13 @@ public final class ScheduleParser {
                 durationUnit = String.valueOf(Character.toUpperCase(durationUnitSpec.charAt(0)));
             }
         }
-        boolean alternateDuration = ALTERNATE_DURATION.matcher(dosing).find();
+        Matcher alternate = ALTERNATE_DURATION.matcher(dosing);
+        boolean alternateDuration = alternate.find();
         if (alternateDuration) {
             duration = "0";
+            span = new TextSpan(alternate.start(), alternate.end());
         }
-        return new DurationResult(duration, durationUnit, alternateDuration);
+        return new DurationResult(duration, durationUnit, alternateDuration, span);
     }
 
     /**
@@ -444,7 +458,7 @@ public final class ScheduleParser {
             String weeks = weekly.group(2);
             BigDecimal treatmentDays = new BigDecimal(weeks).multiply(BigDecimal.valueOf(daysPerWeek));
             return new ScheduleResult(schedule.route(), rate, schedule.frequencyCode(), null,
-                    new IntermittentCourse(weeks, "W", treatmentDays));
+                    new IntermittentCourse(weeks, "W", treatmentDays, new TextSpan(rate.end(), dosing.length())));
         }
         return clarifyIntermittent(dosing, schedule.route(), eyeContext);
     }
@@ -471,7 +485,8 @@ public final class ScheduleParser {
                 if (cycles[0].signum() > 0 && cycles[1].signum() == 0) {
                     BigDecimal treatmentDays = new BigDecimal(cycles[0].multiply(BigInteger.valueOf(onDays)));
                     return new ScheduleResult(schedule.route(), rate, schedule.frequencyCode(), null,
-                            new IntermittentCourse(courseAmount, courseUnit, treatmentDays));
+                            new IntermittentCourse(courseAmount, courseUnit, treatmentDays,
+                                    new TextSpan(rate.end(), dosing.length())));
                 }
             }
         }
@@ -499,7 +514,8 @@ public final class ScheduleParser {
                 if (cycles[0].signum() > 0 && cycles[1].signum() == 0) {
                     BigDecimal treatmentDays = new BigDecimal(cycles[0].multiply(BigInteger.valueOf(7)));
                     return new ScheduleResult(schedule.route(), rate, schedule.frequencyCode(), null,
-                            new IntermittentCourse(courseAmount, courseUnit, treatmentDays));
+                            new IntermittentCourse(courseAmount, courseUnit, treatmentDays,
+                                    new TextSpan(rate.end(), dosing.length())));
                 }
             }
         }
@@ -548,7 +564,12 @@ public final class ScheduleParser {
             return new ScheduleResult(route, null, "", SigClarification.ALLOCATION);
         }
         boolean eyeOrOd = hasOd || eyeContext || eyeResolver.isEyeSite(route);
-        if (FREQUENCY_RANGE.matcher(dosing).find() || hasVariableSchedule(dosing)) {
+        Matcher range = FREQUENCY_RANGE.matcher(dosing);
+        if (range.find()) {
+            return new ScheduleResult(route, null, "", eyeOrOd ? SigClarification.FREQUENCY : null, null,
+                    route, null, "", new TextSpan(range.start(), range.end()));
+        }
+        if (hasVariableSchedule(dosing)) {
             return new ScheduleResult(route, null, "", eyeOrOd ? SigClarification.FREQUENCY : null);
         }
         Matcher ceiling = DAILY_LIMIT.matcher(dosing);
