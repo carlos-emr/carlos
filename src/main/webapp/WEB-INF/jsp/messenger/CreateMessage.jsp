@@ -266,6 +266,7 @@
     <script src="<%=request.getContextPath() %>/library/dompurify/purify.min.js"></script>
     <script src="<%=request.getContextPath() %>/library/toastui/toastui-editor-all.min.js"></script>
     <script src="<%= request.getContextPath() %>/messenger/messenger-common.js"></script>
+    <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/share/javascript/messengerMarkdown.js"></script>
     <c:set var="langCode"><fmt:message key="global.i18nLanguagecode"/></c:set>
     <c:if test="${langCode != 'en-GB'}">
     <script src="<%=request.getContextPath() %>/library/toastui/i18n/${fn:escapeXml(langCode)}.js"></script>
@@ -438,7 +439,9 @@ function validateFields() {
         if (typeof editor !== 'undefined') {
             // A refused send restores a draft, so do not add the blank line used
             // before a fresh reply's quote: it would become part of the retry.
-            editor.setMarkdown((submissionerror ? "" : "<br>") + document.getElementsByName("message")[0].value);
+            // literalEntities keeps a typed entity such as "&amp;" as typed in the quote (#7425).
+            editor.setMarkdown((submissionerror ? "" : "<br>")
+                + carlosMessengerMarkdown.literalEntities(document.getElementsByName("message")[0].value));
             editor.moveCursorToStart();
         }
 
