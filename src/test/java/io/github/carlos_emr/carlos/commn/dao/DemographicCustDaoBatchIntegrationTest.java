@@ -64,16 +64,22 @@ class DemographicCustDaoBatchIntegrationTest extends CarlosTestBase {
     @Test
     @DisplayName("should read every chunk when the list exceeds one batch")
     void shouldReadEveryChunk_whenListExceedsOneBatch() {
-        persist(81021, "FAKE first");
+        // The numbers are sorted before they are split: 69999 opens the first chunk and 81022
+        // closes the last, so a skipped chunk at either end loses a row.
+        persist(69999, "FAKE first");
         persist(81022, "FAKE last");
         List<Integer> ids = new ArrayList<>();
-        ids.add(81021);
+        ids.add(81022);
         for (int i = 0; i < DemographicCustDaoImpl.DEMOGRAPHIC_BATCH_SIZE + 3; i++) {
             ids.add(70000 + i);
         }
-        ids.add(81022);
+        ids.add(69999);
 
-        assertThat(demographicCustDao.findByDemographicNos(ids)).containsOnlyKeys(81021, 81022);
+        Map<Integer, DemographicCust> found = demographicCustDao.findByDemographicNos(ids);
+
+        assertThat(found).containsOnlyKeys(69999, 81022);
+        assertThat(found.get(69999).getAlert()).isEqualTo("FAKE first");
+        assertThat(found.get(81022).getAlert()).isEqualTo("FAKE last");
     }
 
     @Test

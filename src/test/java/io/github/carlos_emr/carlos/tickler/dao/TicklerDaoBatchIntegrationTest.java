@@ -71,15 +71,22 @@ class TicklerDaoBatchIntegrationTest extends TicklerDaoBaseIntegrationTest {
     @DisplayName("should ignore invalid numbers and read every chunk")
     void shouldReadEveryChunk_whenListExceedsOneBatch() {
         Date scheduleDay = day(2026, Calendar.DECEMBER, 21);
-        tickler(91021, "FAKE first", Tickler.STATUS.A, scheduleDay);
-        tickler(91022, "FAKE last", Tickler.STATUS.A, scheduleDay);
-        List<Integer> ids = new ArrayList<>(Arrays.asList(null, 0, -1, 91021));
+        // The numbers are sorted before they are split: 59999 opens the first chunk and 91022
+        // closes the last, so a skipped chunk at either end loses a patient.
+        Tickler first = tickler(59999, "FAKE first", Tickler.STATUS.A, scheduleDay);
+        tickler(91021, "FAKE middle", Tickler.STATUS.A, scheduleDay);
+        Tickler last = tickler(91022, "FAKE last", Tickler.STATUS.A, scheduleDay);
+        List<Integer> ids = new ArrayList<>(Arrays.asList(null, 0, -1, 91021, 91022));
         for (int i = 0; i < io.github.carlos_emr.carlos.commn.dao.TicklerDaoImpl.DEMOGRAPHIC_BATCH_SIZE + 2; i++) {
             ids.add(60000 + i);
         }
-        ids.add(91022);
+        ids.add(59999);
 
-        assertThat(ticklerDao.findActiveByDemographicNosAndDate(ids, scheduleDay)).containsOnlyKeys(91021, 91022);
+        Map<Integer, List<Tickler>> found = ticklerDao.findActiveByDemographicNosAndDate(ids, scheduleDay);
+
+        assertThat(found).containsOnlyKeys(59999, 91021, 91022);
+        assertThat(found.get(59999)).extracting(Tickler::getId).containsExactly(first.getId());
+        assertThat(found.get(91022)).extracting(Tickler::getId).containsExactly(last.getId());
     }
 
     @Test

@@ -140,17 +140,22 @@ class OscarAppointmentDaoProviderRangeIntegrationTest extends CarlosTestBase {
     @Test
     @DisplayName("should read providers in chunks and keep the documented order across chunks")
     void shouldKeepOrderAcrossChunks_whenProvidersExceedOneBatch() {
+        // Provider numbers are sorted before they are split: 960001 opens the first chunk and
+        // PROVIDER_A and PROVIDER_C close the last. The first chunk's visit is a day later, so the
+        // date-first order holds only when the chunks are merged and sorted together, and a skipped
+        // chunk at either end loses a visit.
+        Appointment early = persist("960001", tuesday, 7, 0, "t", null);
         Appointment a = persist(PROVIDER_A, monday, 9, 0, "t", null);
         Appointment c = persist(PROVIDER_C, monday, 8, 0, "t", null);
         List<String> providers = new ArrayList<>();
         for (int i = 0; i < OscarAppointmentDaoImpl.PROVIDER_BATCH_SIZE + 5; i++) {
             providers.add(String.format("97%04d", i));
         }
-        providers.addAll(Arrays.asList(PROVIDER_C, null, PROVIDER_A, PROVIDER_A));
+        providers.addAll(Arrays.asList(PROVIDER_C, null, PROVIDER_A, PROVIDER_A, "960001"));
 
-        List<Appointment> found = oscarAppointmentDao.findByProvidersAndDateRange(providers, monday, monday, 0, null);
+        List<Appointment> found = oscarAppointmentDao.findByProvidersAndDateRange(providers, monday, tuesday, 0, null);
 
-        assertThat(found).extracting(Appointment::getId).containsExactly(a.getId(), c.getId());
+        assertThat(found).extracting(Appointment::getId).containsExactly(a.getId(), c.getId(), early.getId());
     }
 
     @Test
