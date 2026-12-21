@@ -65,6 +65,30 @@
         return end > i ? end : -1;
     }
 
+    function isEscaped(text, at) {
+        var count = 0;
+        while (at - count - 1 >= 0 && text.charAt(at - count - 1) === '\\') count++;
+        return count % 2 === 1;
+    }
+
+    // Whether the "]" at i closes link text: an unescaped "[" before it in the same paragraph,
+    // counting nested brackets.
+    function closesLinkText(text, i) {
+        var depth = 0;
+        for (var k = i - 1; k >= 0; k--) {
+            var ch = text.charAt(k);
+            if (ch === '\n' && text.charAt(k - 1) === '\n') return false;
+            if ((ch !== '[' && ch !== ']') || isEscaped(text, k)) continue;
+            if (ch === ']') depth++;
+            else if (depth-- === 0) return true;
+        }
+        return false;
+    }
+
+    // Whether an inline link whose destination ends at i is closed: optional whitespace, an
+    // optional title in quotes or parentheses, then ")".
+    var LINK_TAIL = /^[ \t]*\n?[ \t]*(?:(?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\((?:[^()\\]|\\.)*\))[ \t]*\n?[ \t]*)?\)/;
+
     // Where a link destination, autolink or reference definition starting at i ends, or -1.
     function protectedEnd(text, i) {
         var ch = text.charAt(i);
@@ -73,9 +97,11 @@
             return autolink ? i + autolink[0].length : -1;
         }
         if (ch === ']' && text.charAt(i + 1) === '(') {
+            if (!closesLinkText(text, i)) return -1;
             var start = i + 2;
             while (text.charAt(start) === ' ' || text.charAt(start) === '\t') start++;
-            return destinationEnd(text, start);
+            var end = destinationEnd(text, start);
+            return end > 0 && LINK_TAIL.test(text.slice(end)) ? end : -1;
         }
         if (i === 0 || text.charAt(i - 1) === '\n') {
             var reference = REFERENCE.exec(text.slice(i));

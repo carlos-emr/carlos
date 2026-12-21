@@ -82,6 +82,19 @@ test('escapes after a bracket or angle bracket that does not start a link', () =
   assert.equal(literalEntities('<b>&amp;</b>'), '<b>\\&amp;</b>');
 });
 
+// WYSIWYG text keeps "[" and "](" as typed, so the helper sees them: only a complete inline link
+// has a destination to leave alone (#7455 review).
+test('escapes the text of an unopened or unfinished inline link', () => {
+  assert.equal(literalEntities('](AT&amp;T)'), '](AT\\&amp;T)');
+  assert.equal(literalEntities('[report](/report?a=1&amp;b=2'), '[report](/report?a=1\\&amp;b=2');
+  assert.equal(literalEntities('[a] then ](x&amp;y)'), '[a] then ](x\\&amp;y)');
+});
+
+test('leaves the destination of a complete inline link with a title alone', () => {
+  assert.equal(literalEntities('[x](/a?b=1&amp;c=2 "FAKE title")'), '[x](/a?b=1&amp;c=2 "FAKE title")');
+  assert.equal(literalEntities('[x [y]](/a&amp;b)'), '[x [y]](/a&amp;b)');
+});
+
 // The editor's Markdown tab can hold code blocks a line-start fence does not open: an indented
 // block, or a fence inside a quote or a list item. CommonMark shows a backslash there literally.
 test('leaves an indented code block alone', () => {
