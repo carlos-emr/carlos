@@ -1,0 +1,144 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+This documentation is published under the GNU Affero General Public License
+version 3 or (at your option) any later version.
+See https://www.gnu.org/licenses/agpl-3.0.en.html
+
+CARLOS EMR Project
+https://github.com/carlos-emr/carlos
+-->
+
+# Schedule Workspace
+
+The Schedule Workspace is an opt-in calendar for the provider schedule. It shows the same
+appointments as the legacy day sheet, and adds a provider week view, a timeline, drag-and-drop
+moves and resizing. It is built on FullCalendar 7.2.0, which is shipped inside CARLOS: the page
+loads nothing from any other site.
+
+The legacy schedule stays the default. Nothing changes for a provider until they turn the
+workspace on, and every workspace page has an **Open legacy schedule** link.
+
+| I want to… | Start here |
+| --- | --- |
+| Try the workspace or turn it off again | [Turn it on](#turn-it-on) |
+| Make it the default for the whole clinic | [Clinic default](#clinic-default) |
+| Learn what each view and button does | [Using the workspace](#using-the-workspace) |
+| Know what differs from the legacy schedule | [Differences from the legacy schedule](#differences-from-the-legacy-schedule) |
+| Trace a request, review permissions or change the code | [Design](design.md) |
+| Follow the release work | [Issue #7452](https://github.com/carlos-emr/carlos/issues/7452), [PR #7453](https://github.com/carlos-emr/carlos/pull/7453) |
+
+## Turn it on
+
+1. Open **Preferences** from the schedule and go to the **Schedule** section.
+2. Set **Open Schedule in Modern Calendar (Preview)** to **Yes** and save.
+3. Open the schedule as usual. It now opens in the workspace.
+
+To go back, set the same preference to **No**. To look at the legacy schedule once without
+changing the preference, use **Open legacy schedule** in the workspace toolbar. It keeps the
+date, view, provider, group and site.
+
+**Confirm before moving billed or cross-provider appointments** is on by default. While it is on,
+the workspace asks before it moves a billed appointment or moves an appointment to another
+provider.
+
+## Clinic default
+
+A provider who never chose gets the clinic default. It is off unless the clinic sets it. To make
+the workspace the default, add this row to the `SystemPreferences` table:
+
+```sql
+INSERT INTO SystemPreferences (name, `value`, updateDate)
+VALUES ('schedule_workspace_default_enabled', 'true', NOW());
+```
+
+A provider who saved **Yes** or **No** in Preferences keeps their own choice. Saving the
+Preferences page without touching the workspace setting does not save a choice, so the clinic
+default keeps applying.
+
+## Using the workspace
+
+### Views
+
+| View | Shows | Needs |
+| --- | --- | --- |
+| **Day** | The providers of the selected group side by side, as on the legacy day sheet | `_day` read |
+| **Week** | One provider for five days, or seven when **Show Weekends in Week View** is on | `_day` read |
+| **Month** | Each provider's working days and the clinic holidays | `_month` read |
+| **Timeline** | The day sheet with providers as rows | `_day` read |
+
+Every view needs `_appointment` read. Moving, resizing and changing a status need `_appointment`
+write.
+
+### What the day sheet shows
+
+The workspace draws each appointment from the same data as the legacy day sheet:
+
+- the patient's name, the reason and the status icon;
+- the markers (`!`, `A`, `N`, `*`, `$`, `#` and the stop sign);
+- the site and most responsible provider colours;
+- the links: encounter, billing, master record, Rx, eForms, forms and quick links.
+
+The tooltip lines follow the legacy order. The template colours, the scheduled hours, the
+holidays and the appointment counts in the provider headers are also the legacy ones.
+
+An appointment for a patient you may not see is shown as **Occupied (Restricted)**. It has its
+time only: no name, no reason and no links.
+
+### Toolbar
+
+- **Previous / Today / Next**: move by a day, a week or a month, as the view does. The
+  multiplier box moves several at once, as on the legacy page.
+- **Group and site selectors**: the same choices as the legacy selectors. A group you pick is
+  saved to your preferences when you have `_pref` write, so the legacy schedule opens on it too.
+  Without `_pref` write it applies to this session only, and the page says so.
+- **View all**: show providers who are not scheduled that day.
+- **Quick search**: find a patient, then book their next available slot.
+- **Refresh** reloads the schedule. The page also refreshes on the clinic's
+  `refresh.appointmentprovideradminday.jsp` interval. A background refresh does not keep an idle
+  session alive.
+
+### Mouse and keyboard
+
+- Click a status icon to move the appointment to its next status. If someone changed it in the
+  meantime, the workspace refuses the change and reloads.
+- Drag an appointment to move it, or drag its bottom edge to change its length. A move the
+  template forbids is refused with the template's reason. A move that overlaps another
+  appointment, or that the template allows only after a prompt, asks first. An appointment
+  cannot cross midnight.
+- Click an empty slot, or a time in the time column when one provider is shown, to book an
+  appointment there.
+- Click a week number in the month view to open that week, and a day number to open that day.
+- The legacy keyboard shortcuts work. Each is Alt with the letter your language's bundle assigns
+  (in English: Alt+C calendar, Alt+N month, Alt+T today, Alt+V view all, Alt+S search, Alt+I
+  ticklers, Alt+L inbox, Alt+M messages, Alt+O consultations, Alt+R reports, Alt+P preferences,
+  Alt+A administration, Alt+D documents, Alt+E resources, Alt+H help, Alt+W workflow; Alt+B billing
+  in the month view; Ctrl+Q logs out). Shortcuts do nothing while you type in a field.
+- `*` shows or hides the reasons, when the clinic has
+  `TOGGLE_REASON_BY_PROVIDER` on. The choice is remembered per provider in the browser, as on the
+  legacy page.
+
+### Open legacy schedule
+
+The link opens `/provider/providercontrol?scheduleView=legacy` with the current date, view,
+provider, group and site. `scheduleView=legacy` tells the schedule's routing not to send you back
+to the workspace.
+
+## Differences from the legacy schedule
+
+- **Moves are checked on the server.** A move or resize carries the version of the appointment
+  the page drew. If someone else edited it in the meantime, the move is refused and the page
+  reloads; it never overwrites a newer edit.
+- **Patient data is loaded in batches.** The legacy page reads each patient once per appointment.
+  The workspace reads each range's patients, alerts and ticklers in a few queries.
+- **A missing part says so.** If ticklers, prevention warnings, alerts or notes cannot be loaded,
+  the schedule still opens and a notice names what is missing. It does not look like "no
+  ticklers".
+- **A background refresh is not activity.** The legacy page's refresh keeps a session alive. The
+  workspace's does not, so the inactivity timeout still applies.
+- **Strict Content Security Policy.** The page runs no inline script and loads nothing from
+  another site. See [Design](design.md#content-security-policy).
+
+The appointment popups themselves (add, edit, search, group records, repeat booking) are the
+legacy ones, unchanged.

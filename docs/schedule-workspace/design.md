@@ -1,0 +1,197 @@
+<!--
+SPDX-License-Identifier: AGPL-3.0-or-later
+Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+
+This documentation is published under the GNU Affero General Public License
+version 3 or (at your option) any later version.
+See https://www.gnu.org/licenses/agpl-3.0.en.html
+
+CARLOS EMR Project
+https://github.com/carlos-emr/carlos
+-->
+
+# Schedule Workspace design
+
+This page is for developers who change the Schedule Workspace or review its security. The user
+guide is [README.md](README.md). The original plan, with the reasons for each decision, is
+[the implementation plan](../superpowers/plans/2026-12-21-schedule-workspace-fullcalendar.md).
+
+## The rules the design keeps
+
+1. **The legacy schedule does not change.** `providercontrol.jsp`,
+   `appointmentprovideradminday.jsp`, `appointmentprovideradminmonth.jsp`, `schedulePage.js.jsp`,
+   `appointmentFormsLinks.jspf` and `appointmentPregnancy.jspf` are not edited. The only change on
+   the legacy path is the routing seam in `ViewProviderControl2Action`, which sends a provider who
+   chose the workspace to `/schedule/workspace`.
+2. **Off by default.** `UserProperty.SCHEDULE_WORKSPACE_ENABLED` (`schedule_open_workspace`) wins
+   when saved; otherwise the clinic default `schedule_workspace_default_enabled` applies, and it
+   is off when absent (`ScheduleWorkspacePreferenceResolver`).
+3. **No patient data in the page.** The page carries settings, labels and selector choices only.
+   Appointments come from `/schedule/workspace/events`, checked on every request.
+4. **The page enforces its own Content Security Policy** and loads nothing from another origin.
+5. **Writes go through the existing services.** A move uses `ScheduleManager.updateAppointment`,
+   the same locked, versioned, archived and audited edit as the Edit Appointment form. A status
+   change uses `AppointmentStatusTransitionService`, as the legacy status icon does.
+
+## Routes
+
+All routes are in `struts-scheduling.xml`. Each action is a Spring prototype bean in
+`io.github.carlos_emr.carlos.schedule.workspace`.
+
+| Route | Method | Privilege | Action | Answer |
+| --- | --- | --- | --- | --- |
+| `/schedule/workspace` | GET, HEAD | `_appointment r`, then the view's object | `ViewScheduleWorkspaceAction` | `WEB-INF/jsp/schedule/workspace.jsp` |
+| `/schedule/workspace/events` | GET, HEAD | as above | `ScheduleWorkspaceEventsAction` | `ScheduleRangeDto` JSON |
+| `/schedule/workspace/poll` | GET, HEAD | as above | `ScheduleWorkspaceEventsAction` | the same JSON; not counted as activity by `LoginFilter` |
+| `/schedule/workspace/status` | POST | `_appointment w` | `ScheduleWorkspaceStatusAction` | the stored status |
+| `/schedule/workspace/move` | POST | `_appointment w` | `ScheduleWorkspaceMoveAction` | the new version |
+| `/schedule/workspace/context` | POST | `_appointment r` (and `_pref w` to save) | `ScheduleWorkspaceContextAction` | the context now |
+
+The view's object is `_day` for the day, week and timeline views and `_month` for the month view
+(`ScheduleWorkspaceMode`). A failed privilege check throws
+`SecurityException("missing required sec object (_x)")`. The write actions refuse anything but
+POST with 405 and `Allow: POST`, and are registered in
+`MutatorActionGetRejectionContractUnitTest`. Every JSON answer is `no-store` and `nosniff`, and
+each action returns `NONE` after writing it.
+
+### Status codes the page relies on
+
+| Status | Meaning | The page |
+| --- | --- | --- |
+| 400 | malformed fields | shows the failure |
+| 401 | no session (AJAX) | offers **Sign in** |
+| 403 | missing privilege, a column not offered, or a CSRF refusal | shows the failure; a CSRF refusal asks to reload |
+| 404 | the appointment is gone | reloads the range |
+| 409 | stale: the version, status or provider changed | reloads the range |
+| 422 | refused by a rule (`crossesMidnight`, `templateSameDay`, `templateSameWeek`, `invalidTransition`) | names the rule |
+| 428 | needs confirmation (overlap, a `Yes` or on-call template) | asks once, then sends again with `acknowledged=1` |
+
+## The read path
+
+```text
+ScheduleWorkspaceEventsAction
+  -> ScheduleWorkspaceRequestValidator   method, session, _appointment r, view object, dates, range width
+  -> ScheduleRangeComposer
+       ScheduleWorkspaceSettingsLoader   one preference row, one batch of user properties, clinic properties
+       ScheduleResourceResolver          provider columns, groups and sites (the legacy day page's rules)
+       ScheduleShiftLoader               scheduled days and holidays, one query each
+       OscarAppointmentDao               the visible columns' appointments, one query
+       ScheduleDayDataLoader             demographics, alerts, ticklers, preventions in batches
+       ScheduleReferenceLoader           template codes and reason labels, held for a minute
+       ScheduleTemplateComposer          the template strip
+       ScheduleAppointmentComposer       each appointment cell, as data
+  -> ScheduleRangeDto (JSON)
+```
+
+`ScheduleRangeDto` carries the mode, the dates, the slot grid, `canEdit`, the provider columns
+with their per-day counts, the appointments, the template intervals, the month view's shifts, the
+holidays and `warnings`. A source that fails to load (ticklers, prevention warnings, alerts and
+notes, MRP colours, pregnancy forms) is left out and named in `warnings`; the page then shows a
+notice. Demographics are the schedule itself, so their failure fails the request.
+
+A patient the caller may not read is drawn as a restricted block: its column and times only, no
+name, reason, tooltip or link. It still counts in the provider header, as on the legacy page.
+
+Times are wall-clock times with no zone, as the legacy schedule shows them (`ScheduleWallClock`).
+The appointment table stores the last minute (`09:14`); the calendar uses an exclusive end
+(`09:15`), so a read adds a minute and a write takes it off again.
+
+## The write path
+
+`ScheduleMoveValidator` checks a move in this order:
+
+1. every field is well formed, including the version the page drew (400);
+2. the target column is one the caller's selector offers (403);
+3. the interval is not empty and ends on the day it starts (422 `crossesMidnight`);
+4. the target slot's template rule: `Day` and `Wk` codes refuse a date outside their window
+   (422), and a `Yes` code, or an on-call `Onc` code on another day, needs confirmation (428);
+5. an overlap with another active appointment of that provider needs confirmation (428).
+
+`ScheduleWorkspaceMoveAction` then calls `ScheduleManager.updateAppointment`, which locks the row,
+checks the version (409 when it changed), archives the old row and checks the caller's write
+access to the patient under the lock.
+
+The confirmations for billed appointments and moves to another provider are asked in the browser,
+before the request is sent, when the provider's **Confirm before moving billed or cross-provider
+appointments** preference is on.
+
+## The page
+
+`ViewScheduleWorkspaceAction` validates the request, remembers an offered `site`, builds
+`ScheduleWorkspaceViewModel` with `ScheduleWorkspaceViewModelAssembler`, and sets the CSP header.
+`workspace.jsp` is scriptlet-free. It writes the toolbar, the selectors, the clinic messages and
+one JSON settings block, which the scripts read through the DOM.
+
+The scripts in `src/main/webapp/js/schedule-workspace/` are plain browser modules on
+`window.CarlosScheduleWorkspace`:
+
+| File | Does |
+| --- | --- |
+| `workspace-api.js` | `fetch` for GET and POST, the CSRF header, and the failure kinds (`session`, `csrf`, `forbidden`, `notFound`, `stale`, `invalid`, `badRequest`, `confirm`, `failed`) |
+| `workspace-renderers.js` | builds every cell, header and tooltip from DOM nodes and text only; never `innerHTML` with data |
+| `workspace-toolbar.js` | dates, jumps, the multiplier, the calendar popup and the legacy link |
+| `workspace-calendar.js` | the FullCalendar instance, loading, polling, drag and drop, status clicks and booking |
+| `workspace-quicksearch.js` | patient search and next available slot |
+| `workspace-sync.js` | the main menu's tab counts and alerts, and the schedule navigation mode |
+| `workspace-shortcuts.js` | the legacy Alt-key shortcuts and the `*` reason toggle |
+
+Each file has a Node test under `scripts/schedule-workspace-*.test.js`.
+
+### Content Security Policy
+
+```text
+script-src 'self' 'nonce-<per response>'; script-src-attr 'none';
+style-src-elem 'self'; style-src-attr 'unsafe-inline';
+connect-src 'self'; img-src 'self' data:; font-src 'self'
+```
+
+Browsers apply it together with the baseline policy every response carries. The nonce admits only
+the two inline blocks the shared CSRF bootstrap (`csrf-token.jspf`) and the logout broadcast
+write; the page publishes it as the `cspNonce` request attribute before the include, as
+`docs/csrf-protection-architecture.md` requires. FullCalendar positions events with `style`
+attributes, so `style-src-attr` allows them; no `<style>` element and no inline script is
+allowed.
+
+### FullCalendar
+
+FullCalendar 7.2.0 and its scheduler plugin are vendored under
+`src/main/webapp/library/fullcalendar/7.2.0/`, with the locales the bundles need and the classic
+theme. The scheduler is used under its AGPL-3.0 licence key, offline. See the
+[vendor README](../../src/main/webapp/library/fullcalendar/7.2.0/README.md) to upgrade it.
+
+Every script and style sheet the page loads carries a SHA-384 `integrity` attribute.
+`scripts/schedule-workspace-integrity.js` writes and checks them:
+
+```bash
+node scripts/schedule-workspace-integrity.js --write   # after changing a vendored or workspace file
+node scripts/schedule-workspace-integrity.js           # check (also run by its Node test)
+```
+
+## Labels
+
+The page and script labels are `schedule.workspace.*` keys in the five
+`oscarResources_{en,es,fr,pl,pt_BR}.properties` bundles, plus legacy keys the legacy page already
+uses. The assembler removes markup and decodes HTML character references from the legacy values,
+because several translations carry `<u>` underlines and numeric entities. The scripts set labels
+with `textContent` only.
+
+## Tests
+
+| Layer | Tests |
+| --- | --- |
+| DAO batch queries | `OscarAppointmentDaoProviderRangeIntegrationTest`, `DemographicCustDaoBatchIntegrationTest`, `TicklerDaoBatchIntegrationTest` |
+| Routing and preferences | `ViewProviderControlWorkspaceRoutingUnitTest`, `ScheduleViewRouteUnitTest`, `ScheduleWorkspacePreferenceResolverUnitTest`, `ProviderPropertyActionFullFormUnitTest`, `LoginFilterUnitTest` |
+| Server side | `Schedule*UnitTest` and `*ActionUnitTest` in `src/test/java/io/github/carlos_emr/carlos/schedule/workspace/` |
+| Write contract | `MutatorActionGetRejectionContractUnitTest` |
+| Scripts | `scripts/schedule-workspace-*.test.js`, `scripts/main-menu-csp.test.js` |
+| Browser | `scripts/schedule-workspace-playwright-checks.js` (in `scripts/playwright-suite.json`) |
+
+```bash
+mvn test -Dtest='Schedule*UnitTest,*Workspace*Test'
+node --test scripts/schedule-workspace-*.test.js
+BASE_URL=http://127.0.0.1:8080/carlos node scripts/schedule-workspace-playwright-checks.js
+```
+
+The browser check turns the workspace on for the test user, adds FAKE appointments, and checks
+every view, a status change, a move, the reason toggle and the legacy link. It fails on any CSP
+violation, console error or request to another origin, and removes what it added.
