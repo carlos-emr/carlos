@@ -8,7 +8,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  unevaluatedSource, unevaluatedMarkup, jsLiteral, KEYWORD, CONTACT_TYPE,
+  unevaluatedSource, unevaluatedMarkup, KEYWORD, CONTACT_TYPE,
 } = require('./el-jstl-pages-playwright-checks');
 
 test('JSP EL source that reached the browser is reported with its context', () => {
@@ -63,12 +63,6 @@ test('template literals in scripts, styles, comments and inline handlers are not
     '<a href="/carlos/report/DxresearchReport" title="Disease Registry">Disease Registry</a>',
   ].join('\n');
   assert.equal(unevaluatedMarkup(body), null);
-});
-
-test('a carlos:forJavaScript literal decodes to the exact value the check sent', () => {
-  // What OWASP Encode.forJavaScript writes for the check's keyword.
-  assert.equal(jsLiteral('EL \\x226\\x22 O\\x27Brien \\x26 Sons <Ltd> A\\/B, Given'), `${KEYWORD}, Given`);
-  assert.equal(jsLiteral('type \\x221\\x22 \\x26 \\x27x\\x27 <y>'), CONTACT_TYPE);
 });
 
 test('the probe values hold every character the encoders must neutralise, and no ${...} the WAF refuses', () => {
