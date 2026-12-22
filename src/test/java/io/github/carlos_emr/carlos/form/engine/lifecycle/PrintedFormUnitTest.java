@@ -63,10 +63,10 @@ class PrintedFormUnitTest {
                 {"id": "fake-paper", "pages": [{"items": [{"id": "drugs", "type": "group", "text": "FAKE drugs", "max": 5, "items": [{"id": "drug", "type": "string", "text": "FAKE drug"}]},
                    {"id": "note", "type": "text", "text": "FAKE note"}]}],
                  "reports": {"reports": {
-                   "marks": {"unplaced": [{"item": "drug", "print": "omit"}], "sheets": [{"id": "a", "marks": [{"kind": "text", "value": {"item": "note"}, "x": 50, "y": 700},
+                   "marks": {"unplaced": [{"item": "drug", "print": "omit", "reason": "FAKE"}], "sheets": [{"id": "a", "marks": [{"kind": "text", "value": {"item": "note"}, "x": 50, "y": 700},
                      {"kind": "caption", "text": "No medication", "when": {"eq": [{"countRows": "drugs"}, 0]}, "x": 50, "y": 600}]}]},
-                   "document": {"unplaced": [{"item": "note", "print": "omit"}], "sheets": [{"id": "a", "body": [{"kind": "repeat", "group": "drugs", "items": [{"kind": "field", "item": "drug"}], "empty": ["No medication"]}]}]},
-                   "strict": {"checks": [{"refuseWhen": {"gt": [{"countRows": "drugs"}, 3]}, "message": "FAKE too many"}], "unplaced": [{"item": "drug", "print": "omit"}, {"item": "note", "print": "omit"}], "sheets": [{"id": "a", "marks": []}]}}}}
+                   "document": {"unplaced": [{"item": "note", "print": "omit", "reason": "FAKE"}], "sheets": [{"id": "a", "body": [{"kind": "repeat", "group": "drugs", "items": [{"kind": "field", "item": "drug"}], "empty": ["No medication"]}]}]},
+                   "strict": {"checks": [{"refuseWhen": {"gt": [{"countRows": "drugs"}, 3]}, "message": "FAKE too many"}], "unplaced": [{"item": "drug", "print": "omit", "reason": "FAKE"}, {"item": "note", "print": "omit", "reason": "FAKE"}], "sheets": [{"id": "a", "marks": []}]}}}}
                 """);
         if (damaged) site.damaged(plan, values("note", "FAKE"), Set.of("drug"));
         else {
