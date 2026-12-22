@@ -29,6 +29,7 @@ import java.util.Map;
 import jakarta.servlet.jsp.PageContext;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.owasp.csrfguard.CsrfGuard;
 import org.springframework.mock.web.MockBodyContent;
@@ -44,6 +45,44 @@ import static org.mockito.Mockito.when;
 
 @Tag("unit")
 class DemographicPhonePostbackUnitTest {
+    @Test
+    void shouldSeedEmptyIsoLists_andRestoreExplicitClears() {
+        var request = new MockHttpServletRequest();
+        request.setParameter("province", "CA-BC");
+        request.setParameter("residentialProvince", "");
+        request.setParameter("fNationCom", "77");
+        var html = """
+                <form id="updatedelete">
+                <select name="province"></select><select name="residentialProvince"></select>
+                <select name="fNationCom"><option value="77">Test community</option></select>
+                </form>""";
+        var result = Jsoup.parse(DemographicPhonePostback.restore(html, request, "updatedelete", "csrf", Map.of()));
+        assertThat(result.select("[name=province]").attr("data-phone-postback")).isEqualTo("CA-BC");
+        assertThat(result.select("[name=residentialProvince]").hasAttr("data-phone-postback")).isTrue();
+        assertThat(result.select("[name=residentialProvince]").attr("data-phone-postback")).isEmpty();
+        assertThat(result.select("[name=fNationCom]").attr("data-phone-postback")).isEqualTo("77");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"YES, YES, false", "YES, NO, true", "NO, YES, true"})
+    void shouldKeepTheOriginalArchiveProgram_whenTheChartRemainsArchived(
+            String stored, String submitted, boolean recomputeProgram) {
+        var request = new MockHttpServletRequest();
+        request.setParameter("paper_chart_archived", submitted);
+        request.setParameter("paper_chart_archived_program", "posted");
+        String html = """
+                <form id="updatedelete">
+                  <select name="paper_chart_archived">
+                    <option value="YES" %s>Yes</option><option value="NO" %s>No</option>
+                  </select>
+                  <input type="hidden" name="paper_chart_archived_program" value="original">
+                </form>""".formatted("YES".equals(stored) ? "selected" : "", "NO".equals(stored) ? "selected" : "");
+        var result = Jsoup.parse(DemographicPhonePostback.restore(html, request, "updatedelete", "csrf", Map.of()));
+        assertThat(result.select("option[selected]").val()).isEqualTo(submitted);
+        assertThat(result.select("select").hasAttr("data-phone-postback")).isEqualTo(recomputeProgram);
+        assertThat(result.select("[name=paper_chart_archived_program]").val()).isEqualTo("original");
+    }
+
     @org.junit.jupiter.api.Test
     void shouldRestoreOnlySingleClearFlagsForRenderedConsentGroups() {
         var request = new MockHttpServletRequest();

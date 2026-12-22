@@ -378,7 +378,17 @@ async function main({cancellation}={}) {
       assert(!visibleMiddleware, 'A retired provider control remains on Configure Fax');
       assert(!/Choose how to connect/.test(text), 'Stale "Choose how to connect" copy still rendered');
       assert(!/Required for both provider types/.test(text), 'Stale "both provider types" copy still rendered');
-      assert(/connects directly to the SRFax API/.test(text), 'Missing direct-API note');
+      // #7213 removed the provider select and its "connects directly to the SRFax API" note: SRFax is the
+      // only provider, posted as a fixed hidden value, and the page shows the fixed API endpoint read-only.
+      const providerInputs = frame.locator('#configFrm [name="providerType"]');
+      assert((await providerInputs.count()) === 1, 'Configure Fax must post exactly one providerType');
+      assert((await providerInputs.getAttribute('type')) === 'hidden', 'providerType is no longer a fixed hidden value');
+      assert((await providerInputs.inputValue()) === 'SRFAX', 'Configure Fax does not post providerType=SRFAX');
+      assert(/SRFax API Endpoint/.test(text), 'Missing "SRFax API Endpoint" section');
+      const endpoint = frame.locator('#srfaxUrlInfo input[readonly]');
+      assert((await endpoint.count()) === 1, 'The SRFax API endpoint is not shown as a read-only field');
+      assert((await endpoint.inputValue()) === 'https://www.srfax.com/SRF_SecWebSvc.php',
+        'The read-only SRFax API endpoint is not the fixed SRFax address');
 
       // The connection test control is present and the account-number input is numeric-friendly.
       await frame.locator('#testSrfaxConnectionBtn').waitFor({ state: 'visible', timeout: 10000 });

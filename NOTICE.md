@@ -45,6 +45,15 @@ Dates are mostly taken from the copyright notices and may not reflect contributi
 All original copyright notices are preserved in source files as required by
 the GNU General Public License.
 
+## Database Files
+
+Most files under `database/mysql/` carry no notice of their own. Flyway
+migrations cannot be edited once published, and data files have no place for one.
+[`database/mysql/REUSE.toml`](database/mysql/REUSE.toml) records the SPDX licence
+and copyright holder for each of them, and marks data that came from other
+organizations. A file's own notice still applies where it has one. The licence
+texts are in [`LICENSES/`](LICENSES/).
+
 ## Trademark Notice
 
 "OSCAR" is an official mark of McMaster University. Any references to

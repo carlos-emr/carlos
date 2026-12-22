@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/UploadOlisNomenclature2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 67,
+    "lines": 65.67,
+    "instructions": 64.79,
+    "branches": 45.0,
+    "sourceBlob": "66c38cc03141a48c0ee7c6db13a86e230e5ee512"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

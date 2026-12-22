@@ -624,9 +624,9 @@ public class ScheduleService extends AbstractServiceImpl {
     public AppointmentExtResponse listAppointmentsByPeriodProvider(@PathParam(value = "sDate") String sDateStr,
                                                                    @PathParam(value = "eDate") String eDateStr,
                                                                    @PathParam(value = "providers") String providers) {
-        if (sDateStr == null || sDateStr.length() == 0
-                || eDateStr == null || sDateStr.length() == 0
-                || providers == null)
+        if (sDateStr == null || sDateStr.isEmpty()
+                || eDateStr == null || eDateStr.isEmpty()
+                || providers == null || providers.isBlank())
             throw new WebApplicationException(Response.status(Status.BAD_REQUEST).entity("Required path parameter is missing").build());
 
         try {

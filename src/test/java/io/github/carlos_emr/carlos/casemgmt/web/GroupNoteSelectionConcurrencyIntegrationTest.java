@@ -148,7 +148,7 @@ class GroupNoteSelectionConcurrencyIntegrationTest extends CaseManagementNoteDao
             List<?> bystanderBefore=entityManager.createNativeQuery("SELECT * FROM GroupNoteLink WHERE noteId=:id ORDER BY id").setParameter("id",bystander.getId().intValue()).getResultList();
             java.util.function.BiFunction<String,String,Callable<Result>> operation=(who,recipient)->()->{
                 label.set(who);
-                var request=new MockHttpServletRequest();request.setMethod("POST");request.setParameter("demographicNo","1");request.setParameter("noteId",source.getId().toString());request.setParameter("num_anonymous","0");
+                var request=new MockHttpServletRequest();request.setMethod("POST");request.setParameter("demographicNo","1");request.setParameter("noteId",source.getId().toString());
                 if(recipient!=null)request.setParameter("group_client_id",recipient);
                 ChartProgramContext.remember(request,"7");request.setParameter("chartContext",ChartProgramContext.token(request));
                 LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(),login);

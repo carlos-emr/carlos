@@ -148,4 +148,20 @@ class FaxDestinationUnitTest {
                 .containsExactlyInAnyOrder("14165550182", "4165550182");
         assertThat(FaxRouting.supportedAccounts(java.util.List.of(retired, other))).containsExactly(other);
     }
+
+    @org.junit.jupiter.api.Test
+    void shouldPreserveFormattedLegacyLines_inFaxRoutingMatching() {
+        FaxConfig retired = new FaxConfig();
+        retired.setFaxNumber("604-555-0101");
+        assertThat(FaxRouting.storedForms("604-555-0101"))
+                .containsExactlyInAnyOrder("6045550101", "16045550101", "604-555-0101");
+        assertThat(FaxRouting.ownsLine(retired, "604-555-0101")).isTrue();
+        assertThat(FaxRouting.ownsLine(retired, "6045550101")).isTrue();
+        assertThat(FaxRouting.ownsLine(retired, "+16045550101")).isTrue();
+        var blocked = FaxRouting.blockedLines(java.util.List.of(retired));
+        assertThat(FaxRouting.isBlocked(blocked, "604-555-0101")).isTrue();
+        assertThat(FaxRouting.isBlocked(blocked, "+16045550101")).isTrue();
+        assertThat(FaxRouting.isBlocked(blocked, "6045550101")).isTrue();
+        assertThat(FaxRouting.sameLine("6045550101", "604-555-0101")).isTrue();
+    }
 }

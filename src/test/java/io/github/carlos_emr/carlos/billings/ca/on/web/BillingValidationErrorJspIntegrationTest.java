@@ -72,6 +72,16 @@ class BillingValidationErrorJspIntegrationTest {
     }
 
     @Test
+    void shouldSayNothingWasSaved_whenAHospitalBillDateCannotBePriced() throws Exception {
+        Document html = render(new BillingValidationException(
+                BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED));
+
+        assertThat(html.select("div.alert").text())
+                .contains(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED.publicMessage())
+                .doesNotContain("Billing information could not be validated.");
+    }
+
+    @Test
     void shouldShowTheGenericText_whenAnyOtherValidationFailureIsRaised() throws Exception {
         Document html = render(new BillingValidationException("PRIVATE_PATIENT detail"));
 

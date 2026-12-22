@@ -93,5 +93,34 @@ public class EncounterTemplateDaoIntegrationTest extends CarlosTestBase {
             long count = encounterTemplateDao.getCountAll();
             assertThat(count).isEqualTo(1);
         }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should order templates alphabetically and handle null paging bounds (#6912 W3B-D02-06)")
+        void shouldOrderTemplatesAlphabeticallyAndHandleNullBounds_whenSearchingByName() throws Exception {
+            EncounterTemplate z = new EncounterTemplate();
+            EntityDataGenerator.generateTestDataForModelClass(z);
+            z.setEncounterTemplateName("OrdTpl_Z");
+            encounterTemplateDao.persist(z);
+
+            EncounterTemplate a = new EncounterTemplate();
+            EntityDataGenerator.generateTestDataForModelClass(a);
+            a.setEncounterTemplateName("OrdTpl_A");
+            encounterTemplateDao.persist(a);
+
+            EncounterTemplate m = new EncounterTemplate();
+            EntityDataGenerator.generateTestDataForModelClass(m);
+            m.setEncounterTemplateName("OrdTpl_M");
+            encounterTemplateDao.persist(m);
+            hibernateTemplate.flush();
+
+            List<EncounterTemplate> all = encounterTemplateDao.findByName("OrdTpl_%", null, null);
+            assertThat(all).extracting(EncounterTemplate::getEncounterTemplateName)
+                    .containsExactly("OrdTpl_A", "OrdTpl_M", "OrdTpl_Z");
+
+            List<EncounterTemplate> page2 = encounterTemplateDao.findByName("OrdTpl_%", 1, 1);
+            assertThat(page2).extracting(EncounterTemplate::getEncounterTemplateName)
+                    .containsExactly("OrdTpl_M");
+        }
     }
 }

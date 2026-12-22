@@ -1,0 +1,46 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d9a6da6f8b69c9302bb694376492b96ab4b33723",
+  "comparisonSha256": "0a2a813bf9ec60bf8b18d910df3bd123976e604dc757d066bf7fb4d64475b82f",
+  "baselineCommit": "a99a5419b26230bb941eae94d256004de3898cac",
+  "baselineSourceTree": "d9a6da6f8b69c9302bb694376492b96ab4b33723",
+  "baselineTestSourceTree": "87717b8718554d7d333a5ae0bdf4364eea2c08bb",
+  "baselineReportSha256": "99ccb5aa5ed124e483395767b788e435d93f551dc4424f300bd52fb7ad8c1de2",
+  "baselineTestCounts": {
+    "tests": 1235,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineLane": "OpenJDK 25.0.5.1 (Temurin), one focused Maven Surefire run with H2 and JaCoCo 0.8.16 on PR #7415 at a99a5419b: the 65 test classes that name BillingShortcutPg2Service, BillingValidationException or BillingShortcutPg2ViewModel, BillingErrorPageNavigationUnitTest for the error page their refusals show, and the BC BillingCorrectionSubmit2ActionUnitTest, which shares its class name with an Ontario one; 67 classes, 1,235 tests, no failures, errors or skips. Not the release-lane union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/service/BillingShortcutPg2Service.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 130,
+      "sourceBlob": "489f71f807ca4ace52154dd2f601555183aaec24"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/validator/BillingValidationException.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 13,
+      "sourceBlob": "a1585fc131485e39fba144e4567dee6b002eea18"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/on/viewmodel/BillingShortcutPg2ViewModel.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 3,
+      "sourceBlob": "c0c762075685022b3f69b4049f82f743bc080587"
+    }
+  }
+}

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessage2Action.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 228,
-    "lines": 98.68,
-    "instructions": 98.65,
-    "branches": 91.95402298850574,
-    "sourceBlob": "fb07272b1db5595ae981d3f5dc02f8d4c42f1ecc"
+    "executableLines": 241,
+    "lines": 98.76,
+    "instructions": 98.72,
+    "branches": 92.9,
+    "sourceBlob": "c2ed60d9fcdee12eca3355f2f1fe402905a1497b"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

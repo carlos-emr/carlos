@@ -132,3 +132,17 @@ div.tabs th, div.tabs td, s, #rightcol div.help, .colbar, .tasknav, body.docs di
 .tabs td, .tabs th {
     padding: 3px 9px;
 }
+/* A label a screen reader announces but the page does not show: the classic note editor's
+   issue-row selects sit under a visible column heading, and this names each one for assistive
+   technology without repeating the heading in every row. */
+.carlos-visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}

@@ -177,6 +177,8 @@ public record CdsRulesetFingerprint(String sha256) {
         "commn/dao/PreventionMergedDemographicDaoImpl",
         "commn/dao/PartialDateDaoImpl",
         "commn/dao/PreventionExtDaoImpl",
+        "prevention/PreventionCatalogue",
+        "prevention/PreventionTypeAliases",
         "commn/dao/CVCMappingDao",
         "commn/dao/CVCMappingDaoImpl",
         "commn/dao/CVCImmunizationDao",

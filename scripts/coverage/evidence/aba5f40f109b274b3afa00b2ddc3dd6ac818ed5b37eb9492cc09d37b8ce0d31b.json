@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "1beae88719df059de314057e353003ca077687f8",
+  "comparisonSha256": "3af432f207f77a8a118cef4f9fad7a3dabfe60ebc330c691c827b302b9ee04c4",
+  "baselineCommit": "c79c06a39e127a3d5d6b3da64d6d302ce20bd1d9",
+  "baselineSourceTree": "1beae88719df059de314057e353003ca077687f8",
+  "baselineReportSha256": "00a6395511a387e148014c1e11e5398e3a3001dd9ff5a5aa07bd42851d1ea9a6",
+  "baselineLane": "Focused OpenJDK 25 and JaCoCo 0.8.16 run for the OSCAR 19 vaccine catalogue choices, DHIR submission claims, transactional eForm lab revision, ruleset fingerprint and CDS immunization writes, template validation and reporting grants. Maven Surefire ran with one fork and an isolated execution file. The CVC catalogue integration tests used a disposable MariaDB 11.8.9 schema.",
+  "baselineTestCounts": {
+    "tests": 617,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.CVCMappingDaoUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportCvcCatalogueMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalPersisterUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImmunizationProjectionIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportRetiredLimitsUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsRulesetFingerprintMappingUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsRulesetFingerprintUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceContextRestorationUnitTest",
+    "io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReferenceUnitTest",
+    "io.github.carlos_emr.carlos.eform.EFormInstanceServiceIntegrationTest",
+    "io.github.carlos_emr.carlos.eform.EFormInstanceServiceUnitTest",
+    "io.github.carlos_emr.carlos.managers.DHIRSubmissionManagerUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionDataRetiredCodeLookupUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionTypeAliasesUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportingConnectionServiceUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportingGrantListUnitTest"
+  ],
+  "baselineSurefireReportSha256": {
+    "TEST-io.github.carlos_emr.carlos.commn.dao.CVCMappingDaoUnitTest.xml": "9c0be79474b042d941dd6c121a9e51c5506df2b307c5967f08ff949867ea5ea6",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportCvcCatalogueMariaDbIntegrationTest.xml": "58fc0796607369ad238c7b84e110a003be43069e341f56dd2d4a10599d5149ac",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalPersisterUnitTest.xml": "757c2cacc19decc719bb69284ddcffabfe7cc03388d870adacb3144931f02e98",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImmunizationProjectionIntegrationTest.xml": "a7e1ccaed05343ba4a86bd15e4e0429a1eaa2b6f88f7492d1bc91783cba54ad4",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportRetiredLimitsUnitTest.xml": "c581f6a2327c6a4cc83237eab4931046c7c78cfdff35ff2ae4e84357db4fd36b",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsRulesetFingerprintMappingUnitTest.xml": "19307ee8c51455489d442db02abe9efbf5fcc1656ca9a7ec59a3932a13df2590",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsRulesetFingerprintUnitTest.xml": "2ecc579fdc0197eddb552562c16e90ad97ca29cb3d4910aac33ba779df0ccd7a",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsSourceContextRestorationUnitTest.xml": "c0376eae3c1f65e69841fd24d0dc0012ba803796b09a2baee1bb628a5a91a9b3",
+    "TEST-io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReferenceUnitTest.xml": "c71a5ee07d9df6bc5324246a94cfc71dd0773238150fed4935a7922e0fef137e",
+    "TEST-io.github.carlos_emr.carlos.eform.EFormInstanceServiceIntegrationTest.xml": "591c2d331b617715e18f240ac4cc3cf0873be7a9884e7f36715267d744c2e7e8",
+    "TEST-io.github.carlos_emr.carlos.eform.EFormInstanceServiceUnitTest.xml": "45a7ffad49c48d96ec769597bb14eb129ce36e41b2f8fe5768baffb6ef5851f8",
+    "TEST-io.github.carlos_emr.carlos.managers.DHIRSubmissionManagerUnitTest.xml": "916ea7256c2bfb3a79a5d84e8faf805c0433952f96d45b10c1028a52aa9bcb78",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionDataRetiredCodeLookupUnitTest.xml": "622d593e2e7ae1bc3e77b8610facae3f2c9680cd74be497b205e638d9447051f",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest.xml": "af3a04bb3e64dd19e5d8689e07770979cee9e97e763469f3efb06266cca6a957",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionTypeAliasesUnitTest.xml": "01c918b7bc85c41aec0422b577399451c0c1da6a86779e6b74b6e33aadb22dc5",
+    "TEST-io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest.xml": "32f0496c3663162eb2980bbce49cc3925098dfb162a921f9a5f886a3a5802e60",
+    "TEST-io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest.xml": "f59ae39a4f42950876e815b615717aa121135ca72d380c48a1755061fa668300",
+    "TEST-io.github.carlos_emr.carlos.report.data.ReportingConnectionServiceUnitTest.xml": "e2a56c951c759c1197c18ff42886487bc83231878165946611c157921ac12ce1",
+    "TEST-io.github.carlos_emr.carlos.report.data.ReportingGrantListUnitTest.xml": "a4d3aed01c8d7d471ef7a434f0cd4ce444e756f7a0952c88047cbfbacdbf8732"
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionCatalogue.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 42,
+      "sourceBlob": "e9230684b2e40112c365b4ddff45ed61d2a583d0"
+    }
+  }
+}

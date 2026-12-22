@@ -550,7 +550,7 @@ class PerformanceEvidenceTest(unittest.TestCase):
             [["OVERFLOW", shape, "OTHER", "1", "0"]],
             [[key, shape, "SELECT private", "1", "0"]],
             [[key, shape, "OTHER", "-1", "0"]],
-            [[key, shape, "OTHER", "1", "0"]] * 4097,
+            [[key, shape, "OTHER", "1", "0"]] * 8193,
             [[key, shape, "OTHER", "1", "0"]] * 2,
         ):
             with self.subTest(bad=str(bad)[:100]):

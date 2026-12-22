@@ -324,26 +324,31 @@ public class BillingmasterDaoIntegrationTest extends CarlosTestBase {
     @Tag("read")
     @DisplayName("should filter persisted billing rows by provider, status and exclusive service dates")
     void shouldFilterPersistedBilling_whenProviderStatusAndDateRangeChange() {
+        // Values the installed BC schema can hold: billingmaster.billingstatus is CHAR(1) and
+        // billing.provider_no VARCHAR(6). MariaDB's packaged non-strict mode truncates a longer
+        // value on insert, so the filter would no longer find the row it was given.
+        String status = "R";
+        String providerNo = "916405";
         Billing billing = new Billing();
-        billing.setProviderNo("9164055");
+        billing.setProviderNo(providerNo);
         committed(billing);
         fixtureBillingId = billing.getId();
         Billingmaster master = new Billingmaster();
         master.setBillingNo(billing.getId());
-        master.setBillingstatus("R6");
+        master.setBillingstatus(status);
         master.setServiceDate("20260304");
         committed(master);
         fixtureMasterId = master.getBillingmasterNo();
 
-        List<Object[]> results = dao.getBillingMasterByVariousFields("R6", "9164055", "2026-03-03", "2026-03-05");
+        List<Object[]> results = dao.getBillingMasterByVariousFields(status, providerNo, "2026-03-03", "2026-03-05");
         assertThat(results).hasSize(1);
         assertThat(((Number) results.get(0)[0]).intValue()).isEqualTo(fixtureBillingId);
         assertThat(((Number) results.get(0)[18]).intValue()).isEqualTo(fixtureMasterId);
-        assertThat(dao.getBillingMasterByVariousFields("R6", "9164055", null, null)).hasSize(1);
-        assertThat(dao.getBillingMasterByVariousFields("R6", "other-provider", null, null)).isEmpty();
-        assertThat(dao.getBillingMasterByVariousFields("different-status", "9164055", null, null)).isEmpty();
-        assertThat(dao.getBillingMasterByVariousFields("R6", "9164055", "2026-03-04", null)).isEmpty();
-        assertThat(dao.getBillingMasterByVariousFields("R6", "9164055", null, "2026-03-04")).isEmpty();
+        assertThat(dao.getBillingMasterByVariousFields(status, providerNo, null, null)).hasSize(1);
+        assertThat(dao.getBillingMasterByVariousFields(status, "916406", null, null)).isEmpty();
+        assertThat(dao.getBillingMasterByVariousFields("S", providerNo, null, null)).isEmpty();
+        assertThat(dao.getBillingMasterByVariousFields(status, providerNo, "2026-03-04", null)).isEmpty();
+        assertThat(dao.getBillingMasterByVariousFields(status, providerNo, null, "2026-03-04")).isEmpty();
     }
 
     @Test

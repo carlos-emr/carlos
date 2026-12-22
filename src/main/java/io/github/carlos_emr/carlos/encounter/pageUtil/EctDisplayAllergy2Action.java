@@ -108,9 +108,10 @@ public class EctDisplayAllergy2Action extends EctDisplayAction {
         item.setDate(entryDate);
 
         String customDescription = buildCustomDescription(description, locale, prefsBean, startDate, severityDescription);
-        String encodedDescription = SafeEncode.forHtmlContent(customDescription);
-        item.setTitle(encodedDescription);
-        item.setLinkTitle(encodedDescription);
+        // The navbar prints the title as HTML, so it is encoded here. It attribute-encodes the link title
+        // (the tooltip) itself, so that gets the plain text: encoding it here too showed "&amp;" on hover.
+        item.setTitle(SafeEncode.forHtmlContent(customDescription));
+        item.setLinkTitle(customDescription);
         item.setURL("return false;");
 
         return (item);
