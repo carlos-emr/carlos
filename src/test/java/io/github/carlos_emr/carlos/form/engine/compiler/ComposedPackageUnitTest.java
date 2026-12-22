@@ -189,7 +189,7 @@ class ComposedPackageUnitTest {
         var content = SamplePackage.of("shape-map").set("layout", "/patientLine", "'screen'");
         assertThat(compile(content).printsPatientLine()).isFalse();
         for (String other : List.of("'none'", "'paper'", "'both'", "false", "null")) {
-            assertThat(refusal(content.set("layout", "/patientLine", other))).startsWith("SCHEMA assets/questionnaire.json").contains("/patientLine: must be one of screen");
+            assertThat(refusal(content.set("layout", "/patientLine", other))).isEqualTo("SCHEMA assets/questionnaire.json!native-layout#/layout/patientLine: must be \"screen\"");
         }
     }
 
