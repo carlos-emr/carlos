@@ -129,7 +129,7 @@ class NativeFormListsJspIntegrationTest {
         assertThat(failed.select("[role=alert]").eachText()).containsExactly("FAKE sentence");
         assertThat(failed.select("#form-history, #form-history-none, #form-history-pages")).isEmpty();
         assertThat(failed.selectFirst("html").attr("lang")).isEqualTo("fr");
-        assertThat(failed.selectFirst("h1").text()).startsWith("Dossiers enregistrés");
+        assertThat(failed.selectFirst("h1").text()).startsWith("Fiches enregistrées");
 
         Document empty = render(HISTORY, "formHistory", history("en", List.of(), List.of(), 1, 1));
         assertThat(empty.selectFirst("#form-history-none").text()).isEqualTo("No records of this form are saved for this patient.");
@@ -148,7 +148,7 @@ class NativeFormListsJspIntegrationTest {
 
         var row = html.selectFirst("#form-report tbody tr");
         assertThat(row.text()).contains("Installed form", HOSTILE, "1.0.0", "Saved records only", "Required", "Faulty package", "1234", "2025-06-07 08:09",
-                "The supplier must correct the package.");
+                "Install a corrected release of this form.");
         assertThat(html.selectFirst("#generation").text()).isEqualTo("no forms package is installed");
         assertThat(html.select("th[aria-sort=descending]").eachText()).containsExactly("Name");
         assertThat(html.select("#filter-kind option[selected]").eachText()).containsExactly("Installed form");
