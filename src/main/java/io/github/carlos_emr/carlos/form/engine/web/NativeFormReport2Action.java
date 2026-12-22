@@ -30,6 +30,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -38,7 +39,7 @@ import java.util.Set;
  * and not half a page.
  */
 public class NativeFormReport2Action extends FormRouteAction {
-    private static final Set<String> FIELDS = Set.of("token", "record", "report", "selection", "set", "rows");
+    private static final Set<String> FIELDS = Set.of("token", "record", "report", "selection", "set", "rows", "refresh");
     private static final byte[] PDF = "%PDF-".getBytes(StandardCharsets.US_ASCII);
 
     private final transient FormLifecycle forms;
@@ -59,12 +60,13 @@ public class NativeFormReport2Action extends FormRouteAction {
         if ((token == null) == (record == null)) throw new RequestRefused("Name either a saved record or an open editor.");
         if (record != null && !record.matches("[1-9][0-9]{0,9}")) throw new RequestRefused("The field record is not valid.");
         AnswerPatch patch = token == null ? null : AnswerCodec.patch(body.object("set"), body.object("rows"));
-        if (token == null && !(body.object("set").isEmpty() && body.object("rows").isEmpty())) {
+        List<String> refresh = List.copyOf(body.names("refresh", 200));
+        if (token == null && !(body.object("set").isEmpty() && body.object("rows").isEmpty() && refresh.isEmpty())) {
             throw new RequestRefused("A saved record is printed as it is stored.");
         }
         String report = body.requiredText("report", 128);
         byte[] document = forms.report(call.user(), call.session(), new ReportCommand(address.form(), address.patient(), record, address.source(),
-                token, patch, report, body.text("selection", 128)));
+                token, patch, refresh, report, body.text("selection", 128)));
         if (document == null || document.length < PDF.length || !Arrays.equals(document, 0, PDF.length, PDF, 0, PDF.length)) {
             throw new IllegalStateException("The report is not a PDF document");
         }
