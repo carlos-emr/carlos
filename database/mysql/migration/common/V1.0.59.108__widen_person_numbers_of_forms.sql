@@ -21,8 +21,9 @@
 -- there, so a server without strict mode cut it. A number that was cut before is not repaired: such a record keeps its part.
 --
 -- Type, character set, collation, NULL, default and comment of a column stay as the site has them, and a column that is long enough
--- is left alone, so the migration can be repeated. The table wcb stays as it is: the billing of British Columbia builds claim
--- records of a fixed width from it.
+-- is left alone, so the migration can be repeated. Two columns that are too short stay as they are. The billing of British Columbia
+-- builds claim records of a fixed width from the table wcb, and the import of OSCAR 19 data copies formInvoice only between columns
+-- of the same type.
 DROP PROCEDURE IF EXISTS carlos_widen_form_numbers;
 DELIMITER $$
 CREATE PROCEDURE carlos_widen_form_numbers()
@@ -49,7 +50,6 @@ BEGIN
                         UNION ALL SELECT 'formLabReq10', 'practitionerNo', 40
                         UNION ALL SELECT 'formLabReq10', 'patientChartNo', 40
                         UNION ALL SELECT 'formLabReq10', 'hcType', 20
-                        UNION ALL SELECT 'formInvoice', 'c_phn', 40
                         UNION ALL SELECT 'formConsult', 'p_healthcard', 40
                         UNION ALL SELECT 'formConsult', 'cl_phone', 50
                         UNION ALL SELECT 'formCounseling', 'cl_phone', 50) wanted
