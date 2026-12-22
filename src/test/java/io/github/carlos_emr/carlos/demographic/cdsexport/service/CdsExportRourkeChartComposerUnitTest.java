@@ -311,7 +311,8 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
         try (var pdf = Loader.loadPDF(printed.pdf())) {
             var text = new PDFTextStripper();
             text.setEndPage(1);
-            assertThat(text.getText(pdf)).contains("(a)").doesNotContain("LONGLONG");
+            // The box keeps the beginning of the name in letters that can be read, and says where the rest is.
+            assertThat(text.getText(pdf)).contains("LONGLONG", "\u2026 (a)").doesNotContain("LONG".repeat(20));
             text.setStartPage(pdf.getNumberOfPages());
             text.setEndPage(pdf.getNumberOfPages());
             assertThat(text.getText(pdf).replaceAll("\\s", "")).contains("(a)", name);

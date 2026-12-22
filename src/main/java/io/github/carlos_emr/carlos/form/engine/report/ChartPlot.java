@@ -28,6 +28,7 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Map;
 import org.openpdf.text.pdf.PdfContentByte;
 
@@ -118,16 +119,15 @@ final class ChartPlot {
         String text = switch (value) {
             case null -> values.word(recorded(point.at(name), scope) ? "unusable" : "missing");
             // A calculation may end in many digits. A recorded number is shown as it is.
-            case BigDecimal number when number.scale() > 2 && !isRecorded(number, point.at(name), scope) -> values.text(number.setScale(2, RoundingMode.HALF_UP));
+            case BigDecimal number -> values.text(recorded(number, point.at(name), scope).orElse(number.scale() > 2 ? number.setScale(2, RoundingMode.HALF_UP) : number));
             default -> values.text(value);
         };
         return (label.isBlank() ? name : label) + " " + text;
     }
 
-    /** The value counts and not its zeros: 0.1250 that somebody wrote comes out of a calculation as 0.125 and is still not rounded. */
-    private boolean isRecorded(BigDecimal number, Located coordinate, ReportContext scope) {
-        return answers(coordinate).stream().map(scope::item)
-                .anyMatch(answer -> answer instanceof BigDecimal recorded && recorded.compareTo(number) == 0);
+    /** The recorded number with this value, with the digits that somebody wrote: 0.1250 comes out of a calculation as 0.125. */
+    private Optional<BigDecimal> recorded(BigDecimal number, Located coordinate, ReportContext scope) {
+        return answers(coordinate).stream().map(scope::item).filter(BigDecimal.class::isInstance).map(BigDecimal.class::cast).filter(answer -> answer.compareTo(number) == 0).findFirst();
     }
 
     /** Whether every answer that a coordinate needs is recorded, though it may give no place on the chart, like the word "unknown" for a weight. */

@@ -25,6 +25,7 @@ import io.github.carlos_emr.carlos.form.engine.spec.JsonSchema;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import io.github.carlos_emr.carlos.form.engine.spec.StrictJson;
+import java.awt.Dimension;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -43,6 +44,7 @@ import java.util.TreeMap;
 import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
 import org.apache.commons.codec.digest.DigestUtils;
+import org.openpdf.text.pdf.PdfReader;
 
 /** Every byte of one package directory, read once. Construction proves that the files are exactly those of the manifest. */
 final class PackageFiles {
@@ -203,14 +205,37 @@ final class PackageFiles {
         return false;
     }
 
-    /** A small file can declare an enormous picture. Only its header is read here. */
+    /** A small file can declare an enormous picture. */
     private static void requireSize(String path, byte[] content, String type) throws SpecException {
+        var pixels = pixels(path, content, type);
+        if ((long) pixels.width * pixels.height > Asset.MAX_PIXELS) throw new SpecException(Code.LIMIT, path, "", "has more than 34 million pixels");
+    }
+
+    /**
+     * What a chart is measured in: the pixels of a picture or the points of a page as it is shown.
+     *
+     * @param page of a PDF file, from 1
+     */
+    Dimension size(Asset asset, int page) throws SpecException {
+        String path = asset.path();
+        if (asset.contentType().startsWith("image/")) return pixels(path, files.get(path), asset.contentType());
+        try (var reader = new PdfReader(files.get(path))) {
+            if (page > reader.getNumberOfPages()) throw new SpecException(Code.REFERENCE, path, "", "has no page " + page);
+            var shown = reader.getPageSizeWithRotation(page);
+            return new Dimension((int) Math.ceil(shown.getWidth()), (int) Math.ceil(shown.getHeight()));
+        } catch (IOException | RuntimeException _) {
+            throw refused(path, "cannot be read as PDF");
+        }
+    }
+
+    /** Only the header of the picture is read. */
+    private static Dimension pixels(String path, byte[] content, String type) throws SpecException {
         var readers = ImageIO.getImageReadersByMIMEType(type);
         if (!readers.hasNext()) throw refused(path, "cannot be read as a picture");
         var reader = readers.next();
         try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(content))) {
             reader.setInput(input, true, true);
-            if ((long) reader.getWidth(0) * reader.getHeight(0) > Asset.MAX_PIXELS) throw new SpecException(Code.LIMIT, path, "", "has more than 34 million pixels");
+            return new Dimension(reader.getWidth(0), reader.getHeight(0));
         } catch (IOException | RuntimeException _) {
             throw refused(path, "cannot be read as a picture");
         } finally {

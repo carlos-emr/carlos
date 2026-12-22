@@ -52,6 +52,8 @@ final class AnswerTables {
     private final ReportValues values;
     private final PrintedAnswers printed;
     private final Paper paper;
+    /** Whether a list left out a box without a tick. */
+    private boolean openBoxes;
 
     AnswerTables(ReportValues values, PrintedAnswers printed, Paper paper) {
         this.values = values;
@@ -100,7 +102,7 @@ final class AnswerTables {
         return SIGNS.splitAsStream(text.toLowerCase(Locale.ROOT)).filter(word -> !word.isEmpty()).sorted().toList();
     }
 
-    /** Every question of the form in order, answered or not. */
+    /** Every question of the form in order, answered or not, but no box that nobody ticked: its name alone could be read as an answer. */
     void questions() {
         FormPlan plan = values.plan();
         var groups = new HashSet<String>();
@@ -123,10 +125,11 @@ final class AnswerTables {
             // A hidden answer is listed behind the report, with the others that have no question on the form.
             if (question.isHidden()) continue;
             if (list == null) list = list();
-            entry(list, values.label(question), shown(question, null));
+            entry(list, question, null);
             places.forEach(printed::add);
         }
         close(list);
+        if (openBoxes) section(values.word("unticked"));
     }
 
     private void group(String id) {
@@ -145,7 +148,7 @@ final class AnswerTables {
             for (Row row : rows) {
                 section(values.word("row", row.number()));
                 PdfPTable list = list();
-                members.forEach(member -> entry(list, values.label(member), shown(member, row)));
+                members.forEach(member -> entry(list, member, row));
                 close(list);
             }
         } else {
@@ -158,8 +161,14 @@ final class AnswerTables {
         members.forEach(member -> printed.places(member, null).forEach(printed::add));
     }
 
+    private void entry(PdfPTable list, Question question, Row row) {
+        String text = shown(question, row);
+        if (question.isTick() && text.isEmpty()) openBoxes = true;
+        else entry(list, values.label(question), text);
+    }
+
     private String shown(Question member, Row row) {
-        String value = printed.places(member, row).stream().map(place -> values.shown(member, place.answer())).findFirst().orElse("");
+        String value = printed.places(member, row).stream().map(place -> values.listed(member, place.answer())).findFirst().orElse("");
         return (value + printed.remark(member, row)).strip();
     }
 
@@ -206,7 +215,7 @@ final class AnswerTables {
 
     private static PdfPCell cell(String text, Font font, int border) {
         String lines = text.replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ');
-        var cell = new PdfPCell(PdfFonts.phrase(lines, font));
+        var cell = new PdfPCell(Paper.phrase(lines, font));
         cell.setBorder(border);
         cell.setBorderColor(Color.LIGHT_GRAY);
         cell.setPadding(3);

@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
+import java.awt.Dimension;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
@@ -292,6 +293,11 @@ final class Checker {
         if (picture && !asset.contentType().startsWith("image/")) throw at.error(Code.TYPE, "must be a PNG or JPEG file");
         files.use(asset.path());
         return asset;
+    }
+
+    /** @see PackageFiles#size */
+    Dimension size(Cursor asset, int page) throws SpecException {
+        return files.size(asset(asset, false), page);
     }
 
     // ---- inputs of operations and links

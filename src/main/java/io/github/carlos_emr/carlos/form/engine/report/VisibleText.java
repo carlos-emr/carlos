@@ -23,6 +23,9 @@ import java.awt.geom.GeneralPath;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.contentstream.PDFGraphicsStreamEngine;
 import org.apache.pdfbox.cos.COSName;
@@ -34,25 +37,40 @@ import org.apache.pdfbox.util.Vector;
 
 /**
  * The characters of a PDF in the order in which they were drawn, without white space and without those that a clipping path or
- * the edge of the page cuts off. The usual text extraction returns cut off text as well, which would prove too much.
+ * the edge of the page cuts off. The usual text extraction returns cut off text as well, which would prove too much. What was
+ * drawn one after the other on one line stands from left to right: a renderer draws the letters of each font for themselves.
  */
 final class VisibleText extends PDFGraphicsStreamEngine {
     private static final int NO_CLIP = -1;
+    /** Letters of one line stand on the same height, within this part of a point. */
+    private static final float LINE = 0.5f;
+
+    private record Glyph(float x, String characters) { }
+
     private final StringBuilder text;
     private final GeneralPath path = new GeneralPath();
     private int clip = NO_CLIP;
+    private final List<Glyph> line = new ArrayList<>();
+    private float baseline;
 
     private VisibleText(PDPage page, StringBuilder text) {
         super(page);
         this.text = text;
     }
 
-    static String of(byte[] pdf) throws IOException {
-        var text = new StringBuilder();
+    /** @return one text for each page */
+    static List<String> of(byte[] pdf) throws IOException {
+        var pages = new ArrayList<String>();
         try (var document = Loader.loadPDF(pdf)) {
-            for (PDPage page : document.getPages()) new VisibleText(page, text).processPage(page);
+            for (PDPage page : document.getPages()) {
+                var text = new StringBuilder();
+                var visible = new VisibleText(page, text);
+                visible.processPage(page);
+                visible.endLine();
+                pages.add(PrintedAnswers.compact(text.toString()));
+            }
         }
-        return PrintedAnswers.compact(text.toString());
+        return pages;
     }
 
     @Override
@@ -60,7 +78,15 @@ final class VisibleText extends PDFGraphicsStreamEngine {
         // A point a little above the baseline in the middle of the character.
         Point2D middle = place.transformPoint(advance.getX() / 2, 0.2f);
         String character = font.toUnicode(code);
-        if (character != null && getGraphicsState().getCurrentClippingPath().contains(middle)) text.append(character);
+        if (character == null || !getGraphicsState().getCurrentClippingPath().contains(middle)) return;
+        if (Math.abs(place.getTranslateY() - baseline) > LINE) endLine();
+        baseline = place.getTranslateY();
+        line.add(new Glyph(place.getTranslateX(), character));
+    }
+
+    private void endLine() {
+        line.stream().sorted(Comparator.comparingDouble(Glyph::x)).map(Glyph::characters).forEach(text::append);
+        line.clear();
     }
 
     @Override
