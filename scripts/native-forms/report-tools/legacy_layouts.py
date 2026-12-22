@@ -109,7 +109,7 @@ def placement(path, height):
             if key.startswith('__$rectangle'):
                 drawn.insert(0, {'kind': 'box', 'x': x, 'y': height - y2, 'width': x2 - x, 'height': y2 - y, 'fill': '#ffffff'})
             else:
-                drawn.append({'kind': 'line', **({'when': shown} if shown else {}), 'x': x, 'y': height - y, 'x2': x2, 'y2': height - y2, 'weight': number(part[4])})
+                drawn.append({'kind': 'line', 'x': x, 'y': height - y, 'x2': x2, 'y2': height - y2, 'weight': number(part[4])})
             continue
         if len(part) not in (6, 7, 8, 10):
             if len(part) == 1:  # a setting of the page, not a place
