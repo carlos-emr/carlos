@@ -109,7 +109,7 @@ export class Commands {
         const group = model.group(command.with?.group ?? row?.group);
         const rows = () => model.rows(group.id);
         const isEnabled = {
-            rowAdd: () => !group.max || rows().length < group.max, rowRemove: () => rows().length > (group.min ?? 0),
+            rowAdd: () => model.isGroupAvailable(group.id) && (!group.max || rows().length < group.max), rowRemove: () => rows().length > (group.min ?? 0),
             rowUp: () => rows()[0] !== row, rowDown: () => rows().at(-1) !== row
         }[name];
         return {isOffered, isEnabled, keys: ['group:' + group.id]};
@@ -354,8 +354,9 @@ export class Commands {
             : {label: view.wording(option.label, scope), value: model.value(option.value, scope), isLacking: model.lack(option.value, scope) !== null})
             : (model.value(from, scope) ?? []).map(row => ({label: labelOf(row), value: row}));
         const heading = title === undefined ? say('dialog.choose') : view.wording(title, scope);
+        const remarks = from === undefined ? [] : model.remarksOf(from);
         if (!choices.length && other === undefined) {
-            await inform(say('dialog.nothing'), heading);
+            await inform([say('dialog.nothing'), ...remarks], heading);
             return false;
         }
         const now = [].concat(selected === undefined ? [] : model.value(selected, scope) ?? []);
@@ -365,7 +366,7 @@ export class Commands {
             ? el('label', {}, el('input', {type: 'checkbox', value: index, checked: isNow(choice), disabled: choice.isLacking}), ' ' + choice.label)
             : button(choice.label, () => close({value: choice.value}), 'btn btn-sm btn-outline-secondary nf-choice-button' + (isNow(choice) ? ' active' : ''),
                 {'aria-current': isNow(choice) ? 'true' : null, disabled: choice.isLacking}))));
-        const body = [list];
+        const body = [list, ...remarks.map(text => el('p', {text}))];
         if (choices.length > LONG_LIST) {
             const filter = el('input', {type: 'search', class: 'form-control form-control-sm', 'aria-label': say('dialog.search'), placeholder: say('dialog.search')});
             filter.addEventListener('input', () => [...list.children].forEach(item => { item.hidden = !item.textContent.toLowerCase().includes(filter.value.trim().toLowerCase()); }));

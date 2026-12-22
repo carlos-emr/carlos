@@ -42,6 +42,7 @@ afterEach(async () => {
     backend.invoked = {};
     backend.isSignedOut = false;
     backend.isRenumbering = false;
+    backend.isForgetful = false;
     assert.deepEqual(faults ?? [], [], 'nothing may be reported in the console');
 });
 
@@ -112,6 +113,26 @@ describe('questions and controls', () => {
         const names = await page.evaluate(() => [...document.querySelectorAll('#native-form :is(input, select, textarea, button):not([type=hidden])')]
             .filter(control => !control.labels?.length && !control.getAttribute('aria-label') && !control.textContent.trim()).map(control => control.outerHTML));
         assert.deepEqual(names, [], 'every control has a name');
+    });
+
+    it('writes a month into a text when the package wants no full date, and opens the calendar there', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.layout.controls.looseDate.date.writes = 'MMM yyyy';
+        const page = await openData(data, {assets: directory('kite-club')});
+        const open = () => page.locator('.nf-calendar-button').first().click();
+        const month = async () => [await dialog(page).getByLabel('Month', {exact: true}).inputValue(), await dialog(page).getByLabel('Year', {exact: true}).inputValue()];
+        await fill(page, {looseDate: 'spring 2001'});
+        await open();
+        assert.equal((await month())[1], data.clinic.today.slice(0, 4), 'a text that names no month opens today');
+        await answer(page, 'Cancel');
+        await fill(page, {looseDate: 'mar 2001'});
+        await open();
+        assert.deepEqual(await month(), ['2', '2001']);
+        await dialog(page).locator('[data-date="2001-03-15"]').click();
+        await eventualValue(page, 'looseDate', 'Mar 2001');
+        await open();
+        await answer(page, 'Clear');
+        await eventualValue(page, 'looseDate', '');
     });
 
     it('reads dates in the order of the question and says what is wrong', async () => {
@@ -773,6 +794,67 @@ describe('saving', () => {
     });
 });
 
+describe('a window that CARLOS keeps open', () => {
+    const opened = async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}});
+        data.isWatched = true;
+        return openData(data, {assets: directory('river-walk')});
+    };
+    const comeBack = page => page.evaluate(() => dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true})));
+
+    it('says that it is still there, and that it is closed', async () => {
+        const page = await opened();
+        assert.equal(backend.requests.length, 0);
+        await comeBack(page);
+        await eventually(() => assert.deepEqual(backend.bodies('nativeWindow'), [{token: 'token-0', open: true}]));
+        await page.goto('about:blank');
+        await eventually(() => assert.deepEqual(backend.bodies('nativeWindow').at(-1), {token: 'token-0', open: false}));
+    });
+
+    it('stops at once when CARLOS no longer knows it, with the answers that are not saved', async () => {
+        const page = await opened();
+        await fill(page, {guide: 'FAKE Moss'});
+        backend.isForgetful = true;
+        await comeBack(page);
+        const notice = page.locator('.nf-notice', {hasText: 'no longer knows this window'});
+        await notice.waitFor();
+        await notice.locator('summary').click();
+        assert.match(await notice.locator('li').innerText(), /Guide.*FAKE Moss/);
+        assert.equal(await page.locator('.nf-sheet').evaluate(sheet => sheet.inert), true);
+        assert.equal(await notice.getByRole('button', {name: 'Close'}).count(), 0);
+    });
+
+    it('says nothing about a message that was lost', async () => {
+        const page = await opened();
+        backend.next('nativeWindow', () => [500, {}]);
+        await comeBack(page);
+        await eventually(() => assert.equal(backend.bodies('nativeWindow').length, 1));
+        await fill(page, {guide: 'FAKE Moss'});
+        assert.equal(await page.locator('.nf-notice').count(), 0);
+    });
+});
+
+describe('the question before a save', () => {
+    it('is the one of the submission, and a submission without an entry does not ask', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, record: {id: '7', isNew: false}});
+        data.messages.leave = 'FAKE save it and leave?';
+        data.behaviour.lifecycle.confirmSave = {save: 'FAKE save it?', saveExit: {text: 'leave'}};
+        data.layout.pages[0].items.push({kind: 'button', command: 'land', label: 'Landed'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {line1: 'FAKE'});
+        await button(page, 'Save').click();
+        await dialog(page).getByText('FAKE save it?').waitFor();
+        await answer(page, 'Cancel');
+        await button(page, 'Keep and close').click();
+        await dialog(page).getByText('FAKE save it and leave?').waitFor();
+        await answer(page, 'Cancel');
+        assert.equal(backend.requests.length, 0);
+        await button(page, 'Landed').click();
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave').map(({submission}) => submission), ['land']);
+    });
+});
+
 describe('what a later save of the same window still knows', () => {
     const effects = page => page.locator('.nf-notice', {hasText: 'not entered in the chart yet'});
     const waiting = (...states) => async carryOut => {
@@ -975,6 +1057,24 @@ describe('row keys and suggested answers after a save', () => {
         assert.equal(await page.locator('.nf-remark').count(), 0, 'the save of its page made it an answer');
         await button(page, 'Save').click();
         await waitForState(page, 'no changes');
+    });
+
+    it('takes the same choice again as a confirmation, and sends it', async () => {
+        const data = pageData(directory('river-walk'), {initial: {wet: ['VALUE', 'false']}, waiting: {wet: ''}, record});
+        Object.assign(data.questions.wet, {required: true});
+        const page = await openData(data, {assets: directory('river-walk')});
+        await fill(page, {walkDate: '01/05/2026', distance: '6'});
+        await button(page, 'Save and exit').click();
+        await page.locator('.nf-problems', {hasText: 'only suggested'}).waitFor();
+        const no = page.getByRole('radio', {name: 'No', exact: true});
+        await no.click();
+        assert.equal(await no.isChecked(), true, 'the first click on a suggested choice does not take it back');
+        assert.equal(await remark(page, 'wet').count(), 0);
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(backend.bodies('nativeSave').at(-1).set.wet, 'false');
+        await no.click();
+        assert.equal(await no.isChecked(), false, 'an answer can be taken back');
     });
 
     it('names a suggested answer without a visible field, and does not count one as the answer of a required question', async () => {
@@ -1265,6 +1365,75 @@ describe('chart information that is not available', () => {
         assert.equal(await page.locator('.nf-remark').count(), 0);
     });
 
+    it('does not use the rows of an earlier question when the read for a new one fails', async () => {
+        const data = pageData(directory('kite-club'), {answers, record, results: {earlier: EARLIER, drag: DRAG}, types: KITE.types});
+        Object.assign(data.behaviour.operations.drag, {input: {types: ['FAKEDRAG'], onOrBefore: {item: 'looseDate'}}});
+        data.behaviour.commands.readDrag = {steps: [{do: 'invoke', operation: 'drag'}]};
+        data.behaviour.events.push({on: 'change', items: ['looseDate'], command: 'readDrag'}, {on: 'change', items: ['line2'], command: 'readDrag'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        backend.invoked.drag = FAILED;
+        await fill(page, {line2: 'FAKE'});
+        await field(page, 'line2').blur();
+        await drag(page).getByText('Nothing was changed').waitFor();
+        assert.equal(await page.locator('.nf-remark').count(), 0, 'the rows still answer the same question');
+        await fill(page, {looseDate: '2026/01/10'});
+        await field(page, 'looseDate').blur();
+        await eventually(async () => assert.match(await remark(page, 'lift').textContent(), /Not recalculated/));
+        assert.equal(await field(page, 'lift').textContent(), '13');
+        await button(page, 'Save').click();
+        await dialog(page).getByText(/13 is an earlier result/).waitFor();
+        await answer(page, 'Cancel');
+        backend.invoked.drag = {...DRAG, rows: [{value: '4'}]};
+        await drag(page).getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.equal(await field(page, 'lift').textContent(), '14'));
+        assert.equal(backend.bodies('nativeInvoke').at(-1).input.onOrBefore, '2026-01-10');
+        assert.equal(await page.locator('.nf-remark').count(), 0);
+    });
+
+    it('says beside a list, in a choice and above the form what a read left out', async () => {
+        const data = pageData(directory('kite-club'), {record, results: {earlier: {...EARLIER, message: 'FAKE some entries are not shown.'}, drag: DRAG}, types: KITE.types});
+        data.layout.pages[0].items.push({kind: 'element', tag: 'ul', region: 'listed', items: [{kind: 'each', from: {result: 'earlier'}, items: [{kind: 'element', tag: 'li', items: ['one']}]}]},
+            {kind: 'button', command: 'list', label: 'List'});
+        data.behaviour.commands.list = {steps: [{do: 'choose', from: {result: 'earlier'}, as: 'one'}]};
+        const page = await openData(data, {assets: directory('kite-club')});
+        const notice = page.locator('.nf-notice', {hasText: 'FAKE some entries are not shown.'});
+        assert.match(await notice.getAttribute('class'), /alert-info/);
+        assert.equal(await page.locator('li.nf-lack, li:has(> .nf-lack)', {hasText: 'FAKE some entries are not shown.'}).count(), 1);
+        await button(page, 'List').click();
+        await dialog(page).getByText('FAKE some entries are not shown.').waitFor();
+        await answer(page, 'Cancel');
+    });
+
+    it('reads again in a record that is only read, with a token that can do nothing else', async () => {
+        const data = pageData(directory('kite-club'), {answers, record: {...record, isReadOnly: true}, editor: {token: null, readingToken: 'reading-0'}, results: {earlier: EARLIER, drag: FAILED}, types: KITE.types});
+        data.behaviour.commands.look = {readOnly: true, steps: [{do: 'invoke', operation: 'judges', as: 'found'}, {do: 'alert', message: 'FAKE looked up'}]};
+        data.layout.pages[0].items.push({kind: 'button', command: 'look', label: 'Look'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        backend.invoked.drag = DRAG;
+        await drag(page).getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.equal(await drag(page).count(), 0));
+        await button(page, 'Look').click();
+        await dialog(page).getByText('FAKE looked up').waitFor();
+        assert.deepEqual(backend.bodies('nativeInvoke').map(({token, operation}) => [token, operation]), [['reading-0', 'drag'], ['reading-0', 'judges']]);
+        assert.deepEqual([...new Set(backend.requests.map(({kind}) => kind))], ['nativeInvoke']);
+    });
+
+    it('says which questions have no place at this clinic, instead of showing them as unanswered', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, record, unavailable: ['judge', 'crewName', 'crewRole', 'wind']});
+        data.layout.pages[0].items.push({kind: 'element', tag: 'p', region: 'about', items: ['Wind: ', {kind: 'value', value: {item: 'wind'}, empty: 'calm'}]});
+        const page = await openData(data, {assets: directory('kite-club')});
+        await page.locator('.nf-notice', {hasText: /not available at this clinic.*Wind in knots.*Judge|not available at this clinic.*Judge.*Wind in knots/}).waitFor();
+        assert.equal(await field(page, 'wind').isDisabled(), true);
+        assert.match(await remark(page, 'wind').textContent(), /^Not available$/);
+        assert.match(await description(page, 'wind'), /Not available/);
+        assert.match(await page.locator('p', {hasText: 'Wind: '}).last().textContent(), /Wind: Not available/);
+        await fill(page, {gust: '20'});
+        await button(page, 'Save').click();
+        await answer(page, 'Save anyway');
+        await saved(page);
+        assert.deepEqual(Object.keys(backend.bodies('nativeSave')[0].set), ['gust']);
+    });
+
     /** Every kind of node that can show, or be shown for, what an operation gave. */
     function needing(state) {
         const data = pageData(directory('kite-club'), {answers: {values: {secret: ['VALUE', 'FAKE hidden']}, rows: {}}, record, results: {earlier: {state, rows: [], message: null}, drag: DRAG}, types: KITE.types});
@@ -1533,6 +1702,7 @@ describe('printing and reports', () => {
         await print(page);
         assert.deepEqual(await unshown(page), ['Extra remark: FAKE hidden at opening', 'old_code: FAKE 17']);
         assert.match(await page.locator('.nf-print-list').textContent(), /recorded.*not shown/i);
+        assert.equal(await page.getByText('Only one page').count(), 0);
         await page.evaluate(() => dispatchEvent(new Event('afterprint')));
         await page.emulateMedia({media: 'screen'});
         assert.equal(await page.locator('.nf-print-list').count(), 0);
@@ -1562,6 +1732,7 @@ describe('printing and reports', () => {
         const page = await openData(data, {assets: directory('kite-club')});
         await print(page);
         assert.deepEqual(await unshown(page), ['Old number: FAKE legacy']);
+        assert.match(await page.locator('.nf-print-list:visible').first().textContent(), /^Only one page of this form is printed: \S/);
     });
 
     it('says on paper that a form was never saved, or that it holds something that is not saved', async () => {

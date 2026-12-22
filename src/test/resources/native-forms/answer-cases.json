@@ -180,6 +180,16 @@
       },
       "unavailable": ["allergies"],
       "steps": [{"edits": {"y": "FAKE"}, "submission": "saveExit", "refused": ["x"]}, {"edits": {"x": "5"}, "submission": "saveExit"}]
+    },
+    {
+      "name": "nothing is copied, and nothing locked, under a condition that is unknown",
+      "pages": [{"items": [{"id": "from", "type": "string"}, {"id": "to", "type": "string", "required": true}]}],
+      "behaviour": {
+        "operations": {"allergies": {"operation": "fake.allergies@1", "load": "open"}},
+        "copies": [{"from": "from", "to": "to", "when": {"eq": [{"countRows": {"result": "allergies"}}, 0]}}]
+      },
+      "unavailable": ["allergies"],
+      "steps": [{"edits": {"from": "FAKE a"}, "submission": "saveExit", "refused": ["to"]}, {"edits": {"from": "FAKE a", "to": "FAKE b"}, "submission": "saveExit"}]
     }
   ]
 }

@@ -51,12 +51,15 @@ class Backend {
         this.isSignedOut = false;
         this.invoked = {};
         this.isRenumbering = false;
+        /** Refuses every message that a window is still open. */
+        this.isForgetful = false;
     }
 
     /** Address of a page with this data. */
     add(data, {assets} = {}) {
         const key = 'f' + (this.forms.size + 1);
-        const urls = Object.fromEntries(['save', 'draft', 'invoke', 'report'].map(name =>
+        // Only a test of the address that says "still open" has it, so that the others can count what the page sends.
+        const urls = Object.fromEntries(['save', 'draft', 'invoke', 'report', ...data.isWatched ? ['window'] : []].map(name =>
             [name, `${CONTEXT}/form/native${name[0].toUpperCase()}${name.slice(1)}?form=${key}&demographic_no=1`]));
         const form = {key, assets, data: {...data, urls: {...urls, asset: `${CONTEXT}/form/nativeAsset?form=${key}&path=`, history: '', form: `${CONTEXT}/form/native?form=${key}`,
             latest: `${CONTEXT}/form/native?form=${key}&formId=latest`}}, revision: 0, receipts: new Map(), nextKey: 100, record: null, draft: null, waiting: {...data.waiting},
@@ -77,6 +80,7 @@ class Backend {
                 form.draft = body.action === 'keep' ? body : null;
                 return [200, {saved: body.action === 'keep' ? '2026-06-15T10:20:30' : null}];
             case 'nativeInvoke': return [200, this.invoked[body.operation] ?? {state: 'ok', rows: [], message: null}];
+            case 'nativeWindow': return this.isForgetful && body.open ? [422, {error: {code: 'invalid', message: ''}}] : [200, {open: body.open}];
             case 'nativeReport': return [200, PDF];
             default: return [404, {error: {code: 'notFound', message: ''}}];
         }

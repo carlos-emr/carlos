@@ -12,7 +12,7 @@ let messages;
 before(async () => { [model, plot, messages] = await Promise.all(['model', 'plot', 'messages'].map(name => import(MODULES + name + '.js'))); });
 
 /** Page data of an invented form; questions are given as {id: type} or {id: {type, …}}. */
-function open({questions = {}, groups = {}, values = {}, rows = {}, initial, controls = {}, pages = [{id: 'p'}], behaviour = {}, results = {}, record, facts = {}, types = {}, waiting, token = 'token-0'}) {
+function open({questions = {}, groups = {}, values = {}, rows = {}, initial, controls = {}, pages = [{id: 'p'}], behaviour = {}, results = {}, record, facts = {}, types = {}, waiting, unavailable, outdated, token = 'token-0'}) {
     const all = {};
     const add = (id, question, group = null) => { all[id] = {text: 'Question ' + id, page: 'p', options: [], maxLength: null, group, ...typeof question === 'string' ? {type: question} : question}; };
     for (const [id, question] of Object.entries(questions)) add(id, question);
@@ -21,7 +21,7 @@ function open({questions = {}, groups = {}, values = {}, rows = {}, initial, con
         return [id, {text: id, page: 'p', items: Object.keys(items), min: 0, max: 3, ...more}];
     }));
     return new model.FormModel({view: 'edit', form: {language: 'en'}, record: {id: '9', isNew: false, isReadOnly: false, ...record}, editor: {token}, questions: all, groups: made,
-        layout: {controls, pages}, answers: {values, rows}, initial, waiting, behaviour, results, facts, types, parameters: {}, clinic: {timeZone: 'America/Toronto'}});
+        layout: {controls, pages}, answers: {values, rows}, initial, waiting, behaviour, results, facts, types, unavailable, outdated, parameters: {}, clinic: {timeZone: 'America/Toronto'}});
 }
 
 const VALUE = text => ['VALUE', text];
@@ -60,6 +60,13 @@ describe('answers in the browser and on the server', () => {
         });
     });
 
+    const several = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/copy-cases.json'), 'utf8'));
+    for (const {name, answers, mail, locked} of several.cases) it('several copies to one question: ' + name, () => {
+        const form = open({questions: several.questions, behaviour: {copies: several.copies}});
+        for (const [id, text] of Object.entries(answers)) enter(form, id, text);
+        assert.deepEqual([shown(form, 'mail') ?? null, Boolean(form.gate(form.cell('mail')).locked)], [mail, locked]);
+    });
+
     it('still checks a row that was added in this window after a save gave it another key', () => {
         const checks = [{id: 'high', items: ['weight'], valid: {le: [{item: 'weight'}, 10]}, on: ['complete'], message: 'm'},
             {id: 'few', items: ['weight', 'size'], valid: {gt: [{countRows: ['visits']}, 5]}, on: ['complete'], message: 'm'}];
@@ -75,6 +82,52 @@ describe('answers in the browser and on the server', () => {
         form.removeRow(form.rows('visits')[0]);
         form.saved(form.snapshot(), {rowKeys: {visits: ['8'], boxes: []}, waiting: {}});
         assert.deepEqual(kinds(form, ['complete']), ['check few'], 'a row of the opening is missing');
+    });
+
+    it('marks what was made of the rows of an earlier question, and says what the rows lack', () => {
+        const last = {result: 'last', field: 'value'};
+        const form = open({questions: {weight: 'decimal', change: 'decimal'}, values: {weight: VALUE('80'), change: VALUE('10')}, types: {results: {last: {value: 'decimal'}}},
+            results: {last: {state: 'ok', rows: [{value: '70'}], message: 'FAKE some are not shown'}}, behaviour: {derived: {none: {type: 'boolean', value: {missing: last}}},
+                calculations: [{item: 'change', value: {sub: [{item: 'weight'}, last]}}]}});
+        assert.deepEqual([form.remarksOf(last), form.remarksOf({derived: 'none'}), form.remarksOf({item: 'weight'})], [['FAKE some are not shown'], ['FAKE some are not shown'], []]);
+        form.setResult('last', {state: 'failed', rows: [], message: null});
+        assert.deepEqual([shown(form, 'change'), form.resultState(form.cell('change'))], ['10', 'stale'], 'the rows are of another question now');
+        assert.deepEqual(kinds(form, ['save']), ['stale calculation:change']);
+        form.setResult('last', form.typedResult('last', {state: 'ok', rows: [{value: '75'}]}));
+        assert.deepEqual([shown(form, 'change'), form.resultState(form.cell('change')), form.remarksOf(last)], ['5', null, []]);
+    });
+
+    it('treats a question without a place at this site as unavailable, never as unanswered', () => {
+        const score = {add: [{item: 'a'}, {item: 'b'}]};
+        const data = {questions: {a: {type: 'decimal', required: true}, b: 'decimal', sum: 'decimal', note: 'string'}, groups: {visits: {items: {weight: 'decimal'}}}, values: {b: VALUE('2'), sum: VALUE('5')},
+            behaviour: {calculations: [{item: 'sum', value: score}], checks: [{id: 'both', items: ['b'], valid: {answered: {item: 'a'}}, on: ['save'], message: 'm'}],
+                dependencies: [{items: ['note'], when: {answered: {item: 'a'}}, effect: 'show', otherwise: 'clear'}]}, unavailable: ['a', 'weight']};
+        const form = open(data);
+        assert.deepEqual([form.gate(form.cell('a')).enabled, form.gate(form.cell('a')).required, form.gate(form.cell('note')).shown], [false, false, true]);
+        assert.deepEqual([{item: 'a'}, score, {countRows: ['visits']}, {item: 'b'}].map(json => form.lack(json)), ['unavailable', 'unavailable', 'unavailable', null]);
+        enter(form, 'a', '7');
+        assert.deepEqual([form.isDirty, form.addRow('visits')], [false, null], 'nothing can be entered');
+        enter(form, 'b', '3');
+        assert.deepEqual([shown(form, 'sum'), form.resultState(form.cell('sum'))], ['5', 'stale']);
+        assert.deepEqual(kinds(form, ['save', 'complete']), ['stale calculation:sum', 'unchecked unchecked:both']);
+        assert.deepEqual(form.patch(), {set: {b: '3'}, rows: {}});
+    });
+
+    it('marks an outdated result from the opening on, and asks about it only when it could not be calculated again', () => {
+        const last = {result: 'last', field: 'value'};
+        const make = state => open({questions: {a: 'decimal', sum: 'decimal', note: 'string'}, values: {a: VALUE('2'), sum: VALUE('5')}, outdated: [{item: 'sum', row: null}], types: {results: {last: {value: 'decimal'}}},
+            results: {last: {state, rows: state === 'ok' ? [{value: '1'}] : []}}, behaviour: {calculations: [{item: 'sum', value: {add: [{item: 'a'}, last]}}]}});
+        const form = make('failed');
+        const states = () => [shown(form, 'sum'), form.resultState(form.cell('sum'))];
+        assert.deepEqual(states(), ['5', 'stale']);
+        enter(form, 'note', 'x');
+        assert.deepEqual([states(), kinds(form, ['save'])], [['5', 'stale'], []]);
+        enter(form, 'a', '3');
+        assert.deepEqual(kinds(form, ['save']), ['stale calculation:sum']);
+        const other = make('ok');
+        assert.equal(other.resultState(other.cell('sum')), 'stale');
+        enter(other, 'a', '3');
+        assert.deepEqual([shown(other, 'sum'), other.resultState(other.cell('sum')), kinds(other, ['save'])], ['4', null, []]);
     });
 
     it('clears nothing when a condition becomes known again and is false', () => {

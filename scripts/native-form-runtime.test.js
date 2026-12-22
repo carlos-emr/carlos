@@ -38,7 +38,7 @@ describe('typed answers', () => {
         assert.equal(typed({type: 'string', control}, '3-2-2026'), '03/02/2026');
         assert.equal(typed({type: 'string', control}, 'soon'), 'INVALID');
         assert.equal(typed({type: 'string', control: {date: {...control.date, accept: 'text'}}}, 'soon'), 'soon');
-        for (const [text, result] of [['2026', '2026'], ['2026-02', '2026-02'], ['2026-13', 'INVALID'], ['02', 'INVALID']])
+        for (const [text, result] of [['2026', '2026'], ['2026-02', '2026-02'], ['2026/2', '2026/2'], ['2026-13', 'INVALID'], ['02', 'INVALID'], ['03/2024', 'INVALID']])
             assert.equal(typed({type: 'string', control: {date: {accept: 'partial'}}}, text), result, text);
     });
 
@@ -47,6 +47,17 @@ describe('typed answers', () => {
         for (const [text, result] of [['1.5', '1.5'], ['20', '20'], ['0', 'INVALID'], ['-1', 'INVALID'], ['20.1', 'INVALID'], ['1.25', 'INVALID'], ['100', 'INVALID'], ['1,5', 'INVALID'], ['1e1', 'INVALID'], [' 7 ', '7']])
             assert.equal(typed({type: 'decimal', control: {number}}, text), result, text);
         assert.equal(typed({type: 'string', control: {number: {accept: 'text'}}}, 'about 5'), 'about 5');
+    });
+
+    it('sends a number in a text question as it was typed, unless the server knows it only in full', () => {
+        for (const [text, result] of [['.5', '0.5'], ['5.', '5'], ['+.5', '0.5'], ['-.50', '-0.50'], ['07.50', '07.50'], ['+3', '+3'], ['.', 'INVALID']])
+            assert.equal(typed({type: 'string', control: {number: {}}}, text), result, text);
+    });
+
+    it('finds the month that a text names, for the calendar', () => {
+        const at = (...given) => { const day = controls.monthNamed(...given); return day && String(day); };
+        assert.deepEqual([at('Mar 2001', 'MMM yyyy', 'en'), at('mars 2001', 'MMMM yyyy', 'fr'), at('2001/03', undefined, 'en'), at('2001', 'yyyy/MM', 'en')], ['2001-03-01', '2001-03-01', '2001-03-01', '2001-01-01']);
+        assert.deepEqual([at('spring 2001', 'MMM yyyy', 'en'), at('', 'yyyy', 'en'), at('0000', 'yyyy', 'en')], [null, null, null]);
     });
 
     it('reads times with and without a colon', () => {
@@ -89,6 +100,18 @@ describe('appearance of a package', () => {
             assert.throws(() => appearance.setStyle(element, {[name]: value}), /Unknown style/, name + ' ' + value);
         for (const [name, value] of [['width', '0'], ['height', '0px'], ['max-height', '.0em'], ['font-size', '0'], ['display', 'none'], ['visibility', 'hidden']])
             assert.throws(() => appearance.dressControl(element, {style: {[name]: value}}), /Unknown style/, name + ' ' + value);
+    });
+
+    it('accepts and refuses the same styles as the compiler', () => {
+        const {cases} = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/test/resources/native-forms/style-cases.json'), 'utf8'));
+        const element = () => ({style: {setProperty() { }}, classList: {add() { }}, setAttribute() { }});
+        // A rule writes its declarations with the same function; its style sheet exists only in a browser.
+        const use = {any: style => appearance.setStyle(element(), style), rule: style => appearance.setStyle(element(), style, true), question: style => appearance.dressControl(element(), {style})};
+        for (const {where, name, value, accepted} of cases) {
+            const check = () => use[where]({[name]: value});
+            if (accepted) assert.doesNotThrow(check, [where, name, value].join(' '));
+            else assert.throws(check, /Unknown style/, [where, name, value].join(' '));
+        }
     });
 
     it('accepts and refuses the same style values as the schema', () => {
