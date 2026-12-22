@@ -1192,7 +1192,7 @@ describe('commands of a package', () => {
         await fill(page, {wind: '50'});
         await page.getByRole('alert').getByText(/The form stopped because of an error.*FAKE fault/).waitFor();
         await page.getByRole('alert').getByText('Your unsaved answers').click();
-        await page.getByRole('alert').getByText('Wind in knots: 50').waitFor();
+        await page.getByRole('alert').getByText('Wind: 50').waitFor();
         await page.keyboard.press('Tab');
         const save = button(page, 'Save');
         if (await save.isEnabled()) await save.click();
@@ -2064,7 +2064,7 @@ describe('saving', () => {
         await fill(page, {guide: 'FAKE guide'});
         backend.next('nativeSave', () => [422, {error: {code: 'check', message: '', items: [{item: 'guide', message: 'Not this guide.'}, {item: 'homeTown', message: 'Which town?'}], confirm: []}}]);
         await button(page, 'Save').click();
-        await page.locator('.nf-problems').getByRole('button', {name: 'Town at home'}).click();
+        await page.locator('.nf-problems').getByRole('button', {name: 'Which town?'}).click();
         await eventually(async () => assert.equal(await focused(page), 'homeTown'));
         assert.match(await errorOf(page, 'homeTown'), /Which town\?/);
         assert.match(await description(page, 'guide'), /Not this guide\./);
@@ -3656,6 +3656,63 @@ describe('chart information that is not available', () => {
         assert.equal(await page.locator('.nf-remark').count(), 0);
     });
 
+    describe('or that the entry of a save has changed', () => {
+        const opened = async () => {
+            const data = pageData(directory('kite-club'), {answers: {...answers, values: {...answers.values, looseDate: ['VALUE', '2026/01/10']}}, record, results: {earlier: EARLIER, drag: DRAG}, types: KITE.types});
+            Object.assign(data.behaviour.operations.drag, {input: {onOrBefore: {item: 'looseDate'}}});
+            data.behaviour.commands.readDrag = {steps: [{do: 'invoke', operation: 'drag'}]};
+            data.behaviour.events.push({on: 'change', items: ['line1'], command: 'readDrag'});
+            return openData(data, {assets: directory('kite-club')});
+        };
+        const lift = async (page, text, words) => eventually(async () => {
+            assert.equal(await field(page, 'lift').textContent(), text);
+            const remarks = await page.locator('.nf-remark').allTextContents();
+            assert.ok(words ? remarks.some(remark => words.test(remark)) : !remarks.length, remarks.join('; '));
+        });
+        const saveWith = async (page, results, meanwhile = () => {}) => {
+            backend.next('nativeSave', async reply => {
+                await meanwhile();
+                const [status, content] = await reply();
+                return [status, {...content, results}];
+            });
+            await button(page, 'Save').click();
+        };
+
+        it('is that of the chart after the save, and the next save sends what is made of it', async () => {
+            const page = await opened();
+            await fill(page, {line2: 'FAKE a'});
+            await saveWith(page, {drag: {...DRAG, rows: [{value: '4'}]}});
+            await lift(page, '14');
+            await button(page, 'Save').click();
+            await eventually(async () => assert.deepEqual(backend.bodies('nativeSave').map(({set}) => set), [{line2: 'FAKE a'}, {force: '800', lift: '14'}]));
+            await saved(page);
+            assert.equal(backend.bodies('nativeInvoke').length, 0, 'the server has read it by itself');
+        });
+
+        it('is not what was read before the save when nobody could read it after the save', async () => {
+            const page = await opened();
+            await fill(page, {line2: 'FAKE a'});
+            await saveWith(page, {drag: FAILED});
+            await drag(page).getByRole('button', {name: 'Try again'}).waitFor();
+            await fill(page, {wind: '11'});
+            await lift(page, '13', /Not recalculated/);
+        });
+
+        for (const [name, date, text, words] of [['stays when a later read with the saved answers fails', '2026/01/10', '14'],
+            ['does not stay when a later read with what was entered during the save fails', '2026/01/11', '14', /Not recalculated/]]) it(name, async () => {
+            const page = await opened();
+            await fill(page, {line2: 'FAKE a'});
+            await saveWith(page, {drag: {...DRAG, rows: [{value: '4'}]}}, () => fill(page, {looseDate: '2026/01/11'}));
+            await lift(page, '14');
+            await fill(page, {looseDate: date});
+            backend.next('nativeInvoke', () => [200, {...FAILED, renewed: true}]);
+            await fill(page, {line1: 'FAKE b'});
+            await field(page, 'line1').blur();
+            await drag(page).waitFor();
+            await lift(page, text, words);
+        });
+    });
+
     it('counts the question that was asked last, not the attempts before it', async () => {
         const data = pageData(directory('kite-club'), {answers: {...answers, values: {...answers.values, looseDate: ['VALUE', '2026/01/10']}}, record, results: {earlier: EARLIER, drag: FAILED}, types: KITE.types});
         Object.assign(data.behaviour.operations.drag, {input: {onOrBefore: {item: 'looseDate'}}});
@@ -4759,10 +4816,10 @@ describe('printing and reports', () => {
         const [body] = backend.bodies('nativeReport');
         assert.deepEqual([body.token, body.record, body.report, body.set], [null, '501', 'kept', {}]);
         await answer(page, 'Close');
-        backend.next('nativeReport', () => [422, {error: {code: 'report', message: 'It does not fit.', items: [{item: 'wind', message: 'Too long for the page.'}], confirm: []}}]);
+        backend.next('nativeReport', () => [422, {error: {code: 'report', message: 'It does not fit.', items: [{item: 'wind', message: 'Wind'}], confirm: []}}]);
         await button(page, 'Kept').click();
         await answer(page, 'Print anyway');
-        await page.locator('.nf-notice', {hasText: 'Wind: Too long for the page.'}).waitFor();
+        assert.deepEqual(await page.locator('.nf-notice', {hasText: 'It does not fit.'}).locator('li').allTextContents(), ['Wind']);
     });
 });
 
