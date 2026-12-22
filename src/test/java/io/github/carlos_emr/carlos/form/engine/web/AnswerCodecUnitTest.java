@@ -79,10 +79,20 @@ class AnswerCodecUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{'a':1}", "{'a':1.50}", "{'a':['SECRET']}", "{'a':{'b':1}}", "{'../a':'SECRET'}", "{'':'SECRET'}", "{'a b':'SECRET'}", "{'1a':'SECRET'}", "{'a':'SECRET\\u0000'}",
-            "{'a':'\\ud83e'}", "{'a':'\\ude7a\\ud83e'}"})
+    @ValueSource(strings = {"{'a':1}", "{'a':1.50}", "{'a':['SECRET']}", "{'a':{'b':1}}", "{'../a':'SECRET'}", "{'':'SECRET'}", "{'a b':'SECRET'}", "{'1a':'SECRET'}"})
     void shouldRefuseAnAnswer_withAnUnsafeNameOrValue(String set) {
         assertThatThrownBy(() -> patch(set, "{}")).isInstanceOf(RequestRefused.class).hasMessageNotContaining("SECRET");
+    }
+
+    /** Nothing can store them, but only its question can say that to the clinician, in the language of the form. */
+    @ParameterizedTest
+    @ValueSource(strings = {"FAKE\\u0000", "\\ud83e", "\\ude7a\\ud83e", "\\u0001"})
+    void shouldPassOnAnAnswer_withACharacterThatCannotBeStored(String written) throws RequestRefused {
+        Answer answer = Answer.of(WebFixture.json("'" + written + "'").textValue());
+
+        AnswerPatch patch = patch("{'a':'" + written + "'}", "{'items':[{'key':'1','set':{'b':'" + written + "'}}]}");
+
+        assertThat(patch).isEqualTo(new AnswerPatch(Map.of("a", answer), Map.of("items", List.of(new Answers.Row("1", Map.of("b", answer))))));
     }
 
     @ParameterizedTest
@@ -106,8 +116,8 @@ class AnswerCodecUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{'n':1e999999999}", "{'n':1e-999999999}", "{'n':[[[[[[[[['deep']]]]]]]]]}"})
-    void shouldRefuseInput_thatWouldGrowWithoutLimit(String input) throws RequestRefused {
+    @ValueSource(strings = {"{'n':1e999999999}", "{'n':1e-999999999}", "{'n':[[[[[[[[['deep']]]]]]]]]}", "{'n':'FAKE\\u0000'}", "{'n':['\\ud83e']}"})
+    void shouldRefuseInput_thatWouldGrowOrChange(String input) throws RequestRefused {
         ObjectNode read = JsonBody.parse(("{'input':" + input + "}").replace('\'', '"').getBytes(StandardCharsets.UTF_8), Set.of("input")).object("input");
 
         assertThatThrownBy(() -> AnswerCodec.arguments(read)).isInstanceOf(RequestRefused.class);

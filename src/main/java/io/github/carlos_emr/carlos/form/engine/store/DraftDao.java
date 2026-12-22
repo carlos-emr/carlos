@@ -55,7 +55,7 @@ class DraftDao implements DraftStore {
                 ON DUPLICATE KEY UPDATE provider_no = VALUES(provider_no), base_fingerprint = VALUES(base_fingerprint), manifest_sha256 = VALUES(manifest_sha256),
                     opening_day = VALUES(opening_day), kept_at = VALUES(kept_at), patch = VALUES(patch), lastUpdateUser = VALUES(lastUpdateUser)""",
                 Arrays.asList(providerNo, draft.fingerprint(), HexFormat.of().parseHex(draft.manifest()), draft.openingDay().toString(), draft.kept().format(MICROSECOND),
-                        AnswerJson.write(draft.patch()).toString(), providerNo, securityNo, demographicNo, formId, draft.base() == null ? "" : draft.base().source(),
+                        AnswerJson.text(draft.patch()), providerNo, securityNo, demographicNo, formId, draft.base() == null ? "" : draft.base().source(),
                         draft.base() == null ? 0 : draft.base().id())));
     }
 
@@ -66,7 +66,7 @@ class DraftDao implements DraftStore {
         String before = replaces == null ? null : replaces.format(MICROSECOND);
         String source = draft.base() == null ? "" : draft.base().source();
         int id = draft.base() == null ? 0 : draft.base().id();
-        String patch = AnswerJson.write(draft.patch()).toString();
+        String patch = AnswerJson.text(draft.patch());
         return jdbc.write(() -> {
             jdbc.insert("""
                     INSERT INTO native_form_draft (provider_no, base_fingerprint, manifest_sha256, opening_day, kept_at, patch, lastUpdateUser, security_no, demographic_no, form_key, base_source, base_id)

@@ -50,6 +50,10 @@ const list = value => value ?? [];
 /** Length of a text as the server counts it: one for every character, also for one outside the basic plane. */
 export const lengthOf = text => [...text].length;
 
+/** What no record can hold: control characters except tab and line breaks, and half of a surrogate pair. The server says the same. */
+const UNSTORABLE = /[^\t\n\r\x20-\x7e\x80-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/u;
+export const isStorable = text => !UNSTORABLE.test(text);
+
 /** Answer with an exact text, null for "not answered". */
 export const answer = text => text === null ? NULL : text === '' ? BLANK : answerOf('VALUE', text);
 
@@ -1344,6 +1348,7 @@ export class FormModel {
     problem(cell) {
         const {answer: now, question} = cell;
         if (now.state === 'INVALID') return {kind: 'invalid', text: now.problem};
+        if (cell.isChanged && !isStorable(now.text ?? '')) return {kind: 'characters'};
         const used = lengthOf(now.text ?? '');
         return cell.isChanged && question.maxLength > 0 && used > question.maxLength ? {kind: 'length', params: {used, limit: question.maxLength}} : null;
     }

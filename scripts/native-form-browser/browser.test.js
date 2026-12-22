@@ -2253,6 +2253,9 @@ describe('a window for entries', () => {
         await enter(page);
         assert.equal(await wrong(page, 'FAKE name'), 'This answer has 61 characters. At most 60 can be saved.');
         assert.equal(await wrong(page, 'FAKE amount'), null);
+        await entry(page, 'FAKE name').fill('FAKE \u0001');
+        await enter(page);
+        assert.equal(await wrong(page, 'FAKE name'), 'This answer contains a character that cannot be saved.');
         assert.equal(writes().length, 0);
         await provider.selectOption('FAKE-Fern, Ann');
         await enter(page);
@@ -4131,6 +4134,30 @@ describe('drafts and timed saves', () => {
         await button(later, 'Save').click();
         await saved(later);
         assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, rain: 'everywhere'});
+    });
+
+    it('names the question whose text has a character that cannot be saved, and keeps that text until it is corrected', async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data);
+        for (const [index, code] of [0, 0xd83e].entries()) {
+            // No key enters it, but a copied text can have it.
+            await field(page, 'guide').evaluate((input, character) => {
+                input.value = 'FAKE ' + String.fromCharCode(character);
+                input.dispatchEvent(new Event('input', {bubbles: true}));
+                input.dispatchEvent(new Event('change', {bubbles: true}));
+            }, code);
+            await button(page, 'Save').click();
+            await eventually(async () => assert.match(await page.locator('.nf-problems').textContent(), /Guide.*: This answer contains a character that cannot be saved\./));
+            assert.match(await errorOf(page, 'guide'), /This answer contains a character that cannot be saved\./);
+            await eventually(() => assert.equal(backend.bodies('nativeDraft').at(-1)?.set.guide, 'FAKE ' + String.fromCharCode(code)), 5000);
+            assert.deepEqual([backend.bodies('nativeSave').length, backend.bodies('nativeDraft').length], [0, index + 1]);
+        }
+        await fill(page, {guide: 'FAKE \u{1f97e}'});
+        assert.equal(await errorOf(page, 'guide'), null);
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave').map(({set}) => set), [{guide: 'FAKE \u{1f97e}'}]);
     });
 
     for (const mode of ['draft', 'revision']) it(`says after a timed ${mode} that the session has ended, and sends nothing more by itself`, async () => {

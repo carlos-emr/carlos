@@ -93,6 +93,7 @@ export const ENGLISH = Object.freeze({
     'problem.maximum': 'Enter {max} or less.',
     'problem.time': 'Enter a time as HH:MM.',
     'problem.timeSeconds': 'Enter a time as HH:MM:SS.',
+    'problem.characters': 'This answer contains a character that cannot be saved.',
     'problem.length': 'This answer has {used} characters. At most {limit} can be saved.',
     'problem.required': 'Answer this question.',
     'problem.choice': 'Choose one of the answers.',

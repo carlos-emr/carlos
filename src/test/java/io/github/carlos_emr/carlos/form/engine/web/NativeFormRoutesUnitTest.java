@@ -384,6 +384,21 @@ class NativeFormRoutesUnitTest {
     }
 
     @Test
+    /** The clinician reads which question has it, in the language of the form, and the draft keeps the text until then. */
+    @Test
+    void shouldNameTheQuestion_ofACharacterThatCannotBeStored() throws Exception {
+        when(forms.save(any(), any(), any())).thenThrow(new FormRefusal(FormRefusal.Code.CHECK, "FAKE refus\u00e9", List.of(new FormRefusal.Issue("note", null, null, "FAKE note contient", false))));
+        for (String written : List.of("FAKE \\u0000", "FAKE \\ud83e")) {
+            String text = WebFixture.json("'" + written + "'").textValue();
+            Exchange refused = save("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'save','set':{'note':'" + written + "'}}");
+            assertRefused(refused, 422, "check");
+            assertThat(refused.reply().get("error").get("items")).isEqualTo(WebFixture.json("[{'item':'note','message':'FAKE note contient'}]"));
+
+            assertThat(draft("{'token':'t','action':'keep','set':{'note':'" + written + "'}}").response.getStatus()).isEqualTo(200);
+            verify(forms).draft(same(WebFixture.USER), any(), eq("t"), eq(new AnswerPatch(Map.of("note", Answer.of(text)), Map.of())));
+        }
+    }
+
     void shouldDiscardADraft_onlyWhenAskedTo() throws Exception {
         assertThat(draft("{'token':'t','action':'discard'}").reply().get("saved").isNull()).isTrue();
         verify(forms).draft(same(WebFixture.USER), any(), eq("t"), eq(null));

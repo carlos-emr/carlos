@@ -376,6 +376,25 @@ describe('answers', () => {
     });
 
     it('starts a new record with its defaults as untouched answers', () => {
+    it('names the question whose new text has a character that cannot be saved, and keeps that text', () => {
+        const make = () => open({questions: {a: 'string', b: 'text', c: 'string'}, groups: {g: {items: {n: 'string'}}}, values: {c: VALUE('FAKE \0 old')}});
+        for (const text of ['FAKE \0', '\ud83e', 'FAKE \ude7a\ud83e', '\ud83e FAKE', '\u0001', '\u001f', '\u007f', '\ufffe', '\uffff']) {
+            const form = make();
+            enter(form, 'b', text);
+            assert.deepEqual([kinds(form, ['save']), kinds(form, ['print']), form.problems().map(({kind, cells: [{id}]}) => [kind, id])], [['characters b'], ['characters b'], [['characters', 'b']]], JSON.stringify(text));
+            // A draft has to bring back what was entered.
+            assert.deepEqual(form.patch().set, {b: text});
+            enter(form, 'b', null);
+            assert.deepEqual(kinds(form, ['save']), []);
+        }
+        const form = make();
+        enter(form, 'b', 'FAKE \t\r\n\u0085\u2028 é e\u0301 \ud83e\ude7a \ue000\ufffd');
+        enter(form, 'a', 'FAKE');
+        assert.deepEqual(kinds(form, ['save']), [], 'what the record holds already is not asked about');
+        enter(form, 'n', '\ud83e', form.addRow('g'));
+        assert.deepEqual(kinds(form, ['save']), ['characters n']);
+    });
+
         const form = open({questions: {a: 'string'}, initial: {a: VALUE('from the chart')}, record: {id: null, isNew: true}});
         assert.equal(shown(form, 'a'), 'from the chart');
         assert.equal(form.isDirty, false);
