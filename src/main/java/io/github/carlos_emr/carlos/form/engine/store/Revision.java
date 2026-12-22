@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.Map;
 
@@ -30,10 +31,17 @@ import java.util.Map;
  * @param patch the part that the clinician changed; a backend may write only this part over the copied base
  * @param values computed values of {@code storage.columns} by column name, already formatted as text or null
  * @param page id of the page on which it was saved, null when it is not known. Only a source with a column for it keeps it
+ * @param openedOn clinic day on which the editor was opened, null for the day of the save. A new record of a mapped source has it as its day of creation
  */
 public record Revision(int demographicNo, StoredRecord base, Answers answers, AnswerPatch patch, Map<String, String> values,
                        String providerNo, int securityNo, Integer appointmentNo, LocalDateTime recorded, String submission, boolean complete,
-                       String language, String page) {
+                       String language, String page, LocalDate openedOn) {
+    /** A revision that was opened on the day of its save. */
+    public Revision(int demographicNo, StoredRecord base, Answers answers, AnswerPatch patch, Map<String, String> values, String providerNo, int securityNo,
+                    Integer appointmentNo, LocalDateTime recorded, String submission, boolean complete, String language, String page) {
+        this(demographicNo, base, answers, patch, values, providerNo, securityNo, appointmentNo, recorded, submission, complete, language, page, null);
+    }
+
     /** A revision that keeps the page of its base. */
     public Revision(int demographicNo, StoredRecord base, Answers answers, AnswerPatch patch, Map<String, String> values, String providerNo, int securityNo,
                     Integer appointmentNo, LocalDateTime recorded, String submission, boolean complete, String language) {

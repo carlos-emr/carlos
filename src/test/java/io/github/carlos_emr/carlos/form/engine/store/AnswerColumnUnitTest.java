@@ -293,6 +293,54 @@ class AnswerColumnUnitTest {
         assertThat(typed.read("31/02/2020")).isEqualTo(kept("31/02/2020"));
     }
 
+    private static final Column REQUIRED = text("varchar", "utf8mb4", 255, 1020, false);
+
+    private static AnswerColumn mark(Column column, boolean child, String no, String cleared, String unset) throws StorageMismatch {
+        return AnswerColumn.bind(FakePlans.question("q", Type.BOOLEAN), new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "X", no, cleared, unset, null, false, Set.of(), false), column, child, 0, 0);
+    }
+
+    /** The earlier programs store a mark that is taken away in one of these ways, and each of them must stay different from a mark that nobody has touched. */
+    @Test
+    void shouldStoreMarkThatIsTakenAway_asThePackageDeclares() throws Exception {
+        for (Answer away : List.of(Answer.NO, Answer.NULL)) {
+            assertThat(mark(REQUIRED, true, null, "remove", "absent").write(away)).isEqualTo(Cell.ABSENT);
+            assertThat(mark(REQUIRED, true, null, null, null).write(away)).isEqualTo(Cell.ABSENT);
+            assertThat(mark(REQUIRED, true, null, "blank", "absent").write(away)).isEqualTo(Cell.of(""));
+            assertThat(mark(REQUIRED, true, "0", "zero", "absent").write(away)).isEqualTo(Cell.of("0"));
+            assertThat(mark(REQUIRED, false, null, "blank", "blank").write(away)).isEqualTo(Cell.of(""));
+            assertThat(mark(LATIN, false, null, null, null).write(away)).isEqualTo(Cell.NULL);
+            assertThat(mark(LATIN, false, null, "blank", "null").write(away)).isEqualTo(Cell.of(""));
+        }
+        var row = AnswerColumn.bind(FakePlans.question("q", Type.BOOLEAN), FakePlans.field("q", Codec.FLAG, "zero", "absent"), number("tinyint", false, 3, 0, true), true, 0, 0);
+        assertThat(List.of(row.write(Answer.NO), row.write(Answer.NULL), row.unset())).containsExactly(Cell.of("0"), Cell.of("0"), Cell.ABSENT);
+        assertThat(mark(REQUIRED, true, null, "blank", "absent").unset()).isEqualTo(Cell.ABSENT);
+        assertThat(mark(LATIN, false, null, "blank", "null").unset()).isEqualTo(Cell.NULL);
+    }
+
+    @Test
+    void shouldExplainOnlyTheDeclaredForm_ofMarkThatIsTakenAway() throws Exception {
+        var removed = mark(REQUIRED, true, null, "remove", "absent");
+        assertThat(removed.makes(Answer.NO, null, false)).isTrue();
+        assertThat(removed.makes(Answer.NO, removed.read("X"), false)).isFalse();
+        assertThat(removed.makes(Answer.NO, removed.read("x"), false)).isFalse();
+        var emptied = mark(REQUIRED, true, null, "blank", "absent");
+        assertThat(emptied.makes(Answer.NO, emptied.read(""), false)).isTrue();
+        assertThat(emptied.makes(Answer.NO, emptied.read("X"), false)).isFalse();
+        assertThat(emptied.makes(Answer.YES, emptied.read(""), false)).isFalse();
+    }
+
+    @Test
+    void shouldReadCodeInAnyCase_onlyWhereThePackageSaysSo() throws Exception {
+        var question = FakePlans.question("q", Type.CHOICE, "High", "Low");
+        var loose = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.CODE, null, null, null, null, null, true, Set.of(), false), LATIN, false, 0, 0);
+        var strict = AnswerColumn.bind(question, FakePlans.field("q", Codec.CODE, null, null), LATIN, false, 0, 0);
+
+        assertThat(List.of(loose.read("High"), loose.read("hIgH"), loose.read("LOW"))).containsExactly(Answer.of("High"), Answer.of("High"), Answer.of("Low"));
+        assertThat(List.of(loose.read("Delayed"), loose.read("High "), strict.read("hIgH"))).containsExactly(kept("Delayed"), kept("High "), kept("hIgH"));
+        assertThat(loose.write(Answer.of("Low"))).isEqualTo(Cell.of("Low"));
+        assertThat(fault(loose, "low")).isEqualTo(Reason.NOT_AN_OPTION);
+    }
+
     @Test
     void shouldKeepUnknownCode_forChoice() throws Exception {
         var column = bind(Type.CHOICE, Codec.CODE, text("char", "latin1", 1, 1, true), null, null, "A", "B");
@@ -322,6 +370,9 @@ class AnswerColumnUnitTest {
         assertThatThrownBy(() -> bind(Type.STRING, Codec.TEXT, number("int", false, 10, 0, true), null, null)).isInstanceOf(StorageMismatch.class);
         assertThatThrownBy(() -> bind(Type.BOOLEAN, Codec.TEXT, LATIN, null, null)).isInstanceOf(StorageMismatch.class);
         assertThatThrownBy(() -> bind(Type.BOOLEAN, Codec.FLAG_TEXT, LATIN, null, null)).isInstanceOf(StorageMismatch.class);
+        // Without a word for "not chosen" the column would have to be NULL.
+        assertThatThrownBy(() -> mark(REQUIRED, false, null, null, null)).isInstanceOf(StorageMismatch.class);
+        assertThatThrownBy(() -> mark(REQUIRED, false, null, "blank", null)).isInstanceOf(StorageMismatch.class);
         assertThatThrownBy(() -> bind(Type.STRING, Codec.TEXT, text("varchar", "latin1", 5, 5, false), "null", null)).isInstanceOf(StorageMismatch.class);
         assertThatThrownBy(() -> bind(Type.DATE, Codec.DATE, number("date", false, 0, -1, true), "zero", null)).isInstanceOf(StorageMismatch.class);
     }

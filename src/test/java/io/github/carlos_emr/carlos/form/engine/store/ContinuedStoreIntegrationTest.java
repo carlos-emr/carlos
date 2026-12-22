@@ -195,7 +195,16 @@ class ContinuedStoreIntegrationTest {
         var second = save(first, Map.of("remark", Answer.of("again")), NOW.plusDays(1));
         assertThat(List.of(read(old), first, second, read(second.ref().id()))).extracting(StoredRecord::beginning).containsOnly(StoredRecord.Beginning.EARLIER_PROGRAM);
 
+        // The words and the marks of a record follow the program that began it, also after an edit.
+        assertThat(List.of(read(old), first, second, read(second.ref().id()))).extracting(StoredRecord::origin).containsOnly("unknown");
+        database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, lastUpdateUser) "
+                + "VALUES ('formFakeShapes', ?, ?, 'shape-map', 'legacy', UNHEX(?), 'OSCAR19', 128, '7', '7')", PATIENT, old, plan.manifest());
+        assertThat(List.of(read(old), read(first.ref().id()), read(second.ref().id()))).extracting(StoredRecord::origin).containsOnly("oscar19");
+        var listed = database.directory.sourceRecords(database.directory.source("fakeShapes").orElseThrow(), PATIENT);
+        assertThat(listed).filteredOn(record -> record.ref().id() != last).hasSize(3).extracting(RecordSummary::origin).containsOnly("oscar19");
+
         var started = save(null, Map.of("remark", Answer.of("new")), NOW);
+        assertThat(List.of(started, read(started.ref().id()))).extracting(StoredRecord::origin).containsOnly("carlos");
         assertThat(save(started, Map.of("remark", Answer.of("newer")), NOW.plusDays(1)).beginning()).isEqualTo(new StoredRecord.Beginning(plan.manifest(), "2.1.0"));
 
         // This engine wrote the row before the site froze the source.
@@ -244,7 +253,7 @@ class ContinuedStoreIntegrationTest {
 
         assertThat(records).extracting(record -> record.ref().id()).containsExactly(second.ref().id(), first.ref().id(), old, last);
         assertThat(records).extracting(RecordSummary::latest).containsExactly(true, false, false, false);
-        assertThat(records).extracting(RecordSummary::origin).containsExactly("carlos", "carlos", "unknown", "unknown");
+        assertThat(records).extracting(RecordSummary::origin).containsOnly("unknown");
         assertThat(records).extracting(RecordSummary::formKey).containsExactly("shape-map", "shape-map", null, null);
         assertThat(records.getFirst()).satisfies(record -> {
             assertThat(record.manifest()).isEqualTo(plan.manifest());

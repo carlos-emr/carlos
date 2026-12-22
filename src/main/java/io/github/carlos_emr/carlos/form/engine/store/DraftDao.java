@@ -58,6 +58,35 @@ class DraftDao implements DraftStore {
                         draft.base() == null ? 0 : draft.base().id())));
     }
 
+    /** One statement, so that two windows that save at the same moment cannot both find the place free. {@code kept_at} is compared before it changes, therefore it is the last one. */
+    @Override
+    public boolean keep(int securityNo, String providerNo, int demographicNo, String formId, Draft draft, LocalDateTime replaces) {
+        String kept = draft.kept().format(MICROSECOND);
+        String before = replaces == null ? null : replaces.format(MICROSECOND);
+        String source = draft.base() == null ? "" : draft.base().source();
+        int id = draft.base() == null ? 0 : draft.base().id();
+        String patch = AnswerJson.write(draft.patch()).toString();
+        return jdbc.write(() -> {
+            jdbc.insert("""
+                    INSERT INTO native_form_draft (provider_no, base_fingerprint, manifest_sha256, opening_day, kept_at, patch, lastUpdateUser, security_no, demographic_no, form_key, base_source, base_id)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON DUPLICATE KEY UPDATE provider_no = IF(kept_at <=> ?, VALUES(provider_no), provider_no), base_fingerprint = IF(kept_at <=> ?, VALUES(base_fingerprint), base_fingerprint),
+                        manifest_sha256 = IF(kept_at <=> ?, VALUES(manifest_sha256), manifest_sha256), opening_day = IF(kept_at <=> ?, VALUES(opening_day), opening_day),
+                        patch = IF(kept_at <=> ?, VALUES(patch), patch), lastUpdateUser = IF(kept_at <=> ?, VALUES(lastUpdateUser), lastUpdateUser),
+                        kept_at = IF(kept_at <=> ?, VALUES(kept_at), kept_at)""",
+                    Arrays.asList(providerNo, draft.fingerprint(), HexFormat.of().parseHex(draft.manifest()), draft.openingDay().toString(), kept, patch, providerNo,
+                            securityNo, demographicNo, formId, source, id, before, before, before, before, before, before, before));
+            return jdbc.sql("SELECT COUNT(*) FROM native_form_draft WHERE security_no = ? AND demographic_no = ? AND form_key = ? AND base_source = ? AND base_id = ? AND kept_at = ? AND patch = ?")
+                    .params(securityNo, demographicNo, formId, source, id, kept, patch).query(Integer.class).single() == 1;
+        });
+    }
+
+    @Override
+    public boolean discard(int securityNo, int demographicNo, String formId, RecordRef base, LocalDateTime kept) {
+        return jdbc.write(() -> jdbc.sql("DELETE FROM native_form_draft WHERE security_no = ? AND demographic_no = ? AND form_key = ? AND base_source = ? AND base_id = ? AND kept_at = ?")
+                .params(securityNo, demographicNo, formId, base == null ? "" : base.source(), base == null ? 0 : base.id(), kept.format(MICROSECOND)).update()) == 1;
+    }
+
     @Override
     public void discard(int securityNo, int demographicNo, String formId, RecordRef base) {
         jdbc.write(() -> jdbc.sql("DELETE FROM native_form_draft WHERE security_no = ? AND demographic_no = ? AND form_key = ? AND base_source = ? AND base_id = ?")

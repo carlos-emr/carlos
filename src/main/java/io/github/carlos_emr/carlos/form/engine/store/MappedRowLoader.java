@@ -47,6 +47,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** Reads complete rows of mapped relations as exact texts and presents them as answers. */
@@ -120,18 +121,25 @@ class MappedRowLoader {
         String created = rows.record().get(storage.record().created() != null ? storage.record().created().column() : granted.created());
         String edited = rows.record().get(storage.record().edited() != null ? storage.record().edited().column() : granted.edited());
         var pin = ledger.pin(layout.record().table().name(), demographicNo, id);
-        String origin = pin.map(FormLedgerDao.Pin::origin).orElse("unknown");
+        var chain = ledger.chain(layout.record().table().name(), demographicNo);
         return new StoredRecord(new RecordRef(layout.source().key(), id), demographicNo, author, AnswerText.moment(created), AnswerText.moment(edited),
-                pin.map(FormLedgerDao.Pin::manifest).orElse(null), origin, new Answers(values, groups), kept(plan, layout, rows).stream().filter(KeptValue::disclosed).map(KeptValue::shown).toList(),
-                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows) || !unreadable.isEmpty(), null, ledger.chain(layout.record().table().name(), demographicNo).beginning(id), page(storage.record().page(), rows),
+                pin.map(FormLedgerDao.Pin::manifest).orElse(null), chain.origin(id), new Answers(values, groups), kept(plan, layout, rows).stream().filter(KeptValue::disclosed).map(KeptValue::shown).toList(),
+                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows) || !unreadable.isEmpty(), null, chain.beginning(id), page(storage.record().page(), rows),
                 unreadable);
     }
 
-    /** Every other text in the column is kept and names no page. */
+    /**
+     * Earlier programs have also stored a code with blanks around it or with slashes behind it, and opened the same page for it. Every other
+     * text names no page. The column keeps what it has.
+     */
     private static String page(SavedPage saved, Rows rows) {
-        if (saved == null) return null;
-        String stored = rows.record().get(saved.column());
-        return saved.codes().entrySet().stream().filter(code -> code.getValue().equals(stored)).map(Map.Entry::getKey).findFirst().orElse(null);
+        String stored = saved == null ? null : rows.record().get(saved.column());
+        if (stored == null) return null;
+        String plain = stored.strip();
+        int end = plain.length();
+        while (end > 0 && plain.charAt(end - 1) == '/') end--;
+        String code = plain.substring(0, end);
+        return Stream.of(stored, code).flatMap(text -> saved.codes().entrySet().stream().filter(page -> page.getValue().equals(text)).map(Map.Entry::getKey)).findFirst().orElse(null);
     }
 
     private static boolean isReadOnly(FormPlan plan, MappedLayout layout, Rows rows) {

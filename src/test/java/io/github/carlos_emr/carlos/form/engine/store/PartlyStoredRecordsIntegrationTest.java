@@ -33,7 +33,6 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -59,7 +58,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.STRICT, StoreDatabase.TRADITIONAL})
 class PartlyStoredRecordsIntegrationTest {
     static final String PACKAGE = "native.forms.store.test.package";
-    private static final String KEY = "formBCAR2020";
+    private static final String KEY = RealCells.KEY;
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 23, 9, 8, 7);
     /** Page and field of a cell. */
     private record Place(String page, String field) { }
@@ -67,6 +66,7 @@ class PartlyStoredRecordsIntegrationTest {
     @Parameter
     String mode;
     private StoreDatabase database;
+    private RealCells cells;
     private FormPlan plan;
     private JsonNode fields;
     /** Stored cells of each record, by the number that OSCAR 19 gave it. */
@@ -80,30 +80,14 @@ class PartlyStoredRecordsIntegrationTest {
         plan = SamplePackage.compiler().compile(directory);
         fields = new ObjectMapper().readTree(directory.resolve("assets/storage.json").toFile()).get("fields");
         database = new StoreDatabase(mode);
-        database.sql("CREATE TEMPORARY TABLE kept_source AS SELECT * FROM native_form_source WHERE source_key = ?", KEY);
-        database.sql("DELETE FROM native_form_source WHERE source_key = ?", KEY);
-        remove();
-        database.grant(SamplePackage.parse("""
-                {'format':1,'sources':[{'key':'formBCAR2020','label':'BC-AR 2020','names':['BC-AR 2020'],'write':'append','relations':{
-                 'record':{'table':'formBCAR2020','id':'id','patient':'demographic_no','created':'formCreated','edited':'formEdited','author':'provider_no'},
-                 'short':{'table':'formBCAR2020Data','owner':'form_id'},'long':{'table':'formBCAR2020Text','owner':'form_id'}}}]}"""));
+        cells = new RealCells(database);
         fill();
     }
 
     @AfterEach
     void close() throws Exception {
-        if (database == null) return;
-        remove();
-        database.sql("DELETE FROM native_form_source WHERE source_key = ?", KEY);
-        database.sql("INSERT INTO native_form_source SELECT * FROM kept_source");
-        database.close();
-    }
-
-    private void remove() {
-        for (String child : List.of("formBCAR2020Data", "formBCAR2020Text")) {
-            database.sql("DELETE FROM " + child + " WHERE form_id IN (SELECT id FROM formBCAR2020 WHERE demographic_no = ?)", PATIENT);
-        }
-        database.sql("DELETE FROM formBCAR2020 WHERE demographic_no = ?", PATIENT);
+        if (cells != null) cells.close();
+        if (database != null) database.close();
     }
 
     private void fill() throws Exception {
@@ -129,10 +113,10 @@ class PartlyStoredRecordsIntegrationTest {
     }
 
     /** What the clinician must see for each stored cell, by question. */
-    private Map<String, String> expected(Map<Place, String> cells) {
+    private Map<String, String> expected(Map<Place, String> places) {
         var expected = new HashMap<String, String>();
         fields.properties().forEach(field -> {
-            String raw = cells.get(new Place(field.getValue().at("/key/0").asText(), field.getValue().at("/key/1").asText()));
+            String raw = places.get(new Place(field.getValue().at("/key/0").asText(), field.getValue().at("/key/1").asText()));
             if (raw == null) return;
             expected.put(field.getKey(), switch (field.getValue().path("codec").asText("text")) {
                 case "flagText" -> raw.equals("X") ? "true" : raw;
@@ -143,23 +127,13 @@ class PartlyStoredRecordsIntegrationTest {
         return expected;
     }
 
-    /** Every cell of a record with all columns, except the number of the record. */
-    private List<String> cells(int id) {
-        var cells = new ArrayList<String>();
-        for (String child : List.of("formBCAR2020Data", "formBCAR2020Text")) {
-            database.rows("SELECT CONCAT_WS('|', '" + child + "', page_no, field, HEX(val), provider_no, UNIX_TIMESTAMP(field_edited)) AS cell FROM " + child + " WHERE form_id = ? ORDER BY page_no, BINARY field", id)
-                    .forEach(row -> cells.add(row.get("cell")));
-        }
-        return cells;
-    }
-
     @Test
     void shouldShowStoredCells_andNothingForTheMissingOnes() {
-        stored.forEach((name, cells) -> {
+        stored.forEach((name, places) -> {
             var record = read(records.get(name));
-            var expected = expected(cells);
+            var expected = expected(places);
 
-            assertThat(expected).as("every cell of record %s has a question", name).hasSameSizeAs(cells);
+            assertThat(expected).as("every cell of record %s has a question", name).hasSameSizeAs(places);
             var shown = new HashMap<String, String>();
             record.answers().values().forEach((linkId, answer) -> shown.put(linkId, answer.text()));
             assertThat(shown).as("record %s", name).isEqualTo(expected);
@@ -171,7 +145,7 @@ class PartlyStoredRecordsIntegrationTest {
     @Test
     void shouldChangeOneCell_whenOneAnswerIsEdited() {
         records.forEach((name, id) -> {
-            var original = cells(id);
+            var original = cells.of(id);
             var head = database.only(KEY, "id = " + id);
             var base = read(id);
             var answers = new HashMap<>(base.answers().values());
@@ -181,12 +155,12 @@ class PartlyStoredRecordsIntegrationTest {
 
             assertThat(saved.answers().values()).isEqualTo(answers);
             assertThat(read(saved.ref().id())).isEqualTo(saved);
-            var changed = cells(saved.ref().id());
+            var changed = cells.of(saved.ref().id());
             assertThat(changed).hasSameSizeAs(original);
             assertThat(changed.stream().filter(cell -> !original.contains(cell)).toList()).singleElement().asString()
                     .startsWith("formBCAR2020Data|1|t_occupation|" + hex("FAKE other work") + "|" + PROVIDER + "|");
             assertThat(original.stream().filter(cell -> !changed.contains(cell)).toList()).singleElement().asString().startsWith("formBCAR2020Data|1|t_occupation|");
-            assertThat(cells(id)).isEqualTo(original);
+            assertThat(cells.of(id)).isEqualTo(original);
             assertThat(database.only(KEY, "id = " + id)).isEqualTo(head);
         });
     }
@@ -198,7 +172,7 @@ class PartlyStoredRecordsIntegrationTest {
             int id = records.get(name);
             assertThat(stored.get(name).keySet()).extracting(Place::page).containsOnly("0", "1");
             for (String page : List.of("2", "3")) {
-                var original = cells(id);
+                var original = cells.of(id);
                 var base = read(id);
                 var question = plan.questions().values().stream().filter(each -> each.type() == Type.STRING && each.maxLength() != 1
                         && fields.at("/" + each.linkId() + "/key/0").asText().equals(page) && !fields.get(each.linkId()).has("codec")).findFirst().orElseThrow();
@@ -209,7 +183,7 @@ class PartlyStoredRecordsIntegrationTest {
 
                 var saved = save(base, answers);
 
-                var changed = cells(saved.ref().id());
+                var changed = cells.of(saved.ref().id());
                 assertThat(changed).hasSize(original.size() + 1).containsAll(original);
                 assertThat(changed.stream().filter(cell -> !original.contains(cell)).toList()).singleElement().asString().startsWith("formBCAR2020Data|" + page + "|" + field + "|37|");
                 assertThat(read(saved.ref().id()).answers().values()).isEqualTo(answers);
