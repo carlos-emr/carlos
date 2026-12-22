@@ -315,7 +315,7 @@ public class PlanEvaluator {
     private void verifyValue(Evaluation work, Place place, Answer answer, List<Issue> issues) {
         AnswerValues.Broken broken = AnswerValues.broken(work.question(place), answer);
         if (broken != null) {
-            issues.add(new Issue(place.item(), place.row(), null, sentence(work, place, "value." + broken.key(), broken.arguments()), false));
+            issues.add(new Issue(place.item(), place.row(), null, sentence(work, place, "value." + broken.key(), broken.arguments().toArray()), false));
         }
     }
 

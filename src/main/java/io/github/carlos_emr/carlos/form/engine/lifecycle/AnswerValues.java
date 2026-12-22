@@ -42,7 +42,11 @@ final class AnswerValues {
     private AnswerValues() { }
 
     /** A broken rule: key of an engine text and its arguments, which never contain an answer. */
-    record Broken(String key, Object... arguments) { }
+    record Broken(String key, List<Object> arguments) {
+        Broken(String key, Object... arguments) {
+            this(key, List.of(arguments));
+        }
+    }
 
     /** Value in expressions, null when the question is not answered or the text is not a value of its type. */
     static Object value(Question question, Answer answer) {
