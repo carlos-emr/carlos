@@ -288,9 +288,13 @@ test('every rule for a comparison with a numbered correction says what the new f
 test('a typed entry is right only with the exact stored value or a refusal that says why', () => {
     const {judge} = require('./native-forms/acceptance/typed'), type = {started: '30/02/2026'}, kinds = (expected, seen) => judge({type, ...expected}, seen).map(f => f.kind);
     assert.deepEqual(kinds({refused: true}, {id: 7, row: {started: '2026-03-02'}}), ['stored-anyway']);
+    assert.deepEqual(kinds({refused: true}, {id: 7, shown: {started: '02/03/2026'}, row: {started: '2026-03-02'}}), ['changed-on-leaving']);
+    assert.deepEqual(kinds({refused: true}, {id: null, message: null, shown: {started: ''}}), ['changed-on-leaving'], 'the text is gone before anybody can correct it');
     assert.deepEqual(kinds({refused: true}, {id: null, message: null}), ['refused-without-a-message']);
     assert.deepEqual(kinds({refused: true}, {id: null, message: 'message: not a date'}), []);
     assert.deepEqual(kinds({stored: {started: '2026-02-14'}}, {id: 7, row: {started: '2026-02-15'}}), ['another-value']);
+    assert.deepEqual(kinds({stored: {started: '2026-03-02'}}, {id: 7, shown: {started: '20/06/2026'}, row: {started: '2026-06-20'}}), ['changed-on-leaving']);
+    assert.deepEqual(kinds({stored: {started: '2026-02-14'}}, {id: 7, shown: {started: '14/02/2026'}, row: {started: '2026-02-14'}}), [], 'another writing of the same day');
     assert.deepEqual(kinds({stored: {started: '2026-02-14'}}, {id: null, message: 'message: not a date'}), ['refused']);
     assert.deepEqual(kinds({whole: true}, {id: 7, shown: {hours: '2.5'}, row: {hours: '2.'}}), ['cut']);
     assert.deepEqual(kinds({whole: true}, {id: 7, shown: {hours: '2.'}, row: {hours: '2.'}}), [], 'the person saw what the box took');
@@ -298,6 +302,13 @@ test('a typed entry is right only with the exact stored value or a refusal that 
     assert.deepEqual(kinds({whole: true}, again), []);
     assert.deepEqual(kinds({whole: true}, {...again, reopened: {hours: '10.'}}), ['cut-on-reopening']);
     assert.deepEqual(kinds({whole: true}, {...again, printed: {hours: null}}), ['cut-in-print']);
+});
+
+test('a change of the rules judges the kept observations again', () => {
+    const {judgeAgain} = require('./native-forms/acceptance/typed'), all = [{workflow: 'F01', name: 'date', cases: [{type: {d: '05/2026'}, refused: true}]}], e = {workflow: 'F01', scenario: 'typed-date', typed: [{id: 7, shown: {d: '05/2026'}, row: {d: null}}]};
+    assert.deepEqual(judgeAgain(e, all).map(f => f.kind), ['stored-anyway']);
+    assert.equal(judgeAgain({...e, typed: []}, all), null, 'other entries than today');
+    assert.equal(judgeAgain({...e, scenario: 'first'}, all), null);
 });
 
 test('a printed text counts only as whole words', () => {

@@ -24,6 +24,7 @@
  *   stored   column -> value the new record must hold
  *   whole    every typed text is stored as it stood in its box at Save; a box that takes less shows that while typing
  *   refused  nothing is stored and the page says why
+ * A page that puts another text in place of the typed one before Save, so that no check ever sees it, is reported as changed-on-leaving.
  * With stored or whole, an entry counts only when it was saved, except that `whole` allows a refusal with a message.
  * `first` names a button to press before saving and `save` another button than Save. With `again` the record is also reopened and printed,
  * and both must show the text.
@@ -36,6 +37,9 @@ const entriesFor = (workflow, region, all = ENTRIES) => all.filter(e => e.workfl
 function judge(expected, seen) {
     const typed = JSON.stringify(expected.type), finding = (kind, control, want, got) => ({check: 'typed', control, kind, typed, expected: want, actual: got ?? null});
     const all = Object.keys(expected.type).join(' ');
+    const replaced = c => c in expected.type && seen.shown?.[c] !== undefined && seen.shown[c] !== expected.type[c];
+    const changed = expected.refused ? Object.keys(expected.type).filter(replaced) : [];
+    if (changed.length) return changed.map(c => finding('changed-on-leaving', c, expected.type[c], seen.shown[c]));
     if (!seen.id) {
         if (expected.stored) return [finding('refused', all, JSON.stringify(expected.stored), seen.message)];
         return seen.message ? [] : [finding('refused-without-a-message', all, 'a message', null)];
@@ -43,7 +47,7 @@ function judge(expected, seen) {
     if (expected.refused) return [finding('stored-anyway', all, 'a message and no new record', JSON.stringify(Object.fromEntries(Object.keys(expected.type).map(c => [c, seen.row[c] ?? null]))))];
     if (expected.whole) return [['cut', seen.row], ['cut-on-reopening', seen.reopened], ['cut-in-print', seen.printed]].filter(([, place]) => place)
         .flatMap(([kind, place]) => Object.entries(seen.shown).filter(([c, text]) => text !== (place[c] ?? '')).map(([c, text]) => finding(kind, c, text, place[c])));
-    return Object.entries(expected.stored).filter(([c, value]) => value !== (seen.row[c] ?? null)).map(([c, value]) => finding('another-value', c, value, seen.row[c]));
+    return Object.entries(expected.stored).filter(([c, value]) => value !== (seen.row[c] ?? null)).map(([c, value]) => finding(replaced(c) ? 'changed-on-leaving' : 'another-value', c, value, seen.row[c]));
 }
 
 /** The longest beginning of a text that a print shows as a word of its own or as a line. */
@@ -87,4 +91,10 @@ async function run(program, workflow, patient, entry, print) {
     return {typed, findings};
 }
 
-module.exports = {entriesFor, judge, printedPart, run};
+/** Judges kept observations again, after a change of the rules above. */
+const judgeAgain = ({workflow, scenario, typed}, all = ENTRIES) => {
+    const entry = all.find(e => e.workflow === workflow && scenario === `typed-${e.name}`);
+    return entry && typed?.length === entry.cases.length ? entry.cases.flatMap((expected, n) => judge(expected, typed[n])) : null;
+};
+
+module.exports = {entriesFor, judge, judgeAgain, printedPart, run};

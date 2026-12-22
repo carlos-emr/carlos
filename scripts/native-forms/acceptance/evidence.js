@@ -28,6 +28,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
+const {judgeAgain} = require('./typed');
 
 const SCHEMA = 'carlos-native-forms-acceptance/1';
 const STATUSES = ['pending', 'pass', 'fail', 'blocked', 'absent'];
@@ -82,8 +83,10 @@ function readAll(root) {
 function classify(root, identify) {
     let changed = 0;
     for (const {at, evidence: e} of readAll(root)) {
-        if (!e || e.schema !== SCHEMA || !['pass', 'fail'].includes(e.status) || !e.findings.length) continue;
-        const findings = identify(e.findings.map(({differenceId, ...finding}) => finding), {workflow: e.workflow, programs: [...e.program.split('-vs-'), e.program], kind: e.kind});
+        if (!e || e.schema !== SCHEMA || !['pass', 'fail'].includes(e.status)) continue;
+        const seen = judgeAgain(e) || e.findings;
+        if (!seen.length && !e.findings.length) continue;
+        const findings = identify(seen.map(({differenceId, ...finding}) => finding), {workflow: e.workflow, programs: [...e.program.split('-vs-'), e.program], kind: e.kind});
         const next = {...e, findings, status: statusOf(findings, true)};
         if (digest(next) === digest(e)) continue;
         fs.writeFileSync(at, JSON.stringify(next, null, 1) + '\n');
