@@ -115,7 +115,8 @@ class LargePackageUnitTest {
         assertThat(plan.questions()).hasSize(1500);
         assertThat(plan.layoutExpressions()).hasSize(1499);
         assertThat(plan.behaviour().order()).hasSize(30);
-        // Processor time of this thread: the time of the clock would also measure what else the build machine is doing.
+        // Processor time of this thread, because the clock would also measure what else the build machine is doing. The compiler
+        // does all its work on the calling thread. If it ever uses other threads, their time must be added here.
         var clock = ManagementFactory.getThreadMXBean();
         long best = Long.MAX_VALUE;
         for (int i = 0; i < 5; i++) {
