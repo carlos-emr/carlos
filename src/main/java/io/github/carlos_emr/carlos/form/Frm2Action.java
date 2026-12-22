@@ -45,6 +45,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import io.github.carlos_emr.carlos.form.engine.web.RemovedForms;
 import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import io.github.carlos_emr.carlos.form.structured.rourke.LegacyRourkeRevision;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormAdapter.StorageUnavailable;
@@ -55,6 +56,7 @@ import io.github.carlos_emr.carlos.form.util.Rourke2020PdfReport.RenderingExcept
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 
+import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
@@ -185,7 +187,7 @@ public final class Frm2Action extends ActionSupport {
         } catch (SecurityException denied) {
             throw denied;
         } catch (IOException | RuntimeException failure) {
-            NativeFormController.reject(request, response, failure);
+            if (!isExplained(failure, formClassName)) NativeFormController.reject(request, response, failure);
             return NONE;
         }
         String id = request.getParameter("formId");
@@ -566,6 +568,17 @@ public final class Frm2Action extends ActionSupport {
      * Whether {@code submit} names a view that only reads the form record: the growth graph and the print-all views.
      * Every other submission saves.
      */
+    /** The form that took this page over was removed. What was typed is not saved, but still in the window. */
+    private boolean isExplained(Exception failure, String formClassName) {
+        if (!(failure instanceof IOException)) return false;
+        try {
+            return SpringUtils.getBean(RemovedForms.class).explainUnsaved(request, response, formClassName);
+        } catch (ServletException | IOException unsent) {
+            log.error("Could not explain why a form was not saved", unsent);
+            return false;
+        }
+    }
+
     private static boolean isReadOnlySubmit(String submit) {
         return "graph".equals(submit) || "printAll".equals(submit) || "printAllJasperReport".equals(submit);
     }

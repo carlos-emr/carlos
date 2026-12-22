@@ -14,6 +14,7 @@
 package io.github.carlos_emr.carlos.form.gate;
 
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.RequestDispatcher;
@@ -40,6 +41,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.MockedStatic;
 import org.mockito.MockitoAnnotations;
@@ -321,6 +325,50 @@ class ViewForm2ActionTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> action.execute()).isSameAs(refusal);
         verify(mockDispatcher, never()).forward(any(), any());
+    }
+
+    /** The original writer would refuse the answers, so an empty page must not ask for them. */
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "0", " 0 "})
+    void shouldNotOfferAnEmptyOriginalPage_afterItsInstalledFormWasRemoved(String record) throws Exception {
+        ActionContext.of().withActionName("form/formannual").bind();
+        when(mockRequest.getParameter("formId")).thenReturn(record);
+        when(removedForms.explainUninstalled(mockRequest, mockResponse, "/form/formannual")).thenReturn(true);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+
+        verifyNoInteractions(mockDispatcher);
+    }
+
+    @Test
+    void shouldStillShowASavedRecordInItsOriginalPage_afterTheInstalledFormWasRemoved() throws Exception {
+        ActionContext.of().withActionName("form/formannual").bind();
+        when(mockRequest.getDispatcherType()).thenReturn(DispatcherType.REQUEST);
+        when(mockRequest.getParameter("formId")).thenReturn("44");
+        when(removedForms.explainUninstalled(mockRequest, mockResponse, "/form/formannual")).thenReturn(true);
+
+        action.execute();
+
+        verify(mockDispatcher).forward(mockRequest, mockResponse);
+        verifyNoInteractions(removedForms);
+    }
+
+    /** An error of the server stays one when no form was removed. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldExplainARecordWhoseFormWasRemoved_insteadOfAnError(boolean removed) throws Exception {
+        ActionContext.of().withActionName("form/formannual").bind();
+        when(mockRequest.getParameter("formId")).thenReturn("44");
+        when(removedForms.explainUninstalled(mockRequest, mockResponse, "/form/formannual")).thenReturn(removed);
+        try (var registry = mockStatic(NativeFormRegistry.class)) {
+            registry.when(() -> NativeFormRegistry.resolve("formannual", 123, 44)).thenThrow(new IOException("FAKE missing package"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+        if (removed) verify(mockResponse, never()).sendError(anyInt());
+        else verify(mockResponse).sendError(503);
+        verifyNoInteractions(mockDispatcher);
     }
 
     @Test

@@ -13,6 +13,7 @@
  */
 package io.github.carlos_emr.carlos.form.pageUtil;
 
+import java.io.IOException;
 import java.net.URI;
 import jakarta.servlet.RequestDispatcher;
 import jakarta.servlet.ServletContext;
@@ -158,6 +159,22 @@ class FormForwardNamed2ActionTest extends CarlosUnitTestBase {
         }
         verify(mockRequest, never()).getRequestDispatcher(any());
         verifyNoInteractions(ledger, removedForms);
+    }
+
+    /** An error of the server stays one when no form was removed. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldExplainARecordWhoseFormWasRemoved_insteadOfAnError(boolean removed) throws Exception {
+        when(mockRequest.getParameter("formId")).thenReturn("456");
+        when(removedForms.explainUninstalled(mockRequest, mockResponse, "/form/formannual")).thenReturn(removed);
+        try (var registry = mockStatic(NativeFormRegistry.class)) {
+            registry.when(() -> NativeFormRegistry.resolve("formannual", 123, 456)).thenThrow(new IOException("FAKE missing package"));
+
+            assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        }
+        if (removed) verify(mockResponse, never()).sendError(anyInt());
+        else verify(mockResponse).sendError(503);
+        verify(mockRequest, never()).getRequestDispatcher(any());
     }
 
     @Test
