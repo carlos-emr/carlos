@@ -104,6 +104,20 @@ The repo now has two migrated patterns:
 
 For new work, prefer the eForm-style explicit route unless there is a strong reason to support a controlled family of many legacy names. If a wildcard is used, it must resolve only an allowlisted set of internal views, not arbitrary files from the filesystem.
 
+### Do not add an action for a single native form
+
+The routes `form/native*` in `struts-form.xml` serve every form that is installed as a package. The form, the patient and
+the record are parameters of the request. The full list is in `docs/native-forms/spec/runtime.md`, under "HTTP".
+
+- An address of an earlier page keeps working without its own mapping: the package names it, the policy of the site grants
+  it, and `NativeFormAddressFilter` leads it to `form/native` before Struts chooses an action.
+- A package that has a fault keeps its addresses. They answer with an explanation, and a save from an old window is refused.
+  Neither the earlier page nor the earlier writer answers in its place.
+- Where records are kept by the engine, `OriginalFormTable` refuses a new row of an earlier writer. Call it in every writer
+  of an original form page before it adds a row.
+- `nativeSave`, `nativeDraft`, `nativeInvoke`, `nativeReport` and `nativeWindow` take one JSON object by `POST` and answer
+  JSON, also when they refuse. Only a report answers with a PDF.
+
 ### Preserve clean section-home URLs when they were part of the old contract
 
 If a page used to be publicly reachable through a directory route because the container resolved `index.jsp`, do not assume `/section/index` is an acceptable new public URL.

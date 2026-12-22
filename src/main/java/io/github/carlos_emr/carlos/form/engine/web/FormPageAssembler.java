@@ -282,12 +282,12 @@ public class FormPageAssembler {
         return moment == null ? null : MOMENT.format(moment);
     }
 
-    /** Wording of the engine, then of the package in its own language, then in the language of this page. */
+    /** Wording of the package in its own language, then in the language of this page. The engine's own wording is written last, so no package can replace it. */
     private static void messages(FormPlan plan, String language, ObjectNode target) {
         ResourceBundle bundle = PageTexts.bundle(Locale.forLanguageTag(language));
-        bundle.keySet().stream().filter(key -> key.startsWith(PageTexts.PREFIX)).sorted().forEach(key -> target.put(key, bundle.getString(key)));
         plan.locales().getOrDefault(plan.language(), Map.of()).forEach(target::put);
         plan.locales().getOrDefault(language, Map.of()).forEach(target::put);
+        bundle.keySet().stream().filter(key -> key.startsWith(PageTexts.PREFIX)).sorted().forEach(key -> target.put(key, bundle.getString(key)));
     }
 
     static String script(JsonNode data) {

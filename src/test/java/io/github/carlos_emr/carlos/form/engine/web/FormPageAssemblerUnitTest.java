@@ -216,7 +216,7 @@ class FormPageAssemblerUnitTest {
     }
 
     @Test
-    void shouldUseTheLanguageOfThePage_withThePackageWordingFirst() throws Exception {
+    void shouldUseTheLanguageOfThePage_withoutReplacingTheWordingOfTheEngine() throws Exception {
         FormPage page = pages.page(opened(plan, null, "t", Map.of(), null, "fr"), "", "edit");
         JsonNode messages = WebFixture.JSON.readTree(page.json()).get("messages");
         var french = new Properties();
@@ -228,7 +228,7 @@ class FormPageAssemblerUnitTest {
         assertThat(page.language()).isEqualTo("fr");
         assertThat(page.noScript()).isEqualTo(french.getProperty("form.engine.page.noscript"));
         assertThat(messages.get("printTitle").textValue()).isEqualTo("Imprimer");
-        assertThat(messages.get("form.engine.page.history").textValue()).isEqualTo("FAKE own wording");
+        assertThat(messages.get("form.engine.page.history").textValue()).isEqualTo(french.getProperty("form.engine.page.history")).isNotEqualTo("FAKE own wording");
         assertThat(messages.get("form.engine.page.forms").textValue()).isEqualTo(french.getProperty("form.engine.page.forms"));
     }
 
