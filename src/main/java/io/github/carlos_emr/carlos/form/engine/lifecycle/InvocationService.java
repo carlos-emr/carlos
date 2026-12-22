@@ -1,0 +1,153 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
+import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore;
+import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore.Delivery;
+import io.github.carlos_emr.carlos.form.engine.store.FormLedger;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
+
+/** Runs an operation of the package for an open editor: a lookup, or a clinical write that the clinician confirmed. */
+@Service
+public class InvocationService {
+    private static final ObjectMapper JSON = JsonMapper.builder().addModule(new JavaTimeModule())
+            .disable(SerializationFeature.WRITE_DATES_AS_TIMESTAMPS).enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
+    private final RecordLoader records;
+    private final OperationRunner operations;
+    private final FormLedger ledger;
+    private final DeliveryStore deliveries;
+    private final MessageComposer messages;
+
+    public InvocationService(RecordLoader records, OperationRunner operations, FormLedger ledger, DeliveryStore deliveries, MessageComposer messages) {
+        this.records = records;
+        this.operations = operations;
+        this.ledger = ledger;
+        this.deliveries = deliveries;
+        this.messages = messages;
+    }
+
+    Behaviour.OperationUse find(Opening opening, String name) throws FormRefusal {
+        Behaviour.OperationUse use = name == null ? null : opening.plan().behaviour().operations().get(name);
+        if (use == null) throw refusal(opening, Code.INVALID, "refusal.invalid");
+        return use;
+    }
+
+    boolean isWrite(Opening opening, Behaviour.OperationUse use) throws FormRefusal {
+        try {
+            return operations.find(use.operation(), opening.language()).kind() == FormOperation.Kind.WRITE;
+        } catch (OperationFailure failure) {
+            throw new FormRefusal(Code.UNAVAILABLE, failure.getMessage());
+        }
+    }
+
+    OperationResult read(LoggedInInfo user, Opening opening, Behaviour.OperationUse use, Map<String, Object> arguments) throws FormRefusal {
+        records.requireAccess(user, opening.demographicNo(), "r");
+        try {
+            return operations.read(use, context(opening), arguments, opening.call(user, null, null));
+        } catch (IllegalArgumentException _) {
+            throw refusal(opening, Code.INVALID, "refusal.invalid");
+        }
+    }
+
+    /** A write outside a save. It has its own transaction and receipt, and a repeated receipt gives the first result again. */
+    @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
+    public OperationResult write(LoggedInInfo user, Editor editor, Behaviour.OperationUse use, Map<String, Object> arguments, UUID receipt) throws FormRefusal {
+        Opening opening = editor.opening();
+        String command = CommandDigest.of(opening, use.name(), arguments);
+        ledger.lockPatient(opening.demographicNo());
+        records.requireAccess(user, opening.demographicNo(), "w");
+        if (!records.mayWrite(user, opening.demographicNo(), opening.plan(), opening.record())) throw refusal(opening, Code.DENIED, "refusal.denied");
+        List<Delivery> known = deliveries.find(receipt);
+        if (!known.isEmpty()) return replay(editor, use, command, known);
+        // The receipt of a save cannot be used for something else.
+        if (ledger.receipt(receipt).isPresent()) throw refusal(opening, Code.CONFLICT, "refusal.conflict");
+        if (editor.superseded()) throw refusal(opening, Code.STALE, "refusal.stale");
+
+        FormContext context = context(opening);
+        OperationResult result;
+        try {
+            result = operations.write(use.operation(), use.input(), context, context, arguments, opening.call(user, null, receipt.toString()));
+        } catch (IllegalArgumentException _) {
+            throw refusal(opening, Code.INVALID, "refusal.invalid");
+        }
+        RecordRef record = opening.record() == null ? null : opening.record().ref();
+        deliveries.write(new Delivery(receipt, use.name(), use.operation(), opening.demographicNo(), editor.securityNo(), editor.providerNo(), record,
+                DeliveryStore.State.ACKNOWLEDGED, command, null, text(result.rows())));
+        return result;
+    }
+
+    private OperationResult replay(Editor editor, Behaviour.OperationUse use, String command, List<Delivery> known) throws FormRefusal {
+        Opening opening = editor.opening();
+        for (Delivery first : known) {
+            if (first.securityNo() != editor.securityNo() || !first.providerNo().equals(editor.providerNo()) || first.demographicNo() != opening.demographicNo()) {
+                throw new SecurityException("missing required sec object (_form)");
+            }
+            if (first.effect().equals(use.name()) && command.equals(first.command())) return OperationResult.ok(rows(first.result()));
+        }
+        throw refusal(opening, Code.CONFLICT, "refusal.conflict");
+    }
+
+    /** The package binds inputs to answers, and those that the browser sends with a command replace them. */
+    private static FormContext context(Opening opening) {
+        return new FormContext(opening.known(null, opening.page(), new WorkLimit()), new AnswerState(opening.shown()));
+    }
+
+    private static String text(List<Map<String, Object>> rows) {
+        try {
+            return JSON.writeValueAsString(rows);
+        } catch (JsonProcessingException failure) {
+            // Without its cause, because that quotes the row.
+            throw new IllegalStateException("The result of an operation is not JSON: " + failure.getClass().getName());
+        }
+    }
+
+    private static List<Map<String, Object>> rows(String text) {
+        if (text == null) return List.of();
+        try {
+            return JSON.readValue(text, new TypeReference<>() { });
+        } catch (JsonProcessingException failure) {
+            throw new IllegalStateException("A stored operation result cannot be read: " + failure.getClass().getName());
+        }
+    }
+
+    private FormRefusal refusal(Opening opening, Code code, String key) {
+        return new FormRefusal(code, messages.engine(opening.language(), key));
+    }
+}

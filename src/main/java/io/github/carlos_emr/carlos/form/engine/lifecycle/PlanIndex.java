@@ -1,0 +1,208 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Message;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Consumer;
+
+/**
+ * What a plan refers to, found once for each plan.
+ *
+ * @param facts every chart fact that the package mentions
+ * @param browserFacts those that the browser needs
+ * @param results names of operations whose output an expression reads
+ * @param commandTargets questions that a command of the package can change
+ * @param sources for each calculated question, everything that can give it another value: the answers, groups and
+ *        operation results behind it, through derived values, copies and other calculations
+ */
+record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> results, Set<String> commandTargets, Map<String, Set<Reference>> sources) {
+    // Compares plans by identity: the hash of a plan would read the whole package.
+    private static final Cache<FormPlan, PlanIndex> KNOWN = Caffeine.newBuilder().weakKeys().build();
+    private static final Set<String> CHANGING_STEPS = Set.of("assign", "clear", "calculate", "rows");
+
+    static PlanIndex of(FormPlan plan) {
+        return KNOWN.get(plan, PlanIndex::build);
+    }
+
+    private static PlanIndex build(FormPlan plan) {
+        var browserFacts = new HashSet<String>();
+        var targets = new HashSet<String>();
+        var scan = (Consumer<JsonNode>) node -> {
+            if (node.size() == 1 && node.path("fact").isTextual()) browserFacts.add(node.path("fact").asText());
+            if (CHANGING_STEPS.contains(node.path("do").asText())) collectTargets(node, targets);
+            // A command with an item argument changes the question that each use names.
+            if (node.has("name") && node.path("with").isObject()) node.path("with").forEach(value -> addText(value, targets));
+        };
+        visit(plan.behaviour().browser(), scan);
+        visit(plan.layout(), scan);
+        if (plan.reports() != null) {
+            visit(plan.reports().plots(), scan);
+            plan.reports().reports().values().forEach(report -> visit(report.source(), scan));
+        }
+        targets.retainAll(plan.questions().keySet());
+
+        var facts = new HashSet<>(browserFacts);
+        var results = new HashSet<String>();
+        for (Expression expression : expressions(plan)) {
+            for (Reference reference : expression.references()) {
+                if (reference.kind() == Kind.FACT) facts.add(reference.name());
+                if (reference.kind() == Kind.RESULT) results.add(reference.name());
+            }
+        }
+        var sources = new HashMap<String, Set<Reference>>();
+        plan.behaviour().calculations().keySet().forEach(item -> sources(plan, "item:" + item, sources));
+        var byItem = new HashMap<String, Set<Reference>>();
+        plan.behaviour().calculations().keySet().forEach(item -> byItem.put(item, sources.get("item:" + item)));
+        return new PlanIndex(Set.copyOf(facts), Set.copyOf(browserFacts), Set.copyOf(results), Set.copyOf(targets), Collections.unmodifiableMap(byItem));
+    }
+
+    /** The compiler has refused cycles. The entry is made first all the same, so that a fault cannot end in an endless recursion. */
+    private static Set<Reference> sources(FormPlan plan, String node, Map<String, Set<Reference>> known) {
+        Set<Reference> found = known.get(node);
+        if (found != null) return found;
+        found = new LinkedHashSet<>();
+        known.put(node, found);
+        var direct = new ArrayList<Expression>();
+        Behaviour behaviour = plan.behaviour();
+        if (node.startsWith("derived:")) {
+            direct.add(behaviour.derived().get(node.substring("derived:".length())));
+        } else {
+            String item = node.substring("item:".length());
+            if (behaviour.calculations().containsKey(item)) direct.add(behaviour.calculations().get(item).value());
+            for (Behaviour.Copy copy : behaviour.copies()) {
+                if (!copy.to().equals(item)) continue;
+                direct.add(copy.when());
+                found.add(new Reference(Kind.ITEM, copy.from(), null));
+                found.addAll(sources(plan, "item:" + copy.from(), known));
+            }
+        }
+        for (Expression expression : direct) {
+            if (expression == null) continue;
+            for (Reference reference : expression.references()) {
+                switch (reference.kind()) {
+                    case ITEM, COLUMN -> {
+                        found.add(reference);
+                        found.addAll(sources(plan, "item:" + reference.name(), known));
+                    }
+                    case GROUP, RESULT -> found.add(reference);
+                    case DERIVED -> found.addAll(sources(plan, "derived:" + reference.name(), known));
+                    // Facts, parameters and the opened record stay the same while an editor is open.
+                    default -> { }
+                }
+            }
+        }
+        return found;
+    }
+
+    private static List<Expression> expressions(FormPlan plan) {
+        Behaviour behaviour = plan.behaviour();
+        var all = new ArrayList<Expression>(plan.layoutExpressions().values());
+        var messages = new ArrayList<Message>();
+        behaviour.prefill().forEach(prefill -> {
+            all.add(prefill.value());
+            all.add(prefill.when());
+            messages.add(prefill.missing());
+        });
+        all.addAll(behaviour.live().values());
+        if (behaviour.chartRefresh() != null) {
+            messages.add(behaviour.chartRefresh().message());
+            behaviour.chartRefresh().items().forEach(item -> {
+                all.add(item.value());
+                messages.add(item.label());
+            });
+        }
+        all.addAll(behaviour.derived().values());
+        behaviour.calculations().values().forEach(calculation -> all.add(calculation.value()));
+        behaviour.choices().forEach(choice -> messages.add(choice.label()));
+        behaviour.dependencies().forEach(dependency -> {
+            all.add(dependency.when());
+            messages.add(dependency.message());
+        });
+        behaviour.copies().forEach(copy -> all.add(copy.when()));
+        behaviour.checks().forEach(check -> {
+            all.add(check.valid());
+            messages.add(check.message());
+        });
+        behaviour.operations().values().forEach(use -> {
+            all.add(use.when());
+            nested(use.input(), all);
+            messages.add(use.unavailable());
+        });
+        behaviour.effects().forEach(effect -> {
+            all.add(effect.when());
+            nested(effect.input(), all);
+        });
+        if (behaviour.lifecycle() != null) messages.add(behaviour.lifecycle().encounterText());
+        behaviour.links().values().forEach(link -> all.addAll(link.with().values()));
+        plan.pages().forEach(page -> {
+            all.add(page.when());
+            messages.add(page.label());
+        });
+        if (plan.storage() != null) plan.storage().columns().values().forEach(column -> all.add(column.value()));
+        plan.registration().presentations().forEach(presentation -> all.add(presentation.when()));
+        if (plan.reports() != null) all.addAll(plan.reports().expressions().values());
+        messages.stream().filter(Objects::nonNull).forEach(message -> {
+            all.add(message.value());
+            all.addAll(message.with().values());
+        });
+        all.removeIf(Objects::isNull);
+        return all;
+    }
+
+    private static void nested(Object value, Collection<Expression> found) {
+        if (value instanceof Expression expression) found.add(expression);
+        if (value instanceof Map<?, ?> map) map.values().forEach(each -> nested(each, found));
+    }
+
+    private static void collectTargets(JsonNode step, Set<String> targets) {
+        JsonNode assign = step.path("assign");
+        if (assign.isArray()) assign.forEach(each -> addText(each.path("item"), targets));
+        else if (assign.isObject()) assign.fieldNames().forEachRemaining(targets::add);
+        step.path("items").forEach(item -> addText(item, targets));
+    }
+
+    private static void addText(JsonNode node, Set<String> found) {
+        if (node.isTextual()) found.add(node.asText());
+    }
+
+    private static void visit(JsonNode node, Consumer<JsonNode> each) {
+        if (node == null) return;
+        if (node.isObject()) each.accept(node);
+        node.forEach(child -> visit(child, each));
+    }
+}
