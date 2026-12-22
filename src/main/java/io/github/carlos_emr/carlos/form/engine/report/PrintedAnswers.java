@@ -230,15 +230,14 @@ final class PrintedAnswers {
         return !parts.isEmpty() && StreamSupport.stream(parts.spliterator(), false).allMatch(part -> part.size() == 1 && part.path("item").isTextual());
     }
 
-    /** Recorded answers that no page shows. An empty check box is the printed form of an unticked one, and a hidden question can declare what stands for "nothing". */
+    /** Recorded answers that no page shows. A box that nobody ticked is no answer, and a hidden question can declare what stands for "nothing". */
     List<Place> missing() {
         return all().stream().filter(place -> place.answer().isRecorded() && !drawn.contains(key(place)) && !unticked(place)
                 && !place.question().isUnrecorded(place.answer().text())).toList();
     }
 
     private static boolean unticked(Place place) {
-        return place.question().type() == Question.Type.BOOLEAN && Answer.NO.equals(place.answer())
-                && "checkbox".equals(place.question().control().control());
+        return place.question().isTick() && Answer.NO.equals(place.answer());
     }
 
     static List<String> ids(List<Place> places) {
@@ -247,11 +246,16 @@ final class PrintedAnswers {
         return List.copyOf(ids);
     }
 
-    /** Without white space, because a line break of the layout is not a difference. */
+    /** Without white space, because a line break of the layout is not a difference, and without the characters that paper never shows. */
     static String compact(String text) {
         var compact = new StringBuilder(text.length());
-        text.codePoints().filter(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point)).forEach(compact::appendCodePoint);
+        text.codePoints().filter(point -> !Character.isWhitespace(point) && !Character.isSpaceChar(point) && !isInvisible(point)).forEach(compact::appendCodePoint);
         return compact.toString();
+    }
+
+    /** Signs that only change how their neighbours look, such as the one between the parts of a composed picture. */
+    private static boolean isInvisible(int point) {
+        return Character.getType(point) == Character.FORMAT || point >= 0xFE00 && point <= 0xFE0F || point >= 0xE0100 && point <= 0xE01EF;
     }
 
     private static String key(Place place) {

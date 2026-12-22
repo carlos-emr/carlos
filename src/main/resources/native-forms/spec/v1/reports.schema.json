@@ -16,7 +16,7 @@
         "properties": {
           "title": {"$ref": "common.schema.json#/$defs/message"},
           "file": {"$comment": "File name without identifiers.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$"},
-          "shows": {"$comment": "saved: only the stored revision can be printed. current: unsaved answers of the open editor are printed and marked as unsaved.", "enum": ["saved", "current"]},
+          "shows": {"$comment": "saved: only the stored revision can be printed. current: unsaved answers of the open editor are printed too, and every page then says so at its upper edge and in its foot line.", "enum": ["saved", "current"]},
           "unit": {"enum": ["pt", "px"]},
           "origin": {"$comment": "Corner from which coordinates are measured.", "enum": ["bottom", "top"]},
           "font": {"$ref": "#/$defs/font"},
@@ -60,7 +60,7 @@
                              "print": {"$comment": "list: continuation page. refuse: no report. omit: the reason is recorded here and accepted in review.", "enum": ["list", "refuse", "omit"]}, "reason": {"type": "string", "maxLength": 1000},
                              "when": {"$comment": "\"print\" applies only then; otherwise the answer is listed. An answer can be left out because the paper says the same in other words, for example.", "$ref": "common.schema.json#/$defs/expression"},
                 "sheets": {"$comment": "Sheets that the question belongs to: its answer is listed or refused only when one of them is printed. Without this, always.", "type": "array", "minItems": 1, "items": {"$ref": "common.schema.json#/$defs/id"}}}}},
-          "sampleMark": {"type": "boolean"}
+          "sampleMark": {"$comment": "Every page says at its upper edge and in its foot line that it is a sample.", "type": "boolean"}
         }
       }
     },

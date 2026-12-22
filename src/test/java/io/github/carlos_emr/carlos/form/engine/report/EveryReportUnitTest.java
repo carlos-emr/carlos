@@ -27,6 +27,13 @@ import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompi
 import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.plan.Reports;
+import java.awt.Point;
+import java.awt.geom.Rectangle2D;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -38,6 +45,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Properties;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -55,8 +63,20 @@ import org.junit.jupiter.params.provider.MethodSource;
 class EveryReportUnitTest {
     static final String PACKAGES = "native.forms.test.packages";
     private static final String SAMPLES = "src/test/resources/native-forms/samples/packed";
-    private final PdfReportRenderer renderer = new PdfReportRenderer(HtmlPdfTestServices.newService(), () -> "FAKE statement of the clinic",
+    /** The text that a clinic has as long as it writes no other one, which is long. */
+    private static final String STATEMENT = delivered();
+    private final PdfReportRenderer renderer = new PdfReportRenderer(HtmlPdfTestServices.newService(), () -> STATEMENT,
             Clock.fixed(Instant.parse("2026-12-22T17:00:00Z"), ZoneOffset.UTC));
+
+    private static String delivered() {
+        var settings = new Properties();
+        try (var file = Files.newBufferedReader(Path.of("src/main/resources/carlos.properties"), StandardCharsets.ISO_8859_1)) {
+            settings.load(file);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+        return settings.getProperty("confidentiality_statement.v1");
+    }
 
     static Stream<Named<ReportFixture>> packages() throws Exception {
         var compiler = new DefaultPackageCompiler(new DefaultExpressionCompiler(), DeclaredOperations.facts(), DeclaredOperations.catalogue());
@@ -78,9 +98,14 @@ class EveryReportUnitTest {
     @MethodSource("packages")
     void shouldPrintEverySelection_withoutAnAnswer(ReportFixture form) throws Exception {
         for (var report : form.plan.reports().reports().values()) {
-            assertThat(PrintedPdf.pages(renderer.render(form.request(report.id(), null, Map.of())))).as(report.id()).isNotEmpty();
-            for (String selection : report.selections().keySet()) {
-                assertThat(PrintedPdf.pages(renderer.render(form.request(report.id(), selection, Map.of())))).as("%s %s", report.id(), selection).isNotEmpty();
+            String sentence = STATEMENT.substring(0, STATEMENT.indexOf('.') + 1).replace(" ", "");
+            var selections = new ArrayList<>(report.selections().keySet());
+            selections.addFirst(null);
+            for (String selection : selections) {
+                if (isEmpty(form, report, selection, Map.of())) continue;
+                // Every sheet has room for its number and for the first sentence of the statement, or says at least that it is confidential.
+                assertThat(PrintedPdf.pages(render(form, report.id(), selection, Map.of()))).as("%s %s", report.id(), selection).isNotEmpty()
+                        .allSatisfy(page -> assertThat(page.replaceAll("\\s", "")).containsPattern("Page\\d+of\\d").containsAnyOf(sentence, "Confidential\u00b7"));
             }
         }
     }
@@ -94,13 +119,14 @@ class EveryReportUnitTest {
             report.source().path("unplaced").forEach(entry -> { if ("omit".equals(entry.path("print").asText())) omitted.add(entry.path("item").asText()); });
             for (int words : new int[] {1, 200}) {
                 var answers = answers(form.plan, words);
-                String text = VisibleText.of(render(form, report.id(), null, answers));
+                if (isEmpty(form, report, null, answers)) continue;
+                String text = String.join("", VisibleText.of(render(form, report.id(), null, answers)));
                 List<Question> texts = form.plan.questions().values().stream()
                         .filter(question -> isText(question) && !omitted.contains(question.linkId()) && question.group() == null && answers.containsKey(question.linkId())).toList();
                 assertThat(texts).as("%s with texts of %d words", report.id(), words).allSatisfy(question -> assertThat(text).contains(((String) answers.get(question.linkId())).split(" ")));
                 // A selection has at least what its own pages name.
                 for (var selection : report.selections().values()) {
-                    String chosen = VisibleText.of(render(form, report.id(), selection.id(), answers));
+                    String chosen = String.join("", VisibleText.of(render(form, report.id(), selection.id(), answers)));
                     var named = new HashSet<String>();
                     report.source().path("sheets").forEach(sheet -> { if (selection.sheets().contains(sheet.path("id").asText())) named.addAll(sheet.findValuesAsText("item")); });
                     report.source().path("unplaced").forEach(entry -> { if (entry.has("sheets")) named.remove(entry.path("item").asText()); });
@@ -111,15 +137,49 @@ class EveryReportUnitTest {
         }
     }
 
-    /** A second page of an order may never reach the laboratory. Where every answer has its place on the only sheet, a full order needs no other. */
+    /** Nobody may take the paper for the record, and nobody may read these words as part of an answer. Every answer has words that are longer than its box. */
+    @ParameterizedTest
+    @MethodSource("packages")
+    void shouldSayUnsaved_besideEveryAnswer(ReportFixture form) throws Exception {
+        for (var report : form.plan.reports().reports().values()) {
+            var full = answers(form.plan, 200);
+            if (!report.showsUnsaved() || isEmpty(form, report, null, full)) continue;
+            byte[] written = render(form, report.id(), null, full);
+            byte[] marked = render(form, report.id(), null, full, true);
+            assertThat(PrintedPdf.pages(marked)).as(report.id()).hasSameSizeAs(PrintedPdf.pages(written));
+            List<Rectangle2D> answers = areas(written, "Q\\d+w\\d*");
+            var words = areas(marked, "UNSAVED|ANSWERS");
+            // With empty boxes there seems to be more room.
+            if (!isEmpty(form, report, null, Map.of())) words.addAll(areas(render(form, report.id(), null, Map.of(), true), "UNSAVED|ANSWERS"));
+            assertThat(words).as(report.id()).allSatisfy(word -> assertThat(answers).noneMatch(word::intersects));
+            for (int page = 1; page <= PrintedPdf.pages(marked).size(); page++) {
+                assertThat(changes(PrintedPdf.image(written, page), PrintedPdf.image(marked, page))).as("%s, page %d", report.id(), page).isEmpty();
+            }
+        }
+    }
+
+    /** Where these words stand, with a page below the other. */
+    private static List<Rectangle2D> areas(byte[] pdf, String words) {
+        return PrintedPdf.words(pdf).stream().filter(word -> word.text().matches(words))
+                .map(word -> (Rectangle2D) new Rectangle2D.Float(word.x(), word.page() * 10_000 + word.y() - 0.7f * word.size(), word.width(), 0.7f * word.size())).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    /** Places between the edges that the words about unsaved answers changed. */
+    private static List<Point> changes(BufferedImage without, BufferedImage with) {
+        return IntStream.range(48, without.getHeight() - 48).boxed().flatMap(y -> IntStream.range(0, without.getWidth()).filter(x -> without.getRGB(x, y) != with.getRGB(x, y)).mapToObj(x -> new Point(x, y))).limit(5).toList();
+    }
+
+    /** A second page of an order may never reach the laboratory. Only an answer for which the paper has no place, such as one of an earlier version, needs another page. */
     @ParameterizedTest
     @MethodSource("packages")
     void shouldStayOnTheOnlySheet_whateverIsChosen(ReportFixture form) throws Exception {
         int choices = form.plan.questions().values().stream().mapToInt(question -> question.options().size()).max().orElse(0);
         for (var report : form.plan.reports().reports().values()) {
             var sheets = report.source().path("sheets");
-            boolean listed = StreamSupport.stream(report.source().path("unplaced").spliterator(), false).anyMatch(entry -> !"omit".equals(entry.path("print").asText()));
-            if (sheets.size() != 1 || !sheets.get(0).has("marks") || listed) continue;
+            if (sheets.size() != 1 || !sheets.get(0).has("marks")) continue;
+            // Whether an answer with a condition is printed depends on what the other answers say.
+            var listed = StreamSupport.stream(report.source().path("unplaced").spliterator(), false).filter(entry -> !"omit".equals(entry.path("print").asText()) || entry.has("when"))
+                    .map(entry -> entry.path("item").asText()).toList();
             for (int choice = 0; choice < Math.max(1, choices); choice++) {
                 var answers = answers(form.plan, 1);
                 for (Question question : form.plan.questions().values()) {
@@ -127,16 +187,49 @@ class EveryReportUnitTest {
                         answers.put(question.linkId(), question.options().get(Math.min(choice, question.options().size() - 1)).code());
                     }
                 }
+                form.plan.questions().values().stream().filter(question -> question.group() == null && isText(question)).forEach(question -> answers.put(question.linkId(), usual(question)));
+                answers.keySet().removeAll(listed);
                 assertThat(PrintedPdf.pages(render(form, report.id(), null, answers))).as("%s with choice %d", report.id(), choice).hasSize(1);
             }
         }
     }
 
+    /** What people write there. Words in a field for a number or for a date are listed behind the form, because no expression can use them. */
+    private static String usual(Question question) {
+        var control = question.control().source();
+        if (control.has("date")) {
+            String[] parts = switch (control.path("date").path("order").asText()) {
+                case "day-first" -> new String[] {"31", "12", "2026"};
+                case "month-first" -> new String[] {"12", "31", "2026"};
+                default -> new String[] {"2026", "12", "31"};
+            };
+            return String.join(control.path("date").path("separator").asText("-"), parts);
+        }
+        return control.has("number") ? "102.5" : question.maxLength() == 1 ? "1" : "10";
+    }
+
+    /** Whether each of these pages has a condition and none is met, as for a chart without a point. */
+    private boolean isEmpty(ReportFixture form, Reports.Report report, String selection, Map<String, Object> answers) {
+        var chosen = selection == null ? null : report.selections().get(selection).sheets();
+        boolean conditions = StreamSupport.stream(report.source().path("sheets").spliterator(), false).filter(sheet -> chosen == null || chosen.contains(sheet.path("id").asText())).allMatch(sheet -> sheet.has("when"));
+        if (!conditions) return false;
+        try {
+            renderer.render(form.request(report.id(), selection, answers));
+            return false;
+        } catch (ReportRefused refused) {
+            return refused.items().isEmpty();
+        }
+    }
+
     /** A package may refuse answers that exclude each other. The person then removes one of them. */
     private byte[] render(ReportFixture form, String report, String selection, Map<String, Object> answers) throws ReportRefused {
+        return render(form, report, selection, answers, false);
+    }
+
+    private byte[] render(ReportFixture form, String report, String selection, Map<String, Object> answers, boolean unsaved) throws ReportRefused {
         for (int left = 10; ; left--) {
             try {
-                return renderer.render(form.request(report, selection, answers));
+                return renderer.render(form.request(report, selection, answers, List.of(), unsaved, "en"));
             } catch (ReportRefused refused) {
                 if (left == 0 || refused.items().size() < 2 || !answers.keySet().containsAll(refused.items())) throw refused;
                 answers.remove(refused.items().getLast());

@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.PDFGenerationException;
 import io.github.carlos_emr.carlos.utility.SafeEncode;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileAttribute;
@@ -45,7 +46,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.regex.Pattern;
 import org.apache.logging.log4j.Logger;
 
 /**
@@ -61,34 +62,49 @@ final class DocumentSheet {
     /** Help for the screen. Their words can come from a locale file, and paper shows none of them. */
     private static final Set<String> SCREEN_ATTRIBUTES = Set.of("title", "placeholder", "aria-label");
     private static final Set<String> EMPTY_ELEMENTS = Set.of("br", "hr", "col");
-    private static final String CHECKED = "\u2612";
-    private static final String UNCHECKED = "\u2610";
+    private static final Pattern FIRST_WORD = Pattern.compile("^\\s*\\S+");
     private static final String CHOSEN = "\u25c9";
     private static final String NOT_CHOSEN = "\u25cb";
-    /** A shorter text can stand on a page by chance, so it only counts near the place where it is expected. */
-    private static final int DISTINCTIVE = 6;
-    private static final int NEAR = 80;
-
-    /**
-     * Text of the document in its order, without white space.
-     *
-     * @param proven what the text proves when it is found in the finished pages, null for wording and empty boxes
-     */
-    private record Piece(String text, Runnable proven) { }
+    /** An answer or a table row with more lines than this may run over the end of a page. A shorter one moves to the next page as a whole. */
+    private static final int LONG = 25;
+    /** Characters that fit a line of the page, roughly. */
+    private static final int LINE = 90;
+    private static final Set<String> BLOCKS = Set.of("address", "article", "blockquote", "br", "center", "dd", "div", "dl", "dt", "fieldset", "h1", "h2", "h3", "h4", "h5", "h6", "hr",
+            "legend", "li", "p", "pre", "section", "tr");
+    private static final String TOGETHER = "<span class=\"nf-choice\">";
 
     private final ReportValues values;
     private final PrintedAnswers printed;
     private final Artwork artwork;
+    private final HtmlPdfRenderService renderer;
     private final StringBuilder html = new StringBuilder();
-    private final List<Piece> pieces = new ArrayList<>();
+    private final DocumentProof proof = new DocumentProof();
     private final List<String> plots = new ArrayList<>();
+    private List<String> pages = List.of();
     /** Element around the nodes that are being written. */
     private String parent = "";
+    /** Number of the last entry of the innermost numbered list. */
+    private int entry;
+    /** Whether the words for a box stand in front of it, among the nodes that are being written. */
+    private boolean wordsFirst;
+    /** Where the last box stands in the markup, and the last word of the last wording. */
+    private int tickStart = -1;
+    private int tickEnd = -1;
+    private int wordStart = -1;
+    private int wordEnd = -1;
+    /** Lines written so far, roughly. */
+    private double lines;
 
-    DocumentSheet(ReportValues values, PrintedAnswers printed, Artwork artwork) {
+    DocumentSheet(ReportValues values, PrintedAnswers printed, Artwork artwork, HtmlPdfRenderService renderer) {
         this.values = values;
         this.printed = printed;
         this.artwork = artwork;
+        this.renderer = renderer;
+    }
+
+    /** Characters on each finished page. */
+    List<String> pages() {
+        return pages;
     }
 
     /** Plots named in the text. Each is printed on a page of its own behind the document. */
@@ -96,17 +112,26 @@ final class DocumentSheet {
         return plots;
     }
 
-    byte[] render(HtmlPdfRenderService renderer, Located sheet) throws ReportRefused {
+    byte[] render(Located sheet) throws ReportRefused {
         html.append("<!DOCTYPE html><html lang=\"").append(SafeEncode.forHtmlAttribute(values.language())).append("\"><head><meta charset=\"utf-8\"/><style>")
                 .append("body{font-size:10pt}table{border-collapse:collapse}.nf-lines{white-space:pre-wrap}")
                 // Otherwise the words before a long answer stand beside its last line, perhaps on another page.
-                .append(".nf-answer{vertical-align:top}");
+                .append(".nf-answer{vertical-align:top}")
+                // A box as high as its text cannot end with a page. As a block it begins where the page has room, and its lines go on behind the page.
+                .append(".nf-long{display:block}tr{page-break-inside:avoid}tr[nf-long]{page-break-inside:auto}tr[nf-long]>td{vertical-align:top}")
+                // The renderer ends a line in front of a box even where no line may end, but not inside a block.
+                .append(".nf-choice{white-space:nowrap}.nf-choice.nf-first{display:inline-block}");
         styles(sheet.has("styles") ? sheet.node().get("styles") : values.plan().layout().path("styles"));
         html.append("</style></head><body>");
         nodes(sheet.at("body"), values.context(), null);
         html.append("</body></html>");
-        byte[] pdf = print(renderer);
-        prove(pdf);
+        byte[] pdf = print();
+        try {
+            pages = VisibleText.of(pdf);
+            proof.check(pages);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
         return pdf;
     }
 
@@ -127,7 +152,31 @@ final class DocumentSheet {
     }
 
     private void nodes(Located nodes, ReportContext scope, Row row) {
+        boolean outer = wordsFirst;
+        wordsFirst = areWordsFirst(nodes.items());
         nodes.items().forEach(node -> node(node, scope, row));
+        wordsFirst = outer;
+    }
+
+    /** "Yes [ ] No [ ]" or "[ ] Yes [ ] No": when no words follow the last box, every box belongs to the words in front of it. */
+    private boolean areWordsFirst(List<Located> nodes) {
+        for (Located node : nodes.reversed()) {
+            if (isTick(node)) return true;
+            if (node.node().isTextual() ? !node.node().asText().isBlank() : "text".equals(node.text("kind", ""))) return false;
+        }
+        return false;
+    }
+
+    /** One box without words of its own. */
+    private boolean isTick(Located node) {
+        Question question = node.node().isTextual() ? null : values.plan().questions().get(node.text("item", ""));
+        if (question == null || !Set.of("field", "mirror").contains(node.text("kind", ""))) return false;
+        return switch (control(question)) {
+            case "checkbox" -> true;
+            case "yesno" -> node.has("option");
+            case "radio" -> node.has("option") || question.type() == Question.Type.BOOLEAN;
+            default -> false;
+        };
     }
 
     private void node(Located node, ReportContext scope, Row row) {
@@ -141,13 +190,24 @@ final class DocumentSheet {
         switch (node.text("kind", "")) {
             case "element" -> {
                 String tag = node.text("tag", "span");
+                int start = html.length() + 1 + tag.length();
+                if (BLOCKS.contains(tag)) lines++;
+                double before = lines;
                 open(tag, node, scope, "");
                 if (EMPTY_ELEMENTS.contains(tag)) return;
                 String outer = parent;
+                int outerEntry = entry;
+                if ("ol".equals(tag)) entry = node.node().path("attributes").path("start").asInt(1) - 1;
+                if ("li".equals(tag) && "ol".equals(parent)) proof.number(++outerEntry);
                 parent = tag;
+                proof.open(tag);
                 nodes(node.at("items"), scope, row);
+                proof.close(tag);
                 parent = outer;
+                entry = outerEntry;
                 html.append("</").append(tag).append('>');
+                // The renderer takes an attribute without a value for a missing one.
+                if ("tr".equals(tag) && lines - before > LONG) html.insert(start, " nf-long=\"1\"");
             }
             case "text" -> text(values.message(node.at("text"), scope));
             case "field", "mirror" -> field(node, scope, row);
@@ -203,6 +263,7 @@ final class DocumentSheet {
     /** Words of the engine in an element that may stand here. */
     private void say(String text) {
         expect(text, null);
+        if ("ol".equals(parent)) proof.number(++entry);
         String around = switch (parent) {
             case "table", "thead", "tbody", "tfoot" -> "<tr><td>%s</td></tr>";
             case "tr" -> "<td>%s</td>";
@@ -214,21 +275,66 @@ final class DocumentSheet {
 
     /** Wording. In an element of its own it is drawn between the boxes beside it and not before them. */
     private void text(String text) {
-        if (text.isBlank()) html.append(SafeEncode.forHtmlContent(text));
-        else html.append("<nf-text>").append(SafeEncode.forHtmlContent(text)).append("</nf-text>");
         expect(text, null);
+        boolean behindBox = !wordsFirst && html.length() == tickEnd;
+        if (text.isBlank()) {
+            html.append(SafeEncode.forHtmlContent(text));
+            if (behindBox) tickEnd = html.length();
+            return;
+        }
+        String rest = text;
+        if (behindBox) {
+            // Otherwise a line could end between a box and its word, and the word would be read with the next box.
+            var word = FIRST_WORD.matcher(text);
+            if (word.find()) {
+                html.insert(tickStart, TOGETHER);
+                wording(word.group());
+                html.append("</span>");
+                rest = text.substring(word.end());
+            }
+        }
+        if (!rest.isEmpty()) wording(rest);
     }
 
+    private void wording(String text) {
+        int last = text.length();
+        while (last > 0 && Character.isWhitespace(text.charAt(last - 1))) last--;
+        while (last > 0 && !Character.isWhitespace(text.charAt(last - 1))) last--;
+        html.append("<nf-text>").append(SafeEncode.forHtmlContent(text.substring(0, last)));
+        wordStart = html.length();
+        html.append(SafeEncode.forHtmlContent(text.substring(last))).append("</nf-text>");
+        wordEnd = html.length();
+    }
+
+    /** Text as the paper shows it: a character that no font has stands there as a sign, which the foot of the page explains. */
     private void expect(String text, Runnable proven) {
-        String compact = PrintedAnswers.compact(text);
-        if (!compact.isEmpty()) pieces.add(new Piece(compact, proven));
+        lines += (double) text.length() / LINE + text.chars().filter(character -> character == '\n').count();
+        proof.expect(onPaper(text), proven);
+    }
+
+    private String onPaper(String text) {
+        if (isDrawn(text)) return text;
+        var shown = new StringBuilder();
+        text.codePoints().forEach(point -> shown.append(isDrawn(Character.toString(point)) ? Character.toString(point) : Paper.REPLACEMENT));
+        return shown.toString();
+    }
+
+    private boolean isDrawn(String text) {
+        try {
+            return renderer.drawsEveryCharacter(text);
+        } catch (PDFGenerationException error) {
+            throw new IllegalStateException("The fonts of the document printer are missing", error);
+        }
     }
 
     private void open(String tag, Located node, ReportContext scope, String more) {
+        open(tag, node, scope, more, List.of());
+    }
+
+    private void open(String tag, Located node, ReportContext scope, String more, List<String> own) {
         html.append('<').append(tag);
         for (var attribute : node.node().path("attributes").properties()) if (!SCREEN_ATTRIBUTES.contains(attribute.getKey())) attribute(attribute.getKey(), attribute.getValue().asText());
-        var classes = new ArrayList<String>();
-        if ("textarea".equals(tag)) classes.add("nf-answer");
+        var classes = new ArrayList<>(own);
         node.node().path("classes").forEach(name -> classes.add(name.asText()));
         for (Located conditional : node.at("styleWhen").items()) {
             if (values.holds(conditional, "when", scope) == Holds.YES) conditional.node().path("classes").forEach(name -> classes.add(name.asText()));
@@ -263,12 +369,13 @@ final class DocumentSheet {
         List<Place> places = question.group() != null && Row.of(question.group(), row) == null ? List.of() : printed.places(question, row);
         Place place = places.isEmpty() ? null : places.getFirst();
         Answer answer = place == null ? Answer.NULL : place.answer();
-        // The paper can have a box that the page on the screen dropped. A sheet that names a hidden question means it.
-        String control = question.isHidden() ? question.type() == Question.Type.BOOLEAN ? "checkbox" : "text" : question.control().control();
         String option = node.text("option", null);
         boolean plain = answer.state() == Answer.State.VALUE;
-        if (answer.state() == Answer.State.UNREPRESENTED) written(node, scope, question, place, answer.text());
-        else switch (control) {
+        boolean outer = wordsFirst;
+        // The words that a question brings along stand behind its boxes.
+        wordsFirst = outer && isTick(node);
+        if (answer.state() == Answer.State.UNREPRESENTED) written(node, scope, question, place, values.shown(question, answer));
+        else switch (control(question)) {
             case "checkbox" -> tick(node, scope, "checkbox", Answer.YES.equals(answer), place);
             case "yesno" -> {
                 if (option == null || "yes".equals(option)) tick(node, scope, "radio", Answer.YES.equals(answer), place);
@@ -286,8 +393,14 @@ final class DocumentSheet {
             }
             default -> written(node, scope, question, place, plain ? words(question, answer.text(), values.shown(question, answer), scope) : values.shown(question, answer));
         }
+        wordsFirst = outer;
         // Each choice of a question can be a field of its own; the words follow every one of them.
         text(printed.remark(question, row));
+    }
+
+    /** The paper can have a box that the page on the screen dropped. A sheet that names a hidden question means it. */
+    private static String control(Question question) {
+        return question.isHidden() ? question.type() == Question.Type.BOOLEAN ? "checkbox" : "text" : question.control().control();
     }
 
     /** A document is the page on paper, so an option has the words of the page, which the package can give it for this control. */
@@ -297,15 +410,22 @@ final class DocumentSheet {
     }
 
     private void tick(Located node, ReportContext scope, String type, boolean on, Place place) {
+        boolean behindWord = wordsFirst && html.length() == wordEnd;
+        if (behindWord) html.insert(wordStart, "</nf-text><span class=\"nf-choice nf-first\"><nf-text>");
+        tickStart = html.length();
         open("input", node, scope, " type=\"" + type + "\"" + (on ? " checked=\"checked\"" : ""));
+        tickEnd = html.length();
+        if (behindWord) html.append("</span>");
         boolean radio = "radio".equals(type);
-        expect(radio ? on ? CHOSEN : NOT_CHOSEN : on ? CHECKED : UNCHECKED, place != null && (on || !radio) ? () -> printed.add(place) : null);
+        expect(radio ? on ? CHOSEN : NOT_CHOSEN : on ? ReportValues.CHECKED : ReportValues.UNCHECKED, place != null && (on || !radio) ? () -> printed.add(place) : null);
     }
 
     private void written(Located node, ReportContext scope, Question question, Place place, String text) {
         JsonNode control = question.control().source();
         if (text.indexOf('\n') >= 0 || "textarea".equals(question.control().control())) {
-            open("textarea", node, scope, "");
+            long own = text.lines().mapToLong(line -> 1 + line.length() / LINE).sum();
+            lines++;
+            open("textarea", node, scope, "", own > LONG ? List.of("nf-answer", "nf-long") : List.of("nf-answer"));
             html.append(SafeEncode.forHtmlContent(text)).append("</textarea>");
         } else {
             open("input", node, scope, (control.has("size") ? " size=\"" + control.get("size").asInt() + "\"" : "") + " type=\"text\" value=\"" + SafeEncode.forHtmlAttribute(text) + "\"");
@@ -313,7 +433,7 @@ final class DocumentSheet {
         expect(text, place == null ? null : () -> printed.add(place));
     }
 
-    private byte[] print(HtmlPdfRenderService renderer) throws ReportRefused {
+    private byte[] print() throws ReportRefused {
         Path empty = null;
         try {
             empty = privateDirectory(Path.of(System.getProperty("java.io.tmpdir")));
@@ -325,7 +445,7 @@ final class DocumentSheet {
             // Its message and cause never quote the document.
             throw new IllegalStateException("The document sheet could not be laid out", error);
         } catch (IOException error) {
-            throw new java.io.UncheckedIOException(error);
+            throw new UncheckedIOException(error);
         } finally {
             if (empty != null) delete(empty);
         }
@@ -345,60 +465,5 @@ final class DocumentSheet {
         } catch (IOException error) {
             LOGGER.warn("The working directory of a report could not be deleted: {}", error.getClass().getSimpleName());
         }
-    }
-
-    /**
-     * Follows the document through its finished pages. Answers count when they stand there complete, in order, and with nothing
-     * else between the wording before and behind them. Finding the text of an answer somewhere proves nothing.
-     */
-    private void prove(byte[] pdf) {
-        String paper;
-        try {
-            paper = VisibleText.of(pdf);
-        } catch (IOException error) {
-            throw new java.io.UncheckedIOException(error);
-        }
-        int from = 0;
-        var answers = new ArrayList<Piece>();
-        for (Piece piece : pieces) {
-            if (piece.proven() != null) {
-                answers.add(piece);
-                continue;
-            }
-            int expected = from + answers.stream().mapToInt(answer -> answer.text().length()).sum();
-            int at = expected <= paper.length() && paper.startsWith(piece.text(), expected) && isRow(paper.substring(from, expected), answers) ? expected : paper.indexOf(piece.text(), from);
-            // Wording that a style hides or changes is passed over; the answers around it still have to stand side by side.
-            if (at < 0 || piece.text().length() < DISTINCTIVE && at > expected + NEAR) continue;
-            proven(paper.substring(from, at), answers).forEach(answer -> answer.proven().run());
-            from = at + piece.text().length();
-            answers.clear();
-        }
-        proven(paper.substring(from), answers).forEach(answer -> answer.proven().run());
-    }
-
-    private static boolean isRow(String text, List<Piece> answers) {
-        return text.equals(answers.stream().map(Piece::text).collect(Collectors.joining()));
-    }
-
-    /** The answers that make up a text. When a style hides some of them, the others count only if no other choice gives the same text. */
-    private static List<Piece> proven(String text, List<Piece> answers) {
-        if (isRow(text, answers)) return answers;
-        // ways[i][at]: how many choices from answer i on give the text from at on; more than one is as good as none
-        var ways = new int[answers.size() + 1][text.length() + 1];
-        ways[answers.size()][text.length()] = 1;
-        for (int i = answers.size() - 1; i >= 0; i--) {
-            String own = answers.get(i).text();
-            for (int at = 0; at <= text.length(); at++) {
-                ways[i][at] = Math.min(2, ways[i + 1][at] + (text.startsWith(own, at) ? ways[i + 1][at + own.length()] : 0));
-            }
-        }
-        if (ways[0][0] != 1) return List.of();
-        var found = new ArrayList<Piece>();
-        for (int i = 0, at = 0; i < answers.size(); i++) {
-            if (ways[i + 1][at] == 1) continue;
-            found.add(answers.get(i));
-            at += answers.get(i).text().length();
-        }
-        return found;
     }
 }
