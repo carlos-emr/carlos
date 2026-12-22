@@ -81,8 +81,11 @@ public class EditResolver {
         for (String item : refresh) {
             Answer chart = opening.refresh().get(item);
             if (chart == null) throw invalid(opening);
+            Place place = Place.of(item);
+            // An earlier page sends the accepted value among the changes as well. Where nobody can type, exactly this value is not an edit.
+            if (plan.questions().get(item).readOnly() && AnswerValues.unchanged(chart, submitted.get(place))) submitted.remove(place);
             // What the clinician typed after accepting the chart value is newer.
-            if (!submitted.containsKey(Place.of(item))) state.set(item, chart);
+            if (!submitted.containsKey(place)) state.set(item, chart);
         }
         // One limit for the whole recalculation of this request.
         var limit = new WorkLimit();

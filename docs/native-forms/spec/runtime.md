@@ -216,7 +216,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "accepted": ["check id"], "refresh": ["linkId whose chart value was accepted"], "timed": false, "keepDraft": false}
 ```
 
-`rows` holds the complete ordered list of keys of each changed group; a missing key removes that row. `keepDraft` is true while the clinician has not decided about an offered draft. Response:
+`rows` holds the complete ordered list of keys of each changed group; a missing key removes that row. `refresh` names what was accepted of the chart values that this window was offered. The server stores the value that it offered, also when the chart has changed since; the next opening offers the newer one. This is the only way to change a read-only answer, and `set` holds only what was typed after it. The body of `form/nativeReport` for unsaved answers has the same field. `keepDraft` is true while the clinician has not decided about an offered draft. Response:
 
 ```json
 {"record": {}, "token": "next token or null", "then": "stay", "rowKeys": {"group": ["7", "8"]}, "waiting": {"linkId": ""},
