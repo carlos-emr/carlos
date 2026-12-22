@@ -21,7 +21,8 @@
  * Everything that CARLOS adds to a native form. The sheet of the form is drawn in one of two looks:
  *   nf-carlos: the normal CARLOS appearance, for forms without a design of their own
  *   nf-plain: the browser's defaults, for forms that bring their complete appearance
- * Rules of a package follow these rules and are more specific, so they always win inside the sheet.
+ * Rules of a package follow these rules and are more specific, so they always win inside the sheet. Only the mark of a
+ * ticked box belongs to the engine.
  */
 #native-form {
     max-width: 100%;
@@ -261,6 +262,31 @@
 
 #native-form :where(.nf-lines) {
     white-space: pre-line;
+}
+
+/*
+ * The mark of a ticked box and of a chosen option is an answer, so no rule of a package can take it away. A browser that
+ * draws the box itself ignores all of this. As soon as a package has a rule with "appearance: none", it draws no mark any
+ * more, and this one is seen. The id stands twice so that this is stronger than every rule that a package can write.
+ */
+#native-form#native-form .nf-sheet input:is([type=checkbox], [type=radio]):checked {
+    border-width: 1px !important;
+    background: #fff center / contain no-repeat !important;
+    print-color-adjust: exact !important;
+}
+
+#native-form#native-form .nf-sheet input[type=checkbox]:checked {
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3e%3cpath d='M2.5 6.5 5 9.5l5-6.5' fill='none' stroke='%23000' stroke-width='2'/%3e%3c/svg%3e") !important;
+}
+
+#native-form#native-form .nf-sheet input[type=radio]:checked {
+    background-image: radial-gradient(#000 50%, transparent 55%) !important;
+}
+
+/* The boxes of the CARLOS look have the colours that they have everywhere in CARLOS. */
+#native-form#native-form .nf-carlos input.form-check-input[type=checkbox]:checked {
+    background-color: var(--carlos-primary) !important;
+    background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23fff' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e") !important;
 }
 
 /* The text of a long field, for paper only: like the field on the screen, unless the package has a rule for paper. */
@@ -844,27 +870,21 @@
         opacity: 1;
     }
 
-    /* A browser draws a box that cannot be changed so pale that a printer without colours can lose the tick. */
-    #native-form .nf-plain :where(input:is([type=checkbox], [type=radio]):disabled) {
+    /*
+     * A browser draws a box that cannot be changed so pale that a printer without colours can lose the tick. The box is
+     * drawn here instead, and its mark comes from the rule for every ticked box.
+     */
+    #native-form .nf-sheet :where(input:is([type=checkbox], [type=radio]):disabled:not(.form-check-input)) {
         appearance: none;
         width: 13px;
         height: 13px;
         border: 1px solid #000;
         border-radius: 2px;
-        background: #fff center / contain no-repeat;
-        print-color-adjust: exact;
+        background: #fff;
     }
 
-    #native-form .nf-plain :where(input[type=radio]:disabled) {
+    #native-form .nf-sheet :where(input[type=radio]:disabled) {
         border-radius: 50%;
-    }
-
-    #native-form .nf-plain :where(input[type=checkbox]:disabled:checked) {
-        background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3e%3cpath d='M2.5 6.5 5 9.5l5-6.5' fill='none' stroke='%23000' stroke-width='2'/%3e%3c/svg%3e");
-    }
-
-    #native-form .nf-plain :where(input[type=radio]:disabled:checked) {
-        background-image: radial-gradient(#000 50%, transparent 55%);
     }
 
     /* The handle in the corner of a text area is for a mouse. */

@@ -3713,33 +3713,53 @@ describe('a record that can only be read', () => {
         }
     });
 
-    for (const [look, name, ticked, empty] of [['CARLOS', 'river-walk', 'marked', 'empty'], ['plain', 'kite-club', 'tail', 'empty']]) for (const isLocked of [false, true])
-        it(`prints a tick that can be told from an empty box, in the ${look} look, ${isLocked ? 'locked' : 'open'}`, async () => {
-            const data = pageData(directory(name), {...name === 'kite-club' ? KITE : {}, ...isLocked ? locked : {}, answers: {values: {[ticked]: ['VALUE', 'true']}, rows: {}}});
+    /** Rules of a package that take the mark of the browser away: one that a real package has, and one that leaves nothing out. */
+    const BARE = {appearance: 'none', width: '13px', height: '13px', position: 'relative'};
+    const BOXES = {
+        free: null,
+        shaded: {set: {...BARE, 'background-color': 'white', 'border-style': 'solid', 'border-width': '1px'}},
+        covered: {important: true, set: {...BARE, background: 'none', 'background-color': 'white', border: '6px solid black'}}
+    };
+    for (const [look, name, model] of [['CARLOS', 'river-walk', 'marked'], ['plain', 'kite-club', 'tail']]) for (const isLocked of [false, true])
+        it(`shows and prints a tick that can be told from an empty box, in the ${look} look, ${isLocked ? 'locked' : 'open'}`, async () => {
+            const data = pageData(directory(name), {...name === 'kite-club' ? KITE : {}, ...isLocked ? locked : {}});
             const [{id, items}] = data.layout.pages;
-            data.questions[empty] = {...data.questions[ticked], page: id, text: 'Empty'};
-            data.layout.controls[empty] = {control: 'checkbox'};
-            items.push({kind: 'field', item: ticked}, {kind: 'field', item: empty});
-            const page = await openData(data, {assets: directory(name)});
-            await page.emulateMedia({media: 'print'});
-            const paper = await context.newPage();
-            const dark = [];
-            for (const item of [ticked, empty]) {
-                const box = page.locator(`#native-form [data-item="${item}"]`).last();
-                // A tick that is a background is printed only where the style sheet asks for it.
-                const [appearance, adjust] = await box.evaluate(input => [getComputedStyle(input).appearance, getComputedStyle(input).printColorAdjust]);
-                assert.ok(appearance !== 'none' || adjust === 'exact', `${appearance} ${adjust}`);
-                dark.push(await paper.evaluate(async source => {
-                    const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + source)).blob());
-                    const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
-                    canvas.drawImage(image, 0, 0);
-                    const {data: points} = canvas.getImageData(0, 0, image.width, image.height);
-                    let count = 0;
-                    for (let i = 0; i < points.length; i += 4) if (points[i] + points[i + 1] + points[i + 2] < 420) count++;
-                    return count;
-                }, (await box.screenshot()).toString('base64')));
+            data.layout.styles = [...data.layout.styles ?? [], ...Object.entries(BOXES).filter(([, rule]) => rule).map(([rule, more]) => ({select: `input.${rule}`, ...more}))];
+            const pairs = Object.keys(BOXES).flatMap(rule => ['checkbox', 'radio'].map(control => [rule, control]));
+            for (const [rule, control] of pairs) for (const state of ['ticked', 'empty']) {
+                const item = rule + control + state;
+                data.questions[item] = {...data.questions[model], page: id, text: item};
+                data.layout.controls[item] = {control};
+                items.push({kind: 'field', item, classes: [rule]});
+                if (state === 'ticked') data.answers.values[item] = ['VALUE', 'true'];
             }
-            assert.ok(Math.abs(dark[0] - dark[1]) >= 15, 'dark points with and without a tick: ' + dark);
+            const page = await openData(data, {assets: directory(name)});
+            const paper = await context.newPage();
+            // How many points are dark: on paper as a printer without colours has them, on the screen in every shade, where a locked box is pale.
+            const darkOf = async (item, media) => paper.evaluate(async ([source, isPaper]) => {
+                const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + source)).blob());
+                const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+                canvas.drawImage(image, 0, 0);
+                const {data: points} = canvas.getImageData(0, 0, image.width, image.height);
+                let count = 0;
+                for (let i = 0; i < points.length; i += 4) {
+                    const shade = 1 - (points[i] + points[i + 1] + points[i + 2]) / 765;
+                    count += isPaper ? Number(shade > 0.45) : shade;
+                }
+                return Math.round(count);
+            }, [(await field(page, item).screenshot()).toString('base64'), media === 'print']);
+            const alike = [];
+            for (const media of ['screen', 'print']) {
+                await page.emulateMedia({media});
+                for (const [rule, control] of pairs) {
+                    const [ticked, empty] = [await darkOf(rule + control + 'ticked', media), await darkOf(rule + control + 'empty', media)];
+                    if (Math.abs(ticked - empty) < (media === 'print' ? 15 : 5)) alike.push(`${media} ${rule} ${control}: ${ticked} and ${empty} dark points`);
+                    // A mark that is a background is printed only where the style sheet asks for it.
+                    const [appearance, adjust] = await field(page, rule + control + 'ticked').evaluate(input => [getComputedStyle(input).appearance, getComputedStyle(input).printColorAdjust]);
+                    if (appearance === 'none' && adjust !== 'exact') alike.push(`${media} ${rule} ${control}: a printer can leave the mark out`);
+                }
+            }
+            assert.deepEqual(alike, []);
         });
 });
 
