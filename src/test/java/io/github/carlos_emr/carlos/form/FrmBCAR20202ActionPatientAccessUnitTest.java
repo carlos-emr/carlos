@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.form;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 
@@ -63,6 +65,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -71,6 +74,7 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -91,6 +95,9 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
     private static final int OTHER_PATIENT = 43;
     private static final int OWN_FORM = 7;
     private static final int OTHER_PATIENTS_FORM = 8;
+    private static final int NEW_FORM = 9;
+    /** A row that CARLOS has stored always has a date. */
+    private static final Date ANSWERED = new Date(1_614_852_000_000L);
 
     private final HttpServletRequest request = mock(HttpServletRequest.class);
     private final HttpServletResponse response = mock(HttpServletResponse.class);
@@ -130,7 +137,7 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
         // The database assigns the new version's id; the model has no setter.
         doAnswer(call -> {
             FormBCAR2020 created = call.getArgument(0);
-            ReflectionTestUtils.setField(created, "formId", 9);
+            ReflectionTestUtils.setField(created, "formId", NEW_FORM);
             return null;
         }).when(formDao).persist(any(FormBCAR2020.class));
         when(formDao.find(OWN_FORM)).thenReturn(form(PATIENT));
@@ -244,11 +251,9 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
         when(request.getParameter("t_shared")).thenReturn("changed");
         when(request.getParameter("mt_shared")).thenReturn("changed prose");
         List<FormBCAR2020Data> previousData = List.of(
-                new FormBCAR2020Data(OWN_FORM, "111111", 1, "t_shared", "page one"),
-                new FormBCAR2020Data(OWN_FORM, "111111", 2, "t_shared", "page two"));
+                stored(1, "t_shared", "page one", ANSWERED), stored(2, "t_shared", "page two", ANSWERED));
         List<FormBCAR2020Text> previousText = List.of(
-                new FormBCAR2020Text(OWN_FORM, "111111", 1, "mt_shared", "prose one"),
-                new FormBCAR2020Text(OWN_FORM, "111111", 2, "mt_shared", "prose two"));
+                storedText(1, "mt_shared", "prose one"), storedText(2, "mt_shared", "prose two"));
         when(dataDao.findFields(OWN_FORM)).thenReturn(previousData);
         when(textDao.findFields(OWN_FORM)).thenReturn(previousText);
         doAnswer(call -> {
@@ -256,7 +261,8 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
             assertThat(rows).filteredOn(row -> row.getPageNo() == 1).singleElement()
                     .satisfies(row -> assertThat(row.getValue()).isEqualTo("changed"));
             assertThat(rows).filteredOn(row -> row.getPageNo() == 2).singleElement()
-                    .satisfies(row -> assertThat(row.getValue()).isEqualTo("page two"));
+                    .satisfies(row -> assertThat(row.getValue()).isEqualTo("page two"))
+                    .satisfies(row -> assertThat(row.getFieldEdited()).isEqualTo(ANSWERED));
             return null;
         }).when(dataDao).batchPersistAtomically(any(), eq(50));
         doAnswer(call -> {
@@ -264,7 +270,8 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
             assertThat(rows).filteredOn(row -> row.getPageNo() == 1).singleElement()
                     .satisfies(row -> assertThat(row.getValue()).isEqualTo("changed prose"));
             assertThat(rows).filteredOn(row -> row.getPageNo() == 2).singleElement()
-                    .satisfies(row -> assertThat(row.getValue()).isEqualTo("prose two"));
+                    .satisfies(row -> assertThat(row.getValue()).isEqualTo("prose two"))
+                    .satisfies(row -> assertThat(row.getFieldEdited()).isEqualTo(ANSWERED));
             return null;
         }).when(textDao).batchPersistAtomically(any(), eq(50));
 
@@ -274,6 +281,42 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
         assertThat(previousText).extracting(FormBCAR2020Text::getValue).containsExactly("prose one", "prose two");
         verify(dataDao).batchPersistAtomically(any(), eq(50));
         verify(textDao).batchPersistAtomically(any(), eq(50));
+    }
+
+    /** OSCAR 19 could store the zero date. Java has no such date, so only the database can carry this answer over as it is. */
+    @Test
+    void shouldLeaveAnAnswerWithoutADateToTheDatabase_unlessItWasChanged() throws Exception {
+        grant("_form", "w", true);
+        grant("_demographic", "w", true);
+        when(request.getParameter("formId")).thenReturn(String.valueOf(OWN_FORM));
+        when(request.getParameter("pageNo")).thenReturn("1");
+        when(request.getParameterMap()).thenReturn(Map.of("t_changed", new String[]{"new"}));
+        when(request.getParameter("t_changed")).thenReturn("new");
+        List<FormBCAR2020Data> previous = List.of(stored(1, "t_changed", "old", null), stored(2, "t_kept", "kept", null));
+        when(dataDao.findFields(OWN_FORM)).thenReturn(previous);
+        List<FormBCAR2020Data> written = new ArrayList<>();
+        doAnswer(call -> written.addAll(call.getArgument(0))).when(dataDao).batchPersistAtomically(any(), eq(50));
+
+        new FrmBCAR20202Action().save();
+
+        assertThat(written).singleElement().satisfies(row -> {
+            assertThat(row.getPageNo()).isEqualTo(1);
+            assertThat(row.getValue()).isEqualTo("new");
+        });
+        verify(formDao).copyUndatedField(PATIENT, OWN_FORM, NEW_FORM, 2, "t_kept", false);
+        verify(formDao, times(1)).copyUndatedField(anyInt(), anyInt(), anyInt(), anyInt(), anyString(), anyBoolean());
+    }
+
+    private static FormBCAR2020Data stored(int page, String field, String value, Date edited) {
+        var row = new FormBCAR2020Data(OWN_FORM, "111111", page, field, value);
+        row.setFieldEdited(edited);
+        return row;
+    }
+
+    private static FormBCAR2020Text storedText(int page, String field, String value) {
+        var row = new FormBCAR2020Text(OWN_FORM, "111111", page, field, value);
+        row.setFieldEdited(ANSWERED);
+        return row;
     }
 
     @Test

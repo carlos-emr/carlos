@@ -171,7 +171,7 @@ class FormPageAssemblerUnitTest {
         var record = WebFixture.record(new RecordRef("fake-visit", 41), answers, List.of(new StoredRecord.Undisplayed("c", ALL_HOSTILE, ALL_HOSTILE)), true);
         var page = new OpenedForm(plan, ALL_HOSTILE, null, 12, record, Map.of(), Map.of(), List.of(), Set.of(), "t", null, Map.of("fake.name", ALL_HOSTILE), Map.of(), Map.of("reason", ALL_HOSTILE), Map.of(),
                 List.of(new OpenedForm.ChartChange("note", ALL_HOSTILE, ALL_HOSTILE, ALL_HOSTILE, Answer.of(ALL_HOSTILE))), List.of(new OpenedForm.Notice("info", ALL_HOSTILE)), null,
-                LocalDate.of(2026, 1, 31), WebFixture.ZONE, "en");
+                LocalDate.of(2026, 1, 31), WebFixture.NOW, WebFixture.ZONE, "en");
 
         String script = pages.page(page, "/carlos", "edit").json();
 
