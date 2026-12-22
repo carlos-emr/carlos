@@ -162,6 +162,9 @@ class View {
 
     /** Pictures of the whole page; a page that shows its questions step by step is captured once per step. What the page is goes beside the picture. */
     async shoot(folder, name, measured = false) {
+        // The Rourke guides of original CARLOS show one of four pages at a time and have a tab that shows them all.
+        const whole = this.page.locator('#tab-list a[href="#tab-all"]');
+        if (await whole.count()) await whole.first().click();
         const files = [path.join(folder, `${file(name)}.look.json`)], address = this.page.url();
         fs.writeFileSync(files[0], JSON.stringify(await this.look(measured)) + '\n');
         for (let step = 1; step <= MAX_STEPS; step++) {

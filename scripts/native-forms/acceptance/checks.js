@@ -162,6 +162,9 @@ function heldAsTyped({pages = {}, findings = [], record}, check, name, apart = [
     return check === 'reopened' && !!again && typeof stored === 'string' && (again.reopened[control] === stored || isoDate(stored) !== null && isoDate(again.reopened[control]) === isoDate(stored));
 }
 
+/** Whether this case itself gave the answer, under the name of the control or of its column. */
+const isAnswered = ({pages = {}}, name) => Object.values(pages).some(p => p.inputs && name.replace(/^[^.]*\.(?:\d+\/)?/, '') in p.inputs);
+
 /** Same answers for the same inputs in two programs. Names that only one program has are findings of their own. */
 function checkPrograms(a, b) {
     const findings = [];
@@ -185,4 +188,4 @@ function checkPrograms(a, b) {
     return findings;
 }
 
-module.exports = {placesOf, spacesKind, heldAsTyped, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkUntouched, checkPrograms};
+module.exports = {placesOf, spacesKind, heldAsTyped, isAnswered, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkUntouched, checkPrograms};

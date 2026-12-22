@@ -340,6 +340,13 @@ test('a rule for a place on paper takes only the words that stand there', () => 
     assert.deepEqual(marked.map(f => [f.differenceId, f.actual.words.map(w => w.text)]), [['COR-1', ['second', 'line']], [undefined, ['dose']]]);
 });
 
+test('a difference that came with the record of an earlier case is told apart from an answer of this case', () => {
+    const {isAnswered} = require('./native-forms/acceptance/checks'), pages = {one: {inputs: {p1_sleepOk: true}}};
+    assert.deepEqual(['p1_sleepOk', 'form_boolean_value.p1_sleepOk', 'bcData.2/p1_sleepOk', 'p1_sleepNo'].map(name => isAnswered({pages}, name)), [true, true, true, false]);
+    const rules = [{id: 'COR-166', programs: ['old'], carried: true}], idOf = finding => applyIntended([finding], {workflow: 'F53', programs: ['old']}, rules)[0].differenceId;
+    assert.deepEqual([idOf({control: 'p1_sleepNo', carried: true}), idOf({control: 'p1_sleepOk'})], ['COR-166', undefined]);
+});
+
 test('a rule for captions takes only its own words of a page, and all of them', () => {
     const page = (first, second) => ({check: 'page', control: 'words', kind: 'different', expected: {only: first.length, of: 9, first}, actual: {only: second.length, of: 9, first: second}});
     const rules = [{id: 'A01', programs: ['old'], checks: ['page'], texts: [['<'], ['BELOW']]}], mark = found => applyIntended(found, {workflow: 'F01', programs: ['old']}, rules);
