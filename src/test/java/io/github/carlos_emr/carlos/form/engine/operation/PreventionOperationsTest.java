@@ -67,9 +67,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 class PreventionOperationsTest {
     private static final Map<String, String> VACCINE = Map.of("name", "Inf", "desc", "FAKE influenza vaccine", "headingName", "Immunizations",
             "layout", "injection", "healthCanadaType", "Inf");
-    /** As CARLOS writes a recorded name for which the vaccine catalogue has no unique code: no type of Health Canada, and a warning as its description. */
-    private static final Map<String, String> UNCERTAIN = Map.of("name", "FAKE generic influenza", "desc", "Catalogue match uncertain. Check the original record.",
-            "layout", "injection", "resultDesc", "", "showIfMinRecordNum", "1", "catalogueUncertain", "true");
     private static final Map<String, String> SCREENING = Map.of("name", "PAP", "desc", "FAKE cervical screening", "headingName", "Screenings", "layout", "PAPMAM");
     private static final Map<String, String> HISTORY = Map.of("name", "FAKE-smoking", "desc", "FAKE use of tobacco", "headingName", "Screenings", "layout", "history");
 
@@ -95,7 +92,6 @@ class PreventionOperationsTest {
         when(catalogue.find("Flu")).thenReturn(VACCINE);
         when(catalogue.find("PAP")).thenReturn(SCREENING);
         when(catalogue.find("FAKE-smoking")).thenReturn(HISTORY);
-        when(catalogue.find("FAKE generic influenza")).thenReturn(UNCERTAIN);
         var doctor = OperationFixture.provider("202", "FAKE-Jones", "Dana", null);
         when(providers.getProvidersByIds(anyList())).thenReturn(List.of(doctor));
         when(providers.getProvider("101")).thenReturn(OperationFixture.provider("101", "FAKE-Userson", "Una", null));
@@ -232,30 +228,6 @@ class PreventionOperationsTest {
         item.put("healthCanadaType", canada);
         item.put("name", name);
         assertThat(PreventionCatalogue.category(item)).isEqualTo(category);
-    }
-
-    @Test
-    void shouldListVaccineUnderItsRecordedName_whenTheCatalogueMatchIsUncertain() throws Exception {
-        chart(prevention(1, "FAKE generic influenza", LocalDate.of(2023, 10, 1), "202"), prevention(2, "Inf", LocalDate.of(2024, 10, 1), "202"),
-                prevention(3, "FAKE generic influenza", LocalDate.of(2025, 10, 1), "202"), prevention(4, "PAP", LocalDate.of(2025, 11, 1), "202"));
-        var vaccines = Map.<String, Object>of("category", "immunization");
-
-        assertThat(read("id", vaccines)).containsExactly("1", "2", "3");
-        assertThat(read("type", vaccines)).containsExactly("FAKE generic influenza", "Inf", "FAKE generic influenza");
-        assertThat(read("name", vaccines)).containsExactly("FAKE generic influenza", "FAKE influenza vaccine", "FAKE generic influenza");
-        assertThat(read("status", vaccines)).containsExactly("given", "given", "given");
-    }
-
-    @Test
-    void shouldSayThatTheMatchIsUncertain_onceForEachName() throws Exception {
-        var others = new Prevention[] {prevention(2, "Inf", LocalDate.of(2024, 10, 1), "202"), prevention(4, "FAKE not in the list", LocalDate.of(2025, 11, 1), "202")};
-        chart(others);
-        assertThat(list.execute(fixture.reading(), Map.of()).message()).isNull();
-        chart(prevention(1, "FAKE generic influenza", LocalDate.of(2023, 10, 1), "202"), others[0], prevention(3, "FAKE generic influenza", LocalDate.of(2025, 10, 1), "202"), others[1]);
-
-        assertThat(list.execute(fixture.reading(), Map.of()).message()).isEqualTo("FAKE generic influenza: Catalogue match uncertain. Check the original record.");
-        assertThat(read("uncertain", Map.of())).containsExactly(true, null, true, null);
-        assertThat(list.execute(fixture.reading(), Map.of("types", List.of("Inf"))).message()).as("only what the form reads").isNull();
     }
 
     private Prevention added() {

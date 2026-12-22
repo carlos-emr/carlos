@@ -36,23 +36,9 @@ class PreventionCatalogue {
         return current != null ? current : preventions.getPrevention(type);
     }
 
-    /**
-     * Whether the vaccine catalogue has no unique code for this recorded name. CARLOS then lists the vaccine without a type of
-     * Health Canada, and with a warning in the place of the description.
-     */
-    static boolean isUncertain(Map<String, String> item) {
-        return item != null && Boolean.parseBoolean(item.get("catalogueUncertain"));
-    }
-
-    /** What the list calls this type, or null when it does not have it. */
-    static String name(Map<String, String> item) {
-        return item == null ? null : item.get(isUncertain(item) ? "name" : "desc");
-    }
-
     /** {@code immunization}, {@code screening} or null when the list does not say. */
     static String category(Map<String, String> item) {
         if (item == null) return null;
-        if (isUncertain(item)) return "immunization";
         var heading = item.get("headingName");
         var layout = item.get("layout");
         boolean injection = "injection".equals(layout) || "h1n1".equals(layout);
