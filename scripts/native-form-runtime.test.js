@@ -151,6 +151,15 @@ describe('typed answers', () => {
         assert.equal(typed({type: 'string', control: {time: {seconds: true}}}, '9:30:05'), '09:30:05');
     });
 
+    it('is one line where the question says so, and else keeps its lines', () => {
+        for (const [text, result] of [['a\r\nb', 'a b'], ['a\n\nb', 'a  b'], ['a\rb\n', 'a b '], [' a  b\t', ' a  b\t']]) {
+            assert.equal(typed({type: 'text', control: {newline: 'blank'}}, text), result);
+            assert.equal(typed({type: 'text'}, text), text);
+        }
+        const base = {state: 'VALUE', text: 'one\r\ntwo'};
+        assert.equal(controls.typedAnswer({question: {type: 'text', control: {newline: 'blank'}}, base}, 'one\ntwo'), base);
+    });
+
     it('never refuses or rewrites what is already in the record', () => {
         const base = {state: 'VALUE', text: '1.250'};
         assert.equal(controls.typedAnswer({question: {type: 'decimal', control: {number: {fractionDigits: 1}}}, base}, '1.250'), base);
