@@ -423,6 +423,22 @@ class RecordOperationsTest {
             }
         }
 
+        /** The text can be stored in a relation that this site has lost. */
+        @Test
+        void shouldFail_whenAQuestionHasNoReadablePlaceAtThisSite() throws Exception {
+            when(backend.unavailable(plan)).thenReturn(Set.of("height"));
+            assertThat(earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("height")))).as("no record").isEqualTo(OperationResult.ok(List.of()));
+            saved(7, OperationFixture.PATIENT, values("weight", "8.4"));
+
+            for (var more : List.<Map<String, Object>>of(Map.of(), Map.of("group", "visits"), Map.of("changes", true))) {
+                var input = new HashMap<>(more);
+                input.putAll(Map.of("form", "fakeGrowth", "fields", List.of("weight", "height")));
+                assertRefused(() -> earlier.execute(fixture.reading(), input), "earlierForm");
+            }
+            assertRefused(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight"), "distinctBy", "height")), "earlierForm");
+            assertThat(earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight"))).rows()).extracting(row -> row.get("answer.weight")).containsExactly("8.4");
+        }
+
         @Test
         void shouldReportFailure_whenTheHistoryOrTheQuestionIsUnknown() throws Exception {
             saved(7, OperationFixture.PATIENT, values("weight", "8.4"));

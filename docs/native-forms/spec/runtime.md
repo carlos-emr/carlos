@@ -263,7 +263,7 @@ The chart column, ChartSpace, the list of forms, the timeline, the history of on
 
 | Not in the list | What the user reads |
 |---|---|
-| Records of a form for which the user lacks the right, and records that only their author may see | Nothing, as in the original pages. Only an operation that uses such records says it: `form.earlier@1`, and with it the growth charts |
+| Records of a form for which the user lacks the right, and records that only their author may see | Nothing, as in the original pages. Two places say it, because they would otherwise answer a question wrongly: `form.earlier@1`, and with it the growth charts; and the appointment pages, see below |
 | Records under another number of a merged patient, when that chart is closed to the user | One sentence, without the number and without the name of a form, and only when the user could read them in the open chart. `form.recorded@1` and the opening of the latest record leave them out without a word |
 | Records that could not be read now | A sentence with the name of the form, or without a name when nobody knows which forms are missing |
 | Older relations, while the inventory of the site cannot be read. Nobody knows then which of them are restricted | A sentence |
@@ -271,11 +271,15 @@ The chart column, ChartSpace, the list of forms, the timeline, the history of on
 | A relation that the inventory has as `suppressed`, while no installed form opens it, and one that it has as `direct`, while the clinic does not have it in its own list of forms | Nothing. The administration report names it |
 | Relations that are neither in the inventory nor in the clinic's list of forms, and rows without a valid patient number | Nothing. CARLOS does not find them |
 
+**Merged patients.** Records under an earlier number are listed with that number, because a record can only be opened with its own. The REST service (`forms/{number}/completedEncounterForms`) gives the latest record of each form for every number, with the number in `demographicNo`. Its own right `_newCasemgmt.forms` counts for each number too.
+
+**Appointment pages.** They tell for each form of `appt_formTbl` whether the patient has it: "Yes" for a record that the user may see, also under an earlier number; "No" only when there is none; otherwise "Not known" with the reason. So a user who may see none of the records learns that some exist, but not whose or how many.
+
 A record whose package is missing is listed with a warning. Its answers cannot be read until the package is there.
 
 **Order.** Forms are ordered by the day and time of their last change, those without a date last. A wrong clock at that time gives a wrong place. The latest record of a form is found for each number of a merged patient on its own. It is the last revision that was saved; for a user who may see only the own records, and for older records without that information, it is the one with the latest date. The sources are read one after the other, so a form that is saved at that moment can be missing until the list is read again.
 
-**Requisitions.** A form can declare with `badge` that it waits for a report. The chart column (`*name*`) and ChartSpace mark the latest record while no report is linked to it. When this cannot be read, or the user may not read it, they say so in words. No mark means that a report is linked, or that the form does not wait for one. The other lists have no marks. A form that cannot be opened has its warning and no mark.
+**Requisitions.** A form can declare with `badge` that it waits for a report. The chart column (`*name*`) and ChartSpace mark the latest record while no report is linked to it. When this cannot be read, or the user may not read it, they say so in words. No mark means that a report is linked, or that the form does not wait for one. The operation of the mark has the output `linked`. When it has the input `linkedOnly`, the package has to set it to `true`, and the compiler refuses the package otherwise: a list of all reports ends at its limit, and a linked report behind the newest ones would be missed. A form that also offers the reports that are not linked uses a second operation for that. The other lists have no marks. A form that cannot be opened has its warning and no mark.
 
 **Attachments.** A letter, fax or message stores only the number of an attached record and not its form. Therefore the records of only one form of a site can be attached, and two packages that both ask for it are in conflict.
 
