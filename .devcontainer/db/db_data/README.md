@@ -13,12 +13,13 @@ Clinical files about test patients, for the development database and for the opt
 
 ## Material from other organizations
 
-The Magenta Health notice does not cover the report designs, letters and logos that four of the PDFs reproduce:
+The Magenta Health notice does not cover material from others that four of the PDFs reproduce, such as report designs,
+letters, logos, accreditation marks and signatures:
 
 | File | Organizations shown |
 |---|---|
 | `AMEND-LIFELABS__TEST_LabReport.pdf` | Klinrisk |
-| `TEST__FEP_LabReport.pdf` | Keel Digital Wellness, LifeLabs, Vector Health Laboratories |
+| `TEST__FEP_LabReport.pdf` | Keel Digital Wellness, LifeLabs, Vector Health Laboratories, Accreditation Canada |
 | `TEST__TEST6_LabReport.pdf` | BC Cancer |
 | `TESTPAT-FN-ONE__TESTPAT-LN-REFERRAL_LabReport.pdf` | BC Cancer |
 

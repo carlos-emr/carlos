@@ -176,21 +176,17 @@ configuration (`.vscode/launch.json`) to use breakpoints.
 
 ### View CARLOS application logs
 
-CARLOS logs are sent to the console and can be viewed using Docker commands. The development environment is configured with INFO level logging by default.
+Tomcat writes the CARLOS log to `/usr/local/tomcat/logs/catalina.out` inside the application container, so
+`docker logs` does not show it.
 
-**View real-time logs:**
+**View real-time logs** (inside the container):
    ```bash
-   docker logs -f <container_name>
-   ```
-
-**Find your container:**
-   ```bash
-   docker ps
+   server log
    ```
 
 **Log Configuration:**
 - **Default Level**: INFO (configured in `local.env`)
-- **Output**: Console only (viewable via `docker logs`)
+- **Output**: `catalina.out`, shown by `server log`
 - **Coverage**: Application flow, authentication, errors, and important events
 - **DEBUG Level**: Available but commented out (very verbose, useful for deep troubleshooting)  
 - **Hot Reload Logging**: Console only (viewable via `/tmp/webapp-watcher.log`)
@@ -207,7 +203,7 @@ docker-compose up -d
 ```bash
 docker ps
 # or use predictable names:
-docker logs -f carlos-tomcat-dev
+docker exec carlos-tomcat-dev tail -f /usr/local/tomcat/logs/catalina.out
 docker logs -f carlos-mariadb-dev
 ```
 

@@ -1,4 +1,6 @@
 -- Includes seed data from the OSCAR McMaster database scripts.
+-- Documents and pictures embedded in its rows include material from others, such as BC Cancer
+-- letters and pictures of unrecorded origin. The notice below does not cover that material.
 --
 -- Copyright (c) 2024. Magenta Health. All Rights Reserved.
 --
