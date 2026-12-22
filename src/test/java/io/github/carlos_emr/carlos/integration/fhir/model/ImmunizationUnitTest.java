@@ -28,8 +28,10 @@ package io.github.carlos_emr.carlos.integration.fhir.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ca.uhn.fhir.context.FhirContext;
 import java.util.Date;
 
+import org.hl7.fhir.dstu3.model.Immunization.ImmunizationStatus;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -38,6 +40,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import io.github.carlos_emr.carlos.commn.model.Prevention;
+import org.springframework.test.util.ReflectionTestUtils;
 
 /**
  * Unit tests for {@link Immunization} FHIR resource wrapper.
@@ -88,6 +91,20 @@ class ImmunizationUnitTest {
     @DisplayName("should map prevention date to FHIR immunization date")
     void shouldMapPreventionDate_toFhirImmunizationDate() {
         assertThat(oscarFhirResource.getFhirResource().getDate()).isEqualTo(date);
+    }
+
+    @Test
+    void shouldNotSayWhetherItWasGiven_whenNobodyRecordedIt() {
+        Prevention unknown = prevention("IM");
+        ReflectionTestUtils.setField(unknown, "refused", null);
+        var resource = new Immunization<>(unknown).getFhirResource();
+        assertThat(resource.getStatus()).isEqualTo(ImmunizationStatus.NULL);
+        assertThat(FhirContext.forDstu3Cached().newJsonParser().encodeResourceToString(resource)).doesNotContain("\"notGiven\":")
+                .contains("\"_notGiven\":{\"extension\":[{\"url\":\"http://hl7.org/fhir/StructureDefinition/data-absent-reason\",\"valueCode\":\"unknown\"}]}");
+
+        resource = new Immunization<>(prevention("IM")).getFhirResource();
+        assertThat(resource.getStatus()).isEqualTo(ImmunizationStatus.COMPLETED);
+        assertThat(FhirContext.forDstu3Cached().newJsonParser().encodeResourceToString(resource)).contains("\"notGiven\":false").doesNotContain("_notGiven");
     }
 
     @ParameterizedTest(name = "{0} -> SNOMED {1}")

@@ -242,6 +242,17 @@ class PreventionBlockLoaderUnitTest {
     }
 
     @Test
+    void shouldNotCallAPreventionUpToDate_whenItsNewestRecordDoesNotSayWhetherItWasGiven() {
+        reads.configure("Flu");
+        Map<String, Object> unknown = record("1", 2025, 10, 21);
+        unknown.put("refused", "");
+        reads.records.put("Flu", List.of(unknown));
+
+        assertThat(loader.load(info, 2).items()).extracting(PreventionBlockDto.Item::state, PreventionBlockDto.Item::date)
+                .containsExactly(org.assertj.core.groups.Tuple.tuple(State.NOT_DOCUMENTED, "2025-10-21"));
+    }
+
+    @Test
     @DisplayName("should list due preventions first, in the configured order, keeping their dates")
     void shouldListDueFirst_inConfiguredOrder() {
         reads.configure("Flu", "MAM", "Td");

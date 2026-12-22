@@ -604,7 +604,13 @@ public class Prevention extends AbstractModel<Integer> implements Serializable, 
     @Override
     public boolean isComplete() {
         // The Smoking assessment uses code 2 for a former smoker, not for ineligibility.
-        return !isNever() && !isRefused() && !requiresEligibilityReview();
+        return !lacksOutcome() && !isNever() && !isRefused() && !requiresEligibilityReview();
+    }
+
+    /** Nothing is stored for some older and imported records. It is then not known what became of them, and nobody may read them as given. */
+    @Override
+    public boolean lacksOutcome() {
+        return refused == null;
     }
 
     public boolean requiresEligibilityReview() {
