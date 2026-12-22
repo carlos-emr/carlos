@@ -147,7 +147,7 @@ class MappedRowLoader {
     private static List<Undisplayed> undisplayed(FormPlan plan, MappedLayout layout, Rows rows) {
         var found = new ArrayList<Undisplayed>();
         var retained = new LinkedHashMap<String, Retained>();
-        layout.storage().retained().forEach(column -> retained.put(column.column(), column));
+        layout.retained().forEach(column -> retained.put(column.column(), column));
         var shown = new HashSet<>(layout.technical());
         layout.answers().values().forEach(answer -> shown.add(answer.column().name()));
         for (Column column : layout.record().table().columns().values()) {

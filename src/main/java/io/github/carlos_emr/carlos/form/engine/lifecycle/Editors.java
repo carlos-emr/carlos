@@ -1,0 +1,205 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpSession;
+import java.security.SecureRandom;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.UnaryOperator;
+import org.springframework.stereotype.Service;
+
+/**
+ * Open editors of a session. A token means nothing in another session or for another account, and it conveys no permission:
+ * every request checks access again.
+ *
+ * <p>The editors live in the session and hold answers, so they are never written to disk. After a restart the clinician
+ * gets a clear refusal and the browser keeps the answers.
+ */
+@Service
+public class Editors {
+    /** Forms that one user can have open at the same time. */
+    static final int WINDOWS = 64;
+    private static final int REMEMBERED = 512;
+    private static final String ATTRIBUTE = Editors.class.getName();
+    private static final Object CREATION = new Object();
+    private static final SecureRandom RANDOM = new SecureRandom();
+    private final MessageComposer messages;
+
+    public Editors(MessageComposer messages) {
+        this.messages = messages;
+    }
+
+    /** A window is one opened form through all its saves. It keeps the editor that was saved last for a repeated request. */
+    private static final class Window {
+        private Editor current;
+        private String previous;
+        private Editor saved;
+        /** Held while a request changes something, so that two tabs or a double click follow each other. */
+        private final ReentrantLock busy = new ReentrantLock();
+    }
+
+    interface Use<T> {
+        T with(Editor editor) throws FormRefusal;
+    }
+
+    /** Of one session. Every access is synchronized on it. */
+    private static final class Opened {
+        /** Least recently used first. */
+        private final Map<String, Window> windows = new LinkedHashMap<>(16, 0.75f, true);
+        private final Map<String, String> windowOf = new HashMap<>();
+        /** Tokens of windows that had to make room. */
+        private final Set<String> closed = new LinkedHashSet<>();
+    }
+
+    String open(HttpSession session, LoggedInInfo user, Opening opening) {
+        Opened opened = opened(session);
+        synchronized (opened) {
+            var window = new Window();
+            window.current = editor(user, opening);
+            String name = window.current.token();
+            opened.windows.put(name, window);
+            opened.windowOf.put(name, name);
+            if (opened.windows.size() > WINDOWS) close(opened, opened.windows.keySet().iterator().next());
+            return name;
+        }
+    }
+
+    /** @throws FormRefusal when the token is unknown in this session; the message says why */
+    Editor find(HttpSession session, LoggedInInfo user, String token) throws FormRefusal {
+        Opened opened = opened(session);
+        synchronized (opened) {
+            return editor(opened, window(opened, token), user, token);
+        }
+    }
+
+    /** Runs one request alone in its window. The editor is what the request before it left. */
+    <T> T alone(HttpSession session, LoggedInInfo user, String token, Use<T> use) throws FormRefusal {
+        Opened opened = opened(session);
+        ReentrantLock busy;
+        synchronized (opened) {
+            Window window = window(opened, token);
+            editor(opened, window, user, token);
+            busy = window.busy;
+        }
+        busy.lock();
+        try {
+            return use.with(find(session, user, token));
+        } finally {
+            busy.unlock();
+        }
+    }
+
+    private Editor editor(Opened opened, Window window, LoggedInInfo user, String token) throws FormRefusal {
+        Editor editor = window == null ? null : window.current.token().equals(token) ? window.current : window.saved;
+        if (editor == null || editor.securityNo() != account(user) || !editor.providerNo().equals(user.getLoggedInProviderNo())) {
+            String language = user.getLocale() == null ? "en" : user.getLocale().toLanguageTag();
+            boolean closed = token != null && opened.closed.contains(token);
+            throw new FormRefusal(Code.INVALID, messages.engine(language, closed ? "refusal.editorClosed" : "refusal.editorExpired", WINDOWS));
+        }
+        return editor;
+    }
+
+    /**
+     * The editor that continues after a save.
+     *
+     * @param next null when the record cannot be edited any more
+     * @return token, null when {@code next} is null
+     */
+    String advance(HttpSession session, LoggedInInfo user, Editor saved, Opening next) {
+        Opened opened = opened(session);
+        synchronized (opened) {
+            Window window = window(opened, saved.token());
+            // Another request of the same session has closed the window or already made the next editor.
+            if (window != null && !window.current.token().equals(saved.token())) return window.current.token();
+            if (next == null) {
+                if (window != null) window.current = new Editor(saved.token(), saved.securityNo(), saved.providerNo(), saved.opening(), true);
+                return null;
+            }
+            if (window == null) return open(session, user, next);
+            if (window.previous != null) opened.windowOf.remove(window.previous);
+            window.previous = saved.token();
+            window.saved = new Editor(saved.token(), saved.securityNo(), saved.providerNo(), saved.opening(), true);
+            // A lookup that finished during the save belongs to the next editor.
+            Opening now = window.current.opening();
+            window.current = editor(user, now == saved.opening() ? next : next.with(now.results(), now.renewed()));
+            opened.windowOf.put(window.current.token(), opened.windowOf.get(saved.token()));
+            return window.current.token();
+        }
+    }
+
+    /** Changes what the window knows without a new token, also when it was saved since this token was given. */
+    void update(HttpSession session, String token, UnaryOperator<Opening> change) {
+        Opened opened = opened(session);
+        synchronized (opened) {
+            Window window = window(opened, token);
+            if (window == null) return;
+            Editor now = window.current;
+            window.current = new Editor(now.token(), now.securityNo(), now.providerNo(), change.apply(now.opening()), now.superseded());
+        }
+    }
+
+    static int account(LoggedInInfo user) {
+        var account = user == null ? null : user.getLoggedInSecurity();
+        if (account == null || account.getSecurityNo() == null || account.getSecurityNo() <= 0 || user.getLoggedInProviderNo() == null
+                || user.getLoggedInProviderNo().isBlank()) {
+            throw new SecurityException("missing required sec object (_form)");
+        }
+        return account.getSecurityNo();
+    }
+
+    private static Window window(Opened opened, String token) {
+        String name = token == null ? null : opened.windowOf.get(token);
+        return name == null ? null : opened.windows.get(name);
+    }
+
+    private static void close(Opened opened, String name) {
+        opened.windows.remove(name);
+        opened.windowOf.entrySet().removeIf(entry -> {
+            if (!entry.getValue().equals(name)) return false;
+            opened.closed.add(entry.getKey());
+            return true;
+        });
+        while (opened.closed.size() > REMEMBERED) opened.closed.remove(opened.closed.iterator().next());
+    }
+
+    private static Opened opened(HttpSession session) {
+        // Two first requests of a session must not make two registries.
+        synchronized (CREATION) {
+            if (session.getAttribute(ATTRIBUTE) instanceof Opened known) return known;
+            var created = new Opened();
+            session.setAttribute(ATTRIBUTE, created);
+            return created;
+        }
+    }
+
+    private static Editor editor(LoggedInInfo user, Opening opening) {
+        byte[] random = new byte[32];
+        RANDOM.nextBytes(random);
+        return new Editor(Base64.getUrlEncoder().withoutPadding().encodeToString(random), account(user), user.getLoggedInProviderNo(), opening, false);
+    }
+}

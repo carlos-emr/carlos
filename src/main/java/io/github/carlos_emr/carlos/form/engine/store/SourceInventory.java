@@ -51,7 +51,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class SourceInventory {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final String SELECT = "SELECT * FROM native_form_source";
-    /** The same statement as at the end of the migration that creates the table. */
+    /** The same statement as in the migration that creates the table. */
     static final String REGISTERED = """
             INSERT INTO native_form_source (source_key, label, form_names, origin, relations, access_policy, counts, listed,
                                             write_mode, lastUpdateUser)
@@ -71,7 +71,7 @@ public class SourceInventory {
                       JOIN information_schema.TABLES t
                         ON t.TABLE_SCHEMA = DATABASE() AND t.TABLE_TYPE = 'BASE TABLE' AND BINARY t.TABLE_NAME = BINARY e.form_table
                       JOIN information_schema.COLUMNS c ON c.TABLE_SCHEMA = t.TABLE_SCHEMA AND c.TABLE_NAME = t.TABLE_NAME
-                     WHERE e.form_name <> '' AND e.form_table REGEXP '^[A-Za-z][A-Za-z0-9_]{0,63}$'
+                     WHERE t.TABLE_NAME NOT LIKE 'native\\\\_form\\\\_%' AND e.form_name <> '' AND e.form_table REGEXP '^[A-Za-z][A-Za-z0-9_]{0,63}$'
                      GROUP BY t.TABLE_NAME) found
               LEFT JOIN native_form_source known ON known.source_key = found.relation
              WHERE known.source_key IS NULL AND found.id_column IS NOT NULL AND found.patient_column IS NOT NULL
@@ -148,7 +148,7 @@ public class SourceInventory {
     public List<Problem> apply(JsonNode inventory, String province) {
         return own.execute(status -> jdbc.write(() -> {
             tables.forget();
-            jdbc.sql(REGISTERED).update();
+            jdbc.update(REGISTERED, List.of());
             var problems = new ArrayList<Problem>();
             if (inventory == null) return problems;
             for (JsonNode source : inventory.path("sources")) {

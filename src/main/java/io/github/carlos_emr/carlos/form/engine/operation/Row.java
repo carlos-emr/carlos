@@ -26,6 +26,7 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import org.apache.commons.text.WordUtils;
 
 /** One result row. A missing or blank value gets no entry, so it can never be taken for an answer. */
 final class Row {
@@ -57,6 +58,12 @@ final class Row {
 
     static String blankToNull(String text) {
         return text == null || text.isBlank() ? null : text.strip();
+    }
+
+    /** Text without line breaks, or null. {@code capitals} writes every word with a capital letter, as the consultation letter imports it. */
+    static String oneLine(String text, boolean capitals) {
+        var line = blankToNull(text == null ? null : text.replaceAll("\\s*\\R\\s*", " "));
+        return line == null || !capitals ? line : WordUtils.capitalizeFully(line);
     }
 
     /** Calendar day of a stored date. The database driver builds dates in the zone of the JVM, whatever the clinic zone is. */
