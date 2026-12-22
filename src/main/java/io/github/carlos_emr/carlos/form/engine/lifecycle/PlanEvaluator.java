@@ -166,11 +166,17 @@ public class PlanEvaluator {
         var condition = copy.when() == null ? Set.<Expression.Reference>of() : copy.when().references();
         if (!copy.equals(before) || work.isTouched(condition, target) || work.isChanged(source)) {
             work.set(target, work.now(source));
-        } else if (work.submitted().containsKey(target) && !AnswerValues.unchanged(work.now(target), work.now(source))) {
+        } else if (work.submitted().containsKey(target) && !AnswerValues.unchanged(work.now(target), copied(work, source, target))) {
             // A stored difference is kept until the clinician changes something that the copy depends on.
             work.set(target, work.before(target));
         }
         work.decided().put(target, "rule.copied");
+    }
+
+    /** What the copy of an answer is at its place, null for none. The place can be a text of one line. */
+    private static Answer copied(Evaluation work, Place source, Place target) {
+        Answer answer = work.now(source);
+        return answer == null ? null : AnswerValues.written(work.question(target), work.before(target), answer);
     }
 
     private static void calculate(Evaluation work, Behaviour.Calculation calculation, Place place) {
@@ -205,7 +211,7 @@ public class PlanEvaluator {
             value = calculation.value().evaluate(work.scope(work.current(), place));
         }
         Answer result;
-        if (value != null) result = AnswerValues.answer(question, value);
+        if (value != null) result = AnswerValues.answer(question, value, before);
         else if (!AnswerValues.isRecorded(before) || "keep".equals(calculation.missing())) result = before;
         else result = "blank".equals(calculation.missing()) ? Answer.BLANK : Answer.NULL;
         // 12 and 12.0 are one result: keep the stored text.
@@ -272,7 +278,7 @@ public class PlanEvaluator {
             var scope = new FormContext(known.with(lookup.variable(), row), work.current().answers());
             return lookup.values().entrySet().stream().allMatch(each -> {
                 var place = new Place(each.getKey(), null);
-                Answer listed = AnswerValues.answer(work.question(place), each.getValue().evaluate(scope));
+                Answer listed = AnswerValues.answer(work.question(place), each.getValue().evaluate(scope), work.before(place));
                 boolean isFromChart = work.isChanged(place) && !work.submitted().containsKey(place);
                 return isFromChart || work.decided().containsKey(place) || AnswerValues.unchanged(listed, work.now(place)) || AnswerValues.sameValue(work.question(place), listed, work.now(place));
             });

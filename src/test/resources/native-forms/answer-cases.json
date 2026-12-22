@@ -483,6 +483,93 @@
       "sent": {"weight": "4", "typed": "8.0"},
       "answers": {"weight": "4", "double": "8.0", "typed": "8.0"},
       "locked": ["double"]
+    },
+    {
+      "name": "each line break of an answer of one line becomes one blank, and nothing else changes",
+      "items": [{"id": "a", "type": "text"}, {"id": "b", "type": "text"}, {"id": "c", "type": "text"}, {"id": "d", "type": "text"}, {"id": "e", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}, "b": {"newline": "blank"}, "c": {"newline": "blank"}, "d": {"newline": "blank"}, "e": {"newline": "blank"}},
+      "edits": [{"a": "a\r\nb"}, {"b": "a\n\nb"}, {"c": "a\n"}, {"d": "a\rb"}, {"e": " a \r\n\t b "}],
+      "sent": {"a": "a b", "b": "a  b", "c": "a ", "d": "a b", "e": " a  \t b "},
+      "answers": {"a": "a b", "b": "a  b", "c": "a ", "d": "a b", "e": " a  \t b "}
+    },
+    {
+      "name": "a short text can be of one line as well",
+      "items": [{"id": "a", "type": "string"}],
+      "controls": {"a": {"control": "textarea", "newline": "blank"}},
+      "edits": [{"a": "FAKE\r\none"}],
+      "sent": {"a": "FAKE one"},
+      "answers": {"a": "FAKE one"}
+    },
+    {
+      "name": "the length of an answer of one line counts the blank, not the two characters of its line break",
+      "items": [{"id": "a", "type": "text", "maxLength": 160}],
+      "controls": {"a": {"newline": "blank"}},
+      "edits": [{"a": "FAKE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}],
+      "sent": {"a": "FAKE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"},
+      "answers": {"a": "FAKE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}
+    },
+    {
+      "name": "one character more than the length is refused in an answer of one line",
+      "items": [{"id": "a", "type": "text", "maxLength": 160}],
+      "controls": {"a": {"newline": "blank"}},
+      "edits": [{"a": "FAKE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}],
+      "refused": ["a"]
+    },
+    {
+      "name": "a recorded answer keeps its line breaks while nobody edits it",
+      "items": [{"id": "a", "type": "text"}, {"id": "again", "type": "text"}, {"id": "b", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}, "again": {"newline": "blank"}},
+      "stored": {"a": "a\r\nb", "again": "c\n\nd"},
+      "edits": [{"b": "FAKE\none"}, {"again": "c\n\nd"}],
+      "sent": {"b": "FAKE\none"},
+      "answers": {"a": "a\r\nb", "again": "c\n\nd", "b": "FAKE\none"}
+    },
+    {
+      "name": "a recorded answer becomes one line as a whole when a letter is added",
+      "items": [{"id": "a", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}},
+      "stored": {"a": "a\r\nb\r\n"},
+      "edits": [{"a": "a\r\nbc\r\n"}],
+      "sent": {"a": "a bc "},
+      "answers": {"a": "a bc "}
+    },
+    {
+      "name": "a recorded answer without its line breaks is another answer",
+      "items": [{"id": "a", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}},
+      "stored": {"a": "a\r\nb"},
+      "edits": [{"a": "a b"}],
+      "sent": {"a": "a b"},
+      "answers": {"a": "a b"}
+    },
+    {
+      "name": "a recorded answer of one line that is typed with a line break is no edit",
+      "items": [{"id": "a", "type": "text"}, {"id": "b", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}},
+      "stored": {"a": "a b"},
+      "edits": [{"a": "a\nb"}, {"b": "FAKE"}],
+      "sent": {"b": "FAKE"},
+      "answers": {"a": "a b", "b": "FAKE"}
+    },
+    {
+      "name": "a copy and a result into an answer of one line have no line break, and what reads the answer finds the blank",
+      "items": [{"id": "note", "type": "text"}, {"id": "copy", "type": "text"}, {"id": "result", "type": "text"}, {"id": "size", "type": "decimal"}, {"id": "typed", "type": "decimal"}],
+      "controls": {"copy": {"newline": "blank"}, "result": {"newline": "blank"}},
+      "behaviour": {"copies": [{"from": "note", "to": "copy"}], "calculations": [{"item": "result", "value": {"concat": ["FAKE\n", {"item": "note"}]}}, {"item": "size", "value": {"length": {"item": "copy"}}}, {"item": "typed", "value": {"length": {"item": "note"}}}]},
+      "edits": [{"note": "a\r\nb"}],
+      "sent": {"note": "a\r\nb", "copy": "a b", "result": "FAKE a b", "size": "3", "typed": "4"},
+      "answers": {"note": "a\r\nb", "copy": "a b", "result": "FAKE a b", "size": "3", "typed": "4"},
+      "locked": ["copy", "result", "size", "typed"]
+    },
+    {
+      "name": "a recorded answer comes back with its line breaks when its question applies again",
+      "items": [{"id": "use", "type": "boolean"}, {"id": "a", "type": "text"}, {"id": "b", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}},
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "use"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"use": "true", "a": "a\r\nb"},
+      "edits": [{"use": "false"}, {"use": "true"}, {"b": "FAKE"}],
+      "sent": {"b": "FAKE"},
+      "answers": {"use": "true", "a": "a\r\nb", "b": "FAKE"}
     }
   ],
   "saves": [

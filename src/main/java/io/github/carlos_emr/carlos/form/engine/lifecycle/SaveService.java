@@ -528,7 +528,7 @@ public class SaveService {
             if (effect == null) continue;
             List<Map<String, Object>> rows = write(effect, step, planned, work, call, remarks).rows();
             var context = new FormContext(work.current().known().with("row", rows.isEmpty() ? Map.of() : rows.getFirst()), work.current().answers());
-            effect.assign().forEach((item, value) -> given.put(item, AnswerValues.answer(plan.questions().get(item), value.evaluate(context))));
+            effect.assign().forEach((item, value) -> given.put(item, AnswerValues.answer(plan.questions().get(item), value.evaluate(context), work.before(Place.of(item)))));
         }
         return given;
     }
