@@ -62,7 +62,7 @@
 </head>
 <body class="native-form-page">
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
-<header class="native-form-patient" id="native-form-patient"><oscar:nameage demographicNo="${requestScope.nativeForm.patient()}"/></header>
+<header class="native-form-patient${requestScope.nativeForm.isPatientPrinted() ? '' : ' d-print-none'}" id="native-form-patient"><oscar:nameage demographicNo="${requestScope.nativeForm.patient()}"/></header>
 <main id="native-form"></main>
 <%@ include file="/WEB-INF/jsp/form/engine/printed-end.jspf" %>
 <noscript><p class="alert alert-warning m-3"><carlos:encode value="${requestScope.nativeForm.noScript()}"/></p></noscript>
