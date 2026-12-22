@@ -52,5 +52,21 @@
     {"type": {"formCreated": "2026/02/14"}, "refused": true}]},
   {"name": "form-date", "workflow": "F10", "region": "BC", "cases": [
     {"type": {"pg1_formDate": "14/02/2026"}, "stored": {"pg1_formDate": "2026-02-14"}},
-    {"type": {"pg1_formDate": "02/14/2026"}, "refused": true}]}
+    {"type": {"pg1_formDate": "02/14/2026"}, "refused": true}]},
+  {"name": "last-period", "workflow": "F08", "region": "BC", "page": "formbcar2012pg1", "cases": [
+    {"type": {"pg1_lmp": "14/02/2026"}, "stored": {"pg1_lmp": "2026-02-14"}},
+    {"type": {"pg1_lmp": "02/14/2026"}, "refused": true},
+    {"type": {"pg1_lmp": "30/02/2026"}, "refused": true},
+    {"type": {"pg1_lmp": "2026/02/14"}, "refused": true},
+    {"type": {"pg1_lmp": "05/2026"}, "refused": true},
+    {"type": {"pg1_lmp": "2026"}, "refused": true},
+    {"type": {"pg1_lmp": "unknown"}, "refused": true}]},
+  {"name": "birth-by-ultrasound", "workflow": "F08", "region": "BC", "page": "formbcar2012pg1", "cases": [
+    {"type": {"pg1_eddByUs": "14/02/2026"}, "stored": {"pg1_eddByUs": "2026-02-14"}},
+    {"type": {"pg1_eddByUs": "02/14/2026"}, "refused": true},
+    {"type": {"pg1_eddByUs": "30/02/2026"}, "refused": true},
+    {"type": {"pg1_eddByUs": "2026/02/14"}, "refused": true},
+    {"type": {"pg1_eddByUs": "05/2026"}, "refused": true},
+    {"type": {"pg1_eddByUs": "2026"}, "refused": true},
+    {"type": {"pg1_eddByUs": "unknown"}, "refused": true}]}
 ]
