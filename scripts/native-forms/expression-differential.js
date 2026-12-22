@@ -64,8 +64,12 @@ const DATES = ['2026-01-31', '2024-02-29', '1900-02-28', '2000-12-31', '2026-03-
 const pools = {decimal: NUMBERS, text: TEXTS, boolean: ['true', 'false'], date: DATES};
 const LITERALS = {
     digits: () => below(6), size: () => 1 + below(6), character: () => pick(['0', ' ', '\u{1F600}']), order: () => pick(['year-first', 'day-first', 'month-first']),
-    unit: () => pick(['years', 'months', 'weeks', 'days']), pattern: () => pick(['yyyy-MM-dd', 'd MMM yy', 'MMMM', 'M/d/yyyy', 'dd', 'yyyyMMdd'])
+    unit: () => pick(['years', 'months', 'weeks', 'days']), pattern: () => pick(['yyyy-MM-dd', 'd MMM yy', 'MMMM', 'M/d/yyyy', 'dd', 'yyyyMMdd']),
+    language: () => pick(['en', 'fr', 'es', 'pl', 'pt'])
 };
+/** What the generator can write as an argument: values, literals, the type of another argument, and what single operators need. */
+const ARGUMENTS = new Set([...PLAIN, ...Object.keys(LITERALS), 'T', 'O', 'any', 'table', 'group', 'rows']);
+const typeOf = parameter => parameter.replace(/[+?]|\[\]/g, '');
 
 const byType = prefix => Object.fromEntries(PLAIN.flatMap(type => [1, 2, 3].map(i => [prefix + type + i, type])));
 const TYPES = {
@@ -89,8 +93,11 @@ const makeContext = () => ({
 class Generator {
     constructor(operators) {
         this.operators = Object.entries(operators).map(([name, signature]) => {
-            const [parameters, result] = signature.split(' -> ');
-            return {name, result, parameters: parameters.split(', ')};
+            const [given, result] = signature.split(' -> ');
+            const parameters = given.split(', ');
+            const unknown = parameters.map(typeOf).find(type => !ARGUMENTS.has(type));
+            if (unknown) throw new Error('The operator "' + name + '" takes a "' + unknown + '", and LITERALS has no example of one');
+            return {name, result, parameters};
         });
         this.used = new Set();
         /** Mixes types up, to compare what is refused and where. */
@@ -186,8 +193,8 @@ class Generator {
         const compares = ['eq', 'ne', 'lt', 'le', 'gt', 'ge'].includes(name);
         const generic = parameter => compares ? parameter.startsWith('O') && bound === 'boolean' ? 'decimal' : bound : type;
         return parameters.flatMap(parameter => {
-            const wanted = parameter.replace(/[+?]|\[\]/g, '');
-            if (LITERALS[wanted]) return [LITERALS[wanted]()];
+            const wanted = typeOf(parameter);
+            if (LITERALS[wanted]) return parameter.endsWith('?') && chance(0.5) ? [] : [LITERALS[wanted]()];
             const of = wanted === 'T' || wanted === 'O' ? generic(parameter) : wanted;
             const one = () => compares ? this.expression(of, depth, site) : make(of === 'any' ? pick(PLAIN) : of);
             if (parameter.endsWith('?')) return chance(0.5) ? [one()] : [];
