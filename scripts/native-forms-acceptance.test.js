@@ -491,3 +491,12 @@ test('white space that a page adds to a text is a kind of its own', () => {
     assert.equal(checks.checkShown('reopened', box, {note: 'FAKE A'}, {note: 'FAKE  A'}).findings[0].kind, 'changed');
     assert.equal(checks.checkPrograms({reopened: {note: ' FAKE '}}, {reopened: {note: 'FAKE'}})[0].kind, 'spaces');
 });
+
+test('a rule about words holds for every listed word and only for a whole list', () => {
+    const rules = [{id: 'COR-43', programs: ['old'], words: '.*&à;%.*'}], idOf = actual => applyIntended([{check: 'print', kind: 'words-extra', actual}], {workflow: 'F01', programs: ['old']}, rules)[0].differenceId;
+    const words = [{text: 'x&à;%'}, {text: '&à;%'}];
+    assert.equal(idOf({count: 2, words}), 'COR-43');
+    assert.equal(idOf({count: 3, words}), undefined);
+    assert.equal(idOf({count: 3, words: [...words, {text: 'FAKE'}]}), undefined);
+    assert.equal(idOf('another finding'), undefined);
+});
