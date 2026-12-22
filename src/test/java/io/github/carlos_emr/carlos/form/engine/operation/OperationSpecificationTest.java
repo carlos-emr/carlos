@@ -30,7 +30,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -46,7 +45,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class OperationSpecificationTest {
     private static final Pattern SECTION = Pattern.compile("(?m)^### `([^`]+)` \\((read|lookup|write), ([^)]*)\\)\\n\\nIn: (.*)\\.\\n(Rows|One row): (.*)\\.$");
     private static final Pattern PORT = Pattern.compile("`(=?)([A-Za-z.*]+)([?~]?): ([a-z]+)`");
-    private static final Pattern REMARK = Pattern.compile("new OperationResult[.]Remark\\(\"(\\w+)\"");
+    private static final Pattern REMARK = Pattern.compile("new OperationResult[.]Remark\\(\"(\\w+)\"(,?)");
     private static final Pattern NAME = Pattern.compile("`([^`]+)`");
 
     private final String page = read();
@@ -64,7 +63,7 @@ class OperationSpecificationTest {
         var written = SECTION.matcher(page).results().collect(Collectors.toMap(section -> section.group(1), section -> List.of(section.group(2), section.group(3),
                 new TreeMap<>(ports(section.group(4))), section.group(5), outputs(section.group(6))), (_, _) -> List.of("twice"), TreeMap::new));
         var declared = DeclaredOperations.CONTRACTS.stream().collect(Collectors.toMap(Contract::id, contract -> List.of(lower(contract.kind()),
-                contract.privileges().stream().map(needed -> '`' + needed.object() + "` " + needed.right()).collect(Collectors.joining(", ")),
+                needs(contract.privileges()),
                 declared(contract), contract.rows() ? "Rows" : "One row", new TreeMap<>(contract.output().entrySet().stream()
                         .collect(Collectors.toMap(Map.Entry::getKey, output -> lower(output.getValue()))))), (_, _) -> List.of("twice"), TreeMap::new));
 
@@ -77,11 +76,11 @@ class OperationSpecificationTest {
     void shouldDescribeEveryLink_asTheProgramDeclaresIt() {
         var written = new TreeMap<String, List<Object>>();
         for (var cells : table("## Links")) {
-            written.put(NAME.matcher(cells.get(0)).results().findFirst().orElseThrow().group(1), List.of(new TreeMap<>(ports(cells.get(1))), cells.get(2).replace("`", "")));
+            written.put(NAME.matcher(cells.get(0)).results().findFirst().orElseThrow().group(1), List.of(new TreeMap<>(ports(cells.get(1))), cells.get(2)));
         }
         var declared = new TreeMap<String, List<Object>>();
         Links.TARGETS.forEach((target, link) -> declared.put(target, List.of(new TreeMap<>(link.parameters().entrySet().stream()
-                .collect(Collectors.toMap(Map.Entry::getKey, port -> notation(port.getValue(), false)))), link.object() == null ? "" : link.object())));
+                .collect(Collectors.toMap(Map.Entry::getKey, port -> notation(port.getValue(), false)))), needs(link.needs()))));
 
         assertThat(written).isEqualTo(declared);
     }
@@ -106,12 +105,17 @@ class OperationSpecificationTest {
         try (var file = Files.newInputStream(Path.of("src/main/resources/oscarResources_" + language + ".properties"))) {
             texts.load(file);
         }
-        var keys = new TreeSet<String>();
+        var keys = new TreeMap<String, Boolean>();
         try (var sources = Files.list(Path.of("src/main/java", OperationResult.class.getPackageName().split("[.]")))) {
-            for (var source : sources.toList()) REMARK.matcher(Files.readString(source)).results().forEach(found -> keys.add(found.group(1)));
+            for (var source : sources.toList()) REMARK.matcher(Files.readString(source)).results().forEach(found -> keys.put(found.group(1), !found.group(2).isEmpty()));
         }
-        assertThat(keys).contains("measurementRemoved", "dueDateUnusable");
-        for (var key : keys) assertThat(texts.getProperty("form.engine.operation." + key)).as(key).contains("{0}").doesNotContain("\ufffd");
+        assertThat(keys).containsEntry("measurementRemoved", true).containsEntry("dueDateUnusable", true).containsEntry("episodeStateKept", false);
+        keys.forEach((key, hasArguments) -> assertThat(texts.getProperty("form.engine.operation." + key)).as(key).isNotBlank().doesNotContain("\ufffd")
+                .matches(text -> text.contains("{0}") == hasArguments));
+    }
+
+    private static String needs(List<FormOperation.Privilege> all) {
+        return all.stream().map(needed -> '`' + needed.object() + "` " + needed.right()).collect(Collectors.joining(", "));
     }
 
     private List<List<String>> table(String heading) {

@@ -96,7 +96,11 @@ class ProviderDirectoryOperation extends ClinicalOperation {
     private static Row row(Provider one) {
         var row = new Row().text("number", one.getProviderNo()).text("lastName", one.getLastName()).text("firstName", one.getFirstName())
                 .text("formattedName", ChartFacts.named(one.getLastName(), one.getFirstName())).text("title", one.getTitle()).text("type", one.getProviderType()).text("specialty", one.getSpecialty())
-                .text("phone", one.getWorkPhone()).text("fax", SxmlMisc.getXmlContent(one.getComments(), "xml_p_fax")).put("active", "1".equals(one.getStatus()));
+                .text("phone", one.getWorkPhone()).text("fax", SxmlMisc.getXmlContent(one.getComments(), "xml_p_fax")).put("active", switch (one.getStatus()) {
+                    case "0" -> false;
+                    case "1" -> true;
+                    case null, default -> null;
+                });
         NUMBERS.forEach((name, number) -> row.text(name, number.apply(one)));
         return row;
     }

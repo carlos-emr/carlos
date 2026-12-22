@@ -47,6 +47,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
@@ -117,6 +119,13 @@ class DirectoryOperationsTest {
             assertThat(found.rows().get(2)).containsEntry("billingNumber", "777");
             assertThat(all(directory.execute(fixture.reading(), Map.of("withNumber", List.of("practitionerNumber"))), "practitionerNumber")).containsExactly("111");
             assertThatThrownBy(() -> directory.checkFixed(Map.of("withNumber", List.of("hsoNumber", "gone")))).hasMessageContaining("withNumber");
+        }
+
+        @ParameterizedTest
+        @CsvSource(nullValues = "none", value = {"1, true", "0, false", "2, none", "'', none", "none, none"})
+        void shouldNotSayWhetherSomebodyWorksHere_whenTheStatusIsUnknown(String status, Boolean active) throws Exception {
+            when(providers.getProvider("404")).thenReturn(person("404", "FAKE-Doctor", "Dee", null, "doctor", status));
+            assertThat(directory.execute(fixture.reading(), Map.of("number", "404")).rows()).singleElement().satisfies(row -> assertThat(row.get("active")).isEqualTo(active));
         }
 
         @Test

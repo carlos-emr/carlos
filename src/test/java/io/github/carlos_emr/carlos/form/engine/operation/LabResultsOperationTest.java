@@ -42,6 +42,8 @@ import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
@@ -58,7 +60,11 @@ class LabResultsOperationTest {
     private final List<MeasurementsExt> extensions = new ArrayList<>();
 
     private static Reported report(int id, String time, String value, boolean shared) {
-        return new Reported(Integer.toString(id), "INR", time == null ? null : LocalDateTime.parse(time), value, "ratio", "0.9-1.1", "H", "500", shared);
+        return new Reported(Integer.toString(id), "INR", time == null ? null : LocalDateTime.parse(time), value, "ratio", "0.9-1.1", "H", "F", "500", shared);
+    }
+
+    private static Reported withStatus(int id, String time, String value, String status) {
+        return new Reported(Integer.toString(id), "INR", LocalDateTime.parse(time), value, "ratio", "0.9-1.1", "H", status, "500", false);
     }
 
     private void reported(Reported... all) {
@@ -96,7 +102,7 @@ class LabResultsOperationTest {
     void shouldGiveReportedResult_withItsReport() throws Exception {
         reported(report(1, "2026-02-01T08:30", "2.4", false));
         assertThat(read(INR)).containsExactly(Map.of("id", "1", "code", "INR", "labId", "500", "origin", "reports", "date", LocalDate.of(2026, 2, 1),
-                "value", "2.4", "unit", "ratio", "range", "0.9-1.1", "abnormal", "H"));
+                "value", "2.4", "unit", "ratio", "range", "0.9-1.1", "abnormal", "H", "status", "final"));
     }
 
     @Test
@@ -156,6 +162,46 @@ class LabResultsOperationTest {
         assertThat(byId.get("5")).containsEntry("issue", "date").doesNotContainKey("date");
         assertThat(byId.get("6")).containsEntry("date", LocalDate.of(2026, 2, 2));
         verifyNoInteractions(reports);
+    }
+
+    /** The same codes in a report and, as a code or as the word that a message handler stores, at a filed measurement. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"F, final", "f, final", "Final, final", "U, final", "Changed to Final, final", "C, corrected", "Corrected, corrected", "Edited, corrected",
+            "P, none", "Preliminary, none", "I, none", "Pending, none", "R, none", "Entered - Not Verified, none", "S, none", "Partial, none", "X, none", "DNS, none", "D, none",
+            "W, none", "A, unknown", "N, unknown", "FAKE, unknown"})
+    void shouldNameStatus_andGiveNoValueForAnUnknownOne(String stored, String status) throws Exception {
+        reported(withStatus(1, "2026-02-01T08:30", "2.4", stored));
+        filed(1, "FAKE-HbA1c", "0.07", "lab_no", "88", "olis_status", stored);
+        for (var input : List.of(INR, Map.<String, Object>of("codes", List.of("FAKE-HbA1c"), "origin", "measurements"))) {
+            var rows = read(input).stream().filter(row -> input != INR || "reports".equals(row.get("origin"))).toList();
+            if (status == null) {
+                assertThat(rows).isEmpty();
+            } else if (status.equals("unknown")) {
+                assertThat(rows).singleElement().satisfies(row -> assertThat(row).containsAllEntriesOf(Map.of("status", "unknown", "statusText", stored, "issue", "status"))
+                        .doesNotContainKeys("value", "unit", "range", "abnormal"));
+            } else {
+                assertThat(rows).singleElement().satisfies(row -> assertThat(row).containsEntry("status", status).containsKey("value").doesNotContainKeys("statusText", "issue"));
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"none", "''", "' '"})
+    void shouldNameAbsentStatus_ofBothSources(String stored) throws Exception {
+        reported(withStatus(1, "2026-02-01T08:30", "2.4", stored));
+        assertThat(read(INR)).singleElement().satisfies(row -> assertThat(row).containsEntry("issue", "status").doesNotContainKeys("value", "statusText"));
+        // Not every laboratory files one, so the value is kept and the page can say what is not known.
+        filed(1, "FAKE-HbA1c", "0.07", "lab_no", "88", "olis_status", stored);
+        assertThat(read(Map.of("codes", List.of("FAKE-HbA1c"), "origin", "measurements"))).singleElement()
+                .satisfies(row -> assertThat(row).containsEntry("status", "unknown").containsEntry("value", "0.07").doesNotContainKeys("issue", "statusText"));
+    }
+
+    @Test
+    void shouldAskToLookUp_whenACorrectionDiffersFromTheResult() throws Exception {
+        reported(withStatus(1, "2026-02-01T08:30", "2.4", "F"), withStatus(2, "2026-02-01T08:30", "4.2", "C"), withStatus(3, "2026-02-02T08:30", "2.4", "F"),
+                withStatus(4, "2026-02-02T08:30", "2.6", "P"));
+        assertThat(column(read(INR), "issue")).containsExactly("several", "null");
+        assertThat(column(read(INR), "value")).containsExactly("null", "2.4");
     }
 
     @Test

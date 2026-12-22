@@ -8,6 +8,7 @@ A package names facts, operations and link targets from this page and binds them
 - **Kinds.** A `read` reads the open chart. A `lookup` reads directories and never patient data. A `write` runs as an entry of `behaviour.effects`, inside the transaction that saves the revision, or from a command after the clinician has confirmed it, in a transaction of its own; both with the receipt of the request. A request of the page can only carry the inputs that a command of the package names, and those that read unsaved answers, also through a derived value. A repeated request returns the first result and writes nothing. A timed draft save never writes.
 - **Result.** `ok` with rows, `denied` when a privilege is missing, or `failed` with a message. A failed or refused read is never an empty list. A write that fails stops the save.
 - **An unanswered input is not an absent one.** When a package binds an input to a question that has no answer, the operation stops with "Not available: `<input>` has no value." It never reads the unfiltered chart and never fills in today's date or a status. A package that wants a default writes it down as a literal.
+- **Unknown stays unknown.** A stored code that the program does not know is never shown as the usual case. A word is then `unknown`, with the stored text beside it when there is one; a yes or no is missing.
 - **Missing stays missing.** A field without a value is not in the row. Codes, phrases and paddings that only one form needs are expressions of its package.
 
 Inputs are written as follows. The type is after the colon; `texts` is a list of texts.
@@ -79,23 +80,23 @@ Dated readings. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000,
 ### `lab.results@1` (read, `_lab` r)
 
 In: `=codes: texts`, `since?: date`, `until?: date`, `=origin?: text`, `=numeric?: boolean`, `=onePerDay?: boolean`, `=limit?: decimal`.
-Rows: text `id` `code` `value` `unit` `range` `abnormal` `labId` `origin` `issue`; date `date`; boolean `more`.
+Rows: text `id` `code` `value` `unit` `range` `abnormal` `status` `statusText` `labId` `origin` `issue`; date `date`; boolean `more`.
 
-Final results of the named tests, oldest first. `origin` restricts to `reports` or `measurements`. `limit` is 1 to 1000, by default 200. A result that somebody has to look up in the report has an `issue` and no value: `unverified` (the report is also in another chart), `blocked`, `date`, `value` (not a number although `numeric` is asked for) or `several` (one day has different results).
+Finished results of the named tests, oldest first. `status` is `final`, `corrected` or `unknown`. Results that are pending, preliminary, not verified, partial, cancelled or wrong are left out. Several laboratories file no status: the value is then given with `unknown`. `origin` restricts to `reports` or `measurements`. `limit` is 1 to 1000, by default 200. A result that somebody has to look up in the report has an `issue` and no value: `unverified` (the report is also in another chart), `blocked`, `status` (its status is not known, `statusText` has the stored text), `date`, `value` (not a number although `numeric` is asked for) or `several` (one day has different results).
 
 ### `medication.list@1` (read, `_rx` r)
 
 In: `=scope: text`, `=order?: text`, `=inEffect?: boolean`, `=capitals?: boolean`, `=review?: boolean`.
 Rows: text `id` `name` `summary` `instructions` `dose` `schedule` `frequency` `route` `startText` `atc` `provider` `product` `directions` `reason` `minimumOnly` `maximumOnly` `writtenQuantity` `chartQuantity` `writtenRepeats` `chartRepeats` `version` `listVersion`; date `startDate` `endDate`; boolean `longTerm` `prn` `inEffect` `unitUnconfirmed`.
 
-`scope` is `current`, `longTerm` or `all`. `order` is `position` (default), `positionDescending` or `newest`. With `review`, each row has the texts and versions that `medication.review@1` asks for.
+`scope` is `current`, `longTerm` or `all`. `order` is `position` (default), `positionDescending` or `newest`. `inEffect` is false for a stopped medication, and missing when an imported one says that it is not known. With `review`, each row has the texts and versions that `medication.review@1` asks for.
 
 ### `allergy.list@1` (read, `_allergy` r)
 
 In: `=capitals?: boolean`.
-Rows: text `id` `description` `type` `reaction` `severity` `severityCode` `startText` `summary` `listVersion`; date `startDate` `entered`.
+Rows: text `id` `description` `type` `typeCode` `reaction` `severity` `severityCode` `startText` `summary` `listVersion`; date `startDate` `entered`.
 
-Active allergies. Archived ones are never given. No rows means that none are recorded, not that the patient has none.
+Active allergies. Archived ones are never given. No rows means that none are recorded, not that the patient has none. `severity` is `Unknown` and `type` is missing when the stored code, in `severityCode` or `typeCode`, has no name.
 
 ### `issue.list@1` (read, `_eChart` r, `_casemgmt.issues` r)
 
@@ -114,9 +115,9 @@ Current notes under the named issues, in the order of the chart. Locked notes ar
 ### `prevention.list@1` (read, `_prevention` r)
 
 In: `types?: texts`, `=category?: text`, `=status?: text`, `=order?: text`, `=withExtension?: text`, `extensionValue?: text`.
-Rows: text `id` `type` `name` `category` `dateText` `status` `provider` `providerNumber` `extension.*`; date `date` `nextDate`; boolean `never`.
+Rows: text `id` `type` `name` `category` `dateText` `status` `statusText` `provider` `providerNumber` `extension.*`; date `date` `nextDate`; boolean `never`.
 
-Immunizations and screenings. `category` is `immunization` or `screening`; `status` is `given`, `refused`, `ineligible` or `external`; `order` is `oldest` (default) or `newest`. `withExtension` and `extensionValue` keep only those that carry this detail, for example those of one episode.
+Immunizations and screenings. `category` is `immunization` or `screening`; `status` is `given`, `refused`, `ineligible`, `external` (completed elsewhere) or `unknown`; `statusText` then has the stored text. The clinic's list has entries that ask for a history, such as smoking. Their `status` is `yes`, `no`, `previous` or `unknown`. As an input, `status` keeps one of these. `order` is `oldest` (default) or `newest`. `withExtension` and `extensionValue` keep only those that carry this detail, for example those of one episode.
 
 ### `form.earlier@1` (read, `_form` r)
 
@@ -137,7 +138,7 @@ The number of one row of a source, for example the number under which the patien
 In: `=type: text`, `id?: text`.
 One row: text `id` `state` `providerNumber`; date `startDate` `dueDate`; boolean `closed`.
 
-The open episode of a type, such as a pregnancy or a rehabilitation programme, or the one with `id`, also when it has ended. A date before the year 1900 is not given: it is a zero date or a typing mistake.
+The open episode of a type, such as a pregnancy or a rehabilitation programme, or the one with `id`, also when it has ended. A date before the year 1900 is not given: it is a zero date or a typing mistake. `closed` is missing when no state is stored.
 
 ### `episode.list@1` (read, `_form` r)
 
@@ -287,10 +288,10 @@ Marks one prevention of the named types as deleted. With `withExtension` it must
 
 ### `episode.advance@1` (write, `_form` w)
 
-In: `=type: text`, `=states: texts`, `state: text`, `id?: text`, `dueDate~: date`, `=setsDueDate?: boolean`.
-One row: text `id`.
+In: `=type: text`, `=states: texts`, `state: text`, `id?: text`, `readState~: text`, `dueDate~: date`, `=setsDueDate?: boolean`.
+One row: text `id` `state`.
 
-Without `id` it opens an episode; one type has at most one open episode. With `id` it brings the open episode to `state`, which must be one of `states`. State `C` closes it for good. An existing due date is replaced only with `setsDueDate`, and removed when `dueDate` then has no value; `when` limits this to a save that changed the question. A due date before the year 1900 or after 9999 changes nothing, and the clinician is told; a new episode then has none. Give the question a range, so that the user sees the mistake earlier.
+Without `id` it opens an episode; one type has at most one open episode. With `id` it brings the open episode to `state`, which must be one of `states`. State `C` closes it for good, also for a save that is under way in another window. Other screens change the state too: give in `readState` the state that the page has read. When another one is stored by now, it stays if the page did not change the state, and the clinician is told; otherwise the save is refused. `state` in the row is the one that the episode has afterwards. An existing due date is replaced only with `setsDueDate`, and removed when `dueDate` then has no value; `when` limits this to a save that changed the question. A due date before the year 1900 or after 9999 changes nothing, and the clinician is told; a new episode then has none. Give the question a range, so that the user sees the mistake earlier.
 
 ### `encounter.append@1` (write, `_form` w)
 
@@ -326,17 +327,17 @@ Hands an injury report to the billing module. `kind` is `workSafeBc`. `field.*` 
 
 | Target | Parameters | Needs | Opens |
 |---|---|---|---|
-| `encounter` | | `_eChart` | Encounter of the patient |
-| `consultation.new` | | `_eChart` | New consultation request |
-| `measurement.history` | `type?: text` | `_measurement` | Readings of one type or of all |
-| `medication.list` | | `_rx` | Medications |
-| `prevention.list` | | `_prevention` | Preventions |
-| `prevention.planner` | | `_form` | Preventive care planner of CARLOS (`/decision/annualreview/annualreviewplanner`) with the open record |
-| `lab.results` | | `_lab` | Cumulative laboratory results |
-| `careTeam` | | `_demographic` | Care team |
-| `form` | `=name: text`, `record?: text` | `_form` | Another form by its name in the form list |
-| `form.history` | | `_form` | Saved records of this form |
-| `form.view` | `page?: text` | `_form` | This saved record only to read, at this page, in a window beside the one in which it is edited. The window says that it is a view and of which save. Before the first save there is nothing to show, so the command that opens it has `"saved": true` |
-| `billing.new` | `date?: date`, `claimReport?: text` | `_billing` | New bill, of the given day or of today |
+| `encounter` | | `_eChart` r | Encounter of the patient |
+| `consultation.new` | | `_eChart` r, `_con` w | New consultation request |
+| `measurement.history` | `type?: text` | `_measurement` r | Readings of one type or of all |
+| `medication.list` | | `_rx` r | Medications |
+| `prevention.list` | | `_prevention` r | Preventions |
+| `prevention.planner` | | `_form` r | Preventive care planner of CARLOS (`/decision/annualreview/annualreviewplanner`) with the open record |
+| `lab.results` | | `_lab` r | Cumulative laboratory results |
+| `careTeam` | | `_demographic` r | Care team |
+| `form` | `=name: text`, `record?: text` | `_form` r | Another form by its name in the form list |
+| `form.history` | | `_form` r | Saved records of this form |
+| `form.view` | `page?: text` | `_form` r | This saved record only to read, at this page, in a window beside the one in which it is edited. The window says that it is a view and of which save. Before the first save there is nothing to show, so the command that opens it has `"saved": true` |
+| `billing.new` | `date?: date`, `claimReport?: text` | `_billing` r | New bill, of the given day or of today |
 | `asset` | `=path: text` | | PDF or image of the package |
 | `reference` | `=name: text`, `=topic?: text` | | Page of the site's own references: the one row of the property table with this name, which has to be a plain web address (`https`, or `http` on older sites), and a topic below it. Without such a row there is no link, and nothing but the topic is sent |

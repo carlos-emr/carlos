@@ -51,6 +51,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @Tag("unit")
 @DisplayName("Medication and allergy operations")
@@ -123,6 +124,52 @@ class MedicationOperationsTest {
                 Map.entry("atc", "C10AA00"), Map.entry("provider", "101")));
         assertThat(column(read(Map.of("scope", "current", "capitals", true)), "summary")).containsExactly("Fake-statin 10 Mg Take 1 Tablet Daily Qty:30");
         assertThat(read(Map.of("scope", "current", "inEffect", true))).isEmpty();
+    }
+
+    /** Read as "take none", a missing dose would be dangerous. */
+    @Test
+    void shouldLeaveOutDose_whenNoneIsStored() throws Exception {
+        var without = drug(1, 1, "FAKE-one", "");
+        without.setFreqCode("BID");
+        var none = drug(2, 2, "FAKE-two", "");
+        none.setFreqCode("BID");
+        none.setTakeMin(0);
+        none.setTakeMax(0);
+        var half = drug(3, 3, "FAKE-three", "");
+        half.setTakeMin(1);
+        // The database gives NULL for a dose that nobody stored.
+        for (var field : List.of("takeMin", "takeMax")) ReflectionTestUtils.setField(without, field, null);
+        ReflectionTestUtils.setField(half, "takeMax", null);
+        chart(without, none, half);
+
+        var rows = read(Map.of("scope", "current"));
+
+        assertThat(column(rows, "dose")).containsExactly(null, "0", null);
+        assertThat(column(rows, "schedule")).containsExactly("BID", "0 BID", null);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"false, none, none, true", "true, FAKE-reason, none, false", "true, doseChange, none, false", "true, none, CURRENT, false",
+            "false, none, CURRENT, true", "false, none, HISTORICAL, false", "false, none, UNKNOWN, none"})
+    void shouldNotCallMedicationCurrent_whenItWasStoppedOrNobodyKnows(boolean stopped, String reason, String imported, Boolean inEffect) throws Exception {
+        var drug = drug(1, 1, "FAKE-one", "");
+        drug.setArchived(stopped);
+        drug.setArchivedReason(reason);
+        drug.setCdsCurrentness(imported);
+        when(prescriptions.getUniqueDrugsByPatient(any(), anyInt())).thenReturn(List.of(drug));
+
+        assertThat(column(read(Map.of("scope", "all")), "inEffect")).containsExactly(inEffect);
+        assertThat(read(Map.of("scope", "all", "inEffect", true))).hasSize(Boolean.TRUE.equals(inEffect) ? 1 : 0);
+    }
+
+    @Test
+    void shouldLeaveOutLongTerm_whenNobodyHasSaid() throws Exception {
+        var said = drug(2, 2, "FAKE-two", "");
+        said.setLongTerm(false);
+        var open = drug(1, 1, "FAKE-one", "");
+        open.setLongTerm(null);
+        chart(open, said);
+        assertThat(column(read(Map.of("scope", "current")), "longTerm")).containsExactly(null, false);
     }
 
     @ParameterizedTest
@@ -217,6 +264,15 @@ class MedicationOperationsTest {
         assertThat(column(rows, "startText")).containsExactly("2010-01-01", "2010");
         assertThat(column(rows, "startDate")).containsExactly(LocalDate.of(2010, 1, 1), null);
         assertThat(column(rows, "listVersion")).doesNotContainNull();
+    }
+
+    @Test
+    void shouldGiveStoredCodes_ofAllergiesThatHaveNoName() throws Exception {
+        var odd = allergy(1, "FAKE dust", null, "9");
+        odd.setTypeCode(99);
+        when(allergies.getActiveAllergies(any(), anyInt())).thenReturn(List.of(odd));
+        assertThat(allergyList.execute(fixture.reading(), Map.of()).rows().getFirst()).doesNotContainKey("type")
+                .containsAllEntriesOf(Map.of("typeCode", "99", "severity", "Unknown", "severityCode", "9"));
     }
 
     /** What a review form keeps: the rows of the chart and one that the patient reported. */
