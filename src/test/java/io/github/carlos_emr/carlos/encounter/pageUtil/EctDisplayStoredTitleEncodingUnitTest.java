@@ -525,7 +525,10 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
     static Stream<Arguments> encodedTitleLines() {
         String root = "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/";
         return Stream.of(
-                Arguments.of(root + "EctDisplayForm2Action.java", "item.setTitle(warning(form.problem()) + SafeEncode.forHtmlContent(title));"),
+                Arguments.of(root + "EctDisplayForm2Action.java",
+                        "item.setTitle(warning(form.problem()) + question(unknown) + SafeEncode.forHtmlContent(unknown == null ? title : title + \": \" + unknown));"),
+                Arguments.of(root + "EctDisplayForm2Action.java",
+                        "item.setTitle(warning(problem) + SafeEncode.forHtmlContent(StringUtils.maxLenString(title, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES)));"),
                 Arguments.of(root + "EctDisplayPrevention2Action.java", "item.setTitle(prefix + SafeEncode.forHtmlContent(title));"),
                 Arguments.of(root + "EctDisplayDocs2Action.java", "title = SafeEncode.forHtml(StringUtils.maxLenString(rawTitle, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES));"),
                 Arguments.of("src/main/webapp/WEB-INF/jsp/encounter/LeftNavBarDisplay.jsp", "out.println(SafeEncode.forHtmlContent(item.getValue()));"));
