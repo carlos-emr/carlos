@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.report;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.report.ReportValues.Holds;
 import java.awt.Color;
 import java.math.BigDecimal;
@@ -117,7 +118,12 @@ final class ChartPlot {
     private String axis(String name, Object value, Located point, ReportContext scope) {
         String label = values.message(plot.at(name).at("label"), scope);
         String text = switch (value) {
-            case null -> values.word(recorded(point.at(name), scope) ? "unusable" : "missing");
+            case null -> {
+                Located coordinate = point.at(name);
+                if (!recorded(coordinate, scope)) yield values.word("missing");
+                String read = onlyRead(coordinate, scope);
+                yield read.isEmpty() ? values.word("unusable") : read + " (" + values.word("unusable") + ")";
+            }
             // A calculation may end in many digits. A recorded number is shown as it is.
             case BigDecimal number -> values.text(recorded(number, point.at(name), scope).orElse(number.scale() > 2 ? number.setScale(2, RoundingMode.HALF_UP) : number));
             default -> values.text(value);
@@ -130,10 +136,44 @@ final class ChartPlot {
         return answers(coordinate).stream().map(scope::item).filter(BigDecimal.class::isInstance).map(BigDecimal.class::cast).filter(answer -> answer.compareTo(number) == 0).findFirst();
     }
 
-    /** Whether every answer that a coordinate needs is recorded, though it may give no place on the chart, like the word "unknown" for a weight. */
+    /**
+     * Whether everything that a coordinate needs is recorded, though it may give no place on the chart, like the word "unknown" for a weight.
+     * The answers of this form decide when it reads any; otherwise what comes from the chart or from another form does.
+     */
     private boolean recorded(Located coordinate, ReportContext scope) {
         var answers = answers(coordinate);
-        return !answers.isEmpty() && answers.stream().allMatch(name -> scope.item(name) != null || scope.written(name) != null || scope.stored(name) != null);
+        return answers.isEmpty() ? allRecorded(values.expression(coordinate), scope) : answers.stream().allMatch(name -> isAnswered(name, scope));
+    }
+
+    private static boolean isAnswered(String name, ReportContext scope) {
+        return scope.item(name) != null || scope.written(name) != null || scope.stored(name) != null;
+    }
+
+    /** A derived value counts when it could be calculated, or when all that it is made of is recorded. */
+    private boolean allRecorded(Expression expression, ReportContext scope) {
+        var known = new ArrayList<Boolean>();
+        for (Expression.Reference read : expression.references()) {
+            switch (read.kind()) {
+                case ITEM, WRITTEN -> known.add(isAnswered(read.name(), scope));
+                case RESULT, VARIABLE -> { if (read.field() != null) known.add(!field(read, scope).isEmpty()); }
+                case DERIVED -> known.add(scope.derived(read.name()) != null || allRecorded(values.plan().behaviour().derived().get(read.name()), scope));
+                default -> { }
+            }
+        }
+        return !known.isEmpty() && !known.contains(false);
+    }
+
+    /** Text of a field of an operation or of its row, empty without one. */
+    private String field(Expression.Reference read, ReportContext scope) {
+        Object value = read.kind() == Kind.RESULT ? scope.result(read.name(), read.field()) : scope.variable(read.name()) instanceof Map<?, ?> row ? row.get(read.field()) : null;
+        return ReportValues.trimmed(values.text(value));
+    }
+
+    /** What a coordinate reads when it is one field of an operation and nothing else. No other place of the paper has this text. */
+    private String onlyRead(Located coordinate, ReportContext scope) {
+        var reads = values.expression(coordinate).references();
+        var read = reads.iterator().next();
+        return reads.size() == 1 && (read.kind() == Kind.RESULT || read.kind() == Kind.VARIABLE) ? field(read, scope) : "";
     }
 
     private List<String> answers(Located coordinate) {

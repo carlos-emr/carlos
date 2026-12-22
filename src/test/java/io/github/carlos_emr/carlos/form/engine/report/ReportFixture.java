@@ -111,7 +111,12 @@ final class ReportFixture {
                         entry.getValue()[0] == '%' ? "application/pdf" : "image/png", file));
             }
             JsonNode source = JSON.readTree(reports);
-            var expressions = new Walk(new Scope(known, null)).run(source);
+            var calculated = new LinkedHashMap<String, Expression>();
+            for (var entry : source.path("derived").properties()) {
+                String at = "/derived/" + entry.getKey() + "/value";
+                calculated.put(entry.getKey(), new DefaultExpressionCompiler().compile(entry.getValue().path("value"), new Scope(known, null, calculated.keySet()), null, "behaviour.json", at));
+            }
+            var expressions = new Walk(new Scope(known, null, calculated.keySet())).run(source);
             var found = new LinkedHashMap<String, Reports.Report>();
             source.path("reports").properties().forEach(entry -> {
                 var selections = new LinkedHashMap<String, Reports.Selection>();
@@ -126,7 +131,7 @@ final class ReportFixture {
             });
             var choices = new ArrayList<Behaviour.Choice>();
             for (JsonNode choice : source.path("choices")) choices.add(new Behaviour.Choice(choice.path("members").valueStream().map(JsonNode::asText).toList(), choice.path("mirror").asBoolean(), false, null));
-            var behaviour = choices.isEmpty() ? null : new Behaviour(List.of(), Map.of(), null, Map.of(), Map.of(), choices, List.of(), List.of(), List.of(), Map.of(), List.of(), Map.of(), null, Map.of(), List.of(), null, List.of());
+            var behaviour = choices.isEmpty() && calculated.isEmpty() ? null : new Behaviour(List.of(), Map.of(), null, calculated, Map.of(), choices, List.of(), List.of(), List.of(), Map.of(), List.of(), Map.of(), null, Map.of(), List.of(), null, List.of());
             plan = new FormPlan("fake", "1", "1.0.0", "1", "FAKE form", "en", "CA", "0".repeat(64), known, groups, List.copyOf(pages.values()), JSON.createObjectNode(),
                     Map.of(), null, behaviour, null, new Reports(found, source.path("plots"), expressions), locales, Map.of(), Set.of(), assets);
         } catch (IOException | java.security.NoSuchAlgorithmException | SpecException error) {
@@ -302,8 +307,8 @@ final class ReportFixture {
         }
     }
 
-    /** Facts are text, or a date when their name says so; the operations {@code list} and {@code readings} have rows with the text fields {@code name} and {@code dose}. */
-    private record Scope(Map<String, Question> questions, String group) implements ExpressionScope {
+    /** Facts are text, or a date when their name says so; the operations {@code list} and {@code readings} have rows with text fields of any name. */
+    private record Scope(Map<String, Question> questions, String group, Set<String> derived) implements ExpressionScope {
         @Override
         public ValueType item(String linkId) {
             Question question = questions.get(linkId);
@@ -333,7 +338,7 @@ final class ReportFixture {
 
         @Override
         public ValueType derived(String name) {
-            return null;
+            return derived.contains(name) ? ValueType.DECIMAL : null;
         }
 
         @Override
@@ -358,7 +363,7 @@ final class ReportFixture {
 
         @Override
         public ExpressionScope inside(String inner) {
-            return new Scope(questions, inner);
+            return new Scope(questions, inner, derived);
         }
 
         @Override
@@ -386,8 +391,8 @@ final class ReportFixture {
         private void node(JsonNode node, String pointer, Scope scope) throws SpecException {
             Scope inner = scope;
             JsonNode from = node.path("from");
-            if (from.isObject()) inner = group(from) == null ? scope : new Scope(scope.questions(), group(from));
-            if (node.path("kind").asText().equals("repeat")) inner = new Scope(scope.questions(), node.path("group").asText());
+            if (from.isObject()) inner = group(from) == null ? scope : new Scope(scope.questions(), group(from), scope.derived());
+            if (node.path("kind").asText().equals("repeat")) inner = new Scope(scope.questions(), node.path("group").asText(), scope.derived());
             for (var entry : node.properties()) {
                 String name = entry.getKey();
                 String at = pointer + '/' + name;

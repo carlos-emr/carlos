@@ -258,6 +258,7 @@ export const ENGLISH = Object.freeze({
     'rows.removed': 'The row was removed.',
     'rows.moved': 'The row is now number {row}.',
     'plot.outside': 'Not on the chart: {list}',
+    'plot.unusable': 'not usable here',
     'plot.empty': 'There are no values to show on the chart.',
     'plot.unavailable': 'Some values of this chart are not available.',
     'fatal.title': 'This form cannot be opened',

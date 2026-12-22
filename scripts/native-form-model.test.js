@@ -1720,11 +1720,12 @@ describe('the points of a plot', () => {
         return plot.pointsOf(view, {title: 'FAKE', x, y, series, outside}, {});
     }
 
-    for (const {name, x = shared.x, y = shared.y, series, outside, answers, places, notDrawn} of cases) it('are the ones of the paper: ' + name, () => {
+    for (const {name, x = shared.x, y = shared.y, series, outside, answers, results = {}, derived, places, notDrawn} of cases) it('are the ones of the paper: ' + name, () => {
         const single = Object.entries(questions).filter(([, {group}]) => !group);
         const items = Object.fromEntries(Object.entries(questions).filter(([, {group}]) => group).map(([id, {type, text}]) => [id, {type, text}]));
         const {visits = [], ...values} = answers;
-        const form = open({questions: Object.fromEntries(single), groups: {visits: {items, max: 9}}, values: texts(values), rows: {visits: visits.map((row, index) => ({key: String(index), values: texts(row)}))}});
+        const form = open({questions: Object.fromEntries(single), groups: {visits: {items, max: 9}}, values: texts(values), rows: {visits: visits.map((row, index) => ({key: String(index), values: texts(row)}))},
+            results: Object.fromEntries(Object.entries(results).map(([id, rows]) => [id, {state: 'ok', rows}])), behaviour: {derived}});
         const points = pointsOf(form, x, y, series, outside);
         const round = place => place && place.map(value => Math.round(value * 1000) / 1000);
         assert.deepEqual(series.map((_, index) => points.filter(point => point.series === index).map(({at}) => round(at))), places);
@@ -1738,6 +1739,18 @@ describe('the points of a plot', () => {
         assert.deepEqual(given({item: 'weight'}, 4), [[null, 'FAKE: Age unknown, 4']]);
         assert.deepEqual(given({item: 'day'}, 4), [[null, 'FAKE: Age Not answered, 4']]);
         assert.deepEqual(given(3, {item: 'day'}), [[null, null]], 'without any answer there is nothing to name');
+    });
+
+    it('that a text of another form or of the chart cannot place are named with this text', () => {
+        const read = field => ({number: {result: 'list', field}});
+        const form = open({results: {list: {state: 'ok', rows: [{weight: '12 lb', more: '2'}]}}, behaviour: {derived: {read: {value: read('weight')}}}});
+        const given = (x, y) => pointsOf(form, {min: 0, max: 10, from: 0, to: 100, label: 'Age'}, {min: 0, max: 10, from: 0, to: 100}, [{points: [{x, y}]}]).map(({at, words}) => [at, words]);
+        assert.deepEqual(given(3, read('weight')), [[null, 'Age 3, 12 lb']]);
+        assert.deepEqual(given(read('weight'), 4), [[null, 'Age 12 lb, 4']]);
+        assert.deepEqual(given(read('none'), 4), [[null, 'Age Not answered, 4']]);
+        assert.deepEqual(given(3, {add: [read('weight'), read('more')]}), [[null, 'Age 3, not usable here']]);
+        assert.deepEqual(given({derived: 'read'}, 4), [[null, 'Age not usable here, 4']]);
+        assert.deepEqual(given(3, read('none')), [[null, null]]);
     });
 
     it('have no place where the definition gives none', () => {

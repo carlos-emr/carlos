@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 import static org.assertj.core.api.InstanceOfAssertFactories.FLOAT;
+import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -1318,7 +1319,7 @@ class PdfReportRendererUnitTest {
                 assertThat(run.y()).as("in the free place beside the chart").isBetween(620f, 650f);
             });
             assertThat(Math.abs(onSheet(pdf).getFirst().y() - onSheet(pdf).getLast().y())).isGreaterThanOrEqualTo(7f);
-            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("(a)", FIRST, "(b)", SECOND, "FAKE length");
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last(STRING).satisfies(page -> assertThat(page.replace('\n', ' ')).contains("(a)", FIRST, "(b)", SECOND, "FAKE length"));
         }
 
         /** A sheet that is printed all over still says that its curve is not complete, beside the chart and with one sign beside the other. */
@@ -1329,7 +1330,7 @@ class PdfReportRendererUnitTest {
             assertThat(signs).extracting(Run::text).containsExactlyInAnyOrder("See (a)", "See (b)");
             assertThat(signs).allSatisfy(run -> assertThat(run.x() + run.width() < 100 || run.y() > 600).isTrue());
             assertThat(Math.hypot(signs.getFirst().x() - signs.getLast().x(), signs.getFirst().y() - signs.getLast().y())).isGreaterThanOrEqualTo(7);
-            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains(FIRST, SECOND);
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last(STRING).satisfies(page -> assertThat(page.replace('\n', ' ')).contains(FIRST, SECOND));
         }
 
         /** Without a place beside the chart the paper is still printed, and its signs can be read one by one. */
@@ -1344,7 +1345,7 @@ class PdfReportRendererUnitTest {
                 assertThat(run.y()).as("near the upper left corner").isBetween(740f, 795f);
             });
             assertThat(Math.hypot(signs.getFirst().x() - signs.getLast().x(), signs.getFirst().y() - signs.getLast().y())).isGreaterThanOrEqualTo(7);
-            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains(FIRST, SECOND);
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last(STRING).satisfies(page -> assertThat(page.replace('\n', ' ')).contains(FIRST, SECOND));
         }
 
         @Test
@@ -2243,6 +2244,23 @@ class PdfReportRendererUnitTest {
             assertThat(PrintedPdf.pages(print(plot(AXES + ", series: [{label: 'Height', points: [{x: 5, y: {item: 'weight'}}]}]"), Map.of("weight", "raw:about 40")))).last().asString()
                     .contains("Week 5, Height not usable here", "Weight about 40");
             assertThat(PrintedPdf.pages(print(form, Map.of()))).hasSize(1);
+        }
+
+        /** Nothing else on the paper has this text, because it belongs to another form or to the chart. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', quoteCharacter = '~', value = {
+            "{x: 5, y: {number: {result: 'list', field: 'weight'}}} | Week 5, Height 12 lb (not usable here)",
+            "{x: {number: {result: 'list', field: 'weight'}}, y: 20} | Week 12 lb (not usable here), Height 20",
+            "{x: {number: {result: 'list', field: 'none'}}, y: 20} | Week missing, Height 20",
+            "{x: 5, y: {add: [{number: {result: 'list', field: 'weight'}}, {number: {result: 'list', field: 'more'}}]}} | Week 5, Height not usable here",
+            "{x: {derived: 'read'}, y: 20} | Week not usable here, Height 20"})
+        void shouldNamePoint_whenATextOfAnOperationIsNoNumber(String point, String named) throws Exception {
+            var form = new ReportFixture(QUESTIONS, "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'p'}]}]}}, derived: {read: {value: {number: {result: 'list', field: 'weight'}}}}, plots: {p: {title: 'FAKE chart', "
+                    + AXES + ", series: [{points: [" + point + "]}]}}}", Map.of(), folder);
+            form.results.put("list", List.of(Map.of("weight", "12 lb", "more", "2")));
+            List<String> pages = PrintedPdf.pages(print(form, Map.of()));
+            assertThat(pages).hasSize(2).last().asString().contains("Values that are not drawn on the chart", named);
+            assertThat(pages.getFirst()).contains(PrintedAnswers.REMARK);
         }
 
         @Test
