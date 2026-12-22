@@ -289,7 +289,7 @@ public class RecordOpener {
         private FormContext context(AnswerState answers) {
             // The results are read through this map, so an operation sees those that were loaded before it.
             return new FormContext(new FormContext.Known(plan, base.stored(), chart, results, base.parameters(),
-                    FormContext.record(base.record(), base.readOnly(), base.page()), null, base.zone(), base.language(), base.unavailable(), limit), answers);
+                    FormContext.record(plan, base.record(), base.readOnly(), base.page()), null, base.zone(), base.language(), base.unavailable(), limit), answers);
         }
 
         /** One sentence for each reason, so that nobody takes an empty question for an empty chart. */

@@ -316,7 +316,7 @@ final class FakeClinic {
     void inSource(String source, int id, Map<String, Answer> values) {
         var ref = new RecordRef(source, id);
         LocalDateTime day = LocalDateTime.parse("2020-01-02T09:00:00");
-        tables.records.put(ref, new StoredRecord(ref, PATIENT, "101", day, day, null, "oscar", new Answers(values, Map.of()), List.of(), "print-" + source + id, true, false, null));
+        tables.records.put(ref, new StoredRecord(ref, PATIENT, "101", day, day, null, "oscar", new Answers(values, Map.of()), List.of(), "print-" + source + id, true, false, null, StoredRecord.Beginning.EARLIER_PROGRAM));
     }
 
     /** Builds one save request. */
@@ -469,7 +469,8 @@ final class FakeClinic {
             var ref = new RecordRef(plan.id(), tables.records.size() + 1);
             var now = LocalDateTime.now(clock).plusSeconds(ref.id());
             var record = new StoredRecord(ref, patient, base == null ? author : base.author(), base == null ? now : base.created(), now, manifest, "carlos", answers,
-                    List.of(), "print-" + ref.id(), true, false, null);
+                    List.of(), "print-" + ref.id(), true, false, null,
+                    base == null ? new StoredRecord.Beginning(manifest, plan.release()) : base.beginning());
             tables.records.put(ref, record);
             if (base != null) tables.successors.put(base.ref(), ref);
             // Only the list of the chart, which is read outside of a transaction.

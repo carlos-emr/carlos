@@ -95,7 +95,7 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
 
     /** Everything that an expression can read except the answers. */
     FormContext.Known known(String page, WorkLimit work) {
-        return new FormContext.Known(plan, stored(), facts, results, parameters, FormContext.record(record, readOnly, page), null, zone, language, unavailable, work);
+        return new FormContext.Known(plan, stored(), facts, results, parameters, FormContext.record(plan, record, readOnly, page), null, zone, language, unavailable, work);
     }
 
     /** The record is always named, so that an operation for new records never replaces what a saved one holds. */

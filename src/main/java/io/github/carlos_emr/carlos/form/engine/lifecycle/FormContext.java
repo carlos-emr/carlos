@@ -36,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -84,13 +85,15 @@ final class FormContext implements EvaluationContext {
     }
 
     /** Fields of the record for expressions, the same as in the page. {@code saved} is null before the first save. */
-    static Map<String, Object> record(StoredRecord saved, boolean readOnly, String page) {
+    static Map<String, Object> record(FormPlan plan, StoredRecord saved, boolean readOnly, String page) {
         var fields = new HashMap<String, Object>();
         fields.put("isNew", saved == null);
         fields.put("isReadOnly", readOnly);
         fields.put("isLatest", saved == null || saved.latest());
         fields.put("page", page);
         fields.put("origin", saved == null ? "carlos" : saved.origin());
+        // An empty text stands for the earlier program, which had no releases.
+        fields.put("firstRelease", saved == null ? plan.release() : Objects.requireNonNullElse(saved.beginning().release(), ""));
         if (saved != null) {
             fields.put("id", Integer.toString(saved.ref().id()));
             fields.put("created", saved.created() == null ? null : saved.created().toLocalDate());

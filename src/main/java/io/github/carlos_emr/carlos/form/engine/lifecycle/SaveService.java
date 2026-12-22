@@ -287,7 +287,7 @@ public class SaveService {
     }
 
     /** Suggested answers that this save does not include. */
-    private static Map<String, String> stillWaiting(Opening opening, Evaluation work, String page) {
+    static Map<String, String> stillWaiting(Opening opening, Evaluation work, String page) {
         var waiting = new HashMap<>(opening.waiting());
         waiting.entrySet().removeIf(entry -> {
             var place = Place.of(entry.getKey());

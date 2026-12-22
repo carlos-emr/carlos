@@ -113,7 +113,9 @@ public class FormPageAssembler {
                 .put("stored", change.stored()).put("chart", change.chart()).set("answer", AnswerCodec.values(Map.of(change.item(), change.answer())).get(change.item())));
         ArrayNode undisplayed = data.putArray("undisplayed");
         if (opened.record() != null) {
-            opened.record().undisplayed().forEach(kept -> undisplayed.addObject().put("label", kept.label()).put("text", kept.text()));
+            String noDate = PageTexts.bundle(Locale.forLanguageTag(opened.language())).getString("form.engine.value.noDate");
+            opened.record().undisplayed().forEach(kept -> undisplayed.addObject().put("label", kept.label())
+                    .put("text", kept.noDate() ? noDate.replace("{0}", kept.text()) : kept.text()).put("group", kept.group().name().toLowerCase(Locale.ROOT)));
         }
         data.set("notices", FormRouteAction.notices(opened.notices()));
         OpenedForm.OfferedDraft draft = opened.draft();
@@ -137,7 +139,8 @@ public class FormPageAssembler {
 
     private static ObjectNode newRecord(OpenedForm opened) {
         ObjectNode node = JSON.objectNode().putNull("id").put("isNew", true).put("isReadOnly", opened.token() == null).put("isLatest", true);
-        return node.putNull("created").putNull("edited").putNull("author").put("origin", "carlos").putNull("complete").put("page", opened.page());
+        return node.putNull("created").putNull("edited").putNull("author").put("origin", "carlos").putNull("complete").put("page", opened.page())
+                .put("firstRelease", opened.plan().release());
     }
 
     private static ObjectNode openRecord(OpenedForm opened) {
@@ -149,7 +152,8 @@ public class FormPageAssembler {
     static ObjectNode record(StoredRecord record, String page) {
         return JSON.objectNode().put("id", Integer.toString(record.ref().id())).put("isNew", false).put("isReadOnly", record.readOnly())
                 .put("isLatest", record.latest()).put("created", moment(record.created())).put("edited", moment(record.edited()))
-                .put("author", record.author()).put("origin", record.origin()).put("complete", record.complete()).put("page", page);
+                .put("author", record.author()).put("origin", record.origin()).put("complete", record.complete()).put("page", page)
+                .put("firstRelease", record.beginning().release());
     }
 
     /** Every address that the page uses, with the patient and form that the request log and the audit need. */

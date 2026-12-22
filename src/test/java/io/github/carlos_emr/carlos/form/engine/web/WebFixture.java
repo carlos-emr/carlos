@@ -127,7 +127,7 @@ final class WebFixture {
 
     static StoredRecord record(RecordRef ref, Answers answers, List<StoredRecord.Undisplayed> undisplayed, Boolean complete) {
         return new StoredRecord(ref, PATIENT, "101", LocalDateTime.of(2026, 1, 30, 9, 5), LocalDateTime.of(2026, 1, 31, 10, 15, 7), MANIFEST, "carlos", answers,
-                undisplayed, "f".repeat(64), true, false, complete);
+                undisplayed, "f".repeat(64), true, false, complete, new StoredRecord.Beginning(MANIFEST, "1.0.0"));
     }
 
     static OpenedForm opened(FormPlan plan, StoredRecord record) {

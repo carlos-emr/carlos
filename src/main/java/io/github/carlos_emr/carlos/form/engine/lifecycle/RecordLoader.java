@@ -271,7 +271,7 @@ public class RecordLoader {
         for (Registration.Presentation presentation : plan.registration().presentations()) {
             FormPlan alternate = plan.alternates().get(presentation.alternate());
             if (alternate == null || !presentation.origins().contains(record.origin()) || !alternate.numbering().equals(reader.numbering())) continue;
-            var known = new FormContext.Known(plan, record.answers(), Map.of(), Map.of(), Map.of(), FormContext.record(record, true, null), null,
+            var known = new FormContext.Known(plan, record.answers(), Map.of(), Map.of(), Map.of(), FormContext.record(plan, record, true, null), null,
                     ZoneId.systemDefault(), messages.language(plan, user.getLocale()), Set.of(), new WorkLimit());
             if (presentation.when() == null || Boolean.TRUE.equals(presentation.when().evaluate(new FormContext(known, new AnswerState(record.answers()))))) {
                 return alternate;

@@ -30,7 +30,9 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Outdated;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.State;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRequest.Cell;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import java.math.BigDecimal;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -48,7 +50,7 @@ class UnfinishedAnswersUnitTest {
     @BeforeEach
     void install() {
         plan = site.install(PlanReader.of("""
-                {"id": "fake-unfinished", "pages": [
+                {"id": "fake-unfinished", "reports": {"reports": {"current": {"shows": "current"}}}, "pages": [
                   {"items": [{"id": "perKilo", "type": "decimal", "text": "FAKE dose per kilogram"}, {"id": "dose", "type": "decimal", "text": "FAKE dose"},
                     {"id": "twice", "type": "decimal", "text": "FAKE double dose"}, {"id": "note", "type": "text", "text": "FAKE note"}]},
                   {"items": [{"id": "smoker", "type": "string", "text": "FAKE smoker", "required": true}, {"id": "packs", "type": "decimal", "text": "FAKE packs"},
@@ -103,6 +105,20 @@ class UnfinishedAnswersUnitTest {
         assertThat(site.save(edit(opened.token()).set("years", "10").set("packs", null)).record().answers().values().get("total")).isIn(null, Answer.NULL);
     }
 
+    private Map<Cell, String> remarks(String record, String token, AnswerPatch patch) throws FormRefusal {
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, record, null, token, patch, "current", null));
+        return site.printed.getLast().remarks();
+    }
+
+    @Test
+    void shouldSayOnPaper_thatNobodyHasConfirmedASuggestion() throws FormRefusal {
+        site.facts.putAll(Map.of("chart.smoker", "FAKE never", "chart.packs", new BigDecimal("2")));
+        String token = site.open(FORM, "new").token();
+
+        assertThat(remarks(null, token, AnswerPatch.NONE)).isEqualTo(Map.of(new Cell("smoker", null), "Suggested, not saved", new Cell("packs", null), "Suggested, not saved"));
+        assertThat(remarks(null, token, new AnswerPatch(values("smoker", "FAKE never"), Map.of()))).containsOnlyKeys(new Cell("packs", null));
+    }
+
     // Results that were kept
 
     private void fails() {
@@ -130,6 +146,25 @@ class UnfinishedAnswersUnitTest {
         site.save(edit(again.token()).set("note", "FAKE"));
         assertThat(site.open(FORM, "3").outdated()).hasSize(2);
         assertThat(site.open(FORM, "1").outdated()).isEmpty();
+    }
+
+    @Test
+    void shouldSayOnPaper_thatAResultIsAnEarlierOne() throws FormRefusal {
+        String token = accepted().token();
+        var expected = Map.of(new Cell("dose", null), "Not recalculated", new Cell("twice", null), "Not recalculated");
+
+        assertThat(remarks("2", null, null)).isEqualTo(expected);
+        assertThat(remarks(null, token, AnswerPatch.NONE)).isEqualTo(expected);
+        assertThat(remarks("1", null, null)).isEmpty();
+        assertThat(site.printed.getLast().unavailable()).containsOnlyKeys("weight");
+    }
+
+    @Test
+    void shouldSayOnPaper_thatThisSiteCannotStoreAnAnswer() throws FormRefusal {
+        site.withoutPlace.add("years");
+        site.existing(plan, values("smoker", "FAKE never"), Map.of());
+
+        assertThat(remarks("1", null, null)).isEqualTo(Map.of(new Cell("years", null), "Not available"));
     }
 
     @Test
