@@ -164,6 +164,7 @@ final class NativePassportWorkflow {
     /** Follow the prevention catalogue. Injection layout alone also covers screening skin tests. */
     private static Category category(Map<String, String> item) {
         if (item == null) return Category.REVIEW;
+        if (uncertain(item)) return Category.VACCINE;
         String heading = item.get("headingName");
         String layout = item.get("layout");
         String name = item.get("name");
@@ -177,6 +178,11 @@ final class NativePassportWorkflow {
         }
         if ("Other".equals(heading)) return other(name, layout);
         return Category.REVIEW;
+    }
+
+    /** The vaccine catalogue has no unique code for the recorded name. The dose itself is not in doubt. */
+    private static boolean uncertain(Map<String, String> item) {
+        return item != null && Boolean.parseBoolean(item.get("catalogueUncertain"));
     }
 
     private static Category other(String name, String layout) {
@@ -207,10 +213,10 @@ final class NativePassportWorkflow {
         if (item == null && !Objects.equals(code, original)) item = catalogue.apply(original);
         var kind = category(item);
         if (kind == Category.SCREENING) return;
-        if (kind == Category.REVIEW) {
+        if (kind == Category.REVIEW || uncertain(item)) {
             notices.put("unclassified", "Some prevention types could not be classified. Verify vaccinations in the chart.");
-            return;
         }
+        if (kind == Category.REVIEW) return;
         if (!("0".equals(status) || "3".equals(status))
                 || !(event.get("prevention_date_asDate") instanceof Date administered)) {
             notices.put("uncertain", "Some immunization records have incomplete details. Review the original chart.");

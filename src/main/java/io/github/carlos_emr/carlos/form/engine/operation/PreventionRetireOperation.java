@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import io.github.carlos_emr.carlos.prevention.PreventionTypeAliases;
 import io.github.carlos_emr.carlos.provider.model.PreventionManager;
 import java.util.List;
 import java.util.Map;
@@ -42,12 +41,14 @@ class PreventionRetireOperation extends ClinicalOperation {
             .together("episodeType", "withExtension").gives(ValueType.TEXT, "id").changes("prevention.list@1").single();
 
     private final PreventionDao preventions;
+    private final PreventionCatalogue catalogue;
     private final WorkFlowDao episodes;
     private final PreventionManager warnings;
 
-    PreventionRetireOperation(SecurityInfoManager security, PreventionDao preventions, WorkFlowDao episodes, PreventionManager warnings) {
+    PreventionRetireOperation(SecurityInfoManager security, PreventionDao preventions, PreventionCatalogue catalogue, WorkFlowDao episodes, PreventionManager warnings) {
         super(CONTRACT, security);
         this.preventions = preventions;
+        this.catalogue = catalogue;
         this.episodes = episodes;
         this.warnings = warnings;
     }
@@ -57,8 +58,7 @@ class PreventionRetireOperation extends ClinicalOperation {
         var id = input.needed("id");
         var prevention = !id.matches("[1-9]\\d{0,8}") ? null : preventions.find(Integer.valueOf(id));
         if (prevention == null || prevention.isDeleted() || !Objects.equals(prevention.getDemographicId(), context.demographicNo())
-                || input.texts("types").stream().map(PreventionTypeAliases::current).noneMatch(PreventionTypeAliases.current(prevention.getPreventionType())::equals)
-                || !PreventionListOperation.carrying(input).test(prevention)) {
+                || !PreventionListOperation.ofTypes(input, catalogue).test(prevention) || !PreventionListOperation.carrying(input).test(prevention)) {
             throw new OperationFailure("entry.gone");
         }
         var episode = input.text("episodeType");

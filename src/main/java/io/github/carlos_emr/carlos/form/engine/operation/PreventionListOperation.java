@@ -75,7 +75,6 @@ class PreventionListOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
-        var types = input.texts("types").stream().map(PreventionTypeAliases::current).collect(Collectors.toSet());
         var category = input.word("category", null, "immunization", "screening");
         var status = input.word("status", null, Stream.of(STATES, ANSWERS, List.of(UNKNOWN)).flatMap(List::stream).toArray(String[]::new));
         var order = Comparator.comparing((Found one) -> one.prevention().getPreventionDate(), Comparator.nullsLast(Comparator.naturalOrder()))
@@ -83,7 +82,7 @@ class PreventionListOperation extends ClinicalOperation {
         boolean newest = "newest".equals(input.word("order", "oldest", "oldest", "newest"));
 
         var stored = preventions.findNotDeletedByDemographicId(context.demographicNo()).stream().distinct()
-                .filter(one -> !input.values().containsKey("types") || types.contains(PreventionTypeAliases.current(one.getPreventionType())))
+                .filter(input.values().containsKey("types") ? ofTypes(input, catalogue) : _ -> true)
                 .filter(carrying(input)).toList();
         var partial = details.partialDates(PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE, stored.stream().map(Prevention::getId).toList());
         var items = new HashMap<String, Map<String, String>>();
@@ -142,6 +141,13 @@ class PreventionListOperation extends ClinicalOperation {
             if (extension.getkeyval() != null && Row.blankToNull(extension.getVal()) != null) values.put(extension.getkeyval(), extension.getVal().strip());
         }
         return values;
+    }
+
+    /** Those of the types that the package names: recorded under one of them, under its former name, or under a name of the vaccine catalogue that stands for it. */
+    static Predicate<Prevention> ofTypes(Input input, PreventionCatalogue catalogue) {
+        var types = input.texts("types").stream().map(PreventionTypeAliases::current).collect(Collectors.toSet());
+        return one -> types.contains(PreventionTypeAliases.current(one.getPreventionType()))
+                || types.contains(catalogue.confirmed(one.getPreventionType(), one.getSnomedId()));
     }
 
     /** Those that carry the detail that the package names, or all when it names none. */
