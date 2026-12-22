@@ -238,7 +238,7 @@ class CdsExportDemographicRetainedNoteReconcilerUnitTest {
 
     @Test
     void shouldKeepTheUnchangedNote_whenTheAlertColumnWasWidenedAfterTheImport() throws Exception {
-        // #6264: V1.0.59.84 made cust3 TEXT. A row receipted before it (cust3 VARCHAR 255) used
+        // #6264: V1.0.59.92 made cust3 TEXT. A row receipted before it (cust3 VARCHAR 255) used
         // to be a schema change, and an export selecting alerts stopped on the first such chart.
         widenedAlertSelected();
         var result = reconcile();
@@ -267,7 +267,7 @@ class CdsExportDemographicRetainedNoteReconcilerUnitTest {
     void shouldProveTheUnchangedRow_whenAnImportWithoutABaselineReceiptedItBeforeTheWidening()
             throws Exception {
         // Imports made before V1.0.59.40 kept no native baseline: an unchanged row is proved by
-        // its receipt digest, which it still has when described as it was before V1.0.59.84.
+        // its receipt digest, which it still has when described as it was before V1.0.59.92.
         widenedAlertSelected();
         nativeBaseline = false;
         var result = reconcile();
@@ -303,7 +303,7 @@ class CdsExportDemographicRetainedNoteReconcilerUnitTest {
                 .hasMessage("CDS_EXPORT_DEMOGRAPHIC_NOTE_FIELD_CODEC_REQUIRES_REVIEW");
     }
 
-    /** Alerts selected, the whole row witnessed, cust3 read as V1.0.59.84 left it. */
+    /** Alerts selected, the whole row witnessed, cust3 read as V1.0.59.92 left it. */
     private void widenedAlertSelected() {
         selected = Set.of(CdsCategory.DEMOGRAPHICS, CdsCategory.ALERTS_AND_SPECIAL_NEEDS);
         current.set(0, cust(DemographicCust.wrapPatientNotes("Original 😀 note"), true));
@@ -344,7 +344,7 @@ class CdsExportDemographicRetainedNoteReconcilerUnitTest {
                 "demographiccust", CdsExportPatientTableSourceReader.key(27), fields);
     }
 
-    /** The row as receipted: every column VARCHAR(255), as cust3 was before V1.0.59.84. */
+    /** The row as receipted: every column VARCHAR(255), as cust3 was before V1.0.59.92. */
     private static CdsNativeRowState state(CdsExportCapturedTextRowDto row) {
         return state(row, Map.of());
     }
