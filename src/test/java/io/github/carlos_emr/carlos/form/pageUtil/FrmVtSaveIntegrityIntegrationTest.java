@@ -47,7 +47,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.form.structured.specialized.ObservationForms;
@@ -184,8 +184,8 @@ class FrmVtSaveIntegrityIntegrationTest {
 
         spring = mockStatic(SpringUtils.class);
         spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
-        var records = mock(RecordDirectory.class);
-        spring.when(() -> SpringUtils.getBean(RecordDirectory.class)).thenReturn(records);
+        var originals = mock(OriginalFormTable.class);
+        spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         spring.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(security);
         var ledger = mock(NativeFormLedger.class);
         spring.when(() -> SpringUtils.getBean(NativeFormLedger.class)).thenReturn(ledger);
