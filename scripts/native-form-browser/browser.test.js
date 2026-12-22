@@ -3283,6 +3283,38 @@ describe('row keys and suggested answers after a save', () => {
         assert.equal(await no.isChecked(), false, 'an answer can be taken back');
     });
 
+    it('stands below the line of its answer, so that no field gets narrower and no unit loses its number', async () => {
+        const element = (tag, items, more) => ({kind: 'element', tag, items, ...more});
+        const asked = (item, words = item) => [element('label', [words], {for: item}), {kind: 'field', item, classes: ['wide']}];
+        const table = element('table', [element('tr', ['guide', 'line', 'born', 'town'].map(item => element('td', asked(item)))), element('tr', [element('td', [...asked('high'), ' FAKE cm', element('br', []), 'FAKE next line'], {attributes: {colspan: 2}}),
+            element('td', [element('div', [...asked('left'), ...asked('right')], {classes: ['shared']}), element('p', ['FAKE after it'])], {attributes: {colspan: 2}})])], {classes: ['wide']});
+        const ids = ['guide', 'line', 'born', 'town', 'high', 'left', 'right'];
+        const opened = async marked => {
+            const data = pageData(directory('river-walk'));
+            const [page] = data.layout.pages;
+            data.layout = {pages: [{...page, items: [table]}], styles: [{select: '.wide', set: {width: '100%'}}, {select: '.shared', set: {display: 'flex'}}, {select: 'td', set: {border: '1px solid black'}}], controls: {}};
+            data.questions = Object.fromEntries(ids.map(id => [id, {type: 'string', text: 'FAKE ' + id, page: page.id, group: null, options: [], required: false, readOnly: false, maxLength: null}]));
+            data.groups = {};
+            data.reports = {};
+            data.behaviour = {format: 1, lifecycle: data.behaviour.lifecycle};
+            const given = Object.fromEntries(ids.map(id => [id, ['VALUE', '14/03/1992']]));
+            Object.assign(data, marked ? {initial: given, waiting: Object.fromEntries(ids.map(id => [id, '']))} : {answers: {values: given, rows: {}}});
+            const shown = await openData(data);
+            await eventually(async () => assert.equal(await shown.locator('.nf-remark').count(), marked ? ids.length : 0));
+            await shown.evaluate(() => new Promise(done => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
+            return shown;
+        };
+        const widths = page => page.evaluate(() => [document.documentElement.scrollWidth, ...[...document.querySelectorAll('#native-form [data-item]')].map(field => Math.round(field.getBoundingClientRect().width))]);
+        const plain = await widths(await opened(false));
+        const page = await opened(true);
+        assert.deepEqual(await widths(page), plain);
+        const words = await page.locator('#native-form td').evaluateAll(all => all.map(cell => cell.innerText.replace(/\s+/g, ' ').trim()));
+        assert.equal(words[0], 'guide Suggested, not saved Use this answer', 'alone in its cell it needs no name');
+        assert.deepEqual(words.slice(4), ['high FAKE cm Suggested, not saved Use this answer FAKE next line',
+            'left right FAKE left: Suggested, not saved Use this answer FAKE right: Suggested, not saved Use this answer FAKE after it']);
+        assert.equal(await page.locator('.nf-remark').evaluateAll(all => all.every(remark => remark.scrollWidth <= remark.clientWidth + 1)), true, 'the words stay in their column');
+    });
+
     it('names a suggested answer without a visible field, and does not count one as the answer of a required question', async () => {
         const data = pageData(directory('kite-club'), {...KITE, initial: {legacy: ['VALUE', 'FAKE code']}, waiting: {legacy: ''}});
         data.questions.legacy.required = true;
@@ -3410,6 +3442,14 @@ describe('drafts and timed saves', () => {
             assert.deepEqual(backend.bodies('nativeDraft').map(({action}) => action), ['discard']);
             await fill(page, {hours: '2'});
             await waitForState(page, 'kept privately');
+        });
+
+        it('says of a box whether it is ticked, and yes or no only of a question that offers these words', async () => {
+            const page = await opened('river-walk', {draft: {...draft, set: {marked: false, wet: false}, isOlder: true}, record: {id: '7', isNew: false},
+                answers: {values: {marked: ['VALUE', 'true'], wet: ['VALUE', 'true']}, rows: {}}});
+            const {marked, wet} = pageData(directory('river-walk')).questions;
+            await offer(page).getByRole('button', {name: 'Use them'}).click();
+            assert.deepEqual((await dialog(page).locator('li').allTextContents()).sort(), [marked.text + ': ticked becomes not ticked', wet.text + ': Yes becomes No'].sort());
         });
     });
 

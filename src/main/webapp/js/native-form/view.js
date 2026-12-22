@@ -129,6 +129,7 @@ export class FormView {
     isPrinting = false;
     #isPressing = false;
     #waiting = new Set();
+    #placedRemarks = new WeakSet();
     /** Selectors of what the package leaves out on paper. */
     #paperless = [];
     /** Selectors of the print styles that show something on paper. */
@@ -292,12 +293,41 @@ export class FormView {
 
     #afterwards() {
         // Measuring all growing fields after each key press would make a large page slow.
+        this.#placeRemarks();
         this.#grow([...this.#growing].filter(area => this.#isMoved || this.#isResized || this.#toGrow.has(area)));
         this.#toGrow.clear();
         this.#isResized = false;
         this.#align();
         this.#placeErrors();
         if (this.#isMoved) this.#listHidden();
+    }
+
+    /**
+     * The words about an answer stand below its line, where they take no width from a field: neither between a number and its unit, nor
+     * in a container that shares its width among its boxes.
+     */
+    #placeRemarks() {
+        const fresh = [...this.sheet.querySelectorAll('.nf-remark')].filter(remark => !this.#placedRemarks.has(remark));
+        const displayOf = element => getComputedStyle(element).display;
+        // What is not shown, or lies elsewhere, does not end the line.
+        const isOnLine = node => node.nodeType !== Node.ELEMENT_NODE || node.classList.contains('nf-remark') || /^inline|^contents|^none/.test(displayOf(node))
+            || /absolute|fixed/.test(getComputedStyle(node).position);
+        const ends = fresh.map(remark => {
+            let end = remark.previousSibling;
+            for (let around = remark.parentElement; around !== this.sheet && /^inline|^contents|flex|grid/.test(displayOf(around)); around = around.parentElement) end = around;
+            for (let next = end.nextSibling; next; next = next.nextSibling) {
+                const isLast = next.localName === 'br';
+                if (!isLast && !isOnLine(next)) break;
+                if (!fresh.includes(next)) end = next;
+                if (isLast) break;
+            }
+            return end;
+        });
+        // The last one first, so that they stand in the order of their questions.
+        for (const [index, remark] of [...fresh.entries()].reverse()) {
+            this.#placedRemarks.add(remark);
+            if (ends[index].nextSibling !== remark) ends[index].after(remark);
+        }
     }
 
     /** On a designed page a message lies on top of the page, at its question, whatever the package does with positions. */
@@ -792,11 +822,13 @@ export class FormView {
     }
 
     /**
-     * An answer beside the name of its question. The name of a yes/no question that is one option of a group has the word of its
-     * option, and "Smoker: No: Yes" would say both. So it is ticked or not.
+     * An answer beside the name of its question. A box is ticked or not, as on the paper of a report: "Hips, 2 weeks: No" would be a
+     * finding that nobody has recorded, and "Smoker: No: Yes" would say both. "Yes" and "No" belong to a question that offers these words.
      */
     wordsOf(cell, given = cell.answer) {
-        return given.state === 'VALUE' && this.model.isOption(cell) ? say(given.text === 'true' ? 'answer.ticked' : 'answer.unticked') : answerText(cell, given);
+        const {type, control: {control = 'yesno'}} = cell.question;
+        const isBox = type === 'boolean' && control !== 'yesno' && control !== 'readout';
+        return given.state === 'VALUE' && isBox ? say(given.text === 'true' ? 'answer.ticked' : 'answer.unticked') : answerText(cell, given);
     }
 
     /** Whether nobody can see an answer there: a box without its tick. */
