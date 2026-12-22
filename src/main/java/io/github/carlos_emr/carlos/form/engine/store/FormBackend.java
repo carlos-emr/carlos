@@ -80,14 +80,15 @@ public interface FormBackend {
      * An answer that was read back with another text than the one that was written.
      *
      * @param sent null for a question that was never answered
+     * @param isNew it is in a new record, or in a row that this revision has added
      */
-    record Difference(String linkId, Answer sent, Answer stored) { }
+    record Difference(String linkId, Answer sent, Answer stored, boolean isNew) { }
 
     /**
      * Those differences that no rule of the package explains. A package can declare a value for "not answered", such as 0 in a
      * column that has to have one, and a column can have its own spelling, such as 14:30:00 for 14:30.
      */
-    default List<Difference> unexplained(FormPlan plan, List<Difference> differences) {
+    default List<Difference> unexplained(FormPlan plan, Revision revision, List<Difference> differences) {
         return differences;
     }
 }

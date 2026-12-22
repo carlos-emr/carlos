@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.store;
 
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Backend;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Write;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
@@ -27,6 +28,9 @@ import io.github.carlos_emr.carlos.form.engine.store.MappedRowLoader.Rows;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -38,6 +42,8 @@ import org.springframework.stereotype.Component;
 /** Every revision is a complete new row, with its child rows, in the relations that the original form used. */
 @Component
 class MappedStore implements FormBackend {
+    /** Two revisions of a patient cannot have the same second in some relations. The later one then gets the next free second. */
+    private static final int LATER_SECONDS = 60;
     private final StoreJdbc jdbc;
     private final LiveTableLoader tables;
     private final SourceInventory inventory;
@@ -227,17 +233,29 @@ class MappedStore implements FormBackend {
     }
 
     @Override
-    public List<Difference> unexplained(FormPlan plan, List<Difference> differences) {
-        if (differences.isEmpty()) return differences;
-        var layout = jdbc.read(() -> readable(plan));
-        var record = layout.storage().record();
-        return differences.stream().filter(difference -> {
-            // The day of the record is filled in when the clinician left it empty.
-            boolean stamped = Stream.of(Optional.ofNullable(record.created()), Optional.ofNullable(record.edited())).flatMap(Optional::stream)
-                    .anyMatch(moment -> difference.linkId().equals(moment.item()));
-            if (stamped && (difference.sent() == null || !difference.sent().isRecorded())) return false;
-            return columns(plan, layout, difference.linkId()).noneMatch(column -> column.makes(difference.sent(), difference.stored()));
-        }).toList();
+    public List<Difference> unexplained(FormPlan plan, Revision revision, List<Difference> differences) {
+        return differences.isEmpty() ? differences : unexplained(plan, jdbc.read(() -> readable(plan)), revision, differences);
+    }
+
+    static List<Difference> unexplained(FormPlan plan, MappedLayout layout, Revision revision, List<Difference> differences) {
+        return differences.stream().filter(difference -> !isStamped(layout.storage().record(), revision, difference)
+                && columns(plan, layout, difference.linkId()).noneMatch(column -> column.makes(difference.sent(), difference.stored(), difference.isNew()))).toList();
+    }
+
+    /** The day of a new record is the moment of its save when the clinician left it empty. A record that is edited keeps its day. */
+    private static boolean isStamped(Storage.RecordColumns record, Revision revision, Difference difference) {
+        if (revision.base() != null || difference.sent() != null && difference.sent().state() == Answer.State.VALUE || difference.stored() == null) return false;
+        return isMoment(record.created(), difference, revision.recorded(), 0) || isMoment(record.edited(), difference, revision.recorded(), LATER_SECONDS);
+    }
+
+    private static boolean isMoment(Storage.Moment moment, Difference difference, LocalDateTime recorded, int laterSeconds) {
+        LocalDateTime stored = AnswerText.moment(difference.stored().text());
+        if (moment == null || stored == null || !difference.linkId().equals(moment.item())) return false;
+        LocalDateTime first = recorded.truncatedTo(ChronoUnit.SECONDS);
+        LocalDateTime last = first.plusSeconds(laterSeconds);
+        boolean isDay = difference.stored().text().length() == 10 || "date".equals(moment.codec()) && stored.toLocalTime().equals(LocalTime.MIDNIGHT);
+        if (!isDay) return !stored.isBefore(first) && !stored.isAfter(last);
+        return stored.toLocalDate().equals(first.toLocalDate()) || stored.toLocalDate().equals(last.toLocalDate());
     }
 
     private static Stream<AnswerColumn> columns(FormPlan plan, MappedLayout layout, String linkId) {

@@ -73,6 +73,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.mock.web.MockHttpSession;
@@ -245,6 +246,29 @@ class FormLifecycleIntegrationTest {
         assertThat(children(CELLS, second.ref().id())).isEqualTo(children(CELLS, first.ref().id()));
         assertThat(open(second.ref().id()).record().answers()).isEqualTo(second.answers());
         assertThat(count(RECORDS)).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"none,0,false", "false,0,false", "true,1,true"})
+    void shouldStoreAFlag_asThePackageDeclares(String sent, String column, String answer) throws Exception {
+        Edit edit = start().set("edgeTop", "3");
+        StoredRecord saved = site.save(sent == null ? edit : edit.set("outline", sent)).record();
+
+        assertThat(database.one("SELECT outline FROM " + RECORDS + " WHERE ID = ?", saved.ref().id())).isEqualTo(column);
+        assertThat(open(saved.ref().id()).record().answers().values()).containsEntry("outline", Answer.of(answer));
+        // The next save leaves it as it is.
+        StoredRecord next = site.save(edit(open(saved.ref().id()).token()).set("shapeSize", "3")).record();
+        assertThat(changedColumns(saved.ref().id(), next.ref().id())).doesNotContain("outline");
+    }
+
+    @Test
+    void shouldStoreAnEmptiedFlag_inTheNextRevision() throws Exception {
+        StoredRecord ticked = site.save(start().set("edgeTop", "3").set("outline", "true")).record();
+
+        StoredRecord emptied = site.save(edit(open(ticked.ref().id()).token()).set("outline", null)).record();
+
+        assertThat(database.one("SELECT outline FROM " + RECORDS + " WHERE ID = ?", emptied.ref().id())).isEqualTo("0");
+        assertThat(changedColumns(ticked.ref().id(), emptied.ref().id())).isSubsetOf("ID", "formEdited", "outline").contains("outline");
     }
 
     // 2. One submission gives one record
