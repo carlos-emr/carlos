@@ -59,7 +59,7 @@ class PackageTool(unittest.TestCase):
         self.assertIn(message, self.errors.getvalue())
 
     def test_the_stored_packages_are_what_the_tool_makes(self):
-        self.assertEqual(['partly-stored', 'shape-map', 'visit-check'], NAMES)
+        self.assertEqual(['episode-note', 'partly-stored', 'shape-map', 'visit-check'], NAMES)
         for name in NAMES:
             self.assertEqual(0, self.run_tool('pack', AUTHORING / name, self.root / name))
             self.assertEqual(tree(PACKED / name), tree(self.root / name))
@@ -88,7 +88,7 @@ class PackageTool(unittest.TestCase):
         form['pages'][0]['text'] = 'Earlier visit'
         (copy / 'alternates/earlier').mkdir(parents=True)
         (copy / 'alternates/earlier/form.json').write_text(json.dumps({'pages': form['pages']}))
-        registration = json.loads((copy / 'registration.json').read_text()) | {'presentations': [{'alternate': 'earlier', 'origins': ['2019']}]}
+        registration = json.loads((copy / 'registration.json').read_text()) | {'presentations': [{'alternate': 'earlier', 'origins': ['oscar19']}]}
         (copy / 'registration.json').write_text(json.dumps(registration))
         self.assertEqual(0, self.run_tool('pack', copy, self.root / 'package'), self.errors.getvalue())
         manifest = json.loads((self.root / 'package/manifest.json').read_text())

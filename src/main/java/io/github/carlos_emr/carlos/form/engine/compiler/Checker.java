@@ -138,7 +138,7 @@ final class Checker {
         if (expression == null) return;
         for (var reference : expression.references()) {
             switch (reference.kind()) {
-                case ITEM, COLUMN -> result.add(reference.name());
+                case ITEM, WRITTEN, COLUMN -> result.add(reference.name());
                 case GROUP -> result.addAll(scope.names().groups().get(reference.name()).items());
                 default -> { }
             }

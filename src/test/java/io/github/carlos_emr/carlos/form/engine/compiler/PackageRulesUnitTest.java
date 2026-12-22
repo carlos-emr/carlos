@@ -117,6 +117,7 @@ class PackageRulesUnitTest {
             /controls/birthDate            | {'date': {'writes': 'yyyy'}}     | TYPE      | /layout/controls/birthDate/date/writes | does not fit "accept": "date"
             /controls/patientName          | {'date': {'accept': 'partial', 'writes': 'MMM yyyy'}} | TYPE | /layout/controls/patientName/date/writes | does not fit "accept": "partial"
             /controls/patientName          | {'date': {'accept': 'text', 'writes': 'dd'}} | SCHEMA | /layout/controls/patientName/date/writes | must be one of
+            /controls/medicineDose         | {'suggestions': ['FAKE once', {'label': 'FAKE long', 'value': 'FAKE once a day, in the morning, with a glass of water and food'}]} | TYPE | /layout/controls/medicineDose/suggestions/1/value | is longer than the answer
             /controls/patientName          | {'default': 'x'}                 | TYPE      | /layout/controls/patientName/default | belongs to a question whose control is hidden
             /controls/birthDate            | {'control': 'hidden', 'default': '2026-01-01'} | TYPE | /layout/controls/birthDate/default | does not fit a question of type date
             /controls/tobaccoNever         | {'control': 'hidden', 'default': 'false'} | TYPE | /layout/controls/tobaccoNever/default | does not fit a question of type boolean
@@ -192,6 +193,7 @@ class PackageRulesUnitTest {
             /calculations/-                | {'item': 'totalScore', 'value': 1} | REFERENCE | /calculations/1/item | is calculated twice
             /calculations/0/value/add/0    | {'item': 'patientName'}          | TYPE        | | decimal
             /derived/a                     | {'value': {'derived': 'b'}}      | REFERENCE   | /derived/a/value/derived | b
+            /calculations/0/value          | {'number': {'written': 'totalScore'}} | CYCLE  | `` | "totalScore" depends on its own result
             /derived/ageAtVisit/value      | {'derived': 'ageAtVisit'}        | CYCLE       | /derived/ageAtVisit | depends on its own result
             /derived/ageAtVisit/type       | 'date'                           | TYPE        | /derived/ageAtVisit/value | date
             /choices/0/members/0           | 'comments'                       | TYPE        | | not a yes or no question
@@ -221,6 +223,7 @@ class PackageRulesUnitTest {
             /commands/a                    | {'steps': [{'do': 'rows', 'group': 'medicines', 'action': 'fill', 'from': null}]} | TYPE | /commands/a/steps/0/from | needs the rows
             /commands/a                    | {'steps': [{'do': 'assign', 'assign': [{'item': 'comments'}]}]} | SCHEMA | /commands/a/steps/0/assign/0 | "value"
             /prefill/0                     | {'item': 'patientName'}          | SCHEMA      | | "value"
+            /prefill                       | [{'item': 'tobaccoNever', 'value': true}, {'item': 'tobaccoCurrent', 'value': true}] | REFERENCE | /choices/0/members | exclude each other
             /events                        | [{'on': 'open'}]                 | SCHEMA      | /events/0 | "command"
             /events                        | [{'on': 'open', 'command': {'with': {}}}] | SCHEMA | /events/0/command | needs "name"
             /events                        | [{'on': 'click', 'command': 'save'}] | SCHEMA  | /events/0 | needs "items"
@@ -239,6 +242,43 @@ class PackageRulesUnitTest {
     @DisplayName("should refuse behaviour that breaks a rule")
     void shouldRefuse_forBehaviour(String place, String json, Code code, String pointer, String message) {
         refuse("visit-check", "behaviour", place, json, code, pointer, message);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /commands/addEntry/steps/0/operation | 'gone' | REFERENCE |  | Unknown operation
+            /commands/addEntry/steps/0/operation | 'entries' | REFERENCE |  | changes nothing, so it belongs in a step after the window
+            /commands/addEntry/steps/0/input | {'status': 'given', 'provider': 'x'} | REFERENCE | /commands/addEntry/steps/0 | needs the input "date"
+            /commands/addEntry/steps/0/input/type | 'OTHER' | TYPE |  | is fixed by the package
+            /commands/addEntry/steps/0/input/episodeType | 'OTHER' | TYPE |  | is fixed by the package
+            /commands/addEntry/steps/0/input/gone | 'x' | REFERENCE |  | Unknown input
+            /commands/addEntry/steps/0/input/date | {'var': 'entry', 'field': 'status'} | TYPE |  | date
+            /commands/addEntry/steps/0/input/date | {'var': 'entry', 'field': 'gone'} | REFERENCE | /commands/addEntry/steps/0/input/date/field | gone
+            /commands/addEntry/steps/0/sections/1/fields/0/id | 'status' | REFERENCE |  | is used by two fields
+            /commands/addEntry/steps/0/sections/0/fields/0/when | {'var': 'entry', 'field': 'isLast'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/0/when/field | isLast
+            /commands/addEntry/steps/0/sections/0/fields/0/value | {'var': 'entry', 'field': 'provider'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/0/value/var | entry
+            /commands/addEntry/steps/0/sections/0/fields/1/value | 'soon' | TYPE |  | date
+            /commands/addEntry/steps/0/sections/0/fields/1/maxLength | 5 | SCHEMA |  | has no meaning for a field of the type date
+            /commands/addEntry/steps/0/sections/0/fields/1/options | [{'label': 'x', 'value': 'x'}] | SCHEMA |  | has no meaning for a field of the type date
+            /commands/addEntry/steps/0/sections/1/fields/1/required | true | SCHEMA |  | has no meaning for a field of the type boolean
+            /commands/addEntry/steps/0/sections/0/fields/3 | {'id': 'x', 'label': 'x', 'type': 'choice'} | SCHEMA |  | needs "options" or "from"
+            /commands/addEntry/steps/0/sections/0/fields/0/options/1/value | 'given' | REFERENCE |  | is the value of two options
+            /commands/addEntry/steps/0/sections/0/fields/2/from/rows | {'derived': 'open'} | TYPE |  | needs the rows
+            /commands/addEntry/steps/0/sections/0/fields/2/from/value | {'var': 'row', 'field': 'gone'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/2/from/value/field | gone
+            /commands/addEntry/steps/0/sections | [] | SCHEMA |  | at least 1
+            /commands/addEntry/readOnly | true | REFERENCE | /commands/addEntry/steps/0 | cannot enter
+            /effects/0/assign | {'gone': 1} | REFERENCE | /effects/0/assign/gone | Unknown question
+            /effects/0/assign | {'expectedOn': {'var': 'row', 'field': 'id'}} | REFERENCE | /effects/0/assign/expectedOn | can be entered by the clinician
+            /effects/0/assign | {} | SCHEMA |  | at least 1
+            /calculations/- | {'item': 'note', 'value': {'text': {'item': 'episode'}}} | REFERENCE | /effects/0/assign/episode | is read by the calculation or copy of "note"
+            /effects/0/assign/episode | {'var': 'row', 'field': 'id'} | TYPE |  | decimal
+            /effects/0/assign/episode | {'number': {'var': 'row', 'field': 'gone'}} | REFERENCE | /effects/0/assign/episode/number/field | gone
+            /effects/- | {'id': 'again', 'operation': 'episode.advance@1', 'on': ['save'], 'input': {'type': 'B', 'states': ['1'], 'state': '1'}, 'assign': {'episode': 1}} | REFERENCE | /effects/1/assign/episode | is assigned by another effect already
+            /effects/- | {'id': 'again', 'operation': 'requisition.link@1', 'on': ['save'], 'input': {'report': '1'}, 'assign': {'episode': 1}} | REFERENCE | /effects/1/assign | needs the saved record
+            """)
+    @DisplayName("should refuse a window for entries, or an answer that takes the result of a write, that breaks a rule")
+    void shouldRefuse_forEntriesOutsideTheRecord(String place, String json, Code code, String pointer, String message) {
+        refuse("episode-note", "behaviour", place, json, code, pointer, message);
     }
 
     @ParameterizedTest
@@ -264,6 +304,9 @@ class PackageRulesUnitTest {
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             /record/id                     | 'ID; DROP TABLE x'               | SCHEMA    | | must match
             /record/page                   | {'column': 'last_page', 'codes': {'gone': 'pg1'}} | REFERENCE | /record/page/codes/gone | Unknown page "gone"
+            /record/page                   | {'column': 'last_page', 'codes': {'map': 'pg1'}, 'item': 'gone'} | REFERENCE | /record/page/item | Unknown question
+            /record/page                   | {'column': 'last_page', 'codes': {'map': 'pg1'}, 'item': 'remark'} | REFERENCE | /record/page/item | can be entered by the clinician
+            /record/page                   | {'column': 'last_page', 'codes': {'map': 'pg1'}, 'item': 'outline'} | TYPE | /record/page/item | is not a question with a text
             /record/page                   | {'column': 'last_page', 'codes': {}} | SCHEMA | /record/page/codes | must have
             /record/page                   | {'column': 'last_page', 'codes': {'map': ''}} | SCHEMA | /record/page/codes/map | must have
             /record/page                   | {'column': 'remark', 'codes': {'map': 'pg1'}} | REFERENCE | /fields/remark | has another purpose already
@@ -279,6 +322,10 @@ class PackageRulesUnitTest {
             /fields/remark/codec           | 'decimal'                        | TYPE      | | belongs to a question of type decimal
             /fields/remark/codec           | 'date'                           | TYPE      | | belongs to a question of type date
             /fields/outline/codec          | 'flagText'                       | SCHEMA    | /fields/outline | needs "yes"
+            /fields/outline/readAsYes      | ['on']                           | SCHEMA    | | belongs to the codec flagText
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'readAsYes': ['on', 'yes']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'no': 'no', 'readAsYes': ['no']} | REFERENCE | /fields/outline/readAsYes/0 | has a meaning already
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'ignoreCase': true, 'readAsYes': ['on', 'ON']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
             /columns/layout_version2       | {'set': 'create', 'value': {'fact': 'gone'}} | REFERENCE | /columns/layout_version2/value/fact | gone
             /columns/remark                | {'set': 'create', 'value': 'x'}  | REFERENCE | | has another purpose already
             /retained/0/column             | 'remark'                         | REFERENCE | | has another purpose already
@@ -388,7 +435,9 @@ class PackageRulesUnitTest {
             /window                        | {'width': 800, 'height': 600}    | SCHEMA    | | unknown entry
             /chartPrint                    | 'map'                            | SCHEMA    | | unknown entry
             /history/badge                 | {'operation': 'gone'}            | REFERENCE | /history/badge/operation | Unknown operation
-            /presentations                 | [{'alternate': 'gone', 'origins': ['x']}] | REFERENCE | /presentations/0/alternate | Unknown alternate
+            /presentations                 | [{'alternate': 'gone', 'origins': ['unknown']}] | REFERENCE | /presentations/0/alternate | Unknown alternate
+            /presentations                 | [{'alternate': 'a', 'origins': ['oscar19', 'unmarked']}] | SCHEMA | /presentations/0/origins/1 | must be one of
+            /presentations                 | [{'alternate': 'a', 'origins': ['oscar-19.5036']}] | SCHEMA | /presentations/0/origins/0 | must be one of
             """)
     @DisplayName("should refuse a registration that names something unknown")
     void shouldRefuse_forRegistration(String place, String json, Code code, String pointer, String message) {

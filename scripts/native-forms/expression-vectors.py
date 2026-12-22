@@ -121,7 +121,7 @@ def entered(answers):
 # ---- operator vectors: expression, expected value
 
 TYPES = {
-    "item": {"n": "decimal", "m": "decimal", "s": "text", "t": "text", "b": "boolean", "c": "boolean", "d": "date", "e": "date"},
+    "item": {"n": "decimal", "m": "decimal", "s": "text", "t": "text", "b": "boolean", "c": "boolean", "d": "date", "e": "date", "v": "date", "w": "date"},
     "fact": {"patient.birthDate": "date", "patient.names": "text[]"},
     "derived": {"score": "decimal"},
     "parameter": {"mode": "text"},
@@ -135,6 +135,8 @@ CONTEXT = {
     "zone": ZONE,
     "locale": "en",
     "item": {"n": "7.50", "s": "Abc", "b": "true", "c": "false", "d": "2026-01-31", "t": ""},
+    # The text of the same answers. That of "e" is no date, so the answer itself is missing.
+    "written": {"n": "7.50", "s": "Abc", "t": "", "e": "2020-00-15", "v": "0000-00-00", "w": "0000-00-00 00:00:00.0"},
     "stored": {"n": "7", "s": ""},
     "fact": {"patient.birthDate": "1980-02-29", "patient.names": ["Ann", "", "Bo"]},
     "derived": {"score": "12"},
@@ -148,7 +150,7 @@ CONTEXT = {
                          {"on": "2026-02-10", "place": ""},
                          {"on": "2026-03-10", "weight": "72.5", "place": "south", "seen": "false"}], "none": []},
     "record": {"isNew": "false", "isReadOnly": "true", "isLatest": "true", "created": "2026-01-01", "edited": "2026-01-05",
-               "author": "FAKE-Provider", "id": "17", "origin": "native", "page": "2"},
+               "author": "FAKE-Provider", "id": "17", "origin": "unknown", "revisionOrigin": "carlos", "page": "2"},
     "submission": "sign",
 }
 # What saved the first revision of a record. An empty text is the earlier program, and a missing one could not be read.
@@ -161,12 +163,14 @@ VECTORS = [
     # references
     (item("n"), "7.50"), (item("m"), MISSING), (item("t"), MISSING), (item("b"), "true"), (item("d"), "2026-01-31"),
     ({"items": ["n", "m"]}, ["7.50", MISSING]), ({"items": ["s", "t"]}, ["Abc", MISSING]),
+    ({"written": "n"}, "7.50"), ({"written": "e"}, "2020-00-15"), ({"written": "t"}, MISSING), ({"written": "m"}, MISSING), ({"written": "v"}, MISSING), ({"written": "w"}, MISSING),
+    (op.and_(op.missing(item("e")), op.answered({"written": "e"})), "true"), (op.gt(op.length({"written": "e"}), 9), "true"),
     ({"stored": "n"}, "7"), ({"stored": "s"}, MISSING), ({"stored": "d"}, MISSING),
     ({"fact": "patient.birthDate"}, "1980-02-29"), ({"fact": "patient.names"}, ["Ann", MISSING, "Bo"]),
     ({"derived": "score"}, "12"), ({"parameter": "mode"}, "review"), ({"var": "note"}, "x"),
     ({"var": "found", "field": "amount"}, "3"),
     ({"column": "weight"}, ["70", MISSING, "72.5"]), ({"column": "place"}, ["north", MISSING, "south"]),
-    ({"record": "isNew"}, "false"), ({"record": "edited"}, "2026-01-05"), ({"record": "id"}, "17"),
+    ({"record": "isNew"}, "false"), ({"record": "edited"}, "2026-01-05"), ({"record": "id"}, "17"), ({"record": "origin"}, "unknown"), ({"record": "revisionOrigin"}, "carlos"),
     ({"submission": True}, "sign"),
     # literals
     (12.5, "12.5"), (-0.25, "-0.25"), (1000.0, "1000"), (0.0001, "0.0001"), (1e-7, "0.0000001"), ("x", "x"), (True, "true"),
@@ -321,7 +325,8 @@ ERRORS = [
     ({"unknown": 1}, "SCHEMA", "/unknown"), ({}, "SCHEMA", ""), ({"add": [1], "sub": [1, 2]}, "SCHEMA", ""), ([1], "SCHEMA", ""),
     ({"add": [[1]]}, "SCHEMA", "/add/0"), ({"item": 5}, "SCHEMA", "/item"), ({"item": "nobody"}, "REFERENCE", "/item"),
     ({"items": []}, "SCHEMA", "/items"), ({"items": ["n", "x"]}, "REFERENCE", "/items/1"), ({"items": ["n", "s"]}, "TYPE", "/items/1"),
-    ({"column": "n"}, "REFERENCE", "/column"), ({"item": "weight"}, "REFERENCE", "/item"), ({"fact": "x"}, "REFERENCE", "/fact"),
+    ({"written": "nobody"}, "REFERENCE", "/written"), ({"written": "weight"}, "REFERENCE", "/written"),
+    (op.add({"written": "n"}, 1), "TYPE", "/add/0"), ({"column": "n"}, "REFERENCE", "/column"), ({"item": "weight"}, "REFERENCE", "/item"), ({"fact": "x"}, "REFERENCE", "/fact"),
     ({"record": "x"}, "REFERENCE", "/record"), ({"record": "constructor"}, "REFERENCE", "/record"), ({"submission": False}, "SCHEMA", "/submission"),
     ({"record": "savedBefore"}, "SCHEMA", "/release"), ({"record": "savedBefore", "release": "1.0"}, "SCHEMA", "/release"),
     ({"record": "savedBefore", "release": "1.02.0"}, "SCHEMA", "/release"), ({"record": "savedBefore", "release": 1}, "SCHEMA", "/release"),

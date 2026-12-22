@@ -197,6 +197,7 @@ final class CommandCompiler {
                 check.expression(step.at("value"), scope, type);
                 return Variable.of(type);
             }
+            case "enter" -> { return enter(step, scope); }
             case "invoke" -> { return invoke(step, scope, canWrite); }
             case "open" -> {
                 if (!parts.links.at(step.text("link", null)).exists()) throw step.at("link").unknown("link");
@@ -289,14 +290,81 @@ final class CommandCompiler {
         if (operation.kind() == Kind.WRITE && !canWrite) {
             throw step.error(Code.REFERENCE, "changes the chart, so it needs a confirm step before it and a record that can be changed");
         }
+        requireInputs(step, operation, scope);
+        return Variable.rows(operation);
+    }
+
+    private void requireInputs(Cursor step, FormOperation operation, PackageScope scope) throws SpecException {
         for (var input : step.at("input").entries()) {
             var port = FormOperation.named(operation.input(), input.key());
             if (port != null && port.fixed()) throw input.error(Code.TYPE, "is fixed by the package and cannot be calculated by a command");
         }
         var given = new HashSet<>(check.inputs(step.at("input"), operation.input(), scope).keySet());
-        parts.operations.at(name.text()).at("input").entries().forEach(input -> given.add(input.key()));
+        parts.operations.at(step.text("operation", null)).at("input").entries().forEach(input -> given.add(input.key()));
         Checker.requireInputs(step, operation.input(), given);
-        return Variable.rows(operation);
+    }
+
+    /** A window for entries that are never part of the record. Its button is the confirmation of the write that it carries out. */
+    private Variable enter(Cursor step, PackageScope scope) throws SpecException {
+        check.message(step.at("title"), scope);
+        check.message(step.at("accept"), scope);
+        var fields = new HashMap<String, ValueType>();
+        var entered = Variable.row(fields::get);
+        var inside = scope.with(step.text("as", null), entered);
+        for (var section : step.at("sections").entries()) {
+            check.message(section.at("title"), scope);
+            for (var field : section.at("fields").entries()) {
+                // A condition can only read what stands before the field, so that no two fields wait for each other.
+                check.condition(field.at("when"), inside);
+                var type = field(field, scope);
+                if (fields.put(field.text("id", null), type) != null) throw field.at("id").error(Code.REFERENCE, "is used by two fields");
+            }
+        }
+        var operation = scope.names().operations().get(step.text("operation", null));
+        if (operation == null) {
+            if (step.at("operation").exists()) throw step.at("operation").unknown("operation");
+            if (step.at("input").exists()) throw step.at("input").error(Code.SCHEMA, "needs \"operation\"");
+            return entered;
+        }
+        if (operation.kind() != Kind.WRITE) throw step.at("operation").error(Code.REFERENCE, "changes nothing, so it belongs in a step after the window");
+        requireInputs(step, operation, inside);
+        return entered;
+    }
+
+    private ValueType field(Cursor field, PackageScope scope) throws SpecException {
+        check.message(field.at("label"), scope);
+        check.message(field.at("unit"), scope);
+        String kind = field.text("type", "");
+        boolean isChoice = kind.equals("choice");
+        for (var rule : field.entries()) {
+            boolean fits = switch (rule.key()) {
+                case "from", "options", "control" -> isChoice;
+                case "maxLength" -> kind.equals("text");
+                case "unit" -> kind.equals("text") || kind.equals("decimal");
+                case "required" -> !kind.equals("boolean");
+                default -> true;
+            };
+            if (!fits) throw rule.error(Code.SCHEMA, "has no meaning for a field of the type " + kind);
+        }
+        var type = isChoice ? ValueType.TEXT : ValueType.valueOf(kind.toUpperCase(Locale.ROOT));
+        check.expression(field.at("value"), scope, type);
+        if (isChoice) choices(field, scope);
+        return type;
+    }
+
+    private void choices(Cursor field, PackageScope scope) throws SpecException {
+        var from = field.at("from");
+        if (!from.exists() && !field.at("options").exists()) throw field.error(Code.SCHEMA, "needs \"options\" or \"from\"");
+        if (from.exists()) {
+            var row = scope.with("row", scope.rowOf(check.rows(from.at("rows"), scope)));
+            check.shown(from.at("label"), row);
+            check.expression(from.at("value"), row, ValueType.TEXT);
+        }
+        var values = new HashSet<String>();
+        for (var option : field.at("options").entries()) {
+            check.message(option.at("label"), scope);
+            if (!values.add(option.text("value", null))) throw option.at("value").error(Code.REFERENCE, "is the value of two options");
+        }
     }
 
     private void print(Cursor step) throws SpecException {

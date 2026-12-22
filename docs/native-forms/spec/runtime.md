@@ -52,7 +52,9 @@ A record is identified by `RecordRef(source, id)`: `source` is the inventory key
 1. The editor token resolves to patient, user, plan digest, base record, baseline fingerprint, appointment and the opening day. The browser sends none of these.
 2. `REQUIRED`, `READ_COMMITTED`: lock the `demographic` row, look for the receipt, lock and re-read the base record, compare the fingerprint. A different fingerprint is `409 stale`.
 3. Apply the patch to the stored answers. Recalculate what the changed answers feed. Check lengths, types, locked calculations, required answers and the `error` checks of the submission. A `confirm` check passes if the browser reports its id as accepted. The server decides which questions are open; an accepted check that does not fail now means that the browser is out of date and is refused (422).
-4. Append a revision through the backend, run the `effects` of the submission, write the receipt and release pin (`native_form_ledger`), read the new revision back and compare it exactly. Any failure rolls everything back. The only differences that are accepted are those that the package declares itself: a question that was never answered whose column says `"unset": "zero"` is stored as 0, and one that the clinician emptied follows `cleared`. A column that is left out of a new row must hold its own default, and a stamped date must be the day of this save.
+4. Append a revision through the backend, run the `effects` of the submission (those with `assign` first, see below), write the receipt and release pin (`native_form_ledger`), read the new revision back and compare it exactly. Any failure rolls everything back. The only differences that are accepted are those that the package declares itself: a question that was never answered whose column says `"unset": "zero"` is stored as 0, and one that the clinician emptied follows `cleared`. A column that is left out of a new row must hold its own default, and a stamped date must be the day of this save.
+
+**An answer that takes what a write gave.** `assign` of an effect names questions that nobody can edit and an expression for each, in which `{"var": "row"}` is the result of the write: `"assign": {"episode": {"number": {"var": "row", "field": "id"}}}`. Such an effect is carried out before the revision is written, after the locks of step 2 and the checks of step 3, in the same transaction and in the order of the file. The revision, `storage.columns`, the other effects and the comparison see the assigned answers, so the record and what it opened elsewhere in the chart name each other after one save. If anything fails, neither is written. An effect that does not run assigns nothing, and the answer stays what it was. The compiler refuses an operation that needs the saved record, an effect that runs once for each row, and a calculation or copy that reads an assigned question, because it has run before the write; a derived value follows. A repeated request with the same receipt runs nothing again and gives the same answers as the first time.
 
 A connection that breaks while the database commits leaves the outcome unknown. The answer is then 500 `uncertain`, never "nothing was saved", and the browser repeats the request with the same receipt.
 
@@ -132,6 +134,8 @@ The snapshot is the clinical record; answers are derived from it in the same tra
 
 **Mapped** (`append`): every revision inserts a complete new row and its child rows in the existing relations, so all existing readers continue to work. The interpreter reads the live column list, copies every column of the locked base row byte for byte, replaces only the columns of edited answers, `columns`, `record.author` and `record.edited`, inserts, and compares. **Continued** (`frozen`): the source relation is never written. The first edit of a source record starts an instance with that source record as its origin; new identifiers continue above the high-water mark, and history shows both as one list.
 
+**Columns without a question** (`storage.columns`) are set by the server: with `"set": "create"` once, with `"set": "revision"` by every save. When the value of the second kind depends on chart information that cannot be read, the column keeps what the record that is continued has. One box of a page often stands for several columns, for example one date for three findings. Such columns are questions and not `columns`: each one is a question that cannot be edited, with a locked calculation that takes the shared box when its own finding or the box was changed and else `{"stored": …}` of itself. So dates of an old record that differ from each other stay as they are, and the page can say that they differ.
+
 **Nothing that is stored is hidden.** A stored value has no visible place if its column has no question, its question belongs to another shape of the source, or the control of its question is `hidden`. Such a value is listed with the record when it holds something: it is not NULL or blank and differs from the `default` that the package declares for it. A package gives a column without a question its label and default under `storage.retained`, and a hidden question its default under `layout.controls.<id>`, for example `false` for a tick box that every old record holds as 0. It chooses the list:
 
 | `group` in `storage.retained[]`, or in `layout.controls.<id>` with the control `hidden` | Listed |
@@ -143,7 +147,7 @@ The snapshot is the clinical record; answers are derived from it in the same tra
 
 A column that the package does not name at all is in `answers` under its own name.
 
-**The page of the last save.** `storage.record.page` names the column that keeps it and the code of each page: `{"column": "last_page", "codes": {"page-1": "pg1", "page-2": "pg2"}}`. Every revision writes the code of the page it was saved on. The record then opens on the page of the address, of the entry or address alias, of the stored code, or on the first page, in this order. A code that names no page is not changed until the next save. The page is no answer: turning it does not change the record, and it is not listed.
+**The page of the last save.** `storage.record.page` names the column that keeps it and the code of each page: `{"column": "last_page", "codes": {"page-1": "pg1", "page-2": "pg2"}}`. Every revision writes the code of the page it was saved on. The record then opens on the page of the address, of the entry or address alias, of the stored code, or on the first page, in this order. A code that names no page is not changed until the next save. The page is no answer: turning it does not change the record, and it is not listed. When a condition has to read the stored code, for example to choose the presentation of an old record, `"item"` names a question for it that nobody can edit and that has no field of its own. It has the stored code of the opened revision, also one that names no page, and it is not listed as a change either.
 
 **A list in one column.** Some old records hold a whole list as JSON text in one of their own columns. A child of the kind `list` reads it as the rows of a repeating group: `{"kind": "list", "column": "drugs", "group": "medicines", "at": "drugs"}`, with the fields `{"child": "medicines", "key": ["what"]}`. `at` names the property that holds the list when the stored text is an object; a text that is the list itself is read too. Each question of the group names one property and takes text. A property without a question is listed with its row. A text that is not such a list is never read in part: the whole text is listed, the group is unavailable and the record cannot be edited. Nothing writes such a column, so the kind needs the backend `continued`, and the column has no other purpose.
 
@@ -177,7 +181,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
 ```json
 {"contract": 1,
  "form": {"id": "", "edition": "", "release": "", "title": "", "language": "en", "manifest": "", "entry": ""},
- "record": {"id": null, "isNew": true, "isReadOnly": false, "isLatest": true, "created": null, "edited": null, "author": null, "origin": "carlos", "page": null, "firstRelease": "1.0.0"},
+ "record": {"id": null, "isNew": true, "isReadOnly": false, "isLatest": true, "created": null, "edited": null, "author": null, "origin": "carlos", "revisionOrigin": "carlos", "page": null, "firstRelease": "1.0.0"},
  "editor": {"token": null, "readingToken": null},
  "urls": {"save": "", "draft": "", "invoke": "", "window": "", "report": "", "asset": "", "history": "", "form": ""},
  "questions": {"linkId": {"type": "text", "text": "", "page": "page-1", "group": null, "options": [{"code": "", "display": ""}], "required": false, "readOnly": false, "maxLength": 255}},
@@ -188,14 +192,14 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "waiting": {"linkId": "page-1, or empty when it has to be confirmed"},
  "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"],
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
- "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}},
+ "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}}, "denied": ["name of an operation"],
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],
  "undisplayed": [{"label": "", "text": "", "group": "answers"}],
  "notices": [{"severity": "info", "text": "", "url": null}],
- "draft": {"set": {}, "rows": {}, "saved": "2026-01-31T09:30:00", "page": "page-1", "isOlder": false}, "messages": {}, "clinic": {"today": "2026-01-31", "timeZone": "America/Toronto"}}
+ "draft": {"set": {}, "rows": {}, "saved": "2026-01-31T09:30:00", "page": "page-1", "isOlder": false}, "messages": {}, "clinic": {"today": "2026-01-31", "now": "2026-01-31T09:30:00-05:00", "timeZone": "America/Toronto"}}
 ```
 
-`behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. An operation has `"writes": true` when it changes the chart: after a lost answer the page cannot say that nothing has changed, and repeats it only with the same receipt. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
+`behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. An operation has `"writes": true` when it changes the chart: after a lost answer the page cannot say that nothing has changed, and repeats it only with the same receipt. Its `unavailable` is there too: the page shows these words of the package before the reason that the server gives for a refused write. `denied` lists the writes for which this user lacks a privilege; the page does not offer a button whose command carries one out. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
 
 A link with `"record": true` names the open record in the parameter `formId`. A save gives the record another number, so the page puts `record.id` of the last save into the address each time it opens the link. While there is none, an address that already has a `formId` is opened as it is, and one without it asks for a save first. A read-only view (`view=history`) without `formId` is refused.
 
@@ -212,8 +216,11 @@ A link with `"record": true` names the open record in the parameter `formId`. A 
 
 ```json
 {"record": {}, "token": "next token or null", "then": "stay", "rowKeys": {"group": ["7", "8"]}, "waiting": {"linkId": ""},
- "effects": [{"id": "", "state": "done"}, {"id": "", "state": "waiting", "on": ["saveExit"], "items": ["linkId"]}], "notices": []}
+ "effects": [{"id": "", "state": "done"}, {"id": "", "state": "waiting", "on": ["saveExit"], "items": ["linkId"]}],
+ "assigned": {"linkId": ["VALUE", "17"]}, "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}}, "notices": []}
 ```
+
+`assigned` holds the answers that effects of this save have assigned, as they are stored now; the page takes them as saved answers. `links` replaces the links of the page: it is what the page would have after opening the saved record, for this user and at this moment. So a step `open` after `submit` can name the record that was just saved.
 
 `rowKeys` holds the complete ordered keys of every repeating group after the save. Refusal: `{"error": {"code": "stale", "message": "", "items": [{"item": "linkId", "message": ""}], "confirm": [{"id": "", "message": ""}]}}` with 400 `invalid`, 403 `denied`, 409 `stale` or `conflict`, 422 `check`, 500 `uncertain`, 503 `unavailable`. The browser repeats a request that got no answer or a status of 500 and above, except 503, with the same receipt. Requests carry the `CSRF-TOKEN` header.
 

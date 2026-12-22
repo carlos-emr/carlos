@@ -29,6 +29,7 @@
             "edited": {"$ref": "#/$defs/moment"},
             "page": {"$comment": "Column that keeps the page of the last save, with its code for each page. The record opens there again.", "type": "object", "additionalProperties": false, "required": ["column", "codes"],
               "properties": {"column": {"$ref": "common.schema.json#/$defs/column"},
+                             "item": {"$comment": "Question that reads the stored code, for a condition on it. Nobody can edit it: every save writes the code of its page.", "$ref": "common.schema.json#/$defs/linkId"},
                              "codes": {"type": "object", "minProperties": 1, "maxProperties": 200, "propertyNames": {"$ref": "common.schema.json#/$defs/id"}, "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 255}}}},
             "readOnlyWhen": {"$comment": "Stored values that make a record read-only.", "type": "object", "additionalProperties": false, "required": ["column", "not"],
               "properties": {"column": {"$ref": "common.schema.json#/$defs/column"}, "not": {"type": "array", "items": {"type": ["string", "null"]}}}}
@@ -104,6 +105,8 @@
         "codec": {"$ref": "#/$defs/codec"},
         "yes": {"$comment": "Stored text of a chosen flagText value, and of a cleared one.", "type": "string", "maxLength": 32},
         "no": {"type": ["string", "null"], "maxLength": 32},
+        "readAsYes": {"$comment": "Further stored texts that are read as a chosen flagText value. What is written is always yes.",
+                      "type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 32}},
         "cleared": {"$comment": "What a deliberately cleared answer becomes.", "enum": ["null", "blank", "zero", "remove"]},
         "unset": {"$comment": "What an untouched answer becomes in a new record.", "enum": ["null", "blank", "zero", "absent"]},
         "format": {"$comment": "Date pattern of a dateText column.", "enum": ["yyyy-MM-dd", "yyyy/MM/dd", "dd/MM/yyyy", "dd-MM-yyyy", "MM/dd/yyyy", "typed"]},

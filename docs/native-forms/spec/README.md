@@ -32,6 +32,7 @@ Three version numbers are independent: the specification (`1.0.0`), the clinical
 * `string`/`text` with `controls.<linkId>.date` or `.number` is an original free-text column that normally holds a date or number. Any stored text is kept and shown. Such a date is typed, shown and stored with `order` (default `year-first`) and the separator `/` (default) or `-`. A `date` question can be typed and shown in the same ways, with `-` as the default, and is always stored as `yyyy-MM-dd`. `accept` of a text is `date`, `partial` (also a year, or a year and a month) or `text` (anything). For the last two `writes` is what the calendar enters instead of a full date, for example `MMM yyyy`.
 * `text` is the name of the question in messages, on generated pages and on paper. A question without it is called by the `label` of its control, which can have a translation, and otherwise by its `linkId`.
 * A column for whole numbers, decimal numbers or dates needs a question of type `decimal` or `date`: it would refuse other typed text only at the save. The compiler sees this when the field states its `codec`. It does not know the live columns, so an author compares the others with the table.
+* A tick box whose column holds text has the codec `flagText`: `yes` and `no` are the texts that are written. `readAsYes` lists further texts that are read as chosen, because another program or an import wrote them, for example `["on", "true", "1"]`. `ignoreCase` holds for all of them. A stored text that is none of these stays visible as it is and is not taken for a chosen or an empty box. An answer that nobody edits keeps its stored text.
 * `maxLength` belongs to the question, not to its control. `counter` only shows how much room the paper has.
 
 ### Layout
@@ -67,11 +68,36 @@ Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `prev
 
 `behaviour.events` starts a command on `open`, `change`, `click`, `doubleClick`, `focus`, `leave` or `key` of the listed questions. Its arguments can use `{"var": "item"}`, the question at which the event happened.
 
+A command of `open` runs once, at the opening. When an operation of the opening gives its rows later, the commands of `open` that use its result run again from their first step, and no others: after "Try again", and after the save that turns a new record into a saved one, for the operations whose `when` has become true with it. So a command that waits for a result does nothing else. A save that ends the work reads nothing. The page waits with it while a question that such a command changes has an answer that is not saved, so that nothing the clinician entered is replaced.
+
 `on` of a check or of a requirement names the moments at which it is looked at; without it that is `save`. `leavePage` is the moment before any other page opens. `nextPage` is only the command of that name, which is also the Next button of the navigation: going back, a tab and a command with a `page` step do not ask, as on the original pages. Both look at the questions of the page that is left, and only the browser does so: the server checks `save`, `complete` and `print`.
 
 The step `help` shows its content in a dialog. With `window` it opens in a window of its own, which stays beside the form and follows the answers.
 
-A step whose `when` is false is skipped. Cancelling `confirm`, `choose` or `ask` ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
+**A window for entries.** The step `enter` opens a window with fields of its own, for something that belongs elsewhere in the chart and has no place in the record, such as one injection:
+
+```json
+{"do": "enter", "title": "Injection", "as": "entry", "accept": "Save injection", "operation": "addInjection",
+ "sections": [{"title": "Result", "fields": [
+   {"id": "status", "label": "Status", "type": "choice", "control": "radio", "value": "given", "required": true,
+    "options": [{"label": "Completed", "value": "given"}, {"label": "Refused", "value": "refused"}]},
+   {"id": "provider", "label": "Provider", "type": "choice", "required": true, "value": {"fact": "provider.number"},
+    "from": {"rows": {"result": "colleagues"}, "label": {"var": "row", "field": "formattedName"}, "value": {"var": "row", "field": "number"}},
+    "options": [{"label": "Other", "value": "-1"}]},
+   {"id": "name", "label": "Name", "type": "text", "maxLength": 60, "required": true, "when": {"eq": [{"var": "entry", "field": "provider"}, "-1"]}}]}],
+ "input": {"status": {"var": "entry", "field": "status"}, "provider": {"var": "entry", "field": "provider"}, "extension.providerName": {"var": "entry", "field": "name"}}}
+```
+
+* The entries are never part of the record: not in an answer, a draft, the history or a report. They are gone when the window closes, and a window with changed entries asks before it closes.
+* A field whose `when` is false is not offered and has no value. An input that reads nothing but such fields is not sent. `when` can read the fields before its own. `value` is what the field holds when the window opens. Rows of `from` stand before the `options`; when they cannot be read, the window says so and still offers the others.
+* With `operation`, a write of `behaviour.operations`, the button of the window carries it out and is the confirmation, so no step `confirm` is needed. The window stays open with all entries until the write has succeeded. After a refusal it shows the reason. After a lost answer the entries are locked, and only the same request can be repeated, with the same receipt.
+* `required`, `maxLength` and the types help the clinician. What decides is the operation: it checks every value again, and what the package fixes there cannot be sent by a window.
+* Steps after the window read the entries in the same way, for example to read a list again. If that reading fails, the page says that the entry was saved and that the list is the earlier one.
+* Without `operation` the button only closes the window, and the entries are values for the next steps.
+
+A button whose command writes is not offered in a record that is only read, nor to a user who lacks a privilege of that operation.
+
+A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask` or `enter` ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
 
 ### Copies
 
@@ -97,6 +123,8 @@ A copy moves the exact text, and nobody can correct the locked question. So the 
 `entries[0]` is the form. More entries are presets of it: they share its history and differ in `parameters`. `offerNew` and `order` are defaults that the site's Select Forms screen overrides. `aliases.names`, `classes` and `paths` are the original identities. They are matched exactly, must be unique across the installed generation, and select a definition; they never select a file. An address alias states which request parameter carries the patient and the record if they are not `demographic_no` and `formId`.
 
 **Addresses and names need a grant.** The compiler cannot know whether an address belongs to a page that CARLOS itself still serves. So the site's [`policy.json`](runtime.md#installed-generation) lists in `addresses` every `aliases.paths[].path` and in `names` every entry of `aliases.names` and `aliases.classes`, like the `operations`, `settings` and `sources`. Without a grant the package is `NOT_APPROVED` and the message names what is missing.
+
+**Words of old records.** A record keeps the words under which it began. `presentations` names an alternate for the origins of the first revision, and the first entry that fits is used: `carlos` is a record that the engine began, `oscar19` a verified import from OSCAR 19, `unknown` a record of the earlier program, for which nobody noted where it was written. These three are all that the engine can tell apart. A later revision has the origin of the record that it continues, also when its answers were edited, so an edit never puts the words of today over an answer to the old ones. A new record always gets the primary presentation. `when` narrows the choice and can read only what stays the same as long as the record exists: a question that nobody can edit and nothing calculates, `origin`, `created` and `savedBefore`. A single sentence that changed needs no alternate: [`savedBefore`](expressions.md) chooses it.
 
 `history.sources` can only name a source that the storage of the package or of one of its alternates reads. The chart would list records of any other source, and none of them could be opened.
 

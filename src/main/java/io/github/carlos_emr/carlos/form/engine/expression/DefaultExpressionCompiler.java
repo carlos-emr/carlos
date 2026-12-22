@@ -36,6 +36,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
 /**
@@ -48,6 +49,8 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     private static final int NODES = 5000;
     private static final int ARGUMENTS = 1000;
     private static final int LITERAL_DIGITS = 15;
+    /** What a database keeps in a date column that has to have a value. */
+    private static final Pattern NOTHING_RECORDED = Pattern.compile("0000-00-00( 00:00:00(\\.0+)?)?");
     private static final Set<String> COMPARISONS = Set.of("eq", "ne", "lt", "le", "gt", "ge");
     private static final String FIELD = "field";
     private static final String RELEASE = "release";
@@ -55,7 +58,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     private static final String SAVED_BEFORE = "savedBefore";
     private static final Map<String, ValueType> RECORD = Map.of("isNew", ValueType.BOOLEAN, "isReadOnly", ValueType.BOOLEAN,
             "isLatest", ValueType.BOOLEAN, "created", ValueType.DATE, "edited", ValueType.DATE, "author", ValueType.TEXT,
-            "id", ValueType.TEXT, "origin", ValueType.TEXT, "page", ValueType.TEXT);
+            "id", ValueType.TEXT, "origin", ValueType.TEXT, "revisionOrigin", ValueType.TEXT, "page", ValueType.TEXT);
 
     @Override
     public Expression compile(JsonNode source, ExpressionScope scope, ValueType expected, String file, String pointer)
@@ -154,6 +157,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             return switch (name) {
                 case "item" -> read(Kind.ITEM, value, null, at, scope::item, (context, key) -> context.item(key), site);
                 case "column" -> read(Kind.COLUMN, value, null, at, scope::column, (context, key) -> context.column(key), site);
+                case "written" -> read(Kind.WRITTEN, value, null, at, scope::written, (context, key) -> recorded(context.written(key)), site);
                 case "stored" -> read(Kind.STORED, value, null, at, scope::item, (context, key) -> context.stored(key), site);
                 case "fact" -> read(Kind.FACT, value, null, at, scope::fact, (context, key) -> context.fact(key), site);
                 case "derived" -> read(Kind.DERIVED, value, null, at, scope::derived, (context, key) -> context.derived(key), site);
@@ -216,6 +220,10 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             var typed = read(Kind.VARIABLE, value, field, at, key -> site.scope.variable(key, field),
                     (context, key) -> member(context.variable(key), field), site);
             return new Typed(typed.type, typed.node, new Rows(output -> site.scope.variable(value.textValue(), output), null));
+        }
+
+        private static String recorded(String text) {
+            return text == null || NOTHING_RECORDED.matcher(text).matches() ? null : text;
         }
 
         private static Object member(Object value, String field) {
