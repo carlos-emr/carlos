@@ -118,3 +118,8 @@ class Paper:
         left = max((right for _, right in beside if right <= x + near), default=-air)
         right = min((left for left, right in beside if left > x + near), default=self.width + air)
         return left + air, right - air
+
+    def inside(self, x, y, size, least):
+        """x, or where the ruled column begins that stands less than this behind it: a print can begin a text in front of the left line of its own box."""
+        behind = min(((left, right) for left, right in self.lines(y, size) if left > x + BESIDE * self.point), default=None)
+        return x if behind is None or behind[0] - x >= least else round(behind[1] + AIR * self.point, 2)

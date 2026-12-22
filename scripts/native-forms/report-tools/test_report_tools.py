@@ -254,6 +254,11 @@ class Columns(Folder):
         self.assertEqual([(88, 37)], self.width('name : right, 88, 30, 0, BaseFont.HELVETICA, 8\n'))
         self.assertEqual([(152, 38)], self.width('name : left, 152, 30, 0, BaseFont.HELVETICA, 8\n'), 'the last column ends at the edge')
 
+    def test_a_text_that_begins_in_front_of_its_own_box_moves_into_it(self):
+        area = 'name : left, {}, 36, 0, BaseFont.HELVETICA, 8, _, 88, 10, 8\n'
+        self.assertEqual([(51.2, 37)], self.width(area.format(42)), '0.7 behind the line, which ends at 50.5: it is the left one of the box')
+        self.assertEqual([(6, 43)], self.width(area.format(6)), 'the greater part is in front of the line')
+
     def test_another_text_counts_only_in_the_same_column(self):
         two = 'name : {}, 70, 30, 0, BaseFont.HELVETICA, 8\nspare_1 : {}, {}, 30, 0, BaseFont.HELVETICA, 8\n'
         self.assertEqual([(70, 38), (100, 49)], self.width(two.format('center', 'left', 100)), 'a line stands between them')

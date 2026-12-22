@@ -57,6 +57,7 @@ MARGIN = 6  # points at the edge that printers leave white
 TICK, TICK_BOX = .75, 16  # width of a tick as a part of its size, and points of the largest box to tick
 KINDS = 'size', 'column', 'word', 'neighbour', 'edge'
 DATES = ['31/12/2026', '2026-12-31']
+NOTE = 'Hypertension'  # a text of several lines can be anything, but one word has to fit
 ORDINARY = [(re.compile(pattern, re.IGNORECASE), values) for pattern, values in (
     (r'\b(tele)?phone|\bfax\b|\btel\b', ['604-555-0199 x1234']),
     (r'\be-?mail', ['fake.patient@example.org']),
@@ -147,8 +148,10 @@ class Package:
             return offered + ['2026-12-31']
         if kind == 'decimal':
             return offered + ['102.5']
-        if kind in ('boolean', 'text'):
+        if kind == 'boolean':
             return offered
+        if kind == 'text':
+            return offered + [NOTE]
         text = question.get('text')
         text = text if isinstance(text, str) else re.sub(r'(?<=[a-z])(?=[A-Z])|_|(?<=\D)(?=\d)', ' ', name)
         values = next((values for pattern, values in ORDINARY if pattern.search(text)), None)
