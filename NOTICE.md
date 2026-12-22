@@ -67,10 +67,13 @@ Pages, screenshots and result tables added to `docs/` since February 2026 are
 under [CC BY 4.0](LICENSES/CC-BY-4.0.txt), copyright CARLOS Contributors.
 [`docs/REUSE.toml`](docs/REUSE.toml) lists them. The clean-room evidence in
 `docs/security/cleanroom/` is under AGPL-3.0-or-later instead, recorded in the
-same file. Code samples keep the licence of the code they come from. Older
-documents keep their original terms, and material from other organizations, such
-as the Ministry of Health manuals in `docs/billing/`, stays under its owner's
-terms.
+same file. This replaces the GPL-2.0-or-later statement in that folder's
+`oneid-6440/README.md`, which cannot be edited because the clean-room check
+protects it.
+
+Code samples keep the licence of the code they come from. Older documents keep
+their original terms, and material from other organizations, such as the Ministry
+of Health manuals in `docs/billing/`, stays under its owner's terms.
 
 ## Trademark Notice
 
