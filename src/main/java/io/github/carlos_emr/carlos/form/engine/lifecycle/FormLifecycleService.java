@@ -91,7 +91,7 @@ public class FormLifecycleService implements FormLifecycle {
     public void draft(LoggedInInfo user, HttpSession session, String token, AnswerPatch patch) throws FormRefusal {
         readable(user, () -> editors.alone(session, user, token, editor -> {
             records.requireAccess(user, editor.opening().demographicNo(), "w");
-            drafts.keep(editor, patch);
+            drafts.keep(user, editor, patch);
             return null;
         }));
     }

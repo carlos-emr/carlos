@@ -426,17 +426,18 @@ public class PlanEvaluator {
         return found;
     }
 
-    /** Results that come only from prefilled answers which are not saved yet. They wait together with them. */
+    /**
+     * Results that nothing in this editor changed and that come from a prefilled answer which is not saved yet. They are
+     * saved together with it, so a record never holds a result without the answer behind it.
+     */
     Set<String> waitingResults(Evaluation work, Set<String> waiting) {
         var found = new LinkedHashSet<String>();
         if (waiting.isEmpty()) return found;
-        var calculations = work.plan().behaviour().calculations();
-        for (String item : calculations.keySet()) {
-            if (work.question(Place.of(item)).group() != null || work.submitted().containsKey(Place.of(item)) || work.isChanged(item)) continue;
-            var answered = PlanIndex.of(work.plan()).sources().get(item).stream().filter(source -> source.kind() != Kind.RESULT)
-                    .filter(source -> source.kind() != Kind.ITEM || !calculations.containsKey(source.name())
-                            && AnswerValues.isRecorded(work.now(Place.of(source.name())))).toList();
-            if (!answered.isEmpty() && answered.stream().allMatch(source -> waiting.contains(source.name()))) found.add(item);
+        for (String item : work.plan().behaviour().order()) {
+            if (!work.plan().behaviour().calculations().containsKey(item) || work.question(Place.of(item)).group() != null
+                    || work.submitted().containsKey(Place.of(item)) || work.isChanged(item)) continue;
+            if (PlanIndex.of(work.plan()).sources().get(item).stream().filter(source -> source.kind() == Kind.ITEM)
+                    .anyMatch(source -> waiting.contains(source.name()) || found.contains(source.name()))) found.add(item);
         }
         return found;
     }
