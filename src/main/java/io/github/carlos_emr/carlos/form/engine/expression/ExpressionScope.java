@@ -58,6 +58,11 @@ public interface ExpressionScope {
 
     boolean isGroup(String linkId);
 
+    /** Repeating group of a question, null for any other question. Only messages need it. */
+    default String groupOf(String linkId) {
+        return null;
+    }
+
     /** Release of the package whose expressions these are, null when it is not known. */
     default String release() {
         return null;

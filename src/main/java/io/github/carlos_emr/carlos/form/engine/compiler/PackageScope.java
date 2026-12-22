@@ -206,6 +206,12 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
     }
 
     @Override
+    public String groupOf(String linkId) {
+        var question = names.questions.get(linkId);
+        return question == null ? null : question.group();
+    }
+
+    @Override
     public String release() {
         return names.release;
     }

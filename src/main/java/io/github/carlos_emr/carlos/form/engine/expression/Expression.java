@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.expression;
 
+import java.util.Map;
 import java.util.Set;
 
 /** A checked expression. Immutable and safe for concurrent use. */
@@ -36,6 +37,15 @@ public interface Expression {
      * @see ExpressionScope#isNumber
      */
     boolean readsNumber();
+
+    /**
+     * Texts that are written in the expression and can be its value, by their JSON pointer in the file: the results of {@code if},
+     * {@code cases}, {@code map} and {@code bands}, or the expression itself. Whoever takes only certain texts can refuse any other one
+     * before a patient needs it.
+     */
+    default Map<String, String> literals() {
+        return Map.of();
+    }
 
     /**
      * Value for one context, {@code null} when missing.

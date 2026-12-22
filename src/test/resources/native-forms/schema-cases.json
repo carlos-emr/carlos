@@ -15,7 +15,7 @@
     {"schema": "layout", "value": {"pages": [{"id": "a", "label": "A", "items": [{"kind": "field"}]}]}, "pointer": "/pages/0/items/0", "message": "needs \"item\""},
     {"schema": "layout", "value": {"pages": [{"id": "a", "label": "A", "items": [{"kind": "element"}]}]}, "pointer": "/pages/0/items/0", "message": "needs \"tag\""},
     {"schema": "layout", "value": {"pages": [{"id": "a", "label": "A", "items": [{"kind": "field", "item": "x", "onclick": "x"}]}]}, "pointer": "/pages/0/items/0/onclick", "message": "unknown entry \"onclick\""},
-    {"schema": "layout", "value": {"pages": [{"id": "a", "label": "A", "items": [{"item": "x"}]}]}, "pointer": "/pages/0/items/0", "message": "must have exactly one of its 11 forms"},
+    {"schema": "layout", "value": {"pages": [{"id": "a", "label": "A", "items": [{"item": "x"}]}]}, "pointer": "/pages/0/items/0", "message": "needs \"kind\""},
     {"schema": "layout", "value": {"pages": [{"id": "a", "label": "A", "items": [7]}]}, "pointer": "/pages/0/items/0", "message": "must be object or string"},
     {"schema": "layout", "value": {"pages": [{"id": "a", "label": {"text": "key", "value": 1}}]}, "pointer": "/pages/0/label", "message": "must have exactly one of its 3 forms"},
     {"schema": "layout", "value": {"pages": [{"id": "a", "label": {"text": "key", "other": 1}}]}, "pointer": "/pages/0/label/other", "message": "unknown entry \"other\""},

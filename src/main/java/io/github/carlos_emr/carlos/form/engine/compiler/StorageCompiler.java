@@ -93,7 +93,7 @@ final class StorageCompiler {
         }
         var fields = fields(record, reserved);
         var columns = new LinkedHashMap<String, FixedColumn>();
-        for (var column : storage.at("columns").entries()) {
+        check.each(storage.at("columns"), column -> {
             if (!reserved.add(column.key()) || owners.containsKey(column.key())) throw column.error(Code.REFERENCE, "\"" + column.key() + "\" has another purpose already");
             var value = check.shown(column.at("value"), check.scope());
             var codec = codec(column);
@@ -105,7 +105,7 @@ final class StorageCompiler {
                 throw column.at("value").error(Code.COVERAGE, "needs \"slice\" with the length of the column, because a longer text stops every save");
             }
             columns.put(column.key(), new FixedColumn(column.key(), "revision".equals(column.text("set", null)), value, codec, isWhole ? 0 : longest, isWhole));
-        }
+        });
         return new Storage(backend, storage.text("source", null), record, Collections.unmodifiableMap(children), Collections.unmodifiableMap(fields),
                 Collections.unmodifiableMap(columns), retained(reserved, columns.keySet()), storage.flag("xmlArchive", false));
     }
@@ -213,9 +213,9 @@ final class StorageCompiler {
     private Map<String, Field> fields(RecordColumns record, Set<String> reserved) throws SpecException {
         var questions = check.scope().names().questions();
         var result = new LinkedHashMap<String, Field>();
-        for (var entry : storage.at("fields").entries()) {
+        check.each(storage.at("fields"), entry -> {
             var question = questions.get(entry.key());
-            if (question == null && otherQuestions.contains(entry.key())) continue;
+            if (question == null && otherQuestions.contains(entry.key())) return;
             if (question == null) throw entry.unknown("question");
             var field = field(entry, question);
             if (field.column() != null && reserved.contains(field.column()) && !isMoment(record, field)) throw entry.error(Code.REFERENCE, "\"" + field.column() + "\" has another purpose already");
@@ -228,9 +228,9 @@ final class StorageCompiler {
             }
             others.add(field);
             result.put(question.linkId(), field);
-        }
+        });
         for (var question : questions.values()) {
-            if (!result.containsKey(question.linkId()) && !isMoment(record.created(), question.linkId()) && !isMoment(record.edited(), question.linkId())
+            if (!storage.at("fields").at(question.linkId()).exists() && !isMoment(record.created(), question.linkId()) && !isMoment(record.edited(), question.linkId())
                     && (record.page() == null || !question.linkId().equals(record.page().item()))) {
                 throw storage.at("fields").error(Code.COVERAGE, "\"" + question.linkId() + "\" has no field");
             }

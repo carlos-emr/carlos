@@ -321,7 +321,7 @@ class HostilePackageUnitTest {
     @Test
     @DisplayName("should refuse a manifest that does not list exactly the site settings in use")
     void shouldRefuse_forUndeclaredSetting() {
-        var reads = SamplePackage.of("visit-check").set("behaviour", "/prefill/0/value", "{'fact': 'site.setting.FAKE_ward'}");
+        var reads = SamplePackage.of("visit-check").set("behaviour", "/prefill/0/value", "{'fact': 'site.setting.FAKE_ward'}").set("behaviour", "/prefill/0/overflow", "'blank'");
         reads.write(directory);
         assertThat(refusal().toString()).isEqualTo("REFERENCE manifest.json#/requires/settings: must list exactly the settings that the package uses: site.setting.FAKE_ward");
         reads.set("manifest.json", "/requires/settings", "['site.setting.FAKE_ward', 'user.setting.FAKE_unused']").write(directory);

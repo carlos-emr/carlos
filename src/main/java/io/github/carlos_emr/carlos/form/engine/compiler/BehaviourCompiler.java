@@ -62,6 +62,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** Checks and compiles the behaviour file. Commands and events only run in the browser and are checked, not kept. */
 final class BehaviourCompiler {
@@ -100,10 +101,20 @@ final class BehaviourCompiler {
         var order = EvaluationOrder.of(mentions);
         for (var value : derived.entries()) if (!order.contains(value.key())) throw value.error(Code.CYCLE, "depends on its own result");
         var compiled = new LinkedHashMap<String, Expression>();
+        var wrong = new HashSet<String>();
         for (var name : order) {
+            // What reads a value with a problem has this problem and not one of its own.
+            if (!Collections.disjoint(mentions.get(name), wrong)) {
+                wrong.add(name);
+                continue;
+            }
             var value = derived.at(name);
             String declared = value.text("type", null);
             var expression = check.expression(value.at("value"), check.scope(), declared == null ? null : ValueType.valueOf(declared.toUpperCase(Locale.ROOT)));
+            if (check.isUnknown(expression)) {
+                wrong.add(name);
+                continue;
+            }
             if (expression.type() == ValueType.ROWS || declared == null && expression.type() == ValueType.MISSING) throw value.error(Code.TYPE, "needs a value with a type");
             compiled.put(name, expression);
             if (expression.readsNumber()) names.numbers().add(DERIVED + name);
@@ -124,10 +135,13 @@ final class BehaviourCompiler {
         for (var name : behaviour.at("derived").entries()) reads(DERIVED + name.key(), derived.get(name.key()));
         var copies = copies(calculations);
         var order = EvaluationOrder.of(inputs);
-        for (var name : inputs.keySet()) if (!order.contains(name)) throw behaviour.error(Code.CYCLE, "\"" + name + "\" depends on its own result");
+        for (var name : inputs.keySet()) {
+            // What only reads a result of the circle has no order either, but correcting it would not help.
+            if (!order.contains(name) && needsItself(name, inputs)) throw result(name).error(Code.CYCLE, '"' + name + "\" depends on its own result");
+        }
         var choices = choices();
         var dependencies = dependencies();
-        requireEnd(choices, dependencies);
+        if (check.isSound()) requireEnd(choices, dependencies);
         return new Behaviour(prefill(), live(), chartRefresh(), derived, calculations, choices, dependencies, copies, checks(submissions.keySet()),
                 operations(derived), effects(submissions.keySet()), submissions, lifecycle(submissions.keySet()), links(), List.copyOf(order), browser());
     }
@@ -136,7 +150,7 @@ final class BehaviourCompiler {
 
     private List<Prefill> prefill() throws SpecException {
         var result = new ArrayList<Prefill>();
-        for (var entry : behaviour.at("prefill").entries()) {
+        check.each(behaviour.at("prefill"), entry -> {
             var question = single(entry.at("item"));
             var overflow = entry.at("overflow");
             boolean isText = question.type() == Type.STRING || question.type() == Type.TEXT;
@@ -159,7 +173,7 @@ final class BehaviourCompiler {
             result.add(new Prefill(question.linkId(), value,
                     loaded(entry.at("when"), check.condition(entry.at("when"), scope)), entry.text("record", "always"), entry.text("overflow", "refuse"),
                     check.message(entry.at("missing"), scope)));
-        }
+        });
         return List.copyOf(result);
     }
 
@@ -176,7 +190,7 @@ final class BehaviourCompiler {
 
     private Map<String, Expression> live() throws SpecException {
         var result = new LinkedHashMap<String, Expression>();
-        for (var entry : behaviour.at("live").entries()) {
+        check.each(behaviour.at("live"), entry -> {
             var question = single(entry.at("item"));
             var value = loaded(entry.at("value"), check.answer(entry.at("value"), scope, question));
             if (result.put(question.linkId(), value) != null) throw entry.at("item").error(Code.REFERENCE, "is listed twice");
@@ -184,7 +198,7 @@ final class BehaviourCompiler {
             for (var reader : inputs.keySet()) {
                 if (!byCommand.contains(reader)) requireUnread(entry.at("item"), question, reader, "is not made again when the chart value replaces this answer");
             }
-        }
+        });
         return Collections.unmodifiableMap(result);
     }
 
@@ -236,14 +250,14 @@ final class BehaviourCompiler {
 
     private Map<String, Calculation> calculations() throws SpecException {
         var result = new LinkedHashMap<String, Calculation>();
-        for (var entry : behaviour.at("calculations").entries()) {
+        check.each(behaviour.at("calculations"), entry -> {
             var question = check.question(entry.at("item"));
             var value = check.answer(entry.at("value"), check.place(List.of(question.linkId())), question);
             var calculation = new Calculation(question.linkId(), value, !"command".equals(entry.text("mode", "automatic")), isLocked(entry), entry.text("missing", "clear"));
             if (result.put(question.linkId(), calculation) != null) throw entry.at("item").error(Code.REFERENCE, "\"" + question.linkId() + "\" is calculated twice");
             if (!calculation.automatic()) byCommand.add(question.linkId());
             reads(question.linkId(), value);
-        }
+        });
         return Collections.unmodifiableMap(result);
     }
 
@@ -255,7 +269,7 @@ final class BehaviourCompiler {
         var result = new ArrayList<Copy>();
         var always = new HashSet<String>();
         var targets = new HashSet<String>();
-        for (var entry : behaviour.at("copies").entries()) {
+        check.each(behaviour.at("copies"), entry -> {
             var from = check.question(entry.at("from"));
             var to = check.question(entry.at("to"));
             requireSameNotation(entry, from, to);
@@ -270,7 +284,7 @@ final class BehaviourCompiler {
             result.add(new Copy(from.linkId(), to.linkId(), when));
             reads(to.linkId(), when);
             inputs.get(to.linkId()).add(from.linkId());
-        }
+        });
         return List.copyOf(result);
     }
 
@@ -309,7 +323,7 @@ final class BehaviourCompiler {
     private List<Choice> choices() throws SpecException {
         var result = new ArrayList<Choice>();
         var mirrored = new HashSet<String>();
-        for (var entry : behaviour.at("choices").entries()) {
+        check.each(behaviour.at("choices"), entry -> {
             boolean isMirror = "mirror".equals(entry.text("relation", "exclusive"));
             var groups = new HashSet<String>();
             for (var member : entry.at("members").entries()) {
@@ -328,18 +342,18 @@ final class BehaviourCompiler {
             }
             result.add(new Choice(check.questions(entry.at("members")), isMirror, entry.flag("required", false),
                     check.message(entry.at("label"), scope)));
-        }
+        });
         return List.copyOf(result);
     }
 
     private List<Dependency> dependencies() throws SpecException {
         var result = new ArrayList<Dependency>();
-        for (var entry : behaviour.at("dependencies").entries()) {
+        check.each(behaviour.at("dependencies"), entry -> {
             var items = check.questions(entry.at("items"));
             var place = check.place(items);
             result.add(new Dependency(items, check.condition(entry.at("when"), place), Dependency.Effects.valueOf(entry.text("effect", "").toUpperCase(Locale.ROOT)),
                     "clear".equals(entry.text("otherwise", "keep")), entry.texts("on", "save"), check.message(entry.at("message"), place)));
-        }
+        });
         return List.copyOf(result);
     }
 
@@ -390,14 +404,14 @@ final class BehaviourCompiler {
 
     /** The questions whose answers this rule can take away. */
     private Set<String> cleared(Dependency dependency) {
-        var result = new LinkedHashSet<String>();
-        if (!dependency.clear() || dependency.effect() == Dependency.Effects.LOCK) return result;
-        for (var item : dependency.items()) {
-            var group = scope.names().groups().get(item);
-            if (group == null) result.add(item);
-            else result.addAll(group.items());
-        }
-        return result;
+        return dependency.clear() && dependency.effect() != Dependency.Effects.LOCK ? new LinkedHashSet<>(dependency.items()) : Set.of();
+    }
+
+    /** The entry that gives a result: a derived value, a calculation or a copy. */
+    private Cursor result(String name) {
+        if (name.startsWith(DERIVED)) return behaviour.at("derived").at(name.substring(DERIVED.length()));
+        return Stream.concat(behaviour.at("calculations").entries().stream().filter(entry -> name.equals(entry.text("item", null))),
+                behaviour.at("copies").entries().stream().filter(entry -> name.equals(entry.text("to", null)))).findFirst().orElse(behaviour);
     }
 
     private static boolean needsItself(String name, Map<String, Set<String>> needs) {
@@ -415,22 +429,31 @@ final class BehaviourCompiler {
     private List<Check> checks(Set<String> submissions) throws SpecException {
         var result = new ArrayList<Check>();
         var ids = new HashSet<String>();
-        for (var entry : behaviour.at("checks").entries()) {
+        check.each(behaviour.at("checks"), entry -> {
             if (!ids.add(entry.text("id", null))) throw entry.at("id").error(Code.REFERENCE, "is used by two checks");
             var items = check.questions(entry.at("items"));
             var place = check.place(items);
             result.add(new Check(entry.text("id", null), check.condition(entry.at("valid"), place), items,
                     Check.Severity.valueOf(entry.text("severity", "error").toUpperCase(Locale.ROOT)), entry.texts("on", "save"),
-                    !"always".equals(entry.text("scope", items.isEmpty() ? "always" : "edited")), check.message(entry.at("message"), place)));
-        }
+                    !"always".equals(entry.text("scope", usualScope(entry))), check.message(entry.at("message"), place)));
+        });
         return List.copyOf(result);
+    }
+
+    /**
+     * Without questions of its own a check is about the whole form. And a form that is saved today and completed tomorrow has no edited
+     * answers tomorrow, so a check that only the completion makes looks at all of them.
+     */
+    private static String usualScope(Cursor check) {
+        var on = check.texts("on", "save");
+        return check.at("items").entries().isEmpty() || on.contains("complete") && !on.contains("save") ? "always" : "edited";
     }
 
     // ---- operations
 
     private Map<String, OperationUse> operations(Map<String, Expression> derived) throws SpecException {
         var result = new LinkedHashMap<String, OperationUse>();
-        for (var entry : behaviour.at("operations").entries()) {
+        check.each(behaviour.at("operations"), entry -> {
             var operation = scope.names().operations().get(entry.key());
             boolean onOpen = "open".equals(entry.text("load", "open"));
             if (operation.kind() == FormOperation.Kind.WRITE && onOpen) throw entry.error(Code.REFERENCE, "changes the chart and needs \"load\": \"demand\"");
@@ -442,7 +465,7 @@ final class BehaviourCompiler {
             Checker.requireAgreement(entry, operation, input);
             result.put(entry.key(), new OperationUse(entry.key(), operation.id(), Collections.unmodifiableMap(input), onOpen,
                     check.condition(entry.at("when"), scope), check.message(entry.at("unavailable"), scope), arguments(entry)));
-        }
+        });
         requireOrder(result, derived);
         return Collections.unmodifiableMap(result);
     }
@@ -543,7 +566,7 @@ final class BehaviourCompiler {
 
     private Map<String, Link> links() throws SpecException {
         var result = new LinkedHashMap<String, Link>();
-        for (var entry : behaviour.at("links").entries()) {
+        check.each(behaviour.at("links"), entry -> {
             String target = entry.text("to", "");
             var ports = catalogue.link(target);
             if (ports == null) throw entry.at("to").error(Code.UNSUPPORTED, "This version of CARLOS has no link \"" + target + '"');
@@ -556,7 +579,7 @@ final class BehaviourCompiler {
             else Checker.requireInputs(entry, ports, values.keySet());
             result.put(entry.key(), new Link(target, Collections.unmodifiableMap(values), entry.text("asset", null),
                     entry.number("width", WINDOW_WIDTH), entry.number("height", WINDOW_HEIGHT)));
-        }
+        });
         return Collections.unmodifiableMap(result);
     }
 
@@ -599,7 +622,7 @@ final class BehaviourCompiler {
 
     /** An event gives its command the question that it happened on as {@code {"var":"item"}}. */
     void events(CommandCompiler commands) throws SpecException {
-        for (var event : behaviour.at("events").entries()) {
+        check.each(behaviour.at("events"), event -> {
             String on = event.text("on", "");
             var items = event.at("items");
             boolean key = on.equals("key");
@@ -610,7 +633,7 @@ final class BehaviourCompiler {
                 var question = check.question(item);
                 commands.use(event.at("command"), check.place(List.of(question.linkId())).with("item", Variable.of(question)), check);
             }
-        }
+        });
     }
 
     /** What the page needs: no prefill and no effects, and of an operation when and on which condition it is loaded, whether it writes and the words for a refused write, and the inputs that read unsaved answers. */
@@ -624,6 +647,11 @@ final class BehaviourCompiler {
                     entry.entries().forEach(item -> live.addObject().set("item", item.at("item").node()));
                 }
                 case "lifecycle" -> result.set(entry.key(), entry.node().deepCopy());
+                case "checks" -> {
+                    // The page and the server have to agree on what a check without a scope looks at.
+                    var checks = result.putArray(entry.key());
+                    for (var each : entry.entries()) checks.add(((ObjectNode) each.node().deepCopy()).put("scope", each.text("scope", usualScope(each))));
+                }
                 case "chartRefresh" -> result.set(entry.key(), ((ObjectNode) entry.node()).deepCopy().without(List.of("items")));
                 case "operations" -> {
                     var operations = result.putObject(entry.key());

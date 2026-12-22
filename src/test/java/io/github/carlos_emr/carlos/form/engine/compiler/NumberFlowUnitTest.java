@@ -59,7 +59,7 @@ class NumberFlowUnitTest {
 
     private static SamplePackage visit() {
         return SamplePackage.of("visit-check").set("behaviour", "/operations", "{'doctors': {'operation': 'directory.provider@1'}}")
-                .set("behaviour", "/derived/card", "{'value': {'fact': 'patient.hin'}}");
+                .set("manifest.json", "/requires/operations", "['directory.provider@1']").set("behaviour", "/derived/card", "{'value': {'fact': 'patient.hin'}}");
     }
 
     /** Every expression ends in a place where somebody reads the result. The last column is the place of the slice. */

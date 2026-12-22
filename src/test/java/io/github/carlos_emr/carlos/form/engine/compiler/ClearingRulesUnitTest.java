@@ -66,7 +66,7 @@ class ClearingRulesUnitTest {
             2 | {'dependencies': [{'items': ['comments'], 'when': {'missing': {'item': 'contactMethod'}}, 'effect': 'show', 'otherwise': 'clear'}, {'items': ['contactMethod'], 'when': {'answered': {'item': 'comments'}}, 'effect': 'show', 'otherwise': 'clear'}]}
             2 | {'dependencies': [{'items': ['comments'], 'when': {'missing': {'item': 'contactMethod'}}, 'effect': 'show', 'otherwise': 'clear'}, {'items': ['contactMethod'], 'when': {'missing': {'item': 'comments'}}, 'effect': 'show', 'otherwise': 'clear'}]}
             3 | {'dependencies': [{'items': ['nextVisitWeeks'], 'when': {'answered': {'item': 'comments'}}, 'effect': 'show', 'otherwise': 'clear'}, {'items': ['comments'], 'when': {'missing': {'item': 'comments'}}, 'effect': 'show', 'otherwise': 'clear'}]}
-            2 | {'dependencies': [{'items': ['medicines'], 'when': {'lt': [{'countRows': ['medicines']}, 3]}, 'effect': 'show', 'otherwise': 'clear'}]}
+            2 | {'dependencies': [{'items': ['medicineDose'], 'when': {'lt': [{'countRows': {'rows': 'medicines'}}, 3]}, 'effect': 'show', 'otherwise': 'clear'}]}
             2 | {'dependencies': [{'items': ['medicineDose'], 'when': {'missing': {'item': 'medicineDose'}}, 'effect': 'show', 'otherwise': 'clear'}]}
             2 | {'choices': [{'members': ['tobaccoNever', 'medicineChanged'], 'relation': 'mirror'}], 'dependencies': [{'items': ['tobaccoNever', 'medicineChanged'], 'when': {'not': {'item': 'medicineChanged'}}, 'effect': 'show', 'otherwise': 'clear'}]}
             """)

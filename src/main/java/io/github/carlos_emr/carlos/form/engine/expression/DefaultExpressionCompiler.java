@@ -30,6 +30,7 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -73,7 +74,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             throw new SpecException(Code.COVERAGE, file, root.origin.cut, "shortens the number of a person, a practice or a telephone, which is then the number of somebody else. "
                     + "Give the whole number, or write \"part\" instead of \"slice\" where a part is meant, such as an area code");
         }
-        return new Compiled(root.type, Collections.unmodifiableSet(compilation.references), root.origin.isNumber, root.node);
+        return new Compiled(root.type, Collections.unmodifiableSet(compilation.references), root.origin.isNumber, root.origin.literals, root.node);
     }
 
     /** Evaluates to a value of its type, or null. */
@@ -85,7 +86,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     /** What one evaluation reads: the context, and the row of the innermost loop. */
     private record Frame(EvaluationContext context, Map<String, Object> row, WorkLimit work) { }
 
-    private record Compiled(ValueType type, Set<Reference> references, boolean readsNumber, Node node) implements Expression {
+    private record Compiled(ValueType type, Set<Reference> references, boolean readsNumber, Map<String, String> literals, Node node) implements Expression {
         @Override
         public Object evaluate(EvaluationContext context) {
             return node.value(new Frame(context, null, context.work()));
@@ -97,12 +98,25 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
      *
      * @param isNumber whether the number of a person, a practice or a telephone is in it
      * @param cut place of a {@code slice} that shortened such a number, or null. Comparing with the result is harmless, showing it is not
+     * @param literals written texts that can be the value, by their place
      */
-    private record Origin(boolean isNumber, String cut) {
-        private static final Origin PLAIN = new Origin(false, null);
+    private record Origin(boolean isNumber, String cut, Map<String, String> literals) {
+        private static final Origin PLAIN = new Origin(false, null, Map.of());
+
+        Origin(boolean isNumber, String cut) {
+            this(isNumber, cut, Map.of());
+        }
 
         Origin and(Origin other) {
-            return new Origin(isNumber || other.isNumber, cut == null ? other.cut : cut);
+            if (other == PLAIN || this == PLAIN) return this == PLAIN ? other : this;
+            var both = new LinkedHashMap<>(literals);
+            both.putAll(other.literals);
+            return new Origin(isNumber || other.isNumber, cut == null ? other.cut : cut, Collections.unmodifiableMap(both));
+        }
+
+        /** Of a value that is made from these values and is not one of them. */
+        Origin changed() {
+            return literals.isEmpty() ? this : new Origin(isNumber, cut);
         }
     }
 
@@ -164,7 +178,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
 
         private Typed literal(JsonNode source, String pointer) throws SpecException {
             if (source == null || source.isNull()) return constant(ValueType.MISSING, null);
-            if (source.isTextual()) return constant(ValueType.TEXT, source.textValue());
+            if (source.isTextual()) return new Typed(ValueType.TEXT, _ -> source.textValue(), new Origin(false, null, Map.of(pointer, source.textValue())));
             if (source.isBoolean()) return constant(ValueType.BOOLEAN, source.booleanValue());
             if (!source.isNumber()) throw error(Code.SCHEMA, pointer, "A literal or an operator is expected");
             var number = DecimalArithmetic.strip(source.decimalValue());
@@ -218,11 +232,20 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             if (!value.isTextual()) throw error(Code.SCHEMA, at, "A name is expected");
             var name = value.textValue();
             var type = types.apply(name);
-            if (type == null) throw error(Code.REFERENCE, at, "Unknown " + kind.name().toLowerCase(Locale.ROOT) + " " + quoted(name, field));
+            if (type == null) throw error(Code.REFERENCE, at, unknown(kind, name, field, site.scope));
             var used = kind == Kind.ITEM && site.overGroup && site.scope.column(name) != null ? Kind.COLUMN : kind;
             var reference = new Reference(used, name, field);
             references.add(reference);
             return new Typed(type, frame -> read(frame, source.read(frame.context, name)), new Origin(site.scope.isNumber(reference), null));
+        }
+
+        /** A question that exists is not unknown, it only cannot be read like this at this place. */
+        private static String unknown(Kind kind, String name, String field, ExpressionScope scope) {
+            var group = scope.groupOf(name);
+            boolean isOfAnswer = kind == Kind.ITEM || kind == Kind.WRITTEN || kind == Kind.STORED;
+            if (isOfAnswer && group != null) return quoted(name, null) + " belongs to the repeating group " + quoted(group, null) + ". Read it in a row of this group, or use \"column\" for all rows";
+            if (kind == Kind.COLUMN && group == null && scope.item(name) != null) return quoted(name, null) + " is in no repeating group. Read it with \"item\"";
+            return "Unknown " + kind.name().toLowerCase(Locale.ROOT) + " " + quoted(name, field);
         }
 
         /** True for a saved record whose first revision was saved by the earlier program or by a release before this one. */
@@ -344,7 +367,8 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
         private static Origin origin(String name, ValueType type, Origin arguments, String at) {
             boolean isStatement = type == ValueType.BOOLEAN || type == ValueType.DATE || ABOUT_TEXT.contains(name);
             if (isStatement) return Origin.PLAIN;
-            return name.equals("slice") && arguments.isNumber && arguments.cut == null ? new Origin(true, at) : arguments;
+            if (name.equals("if") || name.equals("first")) return arguments;
+            return name.equals("slice") && arguments.isNumber && arguments.cut == null ? new Origin(true, at) : arguments.changed();
         }
 
         private Node argument(String name, Parameter parameter, Argument source, Unifier generic, Site site, int depth)
@@ -626,7 +650,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
 
         private static boolean isLiteral(String type) {
             return switch (type) {
-                case "digits", "size", "character", "order", "unit", "pattern" -> true;
+                case "digits", "size", "character", "order", "unit", "pattern", "language" -> true;
                 default -> false;
             };
         }
@@ -644,6 +668,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 }
                 case "order" -> oneOf(CivilDates.ORDERS, text, source.pointer);
                 case "unit" -> oneOf(CivilDates.UNITS, text, source.pointer);
+                case "language" -> oneOf(CivilDates.LANGUAGES, text, source.pointer);
                 default -> {
                     if (text == null || !CivilDates.isPattern(text))
                         throw error(Code.SCHEMA, source.pointer, "A date pattern of yyyy yy MM M MMM MMMM dd d and separators is expected");

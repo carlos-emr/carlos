@@ -148,13 +148,7 @@ final class CommandCompiler {
         }
         while (!waiting.isEmpty()) {
             var use = waiting.remove();
-            try {
-                steps(use.command, use.scope);
-            } catch (SpecException failure) {
-                if (use.place == use.command) throw failure;
-                throw new SpecException(failure.code(), failure.file(), failure.pointer(),
-                        failure.getMessage() + ". Used by " + use.place.file() + '#' + use.place.pointer());
-            }
+            check.attempt(use.place == use.command ? null : use.place, () -> steps(use.command, use.scope));
         }
     }
 
@@ -352,7 +346,8 @@ final class CommandCompiler {
         // Somebody may know only the month or the year. That is no day to calculate with, so the entry is a text.
         var type = isChoice || kind.equals("partialDate") ? ValueType.TEXT : ValueType.valueOf(kind.toUpperCase(Locale.ROOT));
         var suggested = check.expression(field.at("value"), scope, type);
-        if (suggested != null && suggested.readsNumber() || isChoice && choices(field, scope)) numbers.add(field.text("id", null));
+        boolean offersNumber = isChoice && choices(field, scope);
+        if (offersNumber || suggested != null && suggested.readsNumber()) numbers.add(field.text("id", null));
         return type;
     }
 
