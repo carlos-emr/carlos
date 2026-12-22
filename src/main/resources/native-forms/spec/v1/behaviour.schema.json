@@ -127,7 +127,10 @@
           "when": {"$ref": "common.schema.json#/$defs/expression"},
           "edited": {"$comment": "Only if one of these answers was changed in this editor.", "type": "array", "maxItems": 200, "items": {"$ref": "common.schema.json#/$defs/linkId"}},
           "input": {"type": "object", "maxProperties": 128, "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
-                    "additionalProperties": {"type": ["string", "number", "boolean", "null", "object", "array"]}}}}
+                    "additionalProperties": {"type": ["string", "number", "boolean", "null", "object", "array"]}},
+          "assign": {"$comment": "Answers that take what the write gave, such as the number of an entry that it made. {\"var\": \"row\"} is its result. The effect is then carried out before the revision is written.",
+                     "type": "object", "minProperties": 1, "maxProperties": 20, "propertyNames": {"$ref": "common.schema.json#/$defs/linkId"},
+                     "additionalProperties": {"$ref": "common.schema.json#/$defs/expression"}}}}
     },
     "lifecycle": {
       "type": "object", "additionalProperties": false,
@@ -164,9 +167,28 @@
       {"$ref": "common.schema.json#/$defs/linkId"},
       {"type": "object", "additionalProperties": false, "required": ["var"], "properties": {"var": {"$ref": "common.schema.json#/$defs/id"}}}]},
     "steps": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/step"}},
+    "entry": {
+      "$comment": "Field of a window for entries.",
+      "type": "object", "additionalProperties": false, "required": ["id", "label", "type"],
+      "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/id"},
+        "label": {"$ref": "common.schema.json#/$defs/message"},
+        "type": {"enum": ["text", "decimal", "date", "boolean", "choice"]},
+        "value": {"$comment": "What the field holds when the window opens.", "$ref": "common.schema.json#/$defs/expression"},
+        "required": {"type": "boolean"},
+        "when": {"$comment": "The field is offered only then, and has no value otherwise. It can read the fields before it.", "$ref": "common.schema.json#/$defs/expression"},
+        "maxLength": {"type": "integer", "minimum": 1, "maximum": 100000},
+        "unit": {"$comment": "Shown after the field.", "$ref": "common.schema.json#/$defs/message"},
+        "control": {"$comment": "How a choice is shown. Absent: select.", "enum": ["radio", "select"]},
+        "from": {"$comment": "Choices from the rows of an operation. They stand before the options.", "type": "object", "additionalProperties": false, "required": ["rows", "label", "value"],
+          "properties": {"rows": {"$ref": "common.schema.json#/$defs/expression"}, "label": {"$ref": "common.schema.json#/$defs/expression"}, "value": {"$ref": "common.schema.json#/$defs/expression"}}},
+        "options": {"type": "array", "minItems": 1, "maxItems": 1000, "items": {"type": "object", "additionalProperties": false, "required": ["label", "value"],
+          "properties": {"label": {"$ref": "common.schema.json#/$defs/message"}, "value": {"type": "string", "minLength": 1, "maxLength": 255}}}}
+      }
+    },
     "step": {
       "type": "object", "required": ["do"],
-      "properties": {"do": {"enum": ["assign", "clear", "calculate", "confirm", "alert", "choose", "ask", "invoke", "open", "submit", "exit", "print", "page", "focus", "toggle", "rows", "refresh", "stop", "help"]},
+      "properties": {"do": {"enum": ["assign", "clear", "calculate", "confirm", "alert", "choose", "ask", "enter", "invoke", "open", "submit", "exit", "print", "page", "focus", "toggle", "rows", "refresh", "stop", "help"]},
                      "when": {"$ref": "common.schema.json#/$defs/expression"}},
       "oneOf": [
         {"required": ["assign"], "properties": {"do": {"const": "assign"}, "when": true, "assign": {"type": "array", "minItems": 1, "maxItems": 2000, "items": {
@@ -186,6 +208,13 @@
            "as": {"$ref": "common.schema.json#/$defs/id"}}, "additionalProperties": false},
         {"required": ["message", "as"], "properties": {"do": {"const": "ask"}, "when": true, "message": {"$ref": "common.schema.json#/$defs/message"},
            "type": {"enum": ["text", "decimal", "date"]}, "value": {"$ref": "common.schema.json#/$defs/expression"}, "as": {"$ref": "common.schema.json#/$defs/id"}}, "additionalProperties": false},
+        {"$comment": "A window with fields of its own. What is entered there is never part of the record. Later steps read it as {\"var\": as, \"field\": id}.",
+         "required": ["title", "sections", "as"], "properties": {"do": {"const": "enter"}, "when": true, "title": {"$ref": "common.schema.json#/$defs/message"}, "as": {"$ref": "common.schema.json#/$defs/id"},
+           "sections": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "object", "additionalProperties": false, "required": ["fields"], "properties": {
+             "title": {"$ref": "common.schema.json#/$defs/message"}, "fields": {"type": "array", "minItems": 1, "maxItems": 100, "items": {"$ref": "#/$defs/entry"}}}}},
+           "accept": {"$comment": "Words of the button that takes the entries.", "$ref": "common.schema.json#/$defs/message"},
+           "operation": {"$comment": "A write that this button carries out. The window stays open until it has succeeded.", "$ref": "common.schema.json#/$defs/id"},
+           "input": {"type": "object", "maxProperties": 64, "additionalProperties": {"$ref": "common.schema.json#/$defs/expression"}}}, "additionalProperties": false},
         {"required": ["operation"], "properties": {"do": {"const": "invoke"}, "when": true, "operation": {"$ref": "common.schema.json#/$defs/id"}, "as": {"$ref": "common.schema.json#/$defs/id"},
            "input": {"type": "object", "maxProperties": 64, "additionalProperties": {"$ref": "common.schema.json#/$defs/expression"}}}, "additionalProperties": false},
         {"required": ["link"], "properties": {"do": {"const": "open"}, "when": true, "link": {"$ref": "common.schema.json#/$defs/id"}, "saved": {"$comment": "Requires a saved record and warns about unsaved changes.", "type": "boolean"},
