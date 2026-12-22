@@ -22,7 +22,8 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 import java.util.Map;
 
 /**
- * @param record {@code null}: by the capture mode of the form; {@code new}, {@code latest} or an identifier
+ * @param record {@code null}: by the capture mode of the form; {@code new}; {@code latest}: the newest record, which has to
+ *        exist; {@code latestOrNew}: a new one when the patient has none; or an identifier
  * @param source source key of the identifier when it is not the form's own numbering, usually null
  */
 public record OpenRequest(String formId, int demographicNo, String record, String source, String entry, String page, Integer appointmentNo,

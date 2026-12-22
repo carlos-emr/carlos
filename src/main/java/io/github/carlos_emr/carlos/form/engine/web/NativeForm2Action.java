@@ -162,17 +162,15 @@ public class NativeForm2Action extends ActionSupport {
         return records.stream().filter(entry -> entry.ref().id() == id && entry.ref().source().equals(formOrSource)).findFirst();
     }
 
-    /** Name under which the clinic knows a form that cannot be opened. Nothing depends on it. */
+    /** Name under which the clinic knows a form that cannot be opened, null when this user is not meant to know the form or the record. */
     private String name(FormAddress address, LoggedInInfo user) {
         try {
-            if (address.namesRecord()) {
-                Optional<String> label = entry(address, address.source() == null ? address.form() : address.source(), user).map(HistoryEntry::label);
-                if (label.isPresent()) return label.get();
-            }
-            String language = user.getLocale() == null ? "" : user.getLocale().getLanguage();
-            Optional<FormPlan> plan = catalog.active(address.form());
-            return plan.map(found -> FormPageAssembler.title(found, language))
-                    .orElseGet(() -> catalog.problem(address.form()).map(HandlerProblem::label).orElse(null));
+            // The list has only what this user may see. What is not in it is not named either.
+            if (address.namesRecord()) return entry(address, address.source() == null ? address.form() : address.source(), user).map(HistoryEntry::label).orElse(null);
+            FormPlan plan = catalog.active(address.form()).orElse(null);
+            if (plan == null) return catalog.problem(address.form()).map(HandlerProblem::label).orElse(null);
+            if (!access.chart(user, address.patient()).mayList(plan.registration().access())) return null;
+            return FormPageAssembler.title(plan, user.getLocale() == null ? "" : user.getLocale().getLanguage());
         } catch (RuntimeException unknown) {
             LOGGER.warn("The name of a form could not be found ({})", LogSafe.exceptionTrace(unknown));
             return null;

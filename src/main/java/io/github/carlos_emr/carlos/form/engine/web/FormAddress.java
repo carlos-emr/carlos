@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
@@ -30,12 +31,13 @@ import java.util.regex.Pattern;
  * @param form form id, null when the address does not name one
  * @param source source key of {@code record}, null when it is the form's own numbering
  * @param patient 0 when the address does not name one
- * @param record null for "by capture mode", otherwise {@code new}, {@code latest} or a number
+ * @param record null for "by capture mode", otherwise {@code new}, {@code latest}, {@code latestOrNew} or a number
  */
 record FormAddress(String form, String source, int patient, String record) {
     static final FormAddress NONE = new FormAddress(null, null, 0, null);
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_.-]{0,127}");
     private static final Pattern NUMBER = Pattern.compile("[1-9][0-9]{0,9}");
+    private static final Set<String> WORDS = Set.of("new", "latest", "latestOrNew");
 
     /** Reads the address of a page or file. A parameter that is there twice is refused, whatever it is. */
     static FormAddress of(HttpServletRequest request) throws RequestRefused {
@@ -44,7 +46,7 @@ record FormAddress(String form, String source, int patient, String record) {
         }
         String record = request.getParameter("formId");
         if (record != null && (record.isBlank() || record.equals("0"))) record = null;
-        if (record != null && !record.equals("new") && !record.equals("latest")) {
+        if (record != null && !WORDS.contains(record)) {
             if (!NUMBER.matcher(record).matches() || Long.parseLong(record) > Integer.MAX_VALUE) throw new RequestRefused("The record number is not valid.");
         }
         return new FormAddress(id(request, "form"), id(request, "source"), patient(request), record);
@@ -79,6 +81,6 @@ record FormAddress(String form, String source, int patient, String record) {
     }
 
     boolean namesRecord() {
-        return record != null && !record.equals("new") && !record.equals("latest");
+        return record != null && !WORDS.contains(record);
     }
 }

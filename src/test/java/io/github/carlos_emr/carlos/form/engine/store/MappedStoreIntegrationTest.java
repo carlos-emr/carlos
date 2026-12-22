@@ -1062,6 +1062,40 @@ class MappedStoreIntegrationTest {
         assertThat(medicines(none)).isEmpty();
     }
 
+    /** The comparison after a save, with what the database really stores in the row of a flag that nobody has touched. */
+    @Test
+    void shouldExplainAnUntouchedFlag_inNewAndAddedRows() {
+        FormPlan plan = visits();
+        var answers = new Answers(Map.of("comments", Answer.of("c")), Map.of("medicines", List.of(medicine("new-1", "FAKE A", "1"))));
+        var first = save(plan, null, answers);
+        Answer stored = first.answers().rows().get("medicines").getFirst().values().get("medicineDaily");
+        assertThat(stored).isEqualTo(Answer.NO);
+        var revision = StoreDatabase.revision(null, answers, Map.of(), NOW);
+        var untouched = new FormBackend.Difference("medicineDaily", null, stored, true);
+        var ticked = new FormBackend.Difference("medicineDaily", Answer.YES, stored, true);
+        var other = new FormBackend.Difference("medicineDaily", null, Answer.YES, true);
+        assertThat(database.mapped.unexplained(plan, revision, List.of(untouched, ticked, other))).containsExactly(ticked, other);
+
+        var row = first.answers().rows().get("medicines").getFirst();
+        var second = save(plan, first, new Answers(first.answers().values(), Map.of("medicines", List.of(row, medicine("new-2", "FAKE B", "2")))));
+        assertThat(second.answers().rows().get("medicines")).extracting(each -> each.values().get("medicineDaily")).containsExactly(Answer.NO, Answer.NO);
+        // The clinician has emptied the text of a copied row, so a text that is still there is not explained by anything.
+        var kept = new FormBackend.Difference("medicineDose", Answer.NULL, Answer.of("1"), false);
+        assertThat(database.mapped.unexplained(plan, StoreDatabase.revision(first, first.answers(), Map.of(), NOW), List.of(untouched, kept))).containsExactly(kept);
+    }
+
+    /** The database gives a column its own default when the package leaves it out. */
+    @Test
+    void shouldKnowTheDefault_ofALiveColumn() {
+        database.table("CREATE TABLE formFakeDefaults (ID int NOT NULL AUTO_INCREMENT PRIMARY KEY, a int NOT NULL DEFAULT 0, b varchar(20) DEFAULT 'FAKE it''s', c int DEFAULT NULL, "
+                + "d int NOT NULL, e datetime DEFAULT current_timestamp(), f decimal(4,1) NOT NULL DEFAULT -1.5, g varchar(5) NOT NULL DEFAULT '') ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        var columns = database.tables.find("formFakeDefaults").orElseThrow().columns();
+        assertThat(columns.values().stream().map(column -> column.name() + "=" + column.initial().isKnown() + ":" + column.initial().text())).containsExactly("ID=true:null", "a=true:0",
+                "b=true:FAKE it's", "c=true:null", "d=true:null", "e=false:null", "f=true:-1.5", "g=true:");
+        assertThat(columns.get("d").defaulted()).isFalse();
+        assertThat(columns.get("c").defaulted()).isFalse();
+    }
+
     /** What a window does that stays open: it moves, removes and adds rows, saves, and edits one of them with the keys of that save. */
     @Test
     void shouldEditTheRowThatIsMeant_afterReorderDeleteAndAdd() {

@@ -29,10 +29,26 @@ import java.util.Map;
 public interface FormLifecycle {
     OpenedForm open(LoggedInInfo user, HttpSession session, OpenRequest request) throws FormRefusal;
 
+    /**
+     * Compares the address of a request with its editor, so that the audit cannot name another chart than the one that is changed.
+     * An unknown token passes, because the request itself knows best what to say about it.
+     *
+     * @throws FormRefusal {@code NOT_FOUND} when the editor belongs to another form or patient
+     */
+    void requireSame(LoggedInInfo user, HttpSession session, String token, String formId, int demographicNo) throws FormRefusal;
+
     SaveOutcome save(LoggedInInfo user, HttpSession session, SaveRequest request) throws FormRefusal;
 
     /** Keeps the private draft of an editor, or discards it when the patch is null. */
     void draft(LoggedInInfo user, HttpSession session, String token, AnswerPatch patch) throws FormRefusal;
+
+    /**
+     * Tells whether the page of an editor is still open. When too many forms are open, those that were left make room first,
+     * and then the one that was not used for the longest time. A page that comes back can still be saved.
+     *
+     * @throws FormRefusal when the editor is no longer known, so that an open page can say it before more is typed
+     */
+    void window(LoggedInInfo user, HttpSession session, String token, boolean open) throws FormRefusal;
 
     /** Runs an operation that the behaviour file names. */
     OperationResult invoke(LoggedInInfo user, HttpSession session, String token, String operation, Map<String, Object> arguments, String receipt) throws FormRefusal;

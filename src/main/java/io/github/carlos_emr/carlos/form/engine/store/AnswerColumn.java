@@ -36,7 +36,9 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.time.format.ResolverStyle;
 import java.util.Locale;
+import java.util.function.IntPredicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Conversion between the answers of one question and one live column. Reading never fails: a stored text that the question
@@ -162,6 +164,31 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         return empty(field.unset(), true);
     }
 
+    /** Stored form of an answer. Only a new row can have questions that were never answered; in a copied one an empty answer was emptied. */
+    Cell cell(Answer answer, boolean isNew) throws Unfit {
+        return isNew && (answer == null || answer.state() == State.NULL) ? unset() : write(answer);
+    }
+
+    /** Whether {@code stored} is exactly what the rules of this column make of {@code sent}. */
+    boolean makes(Answer sent, Answer stored, boolean isNew) {
+        Cell cell;
+        try {
+            cell = cell(sent == null ? Answer.NULL : sent, isNew);
+        } catch (Unfit neverWritten) {
+            return false;
+        }
+        if (cell.present()) return reads(cell.text(), stored);
+        if (child) return stored == null || !stored.isRecorded();
+        // The package leaves the column to the database. Only what an expression gives cannot be known here, such as the current time.
+        return !column.initial().isKnown() || reads(column.initial().text(), stored);
+    }
+
+    private boolean reads(String written, Answer stored) {
+        Answer expected = read(written);
+        if (!expected.isRecorded()) return stored == null || !stored.isRecorded();
+        return stored != null && expected.state() == stored.state() && (expected.equals(stored) || stores(column, expected.text(), stored.text()));
+    }
+
     private String encode(String text) throws Unfit {
         return switch (codec) {
             case FLAG -> text.equals("true") ? "1" : "0";
@@ -233,6 +260,23 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
             default -> stored.getBytes(StandardCharsets.UTF_8).length;
         };
         if (!isWithin(stored.codePointCount(0, stored.length()), size)) throw new Unfit(StoreRefusal.Reason.TOO_LONG);
+    }
+
+    /** The text with a question mark for every character that this column cannot hold. */
+    String supported(String text) {
+        if (column.kind() != Kind.TEXT) return text;
+        IntPredicate holds = switch (column.charset() == null ? "" : column.charset()) {
+            case "latin1" -> encodable(Charset.forName("windows-1252"));
+            case "ascii" -> encodable(StandardCharsets.US_ASCII);
+            case "utf8", "utf8mb3" -> Character::isBmpCodePoint;
+            default -> _ -> true;
+        };
+        return text.codePoints().mapToObj(each -> holds.test(each) ? Character.toString(each) : "?").collect(Collectors.joining());
+    }
+
+    private static IntPredicate encodable(Charset charset) {
+        var encoder = charset.newEncoder();
+        return each -> encoder.canEncode(Character.toString(each));
     }
 
     private static long encodedLength(String text, Charset charset) throws Unfit {

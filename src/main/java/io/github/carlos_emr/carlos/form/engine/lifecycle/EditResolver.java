@@ -30,6 +30,8 @@ import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -41,7 +43,7 @@ import org.springframework.stereotype.Service;
 /** Puts the changes of the browser on top of the answers that the editor was opened with, and lets the rules follow. */
 @Service
 public class EditResolver {
-    private static final String NEW_ROW = "new-";
+    static final String NEW_ROW = "new-";
     private final PlanEvaluator evaluator;
     private final MessageComposer messages;
 
@@ -52,16 +54,17 @@ public class EditResolver {
 
     /**
      * @param work answers at opening and now, with all rules applied
+     * @param window the same compared with what the window was opened with, over all saves
      * @param issues edits that the rules refuse
      * @param edited something is different from what was opened
      */
-    record Resolved(Evaluation work, List<Issue> issues, boolean edited) { }
+    record Resolved(Evaluation work, Evaluation window, List<Issue> issues, boolean edited) { }
 
     /**
      * @param refresh questions whose offered chart value the clinician accepted
      * @throws FormRefusal {@code INVALID} for a request that no form page can send
      */
-    Resolved resolve(Opening opening, AnswerPatch patch, Collection<String> refresh, String submission, String page) throws FormRefusal {
+    Resolved resolve(Opening opening, AnswerPatch patch, Collection<String> refresh, String page) throws FormRefusal {
         FormPlan plan = opening.plan();
         Answers shown = opening.shown();
         var state = new AnswerState(shown);
@@ -82,15 +85,20 @@ public class EditResolver {
         }
         // One limit for the whole recalculation of this request.
         var limit = new WorkLimit();
-        var known = opening.known(submission, page, limit);
-        var work = new Evaluation(new FormContext(known, new AnswerState(shown)), new FormContext(known, state), submitted, opening.renewed());
+        var known = opening.known(page, limit);
+        var work = new Evaluation(new FormContext(known, new AnswerState(shown)), new FormContext(known, state), submitted, opening.renewed(),
+                opening.outdated());
         evaluator.settle(work);
+        submitted.forEach((place, answer) -> {
+            if (opening.unavailable().contains(place.item()) && work.isChanged(place)) {
+                issues.add(new Issue(place.item(), place.row(), null, messages.engine(opening.language(), "storage.not_available",
+                        messages.question(plan, opening.language(), place.item(), work.number(place))), false));
+            }
+        });
         issues.addAll(evaluator.verifySubmitted(work));
         issues.addAll(evaluator.verifyChoices(work));
-        boolean edited = plan.questions().values().stream().filter(question -> question.group() == null).anyMatch(question -> work.isChanged(question.linkId()))
-                || plan.groups().keySet().stream().anyMatch(work::isChanged)
-                || submitted.keySet().stream().anyMatch(place -> opening.waiting().containsKey(place.item()));
-        return new Resolved(work, issues, edited);
+        boolean edited = work.isChanged() || submitted.keySet().stream().anyMatch(place -> opening.waiting().containsKey(place.item()));
+        return new Resolved(work, work.since(opening.window().opened()), issues, edited);
     }
 
     /** An answer that was sent although nothing is different counts only where the clinician confirms a waiting one with it. */
@@ -124,19 +132,31 @@ public class EditResolver {
         state.setRows(name, next);
     }
 
-    /** Answers to store. A prefilled one that is still waiting stays out: the saved revision keeps what it had there. */
-    static Answers stored(Evaluation work, Answers saved, Set<String> waiting) {
-        return without(work.current().answers().answers(), saved, waiting);
-    }
-
+    /**
+     * What a save writes of these answers. A suggested one that is still waiting stays out, and one that has no place at
+     * this site as well: the revision keeps what it had there.
+     */
     static Answers without(Answers answers, Answers saved, Set<String> waiting) {
         if (waiting.isEmpty()) return answers;
-        var values = new LinkedHashMap<>(answers.values());
-        for (String item : waiting) {
-            if (saved.values().containsKey(item)) values.put(item, saved.values().get(item));
+        var values = keep(answers.values(), saved.values(), waiting);
+        var rows = new LinkedHashMap<String, List<Answers.Row>>();
+        answers.rows().forEach((group, list) -> {
+            var before = new HashMap<String, Answers.Row>();
+            saved.rows().getOrDefault(group, List.of()).forEach(row -> before.put(row.key(), row));
+            rows.put(group, list.stream().map(row -> new Answers.Row(row.key(),
+                    keep(row.values(), before.containsKey(row.key()) ? before.get(row.key()).values() : Map.of(), waiting))).toList());
+        });
+        return new Answers(values, rows);
+    }
+
+    private static Map<String, Answer> keep(Map<String, Answer> now, Map<String, Answer> saved, Set<String> items) {
+        if (Collections.disjoint(now.keySet(), items)) return now;
+        var values = new LinkedHashMap<>(now);
+        for (String item : items) {
+            if (saved.containsKey(item)) values.put(item, saved.get(item));
             else values.remove(item);
         }
-        return new Answers(values, answers.rows());
+        return values;
     }
 
     private FormRefusal invalid(Opening opening) {

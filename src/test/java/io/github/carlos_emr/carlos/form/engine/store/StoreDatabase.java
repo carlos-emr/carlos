@@ -57,7 +57,7 @@ public final class StoreDatabase implements AutoCloseable {
     /** What the packages install, the default of the server, and the strictest one. */
     public static final String PACKAGED = "";
     public static final String STRICT = "STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION";
-    static final String TRADITIONAL = "TRADITIONAL";
+    public static final String TRADITIONAL = "TRADITIONAL";
     public static final int PATIENT = 987_654_301;
     public static final int OTHER_PATIENT = 987_654_302;
     static final String PROVIDER = "999998";

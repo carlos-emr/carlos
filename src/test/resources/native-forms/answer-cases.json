@@ -56,6 +56,22 @@
       "sent": {"use": false, "a": null, "t": null},
       "answers": {"use": "false"},
       "locked": ["t"]
+    },
+    {
+      "name": "a calculation does not know the submission",
+      "items": [{"id": "x", "type": "decimal"}, {"id": "state", "type": "string"}],
+      "behaviour": {"calculations": [{"item": "state", "value": {"if": [{"eq": [{"submission": true}, "save"]}, {"text": {"item": "x"}}, {"text": 0}]}}]},
+      "edits": [{"x": "5"}],
+      "sent": {"x": "5", "state": "0"},
+      "answers": {"x": "5", "state": "0"}
+    },
+    {
+      "name": "a new record comes from CARLOS",
+      "items": [{"id": "x", "type": "string"}, {"id": "y", "type": "string"}],
+      "behaviour": {"dependencies": [{"items": ["y"], "effect": "enable", "when": {"eq": [{"record": "origin"}, "carlos"]}, "otherwise": "clear"}]},
+      "edits": [{"y": "FAKE"}],
+      "sent": {"y": "FAKE"},
+      "answers": {"y": "FAKE"}
     }
   ],
   "saves": [
