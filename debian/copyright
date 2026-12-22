@@ -29,6 +29,8 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        database/mysql/migration/common/V1.0.59.106__index_releases_of_form_ledger.sql
        database/mysql/migration/common/V1.0.59.107__index_patients_of_rehabilitation_study.sql
        database/mysql/migration/common/V1.0.59.108__widen_person_numbers_of_forms.sql
+       database/mysql/migration/common/V1.0.59.110__widen_chart_copies_of_laboratory_requisitions.sql
+       database/mysql/migration/common/V1.0.59.111__widen_patient_names_of_forms.sql
        database/mysql/migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql
        database/mysql/migration/on/V1.0.59.103__preserve_antenatal_2020_history.sql
        docs/native-forms/bc-wcb.md

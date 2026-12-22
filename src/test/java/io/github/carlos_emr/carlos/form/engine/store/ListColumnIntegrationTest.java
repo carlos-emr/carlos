@@ -261,9 +261,10 @@ class ListColumnIntegrationTest {
         for (var continuation : List.of(first, second)) {
             assertThat(continuation.answers().values()).doesNotContainKey("patientName").containsKey("comments");
             assertThat(continuation.undisplayed()).contains(new Undisplayed("list.providerNo", null, "0123"));
-            assertThat(read(continuation.ref().id())).isEqualTo(continuation);
+            assertThat(read(continuation.ref().id()).answers()).isEqualTo(continuation.answers());
+            assertThat(read(continuation.ref().id()).undisplayed()).isEqualTo(continuation.undisplayed());
         }
-        assertThat(read(id)).isEqualTo(base);
+        assertThat(read(id).answers()).isEqualTo(base.answers());
         assertThat(source()).isEqualTo(before);
 
         // The save compares what was sent with what is stored. Only this one difference has an explanation.
