@@ -60,7 +60,7 @@ final class PrintedPdf {
                     TextPosition first = places.getFirst();
                     TextPosition last = places.getLast();
                     runs.add(new Run(getCurrentPageNo(), text, first.getTextMatrix().getTranslateX(), first.getTextMatrix().getTranslateY(),
-                            first.getFontSize() * first.getTextMatrix().getScalingFactorX(), last.getTextMatrix().getTranslateX() + last.getWidth() - first.getTextMatrix().getTranslateX()));
+                            first.getTextMatrix().getScalingFactorX(), last.getTextMatrix().getTranslateX() + last.getWidth() - first.getTextMatrix().getTranslateX()));
                 }
             };
             stripper.getText(document);
