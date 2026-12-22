@@ -122,7 +122,7 @@ export function drawPlot(view, plot, place) {
     const marks = svg('g', {});
     const list = el('ul', {class: 'visually-hidden'});
     const outside = el('p', {class: 'nf-plot-outside', role: 'status'});
-    const figure = el('figure', {class: 'nf-plot'}, caption, el('div', {class: 'nf-plot-area'}, drawing), outside, list);
+    const figure = el('figure', {class: 'nf-own nf-plot'}, caption, el('div', {class: 'nf-plot-area'}, drawing), outside, list);
     if (background && /\.(png|jpe?g)$/i.test(background.asset)) {
         const picture = el('img', {src: view.asset(background.asset), alt: ''});
         // Without a page of its own an image is as large on paper as it has pixels: one point each.

@@ -163,7 +163,8 @@ export class Session {
         const definition = this.#definition(submission);
         if (this.#isStopped || model.readOnly || this.#isSending) return false;
         // An earlier attempt without an answer comes first: only then is it known what is still to be saved.
-        if (this.#attempt && !await this.#send(this.#attempt)) return false;
+        const isRepeated = this.#attempt !== null;
+        if (isRepeated && !await this.#send(this.#attempt)) return false;
         const isExit = definition.then === 'exit' && !isStep;
         const isComplete = this.isComplete(submission);
         const accepted = await this.examine(isComplete ? ['save', 'complete'] : ['save'], {submission, title: say('save.check')});
@@ -172,7 +173,7 @@ export class Session {
             isComplete && this.record.complete === false || !Object.hasOwn(SUBMISSIONS, submission);
         if (!isNeeded) {
             if (isExit) return this.#leave();
-            if (!isStep) view.setState(say('state.unchanged'));
+            if (!isStep && !isRepeated) view.setState(say('state.unchanged'));
             return true;
         }
         const {confirmSave} = this.lifecycle;
@@ -265,7 +266,6 @@ export class Session {
         model.setRecord({...this.record, ...reply.record});
         model.saved(attempt.snapshot, reply.keys);
         this.#keptChanges = '';
-        this.#hasSaved = true;
         view.clearIssues();
         view.notice('draft');
         for (const [index, {severity, text}] of (reply.notices ?? []).entries()) view.notice('saved-' + index, {severity, text});
@@ -285,8 +285,6 @@ export class Session {
         if (!this.token) this.#close();
         return true;
     }
-
-    #hasSaved = false;
 
     /** The record can no longer be changed from this window. What is entered later stays visible, with a word about it. */
     #close() {

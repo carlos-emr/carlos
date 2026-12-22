@@ -79,7 +79,7 @@ export function setStyle(target, declarations, important) {
     for (const [name, value] of Object.entries(declarations ?? {})) {
         // A fixed box would leave the sheet and could cover the rest of the page.
         if (!PROPERTY.test(name) || typeof value !== 'string' || !VALUE.test(value) || FORBIDDEN.test(value) ||
-                name === 'position' && value.trim() === 'fixed') throw new Error('Unknown style ' + name);
+                name === 'position' && ['fixed', 'sticky'].includes(value.trim())) throw new Error('Unknown style ' + name);
         target.style.setProperty(name, value, important ? 'important' : '');
     }
 }
@@ -93,7 +93,8 @@ export function packageStyles(rules) {
         const target = rule.media && rule.media !== 'all' ? '@media ' + rule.media + '{' + selector + '{}}' : selector + '{}';
         if (rule.media && rule.media !== 'all' && !Object.hasOwn(media, rule.media)) throw new Error('Unknown media ' + rule.media);
         let inserted = sheet.cssRules[sheet.insertRule(target, sheet.cssRules.length)];
-        if (inserted.cssRules) inserted = inserted.cssRules[0];
+        // Style rules have a list of nested rules as well.
+        if (inserted instanceof CSSMediaRule) inserted = inserted.cssRules[0];
         setStyle(inserted, rule.set, rule.important);
     }
     return sheet;

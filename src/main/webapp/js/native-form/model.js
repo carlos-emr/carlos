@@ -546,6 +546,8 @@ export class FormModel {
             return;
         }
         if (isBlocked) {
+            // An accepted old result has to be accepted again, and so do the results that are made of it.
+            if (cell.isAccepted) this.#touch('item:' + cell.id, seen);
             cell.isAccepted = false;
             this.#mark(cell, !untouched || this.data.record.isNew, seen);
             return;
