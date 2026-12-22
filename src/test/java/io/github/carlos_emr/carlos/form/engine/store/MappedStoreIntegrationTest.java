@@ -1484,7 +1484,7 @@ class MappedStoreIntegrationTest {
     }
 
     @Test
-    void shouldNotAnswerEarlierProgram_whenLedgerCannotTell() {
+    void shouldNotAnswerEarlierProgram_whenLedgerCannotTell() throws Exception {
         FormPlan plan = shapes();
         int id = legacyShape(PATIENT);
         // Written by the structured form of an earlier CARLOS release: the manifest is all that is known.
