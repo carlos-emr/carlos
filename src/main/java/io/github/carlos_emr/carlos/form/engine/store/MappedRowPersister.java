@@ -247,7 +247,7 @@ class MappedRowPersister {
             layout.groups().forEach((group, mapped) -> {
                 ChildTable child = layout.children().get(mapped.child());
                 var stored = base == null ? List.<Map<String, String>>of() : base.children().get(mapped.child());
-                var keys = MappedRowLoader.rowKeys(child, stored);
+                var keys = base == null ? List.<String>of() : MappedRowLoader.rowKeys(child, stored, base.id());
                 var given = revision.answers().rows().get(group);
                 if (given == null && !stored.isEmpty()) throw lost(group);
                 var rows = new ArrayList<NewRow>();
@@ -459,7 +459,7 @@ class MappedRowPersister {
 
         /** Compares in the database, where the stored bytes are, and returns only column names. */
         private void verifyCopy(LiveTable table) {
-            var copied = table.columns().values().stream().filter(column -> !written.containsKey(column.name()) && !column.automatic()).toList();
+            var copied = table.columns().values().stream().filter(column -> column.writable() && !written.containsKey(column.name())).toList();
             if (copied.isEmpty()) return;
             String differences = String.join(",", IntStream.range(0, copied.size())
                     .mapToObj(i -> "IF(" + copied.get(i).same("n", "b") + ",NULL,'" + i + "')").toList());

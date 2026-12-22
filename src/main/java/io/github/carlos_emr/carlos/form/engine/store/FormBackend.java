@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.store;
 
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Reads and appends revisions of one storage kind. The caller has checked access and, for {@link #append}, holds the
@@ -38,6 +39,14 @@ public interface FormBackend {
      */
     default void verifyReadable(FormPlan plan) throws StorageMismatch {
         verify(plan);
+    }
+
+    /**
+     * Questions without a place to store an answer at this site. An answer can exist in a relation that is missing here, so they
+     * are shown as not available and never as unanswered, and they cannot be edited.
+     */
+    default Set<String> unavailable(FormPlan plan) {
+        return Set.of();
     }
 
     Optional<StoredRecord> latest(FormPlan plan, int demographicNo);
