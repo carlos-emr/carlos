@@ -1,0 +1,152 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.availability;
+
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.store.FormBackend;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
+import java.time.Duration;
+import java.time.InstantSource;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+/**
+ * Decides whether a form can be started and what opens a saved record. The chart, the lists, direct links and the
+ * administration report all ask here, so they cannot disagree. The catalogue is asked every time; only the comparison
+ * with the live schema is remembered for a while.
+ */
+@Service
+public class FormAvailability {
+    private static final Duration SOUND_FOR = Duration.ofMinutes(10);
+    private static final Duration FAULTY_FOR = Duration.ofSeconds(30);
+
+    private final FormCatalog catalog;
+    private final List<FormBackend> backends;
+    private final InstantSource time;
+    private final Map<String, Checked> checked = new ConcurrentHashMap<>();
+
+    private record Checked(String generation, HandlerProblem problem, Instant until) { }
+
+    /**
+     * What opens a form or record.
+     *
+     * @param plan definition to use, null when nothing opens it
+     * @param problem null when {@code plan} can be used
+     */
+    public record Handler(FormPlan plan, HandlerProblem problem) {
+        public HandlerState state() {
+            return problem == null ? HandlerState.AVAILABLE : problem.state();
+        }
+    }
+
+    @Autowired
+    public FormAvailability(FormCatalog catalog, List<FormBackend> backends) {
+        this(catalog, backends, InstantSource.system());
+    }
+
+    public FormAvailability(FormCatalog catalog, List<FormBackend> backends, InstantSource time) {
+        this.catalog = catalog;
+        this.backends = List.copyOf(backends);
+        this.time = time;
+    }
+
+    /** What captures a new record of this form. */
+    public Handler toStart(String formId) {
+        Optional<FormPlan> plan = catalog.active(formId);
+        if (plan.isPresent()) return checked(plan.get());
+        return new Handler(null, catalog.problem(formId).orElseGet(() -> HandlerProblem.of(HandlerState.MISSING, formId, null, "no installed package")));
+    }
+
+    /**
+     * What opens a saved record.
+     *
+     * @param formKey form that wrote it, null when unknown
+     * @param manifest release that wrote it, null for a record that no release has pinned
+     */
+    public Handler toRead(RecordRef ref, String formKey, String manifest) {
+        if (manifest == null) return toRead(ref.source(), formKey);
+        Optional<FormPlan> plan = catalog.presenter(manifest).or(() -> catalog.release(manifest));
+        if (plan.isPresent()) return checked(plan.get());
+        HandlerProblem problem = catalog.releaseProblem(manifest).orElse(null);
+        // The release itself is not installed. A fault of the whole form explains more than that.
+        if (problem == null && formKey != null) problem = catalog.problem(formKey).orElse(null);
+        if (problem == null || problem.state() == HandlerState.MISSING) {
+            boolean otherRelease = formKey != null && catalog.active(formKey).isPresent();
+            problem = HandlerProblem.of(otherRelease ? HandlerState.RELEASE_MISSING : HandlerState.MISSING, formKey,
+                    problem == null ? null : problem.label(), "release " + manifest);
+        }
+        return new Handler(null, problem);
+    }
+
+    /** What opens the records of one source that no release has pinned. */
+    public Handler toRead(String source, String formKey) {
+        FormPlan claimed = null;
+        for (FormPlan plan : catalog.active().values()) {
+            if (!plan.registration().historySources().contains(source) && !source.equals(plan.storage().source())) continue;
+            if (catalog.grantedSources(plan.manifest()).contains(source)) return checked(plan);
+            claimed = plan;
+        }
+        Optional<HandlerProblem> problem = catalog.sourceProblem(source).or(() -> formKey == null ? Optional.empty() : catalog.problem(formKey));
+        if (problem.isPresent()) return new Handler(null, problem.get());
+        return new Handler(null, claimed == null
+                ? HandlerProblem.of(HandlerState.MISSING, formKey, null, "no installed package for source " + source)
+                : HandlerProblem.of(HandlerState.NOT_APPROVED, claimed.id(), claimed.title(), "source " + source + " is not granted to the package"));
+    }
+
+    /** Failure of a source as the chart and the report show it. */
+    public static HandlerProblem failure(StorageMismatch mismatch, String formId, String label, String source) {
+        boolean unavailable = mismatch.reason() == StorageMismatch.Reason.UNAVAILABLE;
+        return HandlerProblem.of(unavailable ? HandlerState.STORAGE_UNAVAILABLE : HandlerState.STORAGE_MISMATCH, formId, label,
+                (source == null ? "" : source + ": ") + mismatch.reason() + " " + mismatch.getMessage());
+    }
+
+    private Handler checked(FormPlan plan) {
+        Instant now = time.instant();
+        Checked last = checked.get(plan.manifest());
+        if (last == null || !last.until().isAfter(now) || !last.generation().equals(catalog.generation())) {
+            HandlerProblem problem = verify(plan);
+            last = new Checked(catalog.generation(), problem, now.plus(problem == null ? SOUND_FOR : FAULTY_FOR));
+            checked.values().removeIf(entry -> !entry.until().isAfter(now));
+            checked.put(plan.manifest(), last);
+        }
+        return new Handler(last.problem() == null ? plan : null, last.problem());
+    }
+
+    private HandlerProblem verify(FormPlan plan) {
+        try {
+            FormBackend backend = backends.stream().filter(candidate -> candidate.supports(plan)).findFirst().orElse(null);
+            if (backend == null) return HandlerProblem.of(HandlerState.UNSUPPORTED, plan.id(), plan.title(), "no storage for " + plan.storage().backend());
+            backend.verify(plan);
+            return null;
+        } catch (StorageMismatch mismatch) {
+            return failure(mismatch, plan.id(), plan.title(), null);
+        } catch (RuntimeException failure) {
+            // The cause can quote a statement; the class name is enough to look for it in the database log.
+            return HandlerProblem.of(HandlerState.STORAGE_UNAVAILABLE, plan.id(), plan.title(), failure.getClass().getSimpleName());
+        }
+    }
+}

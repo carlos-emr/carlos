@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.availability;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager.PrivilegeSnapshot;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege;
 import io.github.carlos_emr.carlos.util.OscarRoleObjectPrivilege.PrivilegeRow;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -29,19 +30,17 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
  * Who may see or change the forms of a chart. The host rules always apply. A package or the site inventory can only add
- * restrictions.
+ * restrictions. The answers have no effect on the session; an action that opens a chart by request still calls
+ * {@code SecurityInfoManager.hasPrivilege}, which also locks a session that tries a blocked patient.
  */
 @Service
 public class FormAccess {
-    private static final HistorySource.Access OPEN = new HistorySource.Access(List.of(), Set.of(), false);
-
     private final SecurityInfoManager security;
     private final Function<String, List<PrivilegeRow>> rows;
 
@@ -56,26 +55,35 @@ public class FormAccess {
         this.rows = rows;
     }
 
-    /** Rights of one user on one chart. Use it for one request only: it remembers what it has looked up. */
+    /** Rights of one user on one chart. Use it for one request only: privileges are read once. */
     public Chart chart(LoggedInInfo user, int demographicNo) {
         return new Chart(user, demographicNo);
     }
 
     public final class Chart {
         private final LoggedInInfo user;
+        private final int demographicNo;
         private final String patient;
-        private final Map<String, Boolean> known = new HashMap<>();
+        private final PrivilegeSnapshot granted;
+        private final Map<String, Boolean> excluded = new HashMap<>();
         private List<String> roles;
-        private Boolean unlocked;
+        private Boolean readable;
 
         private Chart(LoggedInInfo user, int demographicNo) {
             this.user = user;
+            this.demographicNo = demographicNo;
             this.patient = Integer.toString(demographicNo);
+            this.granted = user == null || demographicNo <= 0 ? null : security.readOnlySnapshot(user, List.of("_form", "_form$" + patient,
+                    "_demographic", "_demographic$" + patient, "_eChart$" + patient));
         }
 
         /** Forms of this chart may be listed and opened. */
         public boolean readable() {
-            return user != null && patientVisible() && has("_form", SecurityInfoManager.READ);
+            if (readable == null) {
+                readable = granted != null && granted.isAllowedAccessToPatientRecord(demographicNo)
+                        && has("_demographic", SecurityInfoManager.READ) && has("_form", SecurityInfoManager.READ);
+            }
+            return readable;
         }
 
         /** New revisions may be saved in this chart. */
@@ -83,16 +91,16 @@ public class FormAccess {
             return readable() && has("_form", SecurityInfoManager.WRITE);
         }
 
-        /** The form as such may be mentioned: everything except the rule about its author. */
+        /** The form as such may be mentioned: every rule except the one about the author of a record. */
         public boolean mayList(Registration.Access access) {
-            return access == null || access.require().stream()
-                    .allMatch(needed -> !needed.read() && needed.write() || has(needed.object(), SecurityInfoManager.READ))
-                    && noneExcluded(access.denyWhenExcluded());
+            return readable() && (access == null || access.require().stream()
+                    .allMatch(needed -> !needed.read() || has(needed.object(), SecurityInfoManager.READ))
+                    && noneExcluded(access.denyWhenExcluded()));
         }
 
         public boolean mayList(HistorySource.Access access) {
-            HistorySource.Access rule = access == null ? OPEN : access;
-            return rule.require().stream().allMatch(object -> has(object, SecurityInfoManager.READ)) && noneExcluded(rule.denyWhenExcluded());
+            return readable() && (access == null || access.require().stream().allMatch(object -> has(object, SecurityInfoManager.READ))
+                    && noneExcluded(access.denyWhenExcluded()));
         }
 
         public boolean mayRead(Registration.Access access, String author) {
@@ -109,15 +117,8 @@ public class FormAccess {
                     .allMatch(needed -> !needed.write() || has(needed.object(), SecurityInfoManager.WRITE)));
         }
 
-        private boolean patientVisible() {
-            if (unlocked == null) unlocked = security.isAllowedAccessToPatientRecord(user, Integer.valueOf(patient));
-            return unlocked && has("_demographic", SecurityInfoManager.READ);
-        }
-
         private boolean has(String object, String right) {
-            Boolean answer = known.get(right + object);
-            if (answer == null) known.put(right + object, answer = security.hasPrivilege(user, object, right, patient));
-            return answer;
+            return granted.hasPrivilege(object, right, patient);
         }
 
         /**
@@ -125,14 +126,11 @@ public class FormAccess {
          * and for "excluded", and somebody without any row must not be refused here.
          */
         private boolean noneExcluded(Collection<String> objects) {
-            for (String object : objects) {
-                if (known.computeIfAbsent("o" + object, _ -> excluded(object) || excluded(object + "$" + patient))) return false;
-            }
-            return true;
+            if (roles == null) roles = OscarRoleObjectPrivilege.resolveActiveRoleNames(security, user);
+            return objects.stream().noneMatch(object -> excluded.computeIfAbsent(object, _ -> excluded(object) || excluded(object + "$" + patient)));
         }
 
         private boolean excluded(String object) {
-            if (roles == null) roles = OscarRoleObjectPrivilege.resolveActiveRoleNames(security, user);
             List<PrivilegeRow> found = rows.apply(object);
             return OscarRoleObjectPrivilege.hasEveryoneNoRights(found) || OscarRoleObjectPrivilege.evaluateRows(found, object,
                     user.getLoggedInProviderNo(), roles, object.indexOf('$') >= 0, SecurityInfoManager.NORIGHTS);
@@ -141,12 +139,11 @@ public class FormAccess {
         /** Older columns are numeric and lost leading zeros. A record without an author belongs to nobody. */
         private boolean isAuthor(String author) {
             String own = user.getLoggedInProviderNo();
-            return author != null && own != null && !author.isBlank() && number(author).equals(number(own));
+            return author != null && own != null && !author.isBlank() && withoutZeros(author).equals(withoutZeros(own));
         }
 
-        private static String number(String provider) {
-            String text = provider.trim();
-            return text.matches("0+[0-9]+") ? text.replaceFirst("^0+(?=[0-9])", "") : text;
+        private static String withoutZeros(String provider) {
+            return provider.trim().replaceFirst("^0+(?=[0-9]+$)", "");
         }
     }
 }
