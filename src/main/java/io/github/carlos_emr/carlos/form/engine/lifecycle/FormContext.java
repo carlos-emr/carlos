@@ -86,7 +86,7 @@ final class FormContext implements EvaluationContext {
 
         /** @param now operation results, which can still change */
         Known reading(Map<String, OperationResult> now) {
-            return new Known(plan, opened, facts, now, parameters, record, submission, zone, language, unavailable, work, today, given);
+            return new Known(plan, opened, facts, now, parameters, record, submission, zone, language, unavailable, work, today, variables);
         }
     }
 
