@@ -104,18 +104,17 @@ public class FormsManagerImpl implements FormsManager {
     @Autowired
     private SecurityInfoManager securityInfoManager;
 
-    @Autowired
-    private FormHistory formHistory;
+    private final FormHistory formHistory;
+    private final FormCatalog formCatalog;
+    private final FormLifecycle formLifecycle;
+    private final NioFileManager nioFileManager;
 
-    @Autowired
-    private FormCatalog formCatalog;
-
-    @Autowired
-    private FormLifecycle formLifecycle;
-
-    @Autowired
-    private NioFileManager nioFileManager;
-
+    public FormsManagerImpl(FormHistory formHistory, FormCatalog formCatalog, FormLifecycle formLifecycle, NioFileManager nioFileManager) {
+        this.formHistory = formHistory;
+        this.formCatalog = formCatalog;
+        this.formLifecycle = formLifecycle;
+        this.nioFileManager = nioFileManager;
+    }
 
     /**
      * Finds all eforms based on the status.
