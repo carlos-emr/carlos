@@ -1428,6 +1428,40 @@ describe('a window for entries', () => {
         assert.deepEqual(writes()[0].input, {status: 'given', date: '2026-06-01', provider: '101', never: false, 'extension.amount': null});
     });
 
+    it('takes a year or a month where less than a whole day is known, and sends it in one form', async () => {
+        const page = await opened(({behaviour: {commands}}) => {
+            const {sections: [{fields}]} = Object.values(commands).flatMap(({steps}) => steps).find(step => step.do === 'enter');
+            Object.assign(fields.find(({id}) => id === 'date'), {type: 'partialDate', value: {text: '2015-03'}});
+        });
+        const date = entry(page, 'FAKE date');
+        assert.deepEqual(await date.evaluate(input => [input.value, input.placeholder]), ['2015-03', 'YYYY-MM-DD, YYYY-MM or YYYY']);
+        const [room, needed] = await date.evaluate(input => {
+            const [style, brush] = [getComputedStyle(input), document.createElement('canvas').getContext('2d')];
+            brush.font = style.font;
+            return [input.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight), brush.measureText(input.placeholder).width];
+        });
+        assert.ok(room >= needed, `${needed}px of words in ${room}px`);
+        await dialog(page).getByRole('button', {name: 'Choose a date: FAKE date'}).click();
+        const picker = dialog(page).last();
+        assert.deepEqual([await picker.getByLabel('Month', {exact: true}).inputValue(), await picker.getByLabel('Year', {exact: true}).inputValue()], ['2', '2015']);
+        await picker.getByRole('button', {name: /March 9, 2015/}).click();
+        await eventually(async () => assert.equal(await date.inputValue(), '2015-03-09'));
+        for (const text of ['2015-13', '3/2015', '15', '2015-02-30']) {
+            await date.fill(text);
+            await date.press('Tab');
+            assert.equal(await wrong(page, 'FAKE date'), 'Enter a valid date as YYYY-MM-DD, or only the year, or the year followed by the month.', text);
+        }
+        const found = {};
+        for (const text of ['2015', '2015-03', '2015/3', '2015.3', '2015/3/9', ' 2015-03-09 ']) {
+            await date.fill(text);
+            await enter(page);
+            await gone(page);
+            found[text] = writes().at(-1).input.date;
+            await button(page, 'FAKE add entry').click();
+        }
+        assert.deepEqual(found, {2015: '2015', '2015-03': '2015-03', '2015/3': '2015-03', '2015.3': '2015-03', '2015/3/9': '2015-03-09', ' 2015-03-09 ': '2015-03-09'});
+    });
+
     it('asks before entries are lost, whichever way the window is left, and otherwise does not', async () => {
         const page = await opened();
         await page.keyboard.press('Escape');
