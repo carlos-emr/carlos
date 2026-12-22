@@ -57,6 +57,7 @@ class ContinuedStoreIntegrationTest {
 
     @Parameter
     String mode;
+    private static final com.fasterxml.jackson.databind.ObjectMapper JSON = new com.fasterxml.jackson.databind.ObjectMapper();
     @TempDir
     Path directory;
     private StoreDatabase database;
@@ -134,6 +135,46 @@ class ContinuedStoreIntegrationTest {
                         .formatted(last + 1, old, last + 2, last + 1));
         assertThat(database.rows("SELECT source_key, source_record_id FROM native_form_instance WHERE demographic_no = ?", PATIENT).toString())
                 .isEqualTo("[{source_key=fakeShapes, source_record_id=" + old + "}]");
+    }
+
+    @Test
+    void shouldCarryEveryValue_whenRecordContinues() throws Exception {
+        database.sql("ALTER TABLE formFakeShapes ADD x_hidden varchar(20), ADD x_score tinyint, ADD x_blob varbinary(5), ADD x_blank varchar(5), ADD x_null int, ADD x_day date");
+        database.sql("SET STATEMENT sql_mode='' FOR UPDATE formFakeShapes SET formEdited = formEdited, x_hidden = 'FAKE hidden ', x_score = 0, x_blob = x'0001', x_blank = '', x_day = '0000-00-00' WHERE ID = ?", old);
+        database.sql("INSERT INTO formFakeShapeCells (shape_id, page_no, row_no, col_no, content) VALUES (?, 9, 9, 9, 'FAKE far'), (?, 1, 1, 1, 'one'), (?, 1, 1, 1, 'two')", old, old, old);
+        plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/backend", "'continued'")
+                .set("storage", "/retained/1", "{'column':'x_hidden','label':'Hidden','disclose':false}"), directory.resolve("hidden"));
+
+        var first = save(read(old), Map.of("remark", Answer.of("edited")), NOW);
+        var second = save(first, Map.of("remark", Answer.of("again")), NOW.plusDays(1));
+
+        // Expected values come from the source row by plain SQL. Only questions, number and patient are missing from the list.
+        var expected = database.rows("SELECT provider_no, CAST(formEdited AS CHAR) AS formEdited, CAST(formCreated AS CHAR) AS formCreated, layout_version, old_label, x_hidden, "
+                + "CAST(x_score AS CHAR) AS x_score, HEX(x_blob) AS x_blob, x_blank, x_null, CAST(x_day AS CHAR) AS x_day FROM formFakeShapes WHERE ID = ?", old).getFirst();
+        for (StoredRecord record : List.of(first, second)) {
+            var kept = new LinkedHashMap<String, String>();
+            JSON.readTree(database.one("SELECT snapshot FROM native_form_revision WHERE source_record_id = ? AND source_key = 'fakeShapes'", record.ref().id())).get("retained")
+                    .forEach(value -> kept.merge(value.get("column").textValue(), value.get("text").isNull() ? "NULL" : value.get("text").textValue(), (one, other) -> one + "+" + other));
+            expected.forEach((column, text) -> assertThat(kept).as(column).containsEntry(column, text == null ? "NULL" : text));
+            assertThat(kept).containsEntry("cells[9, 9, 9]", "FAKE far").containsEntry("cells[1, 1, 1]", "one+two").containsEntry("marks[gone]", "1");
+            assertThat(record.answers().values()).containsEntry("edgeTop", new Answer(State.UNREPRESENTED, "one | two"));
+            assertThat(record.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "[2 bytes]", "1", "FAKE far");
+        }
+    }
+
+    @Test
+    void shouldRefuseContinuation_whenGrantedRelationIsGone() {
+        plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/backend", "'continued'").set("storage", "/children/cells/optional", "true"), directory.resolve("optional"));
+        database.sql("RENAME TABLE formFakeShapeCells TO formFakeShapeCellsAway");
+        database.tables.forget();
+        try {
+            assertThat(database.continued.unavailable(plan)).containsExactlyInAnyOrder("edgeTop", "edgeLeft");
+            var base = read(old);
+            assertThat(catchThrowableOfType(StoreRefusal.class, () -> save(base, Map.of("remark", Answer.of("edited")), NOW)).code()).isEqualTo(Code.UNAVAILABLE);
+            assertThat(database.one("SELECT COUNT(*) FROM native_form_instance WHERE demographic_no = ?", PATIENT)).isEqualTo("0");
+        } finally {
+            database.sql("RENAME TABLE formFakeShapeCellsAway TO formFakeShapeCells");
+        }
     }
 
     @Test
