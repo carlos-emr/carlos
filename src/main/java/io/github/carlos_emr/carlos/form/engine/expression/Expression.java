@@ -37,7 +37,10 @@ public interface Expression {
 
     /** Kind and name of a reference; {@code field} is null unless an output field is read. */
     record Reference(Kind kind, String name, String field) {
-        /** What a reference reads. */
-        public enum Kind { ITEM, STORED, FACT, DERIVED, RESULT, PARAMETER, VARIABLE, RECORD, SUBMISSION, GROUP }
+        /**
+         * What a reference reads. {@code ITEM} is an answer of the form or of the same row, {@code COLUMN} a question
+         * of a repeating group over all its rows, {@code GROUP} the rows themselves.
+         */
+        public enum Kind { ITEM, STORED, FACT, DERIVED, RESULT, PARAMETER, VARIABLE, RECORD, SUBMISSION, GROUP, COLUMN }
     }
 }

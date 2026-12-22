@@ -19,9 +19,14 @@
  */
 package io.github.carlos_emr.carlos.form.engine.expression;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
 /**
- * Type of an expression. Values are {@link String}, {@link java.math.BigDecimal}, {@link Boolean},
- * {@link java.time.LocalDate}, an unmodifiable {@link java.util.List} of one of these (missing entries are {@code null}),
+ * Type of an expression. Values are {@link String}, {@link BigDecimal}, {@link Boolean},
+ * {@link LocalDate}, an unmodifiable {@link List} of one of these (missing entries are {@code null}),
  * or a list of {@code Map<String, Object>} for {@link #ROWS}. {@code null} always means missing.
  */
 public enum ValueType {
@@ -41,6 +46,20 @@ public enum ValueType {
             case BOOLEANS -> BOOLEAN;
             case DATES -> DATE;
             default -> throw new IllegalStateException("Not a list of values");
+        };
+    }
+
+    /** Whether a value that is not null has the Java type of this value type. */
+    public boolean accepts(Object value) {
+        return switch (this) {
+            case TEXT -> value instanceof String;
+            case DECIMAL -> value instanceof BigDecimal;
+            case BOOLEAN -> value instanceof Boolean;
+            case DATE -> value instanceof LocalDate;
+            case TEXTS, DECIMALS, BOOLEANS, DATES -> value instanceof List<?> list
+                    && list.stream().allMatch(entry -> entry == null || element().accepts(entry));
+            case ROWS -> value instanceof List<?> list && list.stream().allMatch(Map.class::isInstance);
+            case MISSING -> false;
         };
     }
 
