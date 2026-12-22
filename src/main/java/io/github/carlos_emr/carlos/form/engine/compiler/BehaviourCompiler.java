@@ -446,7 +446,7 @@ final class BehaviourCompiler {
         }
     }
 
-    /** What the page needs: no prefill and no effects, and of an operation when and on which condition it is loaded, whether it writes, and the inputs that read unsaved answers. */
+    /** What the page needs: no prefill and no effects, and of an operation when and on which condition it is loaded, whether it writes and the words for a refused write, and the inputs that read unsaved answers. */
     private ObjectNode browser() {
         var result = JsonNodeFactory.instance.objectNode();
         for (var entry : behaviour.entries()) {
@@ -462,7 +462,11 @@ final class BehaviourCompiler {
                     for (var use : entry.entries()) {
                         var operation = operations.putObject(use.key()).put("load", use.text("load", "open"));
                         // After a lost answer the page must not say that nothing has changed, and must not write a second time.
-                        if (scope.names().operations().get(use.key()).kind() == FormOperation.Kind.WRITE) operation.put("writes", true);
+                        if (scope.names().operations().get(use.key()).kind() == FormOperation.Kind.WRITE) {
+                            operation.put("writes", true);
+                            // The server gives its reason for a refused write; what this means for the form is in the words of the package.
+                            if (use.at("unavailable").exists()) operation.set("unavailable", use.at("unavailable").node());
+                        }
                         // The save that turns a new record into a saved one can make it true. The page then asks for the result.
                         if (use.at("when").exists() && !use.text("load", "open").equals("demand")) operation.set("when", use.at("when").node());
                         var input = operation.putObject("input");

@@ -359,9 +359,9 @@ class ComposedPackageUnitTest {
     @DisplayName("should tell the browser which operations write")
     void shouldTellBrowser_whichOperationsWrite() throws SpecException {
         var plan = compile(SamplePackage.of("shape-map").set("behaviour", "/operations/addLength",
-                "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKELEN', 'value': {'item': 'remark'}}}"));
+                "{'operation': 'measurement.append@1', 'load': 'demand', 'unavailable': 'The length was not saved.', 'input': {'type': 'FAKELEN', 'value': {'item': 'remark'}}}"));
         assertThat(plan.behaviour().browser().get("operations")).isEqualTo(SamplePackage.parse(
-                "{'earlierLengths': {'load': 'open', 'input': {}}, 'addLength': {'load': 'demand', 'writes': true, 'input': {'value': {'item': 'remark'}}}}"));
+                "{'earlierLengths': {'load': 'open', 'input': {}}, 'addLength': {'load': 'demand', 'writes': true, 'unavailable': 'The length was not saved.', 'input': {'value': {'item': 'remark'}}}}"));
     }
 
     @Test
