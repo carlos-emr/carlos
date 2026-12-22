@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -35,6 +36,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import org.hl7.fhir.r4.model.Base64BinaryType;
 import org.hl7.fhir.r4.model.BooleanType;
 import org.hl7.fhir.r4.model.Coding;
 import org.hl7.fhir.r4.model.DateTimeType;
@@ -56,7 +58,10 @@ import org.hl7.fhir.r4.model.Type;
  */
 final class QuestionnaireResponseComposer {
     static final String BASE = "https://carlos-emr.github.io/native-forms/";
-    /** On an item: the exact stored text of a value that the question type cannot express. The item then has no answer. */
+    /**
+     * On an item: the exact stored text of a value that the question type cannot express. The item then has no answer.
+     * A text of only spaces is given as {@code valueBase64Binary}, here and in {@link #UNDISPLAYED_VALUE}.
+     */
     static final String STORED_VALUE = BASE + "StructureDefinition/stored-value";
     /** On the response: a recorded value without a question, with {@code field}, {@code label} and {@code value}. */
     static final String UNDISPLAYED_VALUE = BASE + "StructureDefinition/undisplayed-value";
@@ -92,7 +97,7 @@ final class QuestionnaireResponseComposer {
             var disclosed = new Extension(UNDISPLAYED_VALUE);
             disclosed.addExtension(new Extension("field", new StringType(kept.column())));
             if (kept.label() != null) disclosed.addExtension(new Extension("label", new StringType(kept.label())));
-            disclosed.addExtension(new Extension("value", new StringType(kept.text())));
+            disclosed.addExtension(new Extension("value", stored(kept.text())));
             response.addExtension(disclosed);
         }
         return response;
@@ -132,7 +137,7 @@ final class QuestionnaireResponseComposer {
         var item = new QuestionnaireResponseItemComponent().setLinkId(question.linkId());
         if (question.text() != null && !question.text().isBlank()) item.setText(question.text());
         Type value = answer.state() == Answer.State.VALUE ? value(question, answer.text()) : null;
-        if (value == null) item.addExtension(new Extension(STORED_VALUE, new StringType(answer.text())));
+        if (value == null) item.addExtension(new Extension(STORED_VALUE, stored(answer.text())));
         else item.addAnswer().setValue(value);
         return item;
     }
@@ -141,12 +146,17 @@ final class QuestionnaireResponseComposer {
     private static Type value(Question question, String text) {
         return switch (question.type()) {
             case BOOLEAN -> Map.<String, Type>of("true", new BooleanType(true), "false", new BooleanType(false)).get(text);
-            case STRING, TEXT -> new StringType(text);
+            case STRING, TEXT -> text.isBlank() ? null : new StringType(text);
             case DATE -> date(text);
             case DECIMAL -> decimal(text);
             case CHOICE -> question.options().stream().filter(option -> option.code().equals(text)).findFirst()
                     .map(option -> new Coding(option.system(), option.code(), option.display())).orElse(null);
         };
+    }
+
+    /** The FHIR library leaves a text of spaces out without a word, so such a text is given as its UTF-8 bytes. */
+    private static Type stored(String text) {
+        return text.isBlank() ? new Base64BinaryType(text.getBytes(StandardCharsets.UTF_8)) : new StringType(text);
     }
 
     private static Type date(String text) {

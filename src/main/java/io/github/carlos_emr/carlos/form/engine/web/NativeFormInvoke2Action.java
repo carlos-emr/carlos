@@ -38,7 +38,7 @@ public class NativeFormInvoke2Action extends FormRouteAction {
     }
 
     @Override
-    protected void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
+    void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
         JsonBody body = JsonBody.read(call.request(), FIELDS);
         String operation = body.requiredText("operation", 128);
         OperationResult result = forms.invoke(call.user(), call.session(), body.requiredText("token", 200), operation,

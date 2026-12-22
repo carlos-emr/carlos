@@ -38,25 +38,25 @@ import org.apache.struts2.ServletActionContext;
 /**
  * What the routes for the script of a form page have in common. A request with another method is refused before anything
  * is read. Every refusal is JSON, so a script never receives an HTML page from here and a failed request is never
- * mistaken for a finished one.
+ * mistaken for a finished one. The class is public because Struts calls {@link #execute()} by reflection.
  */
-abstract class FormRouteAction extends ActionSupport {
+public abstract class FormRouteAction extends ActionSupport {
     private static final Logger LOGGER = MiscUtils.getLogger();
 
-    protected final transient FormAudit audit;
+    final transient FormAudit audit;
     private final boolean writes;
 
     /** @param writes the route takes POST only; otherwise GET and HEAD */
-    protected FormRouteAction(FormAudit audit, boolean writes) {
+    FormRouteAction(FormAudit audit, boolean writes) {
         this.audit = audit;
         this.writes = writes;
     }
 
     /** One accepted request. The address only names what the browser believes to be open. */
-    protected record Call(HttpServletRequest request, LoggedInInfo user, HttpSession session, FormAddress address) { }
+    record Call(HttpServletRequest request, LoggedInInfo user, HttpSession session, FormAddress address) { }
 
     /** Sends the complete answer, or throws before the first byte. */
-    protected abstract void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException;
+    abstract void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException;
 
     @Override
     public final String execute() throws IOException {

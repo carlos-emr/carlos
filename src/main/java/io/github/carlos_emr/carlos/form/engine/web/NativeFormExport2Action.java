@@ -42,7 +42,7 @@ public class NativeFormExport2Action extends FormRouteAction {
     }
 
     @Override
-    protected void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
+    void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
         FormAddress address = call.address().requirePatientAndForm();
         if (!address.namesRecord()) throw new RequestRefused("The address does not name a saved record.");
         OpenedForm opened = forms.open(call.user(), call.session(), new OpenRequest(address.form(), address.patient(), address.record(),

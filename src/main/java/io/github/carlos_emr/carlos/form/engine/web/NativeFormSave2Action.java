@@ -47,7 +47,7 @@ public class NativeFormSave2Action extends FormRouteAction {
     }
 
     @Override
-    protected void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
+    void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
         JsonBody body = JsonBody.read(call.request(), FIELDS);
         AnswerPatch patch = AnswerCodec.patch(body.object("set"), body.object("rows"));
         SaveOutcome saved = forms.save(call.user(), call.session(), new SaveRequest(body.requiredText("token", 200), receipt(body),

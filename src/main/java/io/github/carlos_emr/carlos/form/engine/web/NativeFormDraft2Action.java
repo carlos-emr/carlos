@@ -42,7 +42,7 @@ public class NativeFormDraft2Action extends FormRouteAction {
     }
 
     @Override
-    protected void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
+    void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
         JsonBody body = JsonBody.read(call.request(), FIELDS);
         String token = body.requiredText("token", 200);
         AnswerPatch patch = switch (body.requiredText("action", 16)) {

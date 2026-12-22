@@ -49,7 +49,7 @@ public class NativeFormAsset2Action extends FormRouteAction {
     }
 
     @Override
-    protected void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
+    void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
         if (!security.hasPrivilege(call.user(), "_form", SecurityInfoManager.READ, null)) {
             throw new SecurityException("missing required sec object (_form)");
         }

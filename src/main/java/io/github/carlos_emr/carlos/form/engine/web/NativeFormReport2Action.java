@@ -50,7 +50,7 @@ public class NativeFormReport2Action extends FormRouteAction {
     }
 
     @Override
-    protected void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
+    void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
         JsonBody body = JsonBody.read(call.request(), FIELDS);
         FormAddress address = call.address().requirePatientAndForm();
         String token = body.text("token", 200);
