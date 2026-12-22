@@ -24,12 +24,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -81,6 +85,65 @@ class VerifyFormsMainUnitTest {
                 + " 'message': 'Unknown question \\'nothing\\'', 'id': 'visit-check', 'manifest': '" + visit + "'}"));
         assertThat(json().at("/problems/1/file").textValue()).isEqualTo("inventory.json");
         assertThat(json().at("/problems/1/message").textValue()).contains("elsewhere").doesNotContain("fakeShapes");
+    }
+
+    private SampleGeneration shapes(String directory, String state, Consumer<ObjectNode> source) throws IOException {
+        var generation = new SampleGeneration(root.resolve(directory), 1);
+        generation.add(SamplePackage.of("shape-map"), state, SampleGeneration::grantShapes);
+        generation.write();
+        Path file = generation.directory().resolve("inventory.json");
+        var inventory = (ObjectNode) new ObjectMapper().readTree(file.toFile());
+        source.accept((ObjectNode) inventory.at("/sources/0"));
+        Files.writeString(file, inventory.toString());
+        return generation;
+    }
+
+    private static ObjectNode relation(ObjectNode source, String role) {
+        return (ObjectNode) source.at("/relations/" + role);
+    }
+
+    /** The site would install the form, and nobody could open it. The storage refuses with the same words. */
+    @Test
+    @DisplayName("should compare what a package stores with what the site grants its source")
+    void shouldAnswerOne_forGrantsThatDoNotFit() throws IOException {
+        var changes = new LinkedHashMap<String, Consumer<ObjectNode>>();
+        changes.put("does not accept new records", source -> source.put("write", "none"));
+        changes.put("fakeShapes does not accept new records", source -> source.put("write", "frozen"));
+        changes.put("Source fakeShapes does not accept new records", source -> source.remove("write"));
+        changes.put("relation record", source -> relation(source, "record").put("id", "other"));
+        changes.put("relation record as", source -> relation(source, "record").put("patient", "other"));
+        changes.put("relation cells", source -> ((ObjectNode) source.get("relations")).set("cell", ((ObjectNode) source.get("relations")).remove("cells")));
+        changes.put("relation cells as", source -> relation(source, "cells").put("owner", "other"));
+        changes.put("relation cells as mapped", source -> relation(source, "cells").put("patient", "demographic_no"));
+        changes.put("relation marks", source -> relation(source, "marks").withObject("match").put("form_class", "Other"));
+        for (var change : changes.entrySet()) {
+            var generation = shapes(change.getKey(), "active", change.getValue());
+            assertThat(run("verify", generation.directory().toString(), "--json")).as(change.getKey()).isEqualTo(1);
+            assertThat(json().at("/packages/0/state").textValue()).isEqualTo("STORAGE_MISMATCH");
+            assertThat(json().get("problems")).singleElement().satisfies(problem -> {
+                assertThat(problem.get("message").textValue()).startsWith("Source fakeShapes does not ").contains(change.getKey());
+                assertThat(problem.get("rule").textValue() + ' ' + problem.get("file").textValue() + ' ' + problem.get("pointer").textValue()).isEqualTo("NOT_GRANTED inventory.json /sources/0");
+            });
+        }
+    }
+
+    @Test
+    @DisplayName("should say nothing about what only the database knows or what the package does not need")
+    void shouldAnswerZero_forGrantsThatFit() throws IOException {
+        var known = shapes("known", "active", source -> relation(source, "record").remove(List.of("id", "patient")));
+        assertThat(run("verify", known.directory().toString())).isZero();
+        var kept = shapes("kept", "history", source -> source.put("write", "none"));
+        assertThat(run("verify", kept.directory().toString())).isZero();
+        // Each province can have its own description of a source.
+        var province = shapes("province", "active", source -> { });
+        Path file = province.directory().resolve("inventory.json");
+        var inventory = (ObjectNode) new ObjectMapper().readTree(file.toFile());
+        var other = (ObjectNode) inventory.at("/sources/0").deepCopy();
+        relation(other, "cells").put("owner", "other");
+        other.putArray("provinces").add("BC");
+        inventory.withArray("sources").insert(0, other);
+        Files.writeString(file, inventory.toString());
+        assertThat(run("verify", province.directory().toString())).isZero();
     }
 
     @Test
