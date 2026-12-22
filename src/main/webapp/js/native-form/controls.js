@@ -110,6 +110,9 @@ export function answerText({question}, given) {
     return question.type === 'date' ? showDate(question, parseValue('date', given.text)) : given.text;
 }
 
+/** What to say about a result that could not be calculated: [short, reason]. */
+export const staleText = cell => (key => [say(key), say(key + 'Hint')])(isRecorded(cell.answer) ? 'answer.notRecalculated' : 'answer.notCalculated');
+
 /**
  * One place where a question is shown. A field and its mirrors show the same cell of the model; the view updates all of
  * them when it changes. {@code root} is the node for the page, {@code inputs} are the form controls in it.
@@ -326,9 +329,15 @@ export class Control {
         this.#note.classList.toggle('nf-warning', state === 'stale');
         this.#note.replaceChildren(...isForeign ? [el('span', {text: say('answer.stored', {value: text}), title: say('answer.storedHint')})]
             : isKept ? act(say('answer.keepStored'), () => { view.edit(cell, cell.base); view.settled(cell); })
-            : state === 'stale' ? [icon('triangle-exclamation'), ' ' + say(isRecorded(cell.answer) ? 'answer.notRecalculated' : 'answer.notCalculated')]
+            : state === 'stale' ? this.#staleWords()
             : [say('answer.manual'), ...act(say('answer.recalculate'), () => view.model.calculate([cell.id]))]);
         if (!this.#note.isConnected && this.root.parentNode) (this.root.closest('label') ?? this.root).after(this.#note);
+    }
+
+    /** Short words beside the value; the reason is a tooltip and part of what a screen reader says. */
+    #staleWords() {
+        const [text, hint] = staleText(this.cell);
+        return [icon('triangle-exclamation'), el('span', {text: ' ' + text, title: hint}), el('span', {class: 'visually-hidden', text: '. ' + hint})];
     }
 
     get remark() { return this.#note; }

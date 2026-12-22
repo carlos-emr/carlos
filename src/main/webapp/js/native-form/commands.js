@@ -23,7 +23,7 @@ import {equal, formatValue, parseDate, parseDecimal} from './expression.js';
 import {lookUp, openWindow} from './lookup.js';
 import {say, show} from './messages.js';
 import {expression, isRecorded, NULL, textOf} from './model.js';
-import {canonicalAnswer} from './controls.js';
+import {canonicalAnswer, staleText} from './controls.js';
 import {known, Owner} from './view.js';
 
 /** Commands that every form has. Those marked true can also be used in a record that is only read. */
@@ -444,12 +444,13 @@ export class Commands {
         const {current} = pages;
         if (!model.readOnly) {
             const here = cell => view.pageOf(cell) === current;
-            if (!await session.examine(['leavePage'], {counts: here, title: say('problem.page')})) return false;
+            const already = await session.examine(['leavePage'], {counts: here, title: say('problem.page')});
+            if (!already) return false;
             if (pages.saveOnLeave !== 'never' && model.isDirty) {
                 const wanted = pages.saveOnLeave === 'always' ? 'save' : await showDialog({
                     title: say('page.leaveChanged'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('page.leave'), value: 'leave'},
                         {label: say('action.save'), value: 'save', primary: true, focus: true}]});
-                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true})) return false;
+                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true, already})) return false;
             }
         }
         pages.show(id, true);
@@ -460,8 +461,8 @@ export class Commands {
     async printScreen({pages = this.view.sheetOptions.print?.pages ?? 'all', save = 'never'} = {}) {
         const {model, session, view} = this;
         if (!model.readOnly) {
-            if (!await session.examine(['print'], {title: say('problem.print')})) return false;
-            if ((save === 'always' || save === 'changed' && model.isDirty) && !await session.save('save', {isStep: true})) return false;
+            const already = await session.examine(['print'], {title: say('problem.print')});
+            if (!already || (save === 'always' || save === 'changed' && model.isDirty) && !await session.save('save', {isStep: true, already})) return false;
         }
         const wanted = pages !== 'ask' || view.layout.pages.length < 2 ? pages : await showDialog({
             title: say('print.pages'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.current'), value: 'current'},
@@ -495,7 +496,7 @@ const STEPS = {
         const targets = items?.map(item => typeof item === 'string' ? item : scope.items[item.var].id);
         const blocked = this.model.calculate(targets);
         blocked.forEach(cell => this.view.settled(cell));
-        if (blocked.length) await inform(blocked.map(cell => this.view.nameOf(cell) + ': ' + say('answer.notCalculated')));
+        if (blocked.length) await inform(blocked.map(cell => this.view.nameOf(cell) + ': ' + staleText(cell).join('. ')));
     },
     confirm({message}, scope) { return confirm(this.view.wording(message, scope)); },
     async alert({message, stop}, scope) {
