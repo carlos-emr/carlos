@@ -732,6 +732,33 @@ describe('commands of a package', () => {
         await page.close();
     });
 
+    it('tells a page of another site nothing about the form, and leaves it no way back to it', async () => {
+        const other = await start();
+        try {
+            const data = pageData(directory('kite-club'), {...KITE, links: {away: {url: other.origin + '/carlos/lookup'}, own: {url: '/carlos/lookup'}}});
+            for (const command of ['away', 'own']) {
+                data.behaviour.links[command] = {to: 'specialist.lookup'};
+                data.behaviour.commands[command] = {steps: [{do: 'open', link: command}, {do: 'alert', message: 'FAKE opened'}]};
+                data.layout.pages[0].items.push({kind: 'button', command, label: command});
+            }
+            const page = await openData(data, {assets: directory('kite-club')});
+            const seen = [];
+            for (const command of ['away', 'own']) {
+                const popup = page.context().waitForEvent('page');
+                await button(page, command).click();
+                const opened = await popup;
+                await opened.waitForLoadState();
+                seen.push(await opened.evaluate(() => [window.opener !== null, document.referrer !== '']));
+                await dialog(page).getByText('FAKE opened').waitFor();
+                await answer(page, 'OK');
+                await opened.close();
+            }
+            assert.deepEqual(seen, [[false, false], [true, true]]);
+        } finally {
+            await other.stop();
+        }
+    });
+
     it('opens the window of a record with the number of its last save, and not before there is one', async () => {
         const url = '/carlos/lookup?name=FAKE%20a%26b';
         const links = {ofRecord: {url, record: true}, alsoWithout: {url: url + '&formId=0', record: true}, plain: {url: url + '&formId=0'}};
