@@ -169,6 +169,23 @@ class FormExists2ActionUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(history);
     }
 
+    /** The menu offers a form of billing to somebody who has only that right. */
+    @Test
+    void shouldAskForTheRightOfTheForm_whenItIsNotTheUsualOne() throws Exception {
+        site.installFor("_billing", "bill", null);
+        site.saved("bill", "m-bill", 2, "2025-01-02");
+        request.setParameter("formname", "bill-alias");
+        assertThatThrownBy(new FormExists2Action()::execute).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_billing)");
+        verifyNoInteractions(history);
+
+        site.grants.remove("_form:r");
+        site.grants.add("_billing:r");
+        when(security.hasPrivilege(login, "_billing", "r", "123")).thenReturn(true);
+        new FormExists2Action().execute();
+        assertThat(response.getContentAsString()).isEqualTo("{\"exists\":false}");
+        verify(history).records(login, 123, "bill-alias");
+    }
+
     @Test
     void shouldRejectPost_forReadOnlyEndpoint() throws Exception {
         request.setMethod("POST");

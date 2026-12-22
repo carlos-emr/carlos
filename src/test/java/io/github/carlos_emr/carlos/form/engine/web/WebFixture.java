@@ -116,6 +116,16 @@ final class WebFixture {
                 "fr", Map.of("printTitle", "Imprimer")), alternates, Set.of(), Map.of());
     }
 
+    /** The same form, opened with another security object. */
+    static FormPlan withRight(FormPlan plan, String right) {
+        Registration old = plan.registration();
+        var registration = new Registration(old.names(), old.entries(), old.aliasNames(), old.aliasClasses(), old.aliasPaths(), old.parameters(), old.access(), old.longitudinal(),
+                old.presentations(), old.historySources(), old.badgeOperation(), old.attachableReport(), right);
+        return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(), plan.questions(),
+                plan.groups(), plan.pages(), plan.layout(), plan.layoutExpressions(), registration, plan.behaviour(), plan.storage(), plan.reports(), plan.locales(),
+                plan.alternates(), plan.operations(), plan.settings(), plan.assets());
+    }
+
     private static void add(Map<String, Question> questions, String id, Question.Type type, String page, String group, int length) {
         questions.put(id, new Question(id, type, "FAKE " + id, page, group, List.of(), false, false, length, control()));
     }

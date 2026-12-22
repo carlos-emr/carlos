@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -430,6 +431,65 @@ class ChartHistoryUnitTest {
             site.locked.add(CHART);
 
             assertThatThrownBy(() -> site.history().records(site.user, CHART, "a")).isInstanceOf(SecurityException.class);
+        }
+
+        /** An ordinary form, one of billing and a relation without a form. Each user gets the own part, as if there were no more. */
+        @ParameterizedTest
+        @CsvSource({"_form, note, a, _billing, bill, b", "_billing, bill, b, _form, note, a"})
+        void shouldKnowOnlyTheForms_whoseRightTheUserHas(String right, String form, String source, String otherRight, String otherForm, String otherSource) {
+            List.of("a", "b").forEach(site::describe);
+            site.installFor("_form", "note", "a");
+            site.installFor("_billing", "bill", "b");
+            site.register("FAKE unchanged", "../form/formfake.jsp?demographic_no=", "form_c", 1);
+            List.of("a", "b", "form_c").forEach(key -> site.row(key, 1, "2020-01-01"));
+            site.grants.removeAll(Set.of("_form:r", "_form:w"));
+            site.grants.add(right + ":r");
+
+            ChartForms chart = site.chart();
+            assertThat(refs(chart)).contains(source + " 1").doesNotContain(otherSource + " 1");
+            assertThat(refs(chart).contains("form_c 1")).isEqualTo(right.equals("_form"));
+            assertThat(chart.offered()).extracting(ChartForms.Offer::formId).contains(form).doesNotContain(otherForm);
+            assertThat(labels(chart).contains("FAKE unchanged")).isEqualTo(right.equals("_form"));
+            assertThat(chart.problems()).isEmpty();
+            assertThat(site.asked.getLast()).contains(source).doesNotContain(otherSource);
+            for (String name : List.of(form, source, form + "-alias")) assertThat(refs(site.history().form(site.user, CHART, name))).containsExactly(source + " 1");
+            for (String name : List.of(otherForm, otherSource, otherForm + "-alias")) {
+                assertThatThrownBy(() -> site.history().form(site.user, CHART, name)).isInstanceOf(SecurityException.class)
+                        .hasMessage("missing required sec object (" + otherRight + ")");
+            }
+
+            // The same for faults: of the storage, and of a package that cannot start anything.
+            List.of("a", "b").forEach(key -> site.failures.put(key, new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "x")));
+            List.of("note", "bill").forEach(id -> site.unverified.put(id, new StorageMismatch(StorageMismatch.Reason.ENGINE, "x")));
+            assertThat(site.chart().problems()).isNotEmpty().allMatch(problem -> form.equals(problem.formId()));
+        }
+
+        /** Also for a form that only opens its records, because another package claims its names. */
+        @Test
+        void shouldShowRecordsOfBilling_whenTheirFormCannotStartNewOnes() {
+            site.describe("b");
+            site.readers.put("b", site.installFor("_billing", "bill", "b"));
+            site.active.clear();
+            site.row("b", 1, "2020-01-01");
+            site.grants.removeAll(Set.of("_form:r", "_form:w"));
+            site.grants.add("_billing:r");
+
+            assertThat(refs(site.chart())).containsExactly("b 1");
+        }
+
+        /** Before a form of billing is installed, and after it was removed, its records need the usual right. */
+        @Test
+        void shouldRefuseTheRightOfBilling_whenNoInstalledFormHasIt() {
+            site.install("note");
+            site.describe("b");
+            site.row("b", 1, "2020-01-01");
+            site.grants.removeAll(Set.of("_form:r", "_form:w"));
+            site.grants.add("_billing:r");
+
+            assertThatThrownBy(site::chart).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_form)");
+            assertThatThrownBy(() -> site.history().records(site.user, CHART, "b")).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> site.history().records(site.user, CHART, "FAKE nobody knows")).isInstanceOf(SecurityException.class);
+            assertThat(site.asked).isEmpty();
         }
 
         @Test

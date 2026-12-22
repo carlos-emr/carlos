@@ -32,6 +32,7 @@ package io.github.carlos_emr.carlos.encounter.pageUtil;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.apache.logging.log4j.Logger;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
@@ -62,11 +63,12 @@ public class EctDisplayForm2Action extends EctDisplayAction {
         LoggedInInfo loggedInInfo = getLoggedInInfo(request);
 
         String appointmentNo = bean.appointmentNo;
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", null)) {
+        if (!FormAccess.mayOpenSome(securityInfoManager, loggedInInfo, null)) {
             return true; // The link of form won't show up on new CME screen.
         } else {
             try {
-
+                // First, because somebody with the right of billing alone gets no box when no form asks for it.
+                ChartForms forms = SpringUtils.getBean(FormHistory.class).chart(loggedInInfo, Integer.parseInt(bean.demographicNo));
                 String winName = "Forms" + bean.demographicNo;
 
                 // set text for lefthand module title
@@ -81,8 +83,6 @@ public class EctDisplayForm2Action extends EctDisplayAction {
                 Dao.setTrackHeadingPopups(true);
                 String BGCOLOUR = request.getParameter("hC");
                 String appointment = appointmentNo != null ? "&appointmentNo=" + appointmentNo : "";
-                ChartForms forms = SpringUtils.getBean(FormHistory.class).chart(loggedInInfo, Integer.parseInt(bean.demographicNo));
-
                 for (HistoryEntry form : forms.started()) {
                     String edited = edited(form);
                     // The item opens the newest record, also one that is saved after this list was drawn.

@@ -117,11 +117,11 @@ public class RecordLoader {
         FormAvailability.Handler handler = availability.toStart(formId);
         FormAccess.Chart rights = access.chart(user, demographicNo);
         // Before the state of the package: who may not know the form does not need to know what is wrong with it.
-        if (handler.plan() != null && (!rights.mayList(handler.plan().registration().access()) || !rights.mayList(sourceRule(handler.plan().numbering())))) {
+        if (handler.plan() != null && (!rights.mayList(handler.plan()) || !rights.mayList(sourceRule(handler.plan().numbering()), handler.plan().right()))) {
             throw hidden(user);
         }
         FormPlan plan = usable(handler, user);
-        return new Loaded(plan, null, rights.mayWrite(plan.registration().access(), null), null);
+        return new Loaded(plan, null, rights.mayWrite(plan, null), null);
     }
 
     /** Restrictions of the site for the records of one source, null when it has none. */
@@ -153,7 +153,7 @@ public class RecordLoader {
         FormAvailability.Handler handler = availability.toRead(summary.ref(), summary.formKey(), summary.manifest());
         FormAccess.Chart rights = access.chart(user, demographicNo);
         HistorySource.Access site = sourceRule(summary.ref().source());
-        if (!rights.mayRead(site, summary.author()) || handler.plan() != null && !rights.mayRead(handler.plan().registration().access(), summary.author())) {
+        if (!rights.mayRead(site, handler.plan() == null ? Registration.FORM : handler.plan().right(), summary.author()) || handler.plan() != null && !rights.mayRead(handler.plan(), summary.author())) {
             throw hidden(user);
         }
         FormPlan plan = usable(handler, user);
@@ -161,11 +161,11 @@ public class RecordLoader {
         Registration.Access rule = plan.registration().access();
         FormPlan reader = reader(plan, summary.ref().source());
         StoredRecord record = read(reader, demographicNo, summary.ref(), user);
-        if (!rights.mayRead(rule, record.author()) || !rights.mayRead(site, record.author())) throw hidden(user);
+        if (!rights.mayRead(plan, record.author()) || !rights.mayRead(site, plan.right(), record.author())) throw hidden(user);
         FormPlan shown = presentation(plan, reader, record, user);
         if (shown != reader) record = read(shown, demographicNo, summary.ref(), user);
         String problem = onlyReadable(plan, user).orElse(null);
-        return new Loaded(shown, record, problem == null && rights.mayWrite(rule, record.author()), problem);
+        return new Loaded(shown, record, problem == null && rights.mayWrite(plan, record.author()), problem);
     }
 
     /** Definition whose storage holds the records of a source. A form can present the records of several sources. */
@@ -223,13 +223,13 @@ public class RecordLoader {
     boolean mayRead(LoggedInInfo user, int demographicNo, FormPlan plan, StoredRecord record) {
         FormAccess.Chart rights = access.chart(user, demographicNo);
         HistorySource.Access site = sourceRule(record == null ? plan.numbering() : record.ref().source());
-        if (record == null) return rights.mayList(plan.registration().access()) && rights.mayList(site);
-        return rights.mayRead(plan.registration().access(), record.author()) && rights.mayRead(site, record.author());
+        if (record == null) return rights.mayList(plan) && rights.mayList(site, plan.right());
+        return rights.mayRead(plan, record.author()) && rights.mayRead(site, plan.right(), record.author());
     }
 
     /** Checked again inside the transaction of a save, with the author of the locked record. */
     boolean mayWrite(LoggedInInfo user, int demographicNo, FormPlan plan, StoredRecord base) {
-        return access.chart(user, demographicNo).mayWrite(plan.registration().access(), base == null ? null : base.author())
+        return access.chart(user, demographicNo).mayWrite(plan, base == null ? null : base.author())
                 && mayRead(user, demographicNo, plan, base);
     }
 
@@ -253,7 +253,7 @@ public class RecordLoader {
         if (engine.isPresent()) return engine.get();
         Optional<HistorySource> described = directory.source(key);
         if (described.isEmpty()) throw notFound(user);
-        if (!access.chart(user, demographicNo).mayList(described.get().access())) throw hidden(user);
+        if (!access.chart(user, demographicNo).mayList(described.get().access(), active == null ? Registration.FORM : active.right())) throw hidden(user);
         try {
             return directory.sourceRecords(described.get(), demographicNo).stream().filter(record -> record.ref().equals(ref)).findFirst()
                     .orElseThrow(() -> notFound(user));
