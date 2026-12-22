@@ -89,7 +89,7 @@ A copy moves the exact text, and nobody can correct the locked question. So the 
 
 `entries[0]` is the form. More entries are presets of it: they share its history and differ in `parameters`. `offerNew` and `order` are defaults that the site's Select Forms screen overrides. `aliases.names`, `classes` and `paths` are the original identities. They are matched exactly, must be unique across the installed generation, and select a definition; they never select a file. An address alias states which request parameter carries the patient and the record if they are not `demographic_no` and `formId`.
 
-**Addresses and names need a grant.** The compiler cannot know whether an address belongs to a page that CARLOS itself still serves. So the site's [`policy.json`](runtime.md#installed-generation) lists in `addresses` every `aliases.paths[].path` and in `names` every entry of `aliases.names` and `aliases.classes`, like the `operations` and `sources`. Without a grant the package is `NOT_APPROVED` and the message names what is missing.
+**Addresses and names need a grant.** The compiler cannot know whether an address belongs to a page that CARLOS itself still serves. So the site's [`policy.json`](runtime.md#installed-generation) lists in `addresses` every `aliases.paths[].path` and in `names` every entry of `aliases.names` and `aliases.classes`, like the `operations`, `settings` and `sources`. Without a grant the package is `NOT_APPROVED` and the message names what is missing.
 
 `history.sources` can only name a source that the storage of the package or of one of its alternates reads. The chart would list records of any other source, and none of them could be opened.
 
@@ -97,7 +97,7 @@ A launch parameter is `text`, `integer`, `boolean` or `date`; the value in an en
 
 ## Compilation
 
-The compiler refuses a package before it is served, with the file, JSON pointer and rule that failed and no clinical content. Besides the schemas it checks: digests and the complete file list; one owner per answer; every reference (question, command, operation, message, asset, page, plot, report); expression types; argument types at each use of a command; dependency cycles among calculations, derived values and copies; that operations used equal `requires.operations`; that every question has a storage field, or none does for the generic backend; that every question is printed, listed as `unplaced`, or the report is a document sheet that contains it; bounded work.
+The compiler refuses a package before it is served, with the file, JSON pointer and rule that failed and no clinical content. Besides the schemas it checks: digests and the complete file list; one owner per answer; every reference (question, command, operation, message, asset, page, plot, report); expression types; argument types at each use of a command; dependency cycles among calculations, derived values and copies; that the operations and the site and user settings in use equal `requires.operations` and `requires.settings`; that every question has a storage field, or none does for the generic backend; that every question is printed, listed as `unplaced`, or the report is a document sheet that contains it; bounded work.
 
 A locale file cannot use a name below `form.engine.`: those messages belong to CARLOS.
 

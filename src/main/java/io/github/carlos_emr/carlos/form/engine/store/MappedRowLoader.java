@@ -29,13 +29,16 @@ import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.CellAnswer;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.ChildTable;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.Scope;
-import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Undisplayed;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
@@ -53,7 +56,7 @@ class MappedRowLoader {
     }
 
     /** Every column of the record row and of its child rows, by child role. */
-    record Rows(Map<String, String> record, Map<String, List<Map<String, String>>> children) { }
+    record Rows(int id, Map<String, String> record, Map<String, List<Map<String, String>>> children) { }
 
     Optional<Rows> load(MappedLayout layout, int demographicNo, int id, boolean lock) {
         var record = select(layout.record(), id, demographicNo, List.of(), lock);
@@ -67,16 +70,17 @@ class MappedRowLoader {
             if (child.identity() == null && child.order() == null) rows = rows.stream().sorted(Comparator.comparing(row -> row.values().toString())).toList();
             children.put(role, rows);
         });
-        return Optional.of(new Rows(record.getFirst(), children));
+        return Optional.of(new Rows(id, record.getFirst(), children));
     }
 
     private List<Map<String, String>> select(Scope scope, int owner, int demographicNo, List<Column> order, boolean lock) {
-        var names = List.copyOf(scope.table().columns().keySet());
+        var columns = List.copyOf(scope.table().columns().values());
+        var names = columns.stream().map(Column::name).toList();
         String sql = "SELECT " + scope.table().selectList() + " FROM " + scope.table().quoted() + scope.where()
                 + (order.isEmpty() ? "" : " ORDER BY " + String.join(",", order.stream().map(Column::quoted).toList())) + (lock ? " FOR UPDATE" : "");
         return jdbc.sql(sql).params(scope.values(owner, demographicNo)).query((result, index) -> {
             Map<String, String> row = new LinkedHashMap<>();
-            for (int i = 0; i < names.size(); i++) row.put(names.get(i), result.getString(i + 1));
+            for (int i = 0; i < names.size(); i++) row.put(names.get(i), columns.get(i).exact(result.getString(i + 1)));
             return row;
         }).list();
     }
@@ -93,7 +97,7 @@ class MappedRowLoader {
         layout.groups().forEach((group, mapped) -> {
             ChildTable child = layout.children().get(mapped.child());
             var children = rows.children().get(mapped.child());
-            var keys = rowKeys(child, children);
+            var keys = rowKeys(child, children, id);
             var list = new ArrayList<Answers.Row>();
             for (int i = 0; i < keys.size(); i++) {
                 var row = children.get(i);
@@ -111,7 +115,7 @@ class MappedRowLoader {
         var pin = ledger.pin(layout.record().table().name(), demographicNo, id);
         String origin = pin.map(FormLedgerDao.Pin::origin).orElse("unknown");
         return new StoredRecord(new RecordRef(layout.source().key(), id), demographicNo, author, AnswerText.moment(created), AnswerText.moment(edited),
-                pin.map(FormLedgerDao.Pin::manifest).orElse(null), origin, new Answers(values, groups), undisplayed(plan, layout, rows),
+                pin.map(FormLedgerDao.Pin::manifest).orElse(null), origin, new Answers(values, groups), kept(plan, layout, rows).stream().filter(KeptValue::disclosed).map(KeptValue::shown).toList(),
                 fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows), null);
     }
 
@@ -135,73 +139,95 @@ class MappedRowLoader {
         return new Answer(State.UNREPRESENTED, String.join(" | ", found.stream().map(answer -> answer.text() == null ? "" : answer.text()).toList()));
     }
 
-    /** Position numbers where the relation has them, otherwise row identifiers. A key never holds clinical text. */
-    static List<String> rowKeys(ChildTable child, List<Map<String, String>> rows) {
-        for (Column column : new Column[] {child.order(), child.identity()}) {
-            if (column == null || column.kind() != Kind.INTEGER) continue;
-            var keys = rows.stream().map(row -> row.get(column.name())).toList();
-            if (keys.stream().allMatch(key -> key != null) && Set.copyOf(keys).size() == rows.size()) return keys;
+    /**
+     * Keys that name a row of this revision only. Every revision has new child rows, so a key of an earlier revision must be
+     * unknown here instead of naming another row. A key never holds clinical text.
+     *
+     * @param id identifier of the record
+     */
+    static List<String> rowKeys(ChildTable child, List<Map<String, String>> rows, int id) {
+        if (child.identity() != null && child.identity().kind() == Kind.INTEGER) {
+            var keys = rows.stream().map(row -> row.get(child.identity().name())).toList();
+            if (keys.stream().allMatch(Objects::nonNull) && Set.copyOf(keys).size() == rows.size()) return keys;
         }
-        return IntStream.rangeClosed(1, rows.size()).mapToObj(Integer::toString).toList();
+        return IntStream.rangeClosed(1, rows.size()).mapToObj(position -> id + "." + position).toList();
     }
 
-    private static List<Undisplayed> undisplayed(FormPlan plan, MappedLayout layout, Rows rows) {
-        var found = new ArrayList<Undisplayed>();
-        var retained = new LinkedHashMap<String, Retained>();
-        layout.retained().forEach(column -> retained.put(column.column(), column));
-        var shown = new HashSet<>(layout.technical());
-        layout.answers().values().forEach(answer -> shown.add(answer.column().name()));
+    /** Every stored value of the rows that is not an answer. Identifiers, patient and fixed columns of child rows follow from the record. */
+    static List<KeptValue> kept(FormPlan plan, MappedLayout layout, Rows rows) {
+        var kept = new ArrayList<KeptValue>();
+        var declared = new LinkedHashMap<String, Retained>();
+        layout.retained().forEach(column -> declared.put(column.column(), column));
+        var left = new HashSet<Column>(layout.answers().values().stream().map(AnswerColumn::column).toList());
+        left.addAll(List.of(layout.record().owner(), layout.record().patient()));
         for (Column column : layout.record().table().columns().values()) {
-            Retained known = retained.get(column.name());
+            if (left.contains(column)) continue;
+            Retained known = declared.get(column.name());
             String stored = rows.record().get(column.name());
-            if (shown.contains(column.name())) continue;
-            if (isRecorded(column, stored) && !(known != null && stored.equals(known.defaultValue()))) {
-                found.add(new Undisplayed(column.name(), known == null ? null : wording(plan, known.label()), readable(column, stored)));
-            }
+            boolean disclosed = !layout.technical().contains(column.name()) && isRecorded(stored)
+                    && (known == null || !stored.equals(known.defaultValue()));
+            kept.add(new KeptValue(column.name(), known == null ? null : wording(plan, known.label()), stored, column.kind() == Kind.BINARY, isNoDate(column, stored), disclosed, null, null));
         }
         layout.children().forEach((role, child) -> {
             var children = rows.children().get(role);
-            if (child.child().kind() == Child.Kind.ROWS) undisplayedRows(layout, role, child, children, found);
-            else undisplayedCells(layout, role, child, children, found);
+            if (child.child().kind() == Child.Kind.ROWS) keptRows(layout, role, child, children, rows.id(), kept);
+            else keptCells(layout, role, child, children, kept);
         });
-        return found;
+        return kept;
     }
 
-    private static void undisplayedCells(MappedLayout layout, String role, ChildTable child, List<Map<String, String>> rows, List<Undisplayed> found) {
+    private static void keptCells(MappedLayout layout, String role, ChildTable child, List<Map<String, String>> rows, List<KeptValue> kept) {
+        var silent = Arrays.asList(child.order(), child.author(), child.edited());
         var claimed = new HashSet<List<String>>();
         for (CellAnswer cell : layout.cells().values()) if (cell.places().contains(role)) claimed.add(cell.key());
         for (var row : rows) {
             var key = child.keyOf(row);
-            String stored = row.get(child.value().name());
-            if (!claimed.contains(key) && isRecorded(child.value(), stored)) found.add(new Undisplayed(role + key, null, readable(child.value(), stored)));
-        }
-    }
-
-    private static void undisplayedRows(MappedLayout layout, String role, ChildTable child, List<Map<String, String>> rows, List<Undisplayed> found) {
-        var shown = new HashSet<Column>(child.scope().match().keySet());
-        for (Column column : new Column[] {child.scope().owner(), child.scope().patient(), child.identity(), child.order(), child.author(), child.edited()}) shown.add(column);
-        layout.groups().get(child.child().group()).columns().values().forEach(answer -> shown.add(answer.column()));
-        var keys = rowKeys(child, rows);
-        for (int i = 0; i < rows.size(); i++) {
+            boolean isAnswer = claimed.contains(key);
             for (Column column : child.table().columns().values()) {
-                String stored = rows.get(i).get(column.name());
-                if (!shown.contains(column) && isRecorded(column, stored)) found.add(new Undisplayed(role + "[" + keys.get(i) + "]." + column.name(), null, readable(column, stored)));
+                String stored = row.get(column.name());
+                boolean isValue = column.equals(child.value());
+                if (isStructure(child, column) || child.key().contains(column)) continue;
+                // An answer that is stored twice shows both texts as one. Each of them is kept as well.
+                if (isValue && isAnswer && rows.stream().filter(other -> child.keyOf(other).equals(key)).count() == 1) continue;
+                kept.add(new KeptValue(role + key + (isValue ? "" : "." + column.name()), null, stored, column.kind() == Kind.BINARY, isNoDate(column, stored),
+                        !(isValue && isAnswer) && !silent.contains(column) && isRecorded(stored), null, null));
             }
         }
     }
 
-    /** An unchecked box and a zero date say that nothing was recorded. */
-    private static boolean isRecorded(Column column, String stored) {
-        if (stored == null || stored.isEmpty()) return false;
-        return switch (column.kind()) {
-            case INTEGER -> !(column.type().equals("tinyint") && stored.equals("0"));
-            case DATE, DATETIME -> !stored.startsWith("0000-00-00");
-            default -> true;
-        };
+    private static void keptRows(MappedLayout layout, String role, ChildTable child, List<Map<String, String>> rows, int id, List<KeptValue> kept) {
+        String group = child.child().group();
+        var answers = layout.groups().get(group).columns().values().stream().map(AnswerColumn::column).toList();
+        var silent = Arrays.asList(child.order(), child.author(), child.edited());
+        var keys = rowKeys(child, rows, id);
+        for (int i = 0; i < rows.size(); i++) {
+            for (Column column : child.table().columns().values()) {
+                String stored = rows.get(i).get(column.name());
+                if (isStructure(child, column) || answers.contains(column)) continue;
+                kept.add(new KeptValue(role + "[" + keys.get(i) + "]." + column.name(), null, stored, column.kind() == Kind.BINARY, isNoDate(column, stored),
+                        !silent.contains(column) && isRecorded(stored), group, keys.get(i)));
+            }
+        }
     }
 
-    private static String readable(Column column, String stored) {
-        return column.kind() == Kind.BINARY ? "[" + stored.length() / 2 + " bytes]" : stored;
+    private static boolean isStructure(ChildTable child, Column column) {
+        return column.equals(child.scope().owner()) || column.equals(child.scope().patient()) || column.equals(child.identity()) || child.scope().match().containsKey(column);
+    }
+
+    /** A zero and a zero date are shown: only a package can say, with the default of a retained column, that they mean "nothing recorded". */
+    private static boolean isRecorded(String stored) {
+        return stored != null && !stored.isEmpty();
+    }
+
+    /** Such a value can be what is left of a date that somebody typed and that the database could not store. */
+    private static boolean isNoDate(Column column, String stored) {
+        if (stored == null || column.kind() != Kind.DATE && column.kind() != Kind.DATETIME) return false;
+        try {
+            LocalDate.parse(stored.substring(0, Math.min(10, stored.length())));
+            return false;
+        } catch (DateTimeParseException impossible) {
+            return true;
+        }
     }
 
     private static String wording(FormPlan plan, Message label) {

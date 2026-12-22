@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
@@ -59,7 +60,17 @@ class ContinuedStore implements FormBackend {
 
     @Override
     public void verify(FormPlan plan) throws StorageMismatch {
-        verifyReadable(plan);
+        MappedStore.verifyComplete(layout(plan));
+        generic.verifyTables();
+    }
+
+    /** What the source never had can still be answered in a continuation. */
+    @Override
+    public Set<String> unavailable(FormPlan plan) {
+        return jdbc.read(() -> {
+            var layout = readable(plan);
+            return layout.lost().isEmpty() ? Set.of() : layout.unavailable();
+        });
     }
 
     @Override
@@ -150,15 +161,20 @@ class ContinuedStore implements FormBackend {
     @Override
     public StoredRecord append(FormPlan plan, Revision revision) {
         return jdbc.write(() -> {
-            var layout = readable(plan);
+            var layout = mapped.current(plan);
+            try {
+                verify(plan);
+            } catch (StorageMismatch mismatch) {
+                throw StoreRefusal.unavailable(mismatch);
+            }
             String source = layout.source().key();
             StoredRecord base = revision.base();
             if (base == null) return generic.begin(plan, revision, revision.recorded(), source, null, inventory.nextId(source), Snapshot.EMPTY);
             if (isContinuation(layout, base.ref().id())) return generic.proceed(plan, revision, source, inventory.nextId(source));
-            mapped.base(plan, layout, revision);
+            var rows = mapped.base(plan, layout, revision);
             if (newestId(plan, layout, revision.demographicNo(), base.ref().id()) != base.ref().id()) throw new StoreRefusal(Code.ALTERED, "The base record is not the newest revision any more");
             LocalDateTime created = base.created() == null ? revision.recorded() : base.created();
-            return generic.begin(plan, revision, created, source, base.ref().id(), inventory.nextId(source), Snapshot.of(base));
+            return generic.begin(plan, revision, created, source, base.ref().id(), inventory.nextId(source), Snapshot.of(base, MappedRowLoader.kept(plan, layout, rows)));
         });
     }
 }

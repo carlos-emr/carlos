@@ -37,6 +37,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import org.springframework.beans.PropertyAccessorFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 /**
@@ -47,7 +48,7 @@ import org.springframework.stereotype.Component;
 class ClaimReportOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "billing.claimReport@1").needs("_billing", "w")
             .fixed(ValueType.TEXT, "kind").required(ValueType.TEXT, "provider").required(ValueType.DATE, "serviceDate", "injuryDate")
-            .optional(ValueType.DATE, "returnDate", "estimateDate").optional(ValueType.BOOLEAN, "needed").optional(ValueType.TEXT, "field.*")
+            .detail(ValueType.DATE, "returnDate", "estimateDate").detail(ValueType.BOOLEAN, "needed").detail(ValueType.TEXT, "field.*")
             .gives(ValueType.TEXT, "id").single();
     private static final int YEAR_FROM = 1900;
     private static final int YEAR_TO = 3100;
@@ -71,7 +72,7 @@ class ClaimReportOperation extends ClinicalOperation {
     private final BillingmasterDAO billing;
 
     ClaimReportOperation(SecurityInfoManager security, DemographicManager patients, ProviderDao providers,
-                         BillingBCDao codes, BillingmasterDAO billing) {
+                         BillingBCDao codes, @Qualifier("billingmasterDAO") BillingmasterDAO billing) {
         super(CONTRACT, security);
         this.patients = patients;
         this.providers = providers;
@@ -81,7 +82,7 @@ class ClaimReportOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
-        input.word("kind", null, "wcb");
+        input.word("kind", null, "workSafeBc");
         var chart = patients.getDemographic(context.user(), context.demographicNo());
         var provider = providers.getProvider(input.text("provider"));
         if (chart == null) throw new SecurityException("missing required sec object (_demographic)");
@@ -103,7 +104,7 @@ class ClaimReportOperation extends ClinicalOperation {
         report.setFormCreated(now);
         report.setFormEdited(now);
         int id = billing.appendReport(report);
-        audit(context, "add", "WCB report", id);
+        audit(context, "add", "injury claim report", id);
         return List.of(new Row().text("id", Integer.toString(id)).map());
     }
 

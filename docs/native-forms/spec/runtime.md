@@ -22,14 +22,14 @@ No class, resource, test fixture name in production code, or setting may contain
 ```text
 <carlos.forms.root>/
   CURRENT                         one line: generation name
-  generations/<name>/policy.json  approved digests, grants of operations, sources, addresses and names, required packages (policy.schema.json)
+  generations/<name>/policy.json  approved digests, grants of operations, settings, sources, addresses and names, required packages (policy.schema.json)
   generations/<name>/inventory.json  historical sources of this site (inventory.schema.json)
   generations/<name>/packages/<id>/<release>-<first 12 of digest>/   immutable package directory
 ```
 
 The root is `/var/lib/carlos-emr/native-forms` unless the CARLOS property `carlos.forms.root` names another directory.
 
-Releases that saved records refer to stay in every later generation with state `history`. Such a release needs the same grants of operations and sources as an active one, but none for addresses and names, because it answers none. An installer writes a complete new generation, verifies it with `io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain` from the application's own classes, and replaces `CURRENT` with one atomic rename. A rollback renames it back. CARLOS checks `CURRENT` at most every five seconds when a form page, the chart or the report asks for the catalogue. It compiles the new generation completely before it uses it and keeps the old one if the generation as a whole cannot be read. **One faulty package does not affect another**: it gets a state and the rest of the generation is used. An open editor keeps the plan of its manifest digest. The content of the packages in use is compared with the policy again every hour.
+Releases that saved records refer to stay in every later generation with state `history`. Such a release needs the same grants of operations, settings and sources as an active one, but none for addresses and names, because it answers none. An installer writes a complete new generation, verifies it with `io.github.carlos_emr.carlos.form.engine.catalog.VerifyFormsMain` from the application's own classes, and replaces `CURRENT` with one atomic rename. A rollback renames it back. CARLOS checks `CURRENT` at most every five seconds when a form page, the chart or the report asks for the catalogue. It compiles the new generation completely before it uses it and keeps the old one if the generation as a whole cannot be read. **One faulty package does not affect another**: it gets a state and the rest of the generation is used. An open editor keeps the plan of its manifest digest. The content of the packages in use is compared with the policy again every hour.
 
 **Two active packages that claim the same form, name, address or source** are both refused for new records, and what they contest leads nowhere. The installer refuses such a generation, and `VerifyFormsMain verify` names both packages. If one is in use anyway, saved records stay readable: the exact release of a record is still known and opens it for reading, together with the problem that administrators see. What only one package claims goes on working.
 

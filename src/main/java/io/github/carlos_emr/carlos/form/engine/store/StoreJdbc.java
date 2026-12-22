@@ -26,6 +26,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.BadSqlGrammarException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -39,10 +40,16 @@ class StoreJdbc {
     private static final Set<String> KEPT_MODES = Set.of("NO_BACKSLASH_ESCAPES", "ANSI_QUOTES", "PIPES_AS_CONCAT", "IGNORE_SPACE");
     private final JdbcTemplate template;
     private final JdbcClient client;
+    private Runnable outdated = () -> { };
 
     StoreJdbc(DataSource dataSource) {
         template = new JdbcTemplate(dataSource);
         client = JdbcClient.create(template);
+    }
+
+    /** @param forget called when a relation or column that a statement names does not exist any more */
+    void whenOutdated(Runnable forget) {
+        outdated = forget;
     }
 
     JdbcClient.StatementSpec sql(String statement) {
@@ -84,6 +91,7 @@ class StoreJdbc {
         try {
             return work.get();
         } catch (DataAccessException failure) {
+            if (failure instanceof BadSqlGrammarException) outdated.run();
             throw StoreRefusal.database(failure);
         }
     }

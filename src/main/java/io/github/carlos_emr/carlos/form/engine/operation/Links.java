@@ -59,7 +59,7 @@ final class Links {
             Map.entry("lab.results", chart("_lab", (context, _) -> address("/lab/ViewCumulativeLabValues", "demographic_no", context.demographicNo()))),
             Map.entry("careTeam", chart("_demographic", (context, _) -> address("/demographic/ViewManageHealthCareTeam",
                     "demographicNo", context.demographicNo(), "view", "detached"))),
-            Map.entry("planner.annual", chart("_form", (context, _) -> address("/decision/annualreview/annualreviewplanner",
+            Map.entry("prevention.planner", chart("_form", (context, _) -> address("/decision/annualreview/annualreviewplanner",
                     "demographic_no", context.demographicNo(), "formId", context.record() == null ? 0 : context.record().id(),
                     "provNo", context.user().getLoggedInProviderNo()))),
             Map.entry("form", new Target(Map.of("name", NAME, "record", TEXT), "_form", (context, input) -> address("/form/forwardname",

@@ -21,16 +21,17 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
-/** Current notes under the named issues, for example the risk factors of the chart, in the order of the chart. */
+/** Current notes under the named issues, for example the risk factors of the chart, in the order of the chart. Locked notes are withheld. */
 @Component
 class NoteByIssueOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "note.byIssue@1").needs("_eChart", "r").needs("_casemgmt.notes", "r")
-            .fixed(ValueType.TEXTS, "issues").gives(ValueType.TEXT, "issue", "text", "provider").gives(ValueType.DATE, "date").rows();
+            .fixed(ValueType.TEXTS, "issues").gives(ValueType.TEXT, "issue", "text", "provider").gives(ValueType.DATE, "date")
+            .gives(ValueType.BOOLEAN, WITHHELD).rows();
 
     private final ChartNoteReader chart;
 
@@ -41,9 +42,14 @@ class NoteByIssueOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) {
-        return input.texts("issues").stream().<Map<String, Object>>flatMap(issue -> chart.notes(context, issue).stream()
-                .flatMap(note -> Row.blankToNull(note.getNote()) == null ? Stream.empty()
-                        : Stream.of(new Row().text("issue", issue).text("text", note.getNote()).text("provider", note.getProviderName())
-                                .date("date", note.getObservation_date()).map()))).toList();
+        var rows = new ArrayList<Row>();
+        boolean withheld = false;
+        for (var issue : input.texts("issues")) {
+            var notes = chart.notes(context, issue);
+            withheld |= !notes.withheld().isEmpty();
+            notes.readable().stream().filter(note -> Row.blankToNull(note.getNote()) != null).forEach(note -> rows.add(new Row().text("issue", issue)
+                    .text("text", note.getNote()).text("provider", note.getProviderName()).date("date", note.getObservation_date())));
+        }
+        return readable(rows, withheld);
     }
 }

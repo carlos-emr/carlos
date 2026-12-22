@@ -22,7 +22,6 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ExpressionScope;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
-import io.github.carlos_emr.carlos.form.engine.operation.FactSource;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan.Group;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
@@ -42,7 +41,7 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
      *
      * @param operations operations of {@code behaviour.operations} by the name that the package gave them
      */
-    record Names(Map<String, Question> questions, Map<String, Group> groups, FactSource facts, Map<String, ValueType> derived,
+    record Names(Map<String, Question> questions, Map<String, Group> groups, Function<String, ValueType> facts, Map<String, ValueType> derived,
                  Map<String, FormOperation> operations, Map<String, ValueType> parameters) { }
 
     /**
@@ -105,7 +104,7 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
 
     @Override
     public ValueType fact(String name) {
-        return names.facts.type(name);
+        return names.facts.apply(name);
     }
 
     @Override
