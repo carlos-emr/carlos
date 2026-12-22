@@ -29,7 +29,7 @@ final class AuthorPlace {
     private static final Pattern QUESTIONNAIRE = Pattern.compile("assets/questionnaire(?:-([^/]+))?\\.json(!native-layout)?");
     private static final Pattern FILE = Pattern.compile("assets/(?:([^/]+)/)?((?:registration|behaviour|storage|reports)\\.json|locale/[^/]+\\.json)");
     private static final Pattern PAGE = Pattern.compile("^/item(?=/\\d+)");
-    private static final Pattern QUESTION = Pattern.compile("(?<=/\\d)/item(?=/\\d+|$)");
+    private static final Pattern QUESTION = Pattern.compile("(?<=/\\d{1,9})/item(?=/\\d+|$)");
     private static final Pattern OPTION = Pattern.compile("/answerOption/(\\d+)/valueCoding");
 
     private AuthorPlace() { }

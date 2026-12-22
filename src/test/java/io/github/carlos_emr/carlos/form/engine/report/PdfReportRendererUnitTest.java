@@ -1281,7 +1281,7 @@ class PdfReportRendererUnitTest {
                 "{id: 'a', marks: [{kind: 'text', value: {countRows: [{rows: 'drugs'}]}, x: 50, y: 700}]}",
                 "{id: 'a', body: [{kind: 'element', tag: 'p', when: {gt: [{countRows: [{rows: 'drugs'}]}, 0]}, items: ['FAKE']}]}"})
         void shouldMarkThePaper_whenAValueIsMadeOfAnUnsavedAnswer(String sheet) throws Exception {
-            String report = "shows: 'current', sheets: [" + sheet + ", {id: 'b', marks: [{kind: 'text', value: {item: 'drug'}, x: 50, y: 700}]}],"
+            String report = "shows: 'current', sheets: [" + sheet + ", {id: 'b', marks: [{kind: 'rows', from: {rows: 'drugs'}, step: -20, marks: [{kind: 'text', value: {item: 'drug'}, x: 50, y: 700}]}]}],"
                     + " selections: {one: {label: 'One', sheets: ['a']}, two: {label: 'Two', sheets: ['b']}}";
             assertThat(marked(report(report), "one", Set.of("drug"), Set.of())).allMatch(page -> page.contains("UNSAVED ANSWERS"));
             assertThat(marked(report(report), "one", Set.of("note"), Set.of("note"))).as("another answer").noneMatch(page -> page.contains("UNSAVED"));

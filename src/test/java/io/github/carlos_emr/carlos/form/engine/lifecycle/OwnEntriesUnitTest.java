@@ -81,7 +81,7 @@ class OwnEntriesUnitTest {
                      "loans": {"operation": "fake.loans@1", "load": "open"},
                      "weather": {"operation": "fake.weather@1", "load": "open"}},
                    "derived": {"isLent": {"type": "boolean", "value": {"gt": [{"countRows": {"result": "loans"}}, 0]}}},
-                   "prefill": [{"item": "sky", "value": {"result": "weather", "field": "sky"}, "record": "new"}],
+                   "prefill": [{"item": "sky", "value": {"result": "weather", "field": "sky"}}],
                    "effects": [
                      {"id": "lend", "operation": "fake.lend@1", "on": ["save", "sign"], "when": {"not": {"derived": "isLent"}}, "input": {"state": {"item": "state"}}},
                      {"id": "change", "operation": "fake.change@1", "on": ["save", "sign"], "edited": ["state"], "when": {"derived": "isLent"},

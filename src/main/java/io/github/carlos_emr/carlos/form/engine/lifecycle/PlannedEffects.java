@@ -85,7 +85,7 @@ record PlannedEffects(List<Step> run, Set<Step> entered, List<Step> unknown, Map
             boolean waits = false;
             for (String row : rows(stored, group)) {
                 var step = new Step(effect.id(), row == null ? null : group, row);
-                Evaluation since = compared.computeIfAbsent(window.since(step), shown::since);
+                Evaluation since = compared.computeIfAbsent(window.since(step), earlier -> shown.since(earlier, window.given()));
                 List<String> edited = effect.edited().stream().filter(item -> PlanEvaluator.isChanged(since, item, group, row)).toList();
                 if (effect.edited().isEmpty() ? !now && !since.isChanged() : edited.isEmpty()) continue;
                 FormContext scope = row == null ? stored.current() : stored.current().inRow(group, row);

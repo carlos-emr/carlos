@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
+import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import java.util.ArrayList;
@@ -36,8 +37,9 @@ import java.util.Map;
  * @param opened answers that were shown when the window was opened
  * @param recorded those of them that the record had
  * @param handled answers at the moment when an effect was last carried out, for those that were
+ * @param given what the record holds in the rows that were added since then for questions without an answer, such as 0 for a flag
  */
-record Window(Answers opened, Answers recorded, Map<Step, Answers> handled) {
+record Window(Answers opened, Answers recorded, Map<Step, Answers> handled, Map<Place, Answer> given) {
     /** Key of a row that has been removed. No store and no browser gives it to a row. */
     private static final String REMOVED = "removed";
 
@@ -46,10 +48,11 @@ record Window(Answers opened, Answers recorded, Map<Step, Answers> handled) {
 
     Window {
         handled = Map.copyOf(handled);
+        given = Map.copyOf(given);
     }
 
     static Window of(Answers opened, Answers recorded) {
-        return new Window(opened, recorded, Map.of());
+        return new Window(opened, recorded, Map.of(), Map.of());
     }
 
     /**
@@ -91,7 +94,24 @@ record Window(Answers opened, Answers recorded, Map<Step, Answers> handled) {
             Step now = rename(step, keys);
             if (now != null) next.put(now, shown);
         }
-        return new Window(rename(stored(opened, sent, saved), keys), rename(stored(recorded, sent, saved), keys), next);
+        return new Window(rename(stored(opened, sent, saved), keys), rename(stored(recorded, sent, saved), keys), next, given(sent, saved));
+    }
+
+    /** A row that was not there at the opening has no earlier answers to compare with. */
+    private Map<Place, Answer> given(Answers sent, Answers saved) {
+        var next = new HashMap<Place, Answer>();
+        sent.rows().forEach((group, before) -> {
+            List<Answers.Row> now = saved.rows().getOrDefault(group, List.of());
+            for (int i = 0; i < before.size() && i < now.size(); i++) {
+                Answers.Row was = before.get(i);
+                Answers.Row held = now.get(i);
+                held.values().forEach((item, answer) -> {
+                    Answer own = AnswerValues.unchanged(was.values().get(item), answer) ? given.get(new Place(item, was.key())) : answer;
+                    if (own != null) next.put(new Place(item, held.key()), own);
+                });
+            }
+        });
+        return next;
     }
 
     /**

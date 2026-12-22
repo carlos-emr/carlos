@@ -93,7 +93,7 @@ class SamplePackagesUnitTest {
         assertThat(rules.lifecycle().autosave()).isEqualTo("draft");
         assertThat(rules.order()).containsExactly("totalScore", "derived:ageAtVisit");
         assertThat(SHAPES.behaviour().calculations().get("edgeSum").locked()).isFalse();
-        assertThat(SHAPES.behaviour().operations().get("earlierLengths").input()).isEqualTo(Map.of("types", List.of("FAKELEN"), "limit", new java.math.BigDecimal(5)));
+        assertThat(SHAPES.behaviour().operations().get("earlierLengths").input()).isEqualTo(Map.of("types", List.of("FAKELEN"), "instructions", List.of("in cm"), "limit", new java.math.BigDecimal(5)));
         assertThat(SHAPES.behaviour().effects()).singleElement().satisfies(effect -> {
             assertThat(effect.edited()).containsExactly("edgeTop");
             assertThat(effect.submissions()).containsExactly("saveExit");

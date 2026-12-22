@@ -208,7 +208,7 @@ final class Checker {
         for (var locale : locales.keySet()) {
             var words = words(locale).at(key);
             if (!words.exists()) {
-                findings.hint(words(locale), "has no \"" + key + "\", so a window in this language shows it in " + language);
+                findings.miss(words(locale), key);
                 continue;
             }
             findings.use(words);

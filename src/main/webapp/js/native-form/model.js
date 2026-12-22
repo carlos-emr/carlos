@@ -189,9 +189,10 @@ class Row {
 }
 
 /**
- * What an expression can read at one place of the form. The scope is {row, items, variables, submission, moment}: the row of
- * a repeating group, the questions and the values that a command received, the submission that is being checked, and the
- * facts of the moment for a command or a check. Everything else keeps the day on which the form was opened.
+ * What an expression can read at one place of the form. The scope is {row, items, variables, submission, moment, isUntouched}:
+ * the row of a repeating group, the questions and the values that a command received, the submission that is being checked,
+ * the facts of the moment for a command or a check, and whether the untouched answers count instead of those on the page.
+ * Everything else keeps the day on which the form was opened.
  */
 class Context {
     constructor(model, scope) {
@@ -236,7 +237,20 @@ class Context {
 
     rows(group) { return this.model.rows(group).map(row => row.values); }
 
-    at(values) { return new Context(this.model, {...this.scope, row: undefined, values}); }
+    at(values) { return new this.constructor(this.model, {...this.scope, row: undefined, values}); }
+}
+
+/** The same with the recorded answers and the suggestions that still wait, whatever was entered since. What operations gave is that of now. */
+class UntouchedContext extends Context {
+    item(id) { return this.scope.values && Object.hasOwn(this.scope.values, id) ? this.scope.values[id] : this.model.cell(id, this.scope.row)?.baseValue ?? null; }
+
+    written(id) { return writtenOf(this.model.cell(id).base); }
+
+    column(id) { return this.model.cells(id, 'base').map(cell => cell.baseValue); }
+
+    derived(name) { return this.model.value(this.model.derivedNodes.get(name).value, {isUntouched: true}); }
+
+    rows(group) { return this.model.rows(group, 'base').map(({cells}) => Object.fromEntries([...cells].map(([id, cell]) => [id, cell.baseValue]))); }
 }
 
 const KEYS = {item: 'item:', written: 'written:', column: 'column:', derived: 'derived:', result: 'result:', group: 'group:', stored: 'stored', record: 'record',
@@ -377,13 +391,14 @@ export class FormModel {
     }
 
     /** All places of a question, in the order of the rows. */
-    cells(id) {
+    cells(id, at = 'now') {
         const {group} = this.question(id);
-        return group ? this.rows(group).map(row => row.cells.get(id)) : [this.single.get(id)];
+        return group ? this.rows(group, at).map(row => row.cells.get(id)) : [this.single.get(id)];
     }
 
-    rows(group) {
-        return this.occurrences.get(this.group(group).id).now;
+    /** @param at 'now', or 'base' for those of the record */
+    rows(group, at = 'now') {
+        return this.occurrences.get(this.group(group).id)[at];
     }
 
     *everyCell() {
@@ -393,7 +408,7 @@ export class FormModel {
 
     /** Value of an expression of the package at one place of the form; see {@link Context}. */
     value(json, scope) {
-        return evaluate(expression(json).code, new Context(this, scope));
+        return evaluate(expression(json).code, new (scope?.isUntouched ? UntouchedContext : Context)(this, scope));
     }
 
     /** An absent condition is true, a condition whose value is missing is false. */

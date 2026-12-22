@@ -134,7 +134,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             findings.attempt(files::requireAllUsed);
             findings.stop();
             Stream.concat(Stream.of(primary), alternates.values().stream()).flatMap(source -> source.locales.values().stream()).distinct()
-                    .forEach(locale -> findings.hintUnused(locale.at("messages")));
+                    .forEach(locale -> findings.hintWordings(locale.at("messages"), primary.definition.language()));
             return plan;
         }
 
