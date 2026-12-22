@@ -108,4 +108,10 @@ public class WorkFlowDaoImpl extends AbstractDaoImpl<WorkFlow> implements WorkFl
 
         return results;
     }
+
+    @Override
+    public List<WorkFlow> findOpen(String type, String demographicNo) {
+        return entityManager.createQuery("SELECT w FROM WorkFlow w WHERE w.workflowType=?1 AND w.demographicNo=?2 AND (w.currentState IS NULL OR w.currentState <> ?3)", WorkFlow.class)
+                .setParameter(1, type).setParameter(2, demographicNo).setParameter(3, "C").getResultList();
+    }
 }

@@ -42,8 +42,8 @@ class PreventionCatalogue {
     }
 
     /** Only the vaccine catalogue has such entries. The name is certain, the code is not. */
-    private static boolean uncertain(Map<String, String> item) {
-        return Boolean.parseBoolean(item.get("catalogueUncertain"));
+    static boolean uncertain(Map<String, String> item) {
+        return item != null && Boolean.parseBoolean(item.get("catalogueUncertain"));
     }
 
     /** {@code immunization}, {@code screening} or null when the list does not say. */

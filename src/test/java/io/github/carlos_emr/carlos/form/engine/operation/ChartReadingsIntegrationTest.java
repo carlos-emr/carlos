@@ -269,6 +269,23 @@ class ChartReadingsIntegrationTest {
         }
     }
 
+    /** As CARLOS files a report whose time nobody can read: under the moment of its arrival. */
+    @ParameterizedTest
+    @MethodSource("databases")
+    void shouldNotOfferAResult_whenItsReportHasNoTime(boolean isServer) throws Exception {
+        try (var clinic = new Clinic(isServer); var audit = mockStatic(LogAction.class)) {
+            clinic.result("6.8", VISIT.atTime(9, 31), "F", clinic.report("20260115090000"));
+            var reading = clinic.stored(RESULT).getFirst();
+            var time = new MeasurementsExt(reading.getId());
+            time.setKeyVal("datetime");
+            time.setVal("unknown");
+            clinic.chart.entities.persist(time);
+
+            assertThat(clinic.latest().rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("reading", "6.8 mmol/L").doesNotContainKeys("value", "date", "time"));
+            assertThat(told(clinic.latest())).startsWith("FAKELDL 6.8 mmol/L: This result is not offered, because the report that arrived on ").endsWith(" has no readable time for it.");
+        }
+    }
+
     /** Reports that CARLOS did not recognise as versions of one, so that all results are in the chart. */
     @ParameterizedTest
     @MethodSource("databases")
@@ -295,7 +312,13 @@ class ChartReadingsIntegrationTest {
             clinic.result("4.1", time, "F", clinic.report("20260116090500"));
             assertThat(clinic.latest().rows()).as("an older report arrived last").singleElement().satisfies(row -> assertThat(row).containsEntry("value", "2.9").containsEntry("status", "corrected"));
 
-            clinic.result("2.7", time, "C", clinic.report("20260121"));
+            clinic.result("clotted", time, "X", clinic.report("20260122090000"));
+            assertThat(clinic.latest().rows()).as("taken back once more").singleElement().satisfies(row -> assertThat(row).containsEntry("value", "3.0"));
+            clinic.result("3.3", time, "C", clinic.report("20260123090000"));
+            clinic.result("3.1", time, "P", clinic.report("20260124090000"));
+            assertThat(clinic.latest().rows()).as("a preliminary one gives way").singleElement().satisfies(row -> assertThat(row).containsEntry("value", "3.3"));
+
+            clinic.result("2.7", time, "C", clinic.report("20260125"));
             assertThat(clinic.latest().rows()).as("a day alone does not tell the order").singleElement().satisfies(row -> assertThat(row).containsEntry("value", "3.0"));
         }
     }
@@ -329,7 +352,7 @@ class ChartReadingsIntegrationTest {
             // Without other patients the server would rather read the whole table.
             clinic.chart.sql.update("INSERT INTO measurementsExt (measurement_id, keyval, val) SELECT 900000000 + seq, 'olis_status', 'F' FROM seq_1_to_20000");
             var ids = clinic.stored(RESULT).stream().map(reading -> reading.getId().toString()).collect(Collectors.joining(","));
-            assertThat(clinic.chart.sql.queryForList("EXPLAIN SELECT * FROM measurementsExt WHERE measurement_id IN (" + ids + ") AND keyval = 'olis_status'")).singleElement()
+            assertThat(clinic.chart.sql.queryForList("EXPLAIN SELECT * FROM measurementsExt WHERE measurement_id IN (" + ids + ")")).singleElement()
                     .satisfies(plan -> assertThat(plan.get("key")).as("index").isNotNull()).satisfies(plan -> assertThat(Integer.parseInt(plan.get("rows").toString())).isLessThan(2000));
         }
     }

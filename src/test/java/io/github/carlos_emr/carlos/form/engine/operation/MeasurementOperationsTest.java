@@ -115,16 +115,14 @@ class MeasurementOperationsTest {
     void shouldGiveLatestReadingPerType_inOrderOfRequest() throws Exception {
         chart(reading(1, "WT", "80", "in kg", "2026-01-05", "2026-01-05"), reading(2, "WT", "81", "in kg", "2026-02-05", "2026-02-05"),
                 reading(3, "HT", "170", "in cm", "2020-01-01", "2026-03-01"), reading(4, "WT", "82", "in kg", null, "2026-03-05"));
-        var unit = new MeasurementsExt(2);
-        unit.setVal("kg");
-        when(details.findByMeasurementIdsAndKey(List.of(1, 2, 3, 4), "unit")).thenReturn(List.of(unit));
+        when(details.getMeasurementsExtListByMeasurementIdList(List.of(1, 2, 3, 4))).thenReturn(List.of(detail(2, "unit", "kg")));
 
         var result = latest.execute(fixture.reading(), Map.of("types", List.of("HT", "WT", "BP"), "instructions", List.of("in cm", "any", "any"), "units", List.of("", "kg", "")));
 
         assertThat(result.rows()).containsExactly(
                 Map.of("type", "HT", "value", "170", "reading", "170 in cm", "instruction", "in cm", "date", LocalDate.of(2020, 1, 1), "time", "00:00:00",
                         "entered", LocalDate.of(2026, 3, 1), "id", "3"),
-                Map.of("type", "WT", "value", "81", "reading", "81 in kg", "unit", "kg", "instruction", "in kg", "date", LocalDate.of(2026, 2, 5),
+                Map.of("type", "WT", "value", "81", "reading", "81 kg", "unit", "kg", "instruction", "in kg", "date", LocalDate.of(2026, 2, 5),
                         "time", "00:00:00", "entered", LocalDate.of(2026, 2, 5), "id", "2"));
     }
 
@@ -513,11 +511,7 @@ class MeasurementOperationsTest {
     @DisplayName("COR-194: should hold back a result whose laboratory names another unit")
     void shouldHoldBackTheNumber_whenTheLaboratoryNamesAnotherUnit() throws Exception {
         chart(reading(1, "SCR", "1.1", "", "2026-02-03", "2026-02-03"), reading(2, "SCR", "97", "", "2026-02-02", "2026-02-02"));
-        var unit = new MeasurementsExt(1);
-        unit.setVal("mg/dL");
-        var same = new MeasurementsExt(2);
-        same.setVal("umol/L");
-        when(details.findByMeasurementIdsAndKey(List.of(1, 2), "unit")).thenReturn(List.of(unit, same));
+        when(details.getMeasurementsExtListByMeasurementIdList(List.of(1, 2))).thenReturn(List.of(detail(1, "unit", "mg/dL"), detail(2, "unit", "umol/L")));
 
         assertThat(history.execute(fixture.reading(), Map.of("types", List.of("SCR"), "instructions", List.of("any"), "units", List.of("umol/L"))).rows())
                 .extracting(row -> row.get("value"), row -> row.get("otherUnit"), row -> row.get("reading"))
@@ -565,29 +559,28 @@ class MeasurementOperationsTest {
         return more;
     }
 
-    private static MeasurementsExt detail(int id, String value) {
+    private static MeasurementsExt detail(int id, String name, String value) {
         var detail = new MeasurementsExt(id);
+        detail.setKeyVal(name);
         detail.setVal(value);
         return detail;
     }
 
     /** @param results identifier, value, time, status, number of the report and the day in February on which it was sent. A dash stands for none */
     private void laboratory(String... results) {
-        var statuses = new ArrayList<MeasurementsExt>();
-        var numbers = new ArrayList<MeasurementsExt>();
+        var stored = new ArrayList<MeasurementsExt>();
         var sent = new HashMap<String, LocalDateTime>();
         chart(Stream.of(results).map(result -> {
             var parts = result.split(" ");
             int id = Integer.parseInt(parts[0]);
             var reading = reading(id, "LDL", parts[1], "", null, "2026-02-0" + id);
             if (!parts[2].equals("-")) reading.setDateObserved(Timestamp.valueOf(LocalDateTime.parse(parts[2])));
-            if (!parts[3].equals("-")) statuses.add(detail(id, parts[3]));
-            if (!parts[4].equals("-")) numbers.add(detail(id, parts[4]));
+            if (!parts[3].equals("-")) stored.add(detail(id, "olis_status", parts[3]));
+            if (!parts[4].equals("-")) stored.add(detail(id, "lab_no", parts[4]));
             if (!parts[5].equals("-")) sent.put(parts[4], LocalDateTime.of(2026, 2, Integer.parseInt(parts[5]), 9, 30));
             return reading;
         }).toArray(Measurement[]::new));
-        when(details.findByMeasurementIdsAndKey(anyList(), eq("olis_status"))).thenReturn(statuses);
-        when(details.findByMeasurementIdsAndKey(anyList(), eq("lab_no"))).thenReturn(numbers);
+        when(details.getMeasurementsExtListByMeasurementIdList(anyList())).thenReturn(stored);
         when(reports.messages(anySet())).thenReturn(sent);
     }
 
@@ -622,6 +615,8 @@ class MeasurementOperationsTest {
             "another time of the day|F 500 4|4.1 2026-02-03T07:00 D 501 5|1|4.1|LDL 4.1 of 2026-02-03: Not offered: a result of 2026-02-03 (the laboratory marked it as \"deleted\").",
             "a later day|F 500 4|4.1 2026-02-05T08:00 X 501 5|1|4.1|LDL 4.1 of 2026-02-03: Not offered: a result of 2026-02-05 (the laboratory marked it as \"not obtainable\").",
             "an earlier day|F 500 4|4.1 2026-02-01T08:00 W 501 5|1|4.1|-",
+            "preliminary, arrived last|F 500 4|3.9 2026-02-03T08:00 P 501 3|1|4.1|-",
+            "corrected, then one that is not final|C 500 4|3.9 2026-02-03T08:00 P 501 5|1|4.1|LDL 4.1 of 2026-02-03: This is a corrected result.",
             "measured by the clinic|- - -|4.1 2026-02-03T08:00 W 501 5|1|4.1|LDL 4.1 of 2026-02-03: Not offered: a result of 2026-02-03 (the laboratory marked it as \"wrong\")."})
     @DisplayName("COR-199: should let the last word of the laboratory count and name the other result")
     void shouldNameTheOtherResult_besideTheOneThatCounts(String when, String first, String second, String shown, String value, String notice) throws Exception {
@@ -647,6 +642,123 @@ class MeasurementOperationsTest {
         });
         laboratory("1 9.9 - D 503 7");
         assertThat(told(latest.execute(fixture.reading(), LDL))).isEqualTo("LDL: This result is not offered, because the laboratory marked it as \"deleted\".");
+    }
+
+    /** A type of a clinic, a result, what its laboratory calls the unit, the value for the form, and the remark. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+            "in mmol/L (nn.n) Range:1.5-30.0|126|mg/dL|-|mg/dL|126 mg/dL|This result is not offered, because the laboratory gave it in mg/dL and this form takes it in mmol/L.",
+            "in mmol/L (nn.n) Range:1.5-30.0|7|mmol/l|7|-|7 mmol/l|-",
+            "in mmol/L (nn.n) Range:1.5-30.0|7|mEq/L|-|mEq/L|7 mEq/L|This result is not offered, because the laboratory gave it in mEq/L and this form takes it in mmol/L.",
+            "in mmol/L (nn.n) Range:1.5-30.0|7|-|7|-|7 in mmol/L (nn.n) Range:1.5-30.0|-",
+            "in mmol/L (nn.n) Range:1.5-30.0|7|mmol|7|-|7 mmol|The laboratory gave this result in \"mmol\". CARLOS cannot compare that with the unit of this form.",
+            "(n.nn) Range:0.04-0.20 Target:<0.07|7.1|%|7.1|-|7.1 %|The laboratory gave this result in \"%\". CARLOS cannot compare that with the unit of this form.",
+            "in mg/mmol (nnn.n)|2.4|MG/MMOL|2.4|-|2.4 MG/MMOL|-",
+            "in mg/mmol (nnn.n)|2.4|g/mmol|2.4|-|2.4 g/mmol|The laboratory gave this result in \"g/mmol\". CARLOS cannot compare that with the unit of this form.",
+            "-|61|mL/min/1.73m2|61|-|61 mL/min/1.73m2|-"})
+    @DisplayName("COR-194: should compare the unit of the laboratory also where the package names the instruction")
+    void shouldCompareTheUnitOfTheLaboratory_withAnExactInstruction(String instruction, String stored, String unit, String value, String other, String reading, String remark) throws Exception {
+        var named = instruction == null ? "" : instruction;
+        chart(reading(1, "GLU", stored, named, "2026-02-03", "2026-02-03"));
+        if (unit != null) when(details.getMeasurementsExtListByMeasurementIdList(List.of(1))).thenReturn(List.of(detail(1, "unit", unit), detail(1, "lab_no", "500")));
+
+        for (var operation : List.of(latest, history)) {
+            var result = operation.execute(fixture.reading(), Map.of("types", List.of("GLU"), "instructions", List.of(named)));
+            assertThat(result.rows()).singleElement().satisfies(row -> assertThat(row).returns(value, one -> one.get("value")).returns(other, one -> one.get("otherUnit"))
+                    .returns(reading, one -> one.get("reading")).returns(remark, one -> said(one.get("remark"))));
+            assertThat(told(result)).isEqualTo(remark == null ? null : "GLU " + reading + " of 2026-02-03: " + remark);
+        }
+    }
+
+    /** Where any instruction is read, the unit of the box is what the package says. */
+    @Test
+    void shouldTellAUnitThatNobodyCanCompare_whenAnyInstructionIsRead() throws Exception {
+        chart(reading(1, "GLU", "7", "in mmol/L", "2026-02-03", "2026-02-03"), reading(2, "K", "4", "in mmol/L", "2026-02-03", "2026-02-03"));
+        when(details.getMeasurementsExtListByMeasurementIdList(List.of(1, 2))).thenReturn(List.of(detail(1, "unit", "FAKE/L"), detail(2, "unit", "ug/dL")));
+        var result = latest.execute(fixture.reading(), Map.of("types", List.of("GLU", "K"), "instructions", List.of("any", "any"), "units", List.of("mmol/L", "mmol/L")));
+        assertThat(values(result)).containsExactly("7", null);
+        assertThat(told(result)).isEqualTo("GLU 7 FAKE/L of 2026-02-03: The laboratory gave this result in \"FAKE/L\". CARLOS cannot compare that with the unit of this form."
+                + " K: This reading is in ug/dL. This box is in mmol/L.");
+        var open = latest.execute(fixture.reading(), Map.of("types", List.of("GLU"), "instructions", List.of("any"), "units", List.of("")));
+        assertThat(values(open)).containsExactly("7");
+        assertThat(told(open)).as("the package shows the reading").isNull();
+    }
+
+    /** The filing of a report writes the moment of its arrival when the report has no time. */
+    @ParameterizedTest
+    @ValueSource(strings = {"unknown", ""})
+    void shouldNotInventADate_whenTheReportHasNone(String time) throws Exception {
+        var arrival = reading(2, "LDL", "6.8", "", null, "2026-02-03");
+        arrival.setDateObserved(Timestamp.valueOf("2026-02-03 09:31:00"));
+        chart(reading(1, "LDL", "4.1", "", "2026-01-05", "2026-01-06"), arrival, reading(3, "LDL", "5.0", "", "2025-12-01", "2025-12-01"));
+        when(details.getMeasurementsExtListByMeasurementIdList(anyList())).thenReturn(List.of(detail(1, "lab_no", "499"), detail(1, "datetime", "2026-01-05 08:15"), detail(2, "lab_no", "500"),
+                detail(2, "datetime", time), detail(3, "lab_no", "498"), detail(3, "datetime", time)));
+
+        var listed = history.execute(fixture.reading(), LDL);
+        assertThat(listed.rows()).extracting(row -> row.get("id"), row -> row.get("value"), row -> row.get("date"), row -> row.get("time")).containsExactly(
+                tuple("1", "4.1", LocalDate.of(2026, 1, 5), "08:15:00"), tuple("2", null, null, null), tuple("3", null, null, null));
+        assertThat(told(listed)).startsWith("LDL 6.8: This result is not offered, because the report that arrived on 2026-02-03 has no readable time for it.");
+        assertThat(told(history.execute(fixture.reading(), with(LDL, "since", LocalDate.of(2026, 1, 1))))).isEqualTo("2 readings without a date are not listed.");
+
+        for (var input : List.of(LDL, with(LDL, "onOrBefore", LocalDate.of(2026, 1, 31)))) {
+            var newest = latest.execute(fixture.reading(), input);
+            assertThat(values(newest)).containsExactly("4.1");
+            assertThat(told(newest)).as("the other one arrived before that day").isEqualTo("LDL 4.1 of 2026-01-05: Not offered: 6.8 (the report that arrived on 2026-02-03 has no readable time for it).");
+        }
+        assertThat(latest.execute(fixture.reading(), with(LDL, "onOrBefore", LocalDate.of(2026, 1, 4))).rows()).as("nothing else before that day").singleElement()
+                .satisfies(row -> assertThat(row).containsEntry("id", "2").containsKey("remark").doesNotContainKeys("value", "date"));
+    }
+
+    /** The laboratory calls them FAST and RAND, the clinic has one type for both. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+            "F|mmol/L|3.0|LDL 3.0 mmol/L of 2026-01-05: Not offered: 9.4 mmol/L of 2026-02-03 (a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts),"
+                    + " 5.1 mmol/L of 2026-02-03 (a report has \"9.4 mmol/L\" for the same time, and it is not clear which one counts).",
+            "F|mg/dL|3.0|LDL 3.0 mmol/L of 2026-01-05: Not offered: 9.4 mg/dL of 2026-02-03 (a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts),"
+                    + " 5.1 mmol/L of 2026-02-03 (a report has \"9.4 mg/dL\" for the same time, and it is not clear which one counts).",
+            "P|mmol/L|5.1|LDL 5.1 mmol/L of 2026-02-03: Not offered: 9.4 mmol/L of 2026-02-03 (a report has the final result \"5.1 mmol/L\" for the same time)."})
+    @DisplayName("COR-199: should not choose between two tests that the clinic files under one type")
+    void shouldNotChoose_betweenTwoTestsOfOneType(String status, String unit, String value, String message) throws Exception {
+        chart(reading(1, "LDL", "3.0", "", "2026-01-05", "2026-01-06"), reading(2, "LDL", "5.1", "", "2026-02-03", "2026-02-04"), reading(3, "LDL", "9.4", "", "2026-02-03", "2026-02-04"));
+        when(details.getMeasurementsExtListByMeasurementIdList(anyList())).thenReturn(List.of(detail(1, "lab_no", "499"), detail(1, "identifier", "FAST"), detail(1, "unit", "mmol/L"),
+                detail(2, "lab_no", "500"), detail(2, "identifier", "FAST"), detail(2, "olis_status", "F"), detail(2, "unit", "mmol/L"),
+                detail(3, "lab_no", "500"), detail(3, "identifier", "RAND"), detail(3, "olis_status", status), detail(3, "unit", unit)));
+
+        var newest = latest.execute(fixture.reading(), LDL);
+        assertThat(values(newest)).containsExactly(value);
+        assertThat(told(newest)).isEqualTo(message);
+        assertThat(values(history.execute(fixture.reading(), LDL))).as("a list has room for both").containsExactly("9.4", "5.1", "3.0");
+    }
+
+    /** Not every laboratory marks its corrections. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+            "other numbers|F 500 4|3.1 2026-02-03T08:00 F 501 5|-|LDL 3.1 of 2026-02-03: This result is not offered, because a report has \"4.1\" for the same time, and it is not clear which one counts.",
+            "other numbers, no status|- 500 4|3.1 2026-02-03T08:00 - 501 5|-|LDL 3.1 of 2026-02-03: This result is not offered, because a report has \"4.1\" for the same time, and it is not clear which one counts.",
+            "the same number|F 500 4|4.1 2026-02-03T08:00 F 501 5|4.1|-",
+            "marked as corrected|F 500 4|3.1 2026-02-03T08:00 C 501 5|3.1|LDL 3.1 of 2026-02-03: This is a corrected result. Not offered: 4.1 of 2026-02-03 (the laboratory has corrected it to \"3.1\").",
+            "final beside preliminary|P 500 4|3.1 2026-02-03T08:00 F 501 5|3.1|-",
+            "another time|F 500 4|3.1 2026-02-03T09:00 F 501 5|3.1|-"})
+    @DisplayName("COR-199: should not choose between two numbers that no report marks as corrected")
+    void shouldNotChoose_betweenTwoNumbersOfOneTest(String when, String first, String second, String value, String message) throws Exception {
+        var rows = List.of("1 4.1 2026-02-03T08:00 " + first, "2 " + second);
+        for (var order : List.of(rows, rows.reversed())) {
+            laboratory(order.toArray(String[]::new));
+            var newest = latest.execute(fixture.reading(), LDL);
+            assertThat(values(newest)).as(when).containsExactly(value);
+            assertThat(told(newest)).as(when).isEqualTo(message);
+        }
+    }
+
+    /** It can be about the result that is offered. */
+    @Test
+    void shouldNameAWithdrawnResult_whenItsReportHasNoTime() throws Exception {
+        chart(reading(1, "LDL", "4.1", "", "2026-01-05", "2026-01-06"), reading(2, "LDL", "9.9", "", "2026-02-03", "2026-02-03"));
+        when(details.getMeasurementsExtListByMeasurementIdList(anyList())).thenReturn(List.of(detail(1, "lab_no", "499"), detail(1, "datetime", "2026-01-05 08:15"), detail(2, "lab_no", "500"),
+                detail(2, "datetime", ""), detail(2, "olis_status", "W")));
+        var newest = latest.execute(fixture.reading(), LDL);
+        assertThat(values(newest)).containsExactly("4.1");
+        assertThat(told(newest)).isEqualTo("LDL 4.1 of 2026-01-05: Not offered: a result (the laboratory marked it as \"wrong\").");
     }
 
     @Test

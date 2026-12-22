@@ -53,7 +53,7 @@ class EpisodeCurrentOperation extends ClinicalOperation {
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var type = input.needed("type");
         var id = input.text("id");
-        var found = id == null ? episodes.findActiveByWorkflowTypeAndDemographicNo(type, Integer.toString(context.demographicNo()))
+        var found = id == null ? episodes.findOpen(type, Integer.toString(context.demographicNo()))
                 : List.of(present(find(episodes::find, context, type, id)));
         if (found.size() > 1) throw new OperationFailure("entry.several");
         return found.stream().map(episode -> describe(episode).put("closed", Row.blankToNull(episode.getCurrentState()) == null ? null : CLOSED.equals(episode.getCurrentState())).map()).toList();

@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.said;
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.told;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyCollection;
@@ -259,7 +260,24 @@ class LabResultsOperationTest {
         assertThat(read(Map.of("codes", List.of("INR")))).extracting(row -> row.get("id"), row -> row.get("value"), row -> row.get("issue"))
                 .containsExactly(tuple("1", "2.4", null), tuple("2", null, "withdrawn"), tuple("3", "2.4", null), tuple("6", null, "withdrawn"));
         assertThat(read(INR)).as("one row for a day").extracting(row -> row.get("id"), row -> row.get("issue"))
-                .containsExactly(tuple("2", "withdrawn"), tuple("3", null), tuple("6", "withdrawn"));
+                .containsExactly(tuple("1", null), tuple("3", null), tuple("6", "withdrawn"));
+    }
+
+    @Test
+    @DisplayName("COR-199: should give the valid result of a day, and mention the one that the laboratory took back")
+    void shouldGiveTheResultOfTheDay_besideAWithdrawnOne() throws Exception {
+        reported(withStatus(1, "2026-02-01T08:30", "clotted", "X"), withStatus(2, "2026-02-01T14:00", "2.6", "F"), withStatus(3, "2026-02-02T08:30", "2.4", "F"), withStatus(4, "2026-02-02T14:00", "9.9", "W"),
+                withStatus(5, "2026-02-03T08:30", "9.9", "W"), withStatus(6, "2026-02-03T09:30", "2.4", "F"), withStatus(7, "2026-02-03T10:30", "2.5", "F"));
+
+        var daily = results.execute(fixture.reading(), INR);
+
+        var reason = "another result of that day does not count, because the laboratory marked it as ";
+        assertThat(daily.rows()).extracting(row -> row.get("id"), row -> row.get("value"), row -> row.get("issue"), row -> said(row.get("reason"))).containsExactly(
+                tuple("2", "2.6", null, reason + "\"not obtainable\""), tuple("3", "2.4", null, reason + "\"wrong\""), tuple("6", null, "several", null));
+        assertThat(daily.rows()).noneMatch(row -> row.containsKey("reported"));
+        assertThat(told(daily)).isEqualTo("INR of 2026-02-01: another result of that day does not count, because the laboratory marked it as \"not obtainable\"."
+                + " INR of 2026-02-02: another result of that day does not count, because the laboratory marked it as \"wrong\".");
+        assertThat(told(results.execute(fixture.reading(), Map.of("codes", List.of("INR"))))).as("every result has a row").isNull();
     }
 
     @Test

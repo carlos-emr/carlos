@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertRefused;
 import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertUnanswered;
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.told;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
@@ -157,6 +158,20 @@ class PreventionOperationsTest {
         assertThat(read("name", Map.of("category", "immunization"))).containsExactly("FAKE-DTaP");
         assertThat(read("status", Map.of())).containsExactly("given");
         assertThat(read("id", Map.of("category", "screening"))).isEmpty();
+    }
+
+    @Test
+    void shouldSayThatTheMatchIsUncertain_onceForEachName() throws Exception {
+        when(catalogue.find("FAKE-DTaP")).thenReturn(Map.of("name", "FAKE-DTaP", "desc", PreventionDisplayConfig.CATALOGUE_WARNING, "layout", "injection",
+                "resultDesc", "", "showIfMinRecordNum", "1", "catalogueUncertain", "true"));
+        var others = new Prevention[] {prevention(2, "Inf", LocalDate.of(2024, 10, 1), "202"), prevention(4, "FAKE not in the list", LocalDate.of(2025, 11, 1), "202")};
+        chart(others);
+        assertThat(told(list.execute(fixture.reading(), Map.of()))).isNull();
+        chart(prevention(1, "FAKE-DTaP", LocalDate.of(2023, 10, 1), "202"), others[0], prevention(3, "FAKE-DTaP", LocalDate.of(2025, 10, 1), "202"), others[1]);
+
+        assertThat(told(list.execute(fixture.reading(), Map.of()))).isEqualTo("FAKE-DTaP: Catalogue match uncertain. Check the original record.");
+        assertThat(read("uncertain", Map.of())).containsExactly(true, null, true, null);
+        assertThat(told(list.execute(fixture.reading(), Map.of("types", List.of("Inf"))))).as("only what the form reads").isNull();
     }
 
     @Test

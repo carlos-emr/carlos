@@ -20,7 +20,6 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
-import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -55,22 +54,22 @@ class MeasurementLatestOperation extends MeasurementRead {
         boolean entered = "entered".equals(input.word("by", "observed", "observed", "entered"));
         var limit = input.date("onOrBefore");
         var wanted = wanted(input);
-        var newest = readings(context, wanted).stream()
-                .filter(reading -> limit == null || reading.day() != null && !reading.day().isAfter(limit))
-                .sorted(newestBy(entered ? Measurement::getCreateDate : ChartReading::observed)).toList();
+        var newest = readings(context, wanted, true).stream()
+                // A result of a laboratory without a day stays: nobody knows that it is later, and the clinician hears of it.
+                .filter(reading -> limit == null || (reading.day() == null ? reading.objection() != null : !reading.day().isAfter(limit)))
+                .sorted(newestBy(entered ? MeasurementRead::entered : ChartReading::observed)).toList();
         var latest = new LinkedHashMap<Integer, ChartReading>();
         for (var one : wanted) latest(newest.stream().filter(reading -> one.fits(reading.measurement())).toList()).ifPresent(reading -> latest.putIfAbsent(reading.measurement().getId(), reading));
         return rows(wanted, List.copyOf(latest.values()), false);
     }
 
-    /** The latest one that nothing speaks against. It names the others of its day and of later days. */
+    /** The latest one that nothing speaks against. It names the others of its day and of later days, and those whose day nobody knows. */
     private static Optional<ChartReading> latest(List<ChartReading> newest) {
         var offered = newest.stream().filter(reading -> reading.objection() == null).findFirst();
         // One that another report speaks against tells the clinician about both.
         if (offered.isEmpty()) return newest.stream().filter(reading -> !reading.isWithdrawn()).findFirst().or(() -> newest.stream().findFirst());
         int at = newest.indexOf(offered.get());
-        var day = offered.get().day();
-        var others = IntStream.range(0, newest.size()).filter(other -> newest.get(other).objection() != null && (other < at || day != null && day.equals(newest.get(other).day())))
+        var others = IntStream.range(0, newest.size()).filter(other -> newest.get(other).isMissedBeside(offered.get(), other < at))
                 .mapToObj(other -> newest.get(other).leftOut()).distinct().toList();
         if (others.isEmpty()) return offered;
         return Optional.of(offered.get().remarking(others.size() <= MOST_TOLD ? OperationResult.Remark.of("result.others", others)
@@ -80,8 +79,9 @@ class MeasurementLatestOperation extends MeasurementRead {
     /** It is the one that a form would suggest, so the clinician is told why nothing is there. */
     @Override
     List<OperationResult.Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
-        var units = wanted(input).stream().collect(Collectors.toMap(Wanted::type, Wanted::unit, String::concat));
-        var others = rows.stream().filter(row -> row.containsKey(OTHER_UNIT))
+        // Of a package that names the instruction, the remark of the reading says it already.
+        var units = wanted(input).stream().filter(Wanted::takesAny).collect(Collectors.toMap(Wanted::type, Wanted::unit, (first, _) -> first));
+        var others = rows.stream().filter(row -> row.containsKey(OTHER_UNIT) && units.containsKey((String) row.get("type")))
                 .map(row -> OperationResult.Remark.of("measurementOtherUnit", row.get("type"), row.get(OTHER_UNIT), units.get((String) row.get("type"))));
         return Stream.concat(super.unshown(context, input, rows).stream(), others).toList();
     }
