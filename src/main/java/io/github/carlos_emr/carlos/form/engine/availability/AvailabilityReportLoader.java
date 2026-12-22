@@ -41,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -150,7 +151,8 @@ public class AvailabilityReportLoader {
             String detail = problem == null ? null : problem.detail();
             boolean attention = true;
             if (failure != null) {
-                boolean needed = failure.reason() != StorageMismatch.Reason.RELATION_MISSING || registered.isPresent() || handler.plan() != null;
+                boolean needed = failure.reason() != StorageMismatch.Reason.RELATION_MISSING || handler.plan() != null
+                        || registered.isPresent() && source.listing() != HistorySource.Listing.SUPPRESSED;
                 HandlerProblem fault = FormAvailability.failure(failure, null, null, null);
                 state = needed ? fault.state().name() : AvailabilityReport.NOT_PRESENT;
                 detail = fault.detail();
@@ -158,6 +160,10 @@ public class AvailabilityReportLoader {
             } else if (!described) {
                 state = AvailabilityReport.UNDESCRIBED;
                 detail = "registered relation " + source.relations().get("record").table();
+            } else if (source.listing() == HistorySource.Listing.SUPPRESSED) {
+                state = AvailabilityReport.NOT_LISTED;
+                // A clinic that installs a form for these records wants to see them.
+                attention = handler.plan() != null && usage.records() > 0;
             } else if (problem == null) {
                 attention = false;
             } else if (problem.state() == HandlerState.MISSING && registered.map(SiteForms.Row::builtIn).isPresent()) {
@@ -171,7 +177,7 @@ public class AvailabilityReportLoader {
                 state = problem.state().name();
             }
             if (described && source.listing() != HistorySource.Listing.LISTED) {
-                detail = (detail == null ? "" : detail + "; ") + "the chart does not list these records (" + source.listing() + ")";
+                detail = (detail == null ? "" : detail + "; ") + "listed = '" + source.listing().name().toLowerCase(Locale.ROOT) + "'";
             }
             lines.add(new Line(Kind.SOURCE, registered.map(SiteForms.Row::name).orElse(source.label()), source.key(), null, null, false, state, attention,
                     usage == null ? null : usage.records(), usage == null ? null : usage.lastSaved(), problem == null ? handler.plan().id() : null, detail));

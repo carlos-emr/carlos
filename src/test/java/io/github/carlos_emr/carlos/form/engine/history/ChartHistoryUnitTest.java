@@ -453,6 +453,27 @@ class ChartHistoryUnitTest {
         }
 
         @Test
+        void shouldSayNothing_whenASuppressedRelationDoesNotExist() {
+            site.describe("a", FakeForms.OPEN, HistorySource.Listing.SUPPRESSED);
+            site.register("FAKE name", "../form/none.jsp?demographic_no=", "form_a", 1);
+            site.failures.put("a", new StorageMismatch(StorageMismatch.Reason.RELATION_MISSING, "form_a"));
+
+            assertThat(site.chart()).isEqualTo(new ChartForms(List.of(), List.of(), List.of()));
+        }
+
+        /** CARLOS once left out every form with this name, also a new one. Only the setting of the source counts. */
+        @Test
+        void shouldListRecords_whateverTheirFormIsCalled() {
+            site.describe("a");
+            site.register("Discharge Summary", "../form/none.jsp?demographic_no=", "form_a", 0);
+            site.register("Reception Assessment", "../form/none.jsp?demographic_no=", "formUndescribed", 0);
+            site.row("a", 1, "2020-01-01");
+            site.row("formUndescribed", 1, "2020-01-02");
+
+            assertThat(refs(site.chart())).containsExactly("formUndescribed 1", "a 1");
+        }
+
+        @Test
         void shouldListDirectAndSuppressedSources_onlyWhenAskedForByName() {
             site.describe("direct", FakeForms.OPEN, HistorySource.Listing.DIRECT);
             site.describe("suppressed", FakeForms.OPEN, HistorySource.Listing.SUPPRESSED);
@@ -526,6 +547,16 @@ class ChartHistoryUnitTest {
 
             assertThat(site.chart().offered()).extracting(ChartForms.Offer::url).containsExactly(
                     "/eform/fake?fid=1&demographic_no=7&formId=0", "/form/formalpha?demographic_no=7&formId=0");
+        }
+
+        @Test
+        void shouldNotOfferAForm_whenItsRecordsAreSuppressed() {
+            site.describe("a", FakeForms.OPEN, HistorySource.Listing.SUPPRESSED);
+            site.register("FAKE built in", "../form/formalpha.jsp?demographic_no=", "form_a", 2);
+            assertThat(site.chart().offered()).isEmpty();
+
+            site.install("alpha", "a", FREE, entry("alpha", "FAKE alpha", true, 1));
+            assertThat(labels(site.chart())).containsExactly("FAKE alpha");
         }
     }
 

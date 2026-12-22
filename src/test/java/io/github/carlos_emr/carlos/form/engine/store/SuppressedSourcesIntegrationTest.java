@@ -102,7 +102,7 @@ class SuppressedSourcesIntegrationTest {
     }
 
     @Test
-    void shouldStaySuppressed_whenAnImportAddsTheRelationLater() {
+    void shouldStaySuppressed_whenAnImportAddsTheRelationLater() throws Exception {
         database.sql("CREATE TABLE " + ABSENT + " LIKE " + RELATION);
         register("Counsellor Assessment", ABSENT);
         register("Reception Assessment", RELATION);

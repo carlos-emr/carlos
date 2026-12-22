@@ -22,7 +22,6 @@ package io.github.carlos_emr.carlos.form.engine.history;
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.demographic.data.DemographicMergeResolver;
-import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability.Handler;
@@ -207,8 +206,7 @@ public class ChartHistory implements FormHistory {
         }
 
         private boolean listed(HistorySource source) {
-            return source.listing() == HistorySource.Listing.LISTED
-                    && (source.names().isEmpty() || !source.names().stream().allMatch(EctFormData::isRemovedCaisiForm));
+            return source.listing() == HistorySource.Listing.LISTED;
         }
 
         /**
@@ -307,7 +305,7 @@ public class ChartHistory implements FormHistory {
                 if (row.order() <= 0 || installed.contains(row)) continue;
                 Optional<HistorySource> source = row.table() == null ? Optional.empty()
                         : sources.values().stream().filter(candidate -> SiteForms.covers(candidate, row.table())).findFirst();
-                if (source.isPresent() && !rights.mayList(source.get().access())) continue;
+                if (source.isPresent() && (source.get().listing() == HistorySource.Listing.SUPPRESSED || !rights.mayList(source.get().access()))) continue;
                 HandlerProblem problem = source.map(found -> handler(found).problem()).orElse(null);
                 if (problem != null && problem.state() != HandlerState.MISSING) {
                     report(problem.in(locale, row.name()));

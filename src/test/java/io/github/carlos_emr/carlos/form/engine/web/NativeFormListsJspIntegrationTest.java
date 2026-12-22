@@ -149,6 +149,16 @@ class NativeFormListsJspIntegrationTest {
     @Test
     void shouldSayThatAllIsWell_whenNothingNeedsAttention() throws Exception {
         assertThat(render(HANDLERS, "availability", report(false)).selectFirst(".alert-success").text()).isEqualTo("Nothing needs attention.");
-        assertThat(render(HANDLERS, "availability", report(true)).select(".alert-success, #form-report")).isEmpty();
+        assertThat(render(HANDLERS, "availability", report(true)).select(".alert-success, #form-report, #not-listed")).isEmpty();
+    }
+
+    @Test
+    void shouldSayHowManyRecordsTheChartLeavesOut_onEveryTab() throws Exception {
+        var old = new Line(Kind.SOURCE, "FAKE old", "old", null, null, false, "NOT_LISTED", false, 12L, null, null, "listed = 'suppressed'");
+
+        var link = render(HANDLERS, "availability", report(false, old)).selectFirst("#not-listed");
+
+        assertThat(link.text()).isEqualTo("Saved records that are kept but not shown in the chart: 12");
+        assertThat(link.selectFirst("a").attr("href")).endsWith("/form/nativeHandlers?show=all&state=NOT_LISTED");
     }
 }

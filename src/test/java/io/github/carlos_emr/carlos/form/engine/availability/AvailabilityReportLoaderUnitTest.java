@@ -221,11 +221,32 @@ class AvailabilityReportLoaderUnitTest {
         }
 
         @Test
-        void shouldSayThatTheChartIsSilent_whenASourceIsNotListed() {
+        void shouldCountRecordsThatTheChartLeavesOut_whenTheSourceIsSuppressed() {
             site.describe("a", OPEN, HistorySource.Listing.SUPPRESSED);
             site.usage.put("a", SEVEN);
+            assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention, Line::records).containsExactly("NOT_LISTED", false, 7L);
+            assertThat(line(Kind.SOURCE).detail()).endsWith("listed = 'suppressed'");
 
-            assertThat(line(Kind.SOURCE).detail()).endsWith("the chart does not list these records (SUPPRESSED)");
+            site.install("note", "a", FREE, entry("note", "FAKE note", true, 1));
+            assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention, Line::opener).containsExactly("NOT_LISTED", true, "note");
+        }
+
+        @Test
+        void shouldReportNoFault_whenASuppressedRelationDoesNotExist() {
+            site.describe("a", OPEN, HistorySource.Listing.SUPPRESSED);
+            site.register("FAKE name", "../form/none.jsp?demographic_no=", "form_a", 0);
+            site.failures.put("a", new StorageMismatch(Reason.RELATION_MISSING, "form_a"));
+
+            assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention, Line::records).containsExactly("NOT_PRESENT", false, null);
+        }
+
+        @Test
+        void shouldKeepTheOrdinaryState_whenRecordsAreOpenedFromElsewhere() {
+            site.describe("a", OPEN, HistorySource.Listing.DIRECT);
+            site.usage.put("a", SEVEN);
+
+            assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention, Line::records).containsExactly("MISSING", true, 7L);
+            assertThat(line(Kind.SOURCE).detail()).endsWith("listed = 'direct'");
         }
     }
 

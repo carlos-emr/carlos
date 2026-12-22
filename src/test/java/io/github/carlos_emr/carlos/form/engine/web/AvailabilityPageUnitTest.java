@@ -91,6 +91,19 @@ class AvailabilityPageUnitTest {
         return (AvailabilityPage) exchange.request.getAttribute("availability");
     }
 
+    @Test
+    void shouldAlwaysCountRecords_whenTheChartDoesNotShowThem() throws Exception {
+        assertThat(page().notListed()).isZero();
+
+        lines(line(Kind.SOURCE, "Beta", "MISSING", true, 7L, CREATED), line(Kind.SOURCE, "Old", "NOT_LISTED", false, 4L, CREATED),
+                line(Kind.SOURCE, "Older", "NOT_LISTED", false, 5L, CREATED));
+
+        assertThat(labels(page())).containsExactly("Beta");
+        assertThat(page().notListed()).isEqualTo(9);
+        assertThat(page().notListedUrl()).isEqualTo("/form/nativeHandlers?show=all&state=NOT_LISTED");
+        assertThat(labels(page("show", "all", "state", "NOT_LISTED"))).containsExactly("Old", "Older");
+    }
+
     private static List<String> labels(AvailabilityPage page) {
         return page.lines().stream().map(Line::label).toList();
     }
@@ -205,7 +218,7 @@ class AvailabilityPageUnitTest {
     void shouldHaveATextInEveryLanguage_forEveryStateAndColumn(String language) throws Exception {
         var texts = PageTexts.bundle(Locale.forLanguageTag(language));
         assertThat(texts.getLocale().toLanguageTag()).isEqualTo(language);
-        var states = new ArrayList<>(List.of("UNUSED", "EMPTY", "BUILT_IN", "UNDESCRIBED", "NOT_PRESENT", "PENDING", "SENT", "FAILED"));
+        var states = new ArrayList<>(List.of("UNUSED", "EMPTY", "BUILT_IN", "UNDESCRIBED", "NOT_PRESENT", "NOT_LISTED", "PENDING", "SENT", "FAILED"));
         for (HandlerState state : HandlerState.values()) states.add(state.name());
         var lines = new ArrayList<Line>();
         for (String state : states) lines.add(new Line(Kind.SOURCE, "a", "a", null, "active", false, state, true, 1L, null, null, null));
