@@ -82,8 +82,8 @@ public class FormLifecycleService implements FormLifecycle {
             facts.keySet().retainAll(PlanIndex.of(opening.plan()).browserFacts());
             return new OpenedForm(opening.plan(), opening.entry(), opening.page(), opening.demographicNo(), opening.record(), opening.initial(),
                     opening.waiting(), outdated(opening), opening.unavailable(), opened.editable() ? token : null, opened.editable() ? null : token, facts,
-                    opening.results(), opened.denied(), opening.parameters(), opened.links(), opened.changes(), opened.notices(), opened.draft(), opening.day(), opening.zone(),
-                    opening.language());
+                    opening.results(), opened.denied(), opening.parameters(), opened.links(), opened.changes(), opened.notices(), opened.draft(), opening.day(), opened.now(),
+                    opening.zone(), opening.language());
         });
     }
 

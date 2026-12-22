@@ -89,13 +89,9 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
         org.mockito.Mockito.lenient().when(encounterFormDao.findByFormName(any()))
                 .thenReturn(Collections.singletonList(encounterForm));
         registerMock(EncounterFormDao.class, encounterFormDao);
-        manager = new FormsManagerImpl();
+        manager = new FormsManagerImpl(site.history(), site, lifecycle, files);
         injectDependency(manager, "securityInfoManager", securityInfoManager);
         injectDependency(manager, "encounterFormDao", encounterFormDao);
-        injectDependency(manager, "formHistory", site.history());
-        injectDependency(manager, "formCatalog", site);
-        injectDependency(manager, "formLifecycle", lifecycle);
-        injectDependency(manager, "nioFileManager", files);
     }
 
     @AfterEach

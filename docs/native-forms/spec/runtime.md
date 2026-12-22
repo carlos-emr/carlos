@@ -181,7 +181,7 @@ All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_f
 | `form/nativeSave` | POST JSON | Save. Also timed saves |
 | `form/nativeDraft` | POST JSON | Keep or discard a draft |
 | `form/nativeInvoke` | POST JSON | Read, lookup or confirmed write operation |
-| `form/nativeWindow` | POST | `token`, `open`: the page is still open, or was closed |
+| `form/nativeWindow` | POST JSON | `token`, `open`: the page is still open, or was closed |
 | `form/nativeReport` | POST | PDF of a saved record, or of unsaved answers when the report allows it. The response is `application/pdf` |
 | `form/nativeAsset` | GET | `manifest`, `path`. Immutable, only an asset of an approved package, only for a signed-in user with `_form` r |
 | `form/nativeExport` | GET | One saved record as FHIR R4 QuestionnaireResponse JSON that names the exact Questionnaire version |
@@ -201,7 +201,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "form": {"id": "", "edition": "", "release": "", "title": "", "language": "en", "manifest": "", "entry": ""},
  "record": {"id": null, "isNew": true, "isReadOnly": false, "isLatest": true, "created": null, "edited": null, "author": null, "origin": "carlos", "revisionOrigin": "carlos", "page": null, "firstRelease": "1.0.0"},
  "editor": {"token": null, "readingToken": null},
- "urls": {"save": "", "draft": "", "invoke": "", "report": "", "asset": "", "history": "", "form": ""},
+ "urls": {"save": "", "draft": "", "invoke": "", "window": "", "report": "", "asset": "", "history": "", "form": ""},
  "questions": {"linkId": {"type": "text", "text": "", "page": "page-1", "group": null, "options": [{"code": "", "display": ""}], "required": false, "readOnly": false, "maxLength": 255}},
  "groups": {"linkId": {"text": "", "page": "page-1", "items": [], "min": 0, "max": 50}},
  "layout": {}, "behaviour": {}, "plots": {}, "reports": {"id": {"title": "", "shows": "saved", "selections": [{"id": "", "label": ""}]}},
@@ -210,7 +210,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "waiting": {"linkId": "page-1, or empty when it has to be confirmed"},
  "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"],
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
- "links": {"name": {"url": "", "width": 800, "height": 600}}, "denied": ["name of an operation"],
+ "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}}, "denied": ["name of an operation"],
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],
  "undisplayed": [{"label": "", "text": "", "group": "answers"}],
  "notices": [{"severity": "info", "text": "", "url": null}],
@@ -218,6 +218,8 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
 ```
 
 `behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. An operation has `"writes": true` when it changes the chart: after a lost answer the page cannot say that nothing has changed, and repeats it only with the same receipt. Its `unavailable` is there too: the page shows these words of the package before the reason that the server gives for a refused write. `denied` lists the writes for which this user lacks a privilege; the page does not offer a button whose command carries one out. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
+
+A link with `"record": true` names the open record in the parameter `formId`. A save gives the record another number, so the page puts `record.id` of the last save into the address each time it opens the link. While there is none, an address that already has a `formId` is opened as it is, and one without it asks for a save first. A read-only view (`view=history`) without `formId` is refused.
 
 ### Save
 

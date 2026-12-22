@@ -25,12 +25,15 @@ The profile names the layouts, the questions and every exception that the earlie
 questions   files with the questions of the form (form.json or questionnaire.json); extra: {"name": "type"} for other stored values
 reports     as in reports.json. A sheet has instead of its marks a "layout": {"format", "file", "page"?, "height"?}, and a "background" may name
             the file to copy under "from". Beside it "settings" and "rules" apply to that sheet, and those of the report to all of its sheets.
-settings    edge: greatest x of a line of text; line: {"within", "gap"}: text also ends before the next text on the same line; minSize, overflow;
+settings    edge: greatest x of a line of text; columns: true: a text has the printed column of the paper (see printed_columns.py), and less when another text
+            stands in the same column; line: {"within", "gap"}: which texts are on one line, and the space between two of them; minSize, overflow;
             offset: added to the number at the end of a name; page: number of the page of questions that the names of the sheet belong to: a question
             that another page has as well carries "_2" and so on behind its name
-rules       {"match": regular expression, ...}, later rules win: omit, id, right, left, width, minSize, overflow, dx, dy, box, single, value, when, code, item, symbol, font
+rules       {"match": regular expression, ...}, later rules win: omit, id, right, left, width, minSize, overflow, dx, dy, box, single, value, when, code, item, symbol, font,
+            words: print the words of the chosen option. A choice prints its code, so every other choice has to be named in "codes".
+codes       regular expression of the choices whose code is what the paper shows, like the number of a score
 labels      {"regular expression": "label" or {"label", "sheets", "print", "reason"}} for questions without a place; "$1" is a group of the expression
-plots       as in reports.json, with "graph" (the axis file), "points" as a template with "$x", "$y" and "$n", and "outside" in points of the page
+plots       as in reports.json, with "graph" (the axis file; without one, the plot is taken as it is), "points" as a template with "$x", "$y" and "$n", and "outside" in points of the page
 """
 import collections
 import json
@@ -42,6 +45,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from legacy_layouts import LINE, READERS, SYMBOLS, number, properties, read  # noqa: E402
 from pack import pretty  # noqa: E402
+from printed_columns import Paper  # noqa: E402
 import schema_check  # noqa: E402
 
 FONT = {'family': 'sans', 'bold': False, 'italic': False}
@@ -52,11 +56,12 @@ class Conversion:
         self.folder = profile.parent
         self.profile = read(profile)
         self.types = dict(self.profile.get('extra', {}))
-        self.pages = {}
+        self.pages, self.words = {}, {}
         for file in self.profile['questions']:
             source = read(self.folder / file)
             for number, page in enumerate(source.get('pages') or source.get('item'), 1):
                 self.collect([page], number)
+        self.codes = re.compile(self.profile.get('codes', '(?!)'))
         self.folded = {name.lower(): name for name in self.types}
         self.copies, self.findings = {}, []
 
@@ -67,6 +72,8 @@ class Conversion:
                 self.collect(children, page)
             elif item.get('type') != 'display' and (item.get('id') or item.get('linkId')):
                 self.types[item.get('id') or item['linkId']] = item['type']
+                if item['type'] == 'choice':
+                    self.words[item.get('id') or item['linkId']] = {option['code']: option.get('display', option['code']) for option in item.get('options', [])}
                 self.pages.setdefault(page, []).append(item.get('id') or item['linkId'])
 
     def result(self):
@@ -88,18 +95,24 @@ class Conversion:
             layout = sheet.pop('layout', None)
             own, extra = {**settings, **sheet.pop('settings', {})}, sheet.pop('marks', [])
             special = rules + sheet.pop('rules', [])
+            art = None
             if 'background' in sheet:
                 file = sheet['background'].pop('from', None)
                 if file:
-                    self.copies[sheet['background']['asset']] = self.folder / file
+                    self.copies[sheet['background']['asset']] = art = self.folder / file
             if layout:
                 drawn, stamps = READERS[layout['format']](self.folder / layout['file'], layout.get('height', layout.get('page', 1)))
                 drawn = [self.named(f'{name}/{sheet["id"]}', mark, own) for mark in drawn]
+                self.paper = None
+                if own.get('columns') and art:
+                    background, pixels = sheet['background'], source.get('unit') == 'px'
+                    self.paper = Paper(art, background.get('page', 1), *background.get('size', (None, None) if pixels else sheet['size']), sheet['size'][0] if pixels else None)
+                    self.paper.draw(drawn)
                 sheet['marks'] = drawn + extra + list(self.marks(f'{name}/{sheet["id"]}', stamps, own, special))
             elif extra:
                 sheet['marks'] = extra
         self.common_font(source)
-        self.unplaced(name, source, labels)
+        self.unplaced(name, source, labels, source.pop('unplacedSheets', None))
         order = ('title', 'file', 'shows', 'unit', 'origin', 'font', 'checks', 'sheets', 'selections', 'continuation', 'unplaced', 'sampleMark')
         return {key: source[key] for key in order if key in source}
 
@@ -160,6 +173,11 @@ class Conversion:
         value = rule.get('value')
         if value is None:
             value = self.named(place, stamp['value'], settings) if 'value' in stamp else {'item': name}
+        words = self.words.get(value.get('item')) if isinstance(value, dict) and isinstance(value.get('item'), str) else None
+        if rule.get('words'):
+            value = {'map': [value, words, value]}
+        elif words and any(code != word for code, word in words.items()) and not self.codes.fullmatch(value['item']):
+            self.finding(f'{place}: {value["item"]} prints the code of a choice')
         mark = {'kind': 'text', 'value': value, 'x': x, 'y': y, **base}
         if 'item' in rule:
             mark['item'] = rule['item']
@@ -214,8 +232,7 @@ class Conversion:
             mark.update(x=x + stamp['width'] / 2, y=y + stamp['height'] / 2, size=size, align='center', anchor='middle')
         return mark
 
-    @staticmethod
-    def room(mark, stamp, stamps, settings, rule, font):
+    def room(self, mark, stamp, stamps, settings, rule, font):
         """Width and height in which the text has to stay. x becomes the point that the alignment needs."""
         if 'width' in stamp and 'box' not in rule:
             mark.update({name: stamp[name] for name in ('width', 'height', 'leading') if name in stamp}, wrap=True)
@@ -230,21 +247,38 @@ class Conversion:
             top, bottom = sorted((stamp['y'], stamp['bottom']))
             leading, tall = stamp['leading'], bottom - top
             mark['x'] = {'left': left, 'center': (left + right) / 2, 'right': right}[align]
-            mark['width'] = round(right - left, 2)
+            width = right - left
+            if self.paper and 'box' not in rule and 'rotate' not in mark:
+                low, high = self.paper.column(mark['x'], round(top + min(tall, max(leading, size)), 2), size)
+                width = min(width, {'left': rule.get('right', high) - mark['x'], 'center': 2 * min(mark['x'] - low, high - mark['x']), 'right': mark['x'] - low}[align])
+            mark['width'] = round(rule.get('width', width), 2)
             if tall >= 2 * max(leading, size) and not rule.get('single'):
                 mark.update(y=round(top + leading, 2), leading=leading, wrap=True, height=round((tall // leading - 1) * leading + LINE * size + 0.1, 2))
             else:
                 mark['y'] = round(top + (leading if rule.get('single') else min(tall, max(leading, size))), 2)
             return
-        width = left - rule.get('left', settings.get('left', 0)) if align == 'right' else right - left
+        first, point = rule.get('left', settings.get('left', 0)), left
+        if self.paper and 'rotate' not in mark:
+            low, high = self.paper.column(point, mark['y'], size)
+            first, right = rule.get('left', max(first, low)), min(right, rule.get('right', high))
         for other in stamps if 'line' in settings else ():
-            distance = other.get('x', left) - left
-            if other is stamp or abs(other.get('y', -1000) - stamp['y']) >= settings['line']['within'] or distance == 0 or distance < 0 and align != 'center':
+            there = other.get('x', point)
+            if 'right' in other and other.get('align') == 'center':
+                there = (there + other['right']) / 2
+            if other is stamp or abs(other.get('y', -1000) - stamp['y']) >= settings['line']['within'] or there == point or not first < there < right:
                 continue
-            width = min(width, abs(distance) - settings['line']['gap'])
+            # Where nothing is printed between two texts, a centred one gets half of the way to the other.
+            middle, gap = (point + there) / 2, settings['line']['gap']
+            if there > point:
+                right = middle - gap / 2 if align == 'center' or other.get('align') == 'center' else there - gap
+            elif align == 'center':
+                first = middle + gap / 2
+        width = {'left': right - point, 'center': 2 * min(point - first, right - point), 'right': point - first}[align]
         width = rule.get('width', width)
         if width != float('inf'):
             mark['width'] = round(width, 2)
+            if width < size:
+                self.finding(f'no room at {point:g},{mark["y"]:g} for {json.dumps(mark["value"])[:60]}: {width:.1f} wide')
 
     # ---- the whole report
 
@@ -264,8 +298,11 @@ class Conversion:
                     if differs:
                         mark['font'] = {name: differs[name] for name in ('family', 'size', 'bold', 'italic') if name in differs}
 
-    def unplaced(self, name, report, labels):
-        """Lists every question that no sheet shows, so that the package says it and a reviewer sees it."""
+    def unplaced(self, name, report, labels, sheets):
+        """
+        Lists every question that no sheet shows, so that the package says it and a reviewer sees it. With sheets, they are
+        listed only when one of these is printed, not with a chart that has a print of its own.
+        """
         if any('marks' not in sheet for sheet in report['sheets']):
             return
         placed = set()
@@ -288,12 +325,17 @@ class Conversion:
                   if isinstance(mark.get('value'), dict) and isinstance(mark['value'].get('item'), str) and 'when' not in mark}
         for question in always & set(listed):
             self.finding(f'{name}: {question} has a place and is listed as unplaced')
+        for entry in listed.values() if sheets else ():
+            if entry.get('print', 'list') != 'omit':
+                entry.setdefault('sheets', sheets)
         if listed:
             report['unplaced'] = list(listed.values())
 
     # ---- plots
 
     def plot(self, source):
+        if 'graph' not in source:  # the scale was measured on the picture
+            return source
         graph = properties(self.folder / source.pop('graph'))
         value = lambda key: number(graph['__' + key].strip())  # noqa: E731
         axes = {'x': {'min': value('fStartX'), 'max': value('fEndX'), 'from': value('origX'), 'to': value('origX') + value('nMaxPixX')},

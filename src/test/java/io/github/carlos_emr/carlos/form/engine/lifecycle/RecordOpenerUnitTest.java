@@ -35,10 +35,12 @@ import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.State;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRenderer;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
@@ -401,6 +403,20 @@ class RecordOpenerUnitTest {
                 .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE));
         site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, "1", null, null, null, "print", null));
         assertThat(site.printed).hasSize(1);
+    }
+
+    /** A page of a report without a name on it says whose it is, and no package has to ask for that. The browser does not need it. */
+    @Test
+    void shouldReadThePatient_forTheReportsOnly() throws FormRefusal {
+        Map<String, Object> patient = Map.of("patient.fullName", "FAKE-Smith, FAKE-Ann", "patient.birthDate", LocalDate.of(1980, 1, 1), "patient.hin", "FAKE-1", "patient.hinVersion", "AB",
+                "patient.chartNo", "FAKE-7");
+        site.facts.putAll(patient);
+        assertThat(patient).containsOnlyKeys(ReportRenderer.IDENTITY);
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE").page("page-1"));
+
+        assertThat(site.open(FORM, "1").facts()).doesNotContainKeys(patient.keySet().toArray(String[]::new));
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, "1", null, null, null, "print", null));
+        patient.forEach((name, value) -> assertThat(site.printed.getLast().context().fact(name)).isEqualTo(value));
     }
 
     @Test

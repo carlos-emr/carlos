@@ -60,7 +60,7 @@ final class PrintedPdf {
                     TextPosition first = places.getFirst();
                     TextPosition last = places.getLast();
                     runs.add(new Run(getCurrentPageNo(), text, first.getTextMatrix().getTranslateX(), first.getTextMatrix().getTranslateY(),
-                            first.getFontSizeInPt(), last.getTextMatrix().getTranslateX() + last.getWidth() - first.getTextMatrix().getTranslateX()));
+                            first.getTextMatrix().getScalingFactorX(), last.getTextMatrix().getTranslateX() + last.getWidth() - first.getTextMatrix().getTranslateX()));
                 }
             };
             stripper.getText(document);
@@ -68,6 +68,11 @@ final class PrintedPdf {
         } catch (IOException error) {
             throw new UncheckedIOException(error);
         }
+    }
+
+    /** Without the line of the engine at the foot. */
+    static List<Run> form(byte[] pdf) {
+        return runs(pdf).stream().filter(run -> !run.text().contains("printed 2026-12-22")).toList();
     }
 
     static Run run(byte[] pdf, String text) {

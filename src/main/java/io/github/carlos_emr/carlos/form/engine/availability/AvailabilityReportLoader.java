@@ -226,6 +226,11 @@ public class AvailabilityReportLoader {
         private void otherProblems(List<Installed> installed) {
             for (HandlerProblem problem : catalog.problems()) {
                 if (installed.stream().anyMatch(form -> problem.equals(form.problem()))) continue;
+                if (problem.formId() == null && problem.label() != null) {
+                    // Only a refused entry of the site inventory has a name but no form: the name is its key.
+                    add(Kind.SYSTEM, problem.label(), "inventory.json", AvailabilityReport.NOT_APPLIED, true, null, null, problem.detail());
+                    continue;
+                }
                 String name = problem.formId() == null ? "installed forms" : problem.formId();
                 add(Kind.SYSTEM, problem.label() == null ? name : problem.label(), name, problem.state().name(), true, null, null, problem.detail());
             }

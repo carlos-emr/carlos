@@ -31,6 +31,7 @@
 package io.github.carlos_emr.carlos.form;
 
 import java.io.IOException;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -221,7 +222,7 @@ public class FrmRecordHelp {
             int insertedId;
             try (PreparedStatement ps = prepareResultSetStatement(connection, saveSql, true, params);
                  ResultSet rs = ps.executeQuery()) {
-                OriginalFormTable.requireWritable(rs.getMetaData().getTableName(1));
+                SpringUtils.getBean(OriginalFormTable.class).requireWritable(rs.getMetaData().getTableName(1));
                 rs.moveToInsertRow();
                 updateResultSet(props, rs, true);
                 retained.copyTo(rs);

@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -49,11 +50,13 @@ import java.util.Set;
  * @param denied names of the writes that this user has no right to carry out, so that the page does not offer them
  * @param links address by link name; a link that is not available has no entry
  * @param draft unsaved work of this user that is offered, null when there is none
+ * @param today day of the opening, taken from {@code now}, the time of the server. The page adds the time that has passed since
  */
 public record OpenedForm(FormPlan plan, String entry, String page, int demographicNo, StoredRecord record, Map<String, Answer> initial,
                          Map<String, String> waiting, List<Outdated> outdated, Set<String> unavailable, String token, String readingToken,
                          Map<String, Object> facts, Map<String, OperationResult> results, Set<String> denied, Map<String, String> parameters, Map<String, String> links,
-                         List<ChartChange> chartRefresh, List<Notice> notices, OfferedDraft draft, LocalDate today, ZoneId zone, String language) {
+                         List<ChartChange> chartRefresh, List<Notice> notices, OfferedDraft draft, LocalDate today, Instant now, ZoneId zone,
+                         String language) {
 
     /** @param answer the chart value as an answer of this question; {@code stored} and {@code chart} are the words for the clinician */
     public record ChartChange(String item, String label, String stored, String chart, Answer answer) { }

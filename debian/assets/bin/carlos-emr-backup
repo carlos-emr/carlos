@@ -41,6 +41,27 @@ ALERTED=0
 WORK_DIR="${STATE_DIR}/work"
 DOCS_DIR=/var/lib/carlos-emr/CarlosDocument
 O19_DIR=/var/lib/carlos-emr/o19-import
+
+# The last value of a setting in carlos.properties, or nothing.
+property() {
+    sed -n "s/^[[:space:]]*${1//./\\.}[[:space:]]*=[[:space:]]*//p" "${CONF_DIR}/carlos.properties" 2>/dev/null | tail -n 1 || true
+}
+# The same for a Java option of CARLOS. For the forms CARLOS takes it before the property.
+java_option() {
+    sed -n "s/^CARLOS_JAVA_OPTS=.*-D${1//./\\.}=\([^[:space:]\"']*\).*/\1/p" "${CONF_DIR}/carlos-emr.env" 2>/dev/null | tail -n 1 || true
+}
+# Installed form packages. The same setting tells CARLOS and carlos-ctl where they are.
+FORMS_DIR="$(java_option carlos.forms.root)"
+FORMS_DIR="${FORMS_DIR:-$(property carlos.forms.root)}"
+FORMS_DIR="${FORMS_DIR:-/var/lib/carlos-emr/native-forms}"
+FORMS_DIR="${FORMS_DIR%/}"
+# The forms that CARLOS had before those packages: nothing, unless the site set them up. The releases
+# in use are in this directory, older ones that saved forms need are beside it in <directory>.archive.
+EARLIER_FORMS="$(java_option carlos.forms.root)"
+EARLIER_FORMS="${EARLIER_FORMS:-$(property structured_forms_root)}"
+EARLIER_FORMS="${EARLIER_FORMS%/}"
+EARLIER_CATALOG="$(java_option carlos.forms.catalog)"
+EARLIER_CATALOG="${EARLIER_CATALOG:-$(property structured_forms_catalog)}"
 LOG_TAG=carlos-emr-backup
 
 log()  { printf '%s: %s\n' "${LOG_TAG}" "$*"; }
@@ -527,6 +548,15 @@ cmd_run() {
     # hundred tables are done, and the import can be neither resumed nor
     # cleaned up.
     [ -d "${O19_DIR}" ] && targets+=("${O19_DIR}")
+    # A saved form opens only with the exact release that wrote it, and the
+    # releases are files. This snapshot is taken after the dump, so it has
+    # every release that a dumped record names.
+    local place
+    for place in "${FORMS_DIR}" "${EARLIER_FORMS}" "${EARLIER_FORMS}.archive" "${EARLIER_CATALOG}"; do
+        case "${place}" in
+            /*) if [ -e "${place}" ]; then targets+=("${place}"); fi ;;
+        esac
+    done
     # Two deliberate exclusions:
     #
     #   tls/          the front-door key and certificate. The key is
@@ -590,6 +620,7 @@ cmd_run() {
         --exclude "${O19_DIR}/bundle-sources" \
         --exclude "${O19_DIR}/bundle-assess-sources" \
         --exclude "${O19_DIR}/.lock" \
+        --exclude "${FORMS_DIR}/generations/.*" \
         "${targets[@]}"
 
     log "pruning old snapshots (${KEEP})"
@@ -626,6 +657,54 @@ cmd_run() {
 }
 
 # --- restore drill ----------------------------------------------------------
+
+# Whether the file listing in $2 has the release of the earlier forms with the digest $1.
+# A release that this host itself does not have can be in no backup: that is no fault of it.
+has_earlier_release() {
+    local path found=0
+    [ -n "${EARLIER_FORMS}" ] || return 0
+    for path in "${EARLIER_FORMS}.archive/$1"/*/manifest.json "${EARLIER_FORMS}"/*/manifest.json; do
+        [ -f "${path}" ] || continue
+        case "${path}" in
+            "${EARLIER_FORMS}.archive/"*) : ;;
+            *) [ "$(sha256sum < "${path}")" = "$1  -" ] || continue ;;
+        esac
+        found=1
+        case $'\n'"$2"$'\n' in
+            *$'\n'"${path}"$'\n'*) return 0 ;;
+        esac
+    done
+    return "${found}"
+}
+
+# Prints each release that a saved form in the restored database needs and the file listing in $1 lacks.
+missing_forms() {
+    local tables needed writer form digest
+    tables="$(mariadb "${MYSQL_ARGS[@]}" -N -B -e \
+        "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='${VERIFY_DB}'
+           AND table_name IN ('native_form_ledger', 'native_form_release', 'native_form_draft')")" || return 1
+    case "${tables}" in
+        0) return 0 ;;
+        # Both write the ledger. Only the form packages register their release with every record.
+        3) needed="SELECT DISTINCT IF(r.manifest_sha256 IS NULL, 'earlier', 'package'), l.form_key, LOWER(HEX(l.manifest_sha256))
+                     FROM native_form_ledger l LEFT JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
+                    UNION SELECT 'package', form_key, LOWER(HEX(manifest_sha256)) FROM native_form_draft" ;;
+        *) needed="SELECT DISTINCT 'earlier', form_key, LOWER(HEX(manifest_sha256)) FROM native_form_ledger" ;;
+    esac
+    needed="$(mariadb "${MYSQL_ARGS[@]}" -N -B "${VERIFY_DB}" -e "${needed}")" || return 1
+    [ -n "${needed}" ] || return 0
+    while IFS=$'\t' read -r writer form digest; do
+        if [ "${writer}" = earlier ]; then
+            has_earlier_release "${digest}" "$1" && continue
+        else
+            # The directory of a release ends in the first 12 digits of its digest.
+            case "$1" in
+                *"/packages/${form}/"*"-${digest:0:12}/manifest.json"*) continue ;;
+            esac
+        fi
+        printf '%s %s\n' "${form}" "${digest}"
+    done <<< "${needed}"
+}
 
 cmd_verify() {
     acquire_lock
@@ -720,7 +799,7 @@ cmd_verify() {
     # "NOT being backed up" about files that were right there. (The first
     # fix moved the SIGPIPE from restic to printf; reviewed and reproduced.)
     # A bash substring match on the captured variable has no pipe to kill.
-    local files_list
+    local files_list forms
     # --host scoping like every other restic call here: in a SHARED offsite
     # repository, an unscoped "latest" could validate another clinic's
     # snapshot while this host's files leg is broken.
@@ -742,6 +821,14 @@ cmd_verify() {
             exit 1
             ;;
     esac
+    if ! forms="$(missing_forms "${files_list}")"; then
+        alert "restore drill failed" "the releases of the saved forms could not be read from the restored database"
+        exit 1
+    fi
+    if [ -n "${forms}" ]; then
+        alert "restore drill failed" "the newest files snapshot lacks form releases that saved records need: ${forms//$'\n'/, }"
+        exit 1
+    fi
     if ! restic snapshots --tag binlog --host "$(hostname -s)-carlos" >/dev/null 2>&1 || \
             [ "$(restic snapshots --tag binlog --host "$(hostname -s)-carlos" --json 2>/dev/null | head -c 3)" = "[]" ]; then
         warn "no binlog snapshots in the repository yet; point-in-time replay is unproven"

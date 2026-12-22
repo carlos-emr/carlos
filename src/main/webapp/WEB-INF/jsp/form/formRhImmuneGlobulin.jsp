@@ -668,6 +668,7 @@
             <%}%>
 
 
+            <fmt:message key="form.rhInjectionDisplay.notDeleted" var="notDeleted"/>
             function deleteCall() {
                 var url = "<%=request.getContextPath()%>/prevention/AddPrevention";
                 var data = new URLSearchParams(new FormData(document.getElementById('deleteForm'))).toString();
@@ -678,7 +679,10 @@
                     credentials: 'same-origin',
                     headers: {'Content-Type': 'application/x-www-form-urlencoded', 'CSRF-TOKEN': csrfToken, 'X-Requested-With': 'XMLHttpRequest'},
                     body: data
-                }).then(function() { getInjectionInformation(); });
+                }).then(function(answer) {
+                    if (!answer.ok) alert('<carlos:encode value="${notDeleted}" context="javaScript"/>');
+                    getInjectionInformation();
+                });
             }
 
             function deleteInjection(idval, prevDate) {

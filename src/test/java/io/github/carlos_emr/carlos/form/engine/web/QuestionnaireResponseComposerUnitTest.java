@@ -96,7 +96,7 @@ class QuestionnaireResponseComposerUnitTest {
 
     @Test
     void shouldKeepTheMeasuredPrecision_inTheTextOfTheDocument() {
-        assertThat(QuestionnaireResponseComposer.json(plan, null, full(), WebFixture.ZONE)).contains("\"valueDecimal\":7.0", "\"valueDecimal\":-0.50");
+        assertThat(QuestionnaireResponseComposer.json(plan, null, full(), WebFixture.ZONE)).contains("\"valueDecimal\": 7.0\n", "\"valueDecimal\": -0.50\n");
     }
 
     @Test
@@ -166,11 +166,11 @@ class QuestionnaireResponseComposerUnitTest {
         assertThat(response.has("author")).isFalse();
     }
 
-    /** The FHIR library drops a text of spaces without a word, so it is disclosed as its bytes. */
+    /** The encoder drops a text of spaces without a word, so it is disclosed as its bytes. A label of spaces says nothing. */
     @Test
     void shouldDiscloseATextOfSpaces_insteadOfLosingIt() throws Exception {
         var answers = new Answers(Map.of("score", new Answer(Answer.State.UNREPRESENTED, "   "), "note", Answer.of(" \n"), "closing", Answer.of(" x ")), Map.of());
-        var record = WebFixture.record(new RecordRef("fake-visit", 1), answers, List.of(new StoredRecord.Undisplayed("old", null, " ")), true);
+        var record = WebFixture.record(new RecordRef("fake-visit", 1), answers, List.of(new StoredRecord.Undisplayed("old", null, " "), new StoredRecord.Undisplayed("other", " ", "FAKE")), true);
 
         JsonNode response = export(record);
 
@@ -179,5 +179,6 @@ class QuestionnaireResponseComposerUnitTest {
         assertThat(first.get(1).get("extension").get(0).get("valueBase64Binary").textValue()).isEqualTo("ICAg");
         assertThat(response.get("item").get(1).get("item").get(0).get("answer").get(0).get("valueString").textValue()).isEqualTo(" x ");
         assertThat(response.get("extension").get(0).get("extension").get(1).get("valueBase64Binary").textValue()).isEqualTo("IA==");
+        assertThat(response.get("extension").get(1).get("extension").findValuesAsText("url")).containsExactly("field", "value");
     }
 }

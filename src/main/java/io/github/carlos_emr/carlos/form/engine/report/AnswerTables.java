@@ -29,7 +29,9 @@ import java.text.Bidi;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
+import java.util.regex.Pattern;
 import org.openpdf.text.Font;
 import org.openpdf.text.Rectangle;
 import org.openpdf.text.pdf.BaseFont;
@@ -41,6 +43,7 @@ import org.openpdf.text.pdf.PdfWriter;
 final class AnswerTables {
     /** A repeating group with more questions than this is printed as one list for each row. */
     private static final int MAX_COLUMNS = 6;
+    private static final Pattern SIGNS = Pattern.compile("[^\\p{L}\\p{N}]+");
     private static final Font TITLE = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 12);
     private static final Font HEADING = PdfFonts.getFont(BaseFont.HELVETICA_BOLD, 9.5f);
     private static final Font LABEL = PdfFonts.getFont(BaseFont.HELVETICA, 8, Font.NORMAL, Color.DARK_GRAY);
@@ -56,18 +59,44 @@ final class AnswerTables {
         this.paper = paper;
     }
 
-    /** Repeated on every listed page: what this is, whose it is as far as the package says, and which revision. */
+    /** Repeated on every listed page: what this is, whose it is, and which revision. */
     PdfPTable heading(String title, Located report) {
         var table = new PdfPTable(1);
         table.addCell(cell(title, TITLE, Rectangle.NO_BORDER));
-        var facts = new ArrayList<String>();
+        table.addCell(cell(whose(values, report), TEXT, Rectangle.BOTTOM));
+        return table;
+    }
+
+    /**
+     * Whose record this is: name, date of birth and number from the chart, what else the package wants said there, such as another name
+     * that the form was saved with, and when it was recorded. A loose page with this line can go back into the right chart.
+     */
+    static String whose(ReportValues values, Located report) {
+        var parts = new ArrayList<String>();
+        var said = new HashSet<List<String>>();
+        String health = fact(values, "patient.hin");
+        String[][] chart = {{"chartOf", fact(values, "patient.fullName")}, {"born", fact(values, "patient.birthDate")},
+            health.isBlank() ? new String[] {"chartNumber", fact(values, "patient.chartNo")} : new String[] {"healthNumber", (health + " " + fact(values, "patient.hinVersion")).strip()}};
+        for (String[] line : chart) {
+            if (!line[1].isBlank() && said.add(words(line[1]))) parts.add(values.word(line[0], line[1]));
+        }
         for (Located line : report.at("continuation").at("header").items()) {
-            facts.add(values.message(line.at("label"), values.context()) + ": " + values.text(line.at("value"), values.context()));
+            String value = values.text(line.at("value"), values.context());
+            if (!value.isBlank() && said.add(words(value))) parts.add(values.message(line.at("label"), values.context()) + ": " + value);
         }
         Object edited = values.context().record("edited");
-        if (edited != null) facts.add(values.word("recorded", values.text(edited)));
-        table.addCell(cell(String.join("   ", facts), TEXT, Rectangle.BOTTOM));
-        return table;
+        if (edited != null) parts.add(values.word("recorded", values.text(edited)));
+        return String.join("   ", parts);
+    }
+
+    private static String fact(ReportValues values, String name) {
+        Object value = values.context().fact(name);
+        return value == null ? "" : values.text(value);
+    }
+
+    /** The same name or date can be written in another order or with other signs. */
+    private static List<String> words(String text) {
+        return SIGNS.splitAsStream(text.toLowerCase(Locale.ROOT)).filter(word -> !word.isEmpty()).sorted().toList();
     }
 
     /** Every question of the form in order, answered or not. */
