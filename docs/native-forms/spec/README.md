@@ -336,7 +336,7 @@ Two kinds of records have no release of their own and open with the new one: row
 
 **Packages made before that first release have no such promise.** An engine of that time can refuse a package that the engine of the day before accepted. The records of such a release are kept, and they open again when a corrected release of the form is installed that names the refused one under `opens`.
 
-`src/test/resources/native-forms/accepted/<SHA-256 of manifest.json>/` holds packages that a released engine accepted, byte for byte, and `AcceptedPackagesUnitTest` compiles each of them as an installed one. The folder comes with the first release; until then the test is skipped. With each CARLOS release, add the packages that use something that no package there uses yet. Never change one and never take one away: when the test refuses one, the engine has to change.
+A test that keeps this promise comes with the first released packages: they are added to the tests, byte for byte, and every later engine has to compile each of them as an installed one.
 
 ## Compilation
 
