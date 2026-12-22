@@ -1,0 +1,329 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.store;
+
+import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.Codec;
+import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
+import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
+import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
+import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.ResolverStyle;
+import java.util.Locale;
+import java.util.regex.Pattern;
+
+/**
+ * Conversion between the answers of one question and one live column. Reading never fails: a stored text that the question
+ * cannot express is returned as it is. Writing never changes an answer: what the column cannot hold exactly is refused.
+ *
+ * @param child the column belongs to a row that exists only for this answer
+ * @param characters limit of the package for a child value, 0 when only the column limits it
+ * @param bytes the same in bytes of the column's character set
+ */
+record AnswerColumn(Question question, Storage.Field field, Codec codec, Column column, boolean child, int characters, int bytes) {
+    private static final Pattern CLOCK = Pattern.compile("[0-9]{1,2}:[0-9]{2}(:[0-9]{2})?");
+    private static final Pattern MOMENT = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(:[0-9]{2})?");
+    private static final Pattern INTEGER = Pattern.compile("-?[0-9]+");
+    private static final Pattern FRACTION = Pattern.compile("(:[0-9]{2})\\.0+$");
+    private static final String MIDNIGHT = " 00:00:00";
+
+    /** What a column or a child row becomes. An absent child row is no row; an absent column takes the default of the database. */
+    record Cell(boolean present, String text) {
+        static final Cell ABSENT = new Cell(false, null);
+        static final Cell NULL = new Cell(true, null);
+
+        static Cell of(String text) {
+            return new Cell(true, text);
+        }
+    }
+
+    /** The column cannot hold the answer. */
+    static final class Unfit extends Exception {
+        private static final long serialVersionUID = 1L;
+        final StoreRefusal.Reason reason;
+
+        Unfit(StoreRefusal.Reason reason) {
+            super(reason.name(), null, false, false);
+            this.reason = reason;
+        }
+    }
+
+    /** Chooses the conversion that was left out and checks that question, conversion, rules and column belong together. */
+    static AnswerColumn bind(Question question, Storage.Field field, Column column, boolean child, int characters, int bytes) throws StorageMismatch {
+        Codec codec = field.codec() != null ? field.codec() : usual(question.type(), column.kind());
+        var bound = new AnswerColumn(question, field, codec, column, child, characters, bytes);
+        boolean typeFits = switch (question.type()) {
+            case BOOLEAN -> codec == Codec.FLAG || codec == Codec.FLAG_TEXT;
+            case DATE -> codec == Codec.DATE || codec == Codec.TIMESTAMP || codec == Codec.DATE_TEXT;
+            case DECIMAL -> codec == Codec.DECIMAL || codec == Codec.INTEGER || codec == Codec.TEXT;
+            case CHOICE -> codec == Codec.CODE || codec == Codec.TEXT || codec == Codec.INTEGER;
+            case STRING, TEXT -> codec != Codec.FLAG && codec != Codec.FLAG_TEXT;
+        };
+        boolean columnFits = column.kind() == Kind.TEXT || switch (codec) {
+            case FLAG, INTEGER, CODE -> column.kind() == Kind.INTEGER || column.kind() == Kind.DECIMAL && column.scale() == 0;
+            case DECIMAL -> column.kind() == Kind.DECIMAL || column.kind() == Kind.FLOAT || column.kind() == Kind.INTEGER;
+            case DATE -> column.kind() == Kind.DATE;
+            case TIMESTAMP -> column.kind() == Kind.DATETIME;
+            case TIME -> column.kind() == Kind.TIME;
+            case OPAQUE -> true;
+            case TEXT, DATE_TEXT, FLAG_TEXT -> false;
+        };
+        if (!typeFits || !columnFits || codec == Codec.FLAG_TEXT && field.yes() == null) throw bound.mismatch("cannot hold the question");
+        bound.emptied(field.cleared(), false);
+        if (!bound.emptied(field.unset(), true).present() && !child && !column.nullable() && !column.defaulted()) throw bound.mismatch("has no default for an unanswered");
+        if (codec == Codec.FLAG_TEXT && field.no() == null && !column.nullable()) throw bound.mismatch("cannot be NULL for an unchosen answer");
+        return bound;
+    }
+
+    private static Codec usual(Question.Type type, Kind kind) {
+        return switch (type) {
+            case BOOLEAN -> kind == Kind.TEXT ? Codec.FLAG_TEXT : Codec.FLAG;
+            case CHOICE -> Codec.CODE;
+            case DATE -> switch (kind) {
+                case DATE -> Codec.DATE;
+                case DATETIME -> Codec.TIMESTAMP;
+                default -> Codec.DATE_TEXT;
+            };
+            case DECIMAL -> kind == Kind.INTEGER ? Codec.INTEGER : Codec.DECIMAL;
+            case STRING, TEXT -> switch (kind) {
+                case TEXT -> Codec.TEXT;
+                case INTEGER -> Codec.INTEGER;
+                case DECIMAL, FLOAT -> Codec.DECIMAL;
+                case DATE -> Codec.DATE;
+                case DATETIME -> Codec.TIMESTAMP;
+                case TIME -> Codec.TIME;
+                case BINARY, OTHER -> Codec.OPAQUE;
+            };
+        };
+    }
+
+    private StorageMismatch mismatch(String fault) {
+        return new StorageMismatch(Reason.COLUMN_TYPE, "Column " + column.name() + " " + fault + " " + question.linkId());
+    }
+
+    /** @param stored exact text from the database, null for SQL NULL */
+    Answer read(String stored) {
+        if (stored == null) return Answer.NULL;
+        if (stored.isEmpty() && !(codec == Codec.FLAG_TEXT && stored.equals(field.no()))) return Answer.BLANK;
+        String text = switch (codec) {
+            case FLAG -> stored.equals("1") ? "true" : stored.equals("0") ? "false" : null;
+            case FLAG_TEXT -> same(stored, field.yes()) ? "true" : same(stored, field.no()) ? "false" : null;
+            case CODE -> question.options().stream().map(Question.Option::code).filter(code -> same(stored, code)).findFirst().orElse(stored);
+            case TIMESTAMP -> question.type() == Question.Type.DATE && stored.endsWith(MIDNIGHT)
+                    ? stored.substring(0, stored.length() - MIDNIGHT.length()) : withoutFraction(stored);
+            case DATE_TEXT -> question.type() == Question.Type.DATE ? iso(stored) : stored;
+            case TIME -> withoutFraction(stored);
+            case TEXT, INTEGER, DECIMAL, DATE, OPAQUE -> stored;
+        };
+        return text != null && AnswerText.expresses(question, text) ? new Answer(State.VALUE, text) : new Answer(State.UNREPRESENTED, stored);
+    }
+
+    /** Stored form of an edited answer. */
+    Cell write(Answer answer) throws Unfit {
+        var fault = AnswerText.fault(question, answer);
+        if (fault.isPresent()) throw new Unfit(fault.get());
+        if (codec == Codec.OPAQUE) throw new Unfit(StoreRefusal.Reason.NOT_AVAILABLE);
+        if (answer.state() == State.BLANK && column.kind() == Kind.TEXT && field.cleared() == null && !child) return Cell.of("");
+        if (answer.state() != State.VALUE) return empty(field.cleared(), false);
+        String stored = encode(answer.text());
+        if (stored != null) checkFits(stored);
+        if (!keeps(answer, read(stored))) throw new Unfit(StoreRefusal.Reason.WRONG_TYPE);
+        return Cell.of(stored);
+    }
+
+    /** What an unanswered question becomes in a new record. */
+    Cell unset() {
+        return empty(field.unset(), true);
+    }
+
+    private String encode(String text) throws Unfit {
+        return switch (codec) {
+            case FLAG -> text.equals("true") ? "1" : "0";
+            case FLAG_TEXT -> text.equals("true") ? field.yes() : field.no();
+            case TEXT, DATE, OPAQUE -> text;
+            case CODE, INTEGER -> column.kind() == Kind.TEXT ? text : whole(text).toString();
+            case DECIMAL -> column.kind() == Kind.INTEGER ? whole(text).toString() : text;
+            case TIMESTAMP -> question.type() == Question.Type.DATE ? text + MIDNIGHT : moment(text);
+            case DATE_TEXT -> question.type() == Question.Type.DATE ? LocalDate.parse(text).format(pattern()) : text;
+            case TIME -> column.kind() == Kind.TEXT ? text : clock(text);
+        };
+    }
+
+    private static String moment(String text) throws Unfit {
+        if (!MOMENT.matcher(text).matches() || !AnswerText.isDate(text.substring(0, 10))) throw new Unfit(StoreRefusal.Reason.WRONG_TYPE);
+        return text.substring(0, 10) + " " + clock(text.substring(11));
+    }
+
+    private static BigInteger whole(String text) throws Unfit {
+        try {
+            return new BigDecimal(text).toBigIntegerExact();
+        } catch (ArithmeticException | NumberFormatException notWhole) {
+            throw new Unfit(StoreRefusal.Reason.WRONG_TYPE);
+        }
+    }
+
+    private static String clock(String text) throws Unfit {
+        try {
+            if (!CLOCK.matcher(text).matches()) throw new Unfit(StoreRefusal.Reason.WRONG_TYPE);
+            return LocalTime.parse(text.indexOf(':') == 1 ? "0" + text : text).format(DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT));
+        } catch (DateTimeException invalid) {
+            throw new Unfit(StoreRefusal.Reason.WRONG_TYPE);
+        }
+    }
+
+    private void checkFits(String stored) throws Unfit {
+        switch (column.kind()) {
+            case INTEGER -> {
+                if (!INTEGER.matcher(stored).matches()) throw new Unfit(StoreRefusal.Reason.WRONG_TYPE);
+                if (!column.holds(new BigInteger(stored))) throw new Unfit(StoreRefusal.Reason.OUT_OF_RANGE);
+            }
+            case DECIMAL, FLOAT -> checkNumber(AnswerText.decimal(stored).orElseThrow(() -> new Unfit(StoreRefusal.Reason.WRONG_TYPE)));
+            case TEXT -> checkText(stored);
+            case DATE -> {
+                if (!AnswerText.isDate(stored)) throw new Unfit(StoreRefusal.Reason.WRONG_TYPE);
+            }
+            default -> { }
+        }
+    }
+
+    private void checkNumber(BigDecimal value) throws Unfit {
+        BigDecimal plain = value.stripTrailingZeros();
+        boolean fits = column.scale() < 0 || plain.scale() <= column.scale() && plain.precision() - plain.scale() <= column.precision() - column.scale();
+        if (fits && column.type().equals("double")) fits = new BigDecimal(Double.toString(value.doubleValue())).compareTo(value) == 0;
+        if (fits && column.type().equals("float")) fits = new BigDecimal(Float.toString(value.floatValue())).compareTo(value) == 0;
+        if (!fits) throw new Unfit(StoreRefusal.Reason.OUT_OF_RANGE);
+    }
+
+    private void checkText(String stored) throws Unfit {
+        // A CHAR column drops trailing blanks.
+        if (column.type().equals("char") && stored.endsWith(" ")) throw new Unfit(StoreRefusal.Reason.UNSUPPORTED_CHARACTER);
+        long size = switch (column.charset() == null ? "" : column.charset()) {
+            case "latin1" -> encodedLength(stored, Charset.forName("windows-1252"));
+            case "ascii" -> encodedLength(stored, StandardCharsets.US_ASCII);
+            case "utf8", "utf8mb3" -> {
+                if (stored.codePoints().anyMatch(Character::isSupplementaryCodePoint)) throw new Unfit(StoreRefusal.Reason.UNSUPPORTED_CHARACTER);
+                yield stored.getBytes(StandardCharsets.UTF_8).length;
+            }
+            default -> stored.getBytes(StandardCharsets.UTF_8).length;
+        };
+        if (!isWithin(stored.codePointCount(0, stored.length()), size)) throw new Unfit(StoreRefusal.Reason.TOO_LONG);
+    }
+
+    private static long encodedLength(String text, Charset charset) throws Unfit {
+        if (!charset.newEncoder().canEncode(text)) throw new Unfit(StoreRefusal.Reason.UNSUPPORTED_CHARACTER);
+        return text.getBytes(charset).length;
+    }
+
+    private boolean isWithin(long textCharacters, long textBytes) {
+        return (column.characters() == 0 || textCharacters <= column.characters()) && (column.bytes() == 0 || textBytes <= column.bytes())
+                && (characters == 0 || textCharacters <= characters) && (bytes == 0 || textBytes <= bytes);
+    }
+
+    private boolean keeps(Answer written, Answer read) {
+        if (written.equals(read)) return true;
+        if (written.equals(Answer.NO) && field.no() == null) return read.equals(Answer.NULL);
+        if (read.state() != State.VALUE) return false;
+        if (codec == Codec.TIME || codec == Codec.TIMESTAMP) return true;
+        return question.type() == Question.Type.DECIMAL && AnswerText.decimal(written.text()).orElseThrow().compareTo(new BigDecimal(read.text())) == 0;
+    }
+
+    /** Whether the database holds what was written, although it may print a number or a time with more digits. */
+    static boolean stores(Column column, String written, String stored) {
+        if (written == null || stored == null) return written == null && stored == null;
+        return switch (column.kind()) {
+            case INTEGER, DECIMAL, FLOAT -> AnswerText.isDecimal(written) && AnswerText.isDecimal(stored) && new BigDecimal(written).compareTo(new BigDecimal(stored)) == 0;
+            case DATETIME, TIME -> withoutFraction(written).equals(withoutFraction(stored));
+            default -> written.equals(stored);
+        };
+    }
+
+    static String withoutFraction(String clock) {
+        return FRACTION.matcher(clock).replaceFirst("$1");
+    }
+
+    private Cell empty(String rule, boolean unset) {
+        try {
+            return emptied(rule, unset);
+        } catch (StorageMismatch checkedWhenBound) {
+            throw new IllegalStateException(checkedWhenBound);
+        }
+    }
+
+    private Cell emptied(String rule, boolean unset) throws StorageMismatch {
+        boolean text = column.kind() == Kind.TEXT;
+        String chosen = rule != null ? rule : usualRule(unset, text);
+        return switch (chosen) {
+            case "remove", "absent" -> {
+                if (chosen.equals("remove") && !child) throw mismatch("has no row to remove for");
+                yield Cell.ABSENT;
+            }
+            case "null" -> {
+                if (!column.nullable()) throw mismatch("cannot be NULL for");
+                yield Cell.NULL;
+            }
+            case "blank" -> {
+                if (!text) throw mismatch("cannot be blank for");
+                yield Cell.of("");
+            }
+            case "zero" -> {
+                if (codec == Codec.FLAG_TEXT) yield Cell.of(field.no());
+                if (!text && column.kind() != Kind.INTEGER && column.kind() != Kind.DECIMAL && column.kind() != Kind.FLOAT) throw mismatch("cannot be zero for");
+                yield Cell.of("0");
+            }
+            default -> throw mismatch("needs a rule for an unanswered");
+        };
+    }
+
+    private String usualRule(boolean unset, boolean text) {
+        if (child) return unset ? "absent" : "remove";
+        if (text && codec == Codec.FLAG_TEXT) return "zero";
+        if (text && !(unset && column.nullable())) return "blank";
+        if (column.nullable()) return "null";
+        // A number that must exist cannot say "not answered". The package has to choose.
+        return codec == Codec.FLAG ? "zero" : "undeclared";
+    }
+
+    private boolean same(String stored, String expected) {
+        return expected != null && (field.ignoreCase() ? stored.equalsIgnoreCase(expected) : stored.equals(expected));
+    }
+
+    private DateTimeFormatter pattern() {
+        String format = field.format() == null || field.format().equals("typed") ? "yyyy-MM-dd" : field.format();
+        return DateTimeFormatter.ofPattern(format.replace('y', 'u'), Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+    }
+
+    private String iso(String stored) {
+        try {
+            LocalDate date = LocalDate.parse(stored, pattern());
+            return date.format(pattern()).equals(stored) ? date.toString() : null;
+        } catch (DateTimeException other) {
+            return null;
+        }
+    }
+}

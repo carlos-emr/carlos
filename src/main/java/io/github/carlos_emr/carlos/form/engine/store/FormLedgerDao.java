@@ -1,0 +1,139 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.store;
+
+import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
+import java.util.HexFormat;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Repository;
+
+/**
+ * {@code native_form_ledger}: one row for each record that an engine wrote. A mapped record and a continuation record are
+ * kept under the physical name of their relation, as before, so that everything that protects such rows still finds them.
+ */
+@Repository
+class FormLedgerDao implements FormLedger {
+    static final String REVISIONS = "native_form_revision";
+    private final StoreJdbc jdbc;
+    private final SourceInventory inventory;
+
+    FormLedgerDao(StoreJdbc jdbc, SourceInventory inventory) {
+        this.jdbc = jdbc;
+        this.inventory = inventory;
+    }
+
+    /** @param base record that was edited, 0 when there was none or it is not known */
+    record Pin(int record, int base, String formKey, String manifest, String origin) { }
+
+    @Override
+    public void lockPatient(int demographicNo) {
+        jdbc.write(() -> jdbc.sql("SELECT demographic_no FROM demographic WHERE demographic_no = ? FOR UPDATE").param(demographicNo).query(Integer.class).optional())
+                .orElseThrow(() -> new SecurityException("Patient record access denied"));
+    }
+
+    @Override
+    public Optional<Receipt> receipt(UUID id) {
+        record Found(String table, Receipt receipt) { }
+        return jdbc.write(() -> jdbc.sql("""
+                SELECT native_table, security_no, provider_no, demographic_no, record_id, source_id, form_key, edition,
+                       LOWER(HEX(manifest_sha256)), LOWER(HEX(command_sha256))
+                  FROM native_form_ledger WHERE editor_id = ? AND origin = 'MOUNTED' FOR UPDATE""").param(id.toString())
+                .query((row, index) -> new Found(row.getString(1), new Receipt(id, row.getInt(2), row.getString(3), row.getInt(4),
+                        new RecordRef(row.getString(7), row.getInt(5)), row.getInt(6), row.getString(7), row.getString(8), row.getString(9), row.getString(10))))
+                .optional().map(found -> found.table().equals(REVISIONS) ? found.receipt() : withSource(found.receipt(), found.table())));
+    }
+
+    private Receipt withSource(Receipt receipt, String table) {
+        String source = inventory.keyOf(table, receipt.demographicNo(), receipt.result().id()).orElse(table);
+        return new Receipt(receipt.id(), receipt.securityNo(), receipt.providerNo(), receipt.demographicNo(), new RecordRef(source, receipt.result().id()),
+                receipt.base(), receipt.formId(), receipt.edition(), receipt.manifest(), receipt.command());
+    }
+
+    @Override
+    public void write(Receipt receipt) {
+        jdbc.write(() -> {
+            String table = table(receipt);
+            try {
+                return jdbc.sql("""
+                        INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no,
+                                                        provider_no, editor_id, source_id, command_sha256, lastUpdateUser)
+                        VALUES (?, ?, ?, ?, ?, ?, 'MOUNTED', ?, ?, ?, ?, ?, ?)""")
+                        .params(table, receipt.demographicNo(), receipt.result().id(), receipt.formId(), receipt.edition(), HexFormat.of().parseHex(receipt.manifest()),
+                                receipt.securityNo(), receipt.providerNo(), receipt.id().toString(), receipt.base(), HexFormat.of().parseHex(receipt.command()), receipt.providerNo())
+                        .update();
+            } catch (DuplicateKeyException used) {
+                throw new StoreRefusal(Code.ALTERED, "The receipt or the record already has a ledger row");
+            }
+        });
+        if (!receipt(receipt.id()).filter(receipt::equals).isPresent()) throw new StoreRefusal(Code.ALTERED, "The receipt was not stored as written");
+    }
+
+    private String table(Receipt receipt) {
+        // A form id can be the same word as a source key, so the revision itself decides.
+        if (receipt.result().source().equals(receipt.formId()) && jdbc.sql("""
+                SELECT COUNT(*) FROM native_form_revision r JOIN native_form_instance i ON i.instance_id = r.instance_id
+                 WHERE r.revision_id = ? AND r.demographic_no = ? AND r.source_key IS NULL AND i.form_key = ?""")
+                .params(receipt.result().id(), receipt.demographicNo(), receipt.formId()).query(Integer.class).single() == 1) return REVISIONS;
+        return inventory.find(receipt.result().source()).map(source -> source.relations().get("record").table())
+                .orElseThrow(() -> new StoreRefusal(Code.UNAVAILABLE, "NOT_GRANTED: no record of source " + receipt.result().source()));
+    }
+
+    Optional<Pin> pin(String table, int demographicNo, int record) {
+        return Optional.ofNullable(pins(List.of(table), demographicNo, record).get(table)).map(List::getFirst);
+    }
+
+    /** Pins of all records of one patient in the given relations. */
+    Map<String, List<Pin>> pins(List<String> tables, int demographicNo) {
+        return pins(tables, demographicNo, 0);
+    }
+
+    private Map<String, List<Pin>> pins(List<String> tables, int demographicNo, int record) {
+        record Row(String table, Pin pin) { }
+        if (tables.isEmpty()) return Map.of();
+        return jdbc.sql("""
+                SELECT native_table, record_id, COALESCE(source_id, 0), form_key, LOWER(HEX(manifest_sha256)), origin FROM native_form_ledger
+                 WHERE native_table IN (:tables) AND demographic_no = :patient AND (:record = 0 OR record_id = :record)""")
+                .param("tables", tables).param("patient", demographicNo).param("record", record)
+                .query((row, index) -> new Row(row.getString(1), new Pin(row.getInt(2), row.getInt(3), row.getString(4), row.getString(5), origin(row.getString(6))))).list()
+                .stream().collect(Collectors.groupingBy(Row::table, Collectors.mapping(Row::pin, Collectors.toList())));
+    }
+
+    /** {@code MOUNTED} rows were written here; the others are verified imports that name where they came from. */
+    private static String origin(String stored) {
+        return stored.equals("MOUNTED") ? "carlos" : stored.toLowerCase(Locale.ROOT);
+    }
+
+    /** Newest record that continues the given one, or the record itself. Continuations always have higher identifiers. */
+    int successor(String table, int demographicNo, int record) {
+        return jdbc.sql("""
+                WITH RECURSIVE line (id) AS (
+                    SELECT CAST(:record AS SIGNED)
+                    UNION
+                    SELECT l.record_id FROM native_form_ledger l JOIN line ON l.source_id = line.id
+                     WHERE l.native_table = :table AND l.demographic_no = :patient AND l.record_id > line.id)
+                SELECT MAX(id) FROM line""").param("record", record).param("table", table).param("patient", demographicNo).query(Integer.class).single();
+    }
+}

@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.plan;
 
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import java.util.List;
 
 /**
@@ -31,6 +32,18 @@ public record Question(String linkId, Type type, String text, String page, Strin
                        boolean required, boolean readOnly, int maxLength, JsonControl control) {
     public Question {
         options = List.copyOf(options);
+    }
+
+    /** Type of the answer in expressions. A text column that normally holds a number or a date is read as one. */
+    public ValueType valueType() {
+        return switch (type) {
+            case BOOLEAN -> ValueType.BOOLEAN;
+            case DATE -> ValueType.DATE;
+            case DECIMAL -> ValueType.DECIMAL;
+            case CHOICE -> ValueType.TEXT;
+            case STRING, TEXT -> control.source().has("number") ? ValueType.DECIMAL
+                    : control.source().has("date") ? ValueType.DATE : ValueType.TEXT;
+        };
     }
 
     /** Questionnaire item type. */

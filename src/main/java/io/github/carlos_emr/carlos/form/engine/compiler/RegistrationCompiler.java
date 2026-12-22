@@ -1,0 +1,174 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.compiler;
+
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration.Access;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration.Entry;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration.Menu;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration.Parameter;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration.PathAlias;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration.Presentation;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration.Privilege;
+import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
+import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/** Checks the registration file: chart entries, original addresses, launch parameters and presentations. */
+final class RegistrationCompiler {
+    private static final int WINDOW_WIDTH = 1000;
+    private static final int WINDOW_HEIGHT = 800;
+    private static final int PARAMETER_LENGTH = 255;
+
+    private final Checker check;
+    private final Cursor registration;
+    private final Set<String> pages;
+    private final Set<String> alternates;
+    private final Set<String> reports;
+
+    /** @param alternates names of the other presentations in the manifest */
+    RegistrationCompiler(Checker check, Cursor registration, Set<String> pages, Set<String> alternates, Set<String> reports) {
+        this.check = check;
+        this.registration = registration;
+        this.pages = pages;
+        this.alternates = alternates;
+        this.reports = reports;
+    }
+
+    /** Types of the launch parameters in expressions. */
+    static Map<String, ValueType> parameterTypes(Cursor registration) {
+        var result = new LinkedHashMap<String, ValueType>();
+        for (var parameter : registration.at("parameters").entries()) {
+            result.put(parameter.key(), switch (parameter.text("type", "")) {
+                case "integer" -> ValueType.DECIMAL;
+                case "boolean" -> ValueType.BOOLEAN;
+                case "date" -> ValueType.DATE;
+                default -> ValueType.TEXT;
+            });
+        }
+        return result;
+    }
+
+    Registration compile() throws SpecException {
+        var names = new LinkedHashMap<String, String>();
+        registration.at("names").entries().forEach(name -> names.put(name.key(), name.text()));
+        var parameters = new LinkedHashMap<String, Parameter>();
+        for (var parameter : registration.at("parameters").entries()) {
+            parameters.put(parameter.key(), new Parameter(parameter.text("type", null), parameter.number("maxLength", PARAMETER_LENGTH),
+                    Collections.unmodifiableSet(parameter.texts("values"))));
+        }
+        var entries = entries(parameters);
+        var aliases = registration.at("aliases");
+        var history = registration.at("history");
+        var badge = history.at("badge").at("operation");
+        if (badge.exists() && !check.scope().names().operations().containsKey(badge.text())) throw badge.unknown("operation");
+        var window = registration.at("window");
+        return new Registration(Collections.unmodifiableMap(names), entries, Collections.unmodifiableSet(aliases.texts("names")),
+                Collections.unmodifiableSet(aliases.texts("classes")), paths(aliases.at("paths"), entries), Collections.unmodifiableMap(parameters),
+                window.number("width", WINDOW_WIDTH), window.number("height", WINDOW_HEIGHT), access(registration.at("access")),
+                "longitudinal".equals(registration.text("capture", "snapshot")), presentations(), Collections.unmodifiableSet(history.texts("sources")),
+                badge.text(), report("attachable"), report("chartPrint"));
+    }
+
+    private String report(String use) throws SpecException {
+        var name = registration.at(use);
+        if (name.exists() && !reports.contains(name.text())) throw name.unknown("report");
+        return name.text();
+    }
+
+    private List<Entry> entries(Map<String, Parameter> parameters) throws SpecException {
+        var result = new ArrayList<Entry>();
+        var ids = new HashSet<String>();
+        for (var entry : registration.at("entries").entries()) {
+            if (!ids.add(entry.text("id", null))) throw entry.at("id").error(Code.REFERENCE, "is used by two entries");
+            page(entry.at("page"));
+            var values = new LinkedHashMap<String, String>();
+            for (var value : entry.at("parameters").entries()) {
+                var parameter = parameters.get(value.key());
+                if (parameter == null) throw value.error(Code.REFERENCE, "Unknown parameter \"" + value.key() + '"');
+                if (value.text().length() > parameter.maxLength() || !parameter.values().isEmpty() && !parameter.values().contains(value.text())) {
+                    throw value.error(Code.REFERENCE, "is not a value of the parameter");
+                }
+                values.put(value.key(), value.text());
+            }
+            var menu = entry.at("menu");
+            var common = new Menu(menu.flag("offerNew", true), menu.number("order", 0));
+            var byProvince = new LinkedHashMap<String, Menu>();
+            for (var province : menu.at("byProvince").entries()) {
+                byProvince.put(province.key(), new Menu(province.flag("offerNew", common.offerNew()), province.number("order", common.order())));
+            }
+            result.add(new Entry(entry.text("id", null), entry.text("label", null), Collections.unmodifiableSet(entry.texts("provinces")), common,
+                    Collections.unmodifiableMap(byProvince), entry.text("page", null), Collections.unmodifiableMap(values)));
+        }
+        return List.copyOf(result);
+    }
+
+    private void page(Cursor page) throws SpecException {
+        if (page.exists() && !pages.contains(page.text())) throw page.unknown("page");
+    }
+
+    private List<PathAlias> paths(Cursor list, List<Entry> entries) throws SpecException {
+        var result = new ArrayList<PathAlias>();
+        var addresses = new HashSet<List<Object>>();
+        for (var alias : list.entries()) {
+            var query = new LinkedHashMap<String, String>();
+            alias.at("query").entries().forEach(value -> query.put(value.key(), value.text()));
+            if (!addresses.add(List.of(alias.text("path", null), query))) throw alias.error(Code.REFERENCE, "is the same address as one before it");
+            String entry = alias.text("entry", null);
+            if (entry != null && entries.stream().noneMatch(known -> known.id().equals(entry))) throw alias.at("entry").unknown("entry");
+            page(alias.at("page"));
+            result.add(new PathAlias(alias.text("path", null), Collections.unmodifiableMap(query), entry, alias.text("page", null),
+                    alias.text("patient", "demographic_no"), alias.text("record", "formId"), alias.text("view", null)));
+        }
+        return List.copyOf(result);
+    }
+
+    private static Access access(Cursor access) {
+        var require = new ArrayList<Privilege>();
+        // An object without "read" or "write" limits both.
+        for (var entry : access.at("require").entries()) {
+            boolean plain = !entry.at("read").exists() && !entry.at("write").exists();
+            require.add(new Privilege(entry.text("object", null), entry.flag("read", plain), entry.flag("write", plain)));
+        }
+        return new Access(List.copyOf(require), Collections.unmodifiableSet(access.texts("denyWhenExcluded")), access.flag("authorOnly", false));
+    }
+
+    private List<Presentation> presentations() throws SpecException {
+        var result = new ArrayList<Presentation>();
+        var selected = new HashSet<String>();
+        for (var entry : registration.at("presentations").entries()) {
+            if (!alternates.contains(entry.text("alternate", null))) throw entry.at("alternate").unknown("alternate");
+            selected.add(entry.text("alternate", null));
+            result.add(new Presentation(entry.text("alternate", null), Collections.unmodifiableSet(entry.texts("origins")),
+                    check.condition(entry.at("when"), check.scope())));
+        }
+        for (var alternate : alternates) {
+            if (!selected.contains(alternate)) throw registration.error(Code.REFERENCE, "The alternate \"" + alternate + "\" is never presented");
+        }
+        return List.copyOf(result);
+    }
+}
