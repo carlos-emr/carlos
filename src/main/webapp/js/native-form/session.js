@@ -1064,7 +1064,10 @@ export class Session {
             this.#remember(operation, input, {});
         }
         const reason = result.state === 'signedOut' ? 'save.session' : state === 'failed' && isAfterEntry ? 'invoke.notRead' : 'invoke.' + state;
-        this.#tellMissing(operation, state, result.data?.message ?? result.error?.message, reason, isAfterEntry ? isKept ? 'invoke.older' : 'invoke.entered' : null);
+        // With the answer of the operation the server sends the words of the package. A request that failed as a whole has none, and nobody would know what is missing.
+        const {unavailable} = this.data.behaviour.operations[operation];
+        const message = result.state === 'ok' ? result.data.message : [unavailable !== undefined && this.view.wording(unavailable, {}), result.error?.message].filter(Boolean).join(' ');
+        this.#tellMissing(operation, state, message, reason, isAfterEntry ? isKept ? 'invoke.older' : 'invoke.entered' : null);
         return null;
     }
 

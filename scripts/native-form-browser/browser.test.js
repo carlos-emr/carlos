@@ -889,7 +889,7 @@ describe('commands of a package', () => {
         await input.fill('6');
         await answer(page, 'OK');
         await dialog(page).getByText('Replace the pull?').waitFor();
-        await answer(page, 'Cancel');
+        await answer(page, 'No');
         await eventually(async () => assert.equal(await dialog(page).count(), 0));
         assert.equal(await field(page, 'pull').inputValue(), '5');
     });
@@ -4217,7 +4217,7 @@ describe('chart information that is not available', () => {
             assert.ok(words ? remarks.some(remark => words.test(remark)) : !remarks.length, remarks.join('; '));
         });
         await ask([503, {error: {code: 'unavailable', message: 'FAKE busy'}}], {line2: 'FAKE a'});
-        await drag(page).waitFor();
+        await notice(page, 'The drag cannot be read. FAKE busy').waitFor();
         await lift('13');
         await ask([200, {...FAILED, renewed: true}], {looseDate: '2026/01/11'});
         await lift('13', /Not recalculated/);
@@ -4630,7 +4630,7 @@ describe('navigation', () => {
             data.behaviour.commands.toAbout = {steps: [{do: 'page', page: 'about'}]};
             data.layout.actions = {items: ['nextPage', 'previousPage', 'toAbout'].map(command => ({kind: 'button', command, label: {nextPage: 'Onwards', previousPage: 'Back', toAbout: 'To the end'}[command]}))};
             data.behaviour.checks = [{id: 'forward', items: [first], valid: {answered: {item: first}}, on: ['nextPage'], scope: 'always', severity: 'error', message: 'FAKE needed to go on'},
-                {id: 'always', items: [second], valid: {ne: [{item: second}, 'FAKE stop']}, on: ['leavePage'], severity: 'error', message: 'FAKE not a place to leave'}];
+                {id: 'always', items: [second], valid: {ne: [{item: second}, 'FAKE stop']}, on: ['leavePage'], scope: 'edited', severity: 'error', message: 'FAKE not a place to leave'}];
             data.behaviour.dependencies = [{items: [second], when: true, effect: 'require', on: ['nextPage'], message: 'FAKE required to go on'}];
             return openData(data, {assets: directory('kite-club')});
         };
@@ -5020,9 +5020,13 @@ describe('printing and reports', () => {
             await page.evaluate(() => { window.print = () => { document.body.dataset.printed = 'yes'; }; });
             await fill(page, {wind: '5', gust: '6'});
             await button(page, 'Print').click();
-            await answer(page, 'Save and print');
-            await page.getByText('FAKE who flies?').first().waitFor();
-            assert.deepEqual([await printed(page), backend.bodies('nativeSave')], [null, []]);
+            await dialog(page).getByText('FAKE who flies?').waitFor();
+            assert.deepEqual(await dialog(page).getByRole('button').allTextContents(), ['Cancel', 'Print as it is'], 'a save is not offered that would be refused');
+            await answer(page, 'Cancel');
+            await button(page, 'PDF').click();
+            await dialog(page).getByText('FAKE who flies?').waitFor();
+            await answer(page, 'Cancel');
+            assert.deepEqual([await printed(page), backend.bodies('nativeSave'), backend.bodies('nativeReport')], [null, [], []]);
             await fill(page, {line1: 'FAKE Ash'});
             await button(page, 'PDF').click();
             await dialog(page).locator('iframe').waitFor();
