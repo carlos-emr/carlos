@@ -20,7 +20,10 @@
 package io.github.carlos_emr.carlos.form.engine.store;
 
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import java.time.LocalDateTime;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -61,6 +64,23 @@ public interface FormBackend {
      * record itself.
      */
     RecordRef newest(FormPlan plan, int demographicNo, RecordRef ref);
+
+    /** Some answers of a record, without everything else that {@link StoredRecord} has. */
+    record Excerpt(RecordRef ref, String author, LocalDateTime created, LocalDateTime edited, String origin, Map<String, Answer> answers) {
+        public static Excerpt of(StoredRecord record) {
+            return new Excerpt(record.ref(), record.author(), record.created(), record.edited(), record.origin(), record.answers().values());
+        }
+    }
+
+    /**
+     * The same answers of many records of one patient, by reference. A record that {@link #read} does not find is absent. A
+     * backend that can read these answers alone does so, because a chart can have hundreds of records of one form.
+     */
+    default Map<RecordRef, Excerpt> excerpts(FormPlan plan, int demographicNo, List<RecordRef> refs, Set<String> linkIds) {
+        var found = new HashMap<RecordRef, Excerpt>();
+        for (var ref : refs) read(plan, demographicNo, ref).ifPresent(record -> found.put(ref, Excerpt.of(record)));
+        return found;
+    }
 
     /** Reads the base record again with a row lock. */
     Optional<StoredRecord> lock(FormPlan plan, int demographicNo, RecordRef ref);

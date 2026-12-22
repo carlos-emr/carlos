@@ -167,10 +167,17 @@ class RecordOperationsTest {
 
         /** Added newest first. */
         private void saved(int id, int patient, Answers answers) {
+            saved(id, patient, LocalDateTime.of(2026, 1, 1, 9, 0).plusDays(id), answers);
+        }
+
+        private void version(int id, LocalDate created, Answers answers) {
+            saved(id, OperationFixture.PATIENT, created.atStartOfDay(), answers);
+        }
+
+        private void saved(int id, int patient, LocalDateTime time, Answers answers) {
             var ref = new RecordRef("fakeGrowth", id);
-            var time = LocalDateTime.of(2026, 1, 1, 9, 0).plusDays(id);
             entries.add(new HistoryEntry(ref, patient, "fake-growth", "FAKE", time, time.plusDays(1), "102", false, null, null, "/"));
-            when(backend.read(plan, patient, ref)).thenReturn(Optional.of(new StoredRecord(ref, patient, "102", time, time.plusDays(1), null, "carlos", answers,
+            when(backend.read(plan, patient, ref)).thenReturn(Optional.of(new StoredRecord(ref, patient, "102", time, time.plusDays(1), null, id < 100 ? "carlos" : "unknown", answers,
                     List.of(), "f", false, false, null)));
         }
 
@@ -187,9 +194,17 @@ class RecordOperationsTest {
 
             var rows = earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight", "height"))).rows();
 
-            assertThat(rows).containsExactly(Map.of("id", "fakeGrowth/7", "author", "102", "created", LocalDate.of(2026, 1, 8), "edited", LocalDate.of(2026, 1, 9),
+            assertThat(rows).containsExactly(Map.of("id", "fakeGrowth/7", "author", "102", "origin", "carlos", "created", LocalDate.of(2026, 1, 8), "edited", LocalDate.of(2026, 1, 9),
                     "answer.weight", "8.4"));
             verify(backend, times(1)).read(any(), anyInt(), any());
+        }
+
+        @Test
+        void shouldSayWhichProgramSavedARecord_forEachRow() throws Exception {
+            saved(8, OperationFixture.PATIENT, values("weight", "0"));
+            saved(107, OperationFixture.PATIENT, values("weight", "0"));
+            assertThat(earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight"), "limit", new BigDecimal(5))).rows())
+                    .extracting(row -> row.get("origin")).containsExactly("carlos", "unknown");
         }
 
         @Test
@@ -203,6 +218,50 @@ class RecordOperationsTest {
             var rows = earlier.execute(context, Map.of("form", "fakeGrowth", "fields", List.of("weight"), "limit", BigDecimal.TEN)).rows();
 
             assertThat(rows).extracting(row -> row.get("answer.weight")).containsExactly("8", "7");
+        }
+
+        /** Newest first. 10 to 69 are one record, 8 and 9 another one that began on another day. */
+        @Test
+        void shouldGiveFirstVersionAndChanges_ofEachRecord() throws Exception {
+            when(backend.excerpts(any(), anyInt(), any(), any())).thenCallRealMethod();
+            var second = LocalDate.of(2026, 5, 1);
+            var first = LocalDate.of(2024, 2, 1);
+            version(69, second, values("weight", "3", "height", "9"));
+            for (int id = 68; id > 12; id--) version(id, second, values("weight", "0", "height", "9"));
+            version(12, second, values("weight", "0", "height", "9", "claim", "other"));
+            version(11, second, values("height", "9"));
+            version(10, second, values("weight", "", "height", "9"));
+            version(9, first, values("weight", "0", "height", "9"));
+            version(8, first, values("weight", "0", "height", "9"));
+
+            var input = new HashMap<String, Object>(Map.of("form", "fakeGrowth", "fields", List.of("weight", "height"), "changes", true, "limit", new BigDecimal(50)));
+            var rows = earlier.execute(fixture.reading(), input).rows();
+
+            // 11 repeats what 10 had, because an empty answer and none are the same here.
+            assertThat(rows).extracting(row -> row.get("id")).containsExactly("fakeGrowth/69", "fakeGrowth/12", "fakeGrowth/10", "fakeGrowth/8");
+            assertThat(rows).extracting(row -> row.get("answer.weight")).containsExactly("3", "0", null, "0");
+            assertThat(rows.get(2)).containsAllEntriesOf(Map.of("answer.height", "9", "origin", "carlos", "created", second));
+
+            // The open version comes first, also when nothing in it differs.
+            var open = new OperationContext(fixture.user, "fake-growth", OperationFixture.PATIENT, null, OperationFixture.TODAY, ZoneId.systemDefault(), new RecordRef("fakeGrowth", 40), null);
+            assertThat(earlier.execute(open, input).rows()).extracting(row -> row.get("id")).containsExactly("fakeGrowth/40", "fakeGrowth/12", "fakeGrowth/10", "fakeGrowth/8");
+            input.put("limit", BigDecimal.TWO);
+            assertThat(earlier.execute(open, input).rows()).extracting(row -> row.get("id")).containsExactly("fakeGrowth/40", "fakeGrowth/12");
+        }
+
+        @Test
+        void shouldFail_whenAVersionIsMissing() {
+            when(backend.excerpts(any(), anyInt(), any(), any())).thenReturn(Map.of());
+            saved(8, OperationFixture.PATIENT, values("weight", "0"));
+            assertThatThrownBy(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight"), "changes", true))).isInstanceOf(OperationFailure.class);
+        }
+
+        @Test
+        void shouldRefuseChanges_ofAGroupOrOfDistinctValues() {
+            for (var other : List.of("group", "distinctBy")) {
+                assertThatThrownBy(() -> earlier.checkFixed(Map.of("form", "fakeGrowth", "fields", List.of("weight"), "changes", true, other, "claim"))).hasMessageContaining("changes");
+            }
+            earlier.checkFixed(Map.of("form", "fakeGrowth", "fields", List.of("weight"), "changes", false, "distinctBy", "claim"));
         }
 
         @Test

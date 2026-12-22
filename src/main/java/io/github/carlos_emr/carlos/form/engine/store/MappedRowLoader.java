@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Storage.Child;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Retained;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.SavedPage;
 import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
+import io.github.carlos_emr.carlos.form.engine.store.FormBackend.Excerpt;
 import io.github.carlos_emr.carlos.form.engine.store.ListParser.Property;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
@@ -38,9 +39,11 @@ import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -80,15 +83,54 @@ class MappedRowLoader {
     }
 
     private List<Map<String, String>> select(Scope scope, int owner, int demographicNo, List<Column> order, boolean lock) {
-        var columns = List.copyOf(scope.table().columns().values());
-        var names = columns.stream().map(Column::name).toList();
-        String sql = "SELECT " + scope.table().selectList() + " FROM " + scope.table().quoted() + scope.where()
-                + (order.isEmpty() ? "" : " ORDER BY " + String.join(",", order.stream().map(Column::quoted).toList())) + (lock ? " FOR UPDATE" : "");
-        return jdbc.sql(sql).params(scope.values(owner, demographicNo)).query((result, index) -> {
+        return select(scope.table(), List.copyOf(scope.table().columns().values()),
+                scope.where() + (order.isEmpty() ? "" : " ORDER BY " + String.join(",", order.stream().map(Column::quoted).toList())) + (lock ? " FOR UPDATE" : ""),
+                scope.values(owner, demographicNo));
+    }
+
+    private List<Map<String, String>> select(LiveTable table, List<Column> columns, String condition, List<Object> values) {
+        String sql = "SELECT " + String.join(",", columns.stream().map(Column::text).toList()) + " FROM " + table.quoted() + condition;
+        return jdbc.sql(sql).params(values).query((result, index) -> {
             Map<String, String> row = new LinkedHashMap<>();
-            for (int i = 0; i < names.size(); i++) row.put(names.get(i), columns.get(i).exact(result.getString(i + 1)));
+            for (int i = 0; i < columns.size(); i++) row.put(columns.get(i).name(), columns.get(i).exact(result.getString(i + 1)));
             return row;
         }).list();
+    }
+
+    /** Answers of the record relation alone, in one query for all records of the patient. */
+    Map<RecordRef, Excerpt> excerpts(MappedLayout layout, int demographicNo, Set<RecordRef> wanted, Set<String> linkIds) {
+        var scope = layout.record();
+        var answers = new LinkedHashMap<String, AnswerColumn>();
+        linkIds.forEach(linkId -> Optional.ofNullable(layout.answers().get(linkId)).ifPresent(column -> answers.put(linkId, column)));
+        var heading = Heading.of(layout);
+        var names = new LinkedHashSet<>(Arrays.asList(scope.owner().name(), heading.author(), heading.created(), heading.edited()));
+        answers.values().forEach(answer -> names.add(answer.column().name()));
+        names.remove(null);
+        var values = new ArrayList<Object>(List.of(demographicNo));
+        values.addAll(scope.matched());
+        // As in a complete record: where its first revision comes from.
+        var chain = ledger.chain(scope.table().name(), demographicNo);
+        var found = new HashMap<RecordRef, Excerpt>();
+        for (var row : select(scope.table(), names.stream().map(scope.table().columns()::get).filter(Objects::nonNull).toList(), scope.where(scope.patient()), values)) {
+            int id = Integer.parseInt(row.get(scope.owner().name()));
+            var ref = new RecordRef(layout.source().key(), id);
+            if (!wanted.contains(ref)) continue;
+            var given = new LinkedHashMap<String, Answer>();
+            answers.forEach((linkId, column) -> given.put(linkId, column.read(row.get(column.column().name()))));
+            found.put(ref, new Excerpt(ref, row.get(heading.author()), AnswerText.moment(row.get(heading.created())), AnswerText.moment(row.get(heading.edited())),
+                    chain.origin(id), given));
+        }
+        return found;
+    }
+
+    /** Names of the columns that say who saved a record and when. A package can name others than the source does. */
+    private record Heading(String author, String created, String edited) {
+        static Heading of(MappedLayout layout) {
+            var named = layout.storage().record();
+            var granted = layout.source().relations().get("record");
+            return new Heading(named.author() != null ? named.author() : granted.author(), named.created() != null ? named.created().column() : granted.created(),
+                    named.edited() != null ? named.edited().column() : granted.edited());
+        }
     }
 
     StoredRecord record(FormPlan plan, MappedLayout layout, Rows rows, int demographicNo, int id, boolean latest) {
@@ -115,16 +157,15 @@ class MappedRowLoader {
         });
         var unreadable = new HashSet<String>();
         layout.lists().values().forEach(list -> list(plan, list, rows).ifPresentOrElse(found -> groups.put(list.child().group(), found), () -> unreadable.addAll(list.properties().keySet())));
-        var storage = layout.storage();
-        var granted = layout.source().relations().get("record");
-        String author = rows.record().get(storage.record().author() != null ? storage.record().author() : granted.author());
-        String created = rows.record().get(storage.record().created() != null ? storage.record().created().column() : granted.created());
-        String edited = rows.record().get(storage.record().edited() != null ? storage.record().edited().column() : granted.edited());
+        var heading = Heading.of(layout);
+        String author = rows.record().get(heading.author());
+        String created = rows.record().get(heading.created());
+        String edited = rows.record().get(heading.edited());
         var pin = ledger.pin(layout.record().table().name(), demographicNo, id);
         var chain = ledger.chain(layout.record().table().name(), demographicNo);
         return new StoredRecord(new RecordRef(layout.source().key(), id), demographicNo, author, AnswerText.moment(created), AnswerText.moment(edited),
                 pin.map(FormLedgerDao.Pin::manifest).orElse(null), chain.origin(id), new Answers(values, groups), kept(plan, layout, rows).stream().filter(KeptValue::disclosed).map(KeptValue::shown).toList(),
-                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows) || !unreadable.isEmpty(), null, chain.beginning(id), page(storage.record().page(), rows),
+                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows) || !unreadable.isEmpty(), null, chain.beginning(id), page(layout.storage().record().page(), rows),
                 unreadable, chain.revisionOrigin(id));
     }
 

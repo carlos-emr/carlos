@@ -71,24 +71,16 @@ class EpisodeCurrentOperation extends ClinicalOperation {
         return episode;
     }
 
-    /**
-     * The episode that a change belongs to. One that ended meanwhile takes no more changes, and until the change is
-     * committed nobody else can end it.
-     */
-    static WorkFlow open(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
-        var episode = find(episodes::findFreshForUpdate, context, type, id);
-        if (CLOSED.equals(episode.getCurrentState())) throw new OperationFailure("This episode was closed. Reload the form.");
-        return episode;
+    /** The episode that a correction belongs to, open or closed. Until the correction is committed nobody else can change it. */
+    static WorkFlow locked(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
+        return find(episodes::findFreshForUpdate, context, type, id);
     }
 
-    /**
-     * For a change that names its episode in a detail: with {@code episodeType} the detail that {@code withExtension} names is
-     * an episode of this patient, which must still be open.
-     */
-    static void requireOpen(WorkFlowDao episodes, OperationContext context, Input input, Map<String, String> details) throws OperationFailure {
-        var type = input.text("episodeType");
-        if (type == null) return;
-        open(episodes, context, type, details.get(input.text("withExtension")));
+    /** The same for a change that an episode takes only while it is open. */
+    static WorkFlow open(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
+        var episode = locked(episodes, context, type, id);
+        if (CLOSED.equals(episode.getCurrentState())) throw new OperationFailure("This episode was closed. Reload the form.");
+        return episode;
     }
 
     /** The day, or null when its year cannot be meant. */

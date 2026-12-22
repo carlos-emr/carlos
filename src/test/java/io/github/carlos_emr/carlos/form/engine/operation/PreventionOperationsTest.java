@@ -322,7 +322,7 @@ class PreventionOperationsTest {
     /** Another package has other words for the detail and for the kind of episode. */
     @ParameterizedTest
     @CsvSource({"RH, workflowId, RH", "FAKE-exercise, FAKE-programme, FAKE-rehab"})
-    void shouldRetirePrevention_ofAnOpenEpisodeOnly(String type, String detail, String kind) throws Exception {
+    void shouldRetirePrevention_ofAnEpisodeOfThisPatientOnly(String type, String detail, String kind) throws Exception {
         episode(9, kind, OperationFixture.PATIENT, "2");
         episode(8, kind, OperationFixture.PATIENT, "C");
         episode(7, kind, 1, "2");
@@ -331,14 +331,19 @@ class PreventionOperationsTest {
         chart(java.util.stream.IntStream.range(0, ids.size()).mapToObj(index -> prevention(index + 1, type, LocalDate.of(2025, 1, 1), "202", detail, ids.get(index)))
                 .toArray(Prevention[]::new));
         var input = new HashMap<String, Object>(Map.of("types", List.of(type), "withExtension", detail, "episodeType", kind));
-        for (int index = 1; index < ids.size(); index++) {
+        for (int index = 2; index < ids.size(); index++) {
             input.putAll(Map.of("id", Integer.toString(index + 1), "extensionValue", ids.get(index)));
             assertThatThrownBy(() -> fixture.write(retire, input)).as(ids.get(index)).isInstanceOf(OperationFailure.class);
         }
         verify(stored, never()).merge(any());
 
-        input.putAll(Map.of("id", "1", "extensionValue", "9"));
-        assertThat(fixture.write(retire, input).rows()).containsExactly(Map.of("id", "1"));
+        // A mistake can still be corrected when the episode is closed. Nobody else changes the episode meanwhile.
+        for (var id : List.of("1", "2")) {
+            input.putAll(Map.of("id", id, "extensionValue", ids.get(Integer.parseInt(id) - 1)));
+            assertThat(fixture.write(retire, input).rows()).containsExactly(Map.of("id", id));
+        }
+        verify(episodes).findFreshForUpdate(8);
+        verify(episodes, never()).find(any());
     }
 
     @ParameterizedTest

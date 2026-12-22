@@ -121,10 +121,14 @@ Immunizations and screenings. `category` is `immunization` or `screening`; `stat
 
 ### `form.earlier@1` (read, `_form` r)
 
-In: `=form: text`, `=fields: texts`, `=group?: text`, `=distinctBy?: text`, `=limit?: decimal`.
-Rows: text `id` `row` `author` `answer.*`; date `created` `edited`.
+In: `=form: text`, `=fields: texts`, `=group?: text`, `=distinctBy?: text`, `=changes?: boolean`, `=limit?: decimal`.
+Rows: text `id` `row` `author` `origin` `answer.*`; date `created` `edited`.
 
 Answers of records that the patient already has, of this form or of another installed one, newest first. In a saved record, only those before it. With `group`, one row for each entry of this repeating group. `distinctBy` keeps the newest record of each value. `limit` is 1 to 50 records, by default 1.
+
+`changes` tells how these answers came about. It gives the open version first, or the newest one when none is open; then every earlier version in which one of `fields` differs from the version before it; and the first version of each record. An empty answer and none are the same. Versions with the same day of creation are one record. `limit` counts these rows, and the newest 1000 versions are looked at. It does not go together with `group` or `distinctBy`.
+
+`origin` is that of the revision itself: `carlos` when it was saved here with a native form, the name of a verified import such as `oscar19`, or `unknown`, also for the earlier pages of CARLOS.
 
 ### `form.recorded@1` (read, `_form` r)
 
@@ -159,7 +163,7 @@ Laboratory reports of the patient (`kind` is `labReport`), newest first, and whi
 In: `=role: text`, `=noteName?: text`, `=notePhone?: text`, `=noteFax?: text`.
 Rows: text `name` `phone` `fax` `source`.
 
-Members of the care team who have the role, the one added last first (`source` is `team`). The number of a member belongs to a provider, a specialist or an external contact, and is only looked up in that directory. A member whom it does not name gives no row. When the team names nobody, the labels in the note of the chart are read, as in "Role: name, P: phone, F: fax" (`source` is `note`).
+Members of the care team who have the role, the one added last first (`source` is `team`). The number of a member belongs to a provider, a specialist or an external contact, and is only looked up in that directory. A member whom it does not name gives no row. When the team names nobody, the labels in the note of the chart are read, as in "Role: name, P: phone, F: fax" (`source` is `note`). Phone and fax count only on the line of the name, after it and before the next label.
 
 ### `directory.orderingPractitioner@1` (read, `_demographic` r)
 
@@ -233,7 +237,7 @@ Senders that a letter can carry: `clinic` (code `-1`), `provider` (code is the p
 In: `=system: text`, `query?: text`, `=exact?: boolean`, `=limit?: decimal`.
 Rows: text `code` `description` `group` `note`; boolean `inactive` `more`.
 
-`system` is `icd9`, `diagnosis` or `fee` (codes of the billing region), and in British Columbia `bodyPart`, `natureOfInjury` or `injurySide`. Fewer than two characters find nothing. Inactive diagnoses are not offered. `exact` gives only the code itself, for the description of a stored code, also when it is `inactive` now. `limit` is 1 to 500, by default 100.
+`system` is `icd9`, `diagnosis` or `fee` (codes of the billing region), and in British Columbia `bodyPart`, `natureOfInjury` or `injurySide`. A search finds the text anywhere in a code or description. Fewer than two characters find nothing. Inactive diagnoses are not offered. `exact` gives only the code itself, for the description of a stored code, also when it is `inactive` now. `limit` is 1 to 500, by default 100.
 
 ### `preset.answers@1` (lookup, `_form` r)
 
@@ -284,7 +288,7 @@ One row: text `id`.
 In: `id: text`, `=types: texts`, `=withExtension?: text`, `extensionValue?: text`, `=episodeType?: text`.
 One row: text `id`.
 
-Marks one prevention of the named types as deleted. With `withExtension` it must carry `extensionValue` in this detail. With `episodeType` this value is the `id` of an episode of that type; a prevention of a closed episode stays. A form whose preventions belong to an episode gives all three.
+Marks one prevention of the named types as deleted. With `withExtension` it must carry `extensionValue` in this detail. With `episodeType` this value is the `id` of an episode of that type and of this patient. It can be closed, so that a mistake can still be corrected. A form whose preventions belong to an episode gives all three.
 
 ### `episode.advance@1` (write, `_form` w)
 
@@ -312,7 +316,7 @@ Confirms that the chart still has exactly the medications, and with `withAllergi
 In: `report: text`, `requested: date`.
 One row: text `id`.
 
-Links the saved request to the laboratory report that answers it. A report answers one request.
+Links the saved request to the laboratory report that answers it. A report answers one request. It needs the number of the saved request, so no answer can take its result.
 
 ### `billing.claimReport@1` (write, `_billing` w)
 
