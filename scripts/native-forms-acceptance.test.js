@@ -28,7 +28,7 @@ const checks = require('./native-forms/acceptance/checks');
 const evidence = require('./native-forms/acceptance/evidence');
 const inputs = require('./native-forms/acceptance/inputs');
 const {parseRows, identifier} = require('./native-forms/acceptance/database');
-const {parseWords, compareWords} = require('./native-forms/acceptance/outputs');
+const {parseWords, compareWords, withoutHostLine, otherOrder} = require('./native-forms/acceptance/outputs');
 const {compare, settingsUnderTest} = require('./native-forms/acceptance/compare');
 const {comparePages} = require('./native-forms/acceptance/measure');
 const {expectedCases, select} = require('./native-forms/acceptance/run');
@@ -149,6 +149,21 @@ test('a question that the page checks for one answer gets one, and a number stay
     assert.deepEqual(inputs.uncovered(three, plans), []);
     const distance = {key: 'distance', name: 'distance', type: 'text', order: 0};
     for (const s of ['first', 'second', 'limits', 'zero', 'all']) assert.match(inputs.planInputs([distance], s, () => [], {}, {numbers: 'distance', scale: 1}).distance, /^\d{1,4}\.\d$/);
+});
+
+test('a box that takes more than its column gets a longer text, one with a limit does not', () => {
+    const control = more => ({key: 'other', name: 'other', type: 'text', order: 0, ...more}), column = () => ['varchar(30)'];
+    assert.ok(inputs.scenariosFor([control()], column).includes('too-long'));
+    assert.equal(inputs.planInputs([control()], 'too-long', column).other.length, 45);
+    assert.ok(!inputs.scenariosFor([control({maxLength: 30})], column).includes('too-long'));
+});
+
+test('the closing line of the program is no answer of a form, and another order of words is reported', () => {
+    const page = text => text.split(' ').map((text, i) => ({page: 1, x: i, y: 0, text}));
+    assert.deepEqual(withoutHostLine(page('Weight 12 END/FIN')), {words: page('Weight 12'), hostLine: 'END/FIN'});
+    assert.equal(withoutHostLine(page('Weight END OF PRINTED DOCUMENT')).words.length, 1);
+    assert.equal(otherOrder(page('Weight 12 Height 80'), page('Weight 12 Height 80')), null);
+    assert.equal(otherOrder(page('Weight 12 Height 80'), page('Weight 80 Height 12')).at, 1);
 });
 
 test('the database reader keeps NULL, the word NULL and line ends apart', () => {

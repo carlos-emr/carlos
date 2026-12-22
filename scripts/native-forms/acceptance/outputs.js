@@ -64,6 +64,25 @@ function compareWords(a, b, tolerance = 3) {
     return result;
 }
 
+/** Closing line that the program itself, not a form, appends to a browser print: OSCAR 19 and CARLOS word it differently. */
+const HOST_LINES = ['END/FIN', 'END OF PRINTED DOCUMENT'];
+function withoutHostLine(words) {
+    const texts = words.map(w => w.text);
+    for (const line of HOST_LINES.map(l => l.split(' '))) {
+        const at = texts.findLastIndex((_, i) => line.every((word, n) => texts[i + n] === word));
+        if (at >= 0) return {words: [...words.slice(0, at), ...words.slice(at + line.length)], hostLine: line.join(' ')};
+    }
+    return {words, hostLine: null};
+}
+
+/** First place where the words that both documents have come in another order, or null. */
+function otherOrder(a, b) {
+    const keep = (words, other) => { const left = new Map(); for (const w of other) left.set(w.text, (left.get(w.text) || 0) + 1);
+        return words.filter(w => { const n = left.get(w.text) || 0; left.set(w.text, n - 1); return n > 0; }).map(w => w.text); };
+    const one = keep(a, b), two = keep(b, a), at = one.findIndex((word, i) => word !== two[i]);
+    return at < 0 ? null : {at, first: one.slice(Math.max(0, at - 3), at + 6).join(' '), second: two.slice(Math.max(0, at - 3), at + 6).join(' ')};
+}
+
 const size = image => execFileSync('identify', ['-format', '%w %h', image + '[0]'], {encoding: 'utf8'}).split(' ').map(Number);
 
 /**
@@ -90,4 +109,4 @@ function sideBySide(panels, target) {
     return {changedPixels, sizes};
 }
 
-module.exports = {parseWords, readPdf, pictures, compareWords, sideBySide};
+module.exports = {parseWords, readPdf, pictures, compareWords, withoutHostLine, otherOrder, sideBySide};

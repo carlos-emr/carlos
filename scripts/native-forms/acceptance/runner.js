@@ -60,7 +60,7 @@ class Runner {
         const inventory = await this.inventory(started);
         results.push(inventory);
         if (inventory.status === 'blocked') return results;
-        const scenarios = inputs.scenariosFor(Object.values(this.controls).flat()).filter(s => !this.only || this.only.includes(s));
+        const scenarios = inputs.scenariosFor(Object.values(this.controls).flat(), this.typesOf(workflow)).filter(s => !this.only || this.only.includes(s));
         let record = 0;
         const observed = {};
         for (const scenario of scenarios) {
@@ -212,7 +212,7 @@ class Runner {
         for (const page of this.pages) {
             const name = page || 'form', view = await this.program.open(this.workflow, this.patient, {record, page});
             for (const made of await view.print(this.folder, `${scenario}-${name}-print`)) {
-                const entry = {page: name, button: made.button, does: made.does, kind: made.kind, reason: made.reason, dialogs: made.dialogs};
+                const entry = {page: name, button: made.button, does: made.does, kind: made.kind, styles: made.styles, reason: made.reason, dialogs: made.dialogs};
                 if (made.path) {
                     const document = outputs.readPdf(made.path), words = made.path.replace(/\.pdf$/, '.words.json');
                     fs.writeFileSync(words, JSON.stringify(document.words) + '\n');

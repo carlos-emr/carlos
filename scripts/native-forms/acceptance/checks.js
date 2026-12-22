@@ -119,7 +119,7 @@ function checkSame(check, older, newer, only = () => true) {
     for (const column of new Set([...Object.keys(a), ...Object.keys(b)])) {
         if (REVISION_COLUMNS.test(column) || !only(column)) continue;
         const want = column in a ? a[column] : undefined, got = column in b ? b[column] : undefined;
-        if (want !== got) findings.push({check, column, kind: want === undefined ? 'appeared' : got === undefined ? 'lost' : 'changed', expected: want ?? null, actual: got ?? null});
+        if (want !== got) findings.push({check, column, kind: want === undefined ? 'appeared' : got === undefined ? 'lost' : want && got && want.startsWith(got) ? 'truncated' : 'changed', expected: want ?? null, actual: got ?? null});
     }
     return findings;
 }
@@ -133,7 +133,8 @@ function checkPrograms(a, b) {
             const x = left?.[name], y = right?.[name];
             if (x === undefined || y === undefined) findings.push({check, control: name, kind: x === undefined ? 'only-second' : 'only-first', expected: x ?? null, actual: y ?? null});
             else if (x !== y && !(typeof x === 'string' && typeof y === 'string' && lines(x) === lines(y))) {
-                findings.push({check, control: name, kind: isoDate(x) && isoDate(x) === isoDate(y) ? 'date-format' : 'different', expected: x, actual: y});
+                const texts = typeof x === 'string' && typeof y === 'string' && x && y;
+                findings.push({check, control: name, kind: isoDate(x) && isoDate(x) === isoDate(y) ? 'date-format' : texts && x.startsWith(y) ? 'shorter' : texts && y.startsWith(x) ? 'longer' : 'different', expected: x, actual: y});
             }
         }
     };

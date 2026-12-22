@@ -87,12 +87,18 @@ function dateFor(control, scenario, required) {
     return format.replace(/%Y/g, y).replace(/%y/g, two(y % 100)).replace(/%m/g, two(m)).replace(/%d/g, two(d)).replace(/%[HMS]/g, '00');
 }
 
-/** Scenario names a form needs: the standard ones, and one more per option that four choices do not reach. */
-function scenariosFor(controls) {
+/** Length of the column if the page lets a person type more than it holds, else 0. */
+function overflow(control, types) {
+    const length = Math.min(...types.map(columnLength).filter(Boolean));
+    return isText(control) && !control.readOnly && !control.dateFormat && kindOf(control, types[0]) === 'text' && length < (control.maxLength || Infinity) && Number.isFinite(length) ? length : 0;
+}
+
+/** Scenario names a form needs: the standard ones, one more per option that four choices do not reach, and too-long if a box takes more than its column. */
+function scenariosFor(controls, columnsOf = () => []) {
     const questions = Object.values(Object.groupBy(controls.filter(c => c.question), c => c.question)).map(members => members.length);
     const most = Math.max(0, ...questions, ...controls.filter(c => c.options && !c.disabled).map(c => c.options.length));
     const extra = Math.min(MAX_EXTRA, Math.max(0, most - ROTATION));
-    return [...SCENARIOS, ...Array.from({length: extra}, (_, i) => `option-${ROTATION + 1 + i}`)];
+    return [...SCENARIOS, ...Array.from({length: extra}, (_, i) => `option-${ROTATION + 1 + i}`), ...controls.some(c => overflow(c, columnsOf(c.name))) ? ['too-long'] : []];
 }
 
 /**
@@ -104,6 +110,10 @@ function scenariosFor(controls) {
  */
 function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
     if (scenario === 'blank') return {};
+    if (scenario === 'too-long') {
+        const lengths = controls.map(c => [c, !c.isNumber && !kinds[c.key] && overflow(c, columnsOf(c.name))]).filter(([, length]) => length);
+        return Object.fromEntries(lengths.map(([c, length]) => [c.key, (`${code(c.name, scenario)} FAKE ${c.name} ` + '0123456789'.repeat(30)).slice(0, length + 15)]));
+    }
     const plan = {}, step = SCENARIOS.indexOf(scenario) - 1;
     const option = scenario.startsWith('option-') ? Number(scenario.slice(7)) - 1 : step;
     let ticks = 0;
@@ -142,4 +152,4 @@ function uncovered(controls, plans) {
     return result;
 }
 
-module.exports = {SCENARIOS, NEXT_KIND, isText, kindOf, columnLength, scenariosFor, planInputs, uncovered};
+module.exports = {SCENARIOS, NEXT_KIND, overflow, isText, kindOf, columnLength, scenariosFor, planInputs, uncovered};

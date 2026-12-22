@@ -155,6 +155,7 @@ class View {
                 if (kind === 'program PDF') fs.writeFileSync(target, received.body);
                 else if (kind === 'browser print') await paper.pdf({path: target, format: 'Letter', printBackground: true, preferCSSPageSize: true, margin: MARGIN});
                 files.push({button: button.text, does: button.does, kind: kind || 'nothing printed', asked: asked || undefined, reason: received && received.failed || undefined,
+                    styles: kind === 'browser print' ? await paper.evaluate(() => window.nfAgent.printStyles()).catch(() => undefined) : undefined,
                     path: kind && kind !== 'failed' ? target : undefined, dialogs: view.dialogs.slice()});
                 await Promise.all(view.popups.splice(0).map(popup => popup.close().catch(() => {})));
                 if (view !== this) await view.close();

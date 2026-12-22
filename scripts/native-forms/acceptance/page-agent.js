@@ -135,8 +135,10 @@ function installAgent(saveWording) {
      */
     own.fill = wanted => {
         const refused = {};
+        /** The keyboard stops at the limit of a box, which an assignment by a script does not. */
+        const typed = ({key, type, elements: [el]}) => { const want = wanted[key]; return typeof want === 'string' && type !== 'radio' && el.maxLength > 0 ? want.slice(0, el.maxLength) : want; };
         const apply = control => {
-            const want = wanted[control.key], [el] = control.elements;
+            const [el] = control.elements, want = typed(control);
             if (control.type === 'checkbox') { if (el.checked !== want && (want || !control.lone)) el.click(); return; }
             if (control.type === 'radio') {
                 const option = control.elements.find(x => x.value === want);
@@ -164,7 +166,10 @@ function installAgent(saveWording) {
             });
         }
         for (const control of left) refused[control.key] = 'disabled';
-        for (const control of all) if (!refused[control.key] && valueOf(control) !== wanted[control.key]) refused[control.key] = 'changed by the page';
+        for (const control of all) {
+            if (refused[control.key] || valueOf(control) === wanted[control.key]) continue;
+            refused[control.key] = valueOf(control) === typed(control) ? `limited to ${control.elements[0].maxLength} characters` : 'changed by the page';
+        }
         return refused;
     };
 
@@ -189,6 +194,8 @@ function installAgent(saveWording) {
         button.click();
         return true;
     };
+    /** Paths of the stylesheets that take part in a print. */
+    own.printStyles = () => [...document.styleSheets].filter(sheet => sheet.href && /^$|print|all/.test(sheet.media.mediaText)).map(sheet => new URL(sheet.href).pathname);
     own.focused = () => document.activeElement && (document.activeElement.dataset.item || document.activeElement.name) || null;
     /** What a person can see of the answers now. Pages that show one step at a time change this without loading. */
     own.step = () => elements().filter(shown).map(el => el.name).join(',') + '|' + tidy(document.body.innerText).length;

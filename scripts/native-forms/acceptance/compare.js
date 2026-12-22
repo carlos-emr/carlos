@@ -25,6 +25,7 @@ const path = require('node:path');
 const checks = require('./checks');
 const outputs = require('./outputs');
 const evidence = require('./evidence');
+const {columnLength} = require('./inputs');
 const {applyIntended} = require('./worklist');
 const {comparePages, compareMeasures} = require('./measure');
 
@@ -48,7 +49,10 @@ function compareInventories(a, b) {
             if (!x || !y) { add(x ? 'only-first' : 'only-second', x ? x.type : null, y ? y.type : null); continue; }
             if (x.type !== y.type) add('type', x.type, y.type);
             if (x.options && y.options && JSON.stringify(x.options.map(o => o.value)) !== JSON.stringify(y.options.map(o => o.value))) add('options', x.options.map(o => o.value), y.options.map(o => o.value));
-            if ((x.maxLength || null) !== (y.maxLength || null)) add('length', x.maxLength || null, y.maxLength || null);
+            if ((x.maxLength || null) !== (y.maxLength || null)) {
+                const holds = Math.min(...[a, b].map(e => columnLength((e.columnTypes || {})[x.name])).filter(Boolean));
+                add((y.maxLength || Infinity) < Math.min(holds, x.maxLength || Infinity) ? 'length-too-short' : 'length', x.maxLength || null, y.maxLength || null);
+            }
             const [was, is] = [a, b].map(e => e.pages[page].defaults[key]);
             if (was !== is) add('default', was ?? null, is ?? null);
         }
@@ -57,22 +61,25 @@ function compareInventories(a, b) {
 }
 
 function comparePrints(a, b, folders) {
-    const findings = [], prints = [];
+    const findings = [], prints = [], hostLines = [];
     const list = e => new Map((e.prints || []).map(p => [`${p.page} ${p.button} ${(e.prints || []).filter(q => q.page === p.page && q.button === p.button).indexOf(p)}`, p]));
     const [left, right] = [list(a), list(b)];
     for (const key of new Set([...left.keys(), ...right.keys()])) {
-        const x = left.get(key), y = right.get(key), add = (kind, expected, actual) => findings.push({check: 'print', page: (x || y).page, control: (x || y).button, kind, expected, actual});
+        const x = left.get(key), y = right.get(key), styles = [x, y].map(p => p && p.kind === 'browser print' && (p.styles || []).some(s => s.endsWith('/form/print.css')));
+        const add = (kind, expected, actual) => findings.push({check: 'print', page: (x || y).page, control: (x || y).button, kind, expected, actual, ...styles[0] && styles[1] && {printedWith: 'form/print.css'}});
         if (!x || !y) { add(x ? 'only-first' : 'only-second', x ? x.kind : null, y ? y.kind : null); continue; }
         if (!x.wordFile || !y.wordFile) { if (x.kind !== y.kind) add('kind', x.kind, y.kind); continue; }
         prints.push([x, y]);
         if (x.pageCount !== y.pageCount) add('pages', x.pageCount, y.pageCount);
-        const [p, q] = [x, y].map((e, i) => ({words: load(path.join(folders[i], e.wordFile))}));
-        const words = outputs.compareWords(p, q);
+        const [p, q] = [x, y].map((e, i) => outputs.withoutHostLine(load(path.join(folders[i], e.wordFile))));
+        if (p.hostLine !== q.hostLine) hostLines.push({page: x.page, control: x.button, lines: [p.hostLine, q.hostLine]});
+        const words = outputs.compareWords(p, q), order = outputs.otherOrder(p.words, q.words);
+        if (order) add('words-order', order.first, order.second);
         for (const kind of ['missing', 'extra', 'moved']) {
             if (words[kind].length) add(`words-${kind}`, `${p.words.length} words`, {count: words[kind].length, words: words[kind].slice(0, LISTED)});
         }
     }
-    return {findings, prints};
+    return {findings, prints, hostLines};
 }
 
 /** Whether every opened page is the same page in both programs, and how its controls and cells differ in size and style. */
@@ -140,9 +147,9 @@ function compare(root, workflow, region, variant, first, second, {harness, allow
             };
             for (const image of screens[0]) if (screens[1].includes(image)) picture(image, image, image.replace(/\.png$/, ''));
             for (const [x, y] of reports.prints) x.images.forEach((image, i) => { if (y.images[i]) picture(image, y.images[i], `print "${x.button}" page ${i + 1}`); });
-            result = {findings, compared, looks: look.looks, pictures: views};
+            result = {findings, compared, looks: look.looks, hostLines: reports.hostLines, pictures: views};
         }
-        const findings = applyIntended(result.findings, {workflow: workflow.id, programs: [first, second], kind: 'comparison'});
+        const findings = applyIntended(result.findings, {workflow: workflow.id, programs: [first, second, pair], kind: 'comparison'});
         const record = evidence.write(root, workflow, {kind: 'comparison', workflow: workflow.id, label: workflow.label, wave: workflow.wave, region, variant, program: pair, scenario,
             builds: [a, b].map(e => e && e.build), settings, settingsUnderTest: under, started, harness, ...result, status: result.status || evidence.statusOf(findings, result.compared > 0), findings, finished: new Date().toISOString()}, files);
         log(`${record.status.padEnd(7)} ${evidence.caseKey(record)}${record.reason ? ' - ' + record.reason : ''} ${Object.entries(Object.groupBy(findings, f => `${f.check}/${f.kind}`)).map(([k, v]) => `${k} ${v.length}`).join(', ')}`);

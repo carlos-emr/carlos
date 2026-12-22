@@ -83,7 +83,7 @@ function classify(root, identify) {
     let changed = 0;
     for (const {at, evidence: e} of readAll(root)) {
         if (!e || e.schema !== SCHEMA || !['pass', 'fail'].includes(e.status) || !e.findings.length) continue;
-        const findings = identify(e.findings.map(({differenceId, ...finding}) => finding), {workflow: e.workflow, programs: e.program.split('-vs-'), kind: e.kind});
+        const findings = identify(e.findings.map(({differenceId, ...finding}) => finding), {workflow: e.workflow, programs: [...e.program.split('-vs-'), e.program], kind: e.kind});
         const next = {...e, findings, status: statusOf(findings, true)};
         if (digest(next) === digest(e)) continue;
         fs.writeFileSync(at, JSON.stringify(next, null, 1) + '\n');
