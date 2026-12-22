@@ -347,6 +347,29 @@ class PackageRulesUnitTest {
         assertThat(refusal).hasMessageContaining(message).returns("/operations/extra/input", SpecException::pointer);
     }
 
+    /** An effect writes while a clinician saves, so nothing that is wrong in the package may get that far. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            [{'type': 'FAKELEN', 'instruction': 'in cm', 'name': 'FAKE length', 'rule': 'FAKE from 0', 'least': 0}] | |
+            [{'type': 'FAKELEN', 'rule': 'FAKE from 0'}]                                  |              | definitions has no name
+            [{'type': 'FAKELEN', 'name': ' ', 'rule': 'FAKE from 0'}]                     |              | definitions has no name
+            [{'type': 'FAKELEN', 'name': 'FAKE length'}]                                  |              | definitions has no rule
+            [{'name': 'FAKE length', 'rule': 'FAKE from 0'}]                              |              | definitions has no type
+            [{'type': 'FAKELEN', 'name': null, 'rule': 'FAKE from 0'}]                    | /definitions | fixed JSON of type text
+            [{'type': 'FAKELEN', 'name': {'item': 'remark'}, 'rule': 'FAKE from 0'}]      | /definitions | fixed JSON of type text
+            {'item': 'remark'}                                                            | /definitions | fixed JSON of type rows
+            """)
+    @DisplayName("should refuse a measurement of the package that is not complete, or that an expression would give")
+    void shouldRefuse_forDefinitionOfAnEffect(String definitions, String place, String message) throws SpecException {
+        SamplePackage.of("shape-map").set("behaviour", "/effects/0/input/definitions", definitions).write(directory);
+        if (message == null) {
+            assertThat(realOperations().compile(directory).behaviour().effects()).singleElement().satisfies(effect -> assertThat(effect.input()).containsKey("definitions"));
+            return;
+        }
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining(message).returns("/effects/0/input" + (place == null ? "" : place), SpecException::pointer);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"/operations/earlierLengths/input/instructions", "/effects/0/input/instruction"})
     @DisplayName("should ask with which instruction a measurement is read or written, because it tells the unit")
