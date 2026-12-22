@@ -895,14 +895,15 @@ describe('commands of a package', () => {
 
     it('opens the window of a record with the number of its last save, and not before there is one', async () => {
         const url = '/carlos/lookup?name=FAKE%20a%26b';
-        const links = {ofRecord: {url, record: true}, alsoWithout: {url: url + '&formId=0', record: true}, plain: {url: url + '&formId=0'}};
-        const data = pageData(directory('kite-club'), {...KITE, links});
-        for (const command of Object.keys(links)) {
+        const linksOf = id => ({...id && {ofRecord: {url: url + '&formId=' + id}}, alsoWithout: {url: url + '&formId=' + (id ?? 0)}});
+        const data = pageData(directory('kite-club'), {...KITE, links: linksOf(null)});
+        for (const command of ['ofRecord', 'alsoWithout']) {
             data.behaviour.links[command] = {to: 'specialist.lookup'};
-            data.behaviour.commands[command] = {steps: [{do: 'open', link: command}]};
+            data.behaviour.commands[command] = {steps: [{do: 'open', link: command, ...command === 'ofRecord' ? {saved: true} : {}}]};
             data.layout.pages[0].items.push({kind: 'button', command, label: command});
         }
         const page = await openData(data, {assets: directory('kite-club')});
+        [...backend.forms.values()].at(-1).linksOf = linksOf;
         const opened = async name => {
             const popup = page.waitForEvent('popup');
             await button(page, name).click();
@@ -922,7 +923,6 @@ describe('commands of a package', () => {
             await eventually(() => assert.equal(backend.bodies('nativeSave').length, Number(number) - 500));
             await saved(page);
             for (const name of ['ofRecord', 'alsoWithout']) assert.deepEqual(await opened(name), [number, 'FAKE a&b']);
-            assert.deepEqual(await opened('plain'), ['0', 'FAKE a&b'], 'any other address stays as it is');
         }
     });
 

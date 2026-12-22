@@ -459,8 +459,8 @@ export class Session {
             this.#offered.delete(item);
         }
         model.setRecord({...this.record, ...reply.record});
-        // Those of the opening do not know the record that was just saved.
-        this.data.links = reply.links ?? this.data.links;
+        // Every save gives the record another number. Those of the opening would open the older one.
+        this.data.links = reply.links;
         this.#showAddress();
         try {
             // Later edits can put a question back to the value that it had before the save. That is a change again.
