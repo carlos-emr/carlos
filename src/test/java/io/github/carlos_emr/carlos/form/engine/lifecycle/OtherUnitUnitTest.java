@@ -74,12 +74,13 @@ class OtherUnitUnitTest {
     @Test
     @DisplayName("is not filled in at the opening, and the clinician reads why")
     void shouldLeaveTheBoxEmpty_atTheOpening() throws FormRefusal {
-        install("in lbs", "154", filledIn("new"));
+        install("in lbs", "154", filledIn("always"));
 
         OpenedForm opened = site.open(FORM, "new");
 
         assertThat(opened.initial()).containsEntry("height", Answer.of("171")).doesNotContainKey("weight");
-        assertThat(opened.notices()).extracting(OpenedForm.Notice::text).anySatisfy(text -> assertThat(text).contains(POUNDS));
+        // The page shows the message of each operation as a notice.
+        assertThat(opened.results().get("weight").message()).isEqualTo(POUNDS);
         assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).containsEntry("height", Answer.of("171")).doesNotContainValue(Answer.of("154"));
     }
 
@@ -87,10 +88,10 @@ class OtherUnitUnitTest {
     @DisplayName("is filled in as before when the reading names no unit, or the one of the question")
     void shouldFillIn_whenNoOtherUnitIsNamed() throws FormRefusal {
         for (var instruction : new String[] {"", "without shoes", "in kg", "Kilograms"}) {
-            install(instruction, "70", filledIn("new"));
+            install(instruction, "70", filledIn("always"));
             OpenedForm opened = site.open(FORM, "new");
             assertThat(opened.initial()).as(instruction).containsEntry("weight", Answer.of("70"));
-            assertThat(opened.notices()).as(instruction).isEmpty();
+            assertThat(opened.results().get("weight").message()).as(instruction).isNull();
         }
     }
 
