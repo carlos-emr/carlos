@@ -143,6 +143,23 @@ record Window(Answers opened, Answers recorded, Map<Step, Answers> handled, Map<
         return next;
     }
 
+    /** The places of these answers of the saved record that hold what the opening showed, as {@link #after} has taken it over. */
+    List<SaveOutcome.Untouched> untouched(Answers stored) {
+        var places = new ArrayList<SaveOutcome.Untouched>();
+        stored.values().forEach((item, now) -> {
+            if (AnswerValues.unchanged(opened.values().get(item), now)) places.add(new SaveOutcome.Untouched(item, null));
+        });
+        stored.rows().forEach((group, rows) -> {
+            var before = new HashMap<String, Answers.Row>();
+            opened.rows().getOrDefault(group, List.of()).forEach(row -> before.put(row.key(), row));
+            for (Answers.Row row : rows) row.values().forEach((item, now) -> {
+                Answers.Row was = before.get(row.key());
+                if (AnswerValues.unchanged(was == null ? given.get(new Place(item, row.key())) : was.values().get(item), now)) places.add(new SaveOutcome.Untouched(item, row.key()));
+            });
+        });
+        return places;
+    }
+
     /** Permanent key of every row by the key that the browser used, for each group. */
     static Map<String, Map<String, String>> keys(Answers sent, Answers saved) {
         var keys = new HashMap<String, Map<String, String>>();

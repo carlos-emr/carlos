@@ -124,7 +124,7 @@ class NativeFormRoutesUnitTest {
                 new SaveOutcome.EffectState("task", "FAKE task", "waiting", Set.of("complete"), List.of("note"))), List.of(new OpenedForm.Notice("warning", "FAKE notice", "/carlos/other")),
                 Map.of("note", "second"), Map.of("items", List.of("1", "2")), Map.of("score", Answer.of("17"), "note", Answer.BLANK),
                 new Answers(Map.of("smokes", Answer.of("false")), Map.of("items", List.of(new Answers.Row("2", Map.of("count", Answer.of("0")))))),
-                List.of(new OpenedForm.Outdated("score", null), new OpenedForm.Outdated("count", "2")),
+                List.of(new SaveOutcome.Untouched("smokes", null), new SaveOutcome.Untouched("count", "2")), List.of(new OpenedForm.Outdated("score", null), new OpenedForm.Outdated("count", "2")),
                 Map.of("recent", new OperationResult(OperationResult.State.OK, List.of(Map.of("date", "2026-03-10")), "FAKE only one")), Map.of("chart", "/casemgmt/forward?formId=41", "site", "javascript:alert(1)"), replayed);
     }
 
@@ -166,6 +166,7 @@ class NativeFormRoutesUnitTest {
         assertThat(reply.get("assigned")).isEqualTo(WebFixture.json("{'score':['VALUE','17'],'note':['BLANK','']}"));
         assertThat(reply.get("stored")).isEqualTo(WebFixture.json("{'values':{'smokes':['VALUE','false']},'rows':{'items':[{'key':'2','values':{'count':['VALUE','0']}}]}}"));
         assertThat(reply.get("outdated")).isEqualTo(WebFixture.json("[{'item':'score','row':null},{'item':'count','row':'2'}]"));
+        assertThat(reply.get("untouched")).isEqualTo(WebFixture.json("[{'item':'smokes','row':null},{'item':'count','row':'2'}]"));
         assertThat(reply.get("results")).isEqualTo(WebFixture.json("{'recent':{'state':'ok','message':'FAKE only one','rows':[{'date':'2026-03-10'}]}}"));
         assertThat(reply.get("links")).isEqualTo(WebFixture.json("{'chart':{'url':'/carlos/casemgmt/forward?formId=41','width':800,'height':600}}"));
         verify(audit).write(WebFixture.USER, FormAudit.Event.SAVED, "fake-visit", "fake-visit", "41", 12, "timed");
@@ -185,7 +186,7 @@ class NativeFormRoutesUnitTest {
     void shouldReturnTheKeysOfTheStoredRows_evenWhenTheyDifferFromThePatch() throws Exception {
         var stored = new Answers(Map.of(), Map.of("items", List.of(new Answers.Row("5", Map.of()))));
         when(forms.save(any(), any(), any())).thenReturn(new SaveOutcome(plan, WebFixture.record(plan, stored), "next", "stay", List.of(), List.of(), Map.of(),
-                Map.of("items", List.of("5"), "others", List.of()), Map.of(), Answers.EMPTY, List.of(), Map.of(), Map.of(), false));
+                Map.of("items", List.of("5"), "others", List.of()), Map.of(), Answers.EMPTY, List.of(), List.of(), Map.of(), Map.of(), false));
 
         JsonNode reply = save("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'save','rows':{'items':[{'key':'new-1'},{'key':'new-2'}]}}").reply();
 
@@ -381,6 +382,21 @@ class NativeFormRoutesUnitTest {
         verify(forms).draft(same(WebFixture.USER), any(), eq("t"), eq(new AnswerPatch(Map.of("note", Answer.of("x")), Map.of())));
         assertThat(exchange.reply().get("saved").textValue()).matches("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?");
         verifyNoInteractions(audit);
+    }
+
+    /** The clinician reads which question has it, in the language of the form, and the draft keeps the text until then. */
+    @Test
+    void shouldNameTheQuestion_ofACharacterThatCannotBeStored() throws Exception {
+        when(forms.save(any(), any(), any())).thenThrow(new FormRefusal(FormRefusal.Code.CHECK, "FAKE refus\u00e9", List.of(new FormRefusal.Issue("note", null, null, "FAKE note contient", false))));
+        for (String written : List.of("FAKE \\u0000", "FAKE \\ud83e")) {
+            String text = WebFixture.json("'" + written + "'").textValue();
+            Exchange refused = save("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'save','set':{'note':'" + written + "'}}");
+            assertRefused(refused, 422, "check");
+            assertThat(refused.reply().get("error").get("items")).isEqualTo(WebFixture.json("[{'item':'note','message':'FAKE note contient'}]"));
+
+            assertThat(draft("{'token':'t','action':'keep','set':{'note':'" + written + "'}}").response.getStatus()).isEqualTo(200);
+            verify(forms).draft(same(WebFixture.USER), any(), eq("t"), eq(new AnswerPatch(Map.of("note", Answer.of(text)), Map.of())));
+        }
     }
 
     @Test

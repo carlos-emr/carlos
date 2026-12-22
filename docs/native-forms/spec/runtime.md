@@ -58,6 +58,7 @@ A record is identified by `RecordRef(source, id)`: `source` is the inventory key
 
    A yes or no question that nobody has answered is never stored as No on its own. Without a rule the column gets NULL. A column that cannot be NULL needs both `unset` and `cleared` in the package, for example `"zero"`, and the form is not available before. `"zero"` belongs to a yes or no question only, and the compiler refuses it everywhere else: a 0 in a box for a number would look like an answer that somebody gave. So a number needs a column that can be NULL.
 
+   Text with a control character other than a tab or a line break, or with half of a surrogate pair, is refused with the name of its question. The page says so at the question before it sends anything, and a draft keeps the text as it was entered.
    A text that is too long is refused with its length and the limit. Some columns, for example `text`, have their limit in bytes, and there an accented letter counts more than once.
 
 **An answer that takes what a write gave.** `assign` of an effect names questions that nobody can edit and an expression for each, in which `{"var": "row"}` is the result of the write: `"assign": {"episode": {"number": {"var": "row", "field": "id"}}}`. Such an effect is carried out before the revision is written, after the locks of step 2 and the checks of step 3, in the same transaction and in the order of the file. The revision, `storage.columns`, the other effects and the comparison see the assigned answers, so the record and what it opened elsewhere in the chart name each other after one save. If anything fails, neither is written. An effect that does not run assigns nothing, and the answer stays what it was. Whether and with what the other effects run is decided again with the new answers; when one of them is then due and cannot be carried out, the save is refused with its question (`effect:<id>`) and nothing has been written. The compiler refuses an operation that needs the saved record, an effect that runs once for each row, and a calculation or copy that reads an assigned question, because it has run before the write; a derived value follows. A repeated request with the same receipt runs nothing again and gives the same answers as the first time.
@@ -350,10 +351,14 @@ A command that needs a saved record for its link says `saved`: the page then ask
  "effects": [{"id": "", "message": "", "state": "done"}, {"id": "", "message": "", "state": "waiting", "on": ["saveExit"], "items": ["linkId"]}],
  "assigned": {"linkId": ["VALUE", "17"]}, "outdated": [{"item": "linkId", "row": null}], "results": {"operation": {"state": "ok", "rows": [], "message": null}},
  "links": {"name": {"url": "", "width": 800, "height": 600}}, "notices": [],
- "stored": {"values": {"linkId": ["VALUE", "false"]}, "rows": {"group": [{"key": "7", "values": {}}]}}}
+ "stored": {"values": {"linkId": ["VALUE", "false"]}, "rows": {"group": [{"key": "7", "values": {}}]}}, "untouched": [{"item": "linkId", "row": null}]}
 ```
 
-`stored` holds the answers that the record has and the page does not show: one that has another form there than it was sent, such as the No that a tick box of an old table holds for an answer that nobody gave, and one that the server has calculated, copied or cleared although the request does not contain it, also in a row. The page shows them and goes on with them, so that a check, a calculation and the next save read what the record says. An entry of `effects` has a `message`: what it is called for the clinician, its `label` or its questions. The `id` never appears in a sentence.
+`stored` holds the answers that the record has and the page does not show: one that has another form there than it was sent, such as the No that a tick box of an old table holds for an answer that nobody gave, and one that the server has calculated, copied or cleared although the request does not contain it, also in a row. The page shows them and goes on with them, so that a check, a calculation and the next save read what the record says.
+
+`untouched` names the places of `stored` whose answer nobody has changed since the opening: only its column has another form of it. The page takes these as the answers of the opening too. Every other one, such as a result that only the server could calculate, is a change since the opening for a check with `"scope": "edited"`, on the server and on the page.
+
+An entry of `effects` has a `message`: what it is called for the clinician, its `label` or its questions. The `id` never appears in a sentence.
 
 `outdated` lists every result of the saved record that does not belong to the answers beside it, in the form of the page data and with the stored key of its row. The page marks exactly these as not recalculated: the server can have calculated one that the page could not.
 

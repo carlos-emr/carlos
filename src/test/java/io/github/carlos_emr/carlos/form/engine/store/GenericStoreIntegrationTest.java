@@ -299,8 +299,9 @@ class GenericStoreIntegrationTest {
 
     @Test
     void shouldReturnDraft_asItWasKept() {
+        // A draft also has what cannot be saved yet, such as half of a surrogate pair.
         var patch = new AnswerPatch(Map.of("comments", Answer.of(HOSTILE), "comfortScore", Answer.NULL, "patientName", Answer.BLANK, "visitDate", new Answer(State.UNREPRESENTED, "1/2")),
-                Map.of("medicines", List.of(medicine("r2", "FAKE", null), medicine("new-1", "", "2020-01-01"))));
+                Map.of("medicines", List.of(medicine("r2", "FAKE \ud83e", null), medicine("new-1", "\u0000", "2020-01-01"))));
         var base = new RecordRef("visit-check", 12);
         var draft = new DraftStore.Draft(base, "ab".repeat(32), plan.manifest(), LocalDate.of(2026, 3, 4), LocalDateTime.of(2026, 3, 4, 10, 0, 0, 123_456_000), patch);
         var fresh = new DraftStore.Draft(null, null, plan.manifest(), LocalDate.of(2026, 3, 5), LocalDateTime.of(2026, 3, 5, 10, 0), AnswerPatch.NONE);

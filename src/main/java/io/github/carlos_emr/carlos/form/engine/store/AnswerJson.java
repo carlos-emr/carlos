@@ -31,6 +31,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.regex.Pattern;
 
 /**
  * JSON of stored answers. A text is the exact answer, {@code null} an answer that is recorded as empty, and
@@ -39,6 +40,7 @@ import java.util.TreeMap;
 final class AnswerJson {
     static final JsonMapper MAPPER = JsonMapper.builder().enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION).enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS).build();
     private static final String KEPT = "kept";
+    private static final Pattern HALF_CHARACTER = Pattern.compile("\\p{Cs}");
 
     private AnswerJson() { }
 
@@ -66,6 +68,11 @@ final class AnswerJson {
         ObjectNode groups = json.putObject("groups");
         new TreeMap<>(patch.rows()).forEach((group, rows) -> writeRows(groups.putArray(group), rows));
         return json;
+    }
+
+    /** Text of a draft. It keeps half of a surrogate pair, for which UTF-8 has no bytes, until its question has refused it. */
+    static String text(AnswerPatch patch) {
+        return HALF_CHARACTER.matcher(write(patch).toString()).replaceAll(half -> String.format("\\\\u%04x", (int) half.group().charAt(0)));
     }
 
     static AnswerPatch readPatch(String text) {

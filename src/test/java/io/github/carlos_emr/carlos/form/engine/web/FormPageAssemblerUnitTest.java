@@ -41,6 +41,7 @@ import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
@@ -193,6 +194,16 @@ class FormPageAssemblerUnitTest {
 
         assertThat(script).doesNotContain("<", ">", "&", "\u2028", "\u2029");
         assertThat(WebFixture.JSON.readTree(script).has(ALL_HOSTILE)).isTrue();
+    }
+
+    /** UTF-8 has no bytes for half of a surrogate pair. An offered draft can have one, and the page has to name its question. */
+    @Test
+    void shouldKeepHalfACharacter_inTheScript() throws Exception {
+        String text = "\u0000 \ud83e FAKE \ude7a\ud83e \ud83e\ude7a";
+
+        String script = FormPageAssembler.script(WebFixture.JSON.createObjectNode().put("note", text));
+
+        assertThat(WebFixture.JSON.readTree(new String(script.getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8)).get("note").textValue()).isEqualTo(text);
     }
 
     /** Page 1 stays open for typing while another page of the same record is shown beside it. The two windows have to be told apart. */

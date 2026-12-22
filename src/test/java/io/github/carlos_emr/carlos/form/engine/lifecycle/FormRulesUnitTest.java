@@ -356,7 +356,9 @@ class FormRulesUnitTest {
 
     @Test
     void shouldRefuseCharacters_thatCannotBeStored() throws FormRefusal {
-        assertThat(site.refused(start().set("reason", "FAKE \u0000")).issues()).extracting(Issue::message).containsExactly("FAKE reason contains a character that cannot be saved.");
+        for (String text : List.of("FAKE \u0000", "FAKE \ud83e", "\ude7a\ud83e", "\u0001", "\uffff")) {
+            assertThat(site.refused(start().set("reason", text)).issues()).containsExactly(new Issue("reason", null, "FAKE reason contains a character that cannot be saved.", false));
+        }
         assertThat(save(start().set("reason", "FAKE line\r\nnext \uD83D\uDE00"))).containsEntry("reason", Answer.of("FAKE line\r\nnext \uD83D\uDE00"));
     }
 }

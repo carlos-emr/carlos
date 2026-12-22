@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Undisplayed;
+import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -112,11 +113,22 @@ class SnapshotUnitTest {
         assertThat(edited).isEqualTo(new Snapshot(Map.of("remark", Answer.of("new"), "earlier", Answer.of("e")), start.rows(), start.nextKeys(), start.retained()));
     }
 
+    /** Such a text cannot be saved, and the clinician is told so. Until then a draft has to bring back what was entered, not a question mark. */
+    @Test
+    void shouldKeepHalfACharacter_inTheTextOfADraft() {
+        var patch = new AnswerPatch(Map.of("a", Answer.of("\u0000 \ud83e FAKE"), "b", Answer.of("\ude7a\ud83e \ud83e\ude7a")), Map.of("medicines", List.of(row("new-1", "\ud83e"))));
+
+        String stored = new String(AnswerJson.text(patch).getBytes(StandardCharsets.UTF_8), StandardCharsets.UTF_8);
+
+        assertThat(AnswerJson.readPatch(stored)).isEqualTo(patch);
+        assertThat(stored).contains("\ud83e\ude7a").doesNotContain("?");
+    }
+
     @Test
     void shouldKeepDraft_throughJson() {
         var patch = new AnswerPatch(Map.of("comments", Answer.of(HOSTILE), "comfortScore", Answer.NULL), Map.of("medicines", List.of(row("new-1", null), row("r1", "a")), "empty", List.of()));
 
-        assertThat(AnswerJson.readPatch(AnswerJson.write(patch).toString())).isEqualTo(patch);
+        assertThat(AnswerJson.readPatch(AnswerJson.text(patch))).isEqualTo(patch);
         assertThatThrownBy(() -> AnswerJson.readPatch("{\"answers\":{\"a\":\"FAKE secret")).isInstanceOf(StoreRefusal.class).hasMessageNotContaining("secret").hasNoCause();
     }
 }
