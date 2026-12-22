@@ -272,11 +272,13 @@ The vaccine catalogue can have no unique code for the name under which a vaccine
 ### `form.earlier@1` (read, `_form` r)
 
 In: `=form: text`, `=fields: texts`, `=group?: text`, `=distinctBy?: text`, `=changes?: boolean`, `=limit?: decimal`.
-Rows: text `id` `row` `author` `origin` `answer.*`; date `created` `edited`; boolean `withheld`.
+Rows: text `id` `row` `author` `origin` `answer.*`; date `created` `edited`; boolean `withheld` `more`.
 
-Answers of records that the patient already has, of this form or of another installed one, newest first. In a saved record, only those before it. With `group`, one row for each entry of this repeating group. `distinctBy` keeps the newest record of each value. `limit` is 1 to 50 records, by default 1.
+Answers of records that the patient already has, of this form or of another installed one, newest first. In a saved record, only those before it. With `group`, one row for each entry of this repeating group. `limit` is 1 to 50 records, by default 1. When older records are left at that point, every row says `more`.
 
-`changes` tells how these answers came about. It gives the open version first, or the newest one when none is open; then every earlier version in which one of `fields` differs from the version before it; and the first version of each record. An empty answer and none are the same. Versions with the same day of creation are one record. `limit` counts these rows, and the newest 1000 versions are looked at. It does not go together with `group` or `distinctBy`.
+`distinctBy` keeps the newest record of each value of this answer. It reads back through all records until `limit` values are found. Records without this answer are left out. When a record on the way cannot be read, the operation fails, because its value could be one that the rows lack.
+
+`changes` tells how these answers came about. It gives the open version first, or the newest one when none is open; then every earlier version in which one of `fields` differs from the version before it; and the first version of each record. An empty answer and none are the same. Versions with the same day of creation are one record, also when two records were really begun on that day. `limit` counts these rows, and all versions are looked at until it is reached. When there are earlier rows, every row says `more` and the result has a message, which the page shows beside the rows. On paper only a plot shows such a message: a report that prints the rows in a table prints its own words when they say `more`. `changes` does not go together with `group` or `distinctBy`.
 
 When the patient has other records of this form that the user may not see, every row says `withheld` and the result has a message. When no other row is left, the result is `denied`. A plot that shows values of this operation then says itself, on the page and on paper, that measurements are missing, in the words of the engine: they name no form, and `unavailable` of the package is not used. A form that holds nothing for this patient is never mentioned. A plot shows the message of every other result behind it as well, such as the one about a reading in another unit.
 

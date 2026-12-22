@@ -33,9 +33,12 @@ import java.util.stream.Collectors;
  * Everything the chart shows about forms of one patient.
  *
  * @param offered forms and presets that can be started
- * @param problems sources or handlers that could not be read; an empty list with problems does not mean "no forms"
+ * @param problems sources or handlers that could not be read, and whether a merged chart that is closed to the user has records; an
+ *                 empty list with problems does not mean "no forms"
  */
 public record ChartForms(List<Offer> offered, List<HistoryEntry> records, List<HandlerProblem> problems) {
+    private static final Set<HandlerState> GAPS = Set.of(HandlerState.STORAGE_UNAVAILABLE, HandlerState.STORAGE_MISMATCH, HandlerState.WITHHELD);
+
     public ChartForms {
         offered = List.copyOf(offered);
         records = List.copyOf(records);
@@ -44,7 +47,7 @@ public record ChartForms(List<Offer> offered, List<HistoryEntry> records, List<H
 
     /** Problems because of which saved records can be missing from {@link #records}. The others only keep a form from being used. */
     public List<HandlerProblem> gaps() {
-        return problems.stream().filter(problem -> problem.state() == HandlerState.STORAGE_UNAVAILABLE || problem.state() == HandlerState.STORAGE_MISMATCH).toList();
+        return problems.stream().filter(problem -> GAPS.contains(problem.state())).toList();
     }
 
     /** One line per form: its newest record and, when that one cannot be opened, also the newest that can. */

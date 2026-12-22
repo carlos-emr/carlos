@@ -39,7 +39,7 @@ An empty or missing root is a valid installation with no forms. History stays li
 
 ### Handler states
 
-`AVAILABLE`, `MISSING` (nothing installed), `UNREADABLE`, `INVALID` (specification), `UNSUPPORTED` (operation or specification version), `NOT_APPROVED` (digest not in the policy, or an operation, a source, an address or a name not granted), `RELEASE_MISSING` (the record's own release), `REVOKED`, `STORAGE_MISMATCH` (relation or column), `STORAGE_UNAVAILABLE` (database error). Every state has a stable code, a sentence for clinicians without technical content, and a detail for administrators without clinical content.
+`AVAILABLE`, `MISSING` (nothing installed), `UNREADABLE`, `INVALID` (specification), `UNSUPPORTED` (operation or specification version), `NOT_APPROVED` (digest not in the policy, or an operation, a source, an address or a name not granted), `RELEASE_MISSING` (the record's own release), `REVOKED`, `STORAGE_MISMATCH` (relation or column), `STORAGE_UNAVAILABLE` (database error). `WITHHELD` is about no form: see [Lists of saved forms](#lists-of-saved-forms). Every state has a stable code, a sentence for clinicians without technical content, and a detail for administrators without clinical content.
 
 ## Answers
 
@@ -256,6 +256,28 @@ A column that the package does not name at all is in `answers` under its own nam
 **A list in one column.** Some old records hold a whole list as JSON text in one of their own columns. A child of the kind `list` reads it as the rows of a repeating group: `{"kind": "list", "column": "drugs", "group": "medicines", "at": "drugs"}`, with the fields `{"child": "medicines", "key": ["what"]}`. `at` names the property that holds the list when the stored text is an object; a text that is the list itself is read too. Each question of the group names one property and takes text. A property without a question is listed with its row, and the other properties of an object around the list with the record. When the page or an operation needs one of those, `"beside": {"<linkId>": "<property>"}` names a question for it, for example the exact number of the clinician who saved the list. The question takes text, is in no repeating group, cannot be edited and has no field. It has the stored characters (`"0123"` stays `0123`), and no answer when the text is the bare list or has no such property. Only the old record itself has this answer: its continuation has its own author and page, and lists the old value like one without a question. An empty column or an empty list means no rows. A property that is itself an object or a list is shown as it is stored. A text that is not such a list is never read in part: the whole text is listed, the group is unavailable and the record cannot be edited. Nothing writes such a column, so the kind needs the backend `continued`, and the column has no other purpose.
 
 A package names a source key. The key of a relation that already exists is its table name, because the migration registers every form table of the site under that name; the inventory refuses a second key for rows that a source already has, and says which key to use. The relation and its identifying columns come from `native_form_source`, are checked against `information_schema`, and only then quoted. A column name from a package is used only if the granted relation has a column with exactly that name.
+
+## Lists of saved forms
+
+The chart column, ChartSpace, the list of forms, the timeline, the history of one form and the REST service read the same history. What it does not show, and whether it says so:
+
+| Not in the list | What the user reads |
+|---|---|
+| Records of a form for which the user lacks the right, and records that only their author may see | Nothing, as in the original pages. Only an operation that uses such records says it: `form.earlier@1`, and with it the growth charts |
+| Records under another number of a merged patient, when that chart is closed to the user | One sentence, without the number and without the name of a form, and only when the user could read them in the open chart. `form.recorded@1` and the opening of the latest record leave them out without a word |
+| Records that could not be read now | A sentence with the name of the form, or without a name when nobody knows which forms are missing |
+| Older relations, while the inventory of the site cannot be read. Nobody knows then which of them are restricted | A sentence |
+| A relation that the site does not have | A sentence when the site registered it, an installed form needs it or somebody asks for it. The administration report names every one |
+| A relation that the inventory has as `suppressed`, while no installed form opens it, and one that it has as `direct`, while the clinic does not have it in its own list of forms | Nothing. The administration report names it |
+| Relations that are neither in the inventory nor in the clinic's list of forms, and rows without a valid patient number | Nothing. CARLOS does not find them |
+
+A record whose package is missing is listed with a warning. Its answers cannot be read until the package is there.
+
+**Order.** Forms are ordered by the day and time of their last change, those without a date last. A wrong clock at that time gives a wrong place. The latest record of a form is found for each number of a merged patient on its own. It is the last revision that was saved; for a user who may see only the own records, and for older records without that information, it is the one with the latest date. The sources are read one after the other, so a form that is saved at that moment can be missing until the list is read again.
+
+**Requisitions.** A form can declare with `badge` that it waits for a report. The chart column (`*name*`) and ChartSpace mark the latest record while no report is linked to it. When this cannot be read, or the user may not read it, they say so in words. No mark means that a report is linked, or that the form does not wait for one. The other lists have no marks. A form that cannot be opened has its warning and no mark.
+
+**Attachments.** A letter, fax or message stores only the number of an attached record and not its form. Therefore the records of only one form of a site can be attached, and two packages that both ask for it are in conflict.
 
 ## HTTP
 

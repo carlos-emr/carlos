@@ -832,13 +832,53 @@ class ChartHistoryUnitTest {
         }
 
         @Test
-        void shouldLeaveOutAMergedChart_whenTheUserMayNotReadIt() {
+        void shouldTellOfRecordsInAClosedChart_withoutNumberOrFormName() {
             site.describe("a");
+            site.describe("b");
+            site.row("a", 1, "2020-01-01");
             site.row(8, "a", 2, "2020-01-02", "101", null);
+            site.row(8, "b", 3, "2020-01-02", "101", null);
+            site.merged.put(CHART, List.of(8));
+            site.locked.add(8);
+
+            ChartForms chart = site.chart();
+
+            assertThat(refs(chart)).containsExactly("a 1");
+            assertThat(chart.problems()).as("one sentence for all of them").singleElement().satisfies(problem -> {
+                assertThat(problem.state()).isEqualTo(HandlerState.WITHHELD);
+                assertThat(problem.label()).isNull();
+                assertThat(problem.formId()).isNull();
+                assertThat(problem.clinical()).startsWith("Some saved forms of this patient are not shown here").doesNotContain("8", "FAKE");
+                assertThat(problem.detail()).doesNotContain("8", "FAKE");
+            });
+            assertThat(chart.gaps()).isEqualTo(chart.problems());
+            assertThat(site.history().form(site.user, CHART, "a", Locale.ENGLISH).problems()).extracting(HandlerProblem::state).containsExactly(HandlerState.WITHHELD);
+            assertThat(site.history().records(site.user, CHART, "a")).as("not a failure").extracting(entry -> entry.ref().id()).containsExactly(1);
+        }
+
+        @Test
+        void shouldSayNothing_whenTheClosedChartHasNoRecords() {
+            site.describe("a");
             site.merged.put(CHART, List.of(8));
             site.locked.add(8);
 
             assertThat(site.chart()).isEqualTo(new ChartForms(List.of(), List.of(), List.of()));
+        }
+
+        /** In the open chart nothing is said about these either. */
+        @Test
+        void shouldSayNothing_whenTheUserCouldNotReadTheRecordInTheOpenChartEither() {
+            site.describe("restricted", Withheld.EXTRA, HistorySource.Listing.LISTED);
+            site.describe("own", new HistorySource.Access(List.of(), Set.of(), true), HistorySource.Listing.LISTED);
+            for (int chart : new int[] {CHART, 8}) {
+                site.row(chart, "restricted", chart, "2020-01-02", "101", null);
+                site.row(chart, "own", chart, "2020-01-02", "999", null);
+            }
+            site.merged.put(CHART, List.of(8));
+            for (boolean isClosed : new boolean[] {false, true}) {
+                if (isClosed) site.locked.add(8);
+                assertThat(site.chart()).isEqualTo(new ChartForms(List.of(), List.of(), List.of()));
+            }
         }
     }
 }

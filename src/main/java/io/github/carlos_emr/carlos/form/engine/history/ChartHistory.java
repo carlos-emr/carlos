@@ -59,7 +59,8 @@ import org.springframework.stereotype.Service;
 /**
  * Saved forms of a chart from the engine tables, the site inventory and the registered relations, whether or not a package
  * is installed. A source that fails is reported and does not hide the others. A source or form that the user may not see
- * is neither shown nor mentioned.
+ * is neither shown nor mentioned. Records under another number of a merged patient are mentioned, without their form, when only
+ * that chart is closed to the user.
  */
 @Service
 public class ChartHistory implements FormHistory {
@@ -210,22 +211,19 @@ public class ChartHistory implements FormHistory {
 
         /** Reads the chart and the charts merged into it, as the other lists of a merged chart do. */
         private void read(Selection only) {
-            Set<String> needed = needed(only);
             // An empty list would say that this patient has no such form.
-            requireAny(needed);
+            requireAny(needed(only));
             read(demographicNo, rights, only);
             for (String merged : attempt("merged charts", () -> merges.getTail(demographicNo), new ArrayList<String>())) {
                 int other = Integer.parseInt(merged);
-                FormAccess.Chart otherRights = access.chart(user, other);
-                if (withheld != null || needed.stream().anyMatch(otherRights::readable)) read(other, otherRights, only);
+                read(other, access.chart(user, other), only);
             }
         }
 
         private void read(int chart, FormAccess.Chart chartRights, Selection only) {
             List<HistorySource> readable = sources.values().stream()
                     .filter(source -> only == null ? listed(source) : only.sources().contains(source.key()))
-                    .filter(source -> withheld != null || chartRights.mayList(source.access(), right(handler(source).plan()))
-                            && (handler(source).plan() == null || chartRights.mayList(handler(source).plan())))
+                    .filter(source -> withheld != null || mayList(source, chartRights) || mayList(source, rights))
                     .toList();
             attempt("form relations", () -> directory.chartRecords(readable, chart), Map.<String, RecordDirectory.SourceRecords>of()).forEach((key, records) -> {
                 HistorySource source = sources.get(key);
@@ -242,6 +240,11 @@ public class ChartHistory implements FormHistory {
                 if (source == null && !key.equals(record.formKey()) || only == null && source != null && !listed(source)) continue;
                 if (only == null || only.sources().contains(key) || only.forms().contains(record.formKey())) add(record, source, chart, chartRights);
             }
+        }
+
+        private boolean mayList(HistorySource source, FormAccess.Chart chartRights) {
+            FormPlan plan = handler(source).plan();
+            return chartRights.mayList(source.access(), right(plan)) && (plan == null || chartRights.mayList(plan));
         }
 
         private boolean listed(HistorySource source) {
@@ -288,7 +291,9 @@ public class ChartHistory implements FormHistory {
             Handler handler = handler(record, source);
             FormPlan plan = handler.plan();
             if (!mayRead(record, source, plan, chartRights)) {
+                // When the user could read it in the open chart, not a rule of the form hides it but the earlier number of the patient.
                 if (withheld != null) withheld.add(chart);
+                else if (mayRead(record, source, plan, rights)) report(HandlerProblem.of(HandlerState.WITHHELD, null, null, "merged chart").in(locale, null));
                 return;
             }
             String label = source != null ? label(source, plan) : plan != null ? title(plan) : directory.releaseLabel(record.formKey()).orElse(record.formKey());

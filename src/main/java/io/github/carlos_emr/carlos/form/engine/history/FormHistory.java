@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.history;
 
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import java.util.Set;
@@ -28,7 +29,8 @@ public interface FormHistory {
     /**
      * Forms that can be started and saved records, newest edit first. The first record of a form with a chart number is its
      * {@link HistoryEntry#latest latest} one, also when a clock was wrong. Each form has a right that opens it. What the
-     * user has no right for is in none of the three lists.
+     * user has no right for is in none of the three lists, with one exception: when the chart of an earlier number of a merged
+     * patient is closed to the user, a problem of the state {@code WITHHELD} says that records are there, without a name or a number.
      *
      * @throws SecurityException when the user may not see any form of this patient
      */
@@ -44,13 +46,16 @@ public interface FormHistory {
     ChartForms form(LoggedInInfo user, int demographicNo, String formOrSource);
 
     /**
-     * Records of one form or source in the same order. Those of merged charts are among them, under their own number.
+     * Records of one form or source in the same order. Those of merged charts are among them, under their own number. Whether the
+     * user may not see others is a question for {@link #withheld}.
      *
      * @throws HistoryUnavailable when a part of them could not be read
      */
     default List<HistoryEntry> records(LoggedInInfo user, int demographicNo, String formOrSource) {
         ChartForms found = form(user, demographicNo, formOrSource);
-        if (!found.problems().isEmpty()) throw new HistoryUnavailable(found.problems().getFirst());
+        found.problems().stream().filter(problem -> problem.state() != HandlerState.WITHHELD).findFirst().ifPresent(problem -> {
+            throw new HistoryUnavailable(problem);
+        });
         return found.records();
     }
 
