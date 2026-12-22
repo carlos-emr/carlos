@@ -98,8 +98,14 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
     /** Conversion between a column and an answer. */
     public enum Codec { TEXT, FLAG, INTEGER, DECIMAL, DATE, TIMESTAMP, TIME, DATE_TEXT, CODE, FLAG_TEXT, OPAQUE }
 
-    /** @param longest greatest number of characters of a text value, 0 for any other. The column of a site has to hold as many */
-    public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec, int longest) { }
+    /**
+     * Column that a save sets by itself. It is a copy for lists and reports, and no answer is read from it.
+     *
+     * @param longest greatest number of characters of a text that the package can shorten, otherwise 0. The column of a site has to hold as many
+     * @param isWhole whether the number of a person, a practice or a telephone is in the text, so that nothing of it may be left out. When the
+     *                column of the site cannot hold it, the save leaves the column empty and says so
+     */
+    public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec, int longest, boolean isWhole) { }
 
     /**
      * Column without a question, also one that a save sets by itself. A recorded value that differs from {@code defaultValue} is

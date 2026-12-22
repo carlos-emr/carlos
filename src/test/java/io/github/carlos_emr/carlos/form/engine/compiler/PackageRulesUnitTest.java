@@ -297,6 +297,7 @@ class PackageRulesUnitTest {
             /operations/earlierLengths/input/types | [1]                      | TYPE      | | fixed JSON of type text
             /operations/earlierLengths/input/limit | {'item': 'area'}         | TYPE      | | fixed JSON of type decimal
             /operations/earlierLengths/input       | {'limit': 1}             | REFERENCE | /operations/earlierLengths | needs the input "types"
+            /operations/earlierLengths             | {'operation': 'measurement.history@1', 'load': 'demand', 'input': {'types': ['FAKELEN']}, 'when': true} | REFERENCE | /operations/earlierLengths/when | belongs to the step of the command
             /operations/write                      | {'operation': 'measurement.append@1', 'input': {'type': 'FAKELEN', 'value': 'x'}} | REFERENCE | | needs "load": "demand"
             /effects/0/operation                   | 'measurement.history@1'  | REFERENCE | | does not write anything
             /effects/0/on/0                        | 'gone'                   | REFERENCE | | Unknown submission

@@ -525,6 +525,8 @@ define('trim', 'text -> text', text => text.trim());
 define('upper', 'text -> text', text => text.toUpperCase());
 define('lower', 'text -> text', text => text.toLowerCase());
 define('slice', 'text, decimal, decimal? -> text', slice);
+// The compiler of the server tells the two apart: a slice shortens, a part is meant.
+define('part', 'text, decimal, decimal? -> text', slice);
 define('padLeft', 'text, size, character -> text', (text, size, character) => character.repeat(Math.max(0, size - Array.from(text).length)) + text);
 define('length', 'text -> decimal', text => whole(Array.from(text).length));
 define('replace', 'text, text, text -> text', replaced);

@@ -107,8 +107,9 @@ final class CommandCompiler {
                 variables.put(argument.key(), Variable.of(question));
                 signature.append('|').append(kind(question));
             } else {
-                place.expression(value, scope, type(argument));
-                variables.put(argument.key(), Variable.of(type(argument)));
+                boolean isNumber = place.expression(value, scope, type(argument)).readsNumber();
+                variables.put(argument.key(), Variable.of(type(argument), isNumber));
+                signature.append('|').append(isNumber);
             }
         }
         if (signatures.add(signature.toString())) waiting.add(new Use(at, command, new PackageScope(scope.names(), scope.group(), variables)));
@@ -141,7 +142,7 @@ final class CommandCompiler {
             var variables = new HashMap<String, Variable>();
             for (var argument : command.at("arguments").entries()) {
                 if (argument.text().equals("item")) throw command.error(Code.REFERENCE, "\"" + command.key() + "\" is never used, so its arguments cannot be checked");
-                variables.put(argument.key(), Variable.of(type(argument)));
+                variables.put(argument.key(), Variable.of(type(argument), false));
             }
             waiting.add(new Use(command, command, new PackageScope(check.scope().names(), null, variables)));
         }
@@ -194,14 +195,14 @@ final class CommandCompiler {
             case "ask" -> {
                 check.message(step.at("message"), scope);
                 var type = ValueType.valueOf(step.text("type", "text").toUpperCase(Locale.ROOT));
-                check.expression(step.at("value"), scope, type);
-                return Variable.of(type);
+                var suggested = check.expression(step.at("value"), scope, type);
+                return Variable.of(type, suggested != null && suggested.readsNumber());
             }
             case "enter" -> { return enter(step, scope); }
             case "invoke" -> { return invoke(step, scope, canWrite); }
             case "open" -> {
                 if (!parts.links.at(step.text("link", null)).exists()) throw step.at("link").unknown("link");
-                return Variable.row(_ -> ValueType.TEXT);
+                return Variable.row(_ -> ValueType.TEXT, _ -> false);
             }
             case "submit" -> {
                 if (!parts.submissions.contains(step.text("submission", null))) throw step.at("submission").unknown("submission");
@@ -254,13 +255,13 @@ final class CommandCompiler {
             if (!step.at("label").exists()) throw step.error(Code.SCHEMA, "needs \"label\", which names each row");
             if (step.at("other").exists() || step.at("selected").exists()) throw step.error(Code.SCHEMA, "\"other\" and \"selected\" need \"options\"");
             check.shown(step.at("label"), scope.with("row", row));
-            return multiple ? new Variable(ValueType.ROWS, row.fields(), null) : row;
+            return multiple ? row.asRows() : row;
         }
         if (step.at("label").exists()) throw step.at("label").error(Code.SCHEMA, "needs \"from\"");
         var type = optionType(step.at("options"), scope);
         check.message(step.at("other"), scope);
         if (step.at("other").exists() && type != ValueType.TEXT) throw step.at("other").error(Code.TYPE, "needs options whose values are texts");
-        var chosen = Variable.of(multiple ? type.list() : type);
+        var chosen = Variable.of(multiple ? type.list() : type, false);
         check.expression(step.at("selected"), scope, chosen.type());
         return chosen;
     }
@@ -309,14 +310,15 @@ final class CommandCompiler {
         check.message(step.at("title"), scope);
         check.message(step.at("accept"), scope);
         var fields = new HashMap<String, ValueType>();
-        var entered = Variable.row(fields::get);
+        var numbers = new HashSet<String>();
+        var entered = Variable.row(fields::get, numbers::contains);
         var inside = scope.with(step.text("as", null), entered);
         for (var section : step.at("sections").entries()) {
             check.message(section.at("title"), scope);
             for (var field : section.at("fields").entries()) {
                 // A condition can only read what stands before the field, so that no two fields wait for each other.
                 check.condition(field.at("when"), inside);
-                var type = field(field, scope);
+                var type = field(field, scope, numbers);
                 if (fields.put(field.text("id", null), type) != null) throw field.at("id").error(Code.REFERENCE, "is used by two fields");
             }
         }
@@ -331,7 +333,8 @@ final class CommandCompiler {
         return entered;
     }
 
-    private ValueType field(Cursor field, PackageScope scope) throws SpecException {
+    /** @param numbers takes the field when it suggests or offers the number of a person, a practice or a telephone */
+    private ValueType field(Cursor field, PackageScope scope, Set<String> numbers) throws SpecException {
         check.message(field.at("label"), scope);
         check.message(field.at("unit"), scope);
         String kind = field.text("type", "");
@@ -348,24 +351,27 @@ final class CommandCompiler {
         }
         // Somebody may know only the month or the year. That is no day to calculate with, so the entry is a text.
         var type = isChoice || kind.equals("partialDate") ? ValueType.TEXT : ValueType.valueOf(kind.toUpperCase(Locale.ROOT));
-        check.expression(field.at("value"), scope, type);
-        if (isChoice) choices(field, scope);
+        var suggested = check.expression(field.at("value"), scope, type);
+        if (suggested != null && suggested.readsNumber() || isChoice && choices(field, scope)) numbers.add(field.text("id", null));
         return type;
     }
 
-    private void choices(Cursor field, PackageScope scope) throws SpecException {
+    /** @return whether a choice is the number of a person, a practice or a telephone */
+    private boolean choices(Cursor field, PackageScope scope) throws SpecException {
         var from = field.at("from");
         if (!from.exists() && !field.at("options").exists()) throw field.error(Code.SCHEMA, "needs \"options\" or \"from\"");
+        boolean isNumber = false;
         if (from.exists()) {
             var row = scope.with("row", scope.rowOf(check.rows(from.at("rows"), scope)));
             check.shown(from.at("label"), row);
-            check.expression(from.at("value"), row, ValueType.TEXT);
+            isNumber = check.expression(from.at("value"), row, ValueType.TEXT).readsNumber();
         }
         var values = new HashSet<String>();
         for (var option : field.at("options").entries()) {
             check.message(option.at("label"), scope);
             if (!values.add(option.text("value", null))) throw option.at("value").error(Code.REFERENCE, "is the value of two options");
         }
+        return isNumber;
     }
 
     private void print(Cursor step) throws SpecException {

@@ -130,6 +130,7 @@ final class Operators {
         words(table, "upper", value -> value.toUpperCase(Locale.ROOT));
         words(table, "lower", value -> value.toLowerCase(Locale.ROOT));
         strict(table, "slice", "text, decimal, decimal? -> text", (a, _) -> slice(text(a[0]), number(a[1]), number(a[2])));
+        strict(table, "part", "text, decimal, decimal? -> text", (a, _) -> slice(text(a[0]), number(a[1]), number(a[2])));
         strict(table, "padLeft", "text, size, character -> text",
                 (a, _) -> text(a[2]).repeat(Math.max(0, (int) a[1] - length(text(a[0])))) + a[0]);
         strict(table, "length", "text -> decimal", (a, _) -> BigDecimal.valueOf(length(text(a[0]))));

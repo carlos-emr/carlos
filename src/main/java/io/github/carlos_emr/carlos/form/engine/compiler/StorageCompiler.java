@@ -98,12 +98,13 @@ final class StorageCompiler {
             var value = check.shown(column.at("value"), check.scope());
             var codec = codec(column);
             boolean isText = value.type() == ValueType.TEXT && (codec == null || Set.of(Codec.TEXT, Codec.CODE, Codec.OPAQUE).contains(codec));
+            boolean isWhole = isText && value.readsNumber();
             int longest = isText ? longest(column.at("value").node()) : 0;
-            if (longest == UNLIMITED) {
+            if (longest == UNLIMITED && !isWhole) {
                 // Nobody can edit this value, so the clinician could neither save the form for a patient with a long name nor shorten it.
                 throw column.at("value").error(Code.COVERAGE, "needs \"slice\" with the length of the column, because a longer text stops every save");
             }
-            columns.put(column.key(), new FixedColumn(column.key(), "revision".equals(column.text("set", null)), value, codec, longest));
+            columns.put(column.key(), new FixedColumn(column.key(), "revision".equals(column.text("set", null)), value, codec, isWhole ? 0 : longest, isWhole));
         }
         return new Storage(backend, storage.text("source", null), record, Collections.unmodifiableMap(children), Collections.unmodifiableMap(fields),
                 Collections.unmodifiableMap(columns), retained(reserved, columns.keySet()), storage.flag("xmlArchive", false));
@@ -124,7 +125,7 @@ final class StorageCompiler {
             case "if" -> Math.max(longest(arguments.get(1)), longest(arguments.get(2)));
             case "concat" -> together(arguments, 0);
             case "join" -> together(arguments.subList(1, arguments.size()), longest(arguments.getFirst()));
-            case "slice" -> {
+            case "slice", "part" -> {
                 int whole = longest(arguments.getFirst());
                 boolean isLimited = arguments.size() == 3 && arguments.get(1).isInt() && arguments.get(2).isInt();
                 yield isLimited ? Math.min(whole, Math.max(0, arguments.get(2).intValue() - Math.max(0, arguments.get(1).intValue()))) : whole;

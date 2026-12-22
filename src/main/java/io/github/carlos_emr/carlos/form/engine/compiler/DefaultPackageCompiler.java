@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.NodeCompiler.Place;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Names;
+import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Numbers;
 import io.github.carlos_emr.carlos.form.engine.compiler.QuestionnaireReader.Definition;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ExpressionCompiler;
@@ -169,13 +170,20 @@ public final class DefaultPackageCompiler implements PackageCompiler {
         }
 
         private FormPlan plan(Source source, Set<String> linkIds, Map<String, FormPlan> alternatePlans) throws SpecException {
+            var numbers = new Numbers();
+            FormPlan plan;
+            do plan = plan(source, linkIds, alternatePlans, numbers); while (numbers.wereUnknown());
+            return plan;
+        }
+
+        private FormPlan plan(Source source, Set<String> linkIds, Map<String, FormPlan> alternatePlans, Numbers numbers) throws SpecException {
             var definition = source.definition;
             var derivedTypes = new LinkedHashMap<String, ValueType>();
-            var names = new Names(definition.questions(), definition.groups(), this::fact, derivedTypes, used(source.behaviour),
+            var names = new Names(definition.questions(), definition.groups(), this::fact, facts::isNumber, derivedTypes, numbers, used(source.behaviour),
                     RegistrationCompiler.parameterTypes(source.registration), manifest.text("release", null));
             var layoutCheck = new Checker(expressions, new PackageScope(names, null, Map.of()), source.locales, definition.language(), files);
             var behaviourCheck = layoutCheck.another();
-            var derived = BehaviourCompiler.derived(behaviourCheck, source.behaviour, derivedTypes);
+            var derived = BehaviourCompiler.derived(behaviourCheck, source.behaviour);
 
             var pageIds = new LinkedHashSet<String>();
             source.layout.at("pages").entries().forEach(page -> pageIds.add(page.text("id", null)));

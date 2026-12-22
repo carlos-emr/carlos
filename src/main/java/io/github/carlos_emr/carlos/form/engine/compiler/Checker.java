@@ -124,6 +124,7 @@ final class Checker {
                 && question.options().stream().noneMatch(option -> option.code().equals(at.text()))) {
             throw at.error(Code.REFERENCE, "is not a code of \"" + question.linkId() + '"');
         }
+        if (expression.readsNumber()) this.scope.names().numbers().add(question.linkId());
         return expression;
     }
 

@@ -36,6 +36,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
@@ -52,6 +53,8 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     /** What a database keeps in a date column that has to have a value. */
     private static final Pattern NOTHING_RECORDED = Pattern.compile("0000-00-00( 00:00:00(\\.0+)?)?");
     private static final Set<String> COMPARISONS = Set.of("eq", "ne", "lt", "le", "gt", "ge");
+    /** Operators that count something in a text and do not give any of it. */
+    private static final Set<String> ABOUT_TEXT = Set.of("length", "count");
     private static final String FIELD = "field";
     private static final String RELEASE = "release";
     private static final String ROW = "row";
@@ -66,7 +69,11 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
         var compilation = new Compilation(file);
         var root = compilation.expression(source, new Site(scope, null, false), pointer, 0);
         if (expected != null) compilation.require(root, expected, pointer, "The expression");
-        return new Compiled(root.type, Collections.unmodifiableSet(compilation.references), root.node);
+        if (root.origin.cut != null) {
+            throw new SpecException(Code.COVERAGE, file, root.origin.cut, "shortens the number of a person, a practice or a telephone, which is then the number of somebody else. "
+                    + "Give the whole number, or write \"part\" instead of \"slice\" where a part is meant, such as an area code");
+        }
+        return new Compiled(root.type, Collections.unmodifiableSet(compilation.references), root.origin.isNumber, root.node);
     }
 
     /** Evaluates to a value of its type, or null. */
@@ -78,22 +85,43 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     /** What one evaluation reads: the context, and the row of the innermost loop. */
     private record Frame(EvaluationContext context, Map<String, Object> row, WorkLimit work) { }
 
-    private record Compiled(ValueType type, Set<Reference> references, Node node) implements Expression {
+    private record Compiled(ValueType type, Set<Reference> references, boolean readsNumber, Node node) implements Expression {
         @Override
         public Object evaluate(EvaluationContext context) {
             return node.value(new Frame(context, null, context.work()));
         }
     }
 
-    /** @param fields types of the fields when the value is rows, otherwise null */
-    private record Typed(ValueType type, Node node, Rows fields) {
-        Typed(ValueType type, Node node) {
-            this(type, node, null);
+    /**
+     * What a value is made of.
+     *
+     * @param isNumber whether the number of a person, a practice or a telephone is in it
+     * @param cut place of a {@code slice} that shortened such a number, or null. Comparing with the result is harmless, showing it is not
+     */
+    private record Origin(boolean isNumber, String cut) {
+        private static final Origin PLAIN = new Origin(false, null);
+
+        Origin and(Origin other) {
+            return new Origin(isNumber || other.isNumber, cut == null ? other.cut : cut);
         }
     }
 
-    /** @param group scope inside the repeating group, null for rows of an operation */
-    private record Rows(Function<String, ValueType> field, ExpressionScope group) { }
+    /** @param fields types of the fields when the value is rows, otherwise null */
+    private record Typed(ValueType type, Node node, Rows fields, Origin origin) {
+        Typed(ValueType type, Node node) {
+            this(type, node, null, Origin.PLAIN);
+        }
+
+        Typed(ValueType type, Node node, Origin origin) {
+            this(type, node, null, origin);
+        }
+    }
+
+    /**
+     * @param isNumber whether a field is the number of a person, a practice or a telephone
+     * @param group scope inside the repeating group, null for rows of an operation
+     */
+    private record Rows(Function<String, ValueType> field, Predicate<String> isNumber, ExpressionScope group) { }
 
     /** Where an expression stands: names in reach, the row type of the innermost loop, and whether it reads a whole group. */
     private record Site(ExpressionScope scope, Rows row, boolean overGroup) {
@@ -166,7 +194,8 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 case "result" -> {
                     var typed = read(Kind.RESULT, value, field, at, key -> scope.result(key, field),
                             (context, key) -> context.result(key, field), site);
-                    yield new Typed(typed.type, typed.node, new Rows(output -> scope.result(value.textValue(), output), null));
+                    yield new Typed(typed.type, typed.node, new Rows(output -> scope.result(value.textValue(), output),
+                            output -> scope.isNumber(new Reference(Kind.RESULT, value.textValue(), output)), null), typed.origin);
                 }
                 case "var" -> variable(value, field, site, at);
                 case "submission" -> {
@@ -191,8 +220,9 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             var type = types.apply(name);
             if (type == null) throw error(Code.REFERENCE, at, "Unknown " + kind.name().toLowerCase(Locale.ROOT) + " " + quoted(name, field));
             var used = kind == Kind.ITEM && site.overGroup && site.scope.column(name) != null ? Kind.COLUMN : kind;
-            references.add(new Reference(used, name, field));
-            return new Typed(type, frame -> read(frame, source.read(frame.context, name)));
+            var reference = new Reference(used, name, field);
+            references.add(reference);
+            return new Typed(type, frame -> read(frame, source.read(frame.context, name)), new Origin(site.scope.isNumber(reference), null));
         }
 
         /** True for a saved record whose first revision was saved by the earlier program or by a release before this one. */
@@ -215,11 +245,12 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 var type = site.row.field.apply(field);
                 if (type == null) throw error(Code.REFERENCE, at, "The row has no field " + quoted(field, null));
                 if (site.row.group != null) references.add(new Reference(Kind.COLUMN, field, null));
-                return new Typed(type, frame -> read(frame, frame.row.get(field)));
+                return new Typed(type, frame -> read(frame, frame.row.get(field)), new Origin(site.row.isNumber.test(field), null));
             }
             var typed = read(Kind.VARIABLE, value, field, at, key -> site.scope.variable(key, field),
                     (context, key) -> member(context.variable(key), field), site);
-            return new Typed(typed.type, typed.node, new Rows(output -> site.scope.variable(value.textValue(), output), null));
+            return new Typed(typed.type, typed.node, new Rows(output -> site.scope.variable(value.textValue(), output),
+                    output -> site.scope.isNumber(new Reference(Kind.VARIABLE, value.textValue(), output)), null), typed.origin);
         }
 
         private static String recorded(String text) {
@@ -239,10 +270,10 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 count(at + '/' + i);
                 var item = read(Kind.ITEM, value.get(i), null, at + '/' + i, site.scope::item, (context, key) -> context.item(key), site);
                 if (item.type.isList()) throw error(Code.TYPE, at + '/' + i, "A single answer is expected");
-                types.add(item.type, at + '/' + i);
+                types.add(item, at + '/' + i);
                 nodes.add(item.node);
             }
-            return new Typed(types.type.list(), frame -> values(nodes, frame));
+            return new Typed(types.type.list(), frame -> values(nodes, frame), types.origin);
         }
 
         /** An empty text of the chart or of a record is missing. */
@@ -306,7 +337,14 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 case "if" -> frame -> spent(frame) && Boolean.TRUE.equals(nodes.get(0).value(frame))
                         ? nodes.get(1).value(frame) : nodes.get(2).value(frame);
                 default -> apply(operator, nodes);
-            });
+            }, origin(name, type, generic.origin, at));
+        }
+
+        /** The origin of a result: that of its arguments, unless it only says something about them. */
+        private static Origin origin(String name, ValueType type, Origin arguments, String at) {
+            boolean isStatement = type == ValueType.BOOLEAN || type == ValueType.DATE || ABOUT_TEXT.contains(name);
+            if (isStatement) return Origin.PLAIN;
+            return name.equals("slice") && arguments.isNumber && arguments.cut == null ? new Origin(true, at) : arguments;
         }
 
         private Node argument(String name, Parameter parameter, Argument source, Unifier generic, Site site, int depth)
@@ -322,6 +360,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 throw error(Code.TYPE, source.pointer, name + ": " + (parameter.list() ? "a list" : "a single value")
                         + " is expected, found " + name(typed.type));
             var plain = list ? typed.type.element() : typed.type;
+            generic.add(typed.origin);
             switch (parameter.type()) {
                 case "any" -> { }
                 case "T", "O" -> {
@@ -329,7 +368,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                         throw error(Code.TYPE, source.pointer, name + " cannot compare with null, use missing");
                     if (parameter.type().equals("O") && plain == ValueType.BOOLEAN)
                         throw error(Code.TYPE, source.pointer, name + ": yes and no have no order");
-                    generic.add(plain, source.pointer);
+                    generic.add(new Typed(plain, typed.node), source.pointer);
                 }
                 default -> require(new Typed(plain, typed.node), ValueType.valueOf(parameter.type().toUpperCase(Locale.ROOT)), source.pointer, name);
             }
@@ -400,7 +439,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             limit("in", sources, 2, 2, at);
             var generic = new Unifier();
             var value = plain("in", sources.getFirst(), site, depth);
-            generic.add(value.type, sources.getFirst().pointer);
+            generic.add(value, sources.getFirst().pointer);
             var choices = sources.getLast();
             Node list;
             if (choices.source.isArray()) {
@@ -410,7 +449,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                     count(choice.pointer);
                     if (choice.source.isNull() || choice.source.isContainerNode()) throw error(Code.SCHEMA, choice.pointer, "A choice is a literal");
                     var literal = literal(choice.source, choice.pointer);
-                    generic.add(literal.type, choice.pointer);
+                    generic.add(literal, choice.pointer);
                     constants.add(literal.node.value(null));
                 }
                 list = _ -> constants;
@@ -446,7 +485,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 var code = key instanceof BigDecimal number ? DecimalArithmetic.strip(number).toPlainString() : key.toString();
                 var node = results.getOrDefault(code, other);
                 return node == null ? null : node.value(frame);
-            });
+            }, generic.origin);
         }
 
         private static boolean canonical(String code, ValueType type) {
@@ -487,7 +526,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 while (band > 0 && number.compareTo(minimums.get(band - 1)) < 0) band--;
                 var node = band == 0 ? below : results.get(band - 1);
                 return node == null ? null : node.value(frame);
-            });
+            }, generic.origin);
         }
 
         private Typed cases(List<Argument> sources, Site site, String at, int depth) throws SpecException {
@@ -513,7 +552,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 for (int i = 0; i < conditions.size(); i++)
                     if (Boolean.TRUE.equals(conditions.get(i).value(frame))) return results.get(i).value(frame);
                 return results.size() > conditions.size() ? results.getLast().value(frame) : null;
-            });
+            }, generic.origin);
         }
 
         private List<Argument> pairs(String name, Argument table) throws SpecException {
@@ -532,7 +571,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
 
         private Node result(String name, Argument source, Unifier generic, Site site, int depth) throws SpecException {
             var typed = plain(name, source, site, depth);
-            generic.add(typed.type, source.pointer);
+            generic.add(typed, source.pointer);
             return typed.node;
         }
 
@@ -548,7 +587,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 return new Typed(ValueType.ROWS, frame -> {
                     frame.work.spend();
                     return frame.context.rows(group);
-                }, new Rows(inside::item, inside));
+                }, new Rows(inside::item, item -> inside.isNumber(new Reference(Kind.ITEM, item, null)), inside), Origin.PLAIN);
             }
             var typed = expression(source.source, site, source.pointer, depth);
             if (typed.type != ValueType.ROWS) throw error(Code.TYPE, source.pointer, "Rows are expected, found " + name(typed.type));
@@ -564,11 +603,11 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             if (name.equals("each")) {
                 if (body.type == ValueType.MISSING) throw error(Code.TYPE, sources.getLast().pointer, "each: a value is expected");
                 return new Typed(body.type.list(), frame -> entries(rows.node, frame).stream()
-                        .map(row -> body.node.value(at(frame, row, group))).toList());
+                        .map(row -> body.node.value(at(frame, row, group))).toList(), body.origin);
             }
             Function<Frame, List<Map<String, Object>>> chosen = frame -> entries(rows.node, frame).stream()
                     .filter(row -> body == null || Boolean.TRUE.equals(body.node.value(at(frame, row, group)))).toList();
-            return name.equals("where") ? new Typed(ValueType.ROWS, chosen::apply, rows.fields)
+            return name.equals("where") ? new Typed(ValueType.ROWS, chosen::apply, rows.fields, Origin.PLAIN)
                     : new Typed(ValueType.DECIMAL, frame -> BigDecimal.valueOf(chosen.apply(frame).size()));
         }
 
@@ -631,14 +670,20 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
                 throw error(Code.TYPE, pointer, name + ": " + name(expected) + " is expected, found " + name(typed.type));
         }
 
-        /** Finds the one type that several arguments share. */
+        /** Finds the one type that several arguments share, and what they are made of together. */
         private final class Unifier {
             private ValueType type = ValueType.MISSING;
+            private Origin origin = Origin.PLAIN;
 
-            void add(ValueType next, String pointer) throws SpecException {
-                if (type == ValueType.MISSING) type = next;
-                else if (next != type && next != ValueType.MISSING)
-                    throw error(Code.TYPE, pointer, name(type) + " is expected, found " + name(next));
+            void add(Typed next, String pointer) throws SpecException {
+                add(next.origin);
+                if (type == ValueType.MISSING) type = next.type;
+                else if (next.type != type && next.type != ValueType.MISSING)
+                    throw error(Code.TYPE, pointer, name(type) + " is expected, found " + name(next.type));
+            }
+
+            void add(Origin next) {
+                origin = origin.and(next);
             }
         }
 

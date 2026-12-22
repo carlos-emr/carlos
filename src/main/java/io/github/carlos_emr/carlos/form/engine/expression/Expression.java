@@ -29,6 +29,15 @@ public interface Expression {
     Set<Reference> references();
 
     /**
+     * Whether the value is or contains the number of a person, a practice or a telephone, also through a row, a derived value or an
+     * answer. A part of such a number is the number of somebody else, so nobody may shorten this value: it is there completely or not
+     * at all. A comparison with a number does not contain it.
+     *
+     * @see ExpressionScope#isNumber
+     */
+    boolean readsNumber();
+
+    /**
      * Value for one context, {@code null} when missing.
      *
      * @throws IllegalStateException when the work limit of the request is exceeded

@@ -76,6 +76,12 @@ final class ExpressionFixtures {
             return named("variable", name, field);
         }
 
+        /** The browser does not know such numbers. The fixtures of the compiler check them. */
+        @Override
+        public boolean isNumber(Expression.Reference reference) {
+            return false;
+        }
+
         @Override
         public ExpressionScope inside(String group) {
             return new Scope(types, types.path("group").path(group));

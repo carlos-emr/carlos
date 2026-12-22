@@ -47,6 +47,12 @@ public interface ExpressionScope {
     /** Type of a command argument or step result, or of one of its fields. */
     ValueType variable(String name, String field);
 
+    /**
+     * Whether the value of a reference is the number of a person, a practice or a telephone. The operation or the fact that gives the
+     * value says so, not its name.
+     */
+    boolean isNumber(Expression.Reference reference);
+
     /** Scope for expressions that are evaluated once for each row of a repeating group. */
     ExpressionScope inside(String group);
 
