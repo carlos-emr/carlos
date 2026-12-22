@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
+import io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
@@ -41,6 +42,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -59,8 +61,12 @@ import org.apache.struts2.ServletActionContext;
 public class NativeForm2Action extends ActionSupport {
     private static final Logger LOGGER = MiscUtils.getLogger();
     private static final Set<String> VIEWS = Set.of("edit", "print", "history");
-    /** The page has no inline script, handler or style, so an answer that became markup could still do nothing. */
-    static final String POLICY = "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self'; img-src 'self' blob: data:; "
+    /**
+     * The page has no inline script, handler or style of its own, so an answer that became markup could still do nothing.
+     * The one inline style that is allowed belongs to the confidentiality statement that CARLOS adds to every page.
+     */
+    static final String POLICY = "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' "
+            + "'sha256-" + Base64.getEncoder().encodeToString(DigestUtils.sha256(PrivacyStatementAppendingFilter.STATEMENT_STYLE)) + "'; img-src 'self' blob: data:; "
             + "font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; "
             + "frame-ancestors 'self'";
 

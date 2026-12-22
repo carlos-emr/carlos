@@ -21,7 +21,10 @@ package io.github.carlos_emr.carlos.form.engine.history;
 
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.gate.FormViewRoutes;
 import java.net.URLDecoder;
@@ -29,17 +32,22 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /**
  * The site's own list of forms, {@code encounterForm}: the names it uses, what Select Forms shows and in which order, and
  * the relations it registered. It is a setting, not a source of behaviour, and rows can be missing.
  */
 public final class SiteForms {
+    /** The same page had different spellings over the years, in links, in {@code encounterForm} and in packages. */
+    private static final List<String> EXTENSIONS = List.of(".do", ".jsp", ".html");
+
     private final List<Row> rows;
 
     /**
@@ -51,6 +59,26 @@ public final class SiteForms {
         /** Route of a reader inside CARLOS that is not a package, null when there is none. */
         public String builtIn() {
             return FormViewRoutes.resolveActionPath(address);
+        }
+
+        /** The address without its parameters and without an extension. */
+        public String path() {
+            int query = address.indexOf('?');
+            return withoutExtension(query < 0 ? address : address.substring(0, query));
+        }
+
+        /** Fixed parameters of the address, for example of a preset. {@code demographic_no=} at its end is completed by the menu. */
+        public Map<String, String[]> parameters() {
+            var parameters = new LinkedHashMap<String, String[]>();
+            int query = address.indexOf('?');
+            if (query < 0) return parameters;
+            for (String part : address.substring(query + 1).split("&")) {
+                int equals = part.indexOf('=');
+                if (equals > 0 && equals < part.length() - 1) {
+                    parameters.put(decoded(part.substring(0, equals)), new String[] {decoded(part.substring(equals + 1))});
+                }
+            }
+            return parameters;
         }
 
         /** Something outside the forms module that the site has put into its menu. */
@@ -110,20 +138,40 @@ public final class SiteForms {
     }
 
     private static Optional<String> entry(Row row, FormCatalog catalog) {
-        int query = row.address().indexOf('?');
-        Map<String, String[]> parameters = new HashMap<>();
-        if (query >= 0) {
-            for (String part : row.address().substring(query + 1).split("&")) {
-                int equals = part.indexOf('=');
-                // "demographic_no=" is completed by the menu and is not part of the address.
-                if (equals > 0 && equals < part.length() - 1) {
-                    parameters.put(decoded(part.substring(0, equals)), new String[] {decoded(part.substring(equals + 1))});
-                }
-            }
-        }
-        return catalog.route(query < 0 ? row.address() : row.address().substring(0, query), parameters)
-                .map(route -> key(route.plan().id(), route.entry() == null ? route.plan().registration().entries().getFirst().id() : route.entry()))
-                .or(() -> catalog.byName(row.name()).map(plan -> key(plan.id(), plan.registration().entries().getFirst().id())));
+        return route(catalog, row.path(), row.parameters()).map(route -> key(route.plan(), route.entry()))
+                .or(() -> catalog.byName(row.name()).map(plan -> key(plan, entryNamed(plan, row.name()))));
+    }
+
+    /** Without an entry of its own an address or name means the first one. */
+    private static String key(FormPlan plan, String entry) {
+        return key(plan.id(), entry == null ? plan.registration().entries().getFirst().id() : entry);
+    }
+
+    /** The entry that has this name in the menu, null when the name is the one of the form itself. */
+    public static String entryNamed(FormPlan plan, String name) {
+        return plan.registration().entries().stream().filter(entry -> name.equalsIgnoreCase(entry.label())).map(Registration.Entry::id).findFirst().orElse(null);
+    }
+
+    public static String withoutExtension(String path) {
+        return EXTENSIONS.stream().filter(path::endsWith).findFirst().map(end -> path.substring(0, path.length() - end.length())).orElse(path);
+    }
+
+    /**
+     * The form behind an original address, whichever spelling the package uses for it.
+     *
+     * @param path from the application root, without an extension
+     */
+    public static Optional<FormCatalog.Route> route(FormCatalog catalog, String path, Map<String, String[]> parameters) {
+        return spellings(path).map(spelling -> catalog.route(spelling, parameters)).flatMap(Optional::stream).findFirst();
+    }
+
+    /** Why there is no {@link #route} for the address of an installed form that cannot be used now. */
+    public static Optional<HandlerProblem> routeProblem(FormCatalog catalog, String path) {
+        return spellings(path).map(catalog::routeProblem).flatMap(Optional::stream).findFirst();
+    }
+
+    private static Stream<String> spellings(String path) {
+        return Stream.concat(Stream.of(path), EXTENSIONS.stream().map(path::concat));
     }
 
     static boolean covers(HistorySource source, String table) {

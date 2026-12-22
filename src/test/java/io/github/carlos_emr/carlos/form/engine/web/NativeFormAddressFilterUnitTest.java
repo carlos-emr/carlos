@@ -58,7 +58,7 @@ class NativeFormAddressFilterUnitTest {
     }
 
     private void claimed() throws RequestRefused {
-        when(router.claim(any(), any())).thenReturn(Optional.of(new NativeFormRouter.Claim(WebFixture.plan(), URL)));
+        when(router.claim(any(), any())).thenReturn(Optional.of(new NativeFormRouter.Claim("fake-visit", WebFixture.plan(), URL, null)));
     }
 
     private void filter(HttpServletRequest request, MockHttpServletResponse response) throws Exception {
