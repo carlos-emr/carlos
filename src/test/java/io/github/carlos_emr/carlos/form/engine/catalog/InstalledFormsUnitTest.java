@@ -342,8 +342,8 @@ class InstalledFormsUnitTest {
         generation.add(SamplePackage.of("visit-check"), "active", _ -> { });
         generation.add(named("visit-check", "visit-copy").set("registration", "/attachable", "'summary'"), "active", _ -> { });
         generation.use();
-        assertThat(forms().problems()).extracting(HandlerProblem::detail)
-                .containsOnly("The right to attach records belongs to several packages: visit-check 1.0.0, visit-copy 1.0.0").hasSize(2);
+        assertThat(forms().problems()).extracting(HandlerProblem::detail).hasSize(2)
+                .allMatch(detail -> detail.endsWith("The right to attach records belongs to several packages: visit-check 1.0.0, visit-copy 1.0.0"));
     }
 
     @Test

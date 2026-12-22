@@ -65,7 +65,7 @@
           "when": {"$ref": "common.schema.json#/$defs/expression"},
           "effect": {"enum": ["enable", "show", "require", "lock"]},
           "otherwise": {"$comment": "What the clinician's own change does to answers that no longer apply. History is never cleared by opening it.", "enum": ["keep", "clear"]},
-          "on": {"$comment": "When a requirement is checked.", "type": "array", "uniqueItems": true, "items": {"enum": ["save", "complete", "print", "leavePage"]}},
+          "on": {"$comment": "When a requirement is checked. leavePage: before any other page opens. nextPage: only when the clinician goes on with Next.", "type": "array", "uniqueItems": true, "items": {"enum": ["save", "complete", "print", "leavePage", "nextPage"]}},
           "message": {"$ref": "common.schema.json#/$defs/message"}}}
     },
     "copies": {
@@ -82,7 +82,7 @@
           "valid": {"$comment": "Checked when it is false. A missing value counts as valid unless the expression says otherwise.", "$ref": "common.schema.json#/$defs/expression"},
           "items": {"type": "array", "maxItems": 200, "items": {"$ref": "common.schema.json#/$defs/linkId"}},
           "severity": {"$comment": "error refuses, confirm asks, warning informs.", "enum": ["error", "confirm", "warning"]},
-          "on": {"type": "array", "uniqueItems": true, "items": {"enum": ["change", "save", "complete", "print", "leavePage", "open"]}},
+          "on": {"$comment": "leavePage: before any other page opens. nextPage: only when the clinician goes on with Next.", "type": "array", "uniqueItems": true, "items": {"enum": ["change", "save", "complete", "print", "leavePage", "nextPage", "open"]}},
           "scope": {"$comment": "edited: only when one of the items was changed in this editor, so old answers never block a save.", "enum": ["edited", "always"]},
           "message": {"$ref": "common.schema.json#/$defs/message"}}}
     },
@@ -200,7 +200,9 @@
         {"required": ["group", "action"], "properties": {"do": {"const": "rows"}, "when": true, "group": {"$ref": "common.schema.json#/$defs/linkId"}, "action": {"enum": ["add", "remove", "up", "down", "fill"]},
            "from": {"$ref": "common.schema.json#/$defs/expression"}, "assign": {"type": "object", "additionalProperties": {"$ref": "common.schema.json#/$defs/expression"}}}, "additionalProperties": false},
         {"required": ["title"], "properties": {"do": {"const": "help"}, "when": true, "title": {"$ref": "common.schema.json#/$defs/message"}, "items": {"$ref": "layout.schema.json#/$defs/nodes"},
-           "asset": {"$ref": "common.schema.json#/$defs/assetPath"}}, "additionalProperties": false}
+           "asset": {"$ref": "common.schema.json#/$defs/assetPath"},
+           "window": {"$comment": "Show it in a window of its own that stays open beside the form.", "type": "object", "additionalProperties": false, "required": ["width", "height"],
+             "properties": {"width": {"type": "integer", "minimum": 200, "maximum": 4000}, "height": {"type": "integer", "minimum": 200, "maximum": 4000}}}}, "additionalProperties": false}
       ]
     }
   }
