@@ -9,6 +9,6 @@
     "province": "bc",
     "from_contract_sha256": "a5438cc9634b67f12c7f532a78661e0c3d115254e50d3e902b1f20d6d9b74087",
     "from_migrations_sha256": "0968ccc83d52bd44949c70eb6dad02b110ad8b655945834e590963f100a69147",
-    "to_contract_sha256": "a74029b9743f87836f418051088fa7f575d143cb9c295f35afc4f458d0d7bb43"
+    "to_contract_sha256": "b4ff1dffa419b56b2b4cab14b5148661c228ccc754a698fd124118f0b71c5a31"
   }
 ]
