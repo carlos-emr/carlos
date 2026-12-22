@@ -317,9 +317,10 @@ def unbuild(package):
         if name:
             form = {key: value for key, value in form.items() if key == 'pages' or primary[key] != value}
         else:
-            primary = form
+            primary, layout = form, attachment['layout']
         source[prefix + 'form.json'] = encode(form)
-        source[prefix + 'layout.json'] = encode(attachment['layout'])
+        if not name or attachment['layout'] != layout:
+            source[prefix + 'layout.json'] = encode(attachment['layout'])
         for role, link in companion_links(attachment):
             if shared.get(role) != link:
                 source[f'{prefix}{role}.json'] = package[link['path']]
