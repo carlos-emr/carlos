@@ -552,6 +552,7 @@ final class FakeClinic {
         private final Kind kind;
         private final Map<String, Port> input;
         private final List<Privilege> privileges;
+        private Map<String, ValueType> output = Map.of();
         Behaviour behaviour;
         final List<OperationContext> calls = new ArrayList<>();
         final List<Map<String, Object>> inputs = new ArrayList<>();
@@ -579,14 +580,20 @@ final class FakeClinic {
             return input;
         }
 
+        /** Declares the fields of the one row that it gives. The compiler needs their types. */
+        FakeOperation gives(Map<String, ValueType> fields) {
+            output = fields;
+            return this;
+        }
+
         @Override
         public Map<String, ValueType> output() {
-            return Map.of();
+            return output;
         }
 
         @Override
         public boolean rows() {
-            return true;
+            return output.isEmpty();
         }
 
         @Override

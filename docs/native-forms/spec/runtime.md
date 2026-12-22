@@ -45,10 +45,39 @@ A record is identified by `RecordRef(source, id)`: `source` is the inventory key
 
 1. The editor token resolves to patient, user, plan digest, base record, baseline fingerprint, appointment and the opening day. The browser sends none of these.
 2. `REQUIRED`, `READ_COMMITTED`: lock the `demographic` row, look for the receipt, lock and re-read the base record, compare the fingerprint. A different fingerprint is `409 stale`.
-3. Apply the patch to the stored answers. Recalculate what the changed answers feed. Check lengths, types, locked calculations, required answers and the `error` checks of the submission. A `confirm` check passes if the browser reports its id as accepted.
+3. Apply the patch to the stored answers. Recalculate what the changed answers feed. Check lengths, types, locked calculations, required answers and the `error` checks of the submission. A `confirm` check passes if the browser reports its id as accepted. The server decides which questions are open; an accepted check that does not fail now means that the browser is out of date and is refused (422).
 4. Append a revision through the backend, run the `effects` of the submission, write the receipt and release pin (`native_form_ledger`), read the new revision back and compare it exactly. Any failure rolls everything back.
 
 The same receipt with the same content returns the first result; with other content it is `409 conflict`. Drafts use the same patch, are private to the user and never appear in the chart.
+
+What the clinician was asked and has confirmed is kept with the revision: one row in `native_form_delivery` under the receipt of the save, effect `form:confirmed`, with the ids of the checks as its result.
+
+A release that `releaseProblem` names can be read and printed. Saving, drafts and operations are refused with 503, also for an editor that was opened before; a repeated receipt of an earlier save is still answered.
+
+### Results without their chart data
+
+A calculation can use the result of an operation, directly, through a derived value or through another calculation. The operation can be denied (the user may not see the data) or have failed (trying again can help).
+
+| Case | Rule |
+|---|---|
+| No input of the calculation changed | The stored answer stays, without a word. Opening a record never recalculates it |
+| An input changed | The stored answer stays visible, marked as not recalculated. The save is refused with 422 and an entry in `confirm` whose id is `calculation:<linkId>`. It succeeds when that id is in `accepted`, or when the calculation allows an override and the clinician entered a value |
+| New record | The answer stays missing, never zero, with the same question |
+| An input of the calculation is missing | This is not a failure. The declared empty result applies |
+
+The server finds these cases itself. An accepted `calculation:` id that was not needed is ignored, because the server can have data that the browser lacks, and the calculated result is stored. A timed save is refused instead of asked about; the browser keeps a private draft. A denied operation says that the information is not available to the user and nothing else about it.
+
+The server does not run operations again at save. It uses the results of the opening and of every later successful `invoke` of the same editor, so calculation and screen agree. The first success after a failure fills a new record; on a saved record it takes effect when an input changes.
+
+### Prefilled answers that are not saved yet
+
+A `page` or `offered` prefill is shown but is not part of a save until its page is saved or the clinician changes it. A result that comes from it waits with it, so a record never holds a new result without the answer behind it.
+
+### Open editors
+
+The token names an editor in the session of one user account. A session keeps the 64 forms that were used last; the token of an older one is refused with a message that says why, and the browser keeps the answers. After a save the previous token only repeats that save.
+
+An operation always receives the reference of the opened record, also for reading, printing and drafts. An operation that is meant for a new record, such as the clinician of an order, refuses when there is one.
 
 ### Tables
 

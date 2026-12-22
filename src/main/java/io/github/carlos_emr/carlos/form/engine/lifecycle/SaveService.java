@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore;
+import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore.Delivery;
 import io.github.carlos_emr.carlos.form.engine.store.DraftStore;
 import io.github.carlos_emr.carlos.form.engine.store.FormBackend;
 import io.github.carlos_emr.carlos.form.engine.store.FormLedger;
@@ -50,6 +51,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,6 +70,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class SaveService {
     private static final String REVISION = "revision";
+    /** Entry that names the checks and missing results that the clinician accepted with a save. No effect id contains a colon. */
+    static final String CONFIRMED = "form:confirmed";
     private static final String ENCOUNTER = "encounter.append@1";
     private final RecordLoader records;
     private final EditResolver edits;
@@ -174,6 +178,7 @@ public class SaveService {
         issues.addAll(evaluator.verifyValues(work, opening.stored(), answers));
         List<Issue> unresolved = evaluator.unresolved(work);
         var notices = new ArrayList<Notice>();
+        Set<String> confirmed = Set.of();
         if (request.timed()) {
             issues.addAll(unresolved);
             if (!issues.isEmpty()) throw refused(opening, issues, false);
@@ -185,7 +190,7 @@ public class SaveService {
             if (!issues.isEmpty()) throw refused(opening, issues, false);
             var questions = new ArrayList<>(findings.questions());
             questions.addAll(unresolved);
-            confirm(opening, questions, request.acceptedChecks());
+            confirmed = confirm(opening, questions, request.acceptedChecks());
             findings.warnings().forEach(text -> notices.add(new Notice("warning", text)));
         }
 
@@ -207,6 +212,10 @@ public class SaveService {
         RecordRef previous = base == null ? null : base.ref();
         ledger.write(new Receipt(receipt, editor.securityNo(), editor.providerNo(), opening.demographicNo(), saved.ref(), base == null ? 0 : base.ref().id(),
                 plan.id(), plan.edition(), plan.manifest(), command));
+        if (!confirmed.isEmpty()) {
+            deliveries.write(new Delivery(receipt, CONFIRMED, CONFIRMED, opening.demographicNo(), editor.securityNo(), editor.providerNo(), saved.ref(),
+                    DeliveryStore.State.ACKNOWLEDGED, command, null, InvocationService.text(confirmed.stream().map(id -> Map.<String, Object>of("check", id)).toList())));
+        }
         drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), previous);
         if (opening.draft() != null) drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), opening.draft().base());
 
@@ -238,15 +247,21 @@ public class SaveService {
         return opening.after(saved, request.page(), initial, waiting, offered);
     }
 
-    /** Accepted questions are compared with those that fail now: an acceptance of something else means that the browser is out of date. */
-    private void confirm(Opening opening, List<Issue> questions, Collection<String> accepted) throws FormRefusal {
+    /**
+     * Accepted questions are compared with those that fail now: an acceptance of something else means that the browser is out
+     * of date.
+     *
+     * @return what the clinician was asked and has confirmed
+     */
+    private Set<String> confirm(Opening opening, List<Issue> questions, Collection<String> accepted) throws FormRefusal {
         List<Issue> open = questions.stream().filter(question -> !accepted.contains(question.check())).toList();
         if (!open.isEmpty()) throw refused(opening, open, true);
-        var asked = new HashSet<String>();
+        var asked = new LinkedHashSet<String>();
         questions.forEach(question -> asked.add(question.check()));
         if (accepted.stream().anyMatch(id -> !asked.contains(id) && !id.startsWith(PlanEvaluator.CALCULATION))) {
             throw refusal(opening, Code.CHECK, "refusal.staleConfirm");
         }
+        return asked;
     }
 
     private static Map<String, String> columns(FormPlan plan, StoredRecord base, EvaluationContext context) {

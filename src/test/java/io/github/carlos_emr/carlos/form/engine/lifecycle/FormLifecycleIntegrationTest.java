@@ -1,0 +1,512 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.one;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.port;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
+import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PATIENT;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
+
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
+import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
+import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperation;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
+import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.State;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.StoreDatabase;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import java.math.BigDecimal;
+import java.nio.file.Path;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.Parameter;
+import org.junit.jupiter.params.ParameterizedClass;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.mock.web.MockHttpSession;
+
+/**
+ * Opening and saving through every service down to the rows of a real MariaDB, under each {@code sql_mode}. The rows are
+ * read by a connection of the test. The form is a compiled FAKE package with an order's clinician, a result that needs
+ * chart data, and an entry in the chart.
+ */
+@Tag("integration")
+@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
+@ParameterizedClass
+@ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.STRICT, StoreDatabase.TRADITIONAL})
+class FormLifecycleIntegrationTest {
+    private static final String FORM = "shape-map";
+    private static final String RECORDS = "formFakeShapes";
+    private static final String MARKS = "formFakeShapeMarks";
+    private static final String CELLS = "formFakeShapeCells";
+    private static final String CHART = "formFakeChart";
+
+    @Parameter
+    String mode;
+    @TempDir
+    Path directory;
+    private StoreDatabase database;
+    private FakeClinic site;
+    private FakeOperation orderer;
+    private FakeOperation rate;
+    private FakeOperation measure;
+
+    @BeforeEach
+    void prepare() throws Exception {
+        database = new StoreDatabase(mode);
+        database.script("/native-forms/samples/tables.sql");
+        // Columns that no question knows, of types that a careless copy changes.
+        database.sql("ALTER TABLE " + RECORDS + " ADD x_zero datetime NOT NULL DEFAULT '0000-00-00 00:00:00', ADD x_blob varbinary(20) DEFAULT NULL, ADD x_text varchar(40) DEFAULT NULL,"
+                + " ADD x_moment timestamp NULL DEFAULT NULL, ADD x_fine datetime(6) DEFAULT NULL, ADD x_real double DEFAULT NULL, ADD x_required varchar(20) NOT NULL, ADD x_count int(11) NOT NULL");
+        database.table("CREATE TABLE " + CHART + " (id int(10) NOT NULL AUTO_INCREMENT PRIMARY KEY, demographic_no int(10) NOT NULL, record_id int(10) DEFAULT NULL, receipt varchar(36) NOT NULL,"
+                + " type varchar(20) NOT NULL, content varchar(60) NOT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        database.grant("/native-forms/samples/inventory.json");
+        site = new FakeClinic(new FakeClinic.Stores(database.backends(), database.directory(), database.ledger(), database.drafts(), database.deliveries(),
+                database.transactions(), this::everything));
+        site.patient = PATIENT;
+        site.reads("measurement.history@1", (_, _) -> OperationResult.ok(List.of()), Map.of("types", new FormOperation.Port(ValueType.TEXTS, true, true),
+                "limit", new FormOperation.Port(ValueType.DECIMAL, false, true)));
+        measure = site.writes("measurement.append@1", Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true), "value", port(ValueType.TEXT, true),
+                "date", port(ValueType.DATE, false)));
+        measure.behaviour = (context, input) -> {
+            JdbcClient.create(database.dataSource()).sql("INSERT INTO " + CHART + " (demographic_no, record_id, receipt, type, content) VALUES (?, ?, ?, ?, ?)")
+                    .params(context.demographicNo(), context.record() == null ? null : context.record().id(), context.receipt(), input.get("type"), input.get("value")).update();
+            return OperationResult.ok(List.of());
+        };
+        // The rule of the host's operation: it names a clinician for a new order only.
+        orderer = site.reads("directory.orderingPractitioner@1", (context, _) -> {
+            if (context.record() != null) throw new OperationFailure("FAKE A saved order keeps its clinician.");
+            return one("name", "FAKE Dr " + context.user().getLoggedInProviderNo());
+        }, Map.of()).gives(Map.of("name", ValueType.TEXT));
+        rate = site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of(), new FormOperation.Privilege("_fakeRate", "r"))
+                .gives(Map.of("value", ValueType.DECIMAL));
+        site.forms.grants.add("_fakeRate:r");
+        FormPlan plan = compile(SamplePackage.of(FORM)
+                .set("manifest.json", "/requires/operations", "['directory.orderingPractitioner@1', 'fake.rate@1', 'measurement.append@1', 'measurement.history@1']")
+                .set("behaviour", "/prefill/-", "{'item': 'remark', 'value': {'result': 'orderer', 'field': 'name'}, 'record': 'always'}")
+                .set("behaviour", "/calculations/-", "{'item': 'area', 'value': {'mul': [{'item': 'edgeTop'}, {'result': 'rate', 'field': 'value'}]}}")
+                .set("behaviour", "/operations/orderer", "{'operation': 'directory.orderingPractitioner@1', 'load': 'open'}")
+                .set("behaviour", "/operations/rate", "{'operation': 'fake.rate@1', 'load': 'open'}")
+                .set("behaviour", "/operations/measureNow", "{'operation': 'measurement.append@1', 'input': {'type': 'FAKENOW', 'value': {'item': 'remark'}}}")
+                .set("behaviour", "/lifecycle", "{'autosave': {'mode': 'draft', 'seconds': 60}}"), "order");
+        site.forms.granted.put(plan.manifest(), Set.of("fakeShapes"));
+    }
+
+    @AfterEach
+    void close() throws Exception {
+        database.close();
+    }
+
+    private FormPlan compile(SamplePackage sample, String name) throws Exception {
+        Path target = directory.resolve(name);
+        sample.write(target);
+        return site.install(new DefaultPackageCompiler(new DefaultExpressionCompiler(), DeclaredOperations.facts(), site.catalogue()).compile(target));
+    }
+
+    // Rows, seen by the test's own connection
+
+    private Object everything() {
+        var rows = new LinkedHashMap<String, Object>();
+        for (String table : List.of(RECORDS, MARKS, CELLS, CHART)) rows.put(table, database.bytes(table, "1 = 1"));
+        for (String table : List.of("native_form_instance", "native_form_revision", "native_form_answer", "native_form_ledger", "native_form_draft", "native_form_delivery")) {
+            rows.put(table, database.bytes(table, "demographic_no = " + PATIENT));
+        }
+        return rows;
+    }
+
+    private int count(String table) {
+        String condition = table.startsWith("native") || table.equals(CHART) ? " WHERE demographic_no = " + PATIENT : "";
+        return Integer.parseInt(database.one("SELECT COUNT(*) FROM " + table + condition));
+    }
+
+    /** Rows of a record in another relation without the two columns that must differ. */
+    private List<Map<String, String>> children(String table, int record) {
+        List<Map<String, String>> rows = database.bytes(table, "shape_id = " + record + " ORDER BY id");
+        rows.forEach(row -> row.keySet().removeAll(List.of("id", "shape_id")));
+        return rows;
+    }
+
+    private TreeSet<String> changedColumns(int before, int after) {
+        Map<String, String> old = database.only(RECORDS, "ID = " + before);
+        Map<String, String> now = database.only(RECORDS, "ID = " + after);
+        assertThat(now).containsOnlyKeys(old.keySet());
+        var changed = new TreeSet<>(now.keySet());
+        changed.removeIf(column -> Objects.equals(old.get(column), now.get(column)));
+        return changed;
+    }
+
+    private OpenedForm open(int record) throws FormRefusal {
+        return site.open(FORM, record == 0 ? "new" : Integer.toString(record));
+    }
+
+    private Edit start() throws FormRefusal {
+        return edit(open(0).token());
+    }
+
+    /** A new order of the current user with 3 as length: the area is 3 times 2. */
+    private SaveOutcome order() throws FormRefusal {
+        return site.save(start().set("edgeTop", "3").set("shapeSize", "1").set("circleSeen", "true").page("page-1"));
+    }
+
+    /** What an earlier release left, with values that no answer can express. */
+    private int legacy() {
+        int id = database.sql("INSERT INTO " + RECORDS + " (demographic_no, provider_no, formCreated, formEdited, measured_on, shape_size, outline, edge_sum, area, remark, layout_version, old_label,"
+                + " x_zero, x_blob, x_text, x_moment, x_fine, x_real, x_required, x_count) VALUES (?, '101', '2015-01-02', '2015-01-02 10:00:00', '0000-00-00', '9', 2, 'n/a', 'about 4', 'O''Neil \"x\"  ', '1',"
+                + " 'FAKE \u00E9 ', '2020-02-31 00:00:00', x'00FF27', ' \u20AC \\\\ ', '2019-11-03 01:30:00', '2020-01-02 03:04:05.000100', 0.1, '', -1)", PATIENT);
+        for (Object[] mark : new Object[][] {{"circle", 2}, {"square", null}, {"unknown", 1}}) {
+            database.sql("INSERT INTO " + MARKS + " (shape_id, form_class, field_name, val) VALUES (?, 'FakeShapes', ?, ?)", id, mark[0], mark[1]);
+        }
+        database.sql("INSERT INTO " + CELLS + " (shape_id, page_no, row_no, col_no, content) VALUES (?, 1, 1, 1, '5'), (?, 1, 1, 2, ''), (?, 9, 9, 9, 'FAKE far')", id, id, id);
+        return id;
+    }
+
+    // 1. One answer changes, everything else stays
+
+    @Test
+    void shouldChangeOneColumn_ofARecordOfAnEarlierRelease() throws Exception {
+        int id = legacy();
+        Map<String, String> original = database.only(RECORDS, "ID = " + id);
+        OpenedForm opened = open(id);
+        assertThat(opened.initial()).isEmpty();
+
+        StoredRecord saved = site.save(edit(opened.token()).set("remark", "FAKE \u20AC")).record();
+
+        assertThat(changedColumns(id, saved.ref().id())).containsExactly("ID", "formEdited", "remark");
+        assertThat(database.one("SELECT remark FROM " + RECORDS + " WHERE ID = ?", saved.ref().id())).isEqualTo("FAKE \u20AC");
+        assertThat(children(MARKS, saved.ref().id())).isEqualTo(children(MARKS, id)).hasSize(3);
+        assertThat(children(CELLS, saved.ref().id())).isEqualTo(children(CELLS, id)).hasSize(3);
+        assertThat(database.only(RECORDS, "ID = " + id)).isEqualTo(original);
+        assertThat(open(saved.ref().id()).record().answers()).isEqualTo(saved.answers());
+    }
+
+    @Test
+    void shouldKeepEverythingElse_whenANewRecordIsReopenedAndEdited() throws Exception {
+        StoredRecord first = order().record();
+        assertThat(first.answers().values()).containsEntry("remark", Answer.of("FAKE Dr 101")).containsEntry("area", Answer.of("6")).containsEntry("measuredOn", Answer.of("2026-03-10"));
+        OpenedForm reopened = open(first.ref().id());
+        assertThat(reopened.record().answers()).isEqualTo(first.answers());
+
+        StoredRecord second = site.save(edit(reopened.token()).set("shapeSize", "3")).record();
+
+        assertThat(changedColumns(first.ref().id(), second.ref().id())).isSubsetOf("ID", "formEdited", "shape_size").contains("shape_size");
+        assertThat(children(MARKS, second.ref().id())).isEqualTo(children(MARKS, first.ref().id()));
+        assertThat(children(CELLS, second.ref().id())).isEqualTo(children(CELLS, first.ref().id()));
+        assertThat(open(second.ref().id()).record().answers()).isEqualTo(second.answers());
+        assertThat(count(RECORDS)).isEqualTo(2);
+    }
+
+    // 2. One submission gives one record
+
+    @Test
+    void shouldSaveOnce_whenTheSameSubmissionArrivesAgain() throws Exception {
+        Edit submission = start().set("edgeTop", "3").complete();
+        // A double click: both requests are on their way at the same moment.
+        List<String> clicks = together(List.of(() -> outcome(submission), () -> outcome(submission)));
+        assertThat(clicks).containsExactlyInAnyOrder("saved", "replayed");
+
+        // The reply was lost and the browser sends it again.
+        SaveOutcome retried = site.save(submission);
+
+        assertThat(retried.replayed()).isTrue();
+        assertThat(List.of(count(RECORDS), count("native_form_ledger"), count(CHART))).containsExactly(1, 1, 1);
+        assertThat(database.rows("SELECT record_id, receipt, type, content FROM " + CHART)).containsExactly(Map.of("record_id", Integer.toString(retried.record().ref().id()),
+                "receipt", submission.receipt, "type", "FAKELEN", "content", "3"));
+        assertThat(site.save(edit(retried.token()).set("shapeSize", "2")).record().answers().values()).containsEntry("edgeTop", Answer.of("3")).containsEntry("shapeSize", Answer.of("2"));
+    }
+
+    @Test
+    void shouldRefuseOtherContent_forAUsedReceiptOrEditor() throws Exception {
+        Edit submission = start().set("edgeTop", "3");
+        site.save(submission);
+
+        assertThat(site.refused(edit(submission.request().token()).set("edgeTop", "4").receipt(submission.receipt)).code()).isEqualTo(Code.CONFLICT);
+        assertThat(site.refused(edit(submission.request().token()).set("edgeTop", "4")).code()).isEqualTo(Code.STALE);
+        assertThat(count(RECORDS)).isEqualTo(1);
+    }
+
+    // 3. Two editors on one record
+
+    private String outcome(Edit edit) throws Exception {
+        try {
+            return site.save(edit).replayed() ? "replayed" : "saved";
+        } catch (FormRefusal refusal) {
+            return refusal.code().toString();
+        }
+    }
+
+    private static List<String> together(List<Callable<String>> requests) throws Exception {
+        var start = new CountDownLatch(1);
+        try (var threads = Executors.newFixedThreadPool(requests.size())) {
+            var running = requests.stream().map(request -> threads.submit(() -> {
+                start.await();
+                return request.call();
+            })).toList();
+            start.countDown();
+            var results = new ArrayList<String>();
+            for (var each : running) results.add(each.get());
+            return results;
+        }
+    }
+
+    @Test
+    void shouldRefuseTheSecondSave_andKeepItsUnsavedWork() throws Exception {
+        int id = order().record().ref().id();
+        var other = FakeClinic.user("202", 22);
+        var otherSession = new MockHttpSession();
+        String mine = open(id).token();
+        String theirs = site.lifecycle.open(other, otherSession, request(Integer.toString(id))).token();
+        site.lifecycle.draft(other, otherSession, theirs, new AnswerPatch(values("edgeLeft", "7"), Map.of()));
+        site.save(edit(mine).set("shapeSize", "2"));
+
+        Object before = everything();
+        FormRefusal refusal = catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(other, otherSession, edit(theirs).set("edgeLeft", "7").request()));
+        assertThat(refusal.code()).isEqualTo(Code.STALE);
+        assertThat(everything()).isEqualTo(before);
+
+        // The newest record offers the work again, and saving it loses neither change.
+        OpenedForm newest = site.lifecycle.open(other, otherSession, request("latest"));
+        assertThat(newest.record().ref().id()).isGreaterThan(id);
+        assertThat(newest.draft().values()).isEqualTo(values("edgeLeft", "7"));
+        assertThat(newest.notices()).isNotEmpty();
+        SaveOutcome merged = site.lifecycle.save(other, otherSession, edit(newest.token()).set("edgeLeft", "7").request());
+        assertThat(merged.record().answers().values()).containsEntry("shapeSize", Answer.of("2")).containsEntry("edgeLeft", Answer.of("7")).containsEntry("edgeTop", Answer.of("3"));
+        assertThat(count("native_form_draft")).isZero();
+    }
+
+    /** As on two servers: two sessions share nothing but the database. */
+    @Test
+    void shouldSaveOne_whenTwoSessionsSaveAtTheSameMoment() throws Exception {
+        int id = order().record().ref().id();
+        var requests = new ArrayList<Callable<String>>();
+        for (int account = 21; account <= 24; account++) {
+            var user = FakeClinic.user("20" + account % 10, account);
+            var session = new MockHttpSession();
+            Edit edit = edit(site.lifecycle.open(user, session, request(Integer.toString(id))).token()).set("edgeLeft", Integer.toString(account));
+            requests.add(() -> {
+                try {
+                    site.lifecycle.save(user, session, edit.request());
+                    return "saved";
+                } catch (FormRefusal refusal) {
+                    return refusal.code().toString();
+                }
+            });
+        }
+
+        assertThat(together(requests)).containsExactlyInAnyOrder("saved", "STALE", "STALE", "STALE");
+        assertThat(count(RECORDS)).isEqualTo(2);
+        assertThat(count("native_form_ledger")).isEqualTo(2);
+    }
+
+    private static OpenRequest request(String record) {
+        return new OpenRequest(FORM, PATIENT, record, null, null, null, null, Map.of(), false);
+    }
+
+    // 4. A saved order keeps its clinician
+
+    @Test
+    void shouldKeepTheClinician_whenAnotherUserOpensPrintsOrEdits() throws Exception {
+        int id = order().record().ref().id();
+        site.user = FakeClinic.user("202", 22);
+        orderer.calls.clear();
+
+        OpenedForm opened = open(id);
+        site.lifecycle.open(site.user, site.session, new OpenRequest(FORM, PATIENT, Integer.toString(id), null, null, null, null, Map.of(), true));
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, PATIENT, Integer.toString(id), null, null, null, "map", null));
+        site.lifecycle.invoke(site.user, site.session, opened.token(), "orderer", Map.of(), null);
+        int edited = site.save(edit(opened.token()).set("shapeSize", "3").complete()).record().ref().id();
+
+        assertThat(orderer.calls).hasSize(4).allMatch(call -> call.record() != null);
+        assertThat(opened.record().answers().values()).containsEntry("remark", Answer.of("FAKE Dr 101"));
+        assertThat(opened.initial()).doesNotContainKey("remark");
+        assertThat(site.printed).singleElement().satisfies(printed -> assertThat(printed.answers().values()).containsEntry("remark", Answer.of("FAKE Dr 101")));
+        assertThat(database.rows("SELECT remark, provider_no FROM " + RECORDS + " ORDER BY ID")).containsExactly(Map.of("remark", "FAKE Dr 101", "provider_no", "101"),
+                Map.of("remark", "FAKE Dr 101", "provider_no", "202"));
+        assertThat(changedColumns(id, edited)).isSubsetOf("ID", "formEdited", "provider_no", "shape_size");
+    }
+
+    // 5. Chart data that cannot be read
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldAskBeforeKeepingAResult_whenItsOperationHasNoAnswer(boolean denied) throws Exception {
+        int id = order().record().ref().id();
+        if (denied) site.forms.grants.remove("_fakeRate:r");
+        else rate.behaviour = (_, _) -> {
+            throw new OperationFailure("FAKE failure");
+        };
+
+        OpenedForm opened = open(id);
+        assertThat(opened.results().get("rate").state()).isEqualTo(denied ? State.DENIED : State.FAILED);
+        int unrelated = site.save(edit(opened.token()).set("shapeSize", "3")).record().ref().id();
+        assertThat(changedColumns(id, unrelated)).doesNotContain("area");
+
+        Edit edit = edit(open(unrelated).token()).set("edgeTop", "4");
+        assertThat(site.refused(edit).issues()).extracting(Issue::item, Issue::check, Issue::confirmable)
+                .containsExactly(tuple("area", "calculation:area", true));
+        int accepted = site.save(edit.accept("calculation:area")).record().ref().id();
+        assertThat(database.one("SELECT area FROM " + RECORDS + " WHERE ID = ?", accepted)).isEqualTo("6");
+        assertThat(database.rows("SELECT record_id, provider_no, result, delivery_state FROM native_form_delivery WHERE receipt_id = ?", edit.receipt)).containsExactly(
+                Map.of("record_id", Integer.toString(accepted), "provider_no", "101", "result", "[{\"check\":\"calculation:area\"}]", "delivery_state", "ACKNOWLEDGED"));
+
+        if (denied) site.forms.grants.add("_fakeRate:r");
+        else rate.behaviour = (_, _) -> one("value", new BigDecimal("2"));
+        int calculated = site.save(edit(open(accepted).token()).set("edgeTop", "5")).record().ref().id();
+        assertThat(database.one("SELECT area FROM " + RECORDS + " WHERE ID = ?", calculated)).isEqualTo("10");
+    }
+
+    // 6. A release that can only be read
+
+    @Test
+    void shouldReadAndPrintOnly_whenTheReleaseHasAProblem() throws Exception {
+        SaveOutcome saved = order();
+        String token = saved.token();
+        String fresh = open(0).token();
+        site.forms.releaseProblems.put(saved.record().manifest(), HandlerProblem.of(HandlerState.REVOKED, FORM, "FAKE", "FAKE reason"));
+        Object before = everything();
+
+        for (Edit edit : List.of(edit(token).set("shapeSize", "2"), edit(fresh).set("shapeSize", "2").complete())) assertThat(site.refused(edit).code()).isEqualTo(Code.UNAVAILABLE);
+        for (String each : List.of(token, fresh)) {
+            assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.draft(site.user, site.session, each, new AnswerPatch(values("edgeTop", "9"), Map.of()))).code())
+                    .isEqualTo(Code.UNAVAILABLE);
+            for (String operation : List.of("rate", "measureNow")) {
+                assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.invoke(site.user, site.session, each, operation, Map.of(), UUID.randomUUID().toString())).code())
+                        .as(operation).isEqualTo(Code.UNAVAILABLE);
+            }
+        }
+        OpenedForm opened = open(saved.record().ref().id());
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, PATIENT, Integer.toString(saved.record().ref().id()), null, null, null, "map", null));
+
+        assertThat(opened.token()).isNull();
+        assertThat(opened.record().answers()).isEqualTo(saved.record().answers());
+        assertThat(opened.notices()).isNotEmpty();
+        assertThat(site.printed).hasSize(1);
+        assertThat(everything()).isEqualTo(before);
+    }
+
+    // 7. All or nothing
+
+    @ParameterizedTest
+    @ValueSource(strings = {"refused", "denied", "broken", "database"})
+    void shouldRollBackEverything_whenTheChartEntryFails(String how) throws Exception {
+        String token = order().token();
+        site.lifecycle.draft(site.user, site.session, token, new AnswerPatch(values("edgeTop", "8"), Map.of()));
+        FakeClinic.Behaviour writes = measure.behaviour;
+        measure.behaviour = (context, input) -> {
+            writes.run(context, input);
+            assertThat(JdbcClient.create(database.dataSource()).sql("SELECT COUNT(*) FROM " + CHART).query(Integer.class).single()).isEqualTo(1);
+            return switch (how) {
+                case "refused" -> throw new OperationFailure("FAKE The chart refuses this entry.");
+                case "denied" -> throw new SecurityException("missing required sec object (_measurement)");
+                case "broken" -> throw new IllegalStateException("FAKE");
+                default -> {
+                    JdbcClient.create(database.dataSource()).sql("INSERT INTO formFakeNowhere VALUES (1)").update();
+                    yield null;
+                }
+            };
+        };
+        Edit edit = edit(token).set("edgeTop", "8").complete();
+        Object before = everything();
+
+        Exception failure = catchThrowableOfType(Exception.class, () -> site.save(edit));
+
+        assertThat(failure).isNotNull();
+        if (failure instanceof FormRefusal refusal) assertThat(refusal.code()).isEqualTo(how.equals("refused") ? Code.CHECK : how.equals("denied") ? Code.DENIED : Code.UNAVAILABLE);
+        else assertThat(failure).isInstanceOf(SecurityException.class);
+        assertThat(everything()).isEqualTo(before);
+        assertThat(count("native_form_draft")).isEqualTo(1);
+
+        // The same request succeeds when the chart accepts the entry again.
+        measure.behaviour = writes;
+        assertThat(site.save(edit).replayed()).isFalse();
+        assertThat(List.of(count(RECORDS), count("native_form_ledger"), count(CHART), count("native_form_draft"))).containsExactly(2, 2, 1, 0);
+    }
+
+    @Test
+    void shouldWriteAConfirmedEntryOnce_andRecordItsResult() throws Exception {
+        String token = order().token();
+        String receipt = UUID.randomUUID().toString();
+
+        site.lifecycle.invoke(site.user, site.session, token, "measureNow", Map.of(), receipt);
+        site.lifecycle.invoke(site.user, site.session, token, "measureNow", Map.of(), receipt);
+
+        assertThat(database.rows("SELECT type, content FROM " + CHART)).containsExactly(Map.of("type", "FAKENOW", "content", "FAKE Dr 101"));
+        assertThat(count("native_form_delivery")).isEqualTo(1);
+    }
+
+    // The engine's own tables
+
+    @Test
+    void shouldKeepRowsAndAnswers_inTheGenericStore() throws Exception {
+        site.facts.putAll(Map.of("patient.formattedName", "FAKE-Smith, FAKE-Ann", "patient.birthDate", LocalDate.of(1980, 1, 1)));
+        compile(SamplePackage.of("visit-check"), "visit");
+        OpenedForm opened = site.open("visit-check", "new");
+        String group = opened.plan().groups().keySet().iterator().next();
+        String item = opened.plan().groups().get(group).items().getFirst();
+        Edit first = edit(opened.token()).set("comfortScore", "7").set("mobilityScore", "5").rows(group, row("new-1", item, "FAKE \u4E2D \uD83D\uDE00"), row("new-2", item, "FAKE two"));
+        StoredRecord saved = site.save(first).record();
+        assertThat(saved.answers().values()).containsEntry("totalScore", Answer.of("12"));
+
+        OpenedForm reopened = site.open("visit-check", Integer.toString(saved.ref().id()));
+        assertThat(reopened.record().answers()).isEqualTo(saved.answers());
+        var keys = saved.answers().rows().get(group).stream().map(row -> row.key()).toList();
+        assertThat(keys).hasSize(2).doesNotHaveDuplicates().noneMatch(key -> key.startsWith("new-"));
+        StoredRecord edited = site.save(edit(reopened.token()).rows(group, row(keys.get(1)), row(keys.get(0)))).record();
+
+        assertThat(edited.answers().values()).isEqualTo(saved.answers().values());
+        assertThat(edited.answers().rows().get(group)).isEqualTo(saved.answers().rows().get(group).reversed());
+        assertThat(site.save(first).replayed()).isTrue();
+        assertThat(site.refused(edit(reopened.token()).set("comfortScore", "1")).code()).isEqualTo(Code.STALE);
+        assertThat(count("native_form_revision")).isEqualTo(2);
+    }
+}

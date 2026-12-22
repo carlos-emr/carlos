@@ -131,7 +131,7 @@ public class InvocationService {
         return new FormContext(opening.known(null, opening.page(), new WorkLimit()), new AnswerState(opening.shown()));
     }
 
-    private static String text(List<Map<String, Object>> rows) {
+    static String text(List<Map<String, Object>> rows) {
         try {
             return JSON.writeValueAsString(rows);
         } catch (JsonProcessingException failure) {
