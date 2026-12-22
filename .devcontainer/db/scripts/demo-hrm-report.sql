@@ -1,4 +1,4 @@
--- SPDX-License-Identifier: GPL-2.0-or-later
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- Copyright (C) 2026 CARLOS Contributors
 
 -- Point one demo HRM report at the shipped fixture file.
