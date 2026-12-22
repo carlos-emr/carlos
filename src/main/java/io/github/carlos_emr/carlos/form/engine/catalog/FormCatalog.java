@@ -46,6 +46,16 @@ public interface FormCatalog {
 
     List<HandlerProblem> problems();
 
+    /** Why no active form opens the records of a source that the policy grants to an installed package. */
+    default Optional<HandlerProblem> sourceProblem(String source) {
+        return Optional.empty();
+    }
+
+    /** Every package that the policy names, in its order. */
+    default List<Installed> installed() {
+        return List.of();
+    }
+
     /** Form and entry for an original address, with the parameters it stands for. */
     Optional<Route> route(String path, Map<String, String[]> parameters);
 
@@ -57,6 +67,13 @@ public interface FormCatalog {
 
     /** Source keys that the site granted to this package. */
     Set<String> grantedSources(String manifest);
+
+    /**
+     * @param state {@code active}, {@code history} or {@code revoked}
+     * @param required the site expects this form
+     * @param problem null when the package can be used
+     */
+    record Installed(String formId, String release, String manifest, String state, boolean required, Set<String> sources, HandlerProblem problem) { }
 
     record Route(FormPlan plan, String entry, String page, String patient, String record, String view) { }
 }

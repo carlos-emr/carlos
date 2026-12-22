@@ -19,7 +19,11 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /** Lists saved records of a patient without any package. A failure is an exception, never an empty list. */
@@ -40,4 +44,47 @@ public interface RecordDirectory {
 
     /** Label of a form that has records although nothing is installed. */
     Optional<String> releaseLabel(String formKey);
+
+    /** Restrictions of the last used release, so that a removed package does not reveal its records. */
+    default Optional<HistorySource.Access> releaseAccess(String formKey) {
+        return Optional.empty();
+    }
+
+    /**
+     * Records of many sources of one chart, by source key. A source that cannot be read has its own failure and does not
+     * affect the others. The chart calls this with every known source, so an implementation should not need a query each.
+     */
+    default Map<String, SourceRecords> chartRecords(Collection<HistorySource> sources, int demographicNo) {
+        Map<String, SourceRecords> found = new LinkedHashMap<>();
+        for (HistorySource source : sources) {
+            try {
+                found.put(source.key(), new SourceRecords(sourceRecords(source, demographicNo), null));
+            } catch (StorageMismatch mismatch) {
+                found.put(source.key(), new SourceRecords(List.of(), mismatch));
+            } catch (RuntimeException failure) {
+                found.put(source.key(), new SourceRecords(List.of(), new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "cannot be read")));
+            }
+        }
+        return found;
+    }
+
+    /** Totals of one source over all charts, for administration. */
+    default Usage usage(HistorySource source) throws StorageMismatch {
+        throw new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "not counted");
+    }
+
+    /** Totals of engine records over all charts by manifest. */
+    default Map<String, Usage> releaseUsage() {
+        return Map.of();
+    }
+
+    /** Unfinished work of operations by state. */
+    default Map<String, Long> deliveries() {
+        return Map.of();
+    }
+
+    /** {@code failure} is null when the list is complete. */
+    record SourceRecords(List<RecordSummary> records, StorageMismatch failure) { }
+
+    record Usage(long records, LocalDateTime lastSaved) { }
 }
