@@ -71,7 +71,7 @@ class EpisodeOperationsTest {
     @Test
     void shouldReadOpenEpisode_ofItsType() throws Exception {
         var open = episode(3, "RH", PATIENT, "2");
-        when(episodes.findActiveByWorkflowTypeAndDemographicNo("RH", PATIENT)).thenReturn(List.of(open));
+        when(episodes.findOpen("RH", PATIENT)).thenReturn(List.of(open));
 
         assertThat(current.execute(fixture.reading(), Map.of("type", "RH")).rows()).containsExactly(Map.of("id", "3", "state", "2", "closed", false,
                 "providerNumber", "202", "startDate", LocalDate.of(2026, 1, 1), "dueDate", LocalDate.of(2026, 9, 1)));
@@ -98,7 +98,7 @@ class EpisodeOperationsTest {
     @Test
     void shouldNotChoose_betweenTwoOpenEpisodes() {
         var both = List.of(episode(3, "RH", PATIENT, "2"), episode(4, "RH", PATIENT, "1"));
-        when(episodes.findActiveByWorkflowTypeAndDemographicNo("RH", PATIENT)).thenReturn(both);
+        when(episodes.findOpen("RH", PATIENT)).thenReturn(both);
         assertThatThrownBy(() -> current.execute(fixture.reading(), Map.of("type", "RH"))).isInstanceOf(OperationFailure.class)
                 .hasMessageContaining("More than one");
     }
@@ -112,7 +112,7 @@ class EpisodeOperationsTest {
         latest.setCreateDateTime(Row.stored(LocalDate.of(2026, 2, 1)));
         latest.setCompletionDate(java.sql.Date.valueOf("0001-01-01"));
         var all = List.of(undated, latest, episode(4, type, PATIENT, "3"), episode(3, type, PATIENT, "1"));
-        when(episodes.findActiveByWorkflowTypeAndDemographicNo(type, PATIENT)).thenReturn(all);
+        when(episodes.findOpen(type, PATIENT)).thenReturn(all);
 
         var result = list.execute(fixture.reading(), Map.of("type", type));
 
@@ -241,7 +241,7 @@ class EpisodeOperationsTest {
     @Test
     void shouldRefuseAdvance_whenStateOrEpisodeIsNotAllowed() {
         var open = episode(3, "RH", PATIENT, "2");
-        when(episodes.findActiveByWorkflowTypeAndDemographicNo("RH", PATIENT)).thenReturn(List.of(open));
+        when(episodes.findOpen("RH", PATIENT)).thenReturn(List.of(open));
         var states = List.of("1", "2");
         assertThatThrownBy(() -> fixture.write(advance, Map.of("type", "RH", "states", states, "state", "9", "id", "3"))).isInstanceOf(OperationFailure.class);
         assertThatThrownBy(() -> fixture.write(advance, Map.of("type", "RH", "states", states, "state", "1"))).hasMessageContaining("Reload");

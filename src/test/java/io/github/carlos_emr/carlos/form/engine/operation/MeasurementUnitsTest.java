@@ -61,6 +61,10 @@ class MeasurementUnitsTest {
             umol/L | in mmol/L                                | mmol/L
             umol/L | in µmol/L                                | none
             kg     | in kg or lbs                             | kg/lbs
+            mmol/L | mEq/L                                    | mEq/L
+            mmol/L | ug/dL                                    | ug/dL
+            mmol/L | mcg/L                                    | mcg/L
+            ug/L   | mcg/L                                    | none
             """)
     void shouldNameAnotherUnit_ofTheSameQuantity(String question, String instruction, String other) {
         assertThat(MeasurementUnits.other(question, instruction)).isEqualTo(other);
@@ -71,6 +75,21 @@ class MeasurementUnitsTest {
             "at 2 cm above navel", "background", "in clinic", "installed"})
     void shouldNameNothing_whenTheInstructionHasNoOtherUnitForAWeight(String instruction) {
         assertThat(MeasurementUnits.other("kg", instruction)).isNull();
+    }
+
+    /** What a laboratory sends is a unit alone, so it can be compared with one of any quantity. */
+    @ParameterizedTest
+    @CsvSource({"mmol/L, mg/dL, true", "mmol/L, MMOL/L, false", "mmol/L, mEq/L, true", "mmol/L, ug/dL, true", "ug/L, mcg/L, false", "ug/L, mcg/dL, true", "kg, mmol/L, true", "mmol/L, IU/L, false", "IU/L, mmol/L, false"})
+    void shouldTellTwoUnitsApart_onlyWhenItKnowsBoth(String question, String laboratory, boolean isOther) {
+        assertThat(MeasurementUnits.isOther(question, laboratory)).isEqualTo(isOther);
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"in mmol/L (nn.n) Range:1.5-30.0, mmol/L", "in cm (nnn) Range:40-500 Interval:3mo., cm", "in kg, kg", "C(for Celsius), C", "percent Range 20-50, percent",
+            "at 2 cm above navel, cm", "in kg or lbs, none", "in mg/mmol, none", "mg/24h (nnn.n) Range:0-500, none", "(n.nn) Range:0.04-0.20 Target:<0.07 Interval:3-6mo., none", "INR Blood Work, none",
+            "monitor every 1-3 year, none", "fL Range 82-98, none", "mm/h Range under 20, none", "any, none", "unitless, none", "'', none"})
+    void shouldFindTheUnitOfAnInstruction_whenItNamesOne(String instruction, String unit) {
+        assertThat(MeasurementUnits.named(instruction)).isEqualTo(unit == null ? "" : unit);
     }
 
     @Test

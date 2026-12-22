@@ -68,6 +68,11 @@ record ResultStatus(String name, String words) {
         return UNFINISHED.equals(name);
     }
 
+    /** Final or corrected. Without a status nobody knows it. */
+    boolean isFinished() {
+        return equals(FINAL) || isCorrected();
+    }
+
     boolean isCorrected() {
         return equals(CORRECTED);
     }

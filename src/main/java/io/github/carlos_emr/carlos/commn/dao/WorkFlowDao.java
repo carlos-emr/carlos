@@ -67,4 +67,14 @@ public interface WorkFlowDao extends AbstractDao<WorkFlow> {
     List<WorkFlow> findActiveByWorkflowType(String type);
 
     List<WorkFlow> findActiveByWorkflowTypeAndDemographicNo(String type, String demographicNo);
+
+    /**
+     * Finds every workflow of a patient that is not closed. Unlike {@link #findActiveByWorkflowTypeAndDemographicNo}, it also
+     * finds one without a state: the column can be empty, and nobody has closed such a workflow either.
+     *
+     * @param type String type of the workflow
+     * @param demographicNo String patient identifier
+     * @return List of the workflows, empty when there is none
+     */
+    List<WorkFlow> findOpen(String type, String demographicNo);
 }

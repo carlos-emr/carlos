@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.commn.model.Measurement;
+import io.github.carlos_emr.carlos.form.engine.operation.ResultVersions.Objection;
 import java.time.LocalDate;
 import java.util.Date;
 import java.util.Objects;
@@ -29,16 +30,30 @@ import java.util.stream.Stream;
 /**
  * A measurement with what laboratories say about it.
  *
+ * @param observed when it was taken, or null when that is not recorded
  * @param unit that the laboratory named, or null
  * @param status null when no laboratory gave one
- * @param objection why the value must not be used, as part of a sentence, or null when nothing speaks against it
+ * @param objection why the value must not be used, or null when nothing speaks against it
  * @param remark what the clinician has to know beside the reading, in whole sentences, or null
  */
-record ChartReading(Measurement measurement, String unit, ResultStatus status, String objection, String remark) {
-    static ChartReading of(Measurement measurement, String unit, ResultStatus status, ResultVersions.Objection other) {
-        var reason = other == null ? null : other.reason();
-        var objection = status != null && status.isWithdrawn() ? status.withdrawal() : reason;
-        return new ChartReading(measurement, unit, status, objection, objection == null ? own(status) : "This result is not offered, because " + objection + '.');
+record ChartReading(Measurement measurement, Date observed, String unit, ResultStatus status, Objection objection, String remark) {
+    /** @param other what another result says against this one, or null */
+    static ChartReading of(Measurement measurement, ReadingDetails details, Objection other) {
+        var stored = details.text(measurement, ResultStatus.KEY);
+        var status = stored == null ? null : ResultStatus.of(stored);
+        var observed = details.observed(measurement);
+        var objection = other;
+        if (status != null && status.isWithdrawn()) {
+            objection = new Objection(Objection.WITHDRAWN, status.withdrawal());
+        } else if (observed == null && details.isReported(measurement)) {
+            var arrived = Row.day(measurement.getCreateDate());
+            objection = new Objection(Objection.DATE, (arrived == null ? "its report" : "the report that arrived on " + arrived) + " has no readable time for it");
+        }
+        return new ChartReading(measurement, observed, details.text(measurement, ReadingDetails.UNIT), status, objection, objection == null ? own(status) : notOffered(objection.reason()));
+    }
+
+    static String notOffered(String reason) {
+        return "This result is not offered, because " + reason + '.';
     }
 
     private static String own(ResultStatus status) {
@@ -48,34 +63,39 @@ record ChartReading(Measurement measurement, String unit, ResultStatus status, S
         return status.isUnfinished() ? "This laboratory result is not final (" + status.quoted() + ")." : "The laboratory gave this result the status " + status.quoted() + '.';
     }
 
-    /** When the measurement was taken, or null when that is not recorded. The database driver reads a zero date as a day of the year 1. */
-    static Date observed(Measurement measurement) {
-        var day = Row.day(measurement.getDateObserved());
-        return day == null || day.getYear() <= 1 ? null : measurement.getDateObserved();
-    }
-
-    /** Value and unit as they were filed, or null. The measuring instruction tells the unit where there is one. */
+    /**
+     * Value and unit as they were filed, or null. A laboratory names its unit. For other readings the measuring instruction tells it, and
+     * the filing of a report writes the one of the clinic, whatever the laboratory sent.
+     */
     String reading() {
         var value = Row.blankToNull(measurement.getDataField());
-        var instruction = Row.blankToNull(measurement.getMeasuringInstruction());
-        return value == null ? null : Stream.of(value, instruction == null ? unit : instruction).filter(Objects::nonNull).collect(Collectors.joining(" "));
+        return value == null ? null : Stream.of(value, unit == null ? Row.blankToNull(measurement.getMeasuringInstruction()) : unit).filter(Objects::nonNull).collect(Collectors.joining(" "));
     }
 
     LocalDate day() {
-        return Row.day(observed(measurement));
+        return Row.day(observed);
     }
 
     boolean isWithdrawn() {
         return status != null && status.isWithdrawn();
     }
 
+    /** Whether the clinician has to hear of it beside {@code offered}. The usual way from a preliminary result to the final one is no news. */
+    boolean isMissedBeside(ChartReading offered, boolean isNewer) {
+        if (objection == null || Objection.UNFINISHED.equals(objection.issue())) return false;
+        if (isNewer || day() != null && day().equals(offered.day())) return true;
+        // Nobody knows how old it is, only that the test was done before the report arrived.
+        var arrived = Row.day(measurement.getCreateDate());
+        return day() == null && (arrived == null || offered.day() == null || !arrived.isBefore(offered.day()));
+    }
+
     ChartReading remarking(String more) {
-        return new ChartReading(measurement, unit, status, objection, remark == null ? more : remark + ' ' + more);
+        return new ChartReading(measurement, observed, unit, status, objection, remark == null ? more : remark + ' ' + more);
     }
 
     /** For a list of what is not offered. The number of a withdrawn result is not repeated: it can be the one of another patient. */
     String leftOut() {
-        return (isWithdrawn() ? "a result" : reading()) + (day() == null ? "" : " of " + day()) + " (" + objection + ')';
+        return (isWithdrawn() ? "a result" : reading()) + (day() == null ? "" : " of " + day()) + " (" + objection.reason() + ')';
     }
 
     @Override

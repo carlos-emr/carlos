@@ -34,6 +34,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -231,6 +232,25 @@ public class WorkFlowDaoIntegrationTest extends CarlosTestBase {
             for (int i = 0; i < expectedResult.size(); i++) {
                 assertThat(result.get(i)).isEqualTo(expectedResult.get(i));
             }
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should find a workflow without a state among the open ones")
+        void shouldFindOpenWorkFlows_withoutAState() {
+            var open = new ArrayList<WorkFlow>();
+            for (var state : Arrays.asList("B", null, "", "C")) {
+                var workflow = new WorkFlow();
+                workflow.setWorkflowType("alpha");
+                workflow.setCurrentState(state);
+                workflow.setDemographicNo("100");
+                dao.persist(workflow);
+                if (!"C".equals(state)) open.add(workflow);
+            }
+
+            assertThat(dao.findOpen("alpha", "100")).containsExactlyInAnyOrderElementsOf(open);
+            assertThat(dao.findOpen("alpha", "200")).isEmpty();
+            assertThat(dao.findOpen("bravo", "100")).isEmpty();
         }
     }
 }

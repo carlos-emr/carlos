@@ -77,7 +77,7 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
             return List.of(new Row().text("id", id).text("state", episode.getCurrentState()).map());
         }
         var patient = Integer.toString(context.demographicNo());
-        if (!episodes.findActiveByWorkflowTypeAndDemographicNo(type, patient).isEmpty()) {
+        if (!episodes.findOpen(type, patient).isEmpty()) {
             throw new OperationFailure("An episode of this kind was opened after this form. Reload the form.");
         }
         var episode = new WorkFlow();

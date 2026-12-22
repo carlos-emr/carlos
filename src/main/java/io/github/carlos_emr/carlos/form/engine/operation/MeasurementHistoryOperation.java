@@ -61,7 +61,7 @@ class MeasurementHistoryOperation extends MeasurementRead {
         var since = input.date("since");
         var until = input.date("until");
         var wanted = wanted(input);
-        var found = readings(context, wanted).stream().filter(reading -> {
+        var found = readings(context, wanted, false).stream().filter(reading -> {
             var day = reading.day();
             return day == null ? since == null && until == null : (since == null || !day.isBefore(since)) && (until == null || !day.isAfter(until));
         }).sorted(newestBy(ChartReading::observed)).toList();
@@ -75,8 +75,7 @@ class MeasurementHistoryOperation extends MeasurementRead {
     String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
         var told = super.unshown(context, input, rows);
         if (input.date("since") == null && input.date("until") == null) return told;
-        var wanted = wanted(input);
-        var undated = ofTypes(context, wanted).stream().filter(reading -> ChartReading.observed(reading) == null && wanted.stream().anyMatch(one -> one.fits(reading))).count();
+        long undated = undated(context, wanted(input));
         return sentences(Stream.of(told, undated == 0 ? null : undated == 1 ? "1 reading without a date is not listed." : undated + " readings without a date are not listed."));
     }
 }

@@ -99,6 +99,23 @@ class EpisodeDatesIntegrationTest {
         }
     }
 
+    /** The column can be empty, and nobody has closed such an episode. */
+    @Test
+    void shouldNotOpenASecondEpisode_besideOneWithoutAState() throws Exception {
+        episode("2026-09-01");
+        chart.sql.update("UPDATE workflow SET current_state = NULL WHERE ID = ?", EPISODE);
+        assertThat(episodes.findActiveByWorkflowTypeAndDemographicNo("FAKE-rehab", Integer.toString(OperationFixture.PATIENT))).as("what older screens find").isEmpty();
+
+        for (var operation : List.of(new EpisodeCurrentOperation(fixture.security, episodes), new EpisodeListOperation(fixture.security, episodes))) {
+            assertThat(operation.execute(fixture.reading(), Map.of("type", "FAKE-rehab")).rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("id", EPISODE).doesNotContainKeys("state", "closed"));
+        }
+        assertThatThrownBy(() -> fixture.write(new EpisodeAdvanceOperation(fixture.security, episodes), Map.of("type", "FAKE-rehab", "states", List.of("1"), "state", "1")))
+                .isInstanceOf(OperationFailure.class).hasMessageContaining("Reload");
+        advance();
+        chart.sql.update("UPDATE workflow SET current_state = 'C' WHERE ID = ?", EPISODE);
+        assertThat(episodes.findOpen("FAKE-rehab", Integer.toString(OperationFixture.PATIENT))).isEmpty();
+    }
+
     @FunctionalInterface
     private interface Session {
         void use(MappedChart other) throws Exception;
