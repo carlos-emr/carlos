@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
 import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
+import io.github.carlos_emr.carlos.form.engine.store.SourceGrantValidator;
 import java.io.IOException;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
@@ -107,6 +108,11 @@ public final class VerifyFormsMain {
             unknown.removeAll(described);
             if (fault == null && !unknown.isEmpty()) {
                 fault = new Fault(HandlerState.STORAGE_MISMATCH, "REFERENCE", "inventory.json", "/sources", "does not describe " + String.join(", ", unknown));
+            }
+            if (fault == null && generation.inventory() != null) {
+                fault = SourceGrantValidator.mismatches(installation.plan(), generation.inventory(), installation.isActive()).stream().findFirst()
+                        .map(mismatch -> new Fault(HandlerState.STORAGE_MISMATCH, mismatch.problem().reason().name(), "inventory.json", "/sources/" + mismatch.source(),
+                                mismatch.problem().getMessage())).orElse(null);
             }
             entry(installation.formId(), installation.release(), installation.manifest(), fault);
         }

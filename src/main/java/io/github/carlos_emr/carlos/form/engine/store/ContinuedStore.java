@@ -21,7 +21,6 @@ package io.github.carlos_emr.carlos.form.engine.store;
 
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Backend;
-import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Write;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import java.time.LocalDateTime;
@@ -80,7 +79,7 @@ class ContinuedStore implements FormBackend {
     private MappedLayout layout(FormPlan plan) throws StorageMismatch {
         var layout = mapped.layout(plan);
         HistorySource source = layout.source();
-        if (source.write() != Write.FROZEN) throw new StorageMismatch(Reason.NOT_GRANTED, "Source " + source.key() + " is not frozen");
+        MappedLayout.requireWritable(plan.storage(), source.write(), source.key());
         try {
             verifyFrozen(jdbc, layout.record(), source);
         } catch (StoreRefusal database) {
