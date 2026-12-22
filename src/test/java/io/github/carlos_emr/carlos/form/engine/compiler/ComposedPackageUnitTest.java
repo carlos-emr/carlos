@@ -291,4 +291,15 @@ class ComposedPackageUnitTest {
         assertThat(refusal(SamplePackage.of("visit-check").set("locale/fr", "/messages/form.engine.saved", "'FAKE'")))
                 .isEqualTo("SCHEMA assets/locale/fr.json#/messages/form.engine.saved: \"form.engine.saved\" is not a valid name here");
     }
+
+    /** A caption that changed keeps its earlier wording over answers that were given to it. */
+    @Test
+    @DisplayName("should compile wordings for records that began before the package's own release")
+    void shouldCompileWording_forEarlierRecords() throws SpecException {
+        var before = "{'record': 'savedBefore', 'release': '1.0.0'}";
+        var plan = compile(SamplePackage.of("visit-check").set("layout", "/pages/0/items/1/items/8/when", before)
+                .set("layout", "/pages/0/items/2/items/-", "{'kind': 'element', 'tag': 'span', 'when': {'not': " + before + "}, 'items': ['Later wording']}"));
+        var condition = plan.layoutExpressions().get("/pages/0/items/1/items/8/when");
+        assertThat(condition.references()).singleElement().hasToString("Reference[kind=RECORD, name=savedBefore, field=null]");
+    }
 }

@@ -40,9 +40,10 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
      * Names that the whole package can use.
      *
      * @param operations operations of {@code behaviour.operations} by the name that the package gave them
+     * @param release release of the package
      */
     record Names(Map<String, Question> questions, Map<String, Group> groups, Function<String, ValueType> facts, Map<String, ValueType> derived,
-                 Map<String, FormOperation> operations, Map<String, ValueType> parameters) { }
+                 Map<String, FormOperation> operations, Map<String, ValueType> parameters, String release) { }
 
     /**
      * A command argument, a step result or a row.
@@ -139,5 +140,10 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
     @Override
     public boolean isGroup(String linkId) {
         return names.groups.containsKey(linkId);
+    }
+
+    @Override
+    public String release() {
+        return names.release;
     }
 }

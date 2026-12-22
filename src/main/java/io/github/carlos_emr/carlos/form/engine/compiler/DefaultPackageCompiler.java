@@ -156,7 +156,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var definition = source.definition;
             var derivedTypes = new LinkedHashMap<String, ValueType>();
             var names = new Names(definition.questions(), definition.groups(), this::fact, derivedTypes, used(source.behaviour),
-                    RegistrationCompiler.parameterTypes(source.registration));
+                    RegistrationCompiler.parameterTypes(source.registration), manifest.text("release", null));
             var layoutCheck = new Checker(expressions, new PackageScope(names, null, Map.of()), source.locales, definition.language(), files);
             var behaviourCheck = layoutCheck.another();
             var derived = BehaviourCompiler.derived(behaviourCheck, source.behaviour, derivedTypes);
