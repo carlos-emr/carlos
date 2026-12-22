@@ -33,6 +33,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingThirdPartyRecordService;
 import io.github.carlos_emr.carlos.billings.ca.on.viewmodel.BillingOnThirdPartyInvoiceViewModel;
 import io.github.carlos_emr.carlos.commn.dao.BillingONCHeader1Dao;
@@ -156,6 +157,10 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         assertThat(model.getBalanceAmount()).isEqualTo("87.00");
         assertThat(model.getInvoiceItems()).hasSize(1);
         verify(paymentDao, never()).find3rdPartyPayRecordsByBill(any(BillingONCHeader1.class));
+        // Keep invoice rendering independent of the service that recalculates balances.
+        assertThat(BillingOnThirdPartyInvoiceViewModelAssembler.class.getDeclaredConstructors())
+                .allSatisfy(constructor -> assertThat(constructor.getParameterTypes())
+                        .doesNotContain(BillingOnInvoiceTotalsService.class));
     }
 
     private BillingOnThirdPartyInvoiceViewModel assembleWithPayMethodDescription(String description) {

@@ -346,10 +346,6 @@ public class ProgramManagerImpl implements ProgramManager {
         defaultRoleAccessDAO.deleteDefaultRoleAccess(Long.valueOf(id));
     }
 
-    public DefaultRoleAccess findDefaultRoleAccess(long roleId, long accessTypeId) {
-        return defaultRoleAccessDAO.find(Long.valueOf(roleId), Long.valueOf(accessTypeId));
-    }
-
     public List<Program> getAllProgramsByRole(String providerNo, int roleId) {
         List<Program> results = new ArrayList<Program>();
         List<ProgramProvider> ppList = programProviderDAO.getProgramProvidersByProvider(providerNo);

@@ -72,17 +72,6 @@ public class BillingClaimsErrorReportParser {
         return parser;
     }
 
-    /**
-     * Parse the supplied stream into the records buffer. Private + invoked
-     * exactly once from the constructor — calling this twice would
-     * double-populate the records buffer (and on a fresh stream re-read,
-     * silently leave a stale verdict from the first pass). The constructor
-     * is the single entry point.
-     */
-    private boolean init(FileInputStream file) {
-        return init(file, "unknown");
-    }
-
     private boolean init(FileInputStream file, String sourceName) {
         String nextline;
         int lineNumber = 0;
