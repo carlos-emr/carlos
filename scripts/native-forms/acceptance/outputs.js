@@ -24,7 +24,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync, spawnSync} = require('node:child_process');
 
-const entities = text => text.replace(/&(amp|lt|gt|quot|#39);/g, (all, n) => ({amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'"})[n]);
+const entities = text => text.replace(/&(amp|lt|gt|quot|apos|#39);/g, (all, n) => ({amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'"})[n]);
 
 /** Words of a pdftotext -bbox document: [{page, x, y, text}], points from the top left corner. */
 function parseWords(html) {
