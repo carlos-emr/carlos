@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ExpressionScope;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.JsonControl;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
@@ -41,6 +42,7 @@ import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -49,6 +51,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** A small form plan written in JSON, with the real expression compiler, and a context that reads the given answers. */
 final class ReportFixture {
@@ -127,6 +130,25 @@ final class ReportFixture {
         }
     }
 
+    /** A compiled package. Facts that a test does not name have an ordinary value of their type. */
+    ReportFixture(FormPlan plan) {
+        this.plan = plan;
+        var types = DeclaredOperations.facts();
+        for (var read : Stream.concat(plan.reports().expressions().values().stream(), plan.behaviour().derived().values().stream()).flatMap(rule -> rule.references().stream()).toList()) {
+            if (read.kind() == Expression.Reference.Kind.FACT) facts.put(read.name(), usual(types.type(read.name())));
+        }
+    }
+
+    private static Object usual(ValueType type) {
+        return switch (type) {
+            case DATE -> LocalDate.of(1992, 3, 14);
+            case DECIMAL -> BigDecimal.TEN;
+            case BOOLEAN -> true;
+            case TEXT -> "FAKE-fact";
+            default -> List.of("FAKE-fact");
+        };
+    }
+
     private static Message message(JsonNode node) {
         return node.has("text") ? new Message(null, node.get("text").asText(), null, Map.of()) : Message.of(node.asText());
     }
@@ -175,12 +197,16 @@ final class ReportFixture {
 
         private Object value(String linkId, Answer answer) {
             if (answer == null || answer.state() != Answer.State.VALUE) return null;
-            return switch (plan.questions().get(linkId).type()) {
-                case BOOLEAN -> Boolean.valueOf(answer.text());
-                case DATE -> LocalDate.parse(answer.text());
-                case DECIMAL -> new BigDecimal(answer.text());
-                default -> answer.text();
-            };
+            try {
+                return switch (plan.questions().get(linkId).valueType()) {
+                    case BOOLEAN -> Boolean.valueOf(answer.text());
+                    case DATE -> LocalDate.parse(answer.text());
+                    case DECIMAL -> new BigDecimal(answer.text());
+                    default -> answer.text();
+                };
+            } catch (DateTimeParseException | NumberFormatException _) {
+                return null; // a text column with other words than the number or date that it normally holds
+            }
         }
 
         @Override
@@ -205,12 +231,13 @@ final class ReportFixture {
 
         @Override
         public Object derived(String name) {
-            return null;
+            return plan.behaviour().derived().get(name).evaluate(this);
         }
 
         @Override
         public Object result(String operation, String field) {
-            return unavailable.containsKey(operation) ? null : results.get(operation);
+            var found = unavailable.containsKey(operation) ? null : results.get(operation);
+            return field == null || found == null ? found : found.isEmpty() ? null : found.getFirst().get(field);
         }
 
         @Override

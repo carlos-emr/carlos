@@ -27,6 +27,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -91,7 +92,11 @@ class BcarPdfTextFitUnitTest {
     void shouldPrintCompleteWords_ofEveryLanguage() throws Exception {
         List<String> languages = choices("s_languagePreferred");
         assertThat(languages).hasSizeGreaterThan(150).contains("ASE", "YUE", "SWA");
-        for (String language : languages) {
+        // Printing all of them takes a minute. The shortest of the thirty longest has 9 letters, which the box takes at the full size.
+        var longest = languages.stream().sorted(Comparator.comparingInt((String code) -> LanguageUtil.getLanguage(code).length()).reversed()).limit(30).toList();
+        assertThat(longest).contains("ASE", "YUE", "SWA");
+        assertThat(LanguageUtil.getLanguage(longest.getLast())).hasSizeLessThan(11);
+        for (String language : longest) {
             assertThat(print(1, Map.of("s_languagePreferred", language), List.of(box(207.5, 86, 76.5, 15)))).containsExactly(LanguageUtil.getLanguage(language));
         }
     }

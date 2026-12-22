@@ -89,6 +89,8 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
     private final List<Foot> feet = new ArrayList<>();
     private final List<Area> taken = new ArrayList<>();
     private final List<String> crowded = new ArrayList<>();
+    /** Of the page that is being drawn. The document already has the size of the next one when a page ends. */
+    private Rectangle size = document.getPageSize();
     private PdfPTable heading;
     private boolean titled;
     private String name;
@@ -127,12 +129,12 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
     /** Writes into the upper margin of a page of a document, which {@code HtmlPdfRenderService} keeps free. */
     void head(String line) {
         ReportFont font = ReportFont.plain(HEAD);
-        float size = HEAD;
-        List<String> lines = font.wrap(line, (width() - 2 * MARGIN) / size);
-        while (lines.size() * size > HEAD_ROOM && size > SMALLEST_HEAD) lines = font.wrap(line, (width() - 2 * MARGIN) / (size -= 0.5f));
-        for (int i = 0; i < lines.size() && (i + 1) * size <= HEAD_ROOM; i++) {
-            boolean cut = i + 1 < lines.size() && (i + 2) * size > HEAD_ROOM;
-            PdfFonts.showTextAligned(canvas(), Element.ALIGN_LEFT, cut ? lines.get(i) + " \u2026" : lines.get(i), font.at(size), MARGIN, height() - HEAD_TOP - (i + 1) * size, 0);
+        float points = HEAD;
+        List<String> lines = font.wrap(line, (width() - 2 * MARGIN) / points);
+        while (lines.size() * points > HEAD_ROOM && points > SMALLEST_HEAD) lines = font.wrap(line, (width() - 2 * MARGIN) / (points -= 0.5f));
+        for (int i = 0; i < lines.size() && (i + 1) * points <= HEAD_ROOM; i++) {
+            boolean cut = i + 1 < lines.size() && (i + 2) * points > HEAD_ROOM;
+            PdfFonts.showTextAligned(canvas(), Element.ALIGN_LEFT, cut ? lines.get(i) + " \u2026" : lines.get(i), font.at(points), MARGIN, height() - HEAD_TOP - (i + 1) * points, 0);
         }
     }
 
@@ -160,11 +162,12 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
     }
 
     private void begin(float width, float height, PdfPTable repeated, float top, boolean title) {
-        document.setPageSize(new Rectangle(width, height));
+        document.setPageSize(new Rectangle(width, height)); // that of the next page; the present one ends inside newPage()
         document.setMargins(MARGIN, MARGIN, MARGIN + top, MARGIN);
         if (document.isOpen()) document.newPage();
         else document.open();
-        // The previous page ends inside newPage(), with its own heading and foot.
+        // The previous page has its own size, heading and foot.
+        size = new Rectangle(width, height);
         heading = repeated;
         titled = title;
         name = "";
@@ -198,11 +201,11 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
     }
 
     float width() {
-        return document.getPageSize().getWidth();
+        return size.getWidth();
     }
 
     float height() {
-        return document.getPageSize().getHeight();
+        return size.getHeight();
     }
 
     @Override
@@ -221,8 +224,8 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
             var pale = new PdfGState();
             pale.setFillOpacity(0.25f);
             canvas.setGState(pale);
-            float size = Math.min(48, width / (0.62f * watermarks.get(i).length()));
-            PdfFonts.showTextAligned(canvas, Element.ALIGN_CENTER, watermarks.get(i), PdfFonts.getFont(BaseFont.HELVETICA_BOLD, size, Font.NORMAL, Color.GRAY),
+            float points = Math.min(48, width / (0.75f * watermarks.get(i).length())); // bold capitals are up to 0.77 wide
+            PdfFonts.showTextAligned(canvas, Element.ALIGN_CENTER, watermarks.get(i), PdfFonts.getFont(BaseFont.HELVETICA_BOLD, points, Font.NORMAL, Color.GRAY),
                     width / 2, height / 2 - i * 60, 30);
             canvas.restoreState();
         }
