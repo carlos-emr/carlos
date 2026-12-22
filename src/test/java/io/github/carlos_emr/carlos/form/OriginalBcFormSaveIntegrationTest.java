@@ -223,6 +223,7 @@ class OriginalBcFormSaveIntegrationTest {
 
         var columns = row(form, record).keySet().stream().filter(column -> ticks.stream().anyMatch(column::equalsIgnoreCase)).toList();
         assertThat(columns).as("columns of the tick boxes").hasSizeGreaterThan(20);
+        assertThat(columns).as("a column under the name of every box").containsExactlyInAnyOrderElementsOf(ticks);
         assertThat(columns).allSatisfy(column -> assertThat(ticked(form, record, column)).as(column).isTrue());
     }
 
