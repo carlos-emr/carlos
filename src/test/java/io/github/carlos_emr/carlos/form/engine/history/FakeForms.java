@@ -234,6 +234,11 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
         engine.computeIfAbsent(CHART, _ -> new ArrayList<>()).add(new RecordSummary(ref, form, day(edited), day(edited), author, manifest, "carlos", true, false));
     }
 
+    /** Record that the engine wrote with the numbers of a source. The store lists it with that source and nowhere else. */
+    public void savedInSource(RecordRef ref, String form, String manifest, String edited, String author) {
+        rows.computeIfAbsent(ref.source() + '/' + CHART, _ -> new ArrayList<>()).add(new RecordSummary(ref, form, day(edited), day(edited), author, manifest, "carlos", true, false));
+    }
+
     public static LocalDateTime day(String date) {
         return date == null ? null : LocalDateTime.parse(date.length() == 10 ? date + "T09:00:00" : date);
     }
