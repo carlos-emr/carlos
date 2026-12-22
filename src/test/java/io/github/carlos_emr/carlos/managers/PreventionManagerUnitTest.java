@@ -21,6 +21,7 @@
  */
 package io.github.carlos_emr.carlos.managers;
 
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
@@ -132,6 +133,9 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
         registerMock(PreventionExtDao.class, mockPreventionExtDao);
         registerMock(PropertyDao.class, mockPropertyDao);
         registerMock(PreventionDS.class, mockPreventionDS);
+        // PreventionData looks its DAOs up when the class is first used, and this may be the first
+        // test class in the JVM to use it: a lookup that fails there leaves it broken for every later one.
+        registerMock(PartialDateDao.class, mock(PartialDateDao.class));
 
         // Security manager returns true for all privilege checks by default
         // Must stub BOTH overloads: hasPrivilege(..., String) and hasPrivilege(..., int)
@@ -1293,5 +1297,42 @@ public class PreventionManagerUnitTest extends PreventionUnitTestBase {
         verifyNoInteractions(demographicManager);
         verify(mockSecurityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), any());
         verify(mockSecurityInfoManager, never()).hasPrivilege(any(), anyString(), anyString(), anyInt());
+    }
+
+    /** The legacy day sheet passes a number only, so the patient is read through the checked manager. */
+    @Test
+    @DisplayName("should read the patient through the access-checked manager when only a number is given")
+    void shouldBuildWarnings_fromPatientNumber() throws Exception {
+        DemographicManager demographicManager = mock(DemographicManager.class);
+        registerMock(DemographicManager.class, demographicManager);
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(TEST_DEMO_NO);
+        patient.setSex("F");
+        when(demographicManager.getDemographic(mockLoggedInInfo, TEST_DEMO_NO)).thenReturn(patient);
+        when(mockPreventionDao.findActiveByDemoId(TEST_DEMO_NO)).thenReturn(List.of());
+        doAnswer(call -> {
+            var prevention = call.<io.github.carlos_emr.carlos.prevention.Prevention>getArgument(0);
+            assertThat(prevention.getSex()).isEqualTo("F");
+            prevention.addWarning("Flu", "FAKE flu is overdue");
+            return prevention;
+        }).when(mockPreventionDS).getMessages(any());
+
+        assertThat(preventionManager.getWarnings(mockLoggedInInfo, String.valueOf(TEST_DEMO_NO)))
+                .isEqualTo("[Flu=FAKE flu is overdue]\n");
+
+        verify(demographicManager).getDemographic(mockLoggedInInfo, TEST_DEMO_NO);
+    }
+
+    @Test
+    @DisplayName("should pass on a refused patient read instead of answering no warnings")
+    void shouldThrow_whenPatientNumberRefused() {
+        DemographicManager demographicManager = mock(DemographicManager.class);
+        registerMock(DemographicManager.class, demographicManager);
+        when(demographicManager.getDemographic(mockLoggedInInfo, TEST_DEMO_NO))
+                .thenThrow(new SecurityException("missing required sec object (_demographic)"));
+
+        assertThatThrownBy(() -> preventionManager.getWarnings(mockLoggedInInfo, String.valueOf(TEST_DEMO_NO)))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(mockPreventionDS);
     }
 }
