@@ -67,6 +67,7 @@
           "maxLength": {"type": "integer", "minimum": 1, "maximum": 1000000},
           "placeholder": {"$ref": "common.schema.json#/$defs/message"},
           "label": {"$comment": "Accessible name. Required where the question text is not visible beside the control.", "$ref": "common.schema.json#/$defs/message"},
+          "group": {"$comment": "Only for the control hidden.", "$ref": "common.schema.json#/$defs/keptGroup"},
           "autoGrow": {"type": "boolean"},
           "newline": {"$comment": "How to start a new line where Enter does something else.", "enum": ["enter", "shift-enter"]},
           "blank": {"$comment": "Text of the empty choice of a select. Absent: no empty choice is offered.", "type": "string", "maxLength": 255},

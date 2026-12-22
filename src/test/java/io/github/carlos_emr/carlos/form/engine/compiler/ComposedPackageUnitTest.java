@@ -25,6 +25,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import java.nio.file.Path;
@@ -136,5 +137,29 @@ class ComposedPackageUnitTest {
         assertThat(plan.behaviour().submissions().get("sign").complete()).isTrue();
         assertThat(plan.behaviour().submissions().get("saveExit").complete()).isFalse();
         assertThat(((ArrayNode) plan.behaviour().browser().at("/commands/all/steps")).size()).isEqualTo(10);
+    }
+
+    /** A package can choose the list in which a stored value without a visible place is shown, but it cannot hide one. */
+    @Test
+    @DisplayName("should show a stored value without a visible place with the answers unless the package calls it a detail")
+    void shouldShowWithAnswers_whenGroupIsMissing() throws SpecException {
+        var plan = compile(SamplePackage.of("shape-map").set("storage", "/retained",
+                "[{'column': 'old_label', 'label': 'Earlier label'}, {'column': 'old_flag', 'default': '0', 'group': 'answers'}, {'column': 'old_class', 'group': 'details'}]"));
+        assertThat(plan.storage().retained()).extracting(column -> column.group()).containsExactly(KeptGroup.ANSWERS, KeptGroup.ANSWERS, KeptGroup.DETAILS);
+        assertThat(refusal(SamplePackage.of("shape-map").set("storage", "/retained/0/group", "'none'")))
+                .isEqualTo("SCHEMA assets/storage.json#/retained/0/group: must be one of \"answers\", \"details\"");
+        assertThat(refusal(SamplePackage.of("shape-map").set("storage", "/retained/0/disclose", "false")))
+                .isEqualTo("SCHEMA assets/storage.json#/retained/0/disclose: unknown entry \"disclose\"");
+    }
+
+    @Test
+    @DisplayName("should take the same group for a question whose control is hidden and for no other")
+    void shouldReadGroup_ofHiddenQuestion() throws SpecException {
+        var plan = compile(SamplePackage.of("visit-check").set("layout", "/controls/comments", "{'control': 'hidden', 'group': 'details'}").set("layout", "/controls/nextVisitWeeks", "{'control': 'hidden'}"));
+        assertThat(plan.questions().get("comments")).matches(Question::isHidden).extracting(Question::keptGroup).isEqualTo(KeptGroup.DETAILS);
+        assertThat(plan.questions().get("nextVisitWeeks")).matches(Question::isHidden).extracting(Question::keptGroup).isEqualTo(KeptGroup.ANSWERS);
+        assertThat(plan.questions().get("changeNote").isHidden()).isFalse();
+        assertThat(refusal(SamplePackage.of("visit-check").set("layout", "/controls/changeNote/group", "'details'")))
+                .startsWith("TYPE").contains("/layout/controls/changeNote/group: belongs to a question whose control is hidden");
     }
 }

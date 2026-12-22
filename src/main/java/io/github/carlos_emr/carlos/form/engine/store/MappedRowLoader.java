@@ -154,7 +154,7 @@ class MappedRowLoader {
         for (Column column : layout.record().table().columns().values()) {
             Retained known = retained.get(column.name());
             String stored = rows.record().get(column.name());
-            if (shown.contains(column.name()) || known != null && !known.disclose()) continue;
+            if (shown.contains(column.name())) continue;
             if (isRecorded(column, stored) && !(known != null && stored.equals(known.defaultValue()))) {
                 found.add(new Undisplayed(column.name(), known == null ? null : wording(plan, known.label()), readable(column, stored)));
             }
