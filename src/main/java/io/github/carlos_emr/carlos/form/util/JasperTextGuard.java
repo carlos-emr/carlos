@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.util;
 import java.awt.Font;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 import net.sf.jasperreports.engine.JRPrintElement;
 import net.sf.jasperreports.engine.JRPrintFrame;
@@ -104,17 +105,27 @@ public final class JasperTextGuard {
      * @throws RenderingFailure if a glyph, font or required part of the text would be lost
      */
     public static void check(JasperPrint print, FontFamily family, float minimumSize) {
-        for (var page : print.getPages()) checkElements(page.getElements(), family, minimumSize);
+        check(print, family, minimumSize, _ -> { throw new RenderingFailure(Reason.TEXT_OVERFLOW); });
     }
 
-    private static void checkElements(List<JRPrintElement> elements, FontFamily family, float minimumSize) {
+    /**
+     * The same check for a caller that prints a long text elsewhere in full ({@link JasperContinuedText}).
+     *
+     * @param tooLong receives every text that its box cuts or shrinks below the smallest size
+     * @throws RenderingFailure if a glyph or a font is missing
+     */
+    static void check(JasperPrint print, FontFamily family, float minimumSize, Consumer<JRPrintText> tooLong) {
+        for (var page : print.getPages()) checkElements(page.getElements(), family, minimumSize, tooLong);
+    }
+
+    private static void checkElements(List<JRPrintElement> elements, FontFamily family, float minimumSize, Consumer<JRPrintText> tooLong) {
         for (JRPrintElement element : elements) {
-            if (element instanceof JRPrintFrame frame) checkElements(frame.getElements(), family, minimumSize);
-            if (element instanceof JRPrintText text) checkField(text, family, minimumSize);
+            if (element instanceof JRPrintFrame frame) checkElements(frame.getElements(), family, minimumSize, tooLong);
+            if (element instanceof JRPrintText text) checkField(text, family, minimumSize, tooLong);
         }
     }
 
-    private static void checkField(JRPrintText text, FontFamily family, float minimumSize) {
+    private static void checkField(JRPrintText text, FontFamily family, float minimumSize, Consumer<JRPrintText> tooLong) {
         String original = text.getOriginalText();
         if (original == null || original.isBlank()) return;
         if (!FONT_NAME.equals(text.getFontName())) throw new RenderingFailure(Reason.FONT_UNAVAILABLE);
@@ -123,9 +134,7 @@ public final class JasperTextGuard {
             throw new RenderingFailure(Reason.UNSUPPORTED_CHARACTER);
         }
         Integer cut = text.getTextTruncateIndex();
-        if ((cut != null && !original.substring(cut).isBlank()) || text.getFontSize() < minimumSize) {
-            throw new RenderingFailure(Reason.TEXT_OVERFLOW);
-        }
+        if ((cut != null && !original.substring(cut).isBlank()) || text.getFontSize() < minimumSize) tooLong.accept(text);
     }
 
     private static FontFace face(FontFamily family, boolean bold, boolean italic) {

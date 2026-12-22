@@ -28,7 +28,8 @@ record FittedText(List<String> lines, float size, float leading, float width, fl
     private static final float ROUNDING = 0.01f;
 
     /**
-     * Wrapped text gets smaller before a word is broken, and breaks after a hyphen before it breaks anywhere else.
+     * Wrapped text gets smaller before a word is broken, because half of a value in a narrow column reads as another value. It breaks after a
+     * hyphen before it breaks anywhere else. A word that is too long to be a value is broken at the full size.
      *
      * @param leading distance between lines at the wanted size; it shrinks with the text
      * @param width greatest width of a line

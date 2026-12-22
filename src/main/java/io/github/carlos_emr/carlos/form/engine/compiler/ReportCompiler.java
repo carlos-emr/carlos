@@ -36,6 +36,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /** Checks reports and plots. A report has to account for every question, so a recorded answer is never left out silently. */
@@ -188,9 +189,24 @@ final class ReportCompiler {
                 }
                 case "rows" -> {
                     if (depth == MAX_NESTED_ROWS) throw mark.error(Code.LIMIT, "Rows can stand in rows only once");
-                    marks(mark.at("marks"), row(mark.at("from"), scope), paper, depth + 1);
+                    var inside = row(mark.at("from"), scope);
+                    marks(mark.at("marks"), inside, paper, depth + 1);
+                    if (Objects.equals(inside.group(), scope.group()) && !"refuse".equals(mark.text("overflow", "continue"))) inWords(mark.at("marks"));
                 }
                 default -> { }
+            }
+        }
+    }
+
+    /**
+     * A row of an operation that has no line on the sheet is continued in words. Nobody would miss a tick there, because it is no answer of
+     * the form, so its meaning has to be a text or a caption.
+     */
+    private static void inWords(Cursor marks) throws SpecException {
+        for (var mark : marks.entries()) {
+            String kind = mark.text("kind", "");
+            if ("mark".equals(kind) || "rows".equals(kind) || "plot".equals(kind) || ("box".equals(kind) || "line".equals(kind)) && mark.at("when").exists()) {
+                throw mark.error(Code.COVERAGE, "is lost when the rows do not fit on the sheet. Print a text or a caption with this condition, or refuse the report with \"overflow\"");
             }
         }
     }

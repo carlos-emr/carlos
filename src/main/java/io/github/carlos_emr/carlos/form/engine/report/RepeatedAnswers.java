@@ -77,6 +77,11 @@ public final class RepeatedAnswers {
     }
 
     private void value(JsonNode node) {
+        value(node, false);
+    }
+
+    /** @param one only the first entry of a list is on the paper, and nobody can tell from here which one that is */
+    private void value(JsonNode node, boolean one) {
         if (!node.isObject() || node.isEmpty()) return;
         String operator = node.fieldNames().next();
         List<JsonNode> arguments = arguments(node.get(operator));
@@ -84,12 +89,15 @@ public final class RepeatedAnswers {
             case "item" -> item(node.get(operator).asText(), WHOLE);
             // A list leaves out what it cannot express, so it is certain only when it has every row.
             case "column" -> {
+                if (one) return;
                 if (scope == null || !scope.column(node.get(operator).asText()).contains(null)) found.accept(node.get(operator).asText(), WHOLE);
             }
-            case "items" -> arguments.forEach(id -> item(id.asText(), WHOLE));
+            case "items" -> {
+                if (!one) arguments.forEach(id -> item(id.asText(), WHOLE));
+            }
             case "concat", "join", "text", "trim" -> arguments.forEach(this::value);
             case "first" -> first(arguments);
-            case "if" -> chosen(arguments);
+            case "if" -> chosen(arguments, one);
             case "format" -> format(arguments);
             case "fixed", "round" -> rounded(arguments);
             case "map" -> wording(arguments);
@@ -110,7 +118,7 @@ public final class RepeatedAnswers {
         for (JsonNode entry : entries) {
             boolean last = entry == entries.getLast();
             JsonNode item = entry.path("item");
-            if (scope == null || last) value(entry);
+            if (scope == null || last) value(entry, true);
             else if (!item.isTextual()) return;
             else if (scope.item(item.asText()) != null) {
                 value(entry);
@@ -119,11 +127,46 @@ public final class RepeatedAnswers {
         }
     }
 
-    /** Words around an answer that is not always there: only a condition that asks for one answer can be decided here. */
-    private void chosen(List<JsonNode> arguments) {
-        JsonNode item = arguments.getFirst().path("answered").path("item");
-        if (scope == null) arguments.stream().skip(1).forEach(this::value);
-        else if (item.isTextual()) value(arguments.get(scope.item(item.asText()) != null ? 1 : 2));
+    /** Words around an answer that is not always there. A condition that asks for more than answers of the record is not decided here. */
+    private void chosen(List<JsonNode> arguments, boolean one) {
+        if (scope == null) {
+            arguments.stream().skip(1).forEach(branch -> value(branch, one));
+            return;
+        }
+        Boolean holds = holds(arguments.getFirst());
+        if (holds != null && arguments.size() > (holds ? 1 : 2)) value(arguments.get(holds ? 1 : 2), one);
+    }
+
+    /** Whether a condition holds, null when only the expression itself can tell. A missing answer does not hold, so its opposite does. */
+    private Boolean holds(JsonNode condition) {
+        if (!condition.isObject() || condition.isEmpty()) return null;
+        String operator = condition.fieldNames().next();
+        List<JsonNode> parts = arguments(condition.get(operator));
+        JsonNode first = parts.isEmpty() ? MissingNode.getInstance() : parts.getFirst();
+        return switch (operator) {
+            case "item" -> scope.item(first.asText()) instanceof Boolean answer ? answer : scope.item(first.asText()) == null ? false : null;
+            case "answered" -> first.path("item").isTextual() ? (Boolean) (scope.item(first.path("item").asText()) != null) : null;
+            case "missing" -> first.path("item").isTextual() ? (Boolean) (scope.item(first.path("item").asText()) == null) : null;
+            case "not" -> opposite(holds(first));
+            case "and" -> every(parts, true);
+            case "or" -> every(parts, false);
+            default -> null;
+        };
+    }
+
+    private static Boolean opposite(Boolean holds) {
+        return holds == null ? null : (Boolean) !holds;
+    }
+
+    /** An "and" is decided by one part that does not hold, an "or" by one that holds. */
+    private Boolean every(List<JsonNode> parts, boolean and) {
+        boolean open = false;
+        for (JsonNode part : parts) {
+            Boolean holds = holds(part);
+            if (holds == null) open = true;
+            else if (holds != and) return !and;
+        }
+        return open ? null : (Boolean) and;
     }
 
     /** Two digits of a year do not tell the century. */

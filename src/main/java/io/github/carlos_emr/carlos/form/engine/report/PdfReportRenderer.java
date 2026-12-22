@@ -213,8 +213,9 @@ public class PdfReportRenderer implements ReportRenderer {
         printed.openRemarks().forEach((cell, words) -> {
             Question question = values.plan().questions().get(cell.item());
             if (elsewhere.contains(cell.item())) return;
-            Row row = question.group() == null ? null : printed.rows(question.group()).stream().filter(own -> own.key().equals(cell.row())).findFirst().orElseThrow();
-            String text = printed.places(question, row).stream().map(place -> values.shown(question, place.answer())).findFirst().orElse("");
+            Row row = cell.row() == null ? null : printed.rows(question.group()).stream().filter(own -> own.key().equals(cell.row())).findFirst().orElseThrow();
+            // A remark about a question in every row has no single answer beside it.
+            String text = question.group() != null && row == null ? "" : printed.places(question, row).stream().map(place -> values.shown(question, place.answer())).findFirst().orElse("");
             remarks.add(new Continuation.Entry("", label(values, values.label(question), row), text.isBlank() ? words : text + " \u2013 " + words));
         });
         if (continuation.overflowing.isEmpty() && continuation.notOnChart.isEmpty() && missing.isEmpty() && kept.isEmpty() && remarks.isEmpty()
@@ -240,22 +241,33 @@ public class PdfReportRenderer implements ReportRenderer {
         return row == null ? label : label + " (" + values.word("row", row.number()) + ")";
     }
 
-    /** Questions that have their place on a sheet that was not asked for, or that belong to such sheets only. */
+    /**
+     * Questions that belong to sheets that were not asked for and to none that was. A question that a chosen sheet names stays with this paper:
+     * when its answer could not be drawn there, the reader has to find it on the additional page.
+     */
     private static Set<String> elsewhere(ReportValues values, Located source, List<Located> chosen) {
-        var items = new HashSet<String>();
         var ids = chosen.stream().map(sheet -> sheet.text("id", "")).toList();
+        var others = new HashSet<String>();
+        var own = new HashSet<String>();
+        for (Located sheet : source.at("sheets").items()) (ids.contains(sheet.text("id", "")) ? own : others).addAll(named(values, sheet));
+        others.removeAll(own);
+        // What the package says itself about an answer without a place comes first.
         for (Located entry : source.at("unplaced").items()) {
-            if (entry.has("sheets") && entry.at("sheets").items().stream().noneMatch(sheet -> ids.contains(sheet.node().asText()))) items.add(entry.text("item", ""));
+            if (!entry.has("sheets")) continue;
+            if (entry.at("sheets").items().stream().anyMatch(sheet -> ids.contains(sheet.node().asText()))) others.remove(entry.text("item", ""));
+            else others.add(entry.text("item", ""));
         }
-        for (Located sheet : source.at("sheets").items()) {
-            if (ids.contains(sheet.text("id", ""))) continue;
-            if (!sheet.has("marks") && !sheet.has("body")) items.addAll(values.plan().questions().keySet());
-            // "item" names a question as a field, as a list beside a mark and inside an expression.
-            sheet.node().findValues("item").forEach(found -> {
-                if (found.isTextual()) items.add(found.asText());
-                else found.forEach(item -> items.add(item.asText()));
-            });
-        }
+        return others;
+    }
+
+    /** Questions that a sheet names as a field, as a list beside a mark or in an expression. A sheet without content lists them all. */
+    private static Set<String> named(ReportValues values, Located sheet) {
+        if (!sheet.has("marks") && !sheet.has("body")) return values.plan().questions().keySet();
+        var items = new HashSet<>(items(values, sheet.pointer()));
+        sheet.node().findValues("item").forEach(found -> {
+            if (found.isTextual()) items.add(found.asText());
+            else found.forEach(item -> items.add(item.asText()));
+        });
         return items;
     }
 
