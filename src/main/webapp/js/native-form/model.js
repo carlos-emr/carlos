@@ -17,7 +17,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-import {compile, equal, evaluate, formatDate, formatValue, parseDate, parseDecimal, parseValue, references} from './expression.js';
+import {compile, equal, evaluate, formatDate, formatValue, isAnswer, parseDate, parseDecimal, parseValue, references} from './expression.js';
 import {words} from './messages.js';
 
 /*
@@ -41,6 +41,8 @@ const ROUNDS = 100;
 const NEW_ROW = 'new-';
 
 export const isRecorded = answer => answer.state === 'VALUE' || answer.state === 'UNREPRESENTED';
+/** Whether it answers the question. A text of blanks is stored, sent and compared as it is, but nobody has answered with it. */
+export const isAnswered = answer => isRecorded(answer) && (answer.state !== 'VALUE' || isAnswer(answer.text));
 /** Something is stored that is no answer of its question. In an expression it has no value, which is not the same as no answer. */
 const isUnreadable = answer => answer.state === 'UNREPRESENTED';
 export const same = (one, other) => one.state === other.state && one.text === other.text;
@@ -181,7 +183,7 @@ class Row {
     }
 
     get isEmpty() {
-        return [...this.cells.values()].every(cell => cell.answer.state !== 'INVALID' && !isRecorded(cell.answer));
+        return [...this.cells.values()].every(cell => cell.answer.state !== 'INVALID' && !isAnswered(cell.answer));
     }
 }
 
@@ -1095,7 +1097,7 @@ export class FormModel {
     }
 
     /** Whether a save finds no answer here. The server judges what is stored, so a suggestion that it leaves out does not count. */
-    #isUnansweredFor(cell) { return cell.answer.state !== 'INVALID' && (!isRecorded(cell.answer) || this.isHeld(cell)); }
+    #isUnansweredFor(cell) { return cell.answer.state !== 'INVALID' && (!isAnswered(cell.answer) || this.isHeld(cell)); }
 
     // ---- repeating groups
 

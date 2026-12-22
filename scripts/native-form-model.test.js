@@ -580,6 +580,23 @@ describe('rules', () => {
         });
     });
 
+    it('takes a text of blanks for no answer, and keeps, sends and compares it as it is', () => {
+        const form = open({questions: {a: 'boolean', b: 'string', c: {type: 'string', required: true}, old: {type: 'string', required: true}}, values: {old: VALUE(' \n')}, groups: {g: {items: {x: 'string'}}},
+            behaviour: {dependencies: [{items: ['b'], when: {item: 'a'}, effect: 'require', on: ['save'], message: 'Say more.'}],
+                checks: [{id: 'named', items: ['a', 'b'], valid: {or: [{not: {item: 'a'}}, {answered: {item: 'b'}}]}, on: ['save'], severity: 'confirm', message: 'FAKE without a name'}]}});
+        enter(form, 'a', 'true');
+        enter(form, 'b', '  ');
+        enter(form, 'c', '\t');
+        assert.deepEqual(kinds(form, ['save', 'complete']), ['required c', 'required old', 'required b', 'check named']);
+        assert.deepEqual(form.patch().set, {a: true, b: '  ', c: '\t'}, 'what is recorded does not change by itself');
+        assert.equal(form.isDirty, true);
+        const row = form.addRow('g');
+        enter(form, 'x', '  ', row);
+        assert.equal(row.isEmpty, true);
+        enter(form, 'b', ' x ');
+        assert.deepEqual([kinds(form, ['save']), form.patch().set.b], [[], ' x ']);
+    });
+
     it('requires answers at the declared events, but not where the question cannot be answered', () => {
         const form = open({questions: {a: 'boolean', b: 'string', c: {type: 'string', required: true}, d: {type: 'string', required: true}}, behaviour: {dependencies: [
             {items: ['b'], when: {item: 'a'}, effect: 'require', on: ['save'], message: 'Say more.'}, {items: ['d'], when: {item: 'a'}, effect: 'show'}]}});

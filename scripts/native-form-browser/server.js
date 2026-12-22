@@ -41,7 +41,7 @@ function page(data) {
 <link rel="stylesheet" href="${CONTEXT}/css/native-form/form.css">
 <script defer src="${CONTEXT}/form/form-completion.js"></script>
 <script type="module" src="${CONTEXT}/js/native-form/runtime.js"></script></head>
-<body class="native-form-page"><input type="hidden" name="CSRF-TOKEN" value="${CSRF}"><header class="native-form-patient" id="native-form-patient">FAKE-Moss, FAKE-Robin</header><main id="native-form"></main><script type="application/json" id="native-form-data">${json}</script></body></html>`;
+<body class="native-form-page"><input type="hidden" name="CSRF-TOKEN" value="${CSRF}"><header class="native-form-patient${data.layout.patientLine === 'screen' ? ' d-print-none' : ''}" id="native-form-patient">FAKE-Moss, FAKE-Robin</header><main id="native-form"></main><script type="application/json" id="native-form-data">${json}</script></body></html>`;
 }
 
 /**
