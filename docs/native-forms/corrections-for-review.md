@@ -202,7 +202,7 @@ The corrections of the Rourke records are kept in the `carlos-forms-rourke` repo
 | COR-36 | Letterhead (`letterhead`): address of the referring doctor on a new letter | Name, phone and fax of the referring doctor were filled in, but the **address stayed blank**. | The address is filled in as well. | Not affected. Only new letters are filled. | OSCAR 19 | Not reviewed |
 | COR-150 | Letterhead (`letterhead`): the addressee of a new letter, when several entries of the specialist list have the same referral number | The program took **the first one by last name** and did not say that there are others. The letter could be addressed to another person, or to another office of the right one. OSCAR Pro also took an entry whose number only contains the number that is looked for, such as 912345 for 1234. | Name, address, telephone and fax stay empty, and a sentence says that several specialists have this number and that the right one has to be chosen with “Search #”. **With the next version of the engine:** when all entries are the same person, for example with two offices, the form fills in what they agree on, and the clinician chooses the rest. An entry that the clinic has hidden counts only when no other one has the number. A number counts as the same with or without zeros at its beginning. | Not affected. Only new letters are filled. | CARLOS, OSCAR 19, OSCAR Pro | Not reviewed |
 | COR-37 | BC newborn record 2003, pages 2 and 3: date of the page | Pages 2 and 3 showed the date of page 1 in their own date box. The next save **replaced their own date**. | Each page keeps its own date. | Not changed. Dates that were replaced cannot be recovered. | OSCAR 19, OSCAR Pro | Not reviewed |
-| COR-38 | BC antenatal record 2007, page 1: “US performed” | The words “US performed” stand beside the due date, but **their tick box never appeared**, because of a typing error in the page. The paper form has the box. | The box is there, is saved and is printed at its place on the paper. **Corrected in the new form and in the original page of CARLOS.** The original page was not tried in a browser yet. | Not changed. Older records show it unticked, which does not mean that no ultrasound was done. | CARLOS, OSCAR 19, OSCAR Pro | Not reviewed |
+| COR-38 | BC antenatal record 2007, page 1: “US performed” | The words “US performed” stand beside the due date, but **their tick box never appeared**, because of a typing error in the page. The paper form has the box. | The box is there, is saved and is printed at its place on the paper. **Corrected in the new form and in the original page of CARLOS.** A tester tried the original page in a running CARLOS. | Not changed. Older records show it unticked, which does not mean that no ultrasound was done. | CARLOS, OSCAR 19, OSCAR Pro | Not reviewed |
 | COR-179 | BC antenatal record 2007 (`bc-ar-2007`), pages 2 and 3: name of the doula | In OSCAR **the box for the name does not appear**, because of a typing error in the page. Only the number beside it can be entered. The paper has a place for the name. | The name can be entered, is saved and is printed, as in CARLOS. | Not changed. An empty name in a record from OSCAR does not mean that there was no doula. | OSCAR 19, OSCAR Pro | Not reviewed |
 | COR-180 | BC antenatal record 2012 (`bc-ar-2012`), page 3: dates of the second, third and fourth ultrasound | A calendar icon stands beside each of these three dates, but **a click on it did nothing.** The date had to be typed. | The icons open a calendar. | Not affected. | CARLOS, OSCAR 19, OSCAR Pro | Not reviewed |
 | COR-39 | Best possible medication history (`bpmh`): “Prepared by” and “Prepared on” | A new list named the patient's own doctor as the person who prepared it, and gave the date of the **latest appointment**, which could lie in the future or have been cancelled. | It names the person who is signed in and the day the list is made. | Not changed. A saved list keeps its name and date. | OSCAR 19, OSCAR Pro | Not reviewed |
@@ -601,7 +601,7 @@ and answered yes on 22 December 2026.
 
 | Original page | Number | Commit |
 | --- | --- | --- |
-| Rourke 2006 and 2009, guides I, III and IV: texts, signatures and measurements are shown and kept as they were typed | COR-205 | f4aaeb0936b |
+| Rourke 2006 and 2009, guides I, III and IV: texts, signatures and measurements are shown and kept as they were typed | COR-205 | f4aaeb0936b, 33ce2cc2505 |
 | BC antenatal record 2007, page 1: the box “US performed” appears and is saved | COR-38 | f4aaeb0936b |
 
 **Other original pages have the same fault as Rourke 2006 and 2009, and they are not corrected here.** 27 more files write text or numbers into their
@@ -640,7 +640,11 @@ What follows is their report; we did not repeat it, except where it says so.
 * **Running CARLOS for BC, by the coordinator's report:** 314 of 338 trials went as expected. The other 24 had three causes: the Rourke texts of
   COR-205, wrong expectations in the script of the trials, and three places on paper. These are the type of an earlier birth on the BC antenatal
   records 2007 and 2012, and the end of the summary on that of 2003. Commit 105320f7a1e corrects them (COR-171, COR-177).
-* **Not done yet:** the same trials in a running CARLOS for Ontario, and the two corrections of commit f4aaeb0936b (COR-205 and COR-38) in a browser.
+* **The two later corrections in a running CARLOS, by the report of a tester:** the texts and ticks of Rourke 2006 and 2009 (COR-205) came back as
+  they were typed, for BC and for Ontario. The box “US performed” (COR-38, BC) is stored, comes back and is printed.
+* **Ontario laboratory requisition 2010, by the same report:** the whole date of birth is on the paper (COR-203).
+* **Not done yet:** the report about the other trials in a running CARLOS for Ontario, and guide II of Rourke 2006 and 2009 for Ontario with the
+  last state of the page.
 
 ### The other changes of original pages
 
