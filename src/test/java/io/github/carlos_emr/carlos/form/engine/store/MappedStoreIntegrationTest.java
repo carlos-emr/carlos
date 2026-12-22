@@ -1105,6 +1105,16 @@ class MappedStoreIntegrationTest {
         assertThat(database.directory.isWrittenByEngine(SHAPES)).isTrue();
     }
 
+    /** Another server has asked before, and the save does not pass through it. */
+    @Test
+    void shouldNoticeFirstSave_ofOtherServer() {
+        FormPlan plan = shapes();
+        var other = new RecordDirectoryDao(database.jdbc, database.tables, database.inventory, database.revisions, database.releases, database.ledger);
+        assertThat(other.isWrittenByEngine(SHAPES)).isFalse();
+        save(plan, null, Map.of("remark", Answer.of("r")), VERSION);
+        assertThat(other.isWrittenByEngine(SHAPES)).isTrue();
+    }
+
     private FormPlan shapesWithOptionalCells() {
         return FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/children/cells/optional", "true"), directory);
     }
