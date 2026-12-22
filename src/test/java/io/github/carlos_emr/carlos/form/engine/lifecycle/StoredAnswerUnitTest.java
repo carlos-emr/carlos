@@ -93,7 +93,8 @@ class StoredAnswerUnitTest {
         // Emptied, and nothing is said about it in the chart.
         SaveOutcome emptied = site.save(edit(yes.token()).set("smokes", null));
         assertThat(emptied.stored().values()).isEqualTo(values("smokes", "false"));
+        // The chart says the same already.
         site.save(edit(emptied.token()).set("smokes", "true").complete());
-        assertThat(site.chart()).hasSize(2);
+        assertThat(site.chart()).hasSize(1);
     }
 }

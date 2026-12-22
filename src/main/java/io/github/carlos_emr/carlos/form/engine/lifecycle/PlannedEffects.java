@@ -33,6 +33,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
@@ -112,13 +113,20 @@ record PlannedEffects(List<Step> run, Set<Step> entered, List<Step> unknown, Map
                     if (written.isEmpty() || written.stream().anyMatch(item -> PlanEvaluator.isChanged(since, item, group, row))) entered.add(step);
                 } else {
                     unknown.add(step);
-                    lost.stream().findFirst().ifPresent(item -> damaged.putIfAbsent(effect.id(), item));
+                    lost.stream().findFirst().or(() -> behind(scope, all)).ifPresent(item -> damaged.putIfAbsent(effect.id(), item));
                     reasons.merge(effect.id(), missing, (one, two) -> Missing.worst(Stream.of(one, two)));
                 }
             }
             if (waits) waiting.add(new EffectState(effect.id(), name.apply(effect), "waiting", effect.submissions(), List.copyOf(left)));
         }
         return new PlannedEffects(run, entered, unknown, reasons, damaged, forbidden, waiting);
+    }
+
+    /** An answer that nobody can read behind the results that an effect needs. */
+    private static Optional<String> behind(FormContext scope, List<Expression> needed) {
+        FormPlan plan = scope.known().plan();
+        return PlanEvaluator.named(plan, List.of(), needed.toArray(Expression[]::new)).stream()
+                .flatMap(item -> PlanIndex.of(plan).sources().getOrDefault(item, Set.of()).stream()).filter(scope::isUnreadable).map(Expression.Reference::name).findFirst();
     }
 
     /** Questions with which an effect is explained: those that the entry is made of, or else those that it follows from. */

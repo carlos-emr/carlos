@@ -180,15 +180,18 @@ final class FormContext implements EvaluationContext {
     Set<String> unreadable(Expression expression) {
         var found = new LinkedHashSet<String>();
         unavailable(expression, reference -> {
-            Question question = known.plan.questions().get(reference.name());
-            if (question == null || reference.kind() != Expression.Reference.Kind.ITEM && reference.kind() != Expression.Reference.Kind.COLUMN) return null;
-            boolean isOne = question.group() == null ? AnswerValues.isUnreadable(answers.get(reference.name()))
-                    : answers.rows(question.group()).stream().filter(each -> reference.kind() == Expression.Reference.Kind.COLUMN || each.key().equals(rowKey))
-                    .anyMatch(each -> AnswerValues.isUnreadable(each.values().get(reference.name())));
-            if (isOne) found.add(reference.name());
+            if (isUnreadable(reference)) found.add(reference.name());
             return null;
         });
         return found;
+    }
+
+    boolean isUnreadable(Expression.Reference reference) {
+        Question question = known.plan.questions().get(reference.name());
+        if (question == null || reference.kind() != Expression.Reference.Kind.ITEM && reference.kind() != Expression.Reference.Kind.COLUMN) return false;
+        return question.group() == null ? AnswerValues.isUnreadable(answers.get(reference.name()))
+                : answers.rows(question.group()).stream().filter(each -> reference.kind() == Expression.Reference.Kind.COLUMN || each.key().equals(rowKey))
+                .anyMatch(each -> AnswerValues.isUnreadable(each.values().get(reference.name())));
     }
 
     /** The answers of one row in front; the context itself when the row does not exist. */

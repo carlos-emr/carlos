@@ -475,7 +475,8 @@ public class SaveService {
             String item = planned.unreadable().containsKey(effect.id()) ? planned.unreadable().get(effect.id())
                     : PlannedEffects.about(opening.plan(), effect).stream().filter(opening.plan().questions()::containsKey).findFirst().orElse(null);
             return new Issue(item, EFFECT + effect.id(),
-                    messages.engine(opening.language(), "rule.effect." + reason, entry(decision.stored(), effect)), true);
+                    messages.engine(opening.language(), "rule.effect." + reason, entry(decision.stored(), effect),
+                            item == null ? "" : messages.question(opening.plan(), opening.language(), item, 0)), true);
         }).toList();
     }
 

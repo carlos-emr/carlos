@@ -47,6 +47,8 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.mock.web.MockHttpSession;
 
 /** What a new and a saved record show when they are opened, and which of it a save stores. */
@@ -350,6 +352,28 @@ class RecordOpenerUnitTest {
 
         site.facts.putAll(Map.of("clinic.name", "FAKE other clinic", "patient.phone", "555-0199"));
         assertThat(site.open(FORM, "1").chartRefresh()).containsExactly(new ChartChange("clinic", "FAKE clinic", "FAKE lo\u2026", "FAKE ot\u2026", Answer.of("FAKE ot\u2026")));
+    }
+
+    /** What the clinician does with one chart value says nothing about another one that the form cannot take. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldKeepTheNoticeOfAnUnusableValue_whateverIsDoneWithTheOffer(boolean accepted) throws FormRefusal {
+        FormPlan plan = install("snapshot", """
+                "chartRefresh": {"mode": "offer", "items": [{"item": "weight", "value": {"fact": "chart.weight"}}, {"item": "phone", "value": {"fact": "patient.phone"}}]},""");
+        site.facts.put("patient.phone", "555-123-4567 x89");
+        site.existing(plan, values("weight", "70", "phone", "555-0199"), Map.of());
+        String unusable = "The chart value for FAKE phone does not fit this question, so it was not filled in.";
+        OpenedForm opened = site.open(FORM, "1");
+        assertThat(opened.chartRefresh()).extracting(ChartChange::item).containsExactly("weight");
+        assertThat(texts(opened)).containsExactly(unusable);
+
+        FakeClinic.Edit edit = edit(opened.token()).set("note", "FAKE");
+        SaveOutcome saved = site.save(accepted ? edit.refresh("weight") : edit);
+
+        assertThat(saved.record().answers().values()).containsEntry("phone", Answer.of("555-0199")).containsEntry("weight", Answer.of(accepted ? "80" : "70"));
+        OpenedForm again = site.open(FORM, Integer.toString(saved.record().ref().id()));
+        assertThat(texts(again)).containsExactly(unusable);
+        assertThat(again.chartRefresh()).extracting(ChartChange::item).isEqualTo(accepted ? List.of() : List.of("weight"));
     }
 
     /** The clinician cannot correct a name that comes from the chart, so a letter that the old table does not know must not stop the save. */
