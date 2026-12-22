@@ -131,7 +131,7 @@ class AnswerCasesUnitTest {
     void shouldStoreWhatTheBrowserShows_forTheSharedCases(String name, JsonNode each) throws FormRefusal {
         var form = AuthoredForm.JSON.createObjectNode().put("id", FORM);
         form.putArray("pages").addObject().set("items", each.path("items"));
-        if (each.has("behaviour")) form.set("behaviour", each.path("behaviour"));
+        for (String part : List.of("behaviour", "controls")) if (each.has(part)) form.set(part, each.path(part));
         FormPlan plan = site.install(form.toString());
         var entries = new LinkedHashMap<String, JsonNode>();
         each.path("edits").forEach(edit -> edit.properties().forEach(entry -> entries.put(entry.getKey(), entry.getValue())));

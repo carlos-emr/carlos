@@ -62,7 +62,32 @@ describe('typed answers', () => {
 
     it('asks for a whole number where a number has no decimals', () => {
         const problem = fractionDigits => controls.typedAnswer({question: {id: 'q', type: 'decimal', options: [], control: {number: {fractionDigits}}}, base: ABSENT}, '7.25').problem;
-        assert.deepEqual([problem(0), problem(1)], ['Enter a whole number.', 'Enter at most 1 digits after the decimal point.']);
+        assert.deepEqual([problem(0), problem(1)], ['Enter a whole number.', 'Digits after the decimal point: at most 1.']);
+    });
+
+    it('does not count zeros at the end as decimals', () => {
+        const digits = (fractionDigits, text) => typed({type: 'decimal', control: {number: {fractionDigits}}}, text);
+        for (const [fractionDigits, text, result] of [[1, '83.40', '83.40'], [1, '82.500', '82.500'], [0, '7.0', '7.0'], [1, '83.45', 'INVALID'], [1, '83.050', 'INVALID'], [0, '7.01', 'INVALID']])
+            assert.equal(digits(fractionDigits, text), result, text);
+    });
+
+    it('reads a comma as the decimal sign where people write it so, and never in English or in a text', () => {
+        const number = (text, type = 'decimal') => typed({type, control: {number: {fractionDigits: 1}}}, text);
+        try {
+            for (const language of ['fr', 'fr-CA', 'es', 'pl', 'pt-BR']) {
+                messages.useMessages({}, language);
+                assert.deepEqual(['83,4', ' -0,5 ', '83.4', ',5', '1,000'].map(text => number(text)), ['83.4', '-0.5', '83.4', '0.5', '1.000'], language);
+                assert.deepEqual(['1.234,5', '1,234.5', '1,2,3', '83,45', ',', '8,a'].map(text => number(text)), Array(6).fill('INVALID'), language);
+                assert.equal(number('83,4', 'string'), 'INVALID', 'a text question holds what is typed');
+                assert.equal(typed({type: 'string'}, '83,4'), '83,4');
+            }
+            for (const language of ['en', 'en-CA', undefined]) {
+                messages.useMessages({}, language);
+                assert.deepEqual([number('1,000'), number('83,4')], ['INVALID', 'INVALID'], language);
+            }
+        } finally {
+            messages.useMessages({}, 'en');
+        }
     });
 
     it('sends a number in a text question as it was typed, unless the server knows it only in full', () => {

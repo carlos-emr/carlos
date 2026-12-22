@@ -653,6 +653,120 @@ describe('questions and controls', () => {
     });
 });
 
+describe('what a message calls a question and whose words it has', () => {
+    const problems = page => page.locator('.nf-problems li');
+    const sentences = async page => (await problems(page).allTextContents()).map(text => text.trim());
+
+    it('uses the wording of a question, and the label of its control only where there is none', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, unavailable: ['guide', 'homeTown']});
+        for (const item of ['guide', 'hours', 'homeTown']) data.questions[item].text = '';
+        for (const item of ['distance', 'hours', 'homeTown']) data.layout.controls[item] = {...data.layout.controls[item], label: {text: 'own.' + item}};
+        Object.assign(data.messages, {'own.distance': 'FAKE label of the distance', 'own.hours': 'FAKE label of the hours', 'own.homeTown': 'FAKE label of the town'});
+        const page = await openData(data);
+        assert.match(await page.locator('.nf-notice', {hasText: 'cannot be shown here'}).textContent(), /: guide; FAKE label of the town/);
+        await fill(page, {distance: '-1', hours: 'x'});
+        await button(page, 'Save').click();
+        await problems(page).first().waitFor();
+        assert.deepEqual(await sentences(page), ['Distance in km: Enter 0 or more.', 'FAKE label of the hours: Enter a number, with a point for decimals.']);
+        assert.equal(await page.getByLabel('FAKE label of the distance', {exact: true}).count(), 1, 'the control keeps the name that can be seen');
+    });
+
+    it('shows the sentence of a package as it stands, with the number of its row, and leads to the question', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {}, rows: {birds: [
+            {key: '1', values: {birdName: ['VALUE', 'FAKE wren'], birdCount: ['VALUE', '1']}}, {key: '2', values: {birdName: ['VALUE', 'FAKE owl'], birdCount: ['VALUE', '1']}}]}}});
+        const own = (id, items, valid, message, severity = 'error') => ({id, items, valid, message, severity, on: ['save'], scope: 'always'});
+        data.behaviour.dependencies = [];
+        data.behaviour.checks = [own('count', ['birdCount'], {lt: [{item: 'birdCount'}, 9]}, 'FAKE So many birds?'), own('guide', ['guide', 'distance'], {answered: {item: 'guide'}}, 'FAKE Guide: say who it was.')];
+        const page = await openData(data);
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        await page.locator('[data-item=birdCount]').last().fill('12');
+        await button(page, 'Save').click();
+        await problems(page).first().waitFor();
+        assert.deepEqual(await sentences(page), ['FAKE So many birds? (row 2)', 'FAKE Guide: say who it was.']);
+        assert.equal(await page.locator('[data-item=birdCount]').last().evaluate(input => document.getElementById(input.getAttribute('aria-describedby')).textContent), 'FAKE So many birds?');
+        await problems(page).last().getByRole('button').click();
+        await eventually(async () => assert.equal(await focused(page), 'guide'));
+
+        await fill(page, {guide: 'FAKE A'});
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        await page.locator('[data-item=birdCount]').last().fill('3');
+        const message = 'FAKE sentence of the server (row 2).';
+        backend.next('nativeSave', () => [422, {error: {code: 'check', message: '', items: [{item: 'birdName', row: '2', message}, {item: 'birdCount', row: '2', message}]}}]);
+        await button(page, 'Save').click();
+        await eventually(async () => assert.deepEqual(await sentences(page), [message]));
+        await problems(page).getByRole('button').click();
+        await eventually(async () => assert.equal(await page.evaluate(() => document.activeElement.value), 'FAKE owl'));
+    });
+
+    it('takes a comma for the decimals from people who write it so, and shows the number with a point', async () => {
+        const data = pageData(directory('river-walk'));
+        data.form.language = 'fr-CA';
+        const page = await openData(data);
+        await fill(page, {distance: '7,5', guide: '7,5'});
+        await field(page, 'hours').focus();
+        assert.deepEqual([await field(page, 'distance').inputValue(), await field(page, 'guide').inputValue(), await errorOf(page, 'distance')], ['7.5', '7,5', null]);
+        await button(page, 'Save').click();
+        await eventually(() => assert.deepEqual(backend.bodies('nativeSave').map(({set}) => [set.distance, set.guide]), [['7.5', '7,5']]));
+    });
+
+    it('tells a warning from an error by its colour, its sign and its frame', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}});
+        data.behaviour.checks = ['warning', 'confirm', 'error'].map((severity, index) =>
+            ({id: severity, items: [['guide', 'startTime', 'homeTown'][index]], valid: {ne: [{item: ['guide', 'startTime', 'homeTown'][index]}, '10:00']}, on: ['change'], severity, message: 'FAKE ' + severity}));
+        const page = await openData(data);
+        const look = item => field(page, item).evaluate(input => {
+            const mark = document.getElementById(input.getAttribute('aria-describedby'));
+            return {text: mark.textContent, sign: mark.querySelector('i').className, colour: getComputedStyle(mark).color, frame: getComputedStyle(input).outlineStyle, isInvalid: input.getAttribute('aria-invalid')};
+        });
+        await fillAtOnce(page, {guide: '10:00', startTime: '10:00', homeTown: '10:00'});
+        await page.getByRole('tab', {name: 'All'}).click();
+        const [warning, question, error] = [await look('guide'), await look('startTime'), await look('homeTown')];
+        assert.deepEqual([warning.text, warning.isInvalid, question.isInvalid, error.isInvalid], ['FAKE warning', null, null, 'true']);
+        for (const name of ['sign', 'colour', 'frame']) assert.ok(warning[name] !== error[name] && warning[name] === question[name], name);
+        await fill(page, {guide: '11:00'});
+        assert.deepEqual(await field(page, 'guide').evaluate(input => [input.classList.contains('nf-doubtful'), input.getAttribute('aria-describedby')]), [false, null]);
+    });
+
+    describe('of a calculated question', () => {
+        const FAST = {id: 'fast', items: ['speed'], valid: {le: [{item: 'speed'}, 7]}, on: ['change', 'save'], severity: 'warning', message: 'FAKE That is running.'};
+        const opened = async change => {
+            const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {distance: ['VALUE', '10'], hours: ['VALUE', '1'], speed: ['VALUE', '10.0']}, rows: {}}});
+            data.behaviour.checks = [FAST];
+            change?.(data);
+            return openData(data);
+        };
+        const said = page => page.locator('.nf-error', {hasText: 'FAKE That is running.'}).count();
+
+        it('runs its check when the answers behind it are entered, and not in the middle of a number', async () => {
+            const page = await opened();
+            assert.equal(await said(page), 0, 'nothing has changed');
+            await field(page, 'distance').focus();
+            await page.keyboard.press('End');
+            await page.keyboard.press('Backspace');
+            assert.equal(await field(page, 'speed').textContent(), '1');
+            await page.keyboard.type('2');
+            assert.equal(await field(page, 'speed').textContent(), '12');
+            assert.equal(await said(page), 0, 'the number is not finished');
+            await page.keyboard.press('Tab');
+            assert.equal(await said(page), 1);
+            await fill(page, {hours: '3'});
+            await field(page, 'guide').focus();
+            assert.equal(await said(page), 0);
+        });
+
+        it('runs it also when a command has changed them', async () => {
+            const page = await opened(data => {
+                data.behaviour.commands = {far: {steps: [{do: 'assign', assign: [{item: 'distance', value: 20}]}]}, near: {steps: [{do: 'assign', assign: [{item: 'distance', value: 2}]}]}};
+                data.layout.actions = {items: ['far', 'near'].map(command => ({kind: 'button', command, label: 'FAKE ' + command}))};
+            });
+            await button(page, 'FAKE far').click();
+            await eventually(async () => assert.equal(await said(page), 1));
+            await button(page, 'FAKE near').click();
+            await eventually(async () => assert.equal(await said(page), 0));
+        });
+    });
+});
+
 describe('commands of a package', () => {
     it('asks for one of several values, from the mouse and the keyboard', async () => {
         const page = await openKite();
@@ -2456,6 +2570,82 @@ describe('a save that ends the work', () => {
     });
 });
 
+describe('a save after which the record can only be read', () => {
+    /** What happened in the window, in order: also what a page did that has been replaced since. */
+    const openLast = async (name, more, change) => {
+        const data = pageData(directory(name), more);
+        data.behaviour.lifecycle = {...data.behaviour.lifecycle, submissions: {...data.behaviour.lifecycle?.submissions, save: {then: 'stay', readOnlyAfter: true}}};
+        change?.(data);
+        const page = await openData(data, {assets: directory(name)});
+        const events = [];
+        await page.exposeFunction('note', event => { events.push(event); });
+        page.on('request', request => {
+            if (request.isNavigationRequest() && request.frame() === page.mainFrame()) events.push('opened again ' + new URL(request.url()).searchParams.get('formId'));
+        });
+        return {page, events};
+    };
+    /** Presses a button of a dialog that may be gone with its page before the browser has closed it. */
+    const press = (page, name) => dialog(page).getByRole('button', {name, exact: true}).click();
+    const command = (...steps) => data => {
+        data.behaviour.commands.last = {steps};
+        data.layout.actions = {items: [{kind: 'button', command: 'last', label: 'FAKE last'}]};
+    };
+
+    for (const [when, wait] of [['in a browser that waits for the print', ''], ['in a browser that does not wait for it', 'later']]) it('prints what was saved before the window opens it again, ' + when, async () => {
+        const {page, events} = await openLast('river-walk');
+        await page.evaluate(isLater => {
+            window.print = () => {
+                dispatchEvent(new Event('beforeprint'));
+                window.note('printed ' + document.querySelector('[data-item=guide]').value);
+                const end = () => {
+                    window.note('paper is there');
+                    dispatchEvent(new Event('afterprint'));
+                };
+                if (isLater) setTimeout(end, 300);
+                else end();
+            };
+        }, wait);
+        await fill(page, {guide: 'FAKE guide'});
+        await button(page, 'Print').click();
+        await press(page, 'Save and print');
+        await eventually(() => assert.deepEqual(events, ['printed FAKE guide', 'paper is there', 'opened again 501']));
+        assert.equal(backend.bodies('nativeSave').length, 1);
+    });
+
+    it('shows a report of what was saved, and opens the record again when the report is closed', async () => {
+        for (const save of ['always', 'never']) {
+            const {page, events} = await openLast('kite-club', KITE, command({do: 'print', report: 'sheet', save, selection: ''}));
+            await fill(page, {wind: '5', gust: '6'});
+            await button(page, 'FAKE last').click();
+            if (save === 'never') await answer(page, 'Save and print');
+            await dialog(page).locator('iframe').waitFor();
+            const id = await page.evaluate(() => new URL(location.href).searchParams.get('formId'));
+            const {token, record, set} = backend.bodies('nativeReport').at(-1);
+            assert.deepEqual([token, record, set, events], [null, id, {}, []], 'the saved record, which has no editor any more');
+            await press(page, 'Close');
+            await eventually(() => assert.deepEqual(events, ['opened again ' + id]));
+        }
+    });
+
+    it('opens the bill of the saved record before the window goes', async () => {
+        const url = '/carlos/lookup?formId=';
+        const {page, events} = await openLast('kite-club', KITE, data => {
+            command({do: 'submit', submission: 'save'}, {do: 'open', link: 'bill', saved: true})(data);
+            data.behaviour.links = {...data.behaviour.links, bill: {to: 'billing.new'}};
+        });
+        await fill(page, {wind: '5', gust: '6'});
+        backend.next('nativeSave', async carryOut => {
+            const [status, reply] = await carryOut();
+            return [status, {...reply, links: {bill: {url: url + reply.record.id}}}];
+        });
+        const popup = page.waitForEvent('popup');
+        await button(page, 'FAKE last').click();
+        const bill = await popup;
+        await bill.waitForURL('**/lookup?formId=*');
+        await eventually(() => assert.deepEqual(events, ['opened again ' + new URL(bill.url()).searchParams.get('formId')]));
+    });
+});
+
 describe('what a later save of the same window still knows', () => {
     const effects = page => page.locator('.nf-notice', {hasText: 'not entered in the chart yet'});
     const waiting = (...states) => async carryOut => {
@@ -2466,13 +2656,17 @@ describe('what a later save of the same window still knows', () => {
     const stayOpen = page => page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
 
     it('names what is not in the chart yet, and sends the save that enters it although nothing else is changed', async () => {
-        const page = await openWalk();
+        const data = pageData(directory('river-walk'));
+        data.questions.hours.text = '';
+        data.layout.controls.hours.label = {text: 'own.hours'};
+        data.messages['own.hours'] = 'FAKE label of the hours';
+        const page = await openData(data);
         await stayOpen(page);
         await completeWalk(page);
         backend.next('nativeSave', waiting(pressure), waiting({id: 'pressure', state: 'done'}));
         await button(page, 'Save').click();
         await saved(page);
-        assert.match(await effects(page).textContent(), /not entered in the chart yet: Distance in km, Hours\. This is done with “Save and exit”\./);
+        assert.match(await effects(page).textContent(), /not entered in the chart yet: Distance in km, FAKE label of the hours\. This is done with “Save and exit”\./);
         await button(page, 'Save').click();
         await waitForState(page, 'no changes');
         assert.equal(backend.requests.length, 1, 'this save would not enter it either');
@@ -2947,15 +3141,82 @@ describe('drafts and timed saves', () => {
             await eventually(async () => assert.deepEqual(kept()[2], ['keep', {guide: 'FAKE wrong field'}]), 4000);
         });
 
-        it('is removed when the clinician leaves before that, also when it was one of an earlier window', async () => {
-            const page = await inTime(60, {draft: {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: false, set: {guide: 'FAKE wrong field'}, rows: {}}});
+        for (const way of ['Exit', 'Save and exit']) it('is removed when the clinician leaves before that with “' + way + '”, also when it was one of an earlier window', async () => {
+            const page = await inTime(60, {draft: {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: false, set: {guide: 'FAKE wrong field'}, rows: {}},
+                answers: {values: {guide: ['VALUE', 'FAKE old'], hours: ['VALUE', '4'], distance: ['VALUE', '10'], walkDate: ['VALUE', '2026-06-14'], bootsLow: ['VALUE', 'true']}, rows: {}}});
             await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
             await button(page, 'Use them').click();
             await eventualValue(page, 'guide', 'FAKE wrong field');
             await fill(page, {guide: 'FAKE old'});
-            await button(page, 'Exit').click();
+            await button(page, way).click();
+            if (way !== 'Exit') await answer(page, 'OK');
             await page.waitForSelector('body[data-closed]');
             await eventually(async () => assert.deepEqual(kept(), [['discard', {}]]));
+            assert.deepEqual(backend.bodies('nativeSave'), []);
+        });
+    });
+
+    describe('of a package that says nothing about them', () => {
+        /** The walk without a word about drafts. The compiled package has the default; only the time is shorter here. */
+        const silent = async (more, change = () => {}) => {
+            const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {guide: ['VALUE', 'FAKE old'], hours: ['VALUE', '4'], distance: ['VALUE', '10'], walkDate: ['VALUE', '2026-06-14'], bootsLow: ['VALUE', 'true']}, rows: {}}, ...more});
+            data.behaviour.lifecycle.autosave = {seconds: 1};
+            change(data);
+            const page = await openData(data, {assets: directory('river-walk')});
+            await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
+            return page;
+        };
+        const kept = () => backend.bodies('nativeDraft').map(({action}) => action);
+        const hide = page => page.evaluate(() => {
+            Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        for (const [way, leave] of [
+            ['the button for leaving', async page => {
+                await button(page, 'Exit').click();
+                await answer(page, 'Leave without saving');
+            }],
+            ['a command of the package', async page => {
+                await button(page, 'FAKE away').click();
+                await answer(page, 'Leave without saving');
+            }]
+        ]) it('keeps answers after a while, and nothing of them after ' + way, async () => {
+            const page = await silent({}, data => {
+                data.behaviour.commands = {...data.behaviour.commands, away: {readOnly: true, steps: [{do: 'exit'}]}};
+                data.layout.actions = {items: [{kind: 'button', command: 'exit'}, {kind: 'button', command: 'away', label: 'FAKE away'}]};
+            });
+            await fill(page, {guide: 'FAKE new'});
+            await waitForState(page, 'kept privately');
+            await leave(page);
+            await page.waitForSelector('body[data-closed]');
+            await eventually(() => assert.equal(kept().at(-1), 'discard'));
+            const {length} = backend.requests;
+            await hide(page);
+            await page.waitForTimeout(1300);
+            assert.deepEqual([backend.requests.length, backend.bodies('nativeSave')], [length, []], 'nothing is sent after that');
+        });
+
+        it('sends none for a form that was only read, whatever it shows by itself', async () => {
+            const suggested = {record: {}, answers: undefined, initial: {guide: ['VALUE', 'FAKE prefilled'], homeTown: ['VALUE', 'FAKE suggested'], summary: ['VALUE', 'FAKE suggested']}, waiting: {homeTown: 'notes'}};
+            for (const more of [{}, suggested]) {
+                const page = await silent(more, data => {
+                    if (more === suggested) data.behaviour.calculations = [...data.behaviour.calculations ?? [], {item: 'summary', value: {item: 'homeTown'}}];
+                });
+                for (const name of ['Birds', 'Notes', 'Walk']) await page.getByRole('tab', {name, exact: true}).click();
+                await page.waitForTimeout(1300);
+                await hide(page);
+                await page.waitForTimeout(300);
+                await page.goto('about:blank');
+                assert.deepEqual(backend.requests, []);
+            }
+        });
+
+        it('sends none for a record that has no editor', async () => {
+            const page = await silent({record: {id: '7', isNew: false, isReadOnly: true}, editor: {token: null}});
+            await page.waitForTimeout(1300);
+            await hide(page);
+            await page.waitForTimeout(300);
+            assert.deepEqual(backend.requests, []);
         });
     });
 
@@ -3539,7 +3800,7 @@ function largeForm(size) {
     const data = pageData(directory('river-walk'));
     const types = ['string', 'boolean', 'decimal', 'date', 'choice', 'text'];
     Object.assign(data, {questions: {}, groups: {}});
-    const behaviour = data.behaviour = {format: 1, calculations: [], dependencies: [], checks: [], choices: []};
+    const behaviour = data.behaviour = {format: 1, calculations: [], dependencies: [], checks: [], choices: [], lifecycle: data.behaviour.lifecycle};
     const controls = {};
     const pages = [];
     for (let index = 0; index < size; index++) {
@@ -3608,6 +3869,41 @@ describe('large forms', () => {
         context2.diagnostic(`not checked, clock: first render ${clocked.toFixed(0)} ms, median edit ${waited.toFixed(1)} ms, slowest ${waits.at(-1).toFixed(1)} ms; load ${os.loadavg()[0].toFixed(1)} on ${os.cpus().length} processors`);
         assert.ok(opening < 1000, 'first render took ' + opening);
         assert.ok(typical < 50, 'an edit took ' + typical);
+    });
+
+    it('keeps 2,000 changed answers as a draft in less than 50 ms of work, so that nobody who types notices it', async context2 => {
+        const page = await openData(largeForm(1));
+        const session = await context.newCDPSession(page);
+        await session.send('Performance.enable', {timeDomain: 'threadTicks'});
+        const read = async () => (await session.send('Performance.getMetrics')).metrics.find(({name}) => name === 'TaskDuration').value * 1000;
+        // The timer of the drafts is started by hand, so that its work can be told from all other work.
+        await page.addInitScript(() => {
+            const start = window.setInterval;
+            window.setInterval = (action, time) => {
+                if (time === 60000) window.keepNow = action;
+                return start(action, time);
+            };
+        });
+        const data = largeForm(2000);
+        const all = Object.entries(data.questions).filter(([, {readOnly}]) => !readOnly).map(([id, {type}]) => [id, {boolean: true, decimal: '5', date: '2026-06-01', choice: 'a'}[type] ?? 'FAKE answer of ' + id]);
+        data.draft = {saved: '2026-06-15T10:20:30', page: null, isOlder: false, set: Object.fromEntries(all), rows: {}};
+        await page.goto(server.origin + backend.add(data));
+        await button(page, 'Use them').click();
+        await page.waitForFunction(() => window.keepNow && document.querySelector('.nf-state').textContent.startsWith('Unsaved'));
+        const works = [];
+        for (let index = 0; index < 15; index++) {
+            await fill(page, {[all[0][0]]: 'FAKE ' + index});
+            const before = await read();
+            await page.evaluate(() => window.keepNow());
+            await eventually(() => assert.equal(backend.bodies('nativeDraft').length, index + 1));
+            await page.waitForTimeout(50);
+            works.push(await read() - before);
+        }
+        const body = backend.bodies('nativeDraft').at(-1);
+        assert.ok(Object.keys(body.set).length >= all.length, 'every changed answer is in it');
+        const typical = works.sort((one, other) => one - other)[Math.floor(works.length / 2)];
+        context2.diagnostic(`processor time of a draft with ${Object.keys(body.set).length} answers, ${JSON.stringify(body).length} characters: median ${typical.toFixed(1)} ms, slowest ${works.at(-1).toFixed(1)} ms`);
+        assert.ok(typical < 50, 'a draft took ' + typical);
     });
 });
 
@@ -3912,6 +4208,20 @@ describe('printing and reports', () => {
     const unshown = page => page.locator('.nf-print-list li:visible').allTextContents();
     const note = async page => (await page.locator('.nf-print-note:visible').allTextContents()).join();
     const record = {id: '7', isNew: false};
+
+    it('leaves the buttons of a page off the paper, unless the package shows them there, and keeps words that lead somewhere', async () => {
+        const data = pageData(directory('river-walk'), {record});
+        data.behaviour.commands = {...data.behaviour.commands, look: {readOnly: true, steps: [{do: 'alert', message: 'FAKE'}]}};
+        const place = (label, more) => ({kind: 'button', command: 'look', label, ...more});
+        data.layout.pages[0].items.push(place('FAKE usual'), place('FAKE shown', {classes: ['kept']}), place('FAKE words', {appearance: 'link'}), place('FAKE plain', {appearance: 'plain'}));
+        // What a package says about the screen says nothing about paper.
+        data.layout.styles.push({select: 'button', set: {display: 'inline-block'}}, {select: '.kept', set: {display: 'inline'}, media: 'print'});
+        const page = await openData(data);
+        const seen = () => page.getByRole('button', {name: /^FAKE/}).allTextContents();
+        assert.deepEqual(await seen(), ['FAKE usual', 'FAKE shown', 'FAKE words', 'FAKE plain']);
+        await print(page);
+        assert.deepEqual(await seen(), ['FAKE shown', 'FAKE words', 'FAKE plain']);
+    });
 
     it('lists on paper every recorded answer that has no visible place there', async () => {
         const page = await openWalk({record, answers: {values: {extra: ['VALUE', 'FAKE hidden at opening'], weather: ['VALUE', '1'], guide: ['VALUE', 'FAKE guide']}, rows: {}},
