@@ -9,6 +9,7 @@
  * Needs Playwright with Chromium. CARLOS, Tomcat and a database are not needed.
  */
 const assert = require('node:assert/strict');
+const os = require('node:os');
 const path = require('node:path');
 const {after, afterEach, before, describe, it} = require('node:test');
 const {chromium} = require('playwright');
@@ -40,6 +41,7 @@ afterEach(async () => {
     backend.requests = [];
     backend.queue = {};
     backend.invoked = {};
+    backend.chart.clear();
     backend.isSignedOut = false;
     backend.isRenumbering = false;
     backend.isForgetful = false;
@@ -269,6 +271,52 @@ describe('questions and controls', () => {
         assert.equal(await field(page, 'walkDate').inputValue(), '29/03/2024');
     });
 
+    it('says why a result was not calculated when a stored answer cannot be read, and calculates it once that question is answered', async () => {
+        const data = pageData(directory('river-walk'), {answers: {values: {distance: ['UNREPRESENTED', 'far'], hours: ['VALUE', '2'], speed: ['VALUE', '5.0']}, rows: {}}, record: {id: '7', isNew: false}});
+        data.layout.pages[0].items.push({kind: 'text', text: {value: {item: 'distance'}}});
+        const page = await openData(data, {assets: directory('river-walk')});
+        const remark = page.locator('.nf-remark', {hasText: 'Not recalculated'});
+        assert.equal(await remark.count(), 0, 'nothing was changed');
+        assert.match(await page.locator('.nf-page').first().textContent(), /Not available$/, 'a text never leaves out in silence what cannot be read');
+        await fill(page, {hours: '4'});
+        await remark.waitFor();
+        assert.match(await remark.textContent(), /A stored answer that it needs cannot be read/);
+        assert.equal(await field(page, 'speed').textContent(), '5.0');
+        await button(page, 'Save').click();
+        await dialog(page).getByText(/earlier result/).waitFor();
+        await answer(page, 'Cancel');
+        await fill(page, {distance: '10'});
+        await remark.waitFor({state: 'detached'});
+        assert.equal(await field(page, 'speed').textContent(), '2.5');
+    });
+
+    it('names the typed value that a calculation has replaced, beside the field or, when that is out of sight, in a notice', async () => {
+        const make = async () => {
+            const data = pageData(directory('river-walk'), {answers: {values: {distance: ['VALUE', '10'], hours: ['VALUE', '2'], speed: ['VALUE', '5.0']}, rows: {}}, record: {id: '7', isNew: false}});
+            data.layout.controls.speed = {control: 'number'};
+            data.questions.speed.readOnly = false;
+            for (const rule of data.behaviour.calculations) if (rule.item === 'speed') rule.override = 'allowed';
+            const page = await openData(data, {assets: directory('river-walk')});
+            await fill(page, {hours: '4', speed: '3.3'});
+            await field(page, 'speed').blur();
+            assert.equal(await page.getByText('A recalculation replaced').count(), 0);
+            return page;
+        };
+        const page = await make();
+        await fill(page, {hours: '5'});
+        await page.locator('.nf-remark', {hasText: 'A recalculation replaced the value 3.3.'}).waitFor();
+        assert.equal(await page.locator('[data-notice=replaced]').count(), 0);
+        await button(page, 'Save').click();
+        await saved(page);
+        await eventually(async () => assert.equal(await page.locator('.nf-remark').count(), 0));
+        const other = await make();
+        await other.evaluate(() => { document.querySelector('#native-form [data-item=speed]').closest('.nf-question').style.display = 'none'; });
+        await fill(other, {hours: '5'});
+        assert.match(await other.locator('[data-notice=replaced]').textContent(), /speed: 2 \(A recalculation replaced the value 3\.3\.\)/);
+        await fill(other, {hours: '4'});
+        assert.equal(await other.locator('[data-notice=replaced]').count(), 1, 'until the next save');
+    });
+
     it('shows recorded values that are no answers of today without changing them', async () => {
         const answers = {values: {walkDate: ['UNREPRESENTED', '0000-00-00'], path: ['VALUE', 'x'], distance: ['VALUE', '77.25'], guide: ['VALUE', 'a guide with a name that is too long']}, rows: {}};
         const page = await openWalk({answers, record: {id: '7', isNew: false}});
@@ -333,6 +381,37 @@ describe('questions and controls', () => {
         await answer(page, 'Remove');
         await eventually(async () => assert.equal(await rows.count(), 3));
         assert.equal(await field(page, 'birdTotal').textContent(), '6');
+    });
+
+    it('saves each row under the key that the server gave it, after one was removed and another added', async () => {
+        const row = (key, name) => ({key, values: {birdName: ['VALUE', name], birdCount: ['VALUE', '2'], birdPairs: ['VALUE', '1']}});
+        for (const isRenumbering of [false, true]) {
+            backend.requests = [];
+            backend.isRenumbering = isRenumbering;
+            const page = await openWalk({answers: {values: {birdTotal: ['VALUE', '4']}, rows: {birds: [row('5', 'FAKE jay'), row('6', 'FAKE wren')]}}, record: {id: '7', isNew: false}});
+            await page.getByRole('tab', {name: 'Birds'}).click();
+            const rows = page.locator('tbody tr');
+            const save = async () => {
+                const reply = page.waitForResponse(response => response.url().includes('nativeSave'));
+                await button(page, 'Save').click();
+                const {rowKeys} = await (await reply).json();
+                await saved(page);
+                return [backend.bodies('nativeSave').at(-1).rows.birds, rowKeys.birds];
+            };
+            await rows.nth(0).getByRole('button', {name: /remove/i}).click();
+            await answer(page, 'Remove');
+            await eventually(async () => assert.equal(await rows.count(), 1));
+            await button(page, 'Add row').click();
+            await rows.nth(1).locator('[data-item=birdName]').fill('FAKE owl');
+            const [first, given] = await save();
+            assert.deepEqual(first, [{key: '6', set: {}}, {key: 'new-1', set: {birdName: 'FAKE owl'}}]);
+            assert.deepEqual(given, isRenumbering ? ['101', '102'] : ['6', '100']);
+            await rows.nth(0).locator('[data-item=birdCount]').fill('4');
+            await rows.nth(1).locator('[data-item=birdCount]').fill('8');
+            await waitForState(page, 'Unsaved');
+            const [second] = await save();
+            assert.deepEqual(second, [{key: given[0], set: {birdCount: '4', birdPairs: '2'}}, {key: given[1], set: {birdCount: '8', birdPairs: '4'}}]);
+        }
     });
 
     it('shows a read only record without any way to change it', async () => {
@@ -595,17 +674,95 @@ describe('commands of a package', () => {
     });
 });
 
-describe('saving', () => {
-    const notice = (page, text) => page.locator('.nf-notice', {hasText: text});
-    const unavailable = () => [503, {error: {code: 'unavailable', message: 'The database is busy.'}}];
-    /** The server carries the request out, and its answer never arrives. */
-    const lost = async (carryOut, body, response) => {
-        await carryOut();
-        // With a part of the answer the browser does not repeat the request by itself.
-        response.writeHead(200, {'Content-Type': 'application/json'});
-        response.write('{');
-        setTimeout(() => response.destroy(), 20);
+const notice = (page, text) => page.locator('.nf-notice', {hasText: text});
+const unavailable = () => [503, {error: {code: 'unavailable', message: 'The database is busy.'}}];
+/** The server carries the request out, and its answer never arrives. */
+const lost = async (carryOut, body, response) => {
+    await carryOut();
+    // With a part of the answer the browser does not repeat the request by itself.
+    response.writeHead(200, {'Content-Type': 'application/json'});
+    response.write('{');
+    setTimeout(() => response.destroy(), 20);
+};
+
+describe('an entry in the chart outside a save', () => {
+    const openEntry = async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.operations.entry = {operation: 'measurement.append@1', load: 'demand', writes: true, unavailable: 'FAKE The wind is not in the chart.'};
+        data.behaviour.commands.enter = {steps: [{do: 'invoke', operation: 'entry', input: {value: {item: 'wind'}}}]};
+        data.layout.pages[0].items.unshift({kind: 'button', label: 'Enter the wind', command: 'enter'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {wind: '50'});
+        return page;
     };
+    const enter = page => button(page, 'Enter the wind').click();
+    const values = () => [...backend.chart.values()].map(({value}) => value);
+
+    it('is repeated with the same receipt until its answer is certain, so that it is never made twice', async () => {
+        const page = await openEntry();
+        backend.next('nativeInvoke', lost, lost, lost, lost);
+        await enter(page);
+        const open = notice(page, 'did not confirm this step');
+        await open.waitFor();
+        assert.doesNotMatch(await page.locator('.nf-notices').textContent(), /not in the chart|Nothing was changed/, 'nobody knows that');
+        let asked = false;
+        page.once('dialog', async guard => { asked = guard.type() === 'beforeunload'; await guard.dismiss(); });
+        await page.close({runBeforeUnload: true});
+        await eventually(async () => assert.equal(asked, true));
+        await open.getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.equal(backend.bodies('nativeInvoke').length, 4));
+        await open.waitFor();
+        // The same button, for the same value, is the same step.
+        await enter(page);
+        await notice(page, 'CARLOS has confirmed this step').waitFor();
+        assert.equal(await open.count(), 0);
+        const bodies = backend.bodies('nativeInvoke');
+        assert.equal(bodies.length, 5);
+        for (const body of bodies) assert.deepEqual(body, bodies[0]);
+        assert.deepEqual(values(), ['50']);
+        await enter(page);
+        await eventually(async () => assert.equal(backend.chart.size, 2, 'after the answer it is a new step'));
+    });
+
+    it('is another one for another value, and the open one keeps its own notice', async () => {
+        const page = await openEntry();
+        backend.next('nativeInvoke', lost, lost);
+        await enter(page);
+        const open = notice(page, 'did not confirm this step');
+        await open.waitFor();
+        await fill(page, {wind: '60'});
+        await enter(page);
+        await notice(page, 'CARLOS has confirmed this step').waitFor();
+        assert.deepEqual(values(), ['50', '60']);
+        assert.equal(await open.count(), 1);
+        await open.getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.equal(await open.count(), 0));
+        const [first, , , last] = backend.bodies('nativeInvoke');
+        assert.deepEqual(last, first);
+        assert.deepEqual(values(), ['50', '60']);
+    });
+
+    it('says what the server knows about it, and not that nothing was done when it was', async () => {
+        const page = await openEntry();
+        backend.next('nativeInvoke', lost, () => [409, {error: {code: 'conflict', message: 'FAKE An earlier attempt was carried out.'}}]);
+        await enter(page);
+        await notice(page, 'FAKE An earlier attempt was carried out.').waitFor();
+        assert.doesNotMatch(await page.locator('.nf-notices').textContent(), /not in the chart|not carried out/);
+        backend.next('nativeInvoke', () => [403, {error: {code: 'denied', message: 'FAKE You may not do this.'}}]);
+        await enter(page);
+        await notice(page, 'FAKE The wind is not in the chart. FAKE You may not do this.').waitFor();
+        assert.equal(await page.getByRole('button', {name: 'Try again'}).count(), 0);
+        backend.next('nativeInvoke', unavailable);
+        await enter(page);
+        await notice(page, 'did not confirm this step').getByRole('button', {name: 'Try again'}).click();
+        await notice(page, 'CARLOS has confirmed this step').waitFor();
+        const receipts = backend.bodies('nativeInvoke').map(({receipt}) => receipt);
+        assert.equal(new Set(receipts).size, 3);
+        assert.equal(receipts.at(-1), receipts.at(-2));
+    });
+});
+
+describe('saving', () => {
 
     it('sends the changes once, however often the button is pressed, and leaves a record that can be opened again', async () => {
         const page = await openWalk();
@@ -1615,7 +1772,9 @@ function largeForm(size) {
 describe('large forms', () => {
     it('opens 2,000 questions in less than a second of work and follows an edit in less than 50 ms', async context2 => {
         const page = await openData(largeForm(1));
-        // Everything the page does is measured in processor time. On a busy machine the clock tells of the other work there.
+        // Processor time decides this test, because on a busy machine the clock tells of the other work there.
+        // It does not show waiting, and what is promised is the wait: under a second to open, under 50 ms after an edit.
+        // So the clock is printed with the load of the machine. Only a run on a quiet machine shows that the promise is kept.
         const session = await context.newCDPSession(page);
         await session.send('Performance.enable', {timeDomain: 'threadTicks'});
         const worked = async work => {
@@ -1630,9 +1789,10 @@ describe('large forms', () => {
         });
         const clocked = await page.evaluate(() => performance.getEntriesByName('native-form')[0].duration);
         assert.equal(await page.locator('.nf-question').count(), 2000);
-        const edits = [];
+        const [edits, waits] = [[], []];
         const edit = async () => {
-            for (let index = 0; index < 30; index++) edits.push(await worked(() => page.evaluate(async text => {
+            for (let index = 0; index < 30; index++) edits.push(await worked(async () => waits.push(await page.evaluate(async text => {
+                const from = performance.now();
                 const input = document.querySelector('[data-item=q2]');
                 input.value = text;
                 input.dispatchEvent(new Event('input', {bubbles: true}));
@@ -1640,15 +1800,16 @@ describe('large forms', () => {
                 // What measures the page happens in the next frame.
                 await new Promise(resolve => { requestAnimationFrame(resolve); });
                 document.body.getBoundingClientRect();
-            }, String(index))));
+                return performance.now() - from;
+            }, String(index)))));
         };
         await edit();
         await page.locator('[role=tab]').last().click();
         await page.waitForTimeout(300);
         await edit();
-        edits.sort((one, other) => one - other);
-        const typical = edits[Math.floor(edits.length / 2)];
-        context2.diagnostic(`first render ${opening.toFixed(0)} ms (${clocked.toFixed(0)} ms by the clock), edit median ${typical.toFixed(1)} ms, slowest ${edits.at(-1).toFixed(1)} ms`);
+        const [typical, waited] = [edits, waits].map(times => times.sort((one, other) => one - other)[Math.floor(times.length / 2)]);
+        context2.diagnostic(`checked, processor time: first render ${opening.toFixed(0)} ms, median edit ${typical.toFixed(1)} ms, slowest ${edits.at(-1).toFixed(1)} ms`);
+        context2.diagnostic(`not checked, clock: first render ${clocked.toFixed(0)} ms, median edit ${waited.toFixed(1)} ms, slowest ${waits.at(-1).toFixed(1)} ms; load ${os.loadavg()[0].toFixed(1)} on ${os.cpus().length} processors`);
         assert.ok(opening < 1000, 'first render took ' + opening);
         assert.ok(typical < 50, 'an edit took ' + typical);
     });

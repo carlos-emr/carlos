@@ -40,6 +40,8 @@ const ROUNDS = 100;
 const NEW_ROW = 'new-';
 
 export const isRecorded = answer => answer.state === 'VALUE' || answer.state === 'UNREPRESENTED';
+/** Something is stored that is no answer of its question. In an expression it has no value, which is not the same as no answer. */
+const isUnreadable = answer => answer.state === 'UNREPRESENTED';
 const same = (one, other) => one.state === other.state && one.text === other.text;
 const list = value => value ?? [];
 /** Length of a text as the server counts it: one for every character, also for one outside the basic plane. */
@@ -96,6 +98,9 @@ class Cell {
         this.isAccepted = false;
         /** Typed instead of a result that could not be calculated. Only an explicit recalculation replaces it. */
         this.isManual = false;
+        /** Text that stands in the place of a result without being the calculated one, and one that a result has replaced since the last save. */
+        this.typed = null;
+        this.replaced = null;
         /** For a prefilled answer that a save leaves out: the page whose save includes it, '' when none does. Otherwise null. */
         this.waiting = null;
         /** The clinician has taken over the prefilled answer, so it is sent although nothing is different. */
@@ -287,16 +292,30 @@ export class FormModel {
         this.#readRules(behaviour ?? {});
         for (const node of this.derivedNodes.values()) {
             this.derived.set(node.name, this.value(node.value));
-            node.isBlocked = this.#isBlocked(node);
+            node.lack = this.#lackOf(node.keys);
+            node.lackOfResult = this.#lackOf(node.keys, null, true);
         }
         for (const rule of this.dependencies) this.#activate(rule);
         this.#openPages();
         // A new record starts with its results. One that needs missing chart information is empty, and that has to be seen.
         if (record.isNew) for (const node of this.order) {
-            if (node.kind !== 'calculation' || !node.automatic || node.group || !this.#isBlocked(node) || this.#isUnanswered(node)) continue;
-            this.single.get(node.id).isStale = true;
+            if (node.kind === 'calculation' && node.automatic && !node.group && this.#isOutdated(node)) this.single.get(node.id).isStale = true;
         }
+        else this.#findTyped();
         this.#findSuggested();
+    }
+
+    /** A recorded value that the recorded answers do not give was typed over the result, or comes from other rules. Losing it has to be said. */
+    #findTyped() {
+        for (const node of this.calculations.values()) {
+            if (!node.automatic || node.locked) continue;
+            for (const row of this.#places([node.group])) {
+                const cell = this.cell(node.id, row);
+                if (!isRecorded(cell.answer) || cell.isStale || this.#isBlocked(node, row)) continue;
+                const value = this.value(node.value, {row});
+                if (!sameValue(cell.value, value === null ? null : cell.valueOf(answer(textOf(cell.question, value))))) cell.typed = cell.answer.text;
+            }
+        }
     }
 
     // ---- reading
@@ -354,6 +373,32 @@ export class FormModel {
         return json === undefined ? null : this.#lackOf(expression(json).keys, scope?.row);
     }
 
+    /**
+     * The same for an expression whose value is a result: a calculated answer, a check, a number in a text. A stored answer
+     * that nobody can read is missing there too, 'unreadable'. Counted as no answer it would give a wrong result.
+     */
+    lackOfResult(json, scope) {
+        return json === undefined ? null : this.#lackOf(expression(json).keys, scope?.row, true);
+    }
+
+    /** Why an earlier result is not the current one: 'unreadable' when only stored answers that nobody can read stand in the way. */
+    reasonOf(cell) { return this.#reasonIn(this.calculations.get(cell.id).keys, cell.row); }
+
+    #reasonIn(keys, row) {
+        const lack = this.#lackOf(keys, row, true);
+        if (lack !== 'stale') return lack ?? 'unavailable';
+        // Made of another earlier result, so the reason is the one of that result.
+        const reasons = [...keys].flatMap(key => {
+            const id = key.slice(key.indexOf(':') + 1);
+            if (key.startsWith('derived:')) return this.derivedNodes.get(id).lackOfResult ? [this.#reasonIn(this.derivedNodes.get(id).keys, null)] : [];
+            return key.startsWith('item:') ? this.#cellsOf(id, row).filter(({isStale}) => isStale).map(cell => this.reasonOf(cell)) : [];
+        });
+        return reasons.every(reason => reason === 'unreadable') ? 'unreadable' : 'unavailable';
+    }
+
+    /** What an expression reads of a question at a place: the answer of that row, or of all rows. */
+    #cellsOf(id, row) { return row && this.question(id).group === row.group ? [row.cells.get(id)] : this.cells(id); }
+
     /** What the operations in an expression say about their rows, such as that some of them may not be read. */
     remarksOf(json) {
         const found = new Set();
@@ -405,7 +450,7 @@ export class FormModel {
             this.calculations.set(item, node);
         }
         for (const [name, {value}] of Object.entries(behaviour.derived ?? {}))
-            nodes.push({kind: 'derived', output: 'derived:' + name, name, value, keys: expression(value).keys, isBlocked: false});
+            nodes.push({kind: 'derived', output: 'derived:' + name, name, value, keys: expression(value).keys, lack: null, lackOfResult: null});
         /** Copies of each target in the order of the file. The first one whose condition holds decides the answer. */
         this.copies = new Map();
         for (const {from, to, when = true} of list(behaviour.copies)) {
@@ -438,7 +483,8 @@ export class FormModel {
         this.checks = list(behaviour.checks).map(source => {
             if (![undefined, 'error', 'confirm', 'warning'].includes(source.severity)) throw new Error('Unknown severity ' + source.severity);
             const items = list(source.items);
-            const groups = new Set(items.map(item => this.question(item).group).filter(Boolean));
+            // Beside a question outside of the rows a check cannot mean one row. Then it is made once, about all of them.
+            const groups = new Set(items.map(item => this.question(item).group ?? null));
             return {...source, items, severity: source.severity ?? 'error', on: source.on ?? ['save'], always: source.scope === 'always' || !items.length,
                 group: groups.size === 1 ? [...groups][0] : null};
         });
@@ -532,9 +578,14 @@ export class FormModel {
     #enter(cell, value, seen) {
         this.#write(cell, value, seen);
         const node = this.calculations.get(cell.id);
-        // Typing the old result again does not make it a current one.
-        if (node) cell.isManual = cell.isChanged && (cell.isManual || this.#isBlocked(node, cell.row));
-        if (cell.isManual) this.#mark(cell, false, seen);
+        if (node) {
+            cell.replaced = null;
+            cell.typed = isRecorded(cell.answer) ? cell.answer.text : null;
+            // Typing the old result again does not make it a current one. Taking away what is recorded is a decision, leaving nothing empty is none.
+            cell.isManual = cell.isChanged && (cell.isManual || this.#isBlocked(node, cell.row));
+            if (cell.isManual) this.#mark(cell, false, seen);
+            else if (node.automatic && this.#isOutdated(node, cell.row)) this.#mark(cell, true, seen);
+        }
         // Typing the prefilled answer again is as good as confirming it.
         cell.isConfirmed = cell.waiting !== null && !cell.isChanged;
     }
@@ -586,11 +637,13 @@ export class FormModel {
         let next = given;
         if (given === NULL && !isRecorded(base) || same(given, base)) next = base;
         if (same(cell.answer, next) && cell.answer.problem === next.problem) return;
-        const before = cell.value;
+        const {value: before, answer: old} = cell;
         cell.set(next);
         this.#turn.cells.add(cell);
-        if (sameValue(before, cell.value)) return;
+        const isSame = sameValue(before, cell.value);
+        if (isSame && isUnreadable(old) === isUnreadable(next)) return;
         this.#touch('item:' + cell.id, seen);
+        if (isSame) return;
         for (const choice of list(this.choices.get(cell.id))) {
             const others = choice.members.filter(member => member !== cell.id).map(member => this.cell(member, cell.row)).filter(Boolean);
             if (choice.relation === 'mirror') others.forEach(other => this.#write(other, isRecorded(next) ? next : NULL, seen));
@@ -605,10 +658,10 @@ export class FormModel {
             if (!concerns(node.keys)) continue;
             if (node.kind === 'derived') {
                 const value = this.value(node.value);
-                const isBlocked = this.#isBlocked(node);
-                if (sameValue(value, this.derived.get(node.name)) && isBlocked === node.isBlocked) continue;
+                const [lack, lackOfResult] = [this.#lackOf(node.keys), this.#lackOf(node.keys, null, true)];
+                if (sameValue(value, this.derived.get(node.name)) && lack === node.lack && lackOfResult === node.lackOfResult) continue;
                 this.derived.set(node.name, value);
-                node.isBlocked = isBlocked;
+                Object.assign(node, {lack, lackOfResult});
                 this.#touch(node.output, seen);
             } else for (const row of this.#places([node.group])) {
                 if (node.kind === 'copy') this.#copy(node, row, seen);
@@ -648,24 +701,38 @@ export class FormModel {
             return;
         }
         // A stored result stays as it was recorded while everything it is made of has the opened value.
-        const untouched = !row?.isNew && this.#isUntouched(node, row);
-        const isBlocked = this.#isBlocked(node, row) && !this.#isUnanswered(node, row);
-        if (untouched && !always) {
-            this.#write(cell, cell.base, seen);
-            this.#mark(cell, isBlocked && this.data.record.isNew || cell.isStale && cell.isAccepted, seen);
+        if (!always && !row?.isNew && this.#isUntouched(node, row)) {
+            this.#replace(cell, cell.base, seen);
+            this.#mark(cell, this.#isOutdated(node, row) || cell.isStale && cell.isAccepted, seen);
             return;
         }
-        if (isBlocked) {
+        if (this.#isBlocked(node, row) && !this.#isUnanswered(node, row)) {
             // An accepted old result has to be accepted again, and so do the results that are made of it.
             if (cell.isAccepted) this.#touch('item:' + cell.id, seen);
             cell.isAccepted = false;
-            this.#mark(cell, !untouched || this.data.record.isNew, seen);
+            this.#mark(cell, this.#isOutdated(node, row), seen);
             return;
         }
         this.#mark(cell, false, seen);
         const value = this.#isBlocked(node, row) ? null : this.value(node.value, {row});
-        if (value !== null) this.#write(cell, answer(textOf(cell.question, value)), seen);
-        else if (node.missing !== 'keep') this.#write(cell, node.missing === 'blank' ? BLANK : NULL, seen);
+        if (value !== null) this.#replace(cell, answer(textOf(cell.question, value)), seen);
+        else if (node.missing !== 'keep') this.#replace(cell, node.missing === 'blank' ? BLANK : NULL, seen);
+    }
+
+    /** Writes a result, and remembers the value that somebody typed there: nobody looks at that field while another one is edited. */
+    #replace(cell, next, seen) {
+        this.#write(cell, next, seen);
+        const old = cell.typed ?? cell.replaced;
+        if (old === null) return;
+        const isBack = sameValue(cell.value, cell.valueOf(answer(old)));
+        cell.typed = isBack ? old : null;
+        cell.replaced = isBack ? null : old;
+        this.#turn.cells.add(cell);
+    }
+
+    /** Whether the shown result, or its absence, is not what the answers give now, and nobody can calculate that. */
+    #isOutdated(node, row) {
+        return this.#isBlocked(node, row) && !this.#isUnanswered(node, row) && (Boolean(this.data.record.isNew || row?.isNew) || !this.#isUntouched(node, row));
     }
 
     /** Results that are made of this one follow it, although its value did not change. */
@@ -677,24 +744,29 @@ export class FormModel {
         this.#touch('item:' + cell.id, seen);
     }
 
-    /** Whether something that a result is made of is not available: a refused or failed operation, or a result that waits for one. */
-    #isBlocked(node, row) { return this.#lackOf(node.keys, row) !== null; }
+    /** Whether something that a result is made of is missing: a refused or failed operation, an answer that nobody can read, or a result that waits for one. */
+    #isBlocked(node, row) { return this.#lackOf(node.keys, row, true) !== null; }
 
-    #lackOf(keys, row) {
-        let found = null;
+    #lackOf(keys, row, isResult = false) {
+        const found = new Set();
         for (const key of keys) {
             const at = key.indexOf(':');
             const id = key.slice(at + 1);
             const kind = key.slice(0, at);
-            if (kind === 'result' && UNAVAILABLE.has(this.results.get(id)?.state) || kind === 'derived' && this.derivedNodes.get(id)?.isBlocked) return 'unavailable';
+            if (kind === 'result' && UNAVAILABLE.has(this.results.get(id)?.state)) return 'unavailable';
             if (key === SAVED_BEFORE && this.record.get('firstRelease') === null) return 'unavailable';
             if (kind === 'item' && this.unavailable.has(id) || kind === 'group' && !this.isGroupAvailable(id)) return 'unavailable';
-            if (kind === 'item' && this.calculations.has(id)) {
-                const own = row && this.question(id).group === row.group;
-                if ((own ? [row.cells.get(id)] : this.cells(id)).some(cell => cell.isStale)) found = 'stale';
+            if (kind === 'derived') {
+                const node = this.derivedNodes.get(id);
+                // Of a condition only its truth is asked, and that is not known, whatever the reason.
+                if (isResult) found.add(node?.lackOfResult);
+                else if (node?.lack) return 'unavailable';
+            } else if (kind === 'item' && (isResult || this.calculations.has(id))) for (const cell of this.#cellsOf(id, row)) {
+                if (cell.isStale) found.add('stale');
+                if (isResult && isUnreadable(cell.answer)) found.add('unreadable');
             }
         }
-        return found;
+        return ['unavailable', 'unreadable', 'stale'].find(lack => found.has(lack)) ?? null;
     }
 
     /** Without any answer to calculate from, a result is simply empty: nothing was lost with the chart information. */
@@ -702,16 +774,20 @@ export class FormModel {
         const cells = [...node.sources].filter(source => /^(item|group):/.test(source)).flatMap(source => {
             const id = source.slice(source.indexOf(':') + 1);
             if (source.startsWith('group:')) return this.rows(id).flatMap(line => [...line.cells.values()]);
-            return row && this.question(id).group === row.group ? [row.cells.get(id)] : this.cells(id);
+            return this.#cellsOf(id, row);
         });
         const hasAnswers = [...node.sources].some(source => /^(item|group):/.test(source));
-        return hasAnswers && cells.every(cell => cell.value === null);
+        return hasAnswers && cells.every(cell => cell.value === null && !isUnreadable(cell.answer));
     }
 
-    /** 'stale': the shown result is an earlier one, or there is none although one is expected. 'manual': a typed value stands where a result could be calculated again. */
+    /**
+     * 'stale': the shown result is an earlier one, or there is none although one is expected. 'manual': a typed value stands
+     * where a result could be calculated again. 'replaced': a result has taken the place of a typed value.
+     */
     resultState(cell) {
         if (cell.isStale) return 'stale';
-        return cell.isManual && !this.#isBlocked(this.calculations.get(cell.id), cell.row) ? 'manual' : null;
+        if (cell.isManual) return this.#isBlocked(this.calculations.get(cell.id), cell.row) ? null : 'manual';
+        return cell.replaced === null ? null : 'replaced';
     }
 
     #isUntouched(node, row) {
@@ -728,7 +804,7 @@ export class FormModel {
                 const inRow = row && group === row.group;
                 if (group && !inRow && this.#rowsChanged(group)) return false;
                 const cells = inRow ? [row.cells.get(id)] : this.cells(id);
-                if (cells.some(cell => !sameValue(cell.value, cell.baseValue))) return false;
+                if (cells.some(cell => !sameValue(cell.value, cell.baseValue) || isUnreadable(cell.answer) !== isUnreadable(cell.base))) return false;
             }
         }
         return true;
@@ -737,7 +813,7 @@ export class FormModel {
     /**
      * Calculates stored results now, whatever their mode. Without items: all that wait for a command.
      *
-     * @return places whose result could not be calculated because chart information is not available
+     * @return places whose result could not be calculated because something that it needs is not available
      */
     calculate(items) {
         const blocked = [];
@@ -748,7 +824,10 @@ export class FormModel {
             for (const node of this.order) {
                 if (node.kind !== 'calculation' || (items ? !items.includes(node.id) : node.automatic)) continue;
                 for (const row of this.#places([node.group])) {
-                    if (this.#isBlocked(node, row)) blocked.push(this.cell(node.id, row));
+                    const cell = this.cell(node.id, row);
+                    if (this.#isBlocked(node, row)) blocked.push(cell);
+                    // Who asks for this very result knows that it takes the place of the typed one.
+                    if (items) cell.typed = cell.replaced = null;
                     this.#calculate(node, row, seen, true);
                 }
             }
@@ -926,16 +1005,16 @@ export class FormModel {
                 }
             }
         }
-        const unknown = new Set();
+        const unknown = new Map();
         for (const rule of this.dependencies) {
             if (rule.effect !== 'require' || !rule.on.some(event => events.includes(event))) continue;
             for (const [row, active] of rule.active) for (const cell of this.#cellsAt(rule, row)) {
                 if (active) require(cell, rule.message);
-                else if (rule.unknown.has(row) && this.#isUnansweredFor(cell) && isOpen(cell)) unknown.add(cell);
+                else if (rule.unknown.has(row) && this.#isUnansweredFor(cell) && isOpen(cell)) unknown.set(cell, this.#reasonIn(rule.keys, row));
             }
         }
         // A rule that is certain has already said that the question has to be answered.
-        for (const cell of unknown) if (!missing.has(cell)) add({kind: 'unknown', id: 'required:' + cell.id, severity: 'confirm', cells: [cell]});
+        for (const [cell, reason] of unknown) if (!missing.has(cell)) add({kind: 'unknown', id: 'required:' + cell.id, severity: 'confirm', reason, cells: [cell]});
         for (const check of this.checks) {
             if (!check.on.some(event => events.includes(event))) continue;
             for (const row of this.#places([check.group])) {
@@ -943,7 +1022,8 @@ export class FormModel {
                 const cells = check.items.flatMap(item => this.#isBeside(item, row) ? [this.cell(item, row)] : this.cells(item));
                 const {id, severity, message} = check;
                 // A count of a list that could not be read is zero. That would answer the check, and nobody has looked.
-                if (this.lack(check.valid, {row}) !== null) add({kind: 'unchecked', id: 'unchecked:' + id, severity: severity === 'warning' ? severity : 'confirm', row, cells});
+                if (this.lackOfResult(check.valid, {row}) !== null)
+                    add({kind: 'unchecked', id: 'unchecked:' + id, severity: severity === 'warning' ? severity : 'confirm', reason: this.#reasonIn(expression(check.valid).keys, row), row, cells});
                 else if (this.value(check.valid, {row, submission}) === false) add({kind: 'check', id, severity, message, row, cells});
             }
         }
@@ -952,10 +1032,20 @@ export class FormModel {
 
     // ---- saving
 
-    /** The changes in the form of the save request. An invalid entry has no representation and is left out. */
+    /**
+     * Whether the answer was calculated here, or typed over a calculated one. It is sent although it reads like the recorded
+     * one or is empty: the server knows that an input changed, and would store its own result under what the page shows.
+     * One that waits for a command is never calculated there by itself, so what is not sent stays what the page shows.
+     */
+    #isOwnResult(cell) {
+        const node = this.calculations.get(cell.id);
+        return node && node.automatic && !node.locked && !cell.isStale && !this.isSuggested(cell) && !this.unavailable.has(cell.id) && (cell.row?.isNew || !this.#isUntouched(node, cell.row));
+    }
+
+    /** The changes in the form of the save request. An entry that is no answer has no representation and is left out. */
     patch() {
         const wire = ({answer: {state, text}, question}) => state === 'BLANK' ? '' : state !== 'VALUE' ? null : question.type === 'boolean' ? text === 'true' : text;
-        const changes = cells => Object.fromEntries([...cells].filter(cell => cell.isEdited && cell.answer.state !== 'INVALID').map(cell => [cell.id, wire(cell)]));
+        const changes = cells => Object.fromEntries([...cells].filter(cell => (cell.isEdited || this.#isOwnResult(cell)) && !['INVALID', 'UNREPRESENTED'].includes(cell.answer.state)).map(cell => [cell.id, wire(cell)]));
         const rows = {};
         for (const id of this.groups.keys()) {
             const lines = this.rows(id).map(row => ({key: row.key, set: changes(row.cells.values())}));
@@ -968,6 +1058,7 @@ export class FormModel {
     snapshot() {
         const cells = [...this.everyCell()];
         return {answers: new Map(cells.map(cell => [cell, cell.answer])), stale: cells.filter(cell => cell.isStale), suggested: new Set(this.#suggested),
+            replaced: cells.filter(cell => cell.replaced !== null).map(cell => [cell, cell.replaced]),
             rows: new Map([...this.occurrences].map(([id, {now}]) => [id, now]))};
     }
 
@@ -1008,6 +1099,11 @@ export class FormModel {
         }
         this.#renewed.clear();
         this.#during(seen => {
+            // The save has settled what took the place of a typed value before it, not what did so while it was under way.
+            for (const [cell, replaced] of snapshot.replaced) if (cell.replaced === replaced) {
+                cell.replaced = null;
+                this.#turn.cells.add(cell);
+            }
             this.#touch('stored', seen);
             this.#touch('record', seen);
         });
@@ -1065,6 +1161,9 @@ export class FormModel {
                 const node = this.calculations.get(cell.id);
                 if (!node || !this.#isTaken(cell) || same(cell.answer, given)) continue;
                 this.#write(cell, given, seen);
+                cell.replaced = null;
+                cell.typed = isRecorded(given) ? given.text : null;
+                if (!isRecorded(given) && !cell.isChanged) continue;
                 cell.isManual = node.automatic;
                 this.#mark(cell, false, seen);
             }
