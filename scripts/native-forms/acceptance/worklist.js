@@ -22,6 +22,7 @@
 /** Expected cases and the differences that reviewers accepted, both read from the documents that define them. */
 const fs = require('node:fs');
 const path = require('node:path');
+const {createHash} = require('node:crypto');
 
 const DOCS = path.join(__dirname, '../../../docs/native-forms');
 const read = name => fs.readFileSync(path.join(DOCS, name), 'utf8');
@@ -46,9 +47,12 @@ function differenceIds(...texts) {
     return new Set(all.flatMap(text => [...text.matchAll(/^\| ((?:[A-PR-Z]\d\d)|(?:COR-\d\d))\b/gm)].map(m => m[1])));
 }
 
+const fingerprint = ({expected, actual}) => createHash('sha256').update(JSON.stringify([expected, actual])).digest('hex').slice(0, 16);
+
 /**
  * Gives a finding the id of the registered difference that covers it, if one does. A rule names the programs and may name workflows and may
  * narrow the kind of evidence (run or comparison), checks, kinds, controls, the type of box and the values, so that the opposite mistake stays a failure.
+ * `pins` accepts only differences that a reviewer has read in full, by their fingerprint: another word or another count is a new difference.
  * In a comparison, `becomes: "typed"` asks that the second program holds exactly the answer that was given; other expected values stand in `actual`.
  */
 function applyIntended(findings, {workflow, programs, kind}, rules = require('./intended.json')) {
@@ -56,10 +60,10 @@ function applyIntended(findings, {workflow, programs, kind}, rules = require('./
     return findings.map(finding => {
         const rule = rules.find(r => (!r.workflows || r.workflows.includes(workflow)) && programs.some(p => r.programs.includes(p)) && (!r.evidence || r.evidence === kind) &&
             matches(r.expected, finding.expected) && matches(r.actual, finding.actual) &&
-            (!r.checks || r.checks.includes(finding.check)) && (!r.kinds || r.kinds.includes(finding.kind)) &&
+            (!r.pins || r.pins.includes(fingerprint(finding))) && (!r.checks || r.checks.includes(finding.check)) && (!r.kinds || r.kinds.includes(finding.kind)) &&
             matches(r.controls, finding.control || finding.column) && (!r.box || r.box === finding.box) && (!r.printedWith || r.printedWith === finding.printedWith) && (r.becomes !== 'typed' || finding.asTyped === true));
         return rule ? {...finding, differenceId: rule.id} : finding;
     });
 }
 
-module.exports = {workflows, differenceIds, applyIntended};
+module.exports = {workflows, differenceIds, applyIntended, fingerprint};

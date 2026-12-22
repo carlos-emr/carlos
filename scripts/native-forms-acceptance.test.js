@@ -32,7 +32,7 @@ const {parseWords, compareWords, hostText, otherOrder} = require('./native-forms
 const {compare, settingsUnderTest} = require('./native-forms/acceptance/compare');
 const {comparePages} = require('./native-forms/acceptance/measure');
 const {expectedCases, select} = require('./native-forms/acceptance/run');
-const {workflows, differenceIds, applyIntended} = require('./native-forms/acceptance/worklist');
+const {workflows, differenceIds, applyIntended, fingerprint} = require('./native-forms/acceptance/worklist');
 
 const controls = [
     {key: 'chestYes', name: 'chestYes', type: 'checkbox', value: 'on', order: 0},
@@ -202,6 +202,13 @@ test('printed words are compared by text and by position', () => {
     assert.deepEqual(result.missing.map(w => w.text), ['3.2']);
     assert.deepEqual(result.extra.map(w => w.text), ['<b>']);
     assert.deepEqual(result.moved.map(w => [w.text, w.x, w.toPage]), [['kg', 70, 2]]);
+});
+
+test('a difference of wording is accepted only as it was read', () => {
+    const read = {check: 'page', kind: 'different', control: 'words', expected: {only: 1, first: ['meter']}, actual: {only: 1, first: ['meters']}}, rules = [{id: 'D11', programs: ['old'], pins: [fingerprint(read)]}];
+    const idOf = finding => applyIntended([finding], {workflow: 'F01', programs: ['old']}, rules)[0].differenceId;
+    assert.equal(idOf(read), 'D11');
+    assert.equal(idOf({...read, actual: {only: 1, first: ['feet']}}), undefined);
 });
 
 test('builds of one product are not compared under different settings', () => {
