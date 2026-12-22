@@ -95,7 +95,23 @@ class RecordOperationsTest {
         }
 
         private static HistoryEntry entry(int id, int patient, LocalDateTime edited) {
-            return new HistoryEntry(new RecordRef("fake", id), patient, null, "FAKE", null, edited, null, false, null, null, "/");
+            return entry("fakeEnrolment", id, patient, edited);
+        }
+
+        private static HistoryEntry entry(String source, int id, int patient, LocalDateTime edited) {
+            return new HistoryEntry(new RecordRef(source, id), patient, null, "FAKE", null, edited, null, false, null, null, "/");
+        }
+
+        /** The number of a record that a form keeps itself could be the number of another row of the source. */
+        @Test
+        void shouldReadOnlyRowsOfTheSource_whenItsFormKeepsNewerRecordsItself() throws Exception {
+            var source = granted("fakeEnrolment", "example", "active", entry("fake-study", 12, OperationFixture.PATIENT, LocalDateTime.of(2026, 2, 3, 9, 0)),
+                    entry(40, OperationFixture.PATIENT, null));
+            when(records.columns(source, 40, OperationFixture.PATIENT, List.of("arm"))).thenReturn(Map.of("arm", "B"));
+
+            assertThat(recorded.execute(fixture.reading(), Map.of("source", "fakeEnrolment", "columns", List.of("arm"))).rows())
+                    .containsExactly(Map.of("id", "40", "value.arm", "B"));
+            verify(records, never()).columns(any(), eq(12), anyInt(), any());
         }
 
         @Test
@@ -110,7 +126,8 @@ class RecordOperationsTest {
 
         @Test
         void shouldGiveNewestDischarge_fromAMergedChart() throws Exception {
-            var source = granted("fakeDischarge", "example", "active", entry(9, 31, LocalDateTime.of(2026, 2, 3, 23, 59)), entry(8, OperationFixture.PATIENT, null));
+            var source = granted("fakeDischarge", "example", "active", entry("fakeDischarge", 9, 31, LocalDateTime.of(2026, 2, 3, 23, 59)),
+                    entry("fakeDischarge", 8, OperationFixture.PATIENT, null));
             when(records.columns(source, 9, 31, List.of("ward", "bed"))).thenReturn(Map.of("ward", " 5 West ", "bed", ""));
 
             assertThat(recorded.execute(fixture.reading(), Map.of("source", "fakeDischarge", "columns", List.of("ward", "bed"))).rows())
