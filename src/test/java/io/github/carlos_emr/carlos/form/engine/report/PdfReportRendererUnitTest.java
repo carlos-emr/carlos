@@ -1316,6 +1316,21 @@ class PdfReportRendererUnitTest {
             assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains(FIRST, SECOND);
         }
 
+        /** Without a place beside the chart the paper is still printed, and its signs can be read one by one. */
+        @Test
+        void shouldPrintTheSigns_whenAChartCoversTheSheet() throws Exception {
+            String whole = CHART.replace("from: 100, to: 500", "from: 0, to: 600").replace("from: 700, to: 200", "from: 800, to: 0");
+            byte[] pdf = print(lacking("", "p: {title: 'FAKE length', " + whole + "}"), Map.of());
+            List<Run> signs = onSheet(pdf);
+            assertThat(signs).extracting(Run::text).containsExactlyInAnyOrder("See (a)", "See (b)");
+            assertThat(signs).allSatisfy(run -> {
+                assertThat(run.x()).isBetween(0f, 60f);
+                assertThat(run.y()).as("near the upper left corner").isBetween(740f, 795f);
+            });
+            assertThat(Math.hypot(signs.getFirst().x() - signs.getLast().x(), signs.getFirst().y() - signs.getLast().y())).isGreaterThanOrEqualTo(7);
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains(FIRST, SECOND);
+        }
+
         @Test
         void shouldKeepWhatFits_andLeadToTheRest() throws Exception {
             var form = lacking("", "p: {title: 'FAKE length', " + CHART + ", notices: {x: 72, y: 4, width: 460, height: 22}}");

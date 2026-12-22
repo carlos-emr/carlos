@@ -24,9 +24,11 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * Sentences about points that the charts of one sheet do not have. They stand only where nothing is printed: nobody can read a
@@ -137,10 +139,7 @@ final class ChartNotices {
             String reference = continuation.keep(String.join(" / ", sentence.titles()), words);
             place = place(room, values.word("see", reference), font);
             if (place == null) place = place(room, values.word("seeShort", reference), font);
-            // Better over the art than a curve that seems to be complete.
-            if (place == null) place = nearest(sentence.chart(), values.word("seeShort", reference), free);
-            if (place == null) place = nearest(sentence.chart(), values.word("seeShort", reference), unused);
-            if (place == null) throw new IllegalStateException("A sheet has no place for the sign of a sentence about its chart");
+            if (place == null) place = nearest(sentence.chart(), values.word("seeShort", reference));
         }
         printer.accept(place);
     }
@@ -155,16 +154,24 @@ final class ChartNotices {
             if (!text.fits()) continue;
             for (float along = 0; along <= high - text.height(); along += STEP) {
                 float y = room.box() ? area.top() - along : area.bottom() + text.height() + along;
-                if (isFree(area.left(), y, text, free)) return new Placed(text, font, area.left(), y);
+                if (isFree(area.left(), y, text, around -> isBeside(around) && free.test(around))) return new Placed(text, font, area.left(), y);
             }
         }
         return null;
     }
 
-    /** Next to the upper left corner of the chart, or as near to it as anything is free, or null. */
-    private Placed nearest(Area chart, String sign, Predicate<Area> allowed) {
+    /**
+     * Next to the upper left corner of the chart, or as near to it as anything is free. On a sheet without a free place the sign stands
+     * over the art, and over the chart when that covers the sheet: better than a curve that seems to be complete.
+     */
+    private Placed nearest(Area chart, String sign) {
         ReportFont font = ReportFont.plain(SIZE);
         FittedText text = FittedText.of(sign, font, SIZE, SIZE, UNLIMITED, UNLIMITED, false);
+        return Stream.<Predicate<Area>>of(area -> isBeside(area) && free.test(area), area -> isBeside(area) && unused.test(area), unused)
+                .map(allowed -> nearest(chart, text, font, allowed)).filter(Objects::nonNull).findFirst().orElseGet(() -> new Placed(text, font, chart.left(), chart.top()));
+    }
+
+    private Placed nearest(Area chart, FittedText text, ReportFont font, Predicate<Area> allowed) {
         Placed found = null;
         double least = Double.MAX_VALUE;
         for (float y = height - EDGE; y - text.height() >= EDGE; y -= GRID) {
@@ -182,10 +189,12 @@ final class ChartNotices {
         return Math.max(0, Math.max(from - point, point - to));
     }
 
-    private boolean isFree(float x, float y, FittedText text, Predicate<Area> allowed) {
-        float right = x + text.width();
-        float bottom = y - text.height();
-        return charts.stream().noneMatch(chart -> chart.isOver(x, bottom, right, y))
-                && allowed.test(new Area(x - ASIDE, bottom - CLEAR, right + ASIDE, y + CLEAR));
+    private static boolean isFree(float x, float y, FittedText text, Predicate<Area> allowed) {
+        return allowed.test(new Area(x - ASIDE, y - text.height() - CLEAR, x + text.width() + ASIDE, y + CLEAR));
+    }
+
+    /** Whether a text with this space around it stands on none of the charts. */
+    private boolean isBeside(Area around) {
+        return charts.stream().noneMatch(chart -> chart.isOver(around.left() + ASIDE, around.bottom() + CLEAR, around.right() - ASIDE, around.top() - CLEAR));
     }
 }
