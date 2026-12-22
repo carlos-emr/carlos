@@ -123,7 +123,7 @@ public class PdfReportRenderer implements ReportRenderer {
             var reader = new PdfReader(pdf);
             for (int page = 1; page <= reader.getNumberOfPages(); page++) {
                 var size = reader.getPageSize(page);
-                paper.sheet(size.getWidth(), size.getHeight(), true).addTemplate(paper.imported(reader, page), -size.getLeft(), -size.getBottom());
+                paper.sheet(size.getWidth(), size.getHeight(), true, null).addTemplate(paper.imported(reader, page), -size.getLeft(), -size.getBottom());
             }
         } catch (IOException error) {
             throw new UncheckedIOException(error);

@@ -79,7 +79,9 @@ final class MarkSheet {
             scaleX = 1;
             scaleY = 1;
         }
-        canvas = paper.sheet(width, height, false);
+        var foot = sheet.at("foot");
+        canvas = paper.sheet(width, height, false, sheet.has("foot")
+                ? new Paper.FootLine(foot.number("x", 0) * scaleX, y(foot.number("y", 0)), align(foot, "center")) : null);
         if (background != null) artwork.draw(background, paper, width, height);
     }
 
@@ -117,6 +119,14 @@ final class MarkSheet {
 
     private float y(float coordinate) {
         return fromTop ? height - coordinate * scaleY : coordinate * scaleY;
+    }
+
+    private static int align(Located mark, String usual) {
+        return switch (mark.text("align", usual)) {
+            case "right" -> Element.ALIGN_RIGHT;
+            case "center" -> Element.ALIGN_CENTER;
+            default -> Element.ALIGN_LEFT;
+        };
     }
 
     private ReportFont font(Located mark, float scale) {
@@ -167,11 +177,7 @@ final class MarkSheet {
 
     /** Draws the lines and tells whether all of them are on the paper. */
     private boolean place(FittedText text, ReportFont font, Located mark, float x, float y, String anchor) {
-        int align = switch (mark.text("align", "left")) {
-            case "right" -> Element.ALIGN_RIGHT;
-            case "center" -> Element.ALIGN_CENTER;
-            default -> Element.ALIGN_LEFT;
-        };
+        int align = align(mark, "left");
         float ascent = font.ascent(text.size());
         float first = switch (anchor) {
             case "top" -> -ascent;

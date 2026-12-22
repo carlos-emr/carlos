@@ -97,7 +97,8 @@ final class ChartPlot {
         String label = values.message(plot.at(name).at("label"), scope);
         String text = switch (value) {
             case null -> values.word(recorded(point.at(name), scope) ? "unusable" : "missing");
-            case BigDecimal number when number.scale() > 2 -> values.text(number.setScale(2, RoundingMode.HALF_UP));
+            // A calculation may end in many digits. A recorded number is shown as it is.
+            case BigDecimal number when number.scale() > 2 && answers(point.at(name)).stream().noneMatch(item -> number.equals(scope.item(item))) -> values.text(number.setScale(2, RoundingMode.HALF_UP));
             default -> values.text(value);
         };
         return (label.isBlank() ? name : label) + " " + text;
@@ -105,8 +106,12 @@ final class ChartPlot {
 
     /** Whether every answer that a coordinate needs is recorded, though it may give no place on the chart, like the word "unknown" for a weight. */
     private boolean recorded(Located coordinate, EvaluationContext scope) {
-        var answers = values.expression(coordinate).references().stream().filter(reference -> reference.kind() == Kind.ITEM).map(Expression.Reference::name).toList();
+        var answers = answers(coordinate);
         return !answers.isEmpty() && answers.stream().allMatch(name -> scope.item(name) != null || scope.stored(name) != null);
+    }
+
+    private List<String> answers(Located coordinate) {
+        return values.expression(coordinate).references().stream().filter(reference -> reference.kind() == Kind.ITEM).map(Expression.Reference::name).toList();
     }
 
     /** Position in the values of the axis, or null when the value is missing or beyond the axis. */

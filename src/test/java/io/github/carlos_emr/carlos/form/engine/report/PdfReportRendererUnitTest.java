@@ -125,6 +125,24 @@ class PdfReportRendererUnitTest {
         }
 
         @Test
+        void shouldWritePageLine_whereTheSheetHasRoom() throws Exception {
+            String second = ", {id: 'b', size: [600, 800], marks: []}]";
+            String marks = "marks: [{kind: 'text', value: {item: 'name'}, x: 50, y: 700}]";
+            var usual = print(report("sheets: [{id: 'a', size: [600, 800], " + marks + "}" + second), Map.of("name", "FAKE-Doe", "note", "FAKE"));
+            var moved = print(report("origin: 'top', sheets: [{id: 'a', size: [600, 800], foot: {x: 580, y: 30, align: 'right'}, " + marks + "}" + second), Map.of("name", "FAKE-Doe", "note", "FAKE"));
+            Run centred = PrintedPdf.runs(usual).stream().filter(run -> run.text().startsWith("Page 1 of 3")).findFirst().orElseThrow();
+            assertThat(centred.x() + centred.width() / 2).isCloseTo(300f, within(0.5f));
+            Run right = PrintedPdf.runs(moved).stream().filter(run -> run.text().startsWith("Page 1 of 3")).findFirst().orElseThrow();
+            assertThat(right.x() + right.width()).isCloseTo(580f, within(0.5f));
+            assertThat(right.y()).isCloseTo(770f, within(0.01f));
+            // The place belongs to its own sheet only.
+            assertThat(PrintedPdf.runs(moved)).anySatisfy(run -> {
+                assertThat(run.text()).startsWith("Page 2 of 3");
+                assertThat(run.x() + run.width() / 2).isCloseTo(300f, within(0.5f));
+            });
+        }
+
+        @Test
         void shouldAlignAndAnchor_aroundThePoint() throws Exception {
             byte[] pdf = print(sheet("""
                     {kind: 'text', value: {item: 'name'}, x: 300, y: 700, align: 'right'}, {kind: 'text', value: {item: 'weight'}, x: 300, y: 600, align: 'center'},
@@ -318,6 +336,29 @@ class PdfReportRendererUnitTest {
         void shouldLeaveOut_whatTheReviewAccepted() throws Exception {
             var form = report("sheets: [{id: 'a', marks: []}], unplaced: [{item: 'name', print: 'omit', reason: 'FAKE'}]");
             assertThat(PrintedPdf.pages(print(form, Map.of("name", "FAKE-Doe")))).hasSize(1);
+        }
+
+        @Test
+        void shouldListAnswer_onlyWithTheSheetsItBelongsTo() throws Exception {
+            var form = report("""
+                    sheets: [{id: 'a', marks: []}, {id: 'b', marks: []}], selections: {first: {label: 'One', sheets: ['a']}, second: {label: 'Two', sheets: ['b']}},
+                    unplaced: [{item: 'note', sheets: ['b']}, {item: 'name', sheets: ['b'], print: 'refuse'}, {item: 'weight'}]""");
+            var answers = Map.<String, Object>of("note", "FAKE remark", "weight", "12");
+            assertThat(PrintedPdf.pages(renderer.render(form.request("r", "first", answers)))).last().asString().contains("Weight 12").doesNotContain("FAKE remark");
+            assertThat(PrintedPdf.pages(renderer.render(form.request("r", "second", answers)))).last().asString().contains("Weight 12", "FAKE remark");
+            assertThat(PrintedPdf.pages(renderer.render(form.request("r", null, answers)))).last().asString().contains("FAKE remark");
+            assertThat(renderer.render(form.request("r", "first", Map.of("name", "FAKE-Doe")))).isNotEmpty();
+            assertThat(catchThrowableOfType(ReportRefused.class, () -> renderer.render(form.request("r", "second", Map.of("name", "FAKE-Doe")))).items()).containsExactly("name");
+        }
+
+        @Test
+        void shouldCountTick_ofAFilledBox() throws Exception {
+            var filled = sheet("{kind: 'box', x: 50, y: 700, width: 8, height: 8, fill: '#000000', when: {item: 'well'}}");
+            assertThat(PrintedPdf.pages(print(filled, Map.of("well", "true")))).hasSize(1);
+            var white = sheet("{kind: 'box', x: 50, y: 700, width: 8, height: 8, fill: '#ffffff', when: {item: 'well'}}");
+            assertThat(PrintedPdf.pages(print(white, Map.of("well", "true")))).hasSize(2);
+            var beyond = sheet("{kind: 'box', x: 700, y: 700, width: 8, height: 8, fill: '#000000', when: {item: 'well'}}");
+            assertThat(PrintedPdf.pages(print(beyond, Map.of("well", "true")))).hasSize(2);
         }
 
         @Test
@@ -579,6 +620,22 @@ class PdfReportRendererUnitTest {
         void shouldDisclosePoint_whenTheOtherAxisIsMissing() throws Exception {
             byte[] pdf = print(plot(AXES + ", series: [{points: [{x: {item: 'weight'}, y: 20}]}]"), Map.of());
             assertThat(PrintedPdf.pages(pdf)).last().asString().contains("Week missing, Height 20");
+        }
+
+        @Test
+        void shouldDisclosePoint_whenItsAnswerIsNoNumber() throws Exception {
+            var form = plot(AXES + ", series: [{label: 'Height', points: [{x: 5, y: {number: {item: 'name'}}}]}]");
+            assertThat(PrintedPdf.pages(print(form, Map.of("name", "about 40")))).last().asString().contains("Week 5, Height not usable here");
+            assertThat(PrintedPdf.pages(print(form, Map.of()))).hasSize(1);
+        }
+
+        @Test
+        void shouldRoundCalculation_butNeverAnAnswer() throws Exception {
+            String series = ", series: [{label: 'Height', points: [{x: 5, y: %s}]}]";
+            assertThat(PrintedPdf.pages(print(plot(AXES + series.formatted("{item: 'weight'}")), Map.of("weight", "50.1255")))).last().asString().contains("Height 50.1255");
+            // 50.1255 × 2.54 = 127.31877
+            assertThat(PrintedPdf.pages(print(plot(AXES + series.formatted("{mul: [{item: 'weight'}, 2.54]}")), Map.of("weight", "50.1255")))).last().asString()
+                    .contains("Height 127.32").doesNotContain("Height 127.31877");
         }
 
         @Test

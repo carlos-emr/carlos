@@ -32,6 +32,8 @@
                 "background": {"type": "object", "additionalProperties": false, "required": ["asset"],
                   "properties": {"asset": {"$ref": "common.schema.json#/$defs/assetPath"}, "page": {"type": "integer", "minimum": 1, "maximum": 100},
                                  "size": {"$comment": "Coordinate size of an image background.", "type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number"}}}},
+                "foot": {"$comment": "Place of the page number and the note about a following page, where the background has text at the lower edge. Usually centred there.",
+                  "type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "align": {"enum": ["left", "center", "right"]}}},
                 "when": {"$ref": "common.schema.json#/$defs/expression"},
                 "marks": {"$ref": "#/$defs/marks"},
                 "body": {"$comment": "A document sheet: the page tree of the layout vocabulary, printed with the recorded answers over as many pages as it needs. A sheet with neither marks nor body lists every question with its answer.", "$ref": "layout.schema.json#/$defs/nodes"},
