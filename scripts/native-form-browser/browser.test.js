@@ -1753,10 +1753,11 @@ describe('drafts and timed saves', () => {
     });
 
     it('never stores in time what a save would ask about, until the clinician has confirmed it', async () => {
-        const data = pageData(directory('kite-club'), KITE);
+        // One edit makes the doubtful pair. Between two of them a timed save could store the first one, and rightly so.
+        const data = pageData(directory('kite-club'), {...KITE, record: {id: '7', isNew: false}, answers: {values: {wind: ['VALUE', '9'], gust: ['VALUE', '10']}, rows: {}}});
         data.behaviour.lifecycle.autosave.seconds = 1;
         const page = await openData(data, {assets: directory('kite-club')});
-        await fill(page, {wind: '9', gust: '8'});
+        await fill(page, {gust: '8'});
         await waitForState(page, 'Not saved in the record');
         assert.equal(backend.bodies('nativeSave').length, 0);
         await button(page, 'Save').click();
