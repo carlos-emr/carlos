@@ -167,8 +167,10 @@ class UnavailableChartUnitTest {
         site.install(PlanReader.of(TEMPLATE.replace("EXTRA", "\"prefill\": [{\"item\": \"none\", \"value\": {\"eq\": [{\"countRows\": {\"result\": \"advice\"}}, 0]}}],").replace("\"operations\": {",
                 "\"operations\": {\"advice\": {\"operation\": \"fake.advice@1\", \"load\": \"open\", \"input\": {\"name\": {\"result\": \"allergies\", \"field\": \"textName\"}}}, "), "7".repeat(64)));
         FakeOperation advice = site.reads("fake.advice@1", (_, _) -> OperationResult.ok(List.of()), Map.of("name", port(ValueType.TEXT, true)));
-        // Nothing to ask about: an empty list, and that is known.
-        assertThat(site.open(FORM, "new").initial()).isEqualTo(values("none", "true"));
+        // There is no allergy to ask about, so nothing was looked up. That is not the answer "none".
+        OpenedForm empty = site.open(FORM, "new");
+        assertThat(empty.initial()).isEmpty();
+        assertThat(empty.results().get("advice")).isEqualTo(new OperationResult(State.FAILED, List.of(), "Nothing was looked up, because an answer that is needed for it is missing."));
         unavailable(false);
 
         OpenedForm opened = site.open(FORM, "new");
@@ -193,6 +195,21 @@ class UnavailableChartUnitTest {
         assertThat(saved.effects()).containsExactly(new SaveOutcome.EffectState("task", "skipped"));
         assertThat(site.chart()).isEmpty();
         assertThat(site.deliveries()).singleElement().satisfies(entry -> assertThat(entry.result()).isEqualTo("[{\"check\":\"effect:task\"}]"));
+    }
+
+    /** A question without a place at this site has no answer that anybody could read. That says nothing about the patient. */
+    @Test
+    void shouldConcludeNothing_fromAQuestionWithoutAPlace() throws FormRefusal {
+        FormPlan plan = install("""
+                "dependencies": [{"items": ["reason"], "when": {"notMissing": {"item": "weight"}}, "effect": "show", "otherwise": "clear"},
+                  {"items": ["allergyNote"], "when": {"missing": {"item": "weight"}}, "effect": "require", "on": ["save"], "message": "FAKE needed without a weight"}],
+                "calculations": [{"item": "dose", "value": {"mul": [{"item": "weight"}, 2]}}],""");
+        site.existing(plan, values("reason", "FAKE rash", "dose", "80"), Map.of());
+        assertThat(site.refused(edit(site.open(FORM, "1").token()).set("note", "FAKE")).issues()).extracting(Issue::item).containsExactly("allergyNote");
+        site.withoutPlace.add("weight");
+
+        assertThat(site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE").accept("required:allergyNote")).record().answers().values())
+                .isEqualTo(values("reason", "FAKE rash", "dose", "80", "note", "FAKE"));
     }
 
     @Test

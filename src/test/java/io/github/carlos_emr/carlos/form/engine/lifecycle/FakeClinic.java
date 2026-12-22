@@ -62,6 +62,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -190,6 +191,8 @@ final class FakeClinic {
     boolean committedAnyway;
     /** Thrown when the receipt is written. */
     RuntimeException failOnReceipt;
+    /** Questions for which this clinic has no place, because a table of its history does not exist. */
+    final Set<String> withoutPlace = new HashSet<>();
     /** Patient whose forms {@link #open} opens. */
     int patient = PATIENT;
     final FormLifecycle lifecycle;
@@ -417,6 +420,11 @@ final class FakeClinic {
         public Optional<StoredRecord> latest(FormPlan plan, int demographicNo) {
             return tables.records.values().stream().filter(record -> record.demographicNo() == demographicNo && record.ref().source().equals(plan.id()))
                     .reduce((_, second) -> second);
+        }
+
+        @Override
+        public Set<String> unavailable(FormPlan plan) {
+            return withoutPlace;
         }
 
         @Override

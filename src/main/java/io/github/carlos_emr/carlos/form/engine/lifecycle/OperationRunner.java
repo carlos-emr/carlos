@@ -118,14 +118,15 @@ public class OperationRunner {
             OperationResult.State unknown = unavailable(use.input(), arguments.keySet(), context);
             if (unknown != null) return unavailable(unknown, use, context);
             input.putAll(input(operation, use.input(), context, arguments));
-            // Without what it needs there is nothing to look up. That is an empty result and not a failure.
-            if (missing(operation, input) != null) return OperationResult.ok(List.of());
+            // Nothing was looked up, so this is not the same as an empty chart.
+            if (missing(operation, input) != null) throw new OperationFailure(messages.engine(language, "operation.unanswered"));
             if (!isAllowed(operation, call.user(), call.demographicNo())) return unavailable(OperationResult.State.DENIED, use, context);
             OperationResult result = operation.execute(call, input);
             if (result.state() == OperationResult.State.OK || result.message() != null && use.unavailable() == null) return result;
             return unavailable(result.state(), use, context);
         } catch (OperationFailure failure) {
-            return use.unavailable() == null ? new OperationResult(OperationResult.State.FAILED, List.of(), failure.getMessage())
+            return use.unavailable() == null ? new OperationResult(OperationResult.State.FAILED, List.of(),
+                    failure.input() == null ? failure.getMessage() : messages.engine(language, "operation.unanswered"))
                     : unavailable(OperationResult.State.FAILED, use, context);
         } catch (SecurityException _) {
             return unavailable(OperationResult.State.DENIED, use, context);
@@ -161,7 +162,8 @@ public class OperationRunner {
         } catch (SecurityException _) {
             throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
         } catch (OperationFailure failure) {
-            throw new FormRefusal(FormRefusal.Code.CHECK, failure.getMessage());
+            throw new FormRefusal(FormRefusal.Code.CHECK,
+                    failure.input() == null ? failure.getMessage() : messages.engine(language, "operation.incomplete", failure.input()));
         }
     }
 
