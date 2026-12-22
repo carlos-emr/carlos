@@ -1387,22 +1387,26 @@ class MappedStoreIntegrationTest {
         FormPlan plan = shapes();
         int verified = legacyShape(PATIENT);
         ledgerRow(PATIENT, verified, "OSCAR19", null, plan.manifest());
+        // Answered to the words of an earlier CARLOS, so it is no record that this engine began.
+        int earlier = legacyShape(PATIENT);
+        ledgerRow(PATIENT, earlier, "CARLOS", null, plan.manifest());
         int plain = legacyShape(PATIENT);
         HistorySource source = database.inventory.find("fakeShapes").orElseThrow();
         var origins = new HashMap<Integer, String>();
-        for (Integer id : new Integer[] {verified, plain, null}) {
+        for (Integer id : new Integer[] {verified, earlier, plain, null}) {
             String origin = id == null ? "carlos" : id == verified ? "oscar19" : "unknown";
             var first = id == null ? save(plan, null, Map.of("remark", Answer.of("one")), VERSION) : read(plan, id);
             var second = save(plan, first, Map.of("remark", Answer.of("two")), VERSION);
             var third = save(plan, second, Map.of("remark", Answer.of("three")), VERSION);
             assertThat(first.revisionOrigin()).isEqualTo(origin);
+            assertThat(List.of(first, second, third)).allSatisfy(record -> assertThat(record.beginning().isEarlierProgram()).isEqualTo(id != null));
             assertThat(List.of(second, third, read(plan, second.ref().id()), read(plan, third.ref().id()))).extracting(StoredRecord::revisionOrigin).containsOnly("carlos");
             for (StoredRecord record : List.of(first, second, third, read(plan, second.ref().id()), read(plan, third.ref().id()))) {
                 assertThat(record.origin()).isEqualTo(origin);
                 origins.put(record.ref().id(), origin);
             }
         }
-        assertThat(database.directory.sourceRecords(source, PATIENT)).hasSize(9).allSatisfy(record -> assertThat(record.origin()).isEqualTo(origins.get(record.ref().id())));
+        assertThat(database.directory.sourceRecords(source, PATIENT)).hasSize(12).allSatisfy(record -> assertThat(record.origin()).isEqualTo(origins.get(record.ref().id())));
         // A damaged row of the ledger cannot say it, and the list still shows the record.
         int damaged = legacyShape(PATIENT);
         ledgerRow(PATIENT, damaged, "MOUNTED", damaged, plan.manifest());
