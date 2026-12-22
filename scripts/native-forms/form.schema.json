@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/authoring/v1/form.schema.json",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "title": "Identity and questions in an authoring directory",
+  "description": "Source of the FHIR Questionnaire and the manifest. It is not installed.",
+  "type": "object", "additionalProperties": false,
+  "required": ["format", "id", "edition", "release", "title", "language", "region", "license", "copyright", "pages"],
+  "properties": {
+    "format": {"const": 1},
+    "id": {"$ref": "common.schema.json#/$defs/formId"},
+    "edition": {"$ref": "common.schema.json#/$defs/formId"},
+    "release": {"$ref": "common.schema.json#/$defs/release"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 255},
+    "language": {"$ref": "common.schema.json#/$defs/language"},
+    "region": {"type": "string", "pattern": "^[A-Z]{2}(-[A-Z]{2})?$"},
+    "license": {"type": "string", "minLength": 1, "maxLength": 255},
+    "copyright": {"type": "string", "minLength": 1, "maxLength": 4000},
+    "pages": {"type": "array", "minItems": 1, "maxItems": 64, "items": {
+      "$comment": "A page without items is an information page.",
+      "type": "object", "additionalProperties": false, "required": ["text"],
+      "properties": {"id": {"type": "string", "pattern": "^page-[1-9][0-9]*$"}, "text": {"type": "string", "minLength": 1, "maxLength": 4000},
+                     "items": {"type": "array", "minItems": 1, "maxItems": 10000, "items": {"$ref": "#/$defs/item"}}}}}
+  },
+  "$defs": {
+    "item": {"type": "object", "required": ["id", "type"], "oneOf": [
+      {"required": ["type", "text", "items"], "additionalProperties": false, "properties": {
+        "id": {"$ref": "common.schema.json#/$defs/linkId"}, "type": {"const": "group"}, "text": {"type": "string", "minLength": 1, "maxLength": 20000},
+        "max": {"$comment": "Greatest number of rows. Default 50.", "type": "integer", "minimum": 1, "maximum": 1000},
+        "items": {"type": "array", "minItems": 1, "maxItems": 200, "items": {"$ref": "#/$defs/question"}}}},
+      {"$ref": "#/$defs/question"}]},
+    "question": {"type": "object", "required": ["id", "type"], "additionalProperties": false, "properties": {
+      "id": {"$ref": "common.schema.json#/$defs/linkId"},
+      "type": {"enum": ["boolean", "string", "text", "date", "decimal", "choice"]},
+      "text": {"type": "string", "minLength": 1, "maxLength": 20000},
+      "required": {"type": "boolean"}, "readOnly": {"type": "boolean"},
+      "maxLength": {"type": "integer", "minimum": 1, "maximum": 1000000},
+      "system": {"$comment": "Code system address of the options. Default: a system of this question.", "type": "string", "pattern": "^[a-z][a-z0-9+.-]*:[^ ]{1,250}$"},
+      "options": {"type": "array", "minItems": 1, "maxItems": 2000, "items": {"type": "object", "additionalProperties": false, "required": ["code", "display"],
+        "properties": {"code": {"type": "string", "pattern": "^[^ ]([^\\n]{0,253}[^ ])?$"}, "display": {"type": "string", "maxLength": 1000}}}}}}
+  }
+}
