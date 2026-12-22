@@ -427,17 +427,18 @@ class NativeFormRoutesUnitTest {
     void shouldPrintTheOpenEditor_withItsUnsavedChanges() throws Exception {
         when(forms.report(any(), any(), any())).thenReturn(PDF);
 
-        Exchange exchange = report("{'token':'t','report':'sheet','set':{'note':'x'}}");
+        Exchange exchange = report("{'token':'t','report':'sheet','set':{'note':'x'},'refresh':['size','seen']}");
 
         verify(forms).report(same(WebFixture.USER), any(), eq(new ReportCommand("fake-visit", 12, null, null, "t", new AnswerPatch(Map.of("note", Answer.of("x")), Map.of()),
-                "sheet", null)));
+                List.of("size", "seen"), "sheet", null)));
         assertThat(exchange.response.getHeader("Content-Disposition")).isEqualTo("inline; filename=\"form.pdf\"");
         verify(audit).write(WebFixture.USER, FormAudit.Event.PRINTED_UNSAVED, "fake-visit", null, null, 12, "sheet");
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"{'report':'sheet'}", "{'token':'t','record':'41','report':'sheet'}", "{'record':'0','report':'sheet'}", "{'record':'../1','report':'sheet'}",
-            "{'record':'41'}", "{'record':'41','report':'sheet','set':{'note':'x'}}", "{'record':'41','report':'sheet','rows':{'items':[]}}"})
+            "{'record':'41'}", "{'record':'41','report':'sheet','set':{'note':'x'}}", "{'record':'41','report':'sheet','rows':{'items':[]}}", "{'record':'41','report':'sheet','refresh':['note']}",
+            "{'token':'t','report':'sheet','refresh':'note'}", "{'token':'t','report':'sheet','refresh':['note','note']}"})
     void shouldRefuseAnAmbiguousReport_beforeTheLifecycle(String body) throws Exception {
         assertRefused(report(body), 400, "invalid");
 

@@ -137,7 +137,7 @@ The number of one row of a source, for example the number under which the patien
 In: `=type: text`, `id?: text`.
 One row: text `id` `state` `providerNumber`; date `startDate` `dueDate`; boolean `closed`.
 
-The open episode of a type, such as a pregnancy or a rehabilitation programme, or the one with `id`, also when it has ended.
+The open episode of a type, such as a pregnancy or a rehabilitation programme, or the one with `id`, also when it has ended. A date before the year 1900 is not given: it is a zero date or a typing mistake.
 
 ### `document.linked@1` (read, `_lab` r)
 
@@ -249,24 +249,26 @@ The clinic's own rule for the type decides what is accepted. A reading that the 
 
 ### `prevention.append@1` (write, `_prevention` w)
 
-In: `type: text`, `status: text`, `provider: text`, `date: date`, `nextDate~: date`, `never~: boolean`, `extension.*~: text`, `=unlisted?: boolean`.
+In: `=type: text`, `status: text`, `provider: text`, `date: date`, `nextDate~: date`, `never~: boolean`, `extension.*~: text`, `=unlisted?: boolean`, `=withExtension?: text`, `=episodeType?: text`.
 One row: text `id`.
 
-`status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` with the name in `extension.providerName`. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens.
+`status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` with the name in `extension.providerName`. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens. A form that offers several types has one operation for each, with `when`.
+
+`withExtension` names a detail that must have a value. With `episodeType` this value is the `id` of an episode of that type; a prevention is not added to an episode that is closed or of another patient.
 
 ### `prevention.retire@1` (write, `_prevention` w)
 
-In: `id: text`, `=types: texts`, `=withExtension?: text`, `extensionValue?: text`.
+In: `id: text`, `=types: texts`, `=withExtension?: text`, `extensionValue?: text`, `=episodeType?: text`.
 One row: text `id`.
 
-Marks one prevention of the named types as deleted.
+Marks one prevention of the named types as deleted. With `withExtension` it must carry `extensionValue` in this detail. With `episodeType` this value is the `id` of an episode of that type; a prevention of a closed episode stays. A form whose preventions belong to an episode gives all three.
 
 ### `episode.advance@1` (write, `_form` w)
 
-In: `=type: text`, `=states: texts`, `state: text`, `id?: text`, `dueDate?: date`, `=setsDueDate?: boolean`.
+In: `=type: text`, `=states: texts`, `state: text`, `id?: text`, `dueDate~: date`, `=setsDueDate?: boolean`.
 One row: text `id`.
 
-Without `id` it opens an episode; one type has at most one open episode. With `id` it brings the open episode to `state`, which must be one of `states`. State `C` closes it for good. An existing due date is replaced only with `setsDueDate`; with `setsDueDate` and no `dueDate` in the package it is removed.
+Without `id` it opens an episode; one type has at most one open episode. With `id` it brings the open episode to `state`, which must be one of `states`. State `C` closes it for good. An existing due date is replaced only with `setsDueDate`, and removed when `dueDate` then has no value; `when` limits this to a save that changed the question. A due date before the year 1900 or after 9999 counts as no due date. Give the question a range, so that the user sees the mistake.
 
 ### `encounter.append@1` (write, `_form` w)
 
