@@ -48,6 +48,7 @@ import java.util.function.Predicate;
 /** Checks the registration file: chart entries, original addresses, launch parameters and presentations. */
 final class RegistrationCompiler {
     private static final int PARAMETER_LENGTH = 255;
+    private static final String LINKED_ONLY = "linkedOnly";
 
     private final Checker check;
     private final Cursor registration;
@@ -77,6 +78,20 @@ final class RegistrationCompiler {
             String changing = changing(compiled.presentations().get(i).when(), behaviour, name -> isSettled(questions.get(name), behaviour)
                     && plans.stream().allMatch(plan -> !plan.questions().containsKey(name) || isSettled(plan.questions().get(name), plan.behaviour())));
             if (changing != null) throw entries.get(i).at("when").error(Code.REFERENCE, "reads " + changing + ", which can change while the record keeps its words");
+        }
+    }
+
+    /**
+     * The chart marks a record as waiting until one entry of this operation is linked to it. A list of all entries ends at its
+     * limit, so a linked one behind the newest would not be seen, and the record would wait for ever.
+     */
+    void requireWholeBadge(Map<String, Behaviour.OperationUse> uses) throws SpecException {
+        var badge = registration.at("history").at("badge").at("operation");
+        if (!badge.exists()) return;
+        var operation = check.scope().names().operations().get(badge.text());
+        if (operation.output().get("linked") != ValueType.BOOLEAN) throw badge.error(Code.TYPE, "The operation has no output \"linked\"");
+        if (operation.input().containsKey(LINKED_ONLY) && !Boolean.TRUE.equals(uses.get(badge.text()).input().get(LINKED_ONLY))) {
+            throw badge.error(Code.TYPE, "The operation needs \"" + LINKED_ONLY + "\": true, because a linked entry could be behind the limit of the whole list");
         }
     }
 

@@ -33,8 +33,13 @@ import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.Set;
 
 import jakarta.ws.rs.Consumes;
 import jakarta.ws.rs.GET;
@@ -51,6 +56,8 @@ import io.github.carlos_emr.carlos.commn.dao.EFormDao.EFormSortOrder;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
@@ -227,16 +234,31 @@ public class FormsService extends AbstractServiceImpl {
         FormListTo1 formListTo1 = new FormListTo1();
 
         ChartForms forms = formHistory.chart(getLoggedInInfo(), demographicNo);
-        for (List<HistoryEntry> records : forms.byForm(EctFormData.CHART_ORDER)) {
-            records.stream().filter(record -> record.demographicNo() == demographicNo).findFirst()
-                    .ifPresent(newest -> formListTo1.add(FormTo1.create(null, demographicNo, newest.ref().id(), FormsManager.FORM,
-                            newest.label(), null, null, newest.created() == null ? null : Timestamp.valueOf(newest.created()), false)));
-        }
         // A client must not take a list with a gap for the whole history.
-        forms.problems().forEach(problem -> formListTo1.getProblems()
-                .add((problem.label() == null ? "" : problem.label() + ": ") + problem.clinical()));
+        Set<String> problems = new LinkedHashSet<>();
+        forms.problems().forEach(problem -> problems.add((problem.label() == null ? "" : problem.label() + ": ") + problem.clinical()));
+        Map<Integer, Boolean> open = new HashMap<>(Map.of(demographicNo, true));
+        for (List<HistoryEntry> records : forms.byForm(EctFormData.CHART_ORDER)) {
+            // A merged patient has records under each earlier number. A form can only be opened with the number that it stands under.
+            Set<Integer> charts = new HashSet<>();
+            for (HistoryEntry newest : records) {
+                if (!charts.add(newest.demographicNo())) continue;
+                if (open.computeIfAbsent(newest.demographicNo(), this::mayReadForms)) {
+                    formListTo1.add(FormTo1.create(null, newest.demographicNo(), newest.ref().id(), FormsManager.FORM,
+                            newest.label(), null, null, newest.created() == null ? null : Timestamp.valueOf(newest.created()), false));
+                } else {
+                    problems.add(HandlerProblem.of(HandlerState.WITHHELD, null, null, "merged chart").in(getLoggedInInfo().getLocale(), null).clinical());
+                }
+            }
+        }
+        formListTo1.getProblems().addAll(problems);
 
         return formListTo1;
+    }
+
+    /** The history knows the rights of the forms, not the one of this service. Nobody asked for this chart, so the check locks nothing. */
+    private boolean mayReadForms(Integer demographicNo) {
+        return securityInfoManager.hasPrivilegeReadOnly(getLoggedInInfo(), SECOBJ_FORMS, SecurityInfoManager.READ, demographicNo.toString());
     }
 
     @GET
