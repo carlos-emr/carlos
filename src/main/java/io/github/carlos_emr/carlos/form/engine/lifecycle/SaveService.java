@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.form.engine.store.FormLedger;
 import io.github.carlos_emr.carlos.form.engine.store.FormLedger.Receipt;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.Revision;
+import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
@@ -109,8 +110,8 @@ public class SaveService {
         Opening opening = editor.opening();
         FormPlan plan = opening.plan();
         Behaviour.Submission submission = plan.behaviour().submissions().get(request.submission());
-        if (submission == null) throw refusal(opening, Code.INVALID, "refusal.invalid");
-        UUID receipt = receipt(request.receipt(), opening);
+        UUID receipt = receipt(request.receipt());
+        if (submission == null || receipt == null) throw refusal(opening, Code.INVALID, "refusal.invalid");
         String command = CommandDigest.of(opening, request);
 
         ledger.lockPatient(opening.demographicNo());
@@ -195,7 +196,13 @@ public class SaveService {
         var revision = new Revision(opening.demographicNo(), base, answers, request.patch(), columns(plan, base, stored.current()), editor.providerNo(),
                 editor.securityNo(), opening.appointmentNo(), LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS), submission.name(),
                 submission.complete(), opening.language());
-        StoredRecord saved = records.backend(plan).append(plan, revision);
+        StoredRecord saved;
+        try {
+            saved = records.backend(plan).append(plan, revision);
+        } catch (StoreRefusal refusal) {
+            if (refusal.code() != StoreRefusal.Code.NOT_STORABLE) throw refusal;
+            throw refused(opening, evaluator.notStorable(stored, refusal.items()), false);
+        }
         if (saved.demographicNo() != opening.demographicNo() || !isSame(plan, answers, saved.answers())) {
             throw new IllegalStateException("The stored revision of form " + plan.id() + " differs from the submitted one");
         }
@@ -306,14 +313,14 @@ public class SaveService {
         return true;
     }
 
-    private UUID receipt(String text, Opening opening) throws FormRefusal {
+    /** Null when the text is not a UUID in its normal form. */
+    static UUID receipt(String text) {
         try {
-            UUID receipt = UUID.fromString(text);
-            if (receipt.toString().equals(text)) return receipt;
-        } catch (IllegalArgumentException | NullPointerException _) {
-            // Refused below.
+            UUID receipt = text == null ? null : UUID.fromString(text);
+            return receipt != null && receipt.toString().equals(text) ? receipt : null;
+        } catch (IllegalArgumentException _) {
+            return null;
         }
-        throw refusal(opening, Code.INVALID, "refusal.invalid");
     }
 
     private FormRefusal refused(Opening opening, List<Issue> issues, boolean confirm) {

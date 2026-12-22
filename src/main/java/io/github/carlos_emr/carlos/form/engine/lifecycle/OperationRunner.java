@@ -127,12 +127,14 @@ public class OperationRunner {
         try {
             FormOperation operation = find(id, language);
             if (!isAllowed(operation, call.user(), call.demographicNo())) {
-                throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.denied"));
+                throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
             }
             var input = input(operation, bound, scope, arguments);
             String missing = missing(operation, input);
             if (missing != null) throw new OperationFailure(messages.engine(language, "operation.incomplete", missing));
             return operation.execute(call, input);
+        } catch (SecurityException _) {
+            throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
         } catch (OperationFailure failure) {
             throw new FormRefusal(FormRefusal.Code.CHECK, failure.getMessage());
         }
