@@ -181,12 +181,14 @@ public class SourceInventory {
         ObjectNode relations = relations(old.relations(), given.get("relations"));
         JsonNode record = relations.get("record");
         if (stored.isPresent() && !record.get("table").equals(old.relations().at("/record/table"))) throw new Refused("The record relation of a source cannot change");
+        Map<String, String> match = texts(record.path("match"));
         for (HistorySource other : all()) {
             Relation theirs = other.relations().get("record");
-            if (!other.key().equals(key) && theirs.table().equals(record.get("table").asText()) && theirs.match().equals(texts(record.path("match")))) {
-                throw new Refused("Source " + other.key() + " already has these rows");
+            if (!other.key().equals(key) && theirs.table().equals(record.get("table").asText()) && !areSeparate(theirs.match(), match)) {
+                throw new Refused("The relation " + theirs.table() + " is registered as " + other.key() + "; use that key");
             }
         }
+        if (stored.isPresent()) verifyNoneLost(record, texts(old.relations().at("/record/match")), match);
         String write = given.path("write").asText(old.write());
         if (old.write().equals("frozen") && !write.equals("frozen")) throw new Refused("A frozen source cannot be written again");
         Integer highWater = old.highWater();
@@ -214,6 +216,35 @@ public class SourceInventory {
                     high_water_id = VALUES(high_water_id), next_id = VALUES(next_id), lastUpdateUser = VALUES(lastUpdateUser)""")
                 .params(row.label(), row.names().toString(), row.origin(), row.relations().toString(), row.access().toString(), row.counts(), row.listed(), row.write(),
                         row.highWater(), row.next(), key).update();
+    }
+
+    /** Whether no row can belong to both sources. Otherwise the chart would list a record twice, under two names. */
+    private static boolean areSeparate(Map<String, String> one, Map<String, String> other) {
+        return one.entrySet().stream().anyMatch(column -> other.containsKey(column.getKey()) && !other.get(column.getKey()).equals(column.getValue()));
+    }
+
+    /** Fixed columns that an inventory adds later must not take saved records out of the chart. */
+    private void verifyNoneLost(JsonNode record, Map<String, String> before, Map<String, String> after) throws Refused {
+        if (before.entrySet().containsAll(after.entrySet())) return;
+        LiveTable table = tables.find(record.get("table").asText()).orElseThrow(() -> new Refused("The rows of a missing relation cannot be limited"));
+        var values = new ArrayList<Object>();
+        String had = condition(table, before, values);
+        String keeps = condition(table, after, values);
+        if (!jdbc.sql("SELECT 1 FROM " + table.quoted() + " WHERE " + had + " AND NOT " + keeps + " LIMIT 1").params(values).query(Integer.class).list().isEmpty()) {
+            throw new Refused("The source has saved records that do not match");
+        }
+    }
+
+    /** Never NULL, so that a row without a value counts as one that does not match. */
+    private static String condition(LiveTable table, Map<String, String> match, List<Object> values) throws Refused {
+        var parts = new ArrayList<String>(List.of("TRUE"));
+        for (var fixed : match.entrySet()) {
+            LiveTable.Column column = table.columns().get(fixed.getKey());
+            if (column == null) throw new Refused("The relation has no column " + fixed.getKey());
+            parts.add("COALESCE(" + column.is() + ", FALSE)");
+            values.addAll(column.isValues(fixed.getValue()));
+        }
+        return "(" + String.join(" AND ", parts) + ")";
     }
 
     /** A given role replaces the stored one. Identifying columns that the inventory leaves out come from the live relation. */
