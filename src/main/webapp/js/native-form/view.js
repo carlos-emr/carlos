@@ -106,6 +106,8 @@ export class FormView {
     #isPlanned = false;
     #hiddenAtOpening = new Set();
     #hiddenNow = new Set();
+    #isPressing = false;
+    #waiting = new Set();
 
     constructor(data, model, main) {
         this.data = data;
@@ -638,6 +640,10 @@ export class FormView {
         const controls = this.controlsOf(cell);
         const first = controls.find(control => !control.isMirror) ?? controls[0];
         if (!first) return;
+        if (text !== undefined && !first.error && this.#isPressing) {
+            this.#waiting.add(cell);
+            return;
+        }
         if (text === undefined) {
             first.error?.remove();
             first.error = null;
@@ -803,6 +809,16 @@ export class FormView {
         for (const [type, name] of Object.entries({change: 'change', click: 'click', dblclick: 'doubleClick', focusin: 'focus', focusout: 'leave'}))
             sheet.addEventListener(type, event => { const control = from(event); if (control) this.commands.happen(name, control, event); });
         document.addEventListener('keydown', event => { if (!event.defaultPrevented) this.commands.key(this.#controlOf.get(event.target), event); });
+        // Pressing a button ends the work at a question. A message that appears at that moment would move the button away
+        // from under the pointer, and the click would be lost.
+        document.addEventListener('pointerdown', () => { this.#isPressing = true; }, true);
+        const release = () => setTimeout(() => {
+            this.#isPressing = false;
+            const cells = [...this.#waiting];
+            this.#waiting.clear();
+            cells.forEach(cell => this.#showError(cell));
+        });
+        for (const type of ['pointerup', 'pointercancel', 'dragend', 'blur']) addEventListener(type, event => { if (type !== 'blur' || event.target === window) release(); }, true);
         addEventListener('resize', () => this.#plan());
         // Images and fonts change heights after the first drawing.
         addEventListener('load', () => this.#plan());

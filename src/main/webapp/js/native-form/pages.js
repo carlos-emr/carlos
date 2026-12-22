@@ -80,7 +80,7 @@ export class Pages {
         const nav = dress(el('nav', {class: 'nf-navigation nf-navigation-' + this.style, 'aria-label': say('page.label')}), {classes});
         const bar = {entries: new Map()};
         const isTabs = this.style === 'tabs';
-        const go = id => this.view.commands.start(nav, () => this.view.commands.openPage(id));
+        const go = id => this.view.commands.start(nav, () => this.view.commands.openPage(id), this.view.commands.isPagingLocal);
         if (this.style !== 'pager') {
             const holder = el(this.style === 'steps' ? 'ol' : 'ul', {class: isTabs ? 'nav nav-tabs' : 'nf-page-links', role: isTabs ? 'tablist' : null});
             const add = (id, text) => {

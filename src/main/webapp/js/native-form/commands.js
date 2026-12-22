@@ -30,6 +30,9 @@ import {known, Owner} from './view.js';
 const BUILT_IN = {save: false, saveExit: false, exit: true, print: true, nextPage: true, previousPage: true, page: true, help: true, refreshChart: false,
     rowAdd: false, rowRemove: false, rowUp: false, rowDown: false};
 const LONG_LIST = 12;
+/** Commands and steps that need nothing from the server. They do not wait for a save that is on its way. */
+const LOCAL = new Set(['nextPage', 'previousPage', 'page', 'help', 'rowAdd', 'rowRemove', 'rowUp', 'rowDown']);
+const LOCAL_STEPS = new Set(['assign', 'clear', 'calculate', 'confirm', 'alert', 'choose', 'ask', 'page', 'focus', 'toggle', 'rows', 'stop', 'help']);
 
 /** Value of an expression in the form in which the server reads it. */
 function wire(value) {
@@ -43,10 +46,12 @@ const asVariable = rows => Object.assign([...rows], Object.fromEntries(Object.en
 
 /**
  * Runs what a package lists as steps of a command. A step returns false to end the command. Commands wait for each other,
- * so that a save never overtakes the edit that a slower command is still making.
+ * so that a save never overtakes the edit that a slower command is still making. Only the work on the page goes on while
+ * the server is being waited for.
  */
 export class Commands {
     #queue = Promise.resolve();
+    #local = Promise.resolve();
     #running = new Set();
     #events = new Map();
 
@@ -127,15 +132,25 @@ export class Commands {
      * Runs an action after everything that was started before it.
      *
      * @param source what the clinician pressed: pressing it again before it has finished does nothing
+     * @param isLocal the action needs nothing from the server
      */
-    start(source, action) {
+    start(source, action, isLocal = false) {
         if (source && this.#running.has(source)) return this.#queue;
         if (source) this.#running.add(source);
-        this.#queue = this.#queue.then(action).catch(error => this.session.stop(error)).finally(() => this.#running.delete(source));
-        return this.#queue;
+        const run = earlier => earlier.then(action).catch(error => this.session.stop(error)).finally(() => this.#running.delete(source));
+        return isLocal ? this.#local = run(this.#local) : this.#queue = run(Promise.all([this.#queue, this.#local]));
     }
 
-    press(command, place, source) { return this.start(source, () => this.execute(command, place)); }
+    /** Whether changing the page only shows another one. */
+    get isPagingLocal() { return this.model.readOnly || this.view.pages.saveOnLeave === 'never'; }
+
+    #isLocal(command) {
+        const definition = this.#definition(command);
+        const names = definition ? definition.steps.map(step => step.do) : [command.name ?? command];
+        return names.every(name => (definition ? LOCAL_STEPS : LOCAL).has(name) && (this.isPagingLocal || !['page', 'nextPage', 'previousPage'].includes(name)));
+    }
+
+    press(command, place, source) { return this.start(source, () => this.execute(command, place), this.#isLocal(command)); }
 
     /** Runs the commands of an event at a question, and its checks after a change. */
     happen(type, control, event) {
@@ -148,7 +163,7 @@ export class Commands {
     #runAll(commands, place, event) {
         const usable = commands.filter(command => command !== undefined && this.#isUsable(command));
         if (usable.length && event?.type === 'keydown') event.preventDefault();
-        for (const command of usable) this.start(null, () => this.execute(command, place));
+        for (const command of usable) this.press(command, place, null);
         return usable.length > 0;
     }
 

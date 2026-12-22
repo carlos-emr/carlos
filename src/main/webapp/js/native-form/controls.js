@@ -316,8 +316,12 @@ export class Control {
             this.#note = null;
             return;
         }
-        this.#note ??= el('span', {class: 'nf-own nf-remark', id: freeId('nf-remark')});
         const canEdit = !this.isLocked && this.gate.enabled;
+        // The same remark is not drawn again: its button may have the focus, or be pressed right now.
+        const content = [isForeign && text, isKept, state, isRecorded(cell.answer), canEdit].join('|');
+        if (this.#note?.dataset.content === content) return;
+        this.#note ??= el('span', {class: 'nf-own nf-remark', id: freeId('nf-remark')});
+        this.#note.dataset.content = content;
         const act = (label, action) => canEdit ? [' ', el('button', {type: 'button', class: 'nf-link', text: label, on: {click: action}})] : [];
         this.#note.classList.toggle('nf-warning', state === 'stale');
         this.#note.replaceChildren(...isForeign ? [el('span', {text: say('answer.stored', {value: text}), title: say('answer.storedHint')})]

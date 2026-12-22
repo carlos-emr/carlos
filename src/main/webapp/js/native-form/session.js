@@ -120,8 +120,10 @@ export class Session {
      */
     async examine(events, {submission, counts, title}) {
         const {model, view} = this;
-        view.clearIssues();
-        const found = model.findings(events, {submission, counts}).sort((one, other) => BLOCKING[one.severity] - BLOCKING[other.severity]);
+        // Another page is no reason to take away what the last save asked for, nor to insist on an entry that is not finished.
+        const isPaging = events.includes('leavePage');
+        if (!isPaging) view.clearIssues();
+        const found = model.findings(events, {submission, counts}).filter(({kind}) => !isPaging || kind !== 'invalid' && kind !== 'length').sort((one, other) => BLOCKING[one.severity] - BLOCKING[other.severity]);
         const of = severity => found.filter(finding => finding.severity === severity);
         const errors = of('error');
         if (errors.length) {
