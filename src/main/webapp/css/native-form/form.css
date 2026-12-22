@@ -42,7 +42,8 @@
 }
 
 #native-form .nf-page:focus,
-#native-form .nf-problems:focus {
+#native-form .nf-problems:focus,
+.nf-dialog .nf-dialog-title:focus {
     outline: none;
 }
 

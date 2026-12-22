@@ -738,6 +738,156 @@ describe('questions and controls', () => {
     });
 });
 
+describe('a question that opens over the form', () => {
+    const saves = () => backend.bodies('nativeSave').length;
+    const filing = selected => ({behaviour, layout}) => {
+        behaviour.checks = [];
+        behaviour.commands.file = {steps: [{do: 'choose', title: 'FAKE Does it belong to the open entry?', options: ['FAKE yes', 'FAKE no'], ...selected, as: 'one'},
+            {do: 'assign', assign: [{item: 'line2', value: {var: 'one'}}]}, {do: 'submit', submission: 'save'}]};
+        layout.pages[0].items.push({kind: 'button', command: 'file', label: 'FAKE file it'});
+    };
+    /** Each is opened with the key, on the button that has the focus. */
+    const QUESTIONS = [
+        {name: 'which entry the form belongs to', opener: 'FAKE file it', words: 'FAKE Does it belong to the open entry?', prepare: filing({}), filed: 'FAKE no'},
+        {name: 'which entry, with the one of now marked', opener: 'FAKE file it', words: 'FAKE Does it belong to the open entry?', prepare: filing({selected: 'FAKE yes'}), filed: 'FAKE no'},
+        {name: 'before a save', opener: 'Save', words: 'FAKE Save it now?', prepare: ({behaviour}) => { behaviour.checks = []; behaviour.lifecycle.confirmSave = {save: 'FAKE Save it now?'}; }},
+        {name: 'of a rule', opener: 'Save', words: 'FAKE The two differ.', prepare: ({behaviour}) => {
+            behaviour.checks = [{id: 'pair', items: ['line1'], valid: {eq: [{item: 'line1'}, {item: 'line2'}]}, on: ['save'], scope: 'always', severity: 'confirm', message: 'FAKE The two differ.'}];
+        }},
+        {name: 'of the server, about a newer record', opener: 'Save', words: 'FAKE Make it the newest?', refused: 1, prepare: ({behaviour}) => { behaviour.checks = []; },
+            beforehand: () => backend.next('nativeSave', () => [422, {error: {code: 'check', message: '', items: [], confirm: [{id: 'newer:8', message: 'FAKE Make it the newest?'}]}}])},
+        {name: 'before the window is left', opener: 'Exit', words: 'There are changes that are not saved.', tabs: 3, prepare: ({behaviour}) => { behaviour.checks = []; }}
+    ];
+    for (const {name, opener, words, tabs = 2, prepare, beforehand = () => {}, refused = 0, filed = 'FAKE before'} of QUESTIONS) it('is answered on purpose only: ' + name, async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        prepare(data);
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {line1: 'FAKE one', line2: 'FAKE before'});
+        /** What a screen reader says when the focus has come. */
+        const read = () => page.evaluate(() => {
+            const {activeElement} = document;
+            const described = activeElement.closest('dialog[open]')?.getAttribute('aria-describedby');
+            return activeElement.matches('.nf-dialog-title') ? activeElement.textContent + ' ' + (described ? document.getElementById(described).textContent : '') : 'NOT THE QUESTION: ' + activeElement.textContent;
+        });
+        const isOpen = async before => {
+            await dialog(page).getByText(words).waitFor();
+            assert.match(await read(), new RegExp('^(?!NOT THE QUESTION).*' + words.replace(/[?.]/g, '[$&]')));
+            assert.deepEqual([await dialog(page).count(), saves(), await field(page, 'line2').inputValue()], [1, before + refused, 'FAKE before']);
+        };
+        const {keyboard} = page;
+        const hold = async () => { for (let repetition = 0; repetition < 10; repetition++) await keyboard.down('Enter'); };
+
+        beforehand();
+        await button(page, opener).focus();
+        // The key is still held when the question opens: every further "down" is a repetition.
+        await keyboard.down('Enter');
+        await hold();
+        await isOpen(0);
+        await hold();
+        await keyboard.up('Enter');
+        await isOpen(0);
+        for (const key of ['Enter', 'Enter', 'Space', 'Space']) await keyboard.press(key);
+        await isOpen(0);
+        await keyboard.press('Escape');
+        await eventually(async () => assert.equal(await dialog(page).count(), 0));
+        assert.deepEqual([saves(), await field(page, 'line2').inputValue(), await field(page, 'line1').isEditable()], [refused, 'FAKE before', true]);
+
+        beforehand();
+        await button(page, opener).focus();
+        await keyboard.press('Enter');
+        await isOpen(refused);
+        for (let tab = 0; tab < tabs; tab++) await keyboard.press('Tab');
+        await keyboard.down('Enter');
+        await eventually(async () => assert.equal(await dialog(page).count(), 0));
+        // The focus is back on the button, which the key that is still held does not press.
+        await hold();
+        await keyboard.up('Enter');
+        await eventualValue(page, 'line2', filed);
+        await eventually(async () => assert.equal(saves(), 1 + 2 * refused));
+        await page.waitForTimeout(300);
+        assert.deepEqual([await dialog(page).count(), saves()], [0, 1 + 2 * refused]);
+    });
+
+    it('is not answered by the second half of a double click that opened it', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.checks = [];
+        data.behaviour.lifecycle.confirmSave = {save: 'FAKE Save it now?'};
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {line1: 'FAKE one'});
+        await button(page, 'Save').click();
+        const {x, y, width, height} = await dialog(page).getByRole('button', {name: 'Save', exact: true}).boundingBox();
+        await answer(page, 'Cancel');
+        // The button of the page lies where the answer will be.
+        await button(page, 'Save').evaluate((element, [left, top]) => {
+            for (const [name, value] of Object.entries({position: 'fixed', left: left + 'px', top: top + 'px', 'z-index': '9'})) element.style.setProperty(name, value);
+        }, [x, y]);
+        await page.mouse.dblclick(x + width / 2, y + height / 2);
+        await dialog(page).getByText('FAKE Save it now?').waitFor();
+        await page.waitForTimeout(300);
+        assert.deepEqual([await dialog(page).count(), saves()], [1, 0]);
+        await dialog(page).getByRole('button', {name: 'Save', exact: true}).click();
+        await saved(page);
+        assert.equal(saves(), 1);
+    });
+
+    it('leaves a key that is held its one press, and its repetitions in what is typed', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.checks = [];
+        const page = await openData(data, {assets: directory('kite-club')});
+        const {keyboard} = page;
+        const hold = async key => {
+            for (let time = 0; time < 5; time++) await keyboard.down(key);
+            await keyboard.up(key);
+        };
+        const box = page.locator('.nf-sheet input[type=checkbox]:enabled').first();
+        const was = await box.isChecked();
+        await box.focus();
+        await hold('Space');
+        assert.equal(await box.isChecked(), !was);
+        await field(page, 'line1').fill('');
+        await field(page, 'line1').focus();
+        await hold('a');
+        await hold('Space');
+        await hold('b');
+        assert.equal(await field(page, 'line1').inputValue(), 'aaaaa     bbbbb');
+        await button(page, 'Save').focus();
+        await hold('Space');
+        await saved(page);
+        assert.equal(saves(), 1);
+    });
+
+    it('takes what a field offers only after somebody has done something in the window', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        const names = [...Array(13).keys()].map(number => 'FAKE ' + number);
+        Object.assign(data.behaviour.commands, {
+            value: {steps: [{do: 'ask', message: 'FAKE Which value?', value: 'FAKE offered', as: 'one'}, {do: 'assign', assign: [{item: 'line2', value: {var: 'one'}}]}]},
+            many: {steps: [{do: 'choose', title: 'FAKE Which of them?', options: names, multiple: true, as: 'some'}, {do: 'assign', assign: [{item: 'line2', value: {join: ['/', {var: 'some'}]}}]}]}
+        });
+        for (const command of ['value', 'many']) data.layout.pages[0].items.push({kind: 'button', command, label: 'FAKE ' + command});
+        const page = await openData(data, {assets: directory('kite-club')});
+        const {keyboard} = page;
+        await fill(page, {line2: 'FAKE before'});
+        const isOpen = async () => {
+            await page.waitForTimeout(100);
+            assert.deepEqual([await dialog(page).count(), await field(page, 'line2').inputValue()], [1, 'FAKE before']);
+        };
+        await button(page, 'FAKE value').focus();
+        for (const key of ['Enter', 'Enter']) await keyboard.press(key);
+        await isOpen();
+        await keyboard.press('End');
+        await keyboard.press('Enter');
+        await eventualValue(page, 'line2', 'FAKE offered');
+        await fill(page, {line2: 'FAKE before'});
+        // In a search box the key searches, whatever was typed.
+        await button(page, 'FAKE many').focus();
+        for (const key of ['Enter', 'Enter', '1', 'Enter']) await keyboard.press(key);
+        await isOpen();
+        await dialog(page).getByRole('checkbox', {name: 'FAKE 1', exact: true}).focus();
+        for (const key of ['Space', 'Enter']) await keyboard.press(key);
+        await eventualValue(page, 'line2', 'FAKE 1');
+    });
+});
+
 describe('what a message calls a question and whose words it has', () => {
     const problems = page => page.locator('.nf-problems li');
     const sentences = async page => (await problems(page).allTextContents()).map(text => text.trim());
@@ -2862,7 +3012,10 @@ describe('work that nobody waits for', () => {
                 return get.call(this);
             }});
         });
-        for (const press of [async () => dialog(page).getByRole('button', {name: 'OK'}).click(), async () => dialog(page).getByRole('textbox').press('Enter')]) {
+        for (const press of [async () => dialog(page).getByRole('button', {name: 'OK'}).click(), async () => {
+            await dialog(page).getByRole('textbox').pressSequentially('F');
+            await page.keyboard.press('Enter');
+        }]) {
             await button(page, 'Ask').click();
             await dialog(page).waitFor();
             await press();
@@ -5514,6 +5667,9 @@ describe('printing and reports', () => {
             const extra = dialog(page).getByRole('checkbox', {name: 'FAKE part extra', exact: true});
             const print = dialog(page).getByRole('button', {name: 'Print', exact: true});
             await page.keyboard.press('Space');
+            assert.deepEqual(await ticked(page), [ids[0]], 'the question has the focus');
+            // The two buttons for all of them and for none stand before the boxes.
+            for (const key of ['Tab', 'Tab', 'Tab', 'Space']) await page.keyboard.press(key);
             assert.deepEqual(await ticked(page), [], 'the first box has the focus');
             assert.equal(await print.isDisabled(), true);
             assert.equal(await dialog(page).getByRole('status').textContent(), 'Tick what is to be printed.');
@@ -5551,6 +5707,8 @@ describe('printing and reports', () => {
             all = [...all, 'extra'];
             assert.deepEqual(await ticked(page), all);
             await page.keyboard.press('Enter');
+            assert.equal(await boxes(page).count(), all.length, 'nothing is printed before somebody has looked');
+            for (const key of ['Tab', 'Tab', 'Tab', 'Enter']) await page.keyboard.press(key);
             await dialog(page).locator('iframe').waitFor();
             assert.equal(backend.bodies('nativeReport')[0].selection, all.join());
             await answer(page, 'Close');

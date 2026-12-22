@@ -347,7 +347,7 @@ export class Session {
     async #askToPrint({sentences, cells}, title, {isPossible = true, hasRecord = false} = {}) {
         const {view} = this;
         const wanted = await showDialog({title, body: [say(isPossible ? 'print.uncorrected' : 'print.uncorrectedReport'), el('ul', {}, ...sentences.map(text => el('li', {text})))],
-            buttons: [{label: say('dialog.cancel'), value: null, focus: true}, ...hasRecord ? [{label: say('print.saved'), value: 'saved'}] : [],
+            buttons: [{label: say('dialog.cancel'), value: null}, ...hasRecord ? [{label: say('print.saved'), value: 'saved'}] : [],
                 {label: say(isPossible ? 'print.asIs' : 'print.pagesAsIs'), value: 'page', primary: true}]});
         if (!wanted && cells.length) view.focus(cells[0]);
         return wanted;
@@ -362,7 +362,7 @@ export class Session {
     async askToSave(title) {
         if (!this.canWrite || !this.model.isDirty) return null;
         const wanted = await showDialog({title, body: [say(this.record.isNew ? 'print.newForm' : 'print.changedForm')], buttons: [{label: say('dialog.cancel'), value: null},
-            {label: say('print.withoutSaving'), value: 'print'}, {label: say('print.saveFirst'), value: 'save', primary: true, focus: true}]});
+            {label: say('print.withoutSaving'), value: 'print'}, {label: say('print.saveFirst'), value: 'save', primary: true}]});
         return wanted ?? undefined;
     }
 
@@ -734,7 +734,7 @@ export class Session {
     async #mayLeave() {
         if (!this.#waiting.length) return true;
         const isBound = this.#waiting.some(({on}) => on.includes('saveExit'));
-        const wanted = await showDialog({title: say('exit.title'), body: [this.#waitingText()], buttons: [{label: say('exit.stay'), value: null, focus: true},
+        const wanted = await showDialog({title: say('exit.title'), body: [this.#waitingText()], buttons: [{label: say('exit.stay'), value: null},
             {label: say('exit.anyway'), value: 'leave'}, ...isBound ? [{label: say('action.saveExit'), value: 'save', primary: true}] : []]});
         if (wanted === 'save') await this.save('saveExit');
         return wanted === 'leave';
@@ -746,7 +746,7 @@ export class Session {
         if (!model.isDirty && !this.#attempt) {
             return await this.#mayLeave() && this.#leave();
         }
-        const wanted = await showDialog({title: say('exit.title'), body: [say('exit.message'), ...this.#waiting.length ? [this.#waitingText()] : []], buttons: [{label: say('exit.stay'), value: null, focus: true},
+        const wanted = await showDialog({title: say('exit.title'), body: [say('exit.message'), ...this.#waiting.length ? [this.#waitingText()] : []], buttons: [{label: say('exit.stay'), value: null},
             {label: say('exit.discard'), value: 'discard'}, {label: say('action.saveExit'), value: 'save', primary: true}]});
         if (wanted === 'save') return this.save('saveExit');
         if (wanted !== 'discard') return false;
@@ -936,7 +936,7 @@ export class Session {
         const lines = replaced.map(({cell, next}) => say('draft.replace', {question: view.nameOf(cell), now: view.wordsOf(cell),
             next: view.wordsOf(cell, next) || say('answer.none')}));
         if (lines.length && !await showDialog({title: say('draft.replaces'), body: [el('ul', {}, ...lines.map(text => el('li', {text})))],
-            buttons: [{label: say('dialog.cancel'), value: null, focus: true}, {label: say('draft.restore'), value: true, primary: true}]})) return false;
+            buttons: [{label: say('dialog.cancel'), value: null}, {label: say('draft.restore'), value: true, primary: true}]})) return false;
         const left = model.restore(draft, canonicalAnswer);
         this.#isUndecided = false;
         this.#hasDraft = true;
@@ -1127,7 +1127,7 @@ export class Session {
         const isCurrent = definition.shows === 'current' && canSave() && instead !== 'saved' && (!this.record.id || model.isDirty || model.suggested.length > 0);
         if (model.isDirty && !isCurrent && !instead) {
             const wish = await showDialog({title, body: [say('print.unsaved')], buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.saved'), value: 'saved'},
-                ...canSave() ? [{label: say('print.saveFirst'), value: 'save', primary: true, focus: true}] : []]});
+                ...canSave() ? [{label: say('print.saveFirst'), value: 'save', primary: true}] : []]});
             if (!wish || wish === 'save' && !await saves({isAsking: true})) return false;
             if (isOfPages()) return this.commands.printScreen({isAsked: true});
         }
@@ -1151,7 +1151,7 @@ export class Session {
         const offered = selections.filter(({when}) => this.model.holds(when));
         if (!offered.length) return '';
         const result = await showDialog({title, body: [say('print.pages')], buttons: [{label: say('dialog.cancel'), value: null},
-            ...offered.map(({id, label}) => ({label: this.view.wording(label, {}), value: {id}})), {label: say('print.all'), value: {id: ''}, primary: true, focus: true}]});
+            ...offered.map(({id, label}) => ({label: this.view.wording(label, {}), value: {id}})), {label: say('print.all'), value: {id: ''}, primary: true}]});
         return result && result.id;
     }
 
@@ -1180,7 +1180,6 @@ export class Session {
                 print.disabled = !ticked().length;
                 hint.textContent = print.disabled ? say('print.none') : '';
             });
-            boxes[0].focus();
         }});
     }
 }
