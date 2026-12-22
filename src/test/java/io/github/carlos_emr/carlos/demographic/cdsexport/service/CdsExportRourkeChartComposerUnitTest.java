@@ -300,13 +300,22 @@ class CdsExportRourkeChartComposerUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"formRourke2017", "formRourke2020"})
-    void shouldRefuseThePrintedChart_whenTheNameCannotFitItsField(String table) {
+    void shouldPrintTheCompleteName_onAnAddedSheet(String table) throws Exception {
+        // Longer than its box in the smallest letters. The export must neither cut it nor leave out the visit.
+        String name = "LONG".repeat(60);
         var group = group(table, 1, 1, Map.of("ID", "12", "demographic_no", "27",
-                "formCreated", "2024-02-01", "c_pName", "LONG".repeat(60)));
+                "formCreated", "2024-02-01", "c_pName", name));
 
-        assertThatThrownBy(() -> composer().print(group, plan(group, "LONG".repeat(60))))
-                .isInstanceOf(CdsExportDataSummaryOccurrenceService.PrintRefusal.class)
-                .hasMessage("TEXT_OVERFLOW");
+        var printed = composer().print(group, plan(group, name));
+
+        try (var pdf = Loader.loadPDF(printed.pdf())) {
+            var text = new PDFTextStripper();
+            text.setEndPage(1);
+            assertThat(text.getText(pdf)).contains("(a)").doesNotContain("LONGLONG");
+            text.setStartPage(pdf.getNumberOfPages());
+            text.setEndPage(pdf.getNumberOfPages());
+            assertThat(text.getText(pdf).replaceAll("\\s", "")).contains("(a)", name);
+        }
     }
 
     @ParameterizedTest

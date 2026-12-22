@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. -->
+<!-- Answers that the printed form cannot show. Every text here grows with its content, so that this sheet never loses a word. -->
+<jasperReport name="AddedText" pageWidth="612" pageHeight="792" columnWidth="540" leftMargin="36" rightMargin="36" topMargin="36" bottomMargin="36">
+    <style name="defaultStyle" default="true" fontName="DejaVu Sans" fontSize="11"/>
+    <parameter name="patientName"/>
+    <parameter name="birthDate"/>
+    <parameter name="title"/>
+    <parameter name="section"/>
+    <field name="heading" class="java.lang.String"/>
+    <field name="answer" class="java.lang.String"/>
+    <pageHeader height="66">
+        <element kind="textField" x="0" y="0" width="540" height="20" bold="true" fontSize="14"><expression><![CDATA[$P{title}]]></expression></element>
+        <element kind="textField" x="0" y="25" width="540" height="18" blankWhenNull="true" textAdjust="StretchHeight"><expression><![CDATA[$P{patientName}]]></expression></element>
+        <element kind="textField" x="0" y="44" width="540" height="18" positionType="Float"><expression><![CDATA["Date of birth: " + ($P{birthDate} == null ? "" : $P{birthDate})]]></expression></element>
+    </pageHeader>
+    <detail>
+        <band height="68" splitType="Stretch">
+            <element kind="textField" x="0" y="10" width="540" height="18" bold="true"><expression><![CDATA[$F{heading}]]></expression></element>
+            <element kind="textField" x="0" y="30" width="540" height="32" textAdjust="StretchHeight"><expression><![CDATA[$F{answer}]]></expression></element>
+        </band>
+    </detail>
+    <pageFooter height="20">
+        <element kind="textField" x="0" y="4" width="540" height="16" fontSize="9"><expression><![CDATA[$P{section} + " — " + $V{PAGE_NUMBER}]]></expression></element>
+    </pageFooter>
+</jasperReport>
