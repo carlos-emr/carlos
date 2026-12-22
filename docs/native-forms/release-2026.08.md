@@ -148,7 +148,7 @@ with TemporaryDirectory() as directory:
     assert result == template
 ```
 
-`NativeNewbornUnitTest` checks the marks on both continuation sheets through both PDF renderers. The legacy servlet imports onto Letter paper, placing the same mark 2.15 points lower relative to the page top.
+`NativeNewbornUnitTest` and `FrmPDFServletNewbornUnitTest` check the marks on both continuation sheets, one for each PDF renderer. The legacy servlet imports onto Letter paper, placing the same mark 2.15 points lower relative to the page top.
 
 ### BC Newborn 1.2.2 and BC Newborn 2008 1.2.4
 
