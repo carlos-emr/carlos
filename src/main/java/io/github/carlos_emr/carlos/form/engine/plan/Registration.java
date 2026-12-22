@@ -26,11 +26,30 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-/** What the chart offers and which original addresses and identities lead to this form. */
+/**
+ * What the chart offers and which original addresses and identities lead to this form.
+ *
+ * @param right security object that opens the form, one of {@link #RIGHTS}: read to see a record, write to save one
+ */
 public record Registration(Map<String, String> names, List<Entry> entries, Set<String> aliasNames, Set<String> aliasClasses,
                            List<PathAlias> aliasPaths, Map<String, Parameter> parameters,
                            Access access, boolean longitudinal, List<Presentation> presentations, Set<String> historySources,
-                           String badgeOperation, String attachableReport) {
+                           String badgeOperation, String attachableReport, String right) {
+    /** Usual right of a form, also of a record without an installed package. */
+    public static final String FORM = "_form";
+    /** A package cannot ask for another one. */
+    public static final Set<String> RIGHTS = Set.of(FORM, "_billing");
+
+    public Registration {
+        if (!RIGHTS.contains(right)) throw new IllegalArgumentException("Unknown right of a form");
+    }
+
+    /** Form with the usual right. */
+    public Registration(Map<String, String> names, List<Entry> entries, Set<String> aliasNames, Set<String> aliasClasses, List<PathAlias> aliasPaths,
+                        Map<String, Parameter> parameters, Access access, boolean longitudinal, List<Presentation> presentations, Set<String> historySources,
+                        String badgeOperation, String attachableReport) {
+        this(names, entries, aliasNames, aliasClasses, aliasPaths, parameters, access, longitudinal, presentations, historySources, badgeOperation, attachableReport, FORM);
+    }
 
     /** Something a clinician can start. {@code provinces} empty means everywhere. */
     public record Entry(String id, String label, Set<String> provinces, Menu menu, Map<String, Menu> menuByProvince,
@@ -62,7 +81,7 @@ public record Registration(Map<String, String> names, List<Entry> entries, Set<S
         }
     }
 
-    /** Restrictions on top of {@code _form} and {@code _demographic}. */
+    /** Restrictions on top of the right of the form and of {@code _demographic}. */
     public record Access(List<Privilege> require, Set<String> denyWhenExcluded, boolean authorOnly) { }
 
     public record Privilege(String object, boolean read, boolean write) { }
