@@ -33,6 +33,14 @@ const REVISION_COLUMNS = /^(id|formedited|field_edited)$/i;
 const lines = text => text.replace(/\r\n?/g, '\n');
 /** Two texts, or a text and nothing, that differ only in the white space at their ends. */
 const onlySpaces = (a, b) => [a, b].every(v => typeof v === 'string' || v == null) && (a ?? '') !== (b ?? '') && lines(a ?? '').trim() === lines(b ?? '').trim();
+const blanks = text => lines(text).length - lines(text).trim().length;
+/** White space before a text that fills its column pushes as many letters off its end. */
+const pushedOff = (a, b) => typeof a === 'string' && typeof b === 'string' && [[a, b], [b, a]].some(([x, y]) => {
+    const lost = lines(y).trim().length - lines(x).trim().length;
+    return lost > 0 && lost <= blanks(x) && lines(y).trim().startsWith(lines(x).trim());
+});
+/** The kind of a difference that comes from white space at the ends of a text, or undefined. */
+const spacesKind = (a, b) => onlySpaces(a, b) ? 'spaces' : pushedOff(a, b) ? 'pushed-off' : undefined;
 
 /** yyyy-mm-dd of a typed or stored date, or null without a year of four digits. With the year last, the format says which part is the month. */
 function isoDate(text, format) {
@@ -108,7 +116,7 @@ function checkShown(check, controls, before, after) {
         const finding = {check, control: control.key, ...typeof want === 'string' && {box: control.type}, expected: want, actual: got === undefined ? null : got};
         if (got === undefined) findings.push({...finding, kind: 'control-missing'});
         else if (isoDate(want, control.dateFormat) && isoDate(want, control.dateFormat) === isoDate(got, control.dateFormat)) notes.push({...finding, kind: 'date-format'});
-        else findings.push({...finding, kind: onlySpaces(want, got) ? 'spaces' : want === true || want && !got ? 'lost' : !want ? 'appeared' : lines(want).startsWith(lines(String(got))) ? 'truncated' : 'changed'});
+        else findings.push({...finding, kind: spacesKind(want, got) || (want === true || want && !got ? 'lost' : !want ? 'appeared' : lines(want).startsWith(lines(String(got))) ? 'truncated' : 'changed')});
     }
     return {findings, notes};
 }
@@ -121,7 +129,7 @@ function checkSame(check, older, newer, only = () => true) {
     for (const column of new Set([...Object.keys(a), ...Object.keys(b)])) {
         if (REVISION_COLUMNS.test(column) || !only(column)) continue;
         const want = column in a ? a[column] : undefined, got = column in b ? b[column] : undefined;
-        if (want !== got) findings.push({check, column, kind: want === undefined ? 'appeared' : got === undefined ? 'lost' : onlySpaces(want, got) ? 'spaces' : want && got && want.startsWith(got) ? 'truncated' : 'changed', expected: want ?? null, actual: got ?? null});
+        if (want !== got) findings.push({check, column, kind: want === undefined ? 'appeared' : got === undefined ? 'lost' : spacesKind(want, got) || (want && got && want.startsWith(got) ? 'truncated' : 'changed'), expected: want ?? null, actual: got ?? null});
     }
     return findings;
 }
@@ -154,8 +162,11 @@ function checkPrograms(a, b) {
             const x = left?.[name], y = right?.[name];
             if (x === undefined || y === undefined) findings.push({check, control: name, kind: x === undefined ? 'only-second' : 'only-first', expected: x ?? null, actual: y ?? null});
             else if (x !== y && !(typeof x === 'string' && typeof y === 'string' && lines(x) === lines(y))) {
-                const texts = typeof x === 'string' && typeof y === 'string' && x && y;
-                findings.push({check, control: name, kind: isoDate(x) && isoDate(x) === isoDate(y) ? 'date-format' : onlySpaces(x, y) ? 'spaces' : texts && x.startsWith(y) ? 'shorter' : texts && y.startsWith(x) ? 'longer' : 'different', expected: x, actual: y});
+                const texts = typeof x === 'string' && typeof y === 'string' && x && y, [p, q] = texts ? [x, y].map(v => lines(v).trim()) : [];
+                const kind = isoDate(x) && isoDate(x) === isoDate(y) ? 'date-format' : spacesKind(x, y) || (texts && p.startsWith(q) ? 'shorter' : texts && q.startsWith(p) ? 'longer' : 'different');
+                findings.push({check, control: name, kind, expected: x, actual: y});
+                // A text can be shorter and have other white space around it. These are two differences.
+                if (/^(shorter|longer)$/.test(kind) && !x.startsWith(y) && !y.startsWith(x)) findings.push({check, control: name, kind: 'spaces', expected: x, actual: y});
             }
         }
     };
@@ -165,4 +176,4 @@ function checkPrograms(a, b) {
     return findings;
 }
 
-module.exports = {onlySpaces, heldAsTyped, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkUntouched, checkPrograms};
+module.exports = {spacesKind, heldAsTyped, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkUntouched, checkPrograms};

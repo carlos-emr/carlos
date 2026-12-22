@@ -28,7 +28,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
-const {onlySpaces} = require('./checks');
+const {spacesKind} = require('./checks');
 const {judgeAgain} = require('./typed');
 
 const SCHEMA = 'carlos-native-forms-acceptance/1';
@@ -85,9 +85,9 @@ function classify(root, identify) {
     let changed = 0;
     for (const {at, evidence: e} of readAll(root)) {
         if (!e || e.schema !== SCHEMA || !['pass', 'fail'].includes(e.status)) continue;
-        // Evidence written before "spaces" and "empty-text" were kinds of their own.
+        // Evidence written before "spaces", "pushed-off" and "empty-text" were kinds of their own.
         const seen = (judgeAgain(e) || e.findings).filter(f => f.check !== 'carried' || f.expected || f.actual)
-            .map(f => f.kind !== 'spaces' && ['reopened', 'resaved', 'carried', 'row'].includes(f.check) && onlySpaces(f.expected, f.actual) ? {...f, kind: 'spaces'} : f);
+            .map(f => f.kind !== 'spaces' && ['reopened', 'resaved', 'carried', 'row'].includes(f.check) && spacesKind(f.expected, f.actual) ? {...f, kind: spacesKind(f.expected, f.actual)} : f);
         if (!seen.length && !e.findings.length) continue;
         const findings = identify(seen.map(({differenceId, ...finding}) => finding), {workflow: e.workflow, programs: [...e.program.split('-vs-'), e.program], kind: e.kind});
         const next = {...e, findings, status: statusOf(findings, true)};

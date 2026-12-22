@@ -498,6 +498,9 @@ test('white space that a page adds to a text is a kind of its own', () => {
     assert.equal(checks.checkShown('reopened', box, {note: ''}, {note: '  '}).findings[0].kind, 'spaces');
     assert.equal(checks.checkShown('reopened', box, {note: 'FAKE A'}, {note: 'FAKE  A'}).findings[0].kind, 'changed');
     assert.equal(checks.checkPrograms({reopened: {note: ' FAKE '}}, {reopened: {note: 'FAKE'}})[0].kind, 'spaces');
+    assert.equal(checks.checkShown('reopened', box, {note: 'FAKE12'}, {note: '  FAKE'}).findings[0].kind, 'pushed-off');
+    assert.equal(checks.checkShown('reopened', box, {note: 'FAKE12'}, {note: ' FAKE'}).findings[0].kind, 'changed', 'more is gone than the white space explains');
+    assert.deepEqual(checks.checkPrograms({reopened: {note: ' FAKE 12345'}}, {reopened: {note: 'FAKE'}}).map(f => f.kind), ['shorter', 'spaces']);
 });
 
 test('a rule about words holds for every listed word and only for a whole list', () => {
