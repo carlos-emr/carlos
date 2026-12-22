@@ -26,7 +26,7 @@
  * array of plain objects. A missing value is null everywhere, never undefined and never an empty string.
  *
  * compile(json) checks an expression and returns a frozen object; evaluate(compiled, context) gives a value or null.
- * The context has the methods item(id), column(id), stored(id), fact(name), derived(name), result(operation, field)
+ * The context has the methods item(id), written(id) (the text of an answer, also when it is no value), column(id), stored(id), fact(name), derived(name), result(operation, field)
  * (without field: all rows), parameter(name), variable(name), record(name), submission(), rows(group) and at(row) (the
  * same context with the answers of one row in front), and the properties zone (IANA identifier) and locale. An optional
  * property work, {left: NODES}, is shared by the evaluations that count as one request. record('firstRelease') is the
@@ -561,6 +561,8 @@ const RECORD = {
     isNew: 'boolean', isReadOnly: 'boolean', isLatest: 'boolean', created: 'date', edited: 'date',
     author: 'text', id: 'text', origin: 'text', page: 'text'
 };
+// What a database keeps in a date column that has to have a value.
+const NOTHING_RECORDED = /^0000-00-00( 00:00:00(\.0+)?)?$/;
 const COMPARISONS = new Set(['eq', 'ne', 'lt', 'le', 'gt', 'ge']);
 const NAMED = {item: 'item', column: 'column', stored: 'item', fact: 'fact', derived: 'derived', parameter: 'parameter'};
 const escape = name => name.replaceAll('~', '~0').replaceAll('/', '~1');
@@ -685,6 +687,9 @@ class Compilation {
             return this.named(name, value, null, site, at, key => scope?.[NAMED[name]](key), (context, key) => context[name](key));
         }
         switch (name) {
+            case 'written':
+                return this.named(name, value, null, site, at, key => !scope || scope.item(key) && !scope.column(key) ? 'text' : null,
+                    (context, key) => NOTHING_RECORDED.test(context.written(key)) ? null : context.written(key));
             case 'record':
                 return this.named(name, value, null, site, at, key => Object.hasOwn(RECORD, key) ? RECORD[key] : null, (context, key) => context.record(key));
             case 'result':
@@ -1036,7 +1041,7 @@ export function compile(source, {scope = null, expected, pointer = ''} = {}) {
 export const evaluate = (compiled, context) => compiled.run({context, row: null, work: context.work ?? {left: NODES}});
 
 /**
- * What an expression reads, without duplicates. kind is item, stored, fact, derived, result, parameter, var, record,
+ * What an expression reads, without duplicates. kind is item, written, stored, fact, derived, result, parameter, var, record,
  * submission, group (all rows of a repeating group) or column (one of its questions over all rows).
  */
 export const references = compiled => compiled.references;

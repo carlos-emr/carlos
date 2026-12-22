@@ -51,8 +51,13 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
      * one when its page has none. A record opens on the page of its code; another text in the column names no page.
      *
      * @param codes code by page id; no code occurs twice
+     * @param item  question that reads the stored code and cannot be edited, null when none does
      */
-    public record SavedPage(String column, Map<String, String> codes) { }
+    public record SavedPage(String column, Map<String, String> codes, String item) {
+        public SavedPage(String column, Map<String, String> codes) {
+            this(column, codes, null);
+        }
+    }
 
     public record Moment(String column, String codec, boolean perRevision, boolean oncePerSecond, String item) { }
 
@@ -76,9 +81,19 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
         public enum Kind { FLAGS, CELLS, ROWS, LIST }
     }
 
-    /** Exactly one of {@code column} and {@code child} is set. {@code sources} empty means every shape has it. */
+    /**
+     * Exactly one of {@code column} and {@code child} is set. {@code sources} empty means every shape has it.
+     *
+     * @param readAsYes further stored texts that are read as chosen; what is written is always {@code yes}
+     */
     public record Field(String linkId, String column, String child, List<String> key, Codec codec, String yes, String no,
-                        String cleared, String unset, String format, boolean ignoreCase, Set<String> sources, boolean immutable) { }
+                        String cleared, String unset, String format, boolean ignoreCase, Set<String> sources, boolean immutable, Set<String> readAsYes) {
+        /** Field with one stored text for a chosen answer. */
+        public Field(String linkId, String column, String child, List<String> key, Codec codec, String yes, String no,
+                     String cleared, String unset, String format, boolean ignoreCase, Set<String> sources, boolean immutable) {
+            this(linkId, column, child, key, codec, yes, no, cleared, unset, format, ignoreCase, sources, immutable, Set.of());
+        }
+    }
 
     /** Conversion between a column and an answer. */
     public enum Codec { TEXT, FLAG, INTEGER, DECIMAL, DATE, TIMESTAMP, TIME, DATE_TEXT, CODE, FLAG_TEXT, OPAQUE }

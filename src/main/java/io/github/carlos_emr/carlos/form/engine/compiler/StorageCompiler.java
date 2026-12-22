@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Question.Type;
@@ -121,7 +122,14 @@ final class StorageCompiler {
             if (codes.containsValue(code.text())) throw code.error(Code.REFERENCE, "is the code of another page already");
             codes.put(code.key(), code.text());
         }
-        return new SavedPage(page.text("column", null), Collections.unmodifiableMap(codes));
+        var item = page.at("item");
+        if (item.exists()) {
+            var question = check.question(item);
+            if (question.group() != null) throw item.error(Code.REFERENCE, "is in a repeating group");
+            if (question.type() == Type.BOOLEAN || question.valueType() != ValueType.TEXT) throw item.error(Code.TYPE, "is not a question with a text");
+            if (question.isEditable()) throw item.error(Code.REFERENCE, "can be entered by the clinician, but every save writes the code of its page");
+        }
+        return new SavedPage(page.text("column", null), Collections.unmodifiableMap(codes), item.text());
     }
 
     private Moment moment(Cursor moment, boolean perRevision) throws SpecException {
@@ -182,7 +190,8 @@ final class StorageCompiler {
             result.put(question.linkId(), field);
         }
         for (var question : questions.values()) {
-            if (!result.containsKey(question.linkId()) && !isMoment(record.created(), question.linkId()) && !isMoment(record.edited(), question.linkId())) {
+            if (!result.containsKey(question.linkId()) && !isMoment(record.created(), question.linkId()) && !isMoment(record.edited(), question.linkId())
+                    && (record.page() == null || !question.linkId().equals(record.page().item()))) {
                 throw storage.at("fields").error(Code.COVERAGE, "\"" + question.linkId() + "\" has no field");
             }
         }
@@ -222,7 +231,28 @@ final class StorageCompiler {
         if (codec == Codec.FLAG_TEXT && !field.at("yes").exists()) throw field.error(Code.SCHEMA, "needs \"yes\", the stored text of a chosen answer");
         return new Field(question.linkId(), field.text("column", null), child.text(), List.copyOf(key), codec, field.text("yes", null), field.text("no", null),
                 field.text("cleared", null), field.text("unset", null), field.text("format", null), field.flag("ignoreCase", false),
-                Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false));
+                Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false), readAsYes(field, codec));
+    }
+
+    /** Other programs wrote other words for a chosen box. A word with two meanings would change the answer. */
+    private static Set<String> readAsYes(Cursor field, Codec codec) throws SpecException {
+        var words = field.at("readAsYes");
+        if (words.exists() && codec != Codec.FLAG_TEXT) throw words.error(Code.SCHEMA, "belongs to the codec flagText");
+        boolean ignoreCase = field.flag("ignoreCase", false);
+        var known = new HashSet<String>();
+        for (var name : List.of("yes", "no")) {
+            if (field.text(name, null) != null) known.add(folded(field.text(name, null), ignoreCase));
+        }
+        var result = new LinkedHashSet<String>();
+        for (var word : words.entries()) {
+            if (!known.add(folded(word.text(), ignoreCase))) throw word.error(Code.REFERENCE, "has a meaning already");
+            result.add(word.text());
+        }
+        return Collections.unmodifiableSet(result);
+    }
+
+    private static String folded(String word, boolean ignoreCase) {
+        return ignoreCase ? word.toLowerCase(Locale.ROOT) : word;
     }
 
     /** A property of a list has the text that was written there. It has no column that could say more, and nothing writes it. */

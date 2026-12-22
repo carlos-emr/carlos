@@ -69,6 +69,7 @@ function contextOf({parseValue}, types, given) {
     return {
         item: name => item[name],
         column: name => Object.values(group).find((rows, i) => Object.hasOwn(Object.values(types.group)[i], name)).map(row => row[name]),
+        written: name => given.written?.[name] ?? null,
         stored: name => stored[name],
         fact: name => all[name],
         derived: name => all[name],
