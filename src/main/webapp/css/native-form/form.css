@@ -164,12 +164,16 @@
     margin-left: 4px;
 }
 
-.nf-remark.nf-warning {
-    white-space: nowrap;
+.nf-remark.nf-warning,
+.nf-lack {
     padding: 0 4px;
     border: 1px solid #997404;
     background: #fff3cd;
     color: #332701;
+}
+
+.nf-remark.nf-warning {
+    white-space: nowrap;
 }
 
 #native-form [aria-invalid="true"] {

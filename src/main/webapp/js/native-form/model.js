@@ -250,7 +250,7 @@ export class FormModel {
         }));
         this.derived = new Map();
         this.#readRules(behaviour ?? {});
-        for (const node of this.order) if (node.kind === 'derived') {
+        for (const node of this.derivedNodes.values()) {
             this.derived.set(node.name, this.value(node.value));
             node.isBlocked = this.#isBlocked(node);
         }
@@ -306,6 +306,22 @@ export class FormModel {
         return json === undefined || this.value(json, scope) === true;
     }
 
+    /**
+     * What an expression needs and does not have. Its value alone does not tell: without the rows of a failed read a count
+     * is zero and "there are none" is true.
+     *
+     * @return 'unavailable' for chart information that was refused or could not be read, 'stale' for a result that is not
+     *     the current one for that reason, otherwise null
+     */
+    lack(json, scope) {
+        return json === undefined ? null : this.#lackOf(expression(json).keys, scope?.row);
+    }
+
+    /** Whether a condition is true and somebody knows it. */
+    holds(json, scope) {
+        return this.isTrue(json, scope) && !this.lack(json, scope);
+    }
+
     /** Rows of an operation with the types that the server declares. */
     typedResult(name, {state, rows, message}) {
         const types = this.data.types?.results?.[name];
@@ -345,6 +361,7 @@ export class FormModel {
             this.copies.set(to, node);
         }
         this.order = inOrder(nodes);
+        this.derivedNodes = new Map(this.order.filter(({kind}) => kind === 'derived').map(node => [node.name, node]));
         this.choices = new Map();
         for (const choice of list(behaviour.choices)) {
             if (![undefined, 'exclusive', 'mirror'].includes(choice.relation)) throw new Error('Unknown relation ' + choice.relation);
@@ -574,19 +591,21 @@ export class FormModel {
     }
 
     /** Whether something that a result is made of is not available: a refused or failed operation, or a result that waits for one. */
-    #isBlocked(node, row) {
-        for (const key of node.keys) {
+    #isBlocked(node, row) { return this.#lackOf(node.keys, row) !== null; }
+
+    #lackOf(keys, row) {
+        let found = null;
+        for (const key of keys) {
             const at = key.indexOf(':');
             const id = key.slice(at + 1);
             const kind = key.slice(0, at);
-            if (kind === 'result' && UNAVAILABLE.has(this.results.get(id)?.state)) return true;
-            if (kind === 'derived' && this.order.some(other => other.name === id && other.isBlocked)) return true;
+            if (kind === 'result' && UNAVAILABLE.has(this.results.get(id)?.state) || kind === 'derived' && this.derivedNodes.get(id)?.isBlocked) return 'unavailable';
             if (kind === 'item' && this.calculations.has(id)) {
                 const own = row && this.question(id).group === row.group;
-                if ((own ? [row.cells.get(id)] : this.cells(id)).some(cell => cell.isStale)) return true;
+                if ((own ? [row.cells.get(id)] : this.cells(id)).some(cell => cell.isStale)) found = 'stale';
             }
         }
-        return false;
+        return found;
     }
 
     /** Without any answer to calculate from, a result is simply empty: nothing was lost with the chart information. */

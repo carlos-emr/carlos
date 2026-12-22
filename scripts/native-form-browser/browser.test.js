@@ -927,6 +927,86 @@ describe('chart information that is not available', () => {
         await eventualValue(page, 'force', '693');
         assert.equal(await page.locator('.nf-remark').count(), 0);
     });
+
+    /** Every kind of node that can show, or be shown for, what an operation gave. */
+    function needing(state) {
+        const data = pageData(directory('kite-club'), {answers: {values: {secret: ['VALUE', 'FAKE hidden']}, rows: {}}, record, results: {earlier: {state, rows: [], message: null}, drag: DRAG}, types: KITE.types});
+        const count = {countRows: {result: 'earlier'}};
+        data.behaviour.derived = {none: {type: 'boolean', value: {eq: [count, 0]}}};
+        data.messages.flights = 'Flights: {count}.';
+        const part = (id, ...items) => ({kind: 'element', tag: 'div', region: id, items});
+        const cell = (...items) => ({kind: 'element', tag: 'td', items});
+        data.layout.pages[1].items = [
+            part('each', {kind: 'each', from: {result: 'earlier'}, items: ['row'], empty: ['No earlier flight']}),
+            {kind: 'element', tag: 'table', region: 'rows', items: [{kind: 'element', tag: 'tbody', items: [{kind: 'each', from: {result: 'earlier'},
+                items: [{kind: 'element', tag: 'tr', items: [cell('row')]}], empty: [{kind: 'element', tag: 'tr', items: [cell('No row')]}]},
+            {kind: 'element', tag: 'tr', when: {derived: 'none'}, items: [cell('First flight')]}]}]},
+            part('value', {kind: 'value', value: count, empty: 'Nothing'}),
+            part('derived', {kind: 'value', value: {derived: 'none'}, empty: 'Nothing'}),
+            part('conditional', {kind: 'value', value: 'Never flown', when: {derived: 'none'}}),
+            part('text', {kind: 'text', text: {text: 'flights', with: {count}}}),
+            part('textWhen', {kind: 'text', text: 'Never flown', when: {derived: 'none'}}),
+            part('when', {kind: 'element', tag: 'b', when: {derived: 'none'}, items: ['Never flown']}),
+            part('otherwise', {kind: 'element', tag: 'b', when: {gt: [count, 0]}, items: ['Flown', {kind: 'field', item: 'secret'}]}),
+            part('style', {kind: 'element', tag: 'b', styleWhen: [{when: {derived: 'none'}, classes: ['strong']}], items: ['Club']}),
+            part('field', {kind: 'field', item: 'judge', styleWhen: [{when: {derived: 'none'}, classes: ['strong']}]}),
+            part('button', {kind: 'button', command: 'fold', label: 'First', enabledWhen: {derived: 'none'}}),
+            {kind: 'element', tag: 'div', region: 'more', items: []}
+        ];
+        return data;
+    }
+    const parts = page => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('.nf-page[data-page=crew] > *')].map((part, index) => [index, part.innerText.replace(/\s+/g, ' ').trim()])));
+
+    for (const state of ['failed', 'denied']) it(`says at every place that a ${state} read is not available, never none, zero or a condition that nobody knows`, async () => {
+        const data = needing(state);
+        const page = await openData(data, {assets: directory('kite-club')});
+        await page.getByRole('link', {name: 'Crew'}).or(page.getByRole('button', {name: 'Crew'})).or(page.getByRole('tab', {name: 'Crew'})).first().click();
+        const NOT = 'Not available';
+        assert.deepEqual(await parts(page), {0: NOT, 1: NOT + ' ' + NOT, 2: NOT, 3: NOT, 4: NOT, 5: `Flights: ${NOT}.`, 6: NOT, 7: NOT, 8: NOT, 9: 'Club Highlighting not available', 10: 'Highlighting not available', 11: 'First', 12: ''});
+        assert.equal(await page.locator('.nf-page[data-page=crew] .pk-strong').count(), 0);
+        assert.equal(await page.locator('.nf-page[data-page=crew] table').evaluate(table => [...table.querySelectorAll('td')].every(cell => cell.closest('tr'))), true, 'the words are in a cell of their own');
+        assert.equal(await button(page, 'First').isDisabled(), true);
+        await page.locator('.nf-notice', {hasText: 'FAKE hidden'}).waitFor();
+        backend.invoked.earlier = {state: 'ok', rows: []};
+        if (state === 'denied') return;
+        await page.locator('.nf-notice', {hasText: 'Earlier flights'}).getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.deepEqual(await parts(page), {0: 'No earlier flight', 1: 'No row First flight', 2: '0', 3: 'Yes', 4: 'Never flown', 5: 'Flights: 0.', 6: 'Never flown', 7: 'Never flown', 8: '', 9: 'Club', 10: '', 11: 'First', 12: ''}));
+        assert.equal(await page.locator('.nf-page[data-page=crew] .pk-strong').count(), 2);
+        assert.equal(await button(page, 'First').isDisabled(), false);
+    });
+
+    it('says in a plot that its values are not available', async () => {
+        const page = await openKite({results: {earlier: FAILED, drag: DRAG}});
+        assert.match(await page.locator('.nf-plot').innerText(), /not available/);
+        assert.doesNotMatch(await page.locator('.nf-plot').innerText(), /no value/i);
+    });
+
+    it('takes nothing from an operation that failed: no answer, no choice of nothing, no unknown condition', async () => {
+        const data = pageData(directory('kite-club'), {answers, record, results: {earlier: FAILED, drag: DRAG}, types: KITE.types});
+        const count = {countRows: {result: 'earlier'}};
+        Object.assign(data.behaviour.commands, {
+            count: {steps: [{do: 'assign', assign: [{item: 'gust', value: count}, {item: 'line1', value: 'x'}]}]},
+            list: {steps: [{do: 'choose', from: {result: 'earlier'}, as: 'one'}, {do: 'assign', assign: [{item: 'line2', value: 'chosen'}]}]},
+            warn: {steps: [{do: 'alert', when: {gt: [count, 0]}, message: 'Flown before.'}, {do: 'assign', assign: [{item: 'line2', value: 'warned'}]}]}
+        });
+        data.layout.pages[0].items.push(...['count', 'list', 'warn', 'fillCrew'].map(command => ({kind: 'button', command, label: 'Run ' + command})));
+        const page = await openData(data, {assets: directory('kite-club')});
+        await button(page, 'Run count').click();
+        await dialog(page).getByText(/Gust.*not available/).waitFor();
+        await answer(page, 'OK');
+        assert.deepEqual([await field(page, 'gust').inputValue(), await field(page, 'line1').inputValue()], ['20', 'x'], 'never zero for a read that failed');
+        await button(page, 'Run list').click();
+        await dialog(page).getByText(/not available/).waitFor();
+        await answer(page, 'OK');
+        assert.equal(await field(page, 'line2').inputValue(), '');
+        await button(page, 'Run warn').click();
+        await dialog(page).getByText(/not available/).waitFor();
+        await answer(page, 'OK');
+        await eventualValue(page, 'line2', 'warned');
+        await button(page, 'Run fillCrew').click();
+        await dialog(page).getByText(/not available/).waitFor();
+        await answer(page, 'OK');
+    });
 });
 
 /** A form with many questions of all kinds on several pages, results over them and a rule for every tenth one. */

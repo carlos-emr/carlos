@@ -146,7 +146,8 @@ export function drawPlot(view, plot, place) {
         figure.classList.add('nf-plot-plain');
     }
     drawing.append(marks);
-    const keys = new Set(sources(plot).flatMap(source => [...expression(source).keys]));
+    const expressions = sources(plot);
+    const keys = new Set(expressions.flatMap(source => [...expression(source).keys]));
     view.watch(keys, () => {
         const points = pointsOf(view, plot, place);
         const withValue = points.filter(point => point.y !== null);
@@ -165,7 +166,9 @@ export function drawPlot(view, plot, place) {
         marks.replaceChildren(...drawn);
         list.replaceChildren(...withValue.filter(point => point.at).map(point => el('li', {text: words(point)})));
         const missing = withValue.filter(point => !point.at);
-        outside.textContent = missing.length ? say('plot.outside', {list: missing.map(words).join('; ')}) : withValue.length ? '' : say('plot.empty');
+        const isLacking = expressions.some(source => view.model.lack(source, place));
+        outside.textContent = [isLacking ? say('plot.unavailable') : withValue.length ? '' : say('plot.empty'),
+            missing.length ? say('plot.outside', {list: missing.map(words).join('; ')}) : ''].filter(Boolean).join(' ');
         outside.hidden = outside.textContent === '';
     }, place.owner);
     return figure;

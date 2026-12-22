@@ -518,7 +518,7 @@ export class Session {
 
     /** Parts of a report that can be printed on their own; '' for all of it. */
     async #chooseSelection({selections = []}, title) {
-        const offered = selections.filter(({when}) => this.model.isTrue(when));
+        const offered = selections.filter(({when}) => this.model.holds(when));
         if (!offered.length) return '';
         const result = await showDialog({title, body: [say('print.pages')], buttons: [{label: say('dialog.cancel'), value: null},
             ...offered.map(({id, label}) => ({label: this.view.wording(label, {}), value: {id}})), {label: say('print.all'), value: {id: ''}, primary: true, focus: true}]});

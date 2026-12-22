@@ -48,6 +48,14 @@ export function known(value, names, what) {
     return value ?? {};
 }
 
+/** "Not available" in an element that may stand where the given one would. */
+function lackWords(tag = 'span', key = 'value.unavailable') {
+    const words = text => el(text, {class: 'nf-own nf-lack', text: say(key)});
+    if (/^t(head|body|foot)$/.test(tag)) return el(tag, {}, lackWords('tr', key));
+    if (tag === 'tr') return el('tr', {}, el('td', {colspan: 100}, words('span')));
+    return ['td', 'th', 'li', 'dt', 'dd'].includes(tag) ? el(tag === 'th' ? 'td' : tag, {}, words('span')) : words('span');
+}
+
 /** Things that end when a part of the page is taken away. */
 export class Owner {
     #ends = [];
@@ -179,7 +187,15 @@ export class FormView {
         this.watch(new Set(sources.filter(source => source !== undefined).flatMap(source => [...expression(source).keys])), update, owner);
     }
 
-    wording(message, place) { return wording(message, json => this.model.value(json, place)); }
+    wording(message, place) { return wording(message, json => this.textAt(json, place)); }
+
+    /** A value of the package as people read it. What a failed or refused read would have given is said, never left empty or zero. */
+    textAt(json, place) {
+        const lack = this.model.lack(json, place);
+        if (lack === 'unavailable') return say('value.unavailable');
+        const text = show(this.model.value(json, place));
+        return lack === null ? text : text ? say('value.stale', {value: text}) : say('answer.notCalculated');
+    }
 
     #watchWording(message, place, update) {
         const sources = typeof message !== 'object' || message === null ? [] : Object.hasOwn(message, 'value') ? [message.value] : Object.values(message.with ?? {});
@@ -259,7 +275,8 @@ export class FormView {
             const names = Object.hasOwn(NODES, node.kind) ? NODES[node.kind] : null;
             if (!names) throw new Error('Unknown node ' + node.kind);
             for (const name in node) if (name !== 'kind' && !names.includes(name)) throw new Error('Unknown property ' + name + ' of ' + node.kind);
-            return this['draw' + node.kind[0].toUpperCase() + node.kind.slice(1)](node, place);
+            const parts = this['draw' + node.kind[0].toUpperCase() + node.kind.slice(1)](node, place);
+            return [parts, this.#lackMark(node, place)].flat().filter(part => part !== null);
         });
         if (--this.#depth === 0) this.#complete();
         return drawn;
@@ -270,6 +287,7 @@ export class FormView {
         const element = dress(document.createElement(node.tag), node);
         this.#shape(element, node, place);
         element.append(...this.render(node.items, place));
+        this.#styleMark(element, node, place);
         if (node.command) this.#makeButton(element, node.command, place);
         if (node.for) this.#remember(this.#labels, this.#cell(node.for, place), element, place.owner);
         if (node.alignRow) this.#remember(this.#aligned, node.alignRow, element, place.owner);
@@ -284,7 +302,7 @@ export class FormView {
         const target = document.createTextNode('');
         const sources = when === undefined ? [] : [when];
         let words = '';
-        const update = () => { target.data = this.model.isTrue(when, place) ? words : ''; };
+        const update = () => { target.data = this.model.holds(when, place) ? words : ''; };
         this.#watchWording(text, place, value => { words = value; update(); });
         if (sources.length) this.#watchExpressions(sources, update, place.owner);
         return target;
@@ -296,8 +314,8 @@ export class FormView {
         const target = isPlain ? document.createTextNode('') : dress(el('span', {class: lines ? 'nf-lines' : ''}), node);
         const sources = [value, when, ...typeof empty === 'object' ? Object.values(empty.with ?? {value: empty.value}) : []];
         this.#watchExpressions(sources, () => {
-            const isShown = this.model.isTrue(when, place);
-            target.textContent = isShown ? show(this.model.value(value, place)) || this.wording(empty, place) : '';
+            const isShown = this.model.holds(when, place);
+            target.textContent = isShown ? this.textAt(value, place) || this.wording(empty, place) : '';
             if (!isPlain) this.hide(target, 'when', !isShown);
         }, place.owner);
         return target;
@@ -355,7 +373,7 @@ export class FormView {
         const offer = this.commands.offer(command, place);
         this.hide(button, 'offer', !offer.isOffered);
         this.watch(new Set([...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]),
-            () => { button.disabled = !offer.isEnabled() || !this.model.isTrue(enabledWhen, place); }, place.owner);
+            () => { button.disabled = !offer.isEnabled() || !this.model.holds(enabledWhen, place); }, place.owner);
         this.#expander(button, command);
         button.addEventListener('click', () => this.commands.press(command, place, button));
         return button;
@@ -432,7 +450,8 @@ export class FormView {
             block.owner.end();
             block.nodes.slice(1, -1).forEach(node => node.remove());
             const inside = {...place, owner: block.owner};
-            block.last.before(...rows.length ? rows.flatMap(row => this.render(items, {...inside, variables: {...place.variables, [as]: row}}))
+            if (this.model.lack(from, place)) block.last.before(lackWords((items ?? []).concat(empty ?? []).find(({tag}) => tag)?.tag));
+            else block.last.before(...rows.length ? rows.flatMap(row => this.render(items, {...inside, variables: {...place.variables, [as]: row}}))
                 : this.render(empty, inside));
         }, place.owner);
         place.owner.add(() => block.owner.end());
@@ -468,15 +487,40 @@ export class FormView {
     /** What a node does while its conditions hold: being there, and having other classes. */
     #shape(element, {when, styleWhen}, place, parts = [element]) {
         if (when !== undefined) this.#watchExpressions([when], () => {
-            const isHidden = !this.model.isTrue(when, place);
+            const isHidden = !this.model.holds(when, place);
             parts.forEach(part => this.hide(part, 'when', isHidden));
         }, place.owner);
         if (!styleWhen) return;
         // Two conditions can name the same class: it stays while one of them holds.
         this.#watchExpressions(styleWhen.map(rule => rule.when), () => {
-            const now = new Set(styleWhen.filter(rule => this.model.isTrue(rule.when, place)).flatMap(rule => rule.classes));
+            const now = new Set(styleWhen.filter(rule => this.model.holds(rule.when, place)).flatMap(rule => rule.classes));
             for (const name of new Set(styleWhen.flatMap(rule => rule.classes))) element.classList.toggle(className(name), now.has(name));
         }, place.owner);
+    }
+
+    /** Words that appear while nobody knows whether one of the conditions is true; null when they need nothing from the chart. */
+    #lackWords(conditions, place, make) {
+        const known = conditions.filter(json => json !== undefined);
+        // Most conditions only read answers.
+        if (!known.some(json => [...expression(json).keys].some(key => /^(result|derived):/.test(key) || this.model.calculations.has(key.slice(5))))) return null;
+        const mark = make();
+        this.#watchExpressions(known, () => { mark.hidden = !known.some(json => this.model.lack(json, place)); }, place.owner);
+        return mark;
+    }
+
+    /** What stands at the place of a node whose condition cannot be known. */
+    #lackMark({kind, tag, when, styleWhen}, place) {
+        const mark = this.#lackWords([when], place, () => lackWords(tag));
+        // An element has these words inside, where they do not disturb a table.
+        const style = kind === 'field' || kind === 'mirror' ? this.#lackWords((styleWhen ?? []).map(rule => rule.when), place, () => lackWords('span', 'value.unmarked')) : null;
+        return [style, mark];
+    }
+
+    #styleMark(element, {styleWhen}, place) {
+        let inside = element;
+        while (/^(table|thead|tbody|tfoot|tr|ul|ol|dl)$/.test(inside.localName) && inside.lastElementChild) inside = inside.lastElementChild;
+        const mark = this.#lackWords((styleWhen ?? []).map(rule => rule.when), place, () => lackWords('span', 'value.unmarked'));
+        if (mark) inside.append(' ', mark);
     }
 
     /** An element is hidden while there is any reason for it. */

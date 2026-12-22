@@ -392,4 +392,25 @@ describe('results that need chart information which is not available', () => {
         enter(opened, 'a', '3');
         assert.equal(opened.resultState(opened.cell('risk')), 'stale');
     });
+
+    it('tells of every expression whether something that it needs is missing, so that nothing is shown as none', () => {
+        const count = {countRows: {result: 'factor'}};
+        const make = state => open({questions: {a: 'decimal', risk: 'decimal'}, values: {a: VALUE('2'), risk: VALUE('20')}, results: {factor: {state, rows: []}},
+            behaviour: {derived: {none: {value: {eq: [count, 0]}, type: 'boolean'}, calm: {value: {not: {derived: 'none'}}, type: 'boolean'}, plain: {value: {gt: [{item: 'a'}, 1]}, type: 'boolean'}},
+                calculations: [{item: 'risk', value: {mul: [{item: 'a'}, count]}}]}});
+        const needs = [{result: 'factor'}, count, {eq: [count, 0]}, {derived: 'none'}, {not: {derived: 'calm'}}];
+        for (const state of ['denied', 'failed']) {
+            const opened = make(state);
+            assert.equal(opened.value({derived: 'none'}), true, 'this is why the value alone must not be shown');
+            for (const json of needs) {
+                assert.equal(opened.lack(json), 'unavailable', JSON.stringify(json));
+                assert.equal(opened.holds(json), false, 'a condition does not hold when nobody knows');
+            }
+            for (const json of [undefined, 'text', true, {item: 'a'}, {derived: 'plain'}, {item: 'risk'}]) assert.equal(opened.lack(json), null, JSON.stringify(json));
+            assert.equal(opened.holds(undefined), true);
+            enter(opened, 'a', '3');
+            assert.equal(opened.lack({item: 'risk'}), 'stale', 'an earlier result is not a current one');
+        }
+        for (const json of needs) assert.equal(make('ok').lack(json), null, 'an empty answer of a read that worked is an answer');
+    });
 });

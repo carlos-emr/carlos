@@ -47,6 +47,9 @@ export const ENGLISH = Object.freeze({
     'answer.notCalculated': 'Not calculated',
     'answer.notCalculatedHint': 'Chart information that this result needs is not available.',
     'answer.manual': 'Entered by hand',
+    'value.unavailable': 'Not available',
+    'value.stale': '{value} (not recalculated)',
+    'value.unmarked': 'Highlighting not available',
     'answer.recalculate': 'Calculate again',
     'answer.option': '{question}: {option}',
     'answer.row': '{question}, row {row}',
@@ -157,6 +160,7 @@ export const ENGLISH = Object.freeze({
     'dialog.confirm': 'Please confirm',
     'dialog.choose': 'Choose',
     'dialog.nothing': 'Nothing was found.',
+    'dialog.unavailable': 'Chart information that this step needs is not available.',
     'dialog.search': 'Filter the list',
     'help.about': '{title}. Edition {edition}, release {release}.',
     'open.unavailable': 'This is not available for this record.',
@@ -177,6 +181,7 @@ export const ENGLISH = Object.freeze({
     'rows.moved': 'The row is now number {row}.',
     'plot.outside': 'Not on the chart: {list}',
     'plot.empty': 'There are no values to show on the chart.',
+    'plot.unavailable': 'Some values of this chart are not available.',
     'fatal.title': 'This form cannot be opened',
     'fatal.message': 'The form uses something that this version of CARLOS does not know. Nothing was changed. Tell your administrator: {detail}',
     'fatal.command': 'This step did not work. Your answers are still in this window. Tell your administrator: {detail}',
@@ -204,14 +209,14 @@ export function fill(text, values) {
         Object.hasOwn(values, name) ? String(values[name]) : place) : text;
 }
 
-/** Text of a message of the package. {@code evaluateExpression} calculates an expression of it. */
-export function wording(message, evaluateExpression) {
+/** Text of a message of the package. {@code textOf} gives the text of an expression in it. */
+export function wording(message, textOf) {
     if (message === undefined || message === null) return '';
     if (typeof message === 'string') return message;
-    if (Object.hasOwn(message, 'value')) return show(evaluateExpression(message.value));
+    if (Object.hasOwn(message, 'value')) return textOf(message.value);
     if (!Object.hasOwn(table, message.text)) throw new Error('Missing text ' + message.text);
     const values = {};
-    for (const [name, value] of Object.entries(message.with ?? {})) values[name] = show(evaluateExpression(value));
+    for (const [name, value] of Object.entries(message.with ?? {})) values[name] = textOf(value);
     return message.with ? fill(table[message.text], values) : table[message.text];
 }
 
