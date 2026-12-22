@@ -52,7 +52,7 @@ import java.util.Set;
  * @param waiting suggested answers that a save does not include by itself, with the page whose first save includes them, or
  *        an empty text when only the clinician's confirmation does
  * @param asked what the operations were asked whose results are in use, by name
- * @param refresh chart values that the clinician was offered
+ * @param refresh chart values that the clinician was offered. They stay: the page can offer one again after another answer was saved
  * @param renewed operations that were read again in this editor and gave another result
  * @param drafts those of this window: the one that was offered to it and the one that it kept last
  * @param window null when this is what the window was opened with
@@ -151,9 +151,9 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
      * @param isDone the record cannot be edited any more
      */
     Opening after(StoredRecord saved, String savedPage, Answers sent, Map<Place, Missing> stillOutdated, Map<String, Answer> stillInitial,
-                  Map<String, String> stillWaiting, Map<String, Answer> stillOffered, Set<Window.Step> done, boolean keepDraft, boolean isDone) {
+                  Map<String, String> stillWaiting, Set<Window.Step> done, boolean keepDraft, boolean isDone) {
         return new Opening(plan, entry, savedPage == null ? page : savedPage, demographicNo, appointmentNo, day, zone, language, parameters, isDone, saved,
-                saved.ref(), stillOutdated, unavailable, stillInitial, stillWaiting, facts, results, asked, stillOffered, Set.of(), keepDraft ? drafts : List.of(),
+                saved.ref(), stillOutdated, unavailable, stillInitial, stillWaiting, facts, results, asked, refresh, Set.of(), keepDraft ? drafts : List.of(),
                 window.after(sent, saved.answers(), shown(saved, stillInitial), done));
     }
 

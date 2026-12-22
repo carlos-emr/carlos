@@ -188,6 +188,9 @@ public class SaveService {
         Map<String, String> waiting = stillWaiting(opening, work, request.page());
         var held = new HashSet<>(waiting.keySet());
         held.addAll(evaluator.waitingResults(work, waiting.keySet()));
+        var confirmed = new HashSet<>(opening.waiting().keySet());
+        confirmed.removeAll(waiting.keySet());
+        evaluator.missingResults(work, confirmed, held);
         var left = new HashSet<>(held);
         left.addAll(opening.unavailable());
         Answers answers = EditResolver.without(work.current().answers().answers(), opening.stored(), left);
@@ -338,14 +341,20 @@ public class SaveService {
         return warnings.stream().map(text -> new Notice("warning", text)).toList();
     }
 
-    /** Suggested answers that this save does not include. */
-    static Map<String, String> stillWaiting(Opening opening, Evaluation work, String page) {
+    /** Suggested answers that nobody has confirmed or changed. No record holds them. */
+    static Map<String, String> suggested(Opening opening, Evaluation work) {
         var waiting = new HashMap<>(opening.waiting());
-        waiting.entrySet().removeIf(entry -> {
-            var place = Place.of(entry.getKey());
-            return work.isChanged(place) || work.submitted().containsKey(place) || work.calculated().contains(place)
-                    || !entry.getValue().isEmpty() && (page == null || entry.getValue().equals(page));
+        waiting.keySet().removeIf(item -> {
+            var place = Place.of(item);
+            return work.isChanged(place) || work.submitted().containsKey(place) || work.calculated().contains(place);
         });
+        return waiting;
+    }
+
+    /** Those of them that this save leaves out. Without a page it stands for all pages. */
+    private static Map<String, String> stillWaiting(Opening opening, Evaluation work, String page) {
+        Map<String, String> waiting = suggested(opening, work);
+        waiting.values().removeIf(each -> !each.isEmpty() && (page == null || each.equals(page)));
         return waiting;
     }
 
@@ -362,10 +371,8 @@ public class SaveService {
         boolean isDone = saved.readOnly() || submission.readOnlyAfter() || opening.plan().behaviour().lifecycle().readOnlyAfterSave();
         var initial = new LinkedHashMap<>(opening.initial());
         initial.keySet().retainAll(decision.held());
-        var offered = new LinkedHashMap<>(opening.refresh());
-        request.refreshItems().forEach(offered::remove);
         return opening.after(saved, request.page(), decision.answers(), outdated(decision.resolved().work(), decision.answers(), saved), initial,
-                decision.waiting(), offered, decision.effects().handled(), request.keepDraft(), isDone);
+                decision.waiting(), decision.effects().handled(), request.keepDraft(), isDone);
     }
 
     /** Entries in the chart that this save cannot make. The clinician has to know that. */

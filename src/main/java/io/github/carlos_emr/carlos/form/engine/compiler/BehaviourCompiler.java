@@ -73,6 +73,8 @@ final class BehaviourCompiler {
     private final OperationCatalogue catalogue;
     /** What each calculated answer and derived value reads, in the order in which the browser lists them too. */
     private final Map<String, Set<String>> inputs = new LinkedHashMap<>();
+    /** Questions that are only calculated when a command asks for it. */
+    private final Set<String> byCommand = new HashSet<>();
 
     BehaviourCompiler(Checker check, Cursor behaviour, OperationCatalogue catalogue) {
         this.check = check;
@@ -134,6 +136,13 @@ final class BehaviourCompiler {
                 // The clinician could neither save the form nor shorten the text, so a long name in the chart would block the form for that patient.
                 throw entry.error(Code.COVERAGE, "needs \"overflow\" with \"cut\", \"ellipsis\" or \"blank\", because nobody can shorten the text of \"" + question.linkId() + '"');
             }
+            if ("page".equals(entry.text("record", "always"))) {
+                for (var reader : inputs.keySet()) {
+                    if (scope.names().questions().containsKey(reader) && scope.names().questions().get(reader).group() != null) {
+                        requireUnread(entry.at("item"), question, reader, "is not made again in the rows of a saved record");
+                    }
+                }
+            }
             result.add(new Prefill(question.linkId(), loaded(entry.at("value"), check.answer(entry.at("value"), scope, question)),
                     loaded(entry.at("when"), check.condition(entry.at("when"), scope)), entry.text("record", "always"), entry.text("overflow", "refuse"),
                     check.message(entry.at("missing"), scope)));
@@ -158,6 +167,10 @@ final class BehaviourCompiler {
             var question = single(entry.at("item"));
             var value = loaded(entry.at("value"), check.answer(entry.at("value"), scope, question));
             if (result.put(question.linkId(), value) != null) throw entry.at("item").error(Code.REFERENCE, "is listed twice");
+            // A command calculates with what the page shows, when the clinician asks for it.
+            for (var reader : inputs.keySet()) {
+                if (!byCommand.contains(reader)) requireUnread(entry.at("item"), question, reader, "is not made again when the chart value replaces this answer");
+            }
         }
         return Collections.unmodifiableMap(result);
     }
@@ -211,6 +224,7 @@ final class BehaviourCompiler {
             var value = check.answer(entry.at("value"), check.place(List.of(question.linkId())), question);
             var calculation = new Calculation(question.linkId(), value, !"command".equals(entry.text("mode", "automatic")), isLocked(entry), entry.text("missing", "clear"));
             if (result.put(question.linkId(), calculation) != null) throw entry.at("item").error(Code.REFERENCE, "\"" + question.linkId() + "\" is calculated twice");
+            if (!calculation.automatic()) byCommand.add(question.linkId());
             reads(question.linkId(), value);
         }
         return Collections.unmodifiableMap(result);
@@ -408,13 +422,18 @@ final class BehaviourCompiler {
             if (question.isEditable()) throw value.error(Code.REFERENCE, "can be entered by the clinician, so a write must not replace it");
             if (!assigned.add(value.key())) throw value.error(Code.REFERENCE, "is assigned by another effect already");
             for (var reader : inputs.keySet()) {
-                if (!reader.startsWith(DERIVED) && !reader.equals(value.key()) && isReadBy(value.key(), reader, new HashSet<>())) {
-                    throw value.error(Code.REFERENCE, "is read by the calculation or copy of \"" + reader + "\", which has run before this write");
-                }
+                requireUnread(value, question, reader, "has run before this write");
             }
             result.put(value.key(), check.answer(value, gives, question));
         }
         return Collections.unmodifiableMap(result);
+    }
+
+    /** @param result calculated or copied question, or a derived value. The calculation of the question itself is no reader of it */
+    private void requireUnread(Cursor at, Question question, String result, String why) throws SpecException {
+        if (!result.startsWith(DERIVED) && !result.equals(question.linkId()) && isReadBy(question.linkId(), result, new HashSet<>())) {
+            throw at.error(Code.REFERENCE, "is read by the calculation or copy of \"" + result + "\", which " + why);
+        }
     }
 
     /** Also through derived values and other calculations. */
