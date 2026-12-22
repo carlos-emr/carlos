@@ -139,25 +139,31 @@ function isAnswer({type, options, maxLength}, text) {
 /**
  * EditResolver and PlanEvaluator: the answers of a request in the opened form {data, answers, offered, waiting}.
  *
- * @return {wrong, isEdited}: answers that are refused, and whether anything is different from the opened ones
+ * @return {wrong, isEdited, pages}: answers that are refused, whether anything is different from the opened ones, and the
+ *     pages with an answer that is
  */
 function answers({data, answers: saved, offered, waiting}, {set = {}, rows = {}, refresh = []}) {
     const {questions, groups} = data;
     const free = targets(data);
     const wrong = [];
+    const pages = new Set();
     let isEdited = refresh.length > 0;
     const edit = (item, value, before) => {
         const text = value === null || value === '' ? null : String(value);
         if (plain(text) === plain(recorded(before))) return;
         isEdited = true;
         const question = questions[item];
+        pages.add(question.page);
         if (question.readOnly && !free.has(item)) wrong.push({item, message: 'FAKE ' + item + ' is read-only.'});
         else if (text !== null && !isAnswer(question, text)) wrong.push({item, message: 'FAKE This is no answer to ' + item + '.'});
     };
     for (const [item, value] of Object.entries(set)) {
         need(questions[item] && !questions[item].group, 'question ' + item);
         // To send a suggested answer is to confirm it.
-        isEdited ||= item in waiting;
+        if (item in waiting) {
+            isEdited = true;
+            pages.add(questions[item].page);
+        }
         edit(item, value, saved.values[item]);
     }
     for (const [group, lines] of Object.entries(rows)) {
@@ -170,11 +176,14 @@ function answers({data, answers: saved, offered, waiting}, {set = {}, rows = {},
                 edit(item, value, known.get(key)?.[item]);
             }
         }
-        isEdited ||= lines.length !== known.size || lines.some(({key}, index) => [...known.keys()][index] !== key);
+        if (lines.length !== known.size || lines.some(({key}, index) => [...known.keys()][index] !== key)) {
+            isEdited = true;
+            pages.add(groups[group].page);
+        }
         if (groups[group].max > 0 && lines.length > groups[group].max && lines.length > known.size) wrong.push({item: group, message: 'FAKE Too many rows.'});
     }
     for (const item of refresh) need(offered.has(item), 'chart value of ' + item + ' is not offered');
-    return {wrong, isEdited};
+    return {wrong, isEdited, pages};
 }
 
 /** The answers of the next revision: {answers, offered} of the form after a save. */

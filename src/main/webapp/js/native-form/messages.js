@@ -75,6 +75,7 @@ export const ENGLISH = Object.freeze({
     'date.today': 'Today',
     'date.clear': 'Clear',
     'date.year-first': 'YYYY{separator}MM{separator}DD',
+    'date.partial': 'YYYY-MM-DD, YYYY-MM or YYYY',
     'date.day-first': 'DD{separator}MM{separator}YYYY',
     'date.month-first': 'MM{separator}DD{separator}YYYY',
     'problem.date': 'Enter a valid date as {pattern}.',

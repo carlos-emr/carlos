@@ -20,8 +20,9 @@
 import {className, dress, dressControl, packageStyles, paperStyles, paperWidth, scopedSelector, TAGS} from './appearance.js';
 import {answerText, calendarButton, Control, staleText, Suggestions} from './controls.js';
 import {el, freeId, icon, listOf} from './dom.js';
+import {isAnswer} from './expression.js';
 import {fill, say, show, wording} from './messages.js';
-import {expression, isRecorded, lengthOf} from './model.js';
+import {expression, isAnswered, isRecorded, lengthOf} from './model.js';
 import {Pages} from './pages.js';
 import {drawPlot} from './plot.js';
 
@@ -40,7 +41,7 @@ const NODES = {
     each: ['from', 'as', 'items', 'empty'],
     plot: ['plot', ...DRESS]
 };
-const LAYOUT = ['sheet', 'styles', 'navigation', 'actions', 'controls', 'pages'];
+const LAYOUT = ['sheet', 'patientLine', 'styles', 'navigation', 'actions', 'controls', 'pages'];
 const ACTIONS = ['save', 'saveExit', 'print', 'exit'].map(command => ({kind: 'button', command}));
 
 export function known(value, names, what) {
@@ -984,7 +985,7 @@ export class FormView {
         this.#isMoved = false;
         const hidden = [];
         for (const [cell, controls] of this.#controls) {
-            if (!isRecorded(cell.answer) || this.#hiddenAtOpening.has(cell)) continue;
+            if (!isAnswered(cell.answer) || this.#hiddenAtOpening.has(cell)) continue;
             if (isUnticked(cell, controls)) continue;
             const places = this.#placesOf(cell);
             if (places.length && places.every(({root}) => root.closest('[hidden]'))) hidden.push(cell);
@@ -1016,7 +1017,7 @@ export class FormView {
         const lists = {answers: [], details: []};
         const add = (group, text) => lists[group === 'details' ? 'details' : 'answers'].push(text);
         for (const cell of this.#withoutPlace(counts)) add(cell.question.control.group, this.sentenceOf(cell));
-        for (const {label, text, group} of this.data.undisplayed ?? []) add(group, label + ': ' + text);
+        for (const {label, text, group} of this.data.undisplayed ?? []) if (isAnswer(text)) add(group, label === null ? text : label + ': ' + text);
         return lists;
     }
 
@@ -1024,7 +1025,7 @@ export class FormView {
     #withoutPlace(counts) {
         // A hidden question can have an answer that every record holds and nobody gave. The package names it.
         const isDefault = ({answer: {text}, question: {control}}) => control.default !== undefined && text === String(control.default);
-        return [...this.model.everyCell()].filter(cell => isRecorded(cell.answer) && !isDefault(cell) && counts(cell) && this.controlsOf(cell).every(({kind}) => kind === 'hidden'));
+        return [...this.model.everyCell()].filter(cell => isAnswered(cell.answer) && !isDefault(cell) && counts(cell) && this.controlsOf(cell).every(({kind}) => kind === 'hidden'));
     }
 
     // ---- measuring and printing
@@ -1125,8 +1126,10 @@ export class FormView {
         const isWide = !style.getPropertyValue('width') && !own;
         sheet.classList.add('nf-measuring');
         if (isWide) style.setProperty('max-width', paperWidth(this.sheetOptions.print));
+        // White space around a text would move it, make its field higher, or push what follows to the next page.
+        const isPadded = main => main.value !== main.value.trim() && (main.localName === 'textarea' || isAnswer(main.value));
         const long = [...this.#controls.values()].flat().filter(({isEntry, main}) => isEntry && main.value && !this.#isPaperless(main)).map(({main}) => main).filter(main =>
-            isCut(main) || main.localName === 'textarea' && (this.#growing.has(main) || main.offsetHeight > TALL)).map(main => [main, this.#copyOf(main)]);
+            isPadded(main) || isCut(main) && isAnswer(main.value) || main.localName === 'textarea' && (this.#growing.has(main) || main.offsetHeight > TALL)).map(main => [main, this.#copyOf(main)]);
         const {unprinted, contradictions, isIncomplete} = this.#findUnprinted();
         if (isWide) style.removeProperty('max-width');
         sheet.classList.remove('nf-measuring');
@@ -1148,7 +1151,7 @@ export class FormView {
      * classes and styles of the field, so that it looks like the field also where the package has other rules for paper.
      */
     #copyOf(main) {
-        const copy = el('span', {class: main.className + ' nf-print-copy nf-copy-' + main.localName, type: main.getAttribute('type'), 'aria-hidden': 'true', text: main.value});
+        const copy = el('span', {class: main.className + ' nf-print-copy nf-copy-' + main.localName, type: main.getAttribute('type'), 'aria-hidden': 'true', text: main.value.trim()});
         copy.style.cssText = main.style.cssText;
         const seen = getComputedStyle(main);
         for (const name of ['border', 'box-sizing', 'font', 'padding', 'text-align', 'width']) copy.style.setProperty('--nf-' + name, seen.getPropertyValue(name));
@@ -1177,7 +1180,7 @@ export class FormView {
         const missing = [];
         for (const [cell, controls] of this.#controls) {
             const places = this.#placesOf(cell);
-            if (isRecorded(cell.answer) && places.length && !isUnticked(cell, controls) && !places.some(isOnPaper)) missing.push(cell);
+            if (isAnswered(cell.answer) && places.length && !isUnticked(cell, controls) && !places.some(isOnPaper)) missing.push(cell);
         }
         const others = this.#withoutPlace(cell => !isPrinted(cell)).some(({question}) => question.control.group !== 'details');
         // Mere details, such as an internal number, stay on the screen: they do not belong on a letter or an order.

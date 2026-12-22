@@ -150,13 +150,13 @@
       "answers": {"a": "90"}
     },
     {
-      "name": "a result that belongs to the recorded inputs again is not sent",
+      "name": "a result that can be typed over follows its inputs also when they are the recorded ones again",
       "items": [{"id": "a", "type": "decimal"}, {"id": "r", "type": "decimal"}],
       "behaviour": {"calculations": [{"item": "r", "value": {"mul": [{"item": "a"}, 2]}, "override": "allowed"}]},
       "stored": {"a": "80", "r": "75"},
       "edits": [{"a": "90"}, {"a": "80"}],
-      "sent": {},
-      "answers": {"a": "80", "r": "75"}
+      "sent": {"r": "160"},
+      "answers": {"a": "80", "r": "160"}
     },
     {
       "name": "no score is counted without a stored answer that cannot be read",

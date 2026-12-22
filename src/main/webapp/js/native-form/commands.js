@@ -22,7 +22,7 @@ import {button, el, freeId, isKey, isTextEntry} from './dom.js';
 import {equal, formatValue, parseDate, parseDecimal} from './expression.js';
 import {lookUp, openEmptyWindow, openWindow} from './lookup.js';
 import {say, show} from './messages.js';
-import {expression, isRecorded, NULL, same, textOf} from './model.js';
+import {expression, isAnswered, NULL, same, textOf} from './model.js';
 import {canonicalAnswer, staleText} from './controls.js';
 import {EntryWindow} from './entries.js';
 import {known, Owner} from './view.js';
@@ -347,8 +347,8 @@ export class Commands {
         // Every value is calculated from the answers before the step, whatever the order of the entries.
         const changes = assign.filter(entry => this.model.isTrue(entry.when, scope) || this.model.lack(entry.when, scope))
             .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {lack: 'unavailable', isTold: this.#isTold(when, scope)} : {}}))
-            .filter(({cell, ifEmpty}) => !ifEmpty || !isRecorded(cell.answer));
-        const replaces = ({cell, value, lack}) => !lack && isRecorded(cell.answer) && cell.answer.text !== textOf(cell.question, value);
+            .filter(({cell, ifEmpty}) => !ifEmpty || !isAnswered(cell.answer));
+        const replaces = ({cell, value, lack}) => !lack && isAnswered(cell.answer) && cell.answer.text !== textOf(cell.question, value);
         if (confirmReplace !== undefined && changes.some(replaces) && !await confirm(this.view.wording(confirmReplace, scope))) return false;
         await this.#assign(changes, scope);
         return true;
