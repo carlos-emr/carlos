@@ -202,6 +202,7 @@ final class DocumentSheet {
 
     /** Words of the engine in an element that may stand here. */
     private void say(String text) {
+        expect(text, null);
         String around = switch (parent) {
             case "table", "thead", "tbody", "tfoot" -> "<tr><td>%s</td></tr>";
             case "tr" -> "<td>%s</td>";
@@ -209,7 +210,6 @@ final class DocumentSheet {
             default -> "<span>%s</span>";
         };
         html.append(around.formatted(SafeEncode.forHtmlContent(text)));
-        expect(text, null);
     }
 
     /** Wording. In an element of its own it is drawn between the boxes beside it and not before them. */

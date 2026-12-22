@@ -125,8 +125,10 @@ final class ChartPlot {
         return (label.isBlank() ? name : label) + " " + text;
     }
 
+    /** A recorded number, digit for digit: 2.5 that a calculation gives as 2.5000 is not the 2.500 that somebody wrote. */
     private boolean isRecorded(BigDecimal number, Located coordinate, ReportContext scope) {
-        return answers(coordinate).stream().anyMatch(item -> number.equals(scope.item(item)));
+        return answers(coordinate).stream().map(scope::item)
+                .anyMatch(answer -> answer instanceof BigDecimal recorded && recorded.compareTo(number) == 0 && recorded.scale() == number.scale());
     }
 
     /** Whether every answer that a coordinate needs is recorded, though it may give no place on the chart, like the word "unknown" for a weight. */

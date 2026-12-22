@@ -1548,6 +1548,10 @@ class PdfReportRendererUnitTest {
             // 50.1255 × 2.54 = 127.31877
             assertThat(PrintedPdf.pages(print(plot(AXES + series.formatted("{mul: [{item: 'weight'}, 2.54]}")), Map.of("weight", "50.1255")))).last().asString()
                     .contains("Height 127.32").doesNotContain("Height 127.31877");
+            // The zeros that somebody wrote stay, and those of a calculation (125 % of 80 %) are rounded away, though the number is the recorded one.
+            assertThat(PrintedPdf.pages(print(plot(AXES + series.formatted("{item: 'weight'}")), Map.of("weight", "50.500")))).last().asString().contains("Height 50.500");
+            assertThat(PrintedPdf.pages(print(plot(AXES + series.formatted("{mul: [{item: 'weight'}, 1.25, 0.8]}")), Map.of("weight", "50.5")))).last().asString()
+                    .contains("Height 50.50").doesNotContain("Height 50.500");
         }
 
         @Test
