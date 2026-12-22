@@ -237,7 +237,7 @@ final class DocumentSheet {
         List<Place> places = question.group() != null && (row == null || !question.group().equals(row.group())) ? List.of() : printed.places(question, row);
         Place place = places.isEmpty() ? null : places.getFirst();
         Answer answer = place == null ? Answer.NULL : place.answer();
-        String control = ReportValues.control(question);
+        String control = question.control().control();
         String option = node.text("option", null);
         boolean plain = answer.state() == Answer.State.VALUE;
         if (answer.state() == Answer.State.UNREPRESENTED) written(node, scope, question, place, answer.text());
@@ -271,8 +271,8 @@ final class DocumentSheet {
     }
 
     private void written(Located node, ReportContext scope, Question question, Place place, String text) {
-        JsonNode control = question.control() == null ? com.fasterxml.jackson.databind.node.MissingNode.getInstance() : question.control().source();
-        if (text.indexOf('\n') >= 0 || "textarea".equals(ReportValues.control(question))) {
+        JsonNode control = question.control().source();
+        if (text.indexOf('\n') >= 0 || "textarea".equals(question.control().control())) {
             open("textarea", node, scope, "");
             // The parser drops one line break behind the start tag, so an answer that begins with one needs a second.
             html.append('\n').append(SafeEncode.forHtmlContent(text)).append("</textarea>");

@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.report;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
@@ -49,6 +50,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
@@ -266,6 +268,15 @@ class PdfReportRendererUnitTest {
             byte[] pdf = print(sheet("{kind: 'text', value: {item: 'name'}, x: 50, y: 700}"), Map.of("name", text));
             assertThat(PrintedPdf.pages(pdf)).hasSize(1).first().asString().contains("\u738b\u5c0f\u660e").contains("\u0141\u00f3d\u017a").contains("\uD83D\uDC8A").doesNotContain("\ufffd");
         }
+    }
+
+    /** The same defaults as in the browser: "-" for a date question, "/" for a text that is read as a date. */
+    @ParameterizedTest
+    @CsvSource({"year-first,,2026-01-31", "day-first,,31-01-2026", "month-first,,01-31-2026", "day-first,/,31/01/2026"})
+    void shouldWriteDate_asTheScreenDoes(String order, String separator, String expected) throws Exception {
+        var form = new ReportFixture("{seen: {type: 'date', text: 'Seen on', source: {date: {order: '" + order + "'" + (separator == null ? "" : ", separator: '" + separator + "'") + "}}}}",
+                "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a'}]}}}", Map.of(), folder);
+        assertThat(PrintedPdf.pages(print(form, Map.of("seen", "2026-01-31"))).getFirst()).contains("Seen on " + expected);
     }
 
     @Nested
@@ -538,6 +549,21 @@ class PdfReportRendererUnitTest {
             assertThat(PrintedPdf.pages(print(form, Map.of()))).hasSize(1).first().asString().contains("No medication").doesNotContain(WORDS);
         }
 
+        /** The wording of the paper depends on the edition that the record began with. */
+        @Test
+        void shouldSayIt_whenTheFirstReleaseIsUnknown() throws Exception {
+            String before = "{record: 'savedBefore', release: '1.0.0'}";
+            var form = sheet("{kind: 'caption', text: 'Earlier FAKE', when: " + before + ", x: 50, y: 700}, {kind: 'caption', text: 'Later FAKE', when: {not: " + before + "}, x: 50, y: 600}");
+            form.firstRelease = "1.0.0";
+            assertThat(PrintedPdf.pages(print(form, Map.of()))).hasSize(1).first().asString().contains("Later FAKE").doesNotContain("Earlier", WORDS);
+            form.firstRelease = "";
+            assertThat(PrintedPdf.pages(print(form, Map.of()))).hasSize(1).first().asString().contains("Earlier FAKE").doesNotContain("Later", WORDS);
+            form.firstRelease = null;
+            List<String> pages = PrintedPdf.pages(print(form, Map.of()));
+            assertThat(pages.getFirst()).contains(WORDS).doesNotContain("Earlier", "Later");
+            assertThat(pages).last().asString().contains("It could not be read with which version of the form this record began.");
+        }
+
         @Test
         void shouldPrintAnswer_thatStandsBeforeTheChart() throws Exception {
             var form = sheet("{kind: 'text', value: {first: [{item: 'weight'}, {countRows: [{result: 'list'}]}]}, x: 50, y: 700}");
@@ -571,7 +597,8 @@ class PdfReportRendererUnitTest {
             var form = sheet("{kind: 'mark', when: {item: 'well'}, x: 50, y: 700}, {kind: 'note', text: 'Well \u2013 answered as: FAKE', when: {item: 'well'}, x: 58, y: 700, size: 6}, "
                     + "{kind: 'note', text: 'Well \u2013 answered as: FAKE', when: {item: 'well'}, x: 58, y: 600}");
             byte[] pdf = print(form, Map.of("well", "true"));
-            assertThat(PrintedPdf.run(pdf, "\u2020")).extracting(Run::x, Run::y).containsExactly(58f, 700f);
+            assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.text().equals("\u2020") && run.page() == 1).extracting(Run::x, Run::y)
+                    .containsExactlyInAnyOrder(tuple(58f, 700f), tuple(58f, 600f));
             assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Notes about answers").containsOnlyOnce("Well \u2013 answered as: FAKE");
             assertThat(PrintedPdf.pages(print(form, Map.of("well", "false")))).hasSize(2).last().asString().contains("Well No").doesNotContain("answered as");
         }

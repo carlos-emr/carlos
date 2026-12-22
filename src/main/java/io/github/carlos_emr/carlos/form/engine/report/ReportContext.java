@@ -21,9 +21,9 @@ package io.github.carlos_emr.carlos.form.engine.report;
 
 import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
-import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
 import java.time.ZoneId;
+import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -36,15 +36,20 @@ import java.util.Set;
  * then does not mean "none".
  */
 record ReportContext(EvaluationContext outer, Unread unread, String name, Map<String, Object> row) implements EvaluationContext {
-    /** Operations that could not be read. */
+    /** Stands beside the operations for the release that saved the first revision. No operation can have this name. */
+    static final String ORIGIN = "record.firstRelease";
+
+    /** What could not be read. */
     static final class Unread {
-        private final Set<String> operations;
+        private final Map<String, String> reasons;
         private final Map<String, Expression> derived;
+        private final Map<String, Set<String>> behind = new HashMap<>();
         private final Set<String> asked = new LinkedHashSet<>();
         private boolean met;
 
-        Unread(Set<String> operations, Map<String, Expression> derived) {
-            this.operations = operations;
+        /** @param reasons why, by operation or {@link #ORIGIN} */
+        Unread(Map<String, String> reasons, Map<String, Expression> derived) {
+            this.reasons = reasons;
             this.derived = derived;
         }
 
@@ -55,21 +60,36 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
             return result;
         }
 
-        /** Those that the report needed. */
-        Set<String> asked() {
-            return asked;
+        /** Reasons for everything that the report needed so far. */
+        List<String> asked() {
+            return asked.stream().map(reasons::get).distinct().toList();
         }
 
-        private void ask(String operation) {
-            if (!operations.contains(operation)) return;
+        private void ask(String name) {
+            if (!reasons.containsKey(name)) return;
             met = true;
-            asked.add(operation);
+            asked.add(name);
         }
 
-        private void behind(Expression expression) {
+        /** What a derived value is calculated from. */
+        private Set<String> behind(String name) {
+            if (!behind.containsKey(name)) {
+                var found = new LinkedHashSet<String>();
+                collect(derived.get(name), found);
+                behind.put(name, found);
+            }
+            return behind.get(name);
+        }
+
+        private void collect(Expression expression, Set<String> found) {
+            if (expression == null) return;
             for (Expression.Reference reference : expression.references()) {
-                if (reference.kind() == Kind.RESULT) ask(reference.name());
-                else if (reference.kind() == Kind.DERIVED && derived.containsKey(reference.name())) behind(derived.get(reference.name()));
+                switch (reference.kind()) {
+                    case RESULT -> found.add(reference.name());
+                    case RECORD -> { if (reference.name().equals("savedBefore")) found.add(ORIGIN); }
+                    case DERIVED -> collect(derived.get(reference.name()), found);
+                    default -> { }
+                }
             }
         }
     }
@@ -96,7 +116,10 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
     /** A derived value may have been calculated before, so what stands behind it is looked up. */
     @Override
     public Object derived(String wanted) {
-        if (!unread.operations.isEmpty() && unread.derived.containsKey(wanted)) unread.behind(unread.derived.get(wanted));
+        unread.behind(wanted).forEach(name -> {
+            if (name.equals(ORIGIN)) record("firstRelease");
+            else unread.ask(name);
+        });
         return outer.derived(wanted);
     }
 
@@ -137,7 +160,9 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
 
     @Override
     public Object record(String wanted) {
-        return outer.record(wanted);
+        Object value = outer.record(wanted);
+        if (value == null && wanted.equals("firstRelease")) unread.ask(ORIGIN);
+        return value;
     }
 
     @Override

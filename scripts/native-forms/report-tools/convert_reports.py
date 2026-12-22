@@ -303,7 +303,7 @@ class Conversion:
             for end, position in (('min', 'from'), ('max', 'to')):
                 if end in own:
                     axis[position] = round(at(axis, own[end]), 4)
-            source[name] = {**axis, **own}
+            source[name] = axes[name] = {**axis, **own}
         areas = source.pop('outside', [])
         if areas:
             unit = lambda axis, point: round(axis['min'] + (point - axis['from']) * (axis['max'] - axis['min']) / (axis['to'] - axis['from']), 4)  # noqa: E731
@@ -364,6 +364,7 @@ def main(profile, output):
     conversion = Conversion(Path(profile).resolve())
     result = conversion.result()
     output = Path(output)
+    output.mkdir(parents=True, exist_ok=True)
     for asset, source in conversion.copies.items():
         (output / asset).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, output / asset)

@@ -197,7 +197,7 @@ final class PrintedAnswers {
 
     private static boolean unticked(Place place) {
         return place.question().type() == Question.Type.BOOLEAN && Answer.NO.equals(place.answer())
-                && "checkbox".equals(ReportValues.control(place.question()));
+                && "checkbox".equals(place.question().control().control());
     }
 
     static List<String> ids(List<Place> places) {

@@ -30,12 +30,12 @@ import java.math.BigDecimal;
 import java.text.MessageFormat;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -56,11 +56,12 @@ final class ReportValues {
 
     ReportValues(ReportRequest request) {
         plan = request.plan();
-        context = new ReportContext(request.context(), new ReportContext.Unread(request.unavailable().keySet(),
-                plan.behaviour() == null ? Map.of() : plan.behaviour().derived()));
         language = Objects.requireNonNullElse(request.language(), plan.language());
         locale = Locale.forLanguageTag(language);
         words = ResourceBundle.getBundle(WORDS, locale, ResourceBundle.Control.getNoFallbackControl(ResourceBundle.Control.FORMAT_PROPERTIES));
+        var reasons = new HashMap<>(request.unavailable());
+        reasons.put(ReportContext.ORIGIN, word("unreadOrigin"));
+        context = new ReportContext(request.context(), new ReportContext.Unread(reasons, plan.behaviour() == null ? Map.of() : plan.behaviour().derived()));
     }
 
     FormPlan plan() {
@@ -75,8 +76,8 @@ final class ReportValues {
         return context;
     }
 
-    /** Operations that the report needed so far and that could not be read. */
-    Set<String> unread() {
+    /** Why the report could not get what it needed so far. */
+    List<String> unread() {
         return context.unread().asked();
     }
 
@@ -174,7 +175,7 @@ final class ReportValues {
     /** Wording of a question, or the accessible name of its control, or its link id. */
     String label(Question question) {
         if (question.text() != null && !question.text().isBlank()) return question.text();
-        JsonNode label = question.control() == null ? null : question.control().source().get("label");
+        JsonNode label = question.control().source().get("label");
         if (label == null || label.has("value")) return question.linkId();
         return message(new Located(label, ""), context);
     }
@@ -193,19 +194,9 @@ final class ReportValues {
         };
     }
 
-    static String control(Question question) {
-        if (question.control() != null && question.control().control() != null) return question.control().control();
-        return switch (question.type()) {
-            case BOOLEAN -> "checkbox";
-            case TEXT -> "textarea";
-            case CHOICE -> "select";
-            default -> "text";
-        };
-    }
-
     /** The same defaults as {@code datePattern} in js/native-form/model.js: paper and screen write a date the same way. */
     private static DateTimeFormatter dateFormat(Question question) {
-        JsonNode date = question.control() == null ? MissingNode.getInstance() : question.control().source().path("date");
+        JsonNode date = question.control().source().path("date");
         String order = date.path("order").asText("year-first");
         String separator = date.path("separator").asText(question.type() == Question.Type.DATE ? "-" : "/");
         return DateTimeFormatter.ofPattern(String.join("'" + separator + "'", switch (order) {

@@ -33,7 +33,6 @@ import java.io.UncheckedIOException;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -70,11 +69,11 @@ public class PdfReportRenderer implements ReportRenderer {
         var values = new ReportValues(request);
         var source = new Located(report.source(), "/reports/" + report.id());
         if (request.unsaved() && !report.showsUnsaved()) throw new ReportRefused(values.word("savedOnly"), List.of());
-        requireRead(source.at("requires").items().stream().map(name -> name.node().asText()).toList(), request, values);
+        requireRead(source.at("requires").items().stream().map(name -> request.unavailable().get(name.node().asText())).filter(Objects::nonNull).distinct().toList(), values);
         for (Located check : source.at("checks").items()) {
             switch (values.holds(check, "refuseWhen", values.context())) {
                 case YES -> throw new ReportRefused(values.message(check.at("message"), values.context()), items(values, check.pointer()));
-                case UNREAD -> requireRead(values.unread(), request, values);
+                case UNREAD -> requireRead(values.unread(), values);
                 case NO -> { }
             }
         }
@@ -96,9 +95,8 @@ public class PdfReportRenderer implements ReportRenderer {
     }
 
     /** Without these results nobody can say what belongs on the paper, or the package does not want a paper without them. */
-    private static void requireRead(Collection<String> operations, ReportRequest request, ReportValues values) throws ReportRefused {
-        String reasons = operations.stream().map(request.unavailable()::get).filter(Objects::nonNull).distinct().collect(Collectors.joining(" "));
-        if (!reasons.isEmpty()) throw new ReportRefused(values.word("unreadRefused", reasons), List.of());
+    private static void requireRead(List<String> reasons, ReportValues values) throws ReportRefused {
+        if (!reasons.isEmpty()) throw new ReportRefused(values.word("unreadRefused", String.join(" ", reasons)), List.of());
     }
 
     private static List<Located> chosen(Reports.Report report, ReportRequest request, List<Located> sheets, ReportValues values) throws ReportRefused {
@@ -106,7 +104,7 @@ public class PdfReportRenderer implements ReportRenderer {
         Reports.Selection chosen = report.selections().get(request.selection());
         if (chosen == null) throw new IllegalArgumentException("Unknown selection");
         Holds holds = values.holds(chosen.when());
-        if (holds == Holds.UNREAD) requireRead(values.unread(), request, values);
+        if (holds == Holds.UNREAD) requireRead(values.unread(), values);
         if (holds != Holds.YES) throw new ReportRefused(values.word("nothing"), List.of());
         return sheets.stream().filter(sheet -> chosen.sheets().contains(sheet.text("id", ""))).toList();
     }
@@ -117,7 +115,7 @@ public class PdfReportRenderer implements ReportRenderer {
         boolean nothing = true;
         for (Located sheet : sheets) {
             Holds holds = values.holds(sheet, "when", values.context());
-            if (holds == Holds.UNREAD) requireRead(values.unread(), request, values);
+            if (holds == Holds.UNREAD) requireRead(values.unread(), values);
             if (holds != Holds.YES) continue;
             nothing = false;
             if (sheet.has("marks")) {
@@ -197,7 +195,7 @@ public class PdfReportRenderer implements ReportRenderer {
         tables.entries(values.word("overflowing"), continuation.overflowing);
         tables.entries(values.word("withoutPlace"), missing);
         tables.entries(values.word("notOnChart"), continuation.notOnChart);
-        tables.entries(values.word("unreadList"), values.unread().stream().map(request.unavailable()::get).distinct().map(reason -> new Continuation.Entry("", "", reason)).toList());
+        tables.entries(values.word("unreadList"), values.unread().stream().map(reason -> new Continuation.Entry("", "", reason)).toList());
         tables.entries(PrintedAnswers.REMARK + " " + values.word("remarks"), remarks);
         tables.entries(values.word("undisplayed"), kept);
         tables.entries(values.word("details"), details);
