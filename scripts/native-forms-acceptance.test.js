@@ -154,9 +154,9 @@ test('a question that the page checks for one answer gets one, and a number stay
 test('a box that takes more than its column gets a longer text, one with a limit does not', () => {
     const control = more => ({key: 'other', name: 'other', type: 'text', order: 0, ...more}), column = () => ['varchar(30)'];
     assert.ok(inputs.scenariosFor([control()], column).includes('too-long'));
-    const plan = inputs.planInputs([control(), control({key: 'distance', name: 'distance', order: 1})], 'too-long', name => name === 'other' ? column() : ['varchar(5)'], {}, {numbers: 'distance'});
+    const plan = inputs.planInputs([control(), control({key: 'distance', name: 'distance', order: 1})], 'too-long', name => name === 'other' ? column() : ['varchar(5)'], {}, {numbers: 'distance', scale: 1});
     assert.equal(plan.other.length, 45);
-    assert.equal(plan.distance, '11', 'a required answer is given as well');
+    assert.equal(plan.distance, '11.5', 'a required answer is given as well');
     assert.ok(!inputs.scenariosFor([control({maxLength: 30})], column).includes('too-long'));
 });
 

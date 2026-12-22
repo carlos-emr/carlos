@@ -91,7 +91,7 @@ function dateFor(control, scenario, required) {
 /** Length of the column if the page lets a person type more than it holds, else 0. */
 function overflow(control, types) {
     const length = Math.min(...types.map(columnLength).filter(Boolean));
-    return isText(control) && !control.readOnly && !control.dateFormat && kindOf(control, types[0]) === 'text' && length < (control.maxLength || Infinity) && Number.isFinite(length) ? length : 0;
+    return isText(control) && !control.readOnly && !control.dateFormat && control.max === undefined && kindOf(control, types[0]) !== 'date' && length < (control.maxLength || Infinity) && Number.isFinite(length) ? length : 0;
 }
 
 /** Scenario names a form needs: the standard ones, one more per option that four choices do not reach, and too-long if a box takes more than its column. */
@@ -113,8 +113,13 @@ function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
     if (scenario === 'blank') return {};
     const demandsNumber = c => c.isNumber || rules.numbers && new RegExp(`^(?:${rules.numbers})$`).test(c.name);
     if (scenario === 'too-long') {
-        const lengths = controls.map(c => [c, !demandsNumber(c) && !kinds[c.key] && overflow(c, columnsOf(c.name))]).filter(([, length]) => length);
-        return Object.assign(planInputs(controls, 'first', columnsOf, kinds, rules), Object.fromEntries(lengths.map(([c, length]) => [c.key, (`${code(c.name, scenario)} FAKE ${c.name} ` + '0123456789'.repeat(30)).slice(0, length + 15)])));
+        // A number that loses digits is worse than a text that loses letters. A page that counts its decimals accepts no longer one.
+        const lengths = controls.map(c => [c, !(rules.scale && demandsNumber(c)) && !['date', 'skip'].includes(kinds[c.key]) && overflow(c, columnsOf(c.name))]).filter(([, length]) => length);
+        const longer = (c, size) => {
+            const start = demandsNumber(c) || (kinds[c.key] || kindOf(c, columnsOf(c.name)[0])) === 'number' ? '' : `${code(c.name, scenario)} FAKE ${c.name} `;
+            return start.padEnd(size, '1234567890').slice(0, size);
+        };
+        return Object.assign(planInputs(controls, 'first', columnsOf, kinds, rules), Object.fromEntries(lengths.map(([c, length]) => [c.key, longer(c, length + 15)])));
     }
     const plan = {}, step = SCENARIOS.indexOf(scenario) - 1;
     const option = scenario.startsWith('option-') ? Number(scenario.slice(7)) - 1 : step;
