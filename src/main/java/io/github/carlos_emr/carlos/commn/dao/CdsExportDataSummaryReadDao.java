@@ -698,14 +698,16 @@ public class CdsExportDataSummaryReadDao {
         for (int i = 0; i < plan.keys().size(); i++) query.setParameter(prefix + i, key.get(i));
     }
 
-    /** Exact key values: integers as Long, character keys as their stored text. */
-    private static List<Object> key(Plan plan, Object[] row, int offset) {
+    /**
+     * Exact key values: integers as Long, character keys as their stored text. A part of a key can be empty text: an answer
+     * of the form engine that stands in no table of the form has an empty row key.
+     */
+    static List<Object> key(Plan plan, Object[] row, int offset) {
         var key = new ArrayList<Object>();
         for (int i = 0; i < plan.keys().size(); i++) {
             Object value = row[offset + i];
             if (plan.integerKeys().contains(plan.keys().get(i))) key.add(number(value));
-            else if (value instanceof String text && !text.isEmpty() && text.length() <= 255)
-                key.add(text);
+            else if (value instanceof String text && text.length() <= 255) key.add(text);
             else throw invalid();
         }
         return List.copyOf(key);
