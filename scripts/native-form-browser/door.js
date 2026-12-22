@@ -91,7 +91,7 @@ function form(kind, type, body) {
             text('token', 200);
             text('record', 10);
             text('report', 128, true);
-            text('selection', 128);
+            text('selection', 64 * 129);
             names('refresh', 200);
             need((body.token ?? null) === null !== ((body.record ?? null) === null), 'either a saved record or an open editor');
             need((body.record ?? null) === null || /^[1-9][0-9]{0,9}$/.test(body.record), 'field record');

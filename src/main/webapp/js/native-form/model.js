@@ -18,6 +18,7 @@
  * https://github.com/carlos-emr/carlos
  */
 import {compile, equal, evaluate, formatDate, formatValue, parseDate, parseDecimal, parseValue, references} from './expression.js';
+import {words} from './messages.js';
 
 /*
  * Answers of one open form and everything that follows from them. This module knows nothing about the page: it can be
@@ -285,7 +286,11 @@ export class FormModel {
         this.readOnly = record.isReadOnly === true || !data.editor?.token || ![undefined, 'edit'].includes(data.view);
         this.questions = new Map(Object.entries(questions).map(([id, question]) => {
             if (!Object.hasOwn(TYPES, question.type)) throw new Error('Unknown question type of ' + id);
-            return [id, {...question, id, control: data.layout?.controls?.[id] ?? {}}];
+            const control = data.layout?.controls?.[id] ?? {};
+            // A package can have other words for an option in each language. The code is the same in all of them.
+            const options = control.choices ? question.options.map(option => ({...option, display: Object.hasOwn(control.choices, option.code) ? words(control.choices[option.code]) : option.display}))
+                : question.options;
+            return [id, {...question, id, options, control}];
         }));
         this.groups = new Map(Object.entries(groups ?? {}).map(([id, group]) => [id, {...group, id, items: group.items.map(item => this.question(item))}]));
         // Either the site has no place for a question, or the whole text that is stored there is damaged. Neither is unanswered.

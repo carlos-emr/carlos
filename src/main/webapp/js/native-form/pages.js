@@ -50,6 +50,9 @@ export class Pages {
 
     get open() { return this.pages.filter(page => this.view.model.isPageOpen(page.id)); }
 
+    /** Whether the screen shows one page at a time, and one now. */
+    get isOnePage() { return this.arrangement === 'one' && !this.isCombined; }
+
     label(page) { return this.view.wording(page.label, {}); }
 
     draw() {
@@ -167,7 +170,7 @@ export class Pages {
             const at = this.pages.findIndex(page => page.id === this.current);
             this.current = (this.pages.slice(at).find(page => model.isPageOpen(page.id)) ?? open.at(-1)).id;
         }
-        const isOne = this.arrangement === 'one' && !this.isCombined;
+        const isOne = this.isOnePage;
         for (const [id, section] of this.#sections) section.classList.toggle('nf-away', isOne && id !== this.current);
         for (const {entries, previous, next, position} of this.#bars) {
             for (const [id, {entry, item}] of entries) {

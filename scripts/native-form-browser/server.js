@@ -205,7 +205,9 @@ class Backend {
         if (body.token) this.editor(form, body.token);
         else if (body.record !== (form.record ?? form.data.record).id) throw new door.Refused(404, 'notFound', 'record ' + body.record);
         if (!report) throw door.invalid('report ' + body.report);
-        if (body.selection !== null && !report.selections.some(({id}) => id === body.selection)) throw door.invalid('selection ' + body.selection);
+        const wanted = body.selection?.split(',') ?? [];
+        // Several stand in the order of the report, each once.
+        if (String(report.selections.map(({id}) => id).filter(id => wanted.includes(id))) !== String(wanted)) throw door.invalid('selection ' + body.selection);
         if (body.token) {
             const {wrong, isEdited} = door.answers(form, body);
             const isUnsaved = isEdited || (form.record ?? form.data.record).isNew;

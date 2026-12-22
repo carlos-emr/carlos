@@ -673,7 +673,7 @@ const STEPS = {
     submit({submission}) { return this.session.save(submission); },
     exit() { return this.session.exit(); },
     async print({report, selection, pages, save}) {
-        return report === undefined ? this.printScreen({pages, save}) : this.session.printReport({report, selection, save});
+        return report === undefined ? this.printScreen({pages, save}) : this.session.printReport({report, selection, pages, save});
     },
     page({page}, scope) { return this.openPage(this.model.value(page, scope)); },
     focus({item}, scope) {

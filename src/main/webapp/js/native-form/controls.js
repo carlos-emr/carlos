@@ -21,7 +21,7 @@ import {compareDecimals, Day, formatDate, formatDecimal, formatValue, parseDate,
 import {el, freeId, icon} from './dom.js';
 import {pickDate} from './date-picker.js';
 import {answer, datePattern, invalid, isRecorded, NULL, showDate} from './model.js';
-import {say} from './messages.js';
+import {say, words} from './messages.js';
 
 /** Control of a question for which the package names none. */
 const DEFAULTS = {boolean: 'yesno', string: 'text', text: 'textarea', date: 'date', decimal: 'number', choice: 'select'};
@@ -270,7 +270,7 @@ export class Control {
 
     #select({control, options, required}) {
         // Without an empty choice an unanswered question shows no choice at all, never the first one.
-        const blank = control.blank ?? (control.control === undefined && !required ? '' : undefined);
+        const blank = control.blank !== undefined ? words(control.blank) : control.control === undefined && !required ? '' : undefined;
         const input = el('select', {}, blank === undefined ? null : el('option', {value: '', text: blank}),
             ...options.map(({code, display}) => el('option', {value: code, text: display})));
         this.inputs.push(input);
@@ -403,7 +403,7 @@ export class Suggestions {
 
     constructor(control, choices) {
         this.control = control;
-        this.choices = choices.map(choice => typeof choice === 'string' ? {label: choice, value: choice} : choice);
+        this.choices = choices.map(choice => typeof choice === 'string' ? {label: choice, value: choice} : {...choice, label: words(choice.label)});
         const {main} = control;
         this.list = el('div', {class: 'nf-suggestions', role: 'listbox', id: freeId(main.id + '-choices'), hidden: true, 'aria-label': say('dialog.choose')});
         for (const [name, value] of Object.entries({role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': this.list.id}))

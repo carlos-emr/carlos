@@ -19,7 +19,7 @@
  */
 import {answerText, canonicalAnswer} from './controls.js';
 import {confirm, inform, isDialogOpen, showDialog} from './dialogs.js';
-import {el, listOf, uuid} from './dom.js';
+import {el, freeId, listOf, uuid} from './dom.js';
 import {clock, dateTime, say} from './messages.js';
 import {isRecorded, NULL, received, same} from './model.js';
 import {isConfirmation, Server, showFile} from './server.js';
@@ -953,7 +953,7 @@ export class Session {
         return null;
     }
 
-    async printReport({report, selection, save = 'changed'}) {
+    async printReport({report, selection, pages, save = 'changed'}) {
         const {data, model, view} = this;
         const definition = data.reports?.[report];
         if (!definition) throw new Error('Unknown report ' + report);
@@ -966,20 +966,20 @@ export class Session {
         const instead = wrong.length ? await this.askToPrint(wrong, title, true) : undefined;
         if (instead === null) return false;
         if (instead === 'page') return this.commands.printScreen({isAsked: true});
-        if (isSaving && !await this.save('save', {isStep: true, already})) return false;
-        const isSaved = Boolean(this.record.id);
-        const isCurrent = definition.shows === 'current' && canSave && !instead && (!isSaved || model.isDirty || model.suggested.length > 0);
-        if (!isSaved && definition.shows !== 'current') {
+        if (!isSaving && !this.record.id && definition.shows !== 'current') {
             await inform(say('print.needsSave'), title);
             return false;
         }
-        if (model.isDirty && !isCurrent && !instead) {
-            const wanted = await showDialog({title, body: [say('print.unsaved')], buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.saved'), value: 'saved'},
-                ...canSave ? [{label: say('print.saveFirst'), value: 'save', primary: true, focus: true}] : []]});
-            if (!wanted || wanted === 'save' && !await this.save('save', {isStep: true})) return false;
-        }
-        const wanted = selection ?? await this.#chooseSelection(definition, title);
+        // Whoever cancels the choice of pages has not saved anything either.
+        const wanted = selection ?? await (pages === 'choose' ? this.#choosePages(definition, title) : this.#chooseSelection(definition, title));
         if (wanted === null) return false;
+        if (isSaving && !await this.save('save', {isStep: true, already})) return false;
+        const isCurrent = definition.shows === 'current' && canSave && !instead && (!this.record.id || model.isDirty || model.suggested.length > 0);
+        if (model.isDirty && !isCurrent && !instead) {
+            const answer = await showDialog({title, body: [say('print.unsaved')], buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.saved'), value: 'saved'},
+                ...canSave ? [{label: say('print.saveFirst'), value: 'save', primary: true, focus: true}] : []]});
+            if (!answer || answer === 'save' && !await this.save('save', {isStep: true})) return false;
+        }
         view.setState(say('print.preparing'));
         const taken = this.#taken();
         const result = await this.server.send(data.urls.report, {token: isCurrent ? this.token : null, record: isCurrent ? null : this.record.id, report,
@@ -1003,5 +1003,34 @@ export class Session {
         const result = await showDialog({title, body: [say('print.pages')], buttons: [{label: say('dialog.cancel'), value: null},
             ...offered.map(({id, label}) => ({label: this.view.wording(label, {}), value: {id}})), {label: say('print.all'), value: {id: ''}, primary: true, focus: true}]});
         return result && result.id;
+    }
+
+    /** Lets the clinician tick the parts that are printed. @return their ids in the order of the report, or null */
+    async #choosePages({selections}, title) {
+        const {model, view} = this;
+        const {pages} = view;
+        const offered = selections.filter(({when}) => model.holds(when));
+        const unknown = selections.filter(({when}) => model.lack(when) !== null);
+        const missing = unknown.map(({label}) => el('p', {class: 'nf-lack', text: view.wording(label, {}) + ': ' + say('dialog.unavailable')}));
+        if (!offered.length) {
+            await inform(missing.length ? missing : say('dialog.nothing'), title);
+            return null;
+        }
+        const isHere = ({id}) => pages.isOnePage && id === pages.current;
+        const hasHere = offered.some(isHere);
+        const boxes = offered.map(selection => el('input', {type: 'checkbox', value: selection.id, checked: !hasHere || isHere(selection)}));
+        const ticked = () => boxes.filter(box => box.checked).map(({value}) => value);
+        const hint = el('p', {class: 'nf-error', role: 'status', id: freeId('nf-print')});
+        const list = el('fieldset', {class: 'nf-entry-section', 'aria-describedby': hint.id}, el('legend', {text: say('print.pages')}),
+            ...boxes.map((box, index) => el('div', {}, el('label', {}, box, ' ' + view.wording(offered[index].label, {})))));
+        return showDialog({title, body: [list, ...missing, hint], buttons: [{label: say('dialog.cancel'), value: null},
+            {label: say('action.print'), primary: true, accept: () => ticked().length ? ticked().join(',') : false}], opened: dialog => {
+            const print = dialog.querySelector('.nf-dialog-buttons').lastChild;
+            list.addEventListener('change', () => {
+                print.disabled = !ticked().length;
+                hint.textContent = print.disabled ? say('print.none') : '';
+            });
+            boxes[0].focus();
+        }});
     }
 }

@@ -182,6 +182,7 @@ export const ENGLISH = Object.freeze({
     'print.unshown': 'Recorded answers that are not shown above: {count}',
     'print.part': 'Only one page of this form is printed: {page}',
     'print.pages': 'Which pages?',
+    'print.none': 'Tick what is to be printed.',
     'print.current': 'This page',
     'print.all': 'All pages',
     'print.uncorrected': 'These answers have to be corrected before the form can be saved. You can print the form as it is.',
@@ -272,6 +273,9 @@ export function wording(message, textOf) {
     for (const [name, value] of Object.entries(message.with ?? {})) values[name] = textOf(value);
     return message.with ? fill(table[message.text], values) : table[message.text];
 }
+
+/** The same for words that take no values. */
+export const words = message => wording(message, () => { throw new Error('These words take no values'); });
 
 /** A value as people read it. Missing is an empty text. */
 export function show(value) {

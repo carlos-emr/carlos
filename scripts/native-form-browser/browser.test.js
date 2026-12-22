@@ -9,6 +9,7 @@
  * Needs Playwright with Chromium. CARLOS, Tomcat and a database are not needed.
  */
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {after, afterEach, before, describe, it} = require('node:test');
@@ -1019,6 +1020,35 @@ describe('a record that is made together with something else in the chart', () =
         await button(page, 'Save').click();
         await notice(page, 'FAKE read this').waitFor();
         await eventually(async () => assert.equal(await entry(page).isVisible(), false));
+    });
+});
+
+describe('words in the language of the reader', () => {
+    const openFrench = change => {
+        const data = pageData(VISIT);
+        data.messages = JSON.parse(fs.readFileSync(path.join(VISIT, 'locale/fr.json'), 'utf8')).messages;
+        data.form.language = 'fr';
+        change?.(data);
+        return openData(data);
+    };
+
+    it('come from the messages for options, the empty choice, a tooltip and a suggestion, and the answer stays its code', async () => {
+        const page = await openFrench(({layout}) => {
+            layout.navigation = {...layout.navigation, show: 'all'};
+            layout.controls.comments = {...layout.controls.comments, suggestions: [{label: {text: 'byLetter'}, value: 'FAKE literal'}]};
+            layout.pages.at(-1).items.push({kind: 'element', tag: 'p', attributes: {'aria-label': {text: 'byTelephone'}}, items: [{kind: 'mirror', item: 'contactMethod'}]});
+        });
+        const method = field(page, 'contactMethod');
+        assert.deepEqual((await method.locator('option').allTextContents()).slice(0, 3), ['Aucun choix', 'Téléphone', 'Lettre']);
+        assert.equal(await page.locator('label[title="Le jour où le patient a été vu"]').count(), 1);
+        await method.selectOption('Téléphone');
+        assert.equal(await method.inputValue(), 'phone');
+        const copy = page.locator('p[aria-label="Téléphone"] [data-item="contactMethod"]');
+        assert.equal(await copy.evaluate(node => node.selectedOptions?.[0].textContent ?? node.textContent), 'Téléphone');
+        await field(page, 'comments').click();
+        await page.getByRole('option', {name: 'Lettre', exact: true}).last().click();
+        await eventualValue(page, 'comments', 'FAKE literal');
+        assert.doesNotMatch(await page.locator('#native-form').textContent(), /object Object/);
     });
 });
 
@@ -3513,6 +3543,75 @@ describe('printing and reports', () => {
         await fill(page, {wind: '30', gust: '31'});
         await button(page, 'PDF').click();
         assert.deepEqual(await dialog(page).getByRole('button').allTextContents(), ['Cancel', 'Front only', 'All pages'], 'a selection without its condition is not offered');
+    });
+
+    describe('of ticked pages', () => {
+        const openParts = async (change = () => {}, more = {}) => {
+            const data = pageData(directory('river-walk'), {reports: {walk: {title: 'FAKE walk', shows: 'saved', selections: []}}, ...more});
+            const ids = data.layout.pages.map(({id}) => id);
+            data.reports.walk.selections = [...ids, 'extra'].map(id => ({id, label: 'FAKE part ' + id}));
+            data.behaviour.commands = {...data.behaviour.commands, parts: {readOnly: true, steps: [{do: 'print', report: 'walk', pages: 'choose', save: 'changed'}]}};
+            data.layout.pages[0].items.unshift({kind: 'button', command: 'parts', label: 'FAKE parts'});
+            change(data, ids);
+            const page = await openData(data);
+            await fill(page, {guide: 'FAKE guide'});
+            await button(page, 'FAKE parts').click();
+            await dialog(page).waitFor();
+            return page;
+        };
+        const boxes = page => dialog(page).getByRole('checkbox');
+        const ticked = page => boxes(page).evaluateAll(all => all.filter(({checked}) => checked).map(({value}) => value));
+
+        it('offers every part with a box, first the page on the screen, and sends the ticked ones in the order of the report', async () => {
+            let ids;
+            const page = await openParts((data, all) => { ids = all; });
+            assert.ok(ids.length > 1);
+            assert.equal(await dialog(page).getByRole('heading').textContent(), 'FAKE walk');
+            assert.equal(await dialog(page).getByRole('group', {name: 'Which pages?'}).count(), 1);
+            assert.equal(await boxes(page).count(), ids.length + 1);
+            assert.deepEqual(await ticked(page), [ids[0]]);
+            const extra = dialog(page).getByRole('checkbox', {name: 'FAKE part extra', exact: true});
+            const print = dialog(page).getByRole('button', {name: 'Print', exact: true});
+            await page.keyboard.press('Space');
+            assert.deepEqual(await ticked(page), [], 'the first box has the focus');
+            assert.equal(await print.isDisabled(), true);
+            assert.equal(await dialog(page).getByRole('status').textContent(), 'Tick what is to be printed.');
+            await page.keyboard.press('Enter');
+            assert.equal(await dialog(page).count(), 1);
+            await extra.check();
+            await boxes(page).first().check();
+            assert.equal(await dialog(page).getByRole('status').textContent(), '');
+            await print.click();
+            await dialog(page).locator('iframe').waitFor();
+            assert.deepEqual(backend.bodies('nativeReport').map(({selection, record}) => [selection, record]), [[ids[0] + ',extra', '501']]);
+            await answer(page, 'Close');
+        });
+
+        it('ticks all when none of them is the page on the screen, and sends their names', async () => {
+            let all;
+            const page = await openParts((data, ids) => { all = ids; data.layout.navigation = {...data.layout.navigation, show: 'all'}; });
+            all = [...all, 'extra'];
+            assert.deepEqual(await ticked(page), all);
+            await page.keyboard.press('Enter');
+            await dialog(page).locator('iframe').waitFor();
+            assert.equal(backend.bodies('nativeReport')[0].selection, all.join());
+            await answer(page, 'Close');
+        });
+
+        it('saves nothing for somebody who cancels, and says which part nobody can decide about', async () => {
+            const page = await openParts(data => {
+                data.behaviour.operations = {...data.behaviour.operations, late: {load: 'open', input: {}}};
+                data.results.late = {state: 'failed', rows: [], message: null};
+                const [first, second] = data.reports.walk.selections;
+                first.when = {eq: [1, 2]};
+                second.when = {answered: {result: 'late', field: 'value'}};
+            });
+            assert.doesNotMatch(await dialog(page).textContent(), new RegExp('part ' + 'page-1'));
+            assert.match(await dialog(page).textContent(), /FAKE part \S+: Chart information that this step needs is not available/);
+            await page.keyboard.press('Escape');
+            await eventually(async () => assert.equal(await dialog(page).count(), 0));
+            assert.deepEqual([...backend.bodies('nativeSave'), ...backend.bodies('nativeReport')], []);
+        });
     });
 
     it('names either the open editor or the saved record for a report, never both', async () => {
