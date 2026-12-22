@@ -50,6 +50,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao.EFormSortOrder;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
+import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
@@ -224,7 +225,7 @@ public class FormsService extends AbstractServiceImpl {
         FormListTo1 formListTo1 = new FormListTo1();
 
         ChartForms forms = formHistory.chart(getLoggedInInfo(), demographicNo);
-        for (List<HistoryEntry> records : forms.byForm()) {
+        for (List<HistoryEntry> records : forms.byForm(EctFormData.CHART_ORDER)) {
             records.stream().filter(record -> record.demographicNo() == demographicNo).findFirst()
                     .ifPresent(newest -> formListTo1.add(FormTo1.create(null, demographicNo, newest.ref().id(), FormsManager.FORM,
                             newest.label(), null, null, newest.created() == null ? null : Timestamp.valueOf(newest.created()), false)));

@@ -57,6 +57,11 @@ public record FormPlan(String id, String edition, String release, String specifi
                 registration, behaviour, storage, reports, locales, alternates, operations, Set.of(), assets);
     }
 
+    /** Source key of the numbers of its own records. An address without a source means this one. */
+    public String numbering() {
+        return storage == null || storage.source() == null || storage.backend() == Storage.Backend.GENERIC ? id : storage.source();
+    }
+
     /** Repeating group. */
     public record Group(String linkId, String text, String page, List<String> items, int maximum) { }
 

@@ -108,8 +108,9 @@ class NativeFormRoutesUnitTest {
     }
 
     private SaveOutcome saved(Answers answers, boolean replayed) {
-        return new SaveOutcome(WebFixture.record(plan, answers), "next", "stay", List.of(new SaveOutcome.EffectState("measure", "pending")),
-                List.of(new OpenedForm.Notice("warning", "FAKE notice")), replayed);
+        return new SaveOutcome(WebFixture.record(plan, answers), "next", "stay", List.of(new SaveOutcome.EffectState("measure", "pending"),
+                new SaveOutcome.EffectState("task", "waiting", Set.of("complete"), List.of("note"))), List.of(new OpenedForm.Notice("warning", "FAKE notice", "/carlos/other")),
+                Map.of("note", "second"), Map.of("items", List.of("1", "2")), replayed);
     }
 
     private static void assertRefused(Exchange exchange, int status, String code) {
@@ -129,23 +130,24 @@ class NativeFormRoutesUnitTest {
                 List.of(new Answers.Row("1", Map.of()), new Answers.Row("2", Map.of())))), false));
 
         Exchange exchange = save("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'complete','page':'second','set':{'note':' x ','seen':true,'size':null},"
-                + "'rows':{'items':[{'key':'1'},{'key':'new-1','set':{'itemName':'y'}}]},'accepted':['range','calculation:score'],'refresh':['note'],'timed':true}");
+                + "'rows':{'items':[{'key':'1'},{'key':'new-1','set':{'itemName':'y'}}]},'accepted':['range','calculation:score'],'refresh':['note'],'timed':true,'keepDraft':true}");
 
         var sent = ArgumentCaptor.forClass(SaveRequest.class);
         verify(forms).save(same(WebFixture.USER), same(exchange.request.getSession()), sent.capture());
         assertThat(sent.getValue()).isEqualTo(new SaveRequest("t", WebFixture.RECEIPT, "complete", "second",
                 new AnswerPatch(Map.of("note", Answer.of(" x "), "seen", Answer.YES, "size", Answer.NULL),
                         Map.of("items", List.of(new Answers.Row("1", Map.of()), new Answers.Row("new-1", Map.of("itemName", Answer.of("y")))))),
-                Set.of("range", "calculation:score"), Set.of("note"), true));
+                Set.of("range", "calculation:score"), Set.of("note"), true, true));
         assertThat(exchange.response.getStatus()).isEqualTo(200);
         JsonNode reply = exchange.reply();
         assertThat(reply.get("record").get("id").textValue()).isEqualTo("41");
         assertThat(reply.get("record").get("page").textValue()).isEqualTo("second");
         assertThat(reply.get("token").textValue()).isEqualTo("next");
         assertThat(reply.get("then").textValue()).isEqualTo("stay");
-        assertThat(reply.get("effects")).isEqualTo(WebFixture.json("[{'id':'measure','state':'pending'}]"));
-        assertThat(reply.get("notices")).isEqualTo(WebFixture.json("[{'severity':'warning','text':'FAKE notice'}]"));
-        assertThat(reply.get("keys")).isEqualTo(WebFixture.json("{'items':{'new-1':'2'}}"));
+        assertThat(reply.get("effects")).isEqualTo(WebFixture.json("[{'id':'measure','state':'pending'},{'id':'task','state':'waiting','on':['complete'],'items':['note']}]"));
+        assertThat(reply.get("notices")).isEqualTo(WebFixture.json("[{'severity':'warning','text':'FAKE notice','url':'/carlos/other'}]"));
+        assertThat(reply.get("rowKeys")).isEqualTo(WebFixture.json("{'items':['1','2']}"));
+        assertThat(reply.get("waiting")).isEqualTo(WebFixture.json("{'note':'second'}"));
         verify(audit).write(WebFixture.USER, FormAudit.Event.SAVED, "fake-visit", "fake-visit", "41", 12, "timed");
     }
 

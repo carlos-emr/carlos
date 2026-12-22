@@ -76,19 +76,21 @@ public class HistoryPageAssembler {
         Map<String, String> authors = new HashMap<>();
         String url = FormUrls.address(FormUrls.HISTORY, form, null, patient, null);
         return new HistoryPage(locale.toLanguageTag(), patient, name(user, patient, form, records),
-                shown.stream().map(entry -> row(entry, releases, authors.computeIfAbsent(entry.author() == null ? "" : entry.author(), this::author))).toList(),
+                shown.stream().map(entry -> row(entry, patient, releases, authors.computeIfAbsent(entry.author() == null ? "" : entry.author(), this::author))).toList(),
                 found.problems().stream().map(problem -> new HistoryPage.Problem(problem.label(), problem.clinical())).toList(),
                 records.size(), page, pages, page == 1 ? null : FormUrls.add(url, "page", Integer.toString(page - 1)),
                 page == pages ? null : FormUrls.add(url, "page", Integer.toString(page + 1)),
                 FormUrls.address(FormUrls.PATIENT_FORMS, null, null, patient, null));
     }
 
-    private static HistoryPage.Row row(HistoryEntry entry, Map<String, String> releases, String author) {
+    private static HistoryPage.Row row(HistoryEntry entry, int patient, Map<String, String> releases, String author) {
         boolean readable = entry.problem() == null && entry.formId() != null;
         String id = Integer.toString(entry.ref().id());
         String source = entry.ref().source().equals(entry.formId()) ? null : entry.ref().source();
         return new HistoryPage.Row(entry.ref().id(), entry.label(), text(entry.created(), DAY), text(entry.edited(), MINUTE), author,
-                entry.manifest() == null ? "" : releases.getOrDefault(entry.manifest(), ""), entry.complete(), entry.latest(),
+                entry.manifest() == null ? "" : releases.getOrDefault(entry.manifest(), ""), entry.complete(),
+                // A merged chart has a latest record too. On this page it would look like a second answer.
+                entry.latest() && entry.demographicNo() == patient,
                 entry.problem() == null ? null : entry.problem().clinical(), entry.url(),
                 readable ? FormUrls.add(entry.url(), "view", "print") : null,
                 readable ? FormUrls.address("/form/nativeExport", entry.formId(), source, entry.demographicNo(), id) : null);

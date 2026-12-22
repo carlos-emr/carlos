@@ -35,10 +35,6 @@ import java.util.stream.Collectors;
  * @param problems sources or handlers that could not be read; an empty list with problems does not mean "no forms"
  */
 public record ChartForms(List<Offer> offered, List<HistoryEntry> records, List<HandlerProblem> problems) {
-    /** Form names as the chart's form lists have always had them: the ones that start with BC first. */
-    public static final Comparator<String> MENU_ORDER =
-            Comparator.comparing((String name) -> !name.startsWith("BC")).thenComparing(Comparator.naturalOrder());
-
     public ChartForms {
         offered = List.copyOf(offered);
         records = List.copyOf(records);
@@ -55,10 +51,14 @@ public record ChartForms(List<Offer> offered, List<HistoryEntry> records, List<H
         }).toList();
     }
 
-    /** Records of each form, newest first. The forms are in the order of the chart's form lists. */
-    public List<List<HistoryEntry>> byForm() {
+    /**
+     * Records of each form, newest first.
+     *
+     * @param order order of the forms by their names
+     */
+    public List<List<HistoryEntry>> byForm(Comparator<String> order) {
         Map<String, List<HistoryEntry>> forms = records.stream().collect(Collectors.groupingBy(HistoryEntry::form, LinkedHashMap::new, Collectors.toList()));
-        return forms.values().stream().sorted(Comparator.comparing(form -> form.getFirst().label(), MENU_ORDER)).toList();
+        return forms.values().stream().sorted(Comparator.comparing(form -> form.getFirst().label(), order)).toList();
     }
 
     /** {@code url} is relative to the context path unless the site registered another address. */

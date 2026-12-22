@@ -236,6 +236,10 @@ Answers that the clinic keeps under a name. A question with two different values
 
 ## Write operations
 
+A write in `behaviour.operations` needs `"load": "demand"`, and the command that invokes it needs a `confirm` step before it.
+
+A write is executed inside the transaction that saves the revision and is recorded in the same receipt, so a repeated request returns the first result and never writes twice. A write that belongs to another system is queued in the delivery table and shown as pending until it is confirmed.
+
 ### `measurement.append@1` (write, `_measurement` w)
 
 In: `type: text`, `value: text`, `date: date`, `instruction?: text`, `comments~: text`.

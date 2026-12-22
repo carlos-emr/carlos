@@ -20,7 +20,9 @@ package io.github.carlos_emr.carlos.managers;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.ConvertToEdoc;
+import io.github.carlos_emr.carlos.documentManager.TicklerAttachmentService;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
@@ -46,6 +48,8 @@ import org.springframework.mock.web.MockHttpServletResponse;
 
 import java.nio.file.Path;
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -139,6 +143,40 @@ class FormsManagerImplUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(() -> manager.getEncounterFormsbyDemographicNumber(loggedInInfo, 123, true, true))
                 .isInstanceOf(HistoryUnavailable.class);
+    }
+
+    @Test
+    void shouldNameAttachedForm_withoutFormsThatCannotBeAttached() {
+        savedForms();
+        site.row(123, "formchf", 12, "2026-10-01", "101", null);
+
+        assertThat(ticklerAttachments().formNamesByFormId(loggedInInfo, 123)).isEqualTo(Map.of("11", "Annual", "12", "Annual"));
+        assertThat(ticklerAttachments().belongsToPatient(loggedInInfo, DocumentType.FORM, 13, null, 123)).isFalse();
+    }
+
+    @Test
+    void shouldGiveAttachedFormNoName_whenAttachableRecordsCannotBeRead() {
+        savedForms();
+        site.row(123, "formchf", 12, "2026-10-01", "101", null);
+        site.failures.put("formAnnual", new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "formAnnual"));
+
+        assertThat(ticklerAttachments().formNamesByFormId(loggedInInfo, 123)).isEmpty();
+        assertThat(ticklerAttachments().belongsToPatient(loggedInInfo, DocumentType.FORM, 12, null, 123)).isTrue();
+    }
+
+    @Test
+    void shouldGiveAttachedFormNoName_whenNothingCanBeRead() {
+        savedForms();
+        for (String source : List.of("formAnnual", "formchf", "closed")) {
+            site.failures.put(source, new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, source));
+        }
+
+        assertThat(ticklerAttachments().formNamesByFormId(loggedInInfo, 123)).isEmpty();
+    }
+
+    /** The tickler list over this manager, because the wrong name came from what the two assumed about each other. */
+    private TicklerAttachmentService ticklerAttachments() {
+        return new TicklerAttachmentService(null, securityInfoManager, null, null, null, null, manager, null, null, null);
     }
 
     @Test

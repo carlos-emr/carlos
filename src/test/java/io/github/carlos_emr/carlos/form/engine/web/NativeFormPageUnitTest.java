@@ -31,6 +31,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
@@ -44,11 +46,16 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenRequest;
 import io.github.carlos_emr.carlos.form.engine.operation.FactSource;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +64,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 /** {@code form/native}: what is asked of the lifecycle, and what the clinician sees when it refuses. */
 @Tag("unit")
@@ -130,6 +139,31 @@ class NativeFormPageUnitTest {
         assertThat(exchange.response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
     }
 
+    /** The clinic's statement is printed with the page and stays off the screen only while the browser accepts its style. */
+    @Test
+    void shouldAllowTheStyleOfTheConfidentialityStatement_asCarlosSendsIt() throws Exception {
+        String key = "confidentiality_statement.v1";
+        String before = CarlosProperties.getInstance().getProperty(key);
+        var page = new MockHttpServletResponse();
+        CarlosProperties.getInstance().setProperty(key, "FAKE statement");
+        try {
+            new PrivacyStatementAppendingFilter().doFilter(new MockHttpServletRequest("GET", "/form/native"), page, (_, response) -> {
+                response.setContentType("text/html;charset=UTF-8");
+                response.getWriter().write("<!doctype html><html></html>");
+            });
+        } finally {
+            if (before == null) CarlosProperties.getInstance().remove(key);
+            else CarlosProperties.getInstance().setProperty(key, before);
+        }
+        String added = page.getContentAsString();
+        assertThat(added).contains("FAKE statement");
+        String style = added.substring(added.indexOf('>', added.indexOf("<style")) + 1, added.indexOf("</style>"));
+
+        String hash = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(style.getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(NativeForm2Action.POLICY).contains("style-src 'self' 'sha256-" + hash + "';");
+    }
+
     @ParameterizedTest
     @CsvSource({"print,true", "history,true", "edit,false"})
     void shouldOpenReadOnly_exceptForAnEditor(String view, boolean readOnly) throws Exception {
@@ -151,6 +185,20 @@ class NativeFormPageUnitTest {
                 List.of(new FormExplanation.Link("Saved records of this form", "/form/nativeHistory?form=fake-visit&demographic_no=7"),
                         new FormExplanation.Link("All forms of this patient", "/encounter/ViewFormlist?demographic_no=7"))));
         verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.UNAVAILABLE), eq(new FormAddress("fake-visit", null, 7, "41")), eq("unavailable"));
+    }
+
+    /** The name alone tells that a patient has such a form. */
+    @Test
+    void shouldNameAForm_onlyToSomebodyWhoMayKnowIt() throws Exception {
+        site.install("fake-hidden", null, new Registration.Access(List.of(new Registration.Privilege("_fakeObject", true, false)), Set.of(), false));
+        refuse(FormRefusal.Code.UNAVAILABLE, "FAKE reason");
+
+        open("form", "fake-hidden", "demographic_no", "7");
+        assertThat(explanation(503).form()).isNull();
+
+        site.grants.add("_fakeObject:r");
+        open("form", "fake-hidden", "demographic_no", "7");
+        assertThat(explanation(503).form()).isEqualTo("FAKE fake-hidden");
     }
 
     @Test

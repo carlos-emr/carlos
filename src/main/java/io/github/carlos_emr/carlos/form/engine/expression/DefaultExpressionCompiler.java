@@ -50,7 +50,9 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
     private static final int LITERAL_DIGITS = 15;
     private static final Set<String> COMPARISONS = Set.of("eq", "ne", "lt", "le", "gt", "ge");
     private static final String FIELD = "field";
+    private static final String RELEASE = "release";
     private static final String ROW = "row";
+    private static final String SAVED_BEFORE = "savedBefore";
     private static final Map<String, ValueType> RECORD = Map.of("isNew", ValueType.BOOLEAN, "isReadOnly", ValueType.BOOLEAN,
             "isLatest", ValueType.BOOLEAN, "created", ValueType.DATE, "edited", ValueType.DATE, "author", ValueType.TEXT,
             "id", ValueType.TEXT, "origin", ValueType.TEXT, "page", ValueType.TEXT);
@@ -111,7 +113,7 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             count(pointer);
             if (source == null || !source.isObject()) return literal(source, pointer);
             if (depth == DEPTH) throw error(Code.LIMIT, pointer, "An expression can be " + DEPTH + " operators deep");
-            var names = source.propertyStream().map(Map.Entry::getKey).filter(name -> !name.equals(FIELD)).toList();
+            var names = source.propertyStream().map(Map.Entry::getKey).filter(name -> !name.equals(FIELD) && !name.equals(RELEASE)).toList();
             if (names.size() != 1) throw error(Code.SCHEMA, pointer, "An expression has exactly one operator");
             var name = names.getFirst();
             var value = source.get(name);
@@ -119,6 +121,8 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             var field = source.get(FIELD);
             if (field != null && !(field.isTextual() && (name.equals("result") || name.equals("var"))))
                 throw error(Code.SCHEMA, pointer + "/field", "Only result and var have a field, which is a name");
+            if (name.equals("record") && SAVED_BEFORE.equals(value.textValue())) return savedBefore(source.get(RELEASE), site, pointer + '/' + RELEASE);
+            if (source.has(RELEASE)) throw error(Code.SCHEMA, pointer + '/' + RELEASE, "Only the record value savedBefore has a release");
             var reference = reference(name, value, field == null ? null : field.textValue(), site, at);
             return reference != null ? reference : operator(name, value, site, at, depth + 1);
         }
@@ -185,6 +189,21 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             var used = kind == Kind.ITEM && site.overGroup && site.scope.column(name) != null ? Kind.COLUMN : kind;
             references.add(new Reference(used, name, field));
             return new Typed(type, frame -> read(frame, source.read(frame.context, name)));
+        }
+
+        /** True for a saved record whose first revision was saved by the earlier program or by a release before this one. */
+        private Typed savedBefore(JsonNode source, Site site, String at) throws SpecException {
+            var release = source == null ? null : Release.of(source.textValue());
+            if (release == null) throw error(Code.SCHEMA, at, "savedBefore needs a release, such as 1.2.0");
+            var own = Release.of(site.scope.release());
+            if (own != null && release.compareTo(own) > 0) throw error(Code.REFERENCE, at, "is higher than the release of the package");
+            references.add(new Reference(Kind.RECORD, SAVED_BEFORE, null));
+            return new Typed(ValueType.BOOLEAN, frame -> {
+                frame.work.spend();
+                if ("".equals(frame.context.record("firstRelease"))) return true;
+                var first = Release.of((String) frame.context.record("firstRelease"));
+                return first == null ? null : first.compareTo(release) < 0;
+            });
         }
 
         private Typed variable(JsonNode value, String field, Site site, String at) throws SpecException {

@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
 
 /** Addresses of the engine's own routes. */
 final class FormUrls {
@@ -33,18 +32,8 @@ final class FormUrls {
     static final String PATIENT_FORMS = "/encounter/ViewFormlist";
 
     /** Spellings of the original addresses. Everything in CARLOS is without an extension now. */
-    static final List<String> EXTENSIONS = List.of(".do", ".jsp", ".html");
 
     private FormUrls() { }
-
-    static String withoutExtension(String path) {
-        return EXTENSIONS.stream().filter(path::endsWith).findFirst().map(end -> path.substring(0, path.length() - end.length())).orElse(path);
-    }
-
-    static String withoutQuery(String address) {
-        int query = address.indexOf('?');
-        return query < 0 ? address : address.substring(0, query);
-    }
 
     /** Menus and old bookmarks encode the registered name twice. A name with a plain percent sign stays as it is. */
     static String decoded(String text) {
@@ -83,7 +72,6 @@ final class FormUrls {
 
     /** Source key of a record that is not numbered by the form itself. Two sources can use the same number. */
     static String foreignSource(FormPlan plan, RecordRef record) {
-        if (record == null || record.source().equals(plan.id()) || record.source().equals(plan.storage().source())) return null;
-        return record.source();
+        return record == null || record.source().equals(plan.numbering()) ? null : record.source();
     }
 }

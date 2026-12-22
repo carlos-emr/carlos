@@ -267,7 +267,7 @@
 2	0	src/main/webapp/WEB-INF/jsp/encounter/decisionSupport/guidelineList.jsp
 1	0	src/main/webapp/WEB-INF/jsp/encounter/echarthistoryprint.jsp
 3	3	src/main/webapp/WEB-INF/jsp/encounter/encounterPrint.jsp
-6	0	src/main/webapp/WEB-INF/jsp/encounter/formlist.jsp
+5	0	src/main/webapp/WEB-INF/jsp/encounter/formlist.jsp
 21	0	src/main/webapp/WEB-INF/jsp/encounter/immunization/Schedule.jsp
 2	0	src/main/webapp/WEB-INF/jsp/encounter/immunization/ScheduleConfig.jsp
 3	0	src/main/webapp/WEB-INF/jsp/encounter/immunization/ScheduleEdit.jsp

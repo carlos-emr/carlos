@@ -104,6 +104,14 @@ class PackageRulesUnitTest {
             /controls/nothing              | {'control': 'text'}              | REFERENCE | | Unknown question
             /controls/birthDate            | {'control': 'checkbox'}          | TYPE      | /layout/controls/birthDate/control | cannot show a question of type date
             /controls/birthDate            | {'number': {'min': 1}}           | TYPE      | /layout/controls/birthDate/number | does not fit
+            /controls/birthDate            | {'date': {'accept': 'partial'}}  | TYPE      | /layout/controls/birthDate/date/accept | holds a full date
+            /controls/birthDate            | {'date': {'accept': 'text'}}     | TYPE      | /layout/controls/birthDate/date/accept | holds a full date
+            /controls/birthDate            | {'date': {'writes': 'yyyy'}}     | TYPE      | /layout/controls/birthDate/date/writes | does not fit "accept": "date"
+            /controls/patientName          | {'date': {'accept': 'partial', 'writes': 'MMM yyyy'}} | TYPE | /layout/controls/patientName/date/writes | does not fit "accept": "partial"
+            /controls/patientName          | {'date': {'accept': 'text', 'writes': 'dd'}} | SCHEMA | /layout/controls/patientName/date/writes | must be one of
+            /controls/patientName          | {'default': 'x'}                 | TYPE      | /layout/controls/patientName/default | belongs to a question whose control is hidden
+            /controls/birthDate            | {'control': 'hidden', 'default': '2026-01-01'} | TYPE | /layout/controls/birthDate/default | does not fit a question of type date
+            /controls/tobaccoNever         | {'control': 'hidden', 'default': 'false'} | TYPE | /layout/controls/tobaccoNever/default | does not fit a question of type boolean
             /controls/patientName          | {'control': 'number'}            | TYPE      | | needs "number"
             /pages/0/items/0/items/0       | {'kind': 'script'}               | SCHEMA    | /layout/pages/0/items/0/items/0/kind | must be one of
             /pages/0/items/0/tag           | 'script'                         | SCHEMA    | | must be one of
@@ -119,6 +127,7 @@ class PackageRulesUnitTest {
             /pages/0/items/1/items/8/when  | {'answerd': 1}                   | SCHEMA    | /layout/pages/0/items/1/items/8/when/answerd | Unknown operator
             /pages/0/items/1/items/8/when  | {'item': 'nothing'}              | REFERENCE | /layout/pages/0/items/1/items/8/when/item | nothing
             /pages/0/items/1/items/8/when  | {'item': 'visitDate'}            | TYPE      | | boolean
+            /pages/0/items/1/items/8/when  | {'record': 'savedBefore', 'release': '1.0.1'} | REFERENCE | /layout/pages/0/items/1/items/8/when/release | higher than the release of the package
             /pages/0/items/1/items/8/items/0/text/text | 'gone'               | REFERENCE | | The wording "gone" is missing in the locale file for en
             /pages/0/items/1/items/8/items/0/text/with | {'year': 1}          | REFERENCE | /layout/pages/0/items/1/items/8/items/0/text | needs a value for {years}
             /pages/0/items/2/items/2/commands/doubleClick/name | 'gone'       | REFERENCE | /layout/pages/0/items/2/items/2/commands/doubleClick | Unknown command "gone"
@@ -200,7 +209,12 @@ class PackageRulesUnitTest {
             /links                         | {'a': {'to': 'http://example.org'}} | SCHEMA   | /links/a/to | must match
             /links                         | {'a': {'to': 'gone'}}            | UNSUPPORTED | /links/a/to | has no link "gone"
             /lifecycle/submissions         | {'save': {}}                     | REFERENCE   | /lifecycle/submissions/save | is a submission of CARLOS
+            /lifecycle/confirmSave         | {'saveExit': 'Save and close?', 'gone': 'Save?'} | REFERENCE | /lifecycle/confirmSave/gone | Unknown submission
+            /lifecycle/confirmSave         | {'text': 'askSave'}              | REFERENCE   | /lifecycle/confirmSave/text | Unknown submission
+            /lifecycle/confirmSave         | 'Save?'                          | SCHEMA      | | must be
+            /lifecycle/confirmSave         | {'save': {'text': 'gone'}}       | REFERENCE   | /lifecycle/confirmSave/save/text | "gone" is missing
             /lifecycle/completeOn          | ['gone']                         | REFERENCE   | /lifecycle/completeOn/0 | Unknown submission
+            /lifecycle                     | {'autosave': {'mode': 'revision'}, 'completeOn': ['save', 'saveExit']} | REFERENCE | /lifecycle/autosave/mode | A timed save is a "save", which completes this form
             """)
     @DisplayName("should refuse behaviour that breaks a rule")
     void shouldRefuse_forBehaviour(String place, String json, Code code, String pointer, String message) {
@@ -229,6 +243,10 @@ class PackageRulesUnitTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             /record/id                     | 'ID; DROP TABLE x'               | SCHEMA    | | must match
+            /record/page                   | {'column': 'last_page', 'codes': {'gone': 'pg1'}} | REFERENCE | /record/page/codes/gone | Unknown page "gone"
+            /record/page                   | {'column': 'last_page', 'codes': {}} | SCHEMA | /record/page/codes | must have
+            /record/page                   | {'column': 'last_page', 'codes': {'map': ''}} | SCHEMA | /record/page/codes/map | must have
+            /record/page                   | {'column': 'remark', 'codes': {'map': 'pg1'}} | REFERENCE | /fields/remark | has another purpose already
             /fields/gone                   | {'column': 'x'}                  | REFERENCE | | Unknown question
             /fields/remark                 | {'column': 'outline'}            | COVERAGE  | | is stored in the same place as "outline"
             /fields/remark                 | {'column': 'demographic_no'}     | REFERENCE | | has another purpose already
@@ -250,7 +268,7 @@ class PackageRulesUnitTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
-            /reports/map/unplaced                      | []                                   | COVERAGE  | /reports/map | "area" is neither printed nor listed
+            /reports/map/unplaced                      | []                                   | COVERAGE  | /reports/map | "area" is not repeated on the paper and not listed
             /reports/map/unplaced/0/print              | 'omit'                               | COVERAGE  | /reports/map/unplaced/0 | needs the reason
             /reports/map/unplaced/-                    | {'item': 'remark', 'label': 'x'}     | COVERAGE  | /reports/map/unplaced/1 | has a place on the paper
             /reports/map/sheets/0/marks/2/when         | {'item': 'gone'}                     | REFERENCE | /reports/map/sheets/0/marks/2/when/item | gone
@@ -270,12 +288,17 @@ class PackageRulesUnitTest {
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             /entries/1/id                  | 'shape-map'                      | REFERENCE | | is used by two entries
             /entries/1/parameters/preset   | 'small'                          | REFERENCE | | is not a value of the parameter
+            /parameters/preset             | {'type': 'integer'}              | REFERENCE | /entries/1/parameters/preset | is not a value of the parameter
+            /parameters/preset             | {'type': 'date'}                 | REFERENCE | /entries/1/parameters/preset | is not a value of the parameter
             /entries/1/parameters/gone     | 'x'                              | REFERENCE | | Unknown parameter
             /entries/0/page                | 'gone'                           | REFERENCE | | Unknown page
             /aliases/paths/1/entry         | 'gone'                           | REFERENCE | | Unknown entry
             /aliases/paths/1/query         | {}                               | REFERENCE | /aliases/paths/1 | is the same address
             /aliases/paths/0/path          | '/form/../admin'                 | SCHEMA    | | not allowed
             /attachable                    | 'gone'                           | REFERENCE | | Unknown report
+            /history/sources/-             | 'shapes2019'                     | REFERENCE | /history/sources/1 | No presentation of the package stores its records in this source
+            /window                        | {'width': 800, 'height': 600}    | SCHEMA    | | unknown entry
+            /chartPrint                    | 'map'                            | SCHEMA    | | unknown entry
             /history/badge                 | {'operation': 'gone'}            | REFERENCE | /history/badge/operation | Unknown operation
             /presentations                 | [{'alternate': 'gone', 'origins': ['x']}] | REFERENCE | /presentations/0/alternate | Unknown alternate
             """)

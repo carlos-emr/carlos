@@ -47,8 +47,8 @@ class SamplePackagesUnitTest {
         assertThat(VISIT.id()).isEqualTo("visit-check");
         assertThat(VISIT.release()).isEqualTo("1.0.0");
         assertThat(VISIT.title()).isEqualTo("FAKE visit check");
-        assertThat(VISIT.manifest()).isEqualTo("a1dc6878aeeab6b035d48876c8df6c17d7956b912c69327ffbc68a10f6b2785e");
-        assertThat(SHAPES.manifest()).isEqualTo("cc374ef13de1f6d4e9965d3905211c5f6004972bfbb31ae33748f306cca8aec9");
+        assertThat(VISIT.manifest()).isEqualTo("adb52e0df31ccb7cd12f26f62a19e03584ee01deed610014ff2cace524fdf0eb");
+        assertThat(SHAPES.manifest()).isEqualTo("90c82e6928cae21bcc7dacd99492ec6688daf9342c61a1d3ca6a0826a2212398");
         assertThat(SHAPES.operations()).containsExactlyInAnyOrder("measurement.history@1", "measurement.append@1");
         assertThat(SHAPES.assets()).containsOnlyKeys("assets/grid.png");
         assertThat(VISIT.locales()).containsOnlyKeys("en", "fr");
@@ -161,6 +161,5 @@ class SamplePackagesUnitTest {
         assertThat(registration.aliasPaths()).hasSize(3);
         assertThat(registration.aliasPaths().get(1).query()).isEqualTo(Map.of("preset", "large"));
         assertThat(registration.entries()).extracting(entry -> entry.menu().offerNew()).containsExactly(true, false);
-        assertThat(registration.width()).isEqualTo(800);
     }
 }

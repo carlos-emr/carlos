@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
@@ -38,11 +39,22 @@ class DeliveryDao implements DeliveryStore {
 
     @Override
     public List<Delivery> find(UUID receipt) {
+        return find("receipt_id = ? ORDER BY delivery_id", receipt.toString());
+    }
+
+    @Override
+    public Optional<Delivery> find(int demographicNo, RecordRef record, String effect) {
+        return find("demographic_no = ? AND record_source = ? AND record_id = ? AND effect_key = ? ORDER BY delivery_id DESC LIMIT 1",
+                demographicNo, record.source(), record.id(), effect).stream().findFirst();
+    }
+
+    /** @param condition constant text of this class */
+    private List<Delivery> find(String condition, Object... values) {
         return jdbc.read(() -> jdbc.sql("""
-                SELECT effect_key, operation, demographic_no, security_no, provider_no, record_source, record_id, delivery_state, LOWER(HEX(command_sha256)), payload, result
-                  FROM native_form_delivery WHERE receipt_id = ? ORDER BY delivery_id""").param(receipt.toString())
-                .query((row, index) -> new Delivery(receipt, row.getString(1), row.getString(2), row.getInt(3), row.getInt(4), row.getString(5),
-                        row.getString(6) == null ? null : new RecordRef(row.getString(6), row.getInt(7)), State.valueOf(row.getString(8)), row.getString(9), row.getString(10), row.getString(11)))
+                SELECT receipt_id, effect_key, operation, demographic_no, security_no, provider_no, record_source, record_id, delivery_state, LOWER(HEX(command_sha256)), payload, result
+                  FROM native_form_delivery WHERE\s""" + condition).params(values)
+                .query((row, index) -> new Delivery(UUID.fromString(row.getString(1)), row.getString(2), row.getString(3), row.getInt(4), row.getInt(5), row.getString(6),
+                        row.getString(7) == null ? null : new RecordRef(row.getString(7), row.getInt(8)), State.valueOf(row.getString(9)), row.getString(10), row.getString(11), row.getString(12)))
                 .list());
     }
 

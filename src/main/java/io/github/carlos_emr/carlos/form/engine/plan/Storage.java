@@ -27,7 +27,7 @@ import java.util.Set;
 /**
  * Storage mapping. For the generic backend everything except {@code backend} and {@code source} is empty.
  *
- * @param source granted source key; for a generic form the source it continues, or null
+ * @param source granted source key, null for a generic form
  */
 public record Storage(Backend backend, String source, RecordColumns record, Map<String, Child> children,
                       Map<String, Field> fields, Map<String, FixedColumn> columns, List<Retained> retained, boolean xmlArchive) {
@@ -42,8 +42,17 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
         CONTINUED
     }
 
+    /** @param page null when the record does not keep the page of its last save */
     public record RecordColumns(String id, String patient, String author, boolean authorPerRevision, Moment created, Moment edited,
-                                String readOnlyColumn, Set<String> editableValues) { }
+                                String readOnlyColumn, Set<String> editableValues, SavedPage page) { }
+
+    /**
+     * Column with the page on which the record was saved last. Every revision writes the code of its page, or copies the stored
+     * one when its page has none. A record opens on the page of its code; another text in the column names no page.
+     *
+     * @param codes code by page id; no code occurs twice
+     */
+    public record SavedPage(String column, Map<String, String> codes) { }
 
     public record Moment(String column, String codec, boolean perRevision, boolean oncePerSecond, String item) { }
 
@@ -63,5 +72,11 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
 
     public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec) { }
 
-    public record Retained(String column, Message label, boolean disclose, Set<String> sources, String defaultValue) { }
+    /**
+     * Column without a question. A recorded value that differs from {@code defaultValue} is always shown to the clinician.
+     *
+     * @param group list in which it is shown
+     * @param defaultValue text that means that nothing was recorded, or null
+     */
+    public record Retained(String column, Message label, KeptGroup group, Set<String> sources, String defaultValue) { }
 }

@@ -219,7 +219,7 @@ class HostilePackageUnitTest {
         assertThat(refusal().toString()).startsWith("SCHEMA assets/storage.json#/backend").contains("Duplicate field");
         shapes().file("assets/storage.json", "{\"format\": 1, \"backend\": \"sql\"}".getBytes(StandardCharsets.UTF_8)).write(directory);
         assertThat(refusal().toString()).startsWith("SCHEMA assets/storage.json#/backend: must be one of");
-        shapes().file("assets/storage.json", "{\"format\": 1, \"backend\": \"generic\", \"continues\": \"\u00e9\"}".getBytes(StandardCharsets.ISO_8859_1)).write(directory);
+        shapes().file("assets/storage.json", "{\"format\": 1, \"backend\": \"generic\", \"\u00e9\": 1}".getBytes(StandardCharsets.ISO_8859_1)).write(directory);
         assertThat(refusal().toString()).isEqualTo("SCHEMA assets/storage.json: is not UTF-8 text");
     }
 

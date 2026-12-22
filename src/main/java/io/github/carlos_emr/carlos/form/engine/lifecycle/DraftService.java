@@ -62,10 +62,11 @@ public class DraftService {
     }
 
     /**
-     * @param old the draft was started from another revision
+     * @param base revision from which the draft was started, null for a new record
+     * @param patch what can still be used of it, empty when that is nothing
      * @param notice what is different, null when it continues exactly the opened record
      */
-    record Offer(AnswerPatch patch, Opening.OldDraft old, String notice) { }
+    record Offer(RecordRef base, AnswerPatch patch, LocalDateTime saved, String notice) { }
 
     /** Keeps the changes of an open editor, or removes them when the patch is empty. */
     @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
@@ -98,13 +99,19 @@ public class DraftService {
             boolean own = Objects.equals(draft.base(), opened);
             if (!own && !isEarlier(plan, demographicNo, draft.base(), record)) continue;
             boolean exact = own && draft.manifest().equals(plan.manifest()) && (record == null || record.fingerprint().equals(draft.fingerprint()));
-            if (exact) return new Offer(draft.patch(), null, null);
+            if (exact) return new Offer(draft.base(), draft.patch(), draft.kept(), null);
             AnswerPatch usable = usable(plan, draft.patch(), own);
             boolean complete = usable.values().size() == draft.patch().values().size() && usable.rows().size() == draft.patch().rows().size();
-            return new Offer(usable.isEmpty() ? null : usable, own ? null : new Opening.OldDraft(draft.base()),
+            return new Offer(draft.base(), usable, draft.kept(),
                     messages.engine(language, complete ? "notice.draftOlder" : "notice.draftPartly", draft.kept().toLocalDate()));
         }
         return null;
+    }
+
+    /** Page of its first change in the order of the form, null when the form has no pages. */
+    static String page(FormPlan plan, AnswerPatch patch) {
+        return plan.questions().values().stream().filter(question -> patch.values().containsKey(question.linkId())
+                || question.group() != null && patch.rows().containsKey(question.group())).map(Question::page).filter(Objects::nonNull).findFirst().orElse(null);
     }
 
     private boolean isEarlier(FormPlan plan, int demographicNo, RecordRef base, StoredRecord record) {

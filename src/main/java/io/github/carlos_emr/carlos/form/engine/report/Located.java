@@ -20,11 +20,14 @@
 package io.github.carlos_emr.carlos.form.engine.report;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.MissingNode;
 import java.util.ArrayList;
 import java.util.List;
 
 /** A node of the reports file and its JSON pointer, which is also the key of the expression compiled from it. */
 record Located(JsonNode node, String pointer) {
+    static final Located NONE = new Located(MissingNode.getInstance(), "");
+
     Located at(String field) {
         return new Located(node.path(field), pointer + '/' + field.replace("~", "~0").replace("/", "~1"));
     }
