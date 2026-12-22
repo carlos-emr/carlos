@@ -972,10 +972,12 @@ export class Session {
         const {data: {draft}, view} = this;
         if (!draft) return;
         this.#isUndecided = true;
+        // Nothing of it fits this record any more. The clinician still decides when it goes, so a save leaves it alone.
+        const isEmpty = ![draft.set, draft.rows].some(part => Object.keys(part).length);
         const hasTimer = this.#autosave.mode !== 'off';
         view.notice('draft', {severity: 'warning', text: say('draft.found', {time: draft.saved ? dateTime(draft.saved) : '?'}), canClose: false,
             more: [draft.notice, hasTimer && say('draft.undecided')].filter(Boolean).map(text => el('p', {text})), actions: [
-                {label: say('draft.restore'), run: () => this.#restoreDraft(draft)},
+                ...isEmpty ? [] : [{label: say('draft.restore'), run: () => this.#restoreDraft(draft)}],
                 {label: say('draft.discard'), run: async () => {
                     const {state, error} = await this.#keep('discard');
                     const isDone = state === 'ok';

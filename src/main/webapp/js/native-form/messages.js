@@ -175,7 +175,7 @@ export const ENGLISH = Object.freeze({
     'draft.found': 'You have unsaved answers from {time}.',
     'draft.restore': 'Use them',
     'draft.discard': 'Discard them',
-    'draft.notDiscarded': 'CARLOS did not confirm that the unsaved answers are discarded. You can still use or discard them.',
+    'draft.notDiscarded': 'CARLOS did not confirm that the unsaved answers are discarded.',
     'draft.undecided': 'Until you decide, new answers in this window are saved only when you press save.',
     'draft.replaces': 'The unsaved answers would replace these answers:',
     'draft.replace': '{question}: {now} becomes {next}',

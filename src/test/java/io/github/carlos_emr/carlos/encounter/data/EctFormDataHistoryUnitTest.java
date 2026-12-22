@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
@@ -38,6 +39,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -158,6 +160,32 @@ class EctFormDataHistoryUnitTest extends CarlosUnitTestBase {
     void shouldAnswerYes_whenARecordIsSaved() {
         assertThat(EctFormData.completion(site.user, "7", "formVisit")).isEqualTo(Completion.YES);
         assertThat(EctFormData.getGroupedPatientFormsFromAllTables(site.user, 7)).hasSize(2);
+    }
+
+    @Test
+    void shouldAnswerYes_whenTheRecordStandsUnderAnEarlierNumber() {
+        site.rows.clear();
+        site.merged.put(7, List.of(8));
+        site.row(8, "formVisit", 22, "2021-09-15", "101", null);
+
+        assertThat(EctFormData.completion(site.user, "7", "formVisit")).isEqualTo(Completion.YES);
+
+        site.locked.add(8);
+        assertThat(EctFormData.completion(site.user, "7", "formVisit")).isNotEqualTo(Completion.NO).isEqualTo(Completion.WITHHELD);
+    }
+
+    /** By the rule of the author and by a right that the clinic asks for. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldNotAnswerNo_whenTheUserMayNotSeeTheRecord(boolean authorOnly) {
+        site.describe("strict", new HistorySource.Access(authorOnly ? List.of() : List.of("_fakeExtra"), Set.of(), authorOnly), HistorySource.Listing.LISTED);
+        assertThat(EctFormData.completion(site.user, "7", "strict")).isEqualTo(Completion.NO);
+
+        site.row(7, "strict", 5, "2021-01-01", "999", null);
+        assertThat(EctFormData.completion(site.user, "7", "strict")).isNotEqualTo(Completion.NO).isEqualTo(Completion.WITHHELD);
+        if (!authorOnly) return;
+        site.row(7, "strict", 6, "2021-01-02", "101", null);
+        assertThat(EctFormData.completion(site.user, "7", "strict")).isEqualTo(Completion.YES);
     }
 
     @ParameterizedTest

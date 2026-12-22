@@ -26,6 +26,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -39,6 +40,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -273,11 +275,91 @@ class LabResultsOperationTest {
 
         var reason = "another result of that day does not count, because the laboratory marked it as ";
         assertThat(daily.rows()).extracting(row -> row.get("id"), row -> row.get("value"), row -> row.get("issue"), row -> said(row.get("reason"))).containsExactly(
-                tuple("2", "2.6", null, reason + "\"not obtainable\""), tuple("3", "2.4", null, reason + "\"wrong\""), tuple("6", null, "several", null));
+                tuple("2", "2.6", null, reason + "\"not obtainable\""), tuple("3", "2.4", null, reason + "\"wrong\""), tuple("6", null, "several", reason + "\"wrong\""));
         assertThat(daily.rows()).noneMatch(row -> row.containsKey("reported"));
         assertThat(told(daily)).isEqualTo("INR from 2026-02-01: another result of that day does not count, because the laboratory marked it as \"not obtainable\"."
                 + " INR from 2026-02-02: another result of that day does not count, because the laboratory marked it as \"wrong\".");
         assertThat(told(results.execute(fixture.reading(), Map.of("codes", List.of("INR"))))).as("every result has a row").isNull();
+    }
+
+    private List<List<Object>> reasons(boolean isDaily) throws Exception {
+        return read(Map.of("codes", List.of("INR"), "onePerDay", isDaily)).stream().map(row -> Arrays.asList(row.get("id"), row.get("value"), row.get("issue"), row.get("reason"), row.get("reported"))).toList();
+    }
+
+    /** Report 500 has the result, 501 takes it back, and 502 brings another one. */
+    @Test
+    @DisplayName("COR-199: should name a withdrawal by itself where the result says only that it must be looked up")
+    void shouldNameTheWithdrawal_whenTheResultCannotSayIt() throws Exception {
+        when(reports.reports(anySet())).thenReturn(Map.of("500", LocalDateTime.of(2026, 2, 3, 9, 0), "501", LocalDateTime.of(2026, 2, 5, 9, 0), "502", LocalDateTime.of(2026, 2, 7, 9, 0)));
+        var shared = Arrays.<Object>asList("1", null, "unverified", null, null);
+        var wrong = Arrays.<Object>asList("2", null, "withdrawn", "the laboratory marked it as \"wrong\"", null);
+        for (boolean isDaily : List.of(false, true)) {
+            reported(from(500, 1, "2.4", "F", true), from(501, 2, "2.4", "W", false));
+            assertThat(reasons(isDaily)).containsExactly(shared, wrong);
+            reported(from(500, 1, "2.4", "F", true), from(501, 2, "2.4", "W", true));
+            assertThat(reasons(isDaily)).as("both must be looked up").containsExactly(shared, Arrays.asList("2", null, "unverified", null, null));
+            reported(from(500, 1, "2.4", "F", true), from(500, 2, "clotted", "X", true), from(501, 3, "2.4", "F", false), from(501, 4, "clotted", "X", false));
+            assertThat(reasons(isDaily)).as("the report that is named has both").containsExactly(shared, Arrays.asList("3", "2.4", null, null, null));
+        }
+        reported(from(500, 1, "2.4", "F", true), from(501, 2, "2.4", "W", false), from(502, 3, "2.9", "F", false));
+        assertThat(reasons(false)).containsExactly(shared, wrong, Arrays.asList("3", "2.9", null, null, null));
+        assertThat(reasons(true)).containsExactly(shared, Arrays.asList("3", "2.9", null, "another result of that day does not count, because the laboratory marked it as \"wrong\"", null));
+    }
+
+    @Test
+    @DisplayName("COR-199: should name the withdrawal of a result that the laboratory blocked")
+    void shouldNameTheWithdrawal_ofABlockedResult() throws Exception {
+        filed(1, "FAKE-HbA1c", "0.07", "lab_no", "88", "olis_status", "F", "blocked", "BLOCKED");
+        filed(2, "FAKE-HbA1c", "0.07", "lab_no", "89", "olis_status", "W");
+        for (boolean isDaily : List.of(false, true)) {
+            assertThat(read(Map.of("codes", List.of("FAKE-HbA1c"), "origin", "measurements", "onePerDay", isDaily))).extracting(row -> row.get("id"), row -> row.get("issue"), row -> row.get("reason"))
+                    .containsExactly(tuple("1", "blocked", null), tuple("2", "withdrawn", "the laboratory marked it as \"wrong\""));
+        }
+    }
+
+    /** A laboratory that files no status still says it when it corrects a result or takes one back. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"none", "''", "' '"})
+    @DisplayName("COR-199: should say what another report says about a result without a status")
+    void shouldGiveTheReason_forAResultWithoutAStatus(String stored) throws Exception {
+        when(reports.reports(Set.of("500", "501"))).thenReturn(Map.of("500", LocalDateTime.of(2026, 2, 3, 9, 0), "501", LocalDateTime.of(2026, 2, 5, 9, 0)));
+        for (boolean isDaily : List.of(false, true)) {
+            reported(from(500, 1, "2.4", stored, false), from(501, 2, "2.4", "W", false));
+            assertThat(reasons(isDaily)).containsExactly(Arrays.asList("1", null, "withdrawn", "the laboratory later marked it as \"wrong\"", "2.4"));
+        }
+        reported(from(500, 1, "2.4", stored, false), from(501, 2, "3.1", "C", false));
+        assertThat(reasons(false)).containsExactly(Arrays.asList("1", null, "replaced", "the laboratory has corrected it to \"3.1 ratio\"", "2.4"), Arrays.asList("2", "3.1", null, null, null));
+        assertThat(reasons(true)).containsExactly(Arrays.asList("2", "3.1", null, null, null));
+    }
+
+    /** The other result of the day is at 14:00. In the second and the last example nobody knows when the two reports about 08:30 were sent. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "-", value = {
+            "F clotted|-|F 5.2|several|-",
+            "C 3.1|F 2.9|F 5.2|several|-",
+            "F 5.2|-|F clotted|several|-",
+            "A 5.1|-|F 5.2|several|-",
+            "F clotted|-|X 9.9|value|another result of that day does not count, because the laboratory marked it as \"not obtainable\"",
+            "C 3.1|F 2.9|-|unclear|a report has \"2.9 ratio\" for the same time, and it is not clear which one counts",
+            "C 3.1|F 2.9|W 9.9|unclear|a report has \"2.9 ratio\" for the same time, and it is not clear which one counts; another result of that day does not count, because the laboratory marked it as \"wrong\""})
+    @DisplayName("should not let one doubtful result stand for the whole day")
+    void shouldSayThatTheDayHasSeveral_besideADoubtfulResult(String first, String second, String afternoon, String issue, String reason) throws Exception {
+        var rows = new ArrayList<Reported>();
+        for (var written : Arrays.asList(first, second, afternoon)) {
+            if (written == null) continue;
+            var parts = written.split(" ");
+            int id = rows.size() + 1;
+            rows.add(new Reported(Integer.toString(id), "INR", LocalDateTime.parse(written.equals(afternoon) ? "2026-02-01T14:00" : "2026-02-01T08:30"), parts[1], "ratio", "0.9-1.1", "H", parts[0],
+                    Integer.toString(500 + id), false));
+        }
+        reported(rows.toArray(Reported[]::new));
+
+        assertThat(read(INR)).singleElement().satisfies(row -> {
+            assertThat(row).containsEntry("id", "1").containsEntry("issue", issue).doesNotContainKey("value");
+            assertThat(row.get("reason")).isEqualTo(reason);
+            // The number of one of several results would look like the only one.
+            assertThat(row.containsKey("reported")).isEqualTo(issue.equals("unclear"));
+        });
     }
 
     @Test

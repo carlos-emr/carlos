@@ -451,7 +451,8 @@ class FormLifecycleIntegrationTest {
         OpenedForm newest = site.lifecycle.open(other, otherSession, request("latest"));
         assertThat(newest.record().ref().id()).isGreaterThan(id);
         assertThat(newest.draft().patch().values()).isEqualTo(values("edgeLeft", "7"));
-        assertThat(newest.notices()).isNotEmpty();
+        assertThat(newest.draft().notice()).startsWith("You have unsaved work from ").contains("was started from another version of this record or form");
+        assertThat(newest.notices()).as("the sentence goes with the offer").isEmpty();
         SaveOutcome merged = site.lifecycle.save(other, otherSession, edit(newest.token()).set("edgeLeft", "7").request());
         assertThat(merged.record().answers().values()).containsEntry("shapeSize", Answer.of("2")).containsEntry("edgeLeft", Answer.of("7")).containsEntry("edgeTop", Answer.of("3"));
         assertThat(count("native_form_draft")).isZero();

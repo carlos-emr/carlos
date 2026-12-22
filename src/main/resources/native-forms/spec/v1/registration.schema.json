@@ -95,7 +95,7 @@
       "properties": {
         "sources": {"$comment": "Trusted source keys whose history belongs to this form. A site grants them separately.",
                     "type": "array", "uniqueItems": true, "maxItems": 16, "items": {"$ref": "common.schema.json#/$defs/id"}},
-        "badge": {"$comment": "Declared operation with fixed input and the output 'linked'. The chart marks the newest record while no row is linked, and says so when it could not find out.",
+        "badge": {"$comment": "Declared operation with fixed input and the output 'linked'. With the input 'linkedOnly' this has to be true, because a list of all ends at its limit. The chart marks the newest record while no row is linked, and says so when it could not find out.",
                   "type": "object", "additionalProperties": false, "required": ["operation"],
                   "properties": {"operation": {"$ref": "common.schema.json#/$defs/id"}}}
       }

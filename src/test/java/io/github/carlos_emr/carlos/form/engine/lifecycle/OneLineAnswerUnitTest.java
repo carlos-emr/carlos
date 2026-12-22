@@ -45,7 +45,7 @@ class OneLineAnswerUnitTest {
                 {"id": "number", "type": "text", "text": "FAKE number", "readOnly": true}, {"id": "note", "type": "text", "text": "FAKE note"}]}],
              CONTROLS "behaviour": {
                "prefill": [{"item": "name", "value": {"fact": "patient.name"}}],
-               "live": {"phone": {"fact": "patient.phone"}},
+               "live": [{"item": "phone", "value": {"fact": "patient.phone"}}],
                "chartRefresh": {"mode": "offer", "message": "FAKE the chart is different", "items": [{"item": "name", "value": {"fact": "patient.name"}}]},
                "effects": [{"id": "number", "operation": "fake.number@1", "on": ["save"], "input": {}, "assign": {"number": {"var": "row", "field": "id"}}}]}}
             """;

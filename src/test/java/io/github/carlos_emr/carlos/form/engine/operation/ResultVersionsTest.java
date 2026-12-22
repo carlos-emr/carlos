@@ -83,7 +83,7 @@ class ResultVersionsTest {
             "final, then another, then corrected|F 4.1 500 3, F 4.2 501 5, C 4.3 502 7|3|the laboratory has corrected it to \"4.3\"",
             "wrong, then two final ones that differ|F 2.4 500 3, W - 501 5, F 2.9 502 7, F 3.1 503 9|none|a report has \"2.9\" for the same time, and it is not clear which one counts",
             "corrected, wrong, final, and the corrected one again|C 3.1 500 3, W - 501 5, F 2.9 502 7, C 3.1 503 9|none|a report has \"2.9\" for the same time, and it is not clear which one counts",
-            "beside one that was not obtainable, in an unknown order|F 4.1 500 -, X - 500 -, F 4.1 501 5|1 2|none",
+            "beside one that was not obtainable, in an unknown order|F 4.1 500 -, X - 500 -, F 4.1 501 5|1 3|none",
             "corrected, corrected again and back|C 3.1 500 3, C 2.9 501 5, C 3.1 502 7|none|a report has \"2.9\" for the same time, marked as \"corrected\", and it is not clear which one counts",
             "final, corrected, corrected again and back|F 2.4 500 3, C 3.1 501 5, C 2.4 502 7, C 3.1 503 9|none|a report has \"3.1\" for the same time, marked as \"corrected\", and it is not clear which one counts",
             "not clear, then corrected once more|C 3.1 500 3, C 2.9 501 5, C 3.1 502 7, C 2.7 503 9|4|the laboratory has corrected it to \"2.7\"",

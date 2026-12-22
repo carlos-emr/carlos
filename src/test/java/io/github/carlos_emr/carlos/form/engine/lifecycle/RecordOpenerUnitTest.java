@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.one;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -55,6 +56,7 @@ import org.springframework.mock.web.MockHttpSession;
 @Tag("unit")
 class RecordOpenerUnitTest {
     private static final String FORM = "fake-order";
+    private static final String UNUSABLE = "You have unsaved work from 2026-03-10 that was started from another version of this record or form. None of it fits this version, so it cannot be used here.";
     private static final String TEMPLATE = """
             {"id": "fake-order", "pages": [
                {"items": [{"id": "name", "type": "string", "text": "FAKE name", "readOnly": true}, {"id": "clinician", "type": "string", "text": "FAKE clinician"},
@@ -715,8 +717,42 @@ class RecordOpenerUnitTest {
 
         OpenedForm opened = site.open(FORM, "2");
 
-        assertThat(opened.draft()).isNull();
-        assertThat(texts(opened)).singleElement().asString().startsWith("You have unsaved work from 2026-03-10");
+        assertThat(opened.draft().patch().isEmpty()).isTrue();
+        assertThat(opened.draft().isOlder()).isTrue();
+        assertThat(opened.draft().notice()).isEqualTo(UNUSABLE + " It has answers to: FAKE phone.");
+        assertThat(texts(opened)).as("the sentence goes with the offer").isEmpty();
+    }
+
+    /** Rows of another revision are never carried over. They are the work of the clinician all the same, and only the clinician throws it away. */
+    @Test
+    void shouldLeaveADraftOfRowsAlone_untilTheClinicianDiscardsIt() throws FormRefusal {
+        site.install("""
+                {"id": "fake-order", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"},
+                   {"id": "drugs", "type": "group", "text": "FAKE drugs", "items": [{"id": "drug", "type": "string", "text": "FAKE drug"}]}]}]}
+                """);
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
+        String slow = site.open(FORM, "1").token();
+        site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));
+        site.lifecycle.draft(site.user, site.session, slow, new AnswerPatch(Map.of(), Map.of("drugs", List.of(row("new-1", "drug", "FAKE one"), row("new-2", "drug", "FAKE two")))));
+
+        OpenedForm opened = site.open(FORM, "2");
+        assertThat(opened.draft().patch().isEmpty()).isTrue();
+        assertThat(opened.draft().notice()).isEqualTo(UNUSABLE + " It has answers to: FAKE drugs.");
+        SaveOutcome saved = site.save(edit(opened.token()).set("note", "FAKE three").keepDraft());
+        assertThat(site.drafts()).hasSize(1);
+
+        site.lifecycle.draft(site.user, site.session, saved.token(), null);
+        assertThat(site.drafts()).isEmpty();
+    }
+
+    @Test
+    void shouldNameNoQuestion_whenTheFormHasNoneOfThemAnyMore() throws FormRefusal {
+        draft(site.open(FORM, "new").token(), "note", "FAKE unsaved");
+        site.install("""
+                {"id": "fake-order", "pages": [{"items": [{"id": "other", "type": "text", "text": "FAKE other"}]}]}
+                """);
+
+        assertThat(site.open(FORM, "new").draft().notice()).isEqualTo(UNUSABLE);
     }
 
     /** A form that was only read, or whose changes were all taken back, leaves nothing that would be offered at the next opening. */

@@ -92,9 +92,8 @@ public class MessageComposer {
     public String text(FormPlan plan, String language, Message message, EvaluationContext context) {
         if (message == null) return null;
         if (message.literal() != null) return message.literal();
-        if (message.value() != null) {
-            return value(language, message.value(), context);
-        }
+        Expression shown = message.value();
+        if (shown != null) return value(language, shown, context);
         String text = words(plan, language, message.key());
         return fill(text == null ? message.key() : text, place -> {
             var expression = message.with().get(place);
