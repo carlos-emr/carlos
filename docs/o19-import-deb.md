@@ -134,6 +134,40 @@ unmapped fields requires a compatible clinical destination before transfer.
 If an earlier import archived these rows, retain that archive and assess the
 old and live versions in isolation before any recovery.
 
+**Rourke 2009 from a BC database of OSCAR 19.** The table `formRourke2009` that
+the file `OscarBC19.sql` creates has 813 columns, and CARLOS has 1,227. 288
+columns of the source have no place in CARLOS. If this table has a saved visit,
+the import stops at its checks and copies nothing; keep the source database.
+702 answers of the form were never stored by OSCAR 19 in such a table, without a
+message, and no import can bring them back.
+
+**The dry run does not report this** up to carlos-ctl 1.5.5. Version 1.6.0, which
+is not published yet, names the table in the dry run, and its verdict is then
+`no-go`. With an older version, look at the OSCAR database yourself before you
+plan the change-over:
+
+```sql
+SELECT COUNT(*) FROM formRourke2009;
+SELECT COUNT(*) FROM information_schema.columns
+WHERE table_schema = DATABASE() AND table_name = 'formRourke2009';
+```
+
+The first number is the number of saved visits, the second the number of columns.
+At least one visit and 813 columns mean that the import will stop. A database that
+went through the updates of 2011 has 1,227 columns and is not concerned.
+
+This was run on 22 December 2026 with a FAKE database made from `OscarBC19.sql`
+with one saved visit (carlos-ctl commit 75c75e9; version 1.5.5 has the same check,
+read). The dry run did not name the table. The import ended with
+`formRourke2009: source columns without a clinical destination: 288`, and nothing
+was copied. With the state of 1.6.0 (commit 05724477) the dry run named the table
+and ended with exit code 2, and CARLOS was not changed.
+
+The same database **without a saved visit** passed all checks of 1.6.0, and its
+tables were copied. That run stopped later, because files of the installed
+package were missing on the test computer. So a complete import of such a
+database has not been shown yet. Nothing was run with the database of a clinic.
+
 ### Beta8 package pair and a beta7 import already in progress
 
 CARLOS `2026.08.0-beta8` pairs with `carlos-ctl` 1.3.3 and schema manifest
