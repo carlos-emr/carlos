@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.Remark;
 import io.github.carlos_emr.carlos.form.engine.operation.ResultVersions.Objection;
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.Date;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -85,6 +86,14 @@ record ChartReading(Measurement measurement, Date observed, String unit, ResultS
 
     boolean isWithdrawn() {
         return status != null && status.isWithdrawn();
+    }
+
+    boolean isUnfinished() {
+        return status != null && status.isUnfinished();
+    }
+
+    boolean hasTimeOf(ChartReading other) {
+        return Objects.compare(observed, other.observed, Comparator.nullsFirst(Comparator.<Date>naturalOrder())) == 0;
     }
 
     /** Whether the clinician has to hear of it beside {@code offered}. The usual way from a preliminary result to the final one is no news. */

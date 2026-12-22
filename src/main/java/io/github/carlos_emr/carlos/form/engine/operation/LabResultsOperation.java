@@ -46,8 +46,9 @@ import org.springframework.stereotype.Component;
  * Finished laboratory results of the named tests, oldest first. A result that must be looked up in the report has an
  * {@code issue} and no value: {@code unverified} (the report is also in another chart), {@code blocked}, {@code status}
  * (nobody knows whether it is final), {@code date}, {@code value} (not a number although {@code numeric} is asked for),
- * {@code several} (one day has different results), {@code withdrawn} (the laboratory took it back), or {@code replaced} or
- * {@code unclear} because of another report about the same test and time, see {@link ResultVersions}.
+ * {@code several} (one day has results of different times or with different values), {@code withdrawn} (the laboratory took
+ * it back), or {@code replaced} or {@code unclear} because of another report about the same test and time, see
+ * {@link ResultVersions}.
  */
 @Component
 class LabResultsOperation extends ClinicalOperation {
@@ -96,10 +97,17 @@ class LabResultsOperation extends ClinicalOperation {
 
         /** @param withdrawn results of the same day that the laboratory took back */
         Result beside(List<Result> withdrawn) {
-            return withdrawn.isEmpty() ? this : doubtful(null, Remark.of("result.sameDay", withdrawn.stream().map(Result::reason).distinct().toList()));
+            if (withdrawn.isEmpty()) return this;
+            var others = Remark.of("result.sameDay", withdrawn.stream().map(Result::reason).distinct().toList());
+            return doubtful(issue, reason == null ? others : Remark.of("result.bothReasons", reason, others));
         }
 
-        /** What is known to be doubtful already stays so. */
+        /** Whether another result speaks against this one. Then the reason makes sense only with the number that does not count. */
+        private boolean isReported() {
+            return !status.isWithdrawn() && (isWithdrawn() || ResultVersions.Objection.REPLACED.equals(issue) || ResultVersions.Objection.UNCLEAR.equals(issue));
+        }
+
+        /** One of a shared or blocked report stays so: it has to be looked up there. */
         Result compared(ResultVersions.Objection other) {
             if (issue != null) return this;
             if (status.isWithdrawn()) return doubtful(ResultVersions.Objection.WITHDRAWN, status.withdrawal());
@@ -111,7 +119,7 @@ class LabResultsOperation extends ClinicalOperation {
             // Somebody else's report says nothing about this patient.
             if (!"unverified".equals(issue)) row.put("date", day()).text("status", status.name()).put("statusText", status.words());
             // The number of a withdrawn result can be the one of another patient.
-            if (reason != null) row.put(REASON, reason).text("reported", issue == null || status.isWithdrawn() ? null : value);
+            if (reason != null) row.put(REASON, reason).text("reported", isReported() ? value : null);
             return issue != null ? row.map() : row.text("value", value).text("unit", unit).text("range", range).text("abnormal", abnormal).map();
         }
 
@@ -128,7 +136,7 @@ class LabResultsOperation extends ClinicalOperation {
         var found = new ArrayList<Result>();
         if (!"measurements".equals(origin)) reported.read(context.demographicNo(), input.texts("codes")).forEach(one -> found.add(new Result(one.id(), one.code(), null,
                 one.time(), one.value(), one.unit(), one.range(), one.abnormal(), ResultStatus.of(one.status()), one.report(), "reports",
-                one.shared() ? "unverified" : Row.blankToNull(one.status()) == null ? "status" : null, null)));
+                one.shared() ? "unverified" : null, null)));
         var all = compared(found, reported::reports);
         if (!"reports".equals(origin)) all.addAll(compared(filed(context.demographicNo(), input.texts("codes")), reported::messages));
 
@@ -147,10 +155,19 @@ class LabResultsOperation extends ClinicalOperation {
     private static List<Result> compared(List<Result> results, Function<Set<String>, Map<String, LocalDateTime>> sent) {
         var objections = ResultVersions.objections(results.stream().map(one -> new ResultVersions.Version(one.id(), one.code().toUpperCase(Locale.ROOT), one.laboratoryCode(), one.time(),
                 "unverified".equals(one.issue()) || "blocked".equals(one.issue()) ? null : Row.blankToNull(one.value()), Row.blankToNull(one.unit()), one.status(), one.labId())).toList(), sent);
-        // Beside a result of the same time, a withdrawn one says nothing more: that result has the reason, or its report has both.
-        var told = results.stream().filter(one -> one.time() != null && !one.status().isUnfinished() && !one.status().isWithdrawn()).map(Result::test).collect(Collectors.toSet());
-        return results.stream().filter(one -> !one.status().isUnfinished() && !(one.status().isWithdrawn() && told.contains(one.test())))
+        var given = results.stream().filter(one -> one.time() != null && !one.status().isUnfinished() && !one.status().isWithdrawn()).collect(Collectors.groupingBy(Result::test));
+        return results.stream().filter(one -> !one.status().isUnfinished() && !(one.status().isWithdrawn() && isToldBy(given.getOrDefault(one.test(), List.of()), one)))
                 .map(one -> one.compared(objections.get(one.id()))).collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    /**
+     * Whether a withdrawn result needs no row of its own, because its report also has a result or the others have the reason. One that
+     * must be looked up anyway does not say that the laboratory took it back.
+     *
+     * @param given the results of the same test and time that have a row
+     */
+    private static boolean isToldBy(List<Result> given, Result withdrawn) {
+        return given.stream().anyMatch(one -> Objects.equals(one.labId(), withdrawn.labId())) || !given.isEmpty() && given.stream().allMatch(one -> one.issue() == null);
     }
 
     /** Results that CARLOS filed as measurements when the report arrived. */
@@ -172,8 +189,9 @@ class LabResultsOperation extends ClinicalOperation {
 
     private static Result check(Result one, LocalDate today, boolean numeric) {
         if (one.issue() != null) return one;
-        // Some laboratories never file a status, so an absent one is only named. One that nobody understands has to be looked up.
-        if (one.status().words() != null) return one.doubtful("status");
+        // Some laboratories never file a status beside a measurement, so there an absent one is only named. In a report it has to be
+        // looked up, like one that nobody understands.
+        if (one.status().words() != null || "reports".equals(one.origin()) && ResultStatus.UNKNOWN.equals(one.status().name())) return one.doubtful("status");
         if (one.day() == null || one.day().getYear() < 1900 || one.day().isAfter(today)) return one.doubtful("date");
         var value = Row.blankToNull(one.value());
         return value == null || numeric && !NUMBER.matcher(value).matches() ? one.doubtful("value") : one;
@@ -197,9 +215,11 @@ class LabResultsOperation extends ClinicalOperation {
         if (withdrawn.size() == same.size()) return withdrawn.getFirst();
         var others = same.stream().filter(one -> !one.isWithdrawn()).toList();
         var first = others.getFirst();
-        var doubtful = others.stream().filter(one -> one.issue() != null).findFirst();
-        if (doubtful.isPresent()) return doubtful.get();
-        return others.stream().allMatch(one -> one.value().strip().equals(first.value().strip()) && one.time().equals(first.time())) ? first.beside(withdrawn) : first.doubtful("several");
+        // A doubtful result speaks for its own time only. One of another time is another result, also when it is valid.
+        if (!others.stream().allMatch(one -> Objects.equals(one.time(), first.time()))) return first.doubtful("several").beside(withdrawn);
+        var shown = others.stream().filter(one -> one.issue() != null).findFirst()
+                .orElseGet(() -> others.stream().allMatch(one -> one.value().strip().equals(first.value().strip())) ? first : first.doubtful("several"));
+        return shown.beside(withdrawn);
     }
 
     /** A form can show or take over no more than the value, so what is said beside one is told here as well. */

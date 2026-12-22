@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -66,14 +67,23 @@ class MeasurementLatestOperation extends MeasurementRead {
     /** The latest one that nothing speaks against. It names the others of its day and of later days, and those whose day nobody knows. */
     private static Optional<ChartReading> latest(List<ChartReading> newest) {
         var offered = newest.stream().filter(reading -> reading.objection() == null).findFirst();
-        // One that another report speaks against tells the clinician about both.
-        if (offered.isEmpty()) return newest.stream().filter(reading -> !reading.isWithdrawn()).findFirst().or(() -> newest.stream().findFirst());
+        if (offered.isEmpty()) return doubtful(newest);
         int at = newest.indexOf(offered.get());
         var others = IntStream.range(0, newest.size()).filter(other -> newest.get(other).isMissedBeside(offered.get(), other < at))
                 .mapToObj(other -> newest.get(other).leftOut()).distinct().toList();
         if (others.isEmpty()) return offered;
         return Optional.of(offered.get().remarking(others.size() <= MOST_TOLD ? OperationResult.Remark.of("result.others", others)
                 : OperationResult.Remark.of("result.othersMore", others.subList(0, MOST_TOLD), others.size() - MOST_TOLD)));
+    }
+
+    /**
+     * The latest one, with what speaks against it. One that another report speaks against tells the clinician about both. One that is
+     * not finished knows only a finished one of its time, and not whether that one counts, so the finished one tells it.
+     */
+    private static Optional<ChartReading> doubtful(List<ChartReading> newest) {
+        var kept = newest.stream().filter(reading -> !reading.isWithdrawn()).toList();
+        if (kept.isEmpty()) return newest.stream().findFirst();
+        return kept.stream().filter(reading -> reading.hasTimeOf(kept.getFirst())).min(Comparator.comparing(ChartReading::isUnfinished));
     }
 
     /** It is the one that a form would suggest, so the clinician is told why nothing is there. */
