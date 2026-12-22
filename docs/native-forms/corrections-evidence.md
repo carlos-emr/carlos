@@ -68,11 +68,25 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Source: The 2003 edition of the form counts calendar days.
 * How it was checked: Lines opened in all three. Replayed in node: in Toronto and Vancouver time 84 start days of 2025 (10 March to 1 June) are one day early; in Regina none. By the time zone data on this machine British Columbia no longer changes its clocks from 2026 on, so there only older records are affected.
 
-### COR-14 · BC antenatal record 2020: gestational age button
+### COR-14 · BC antenatal record, all four editions: gestational age button
 
 * `var offset;` gets a value only when the difference is above 0: OSCAR 19 `js/formBCAR2020Record.js` 1033–1045, original CARLOS 1062–1074, OSCAR Pro 1043–1055.
 * Source: Eurostat glossary, Gestational age (definition of the World Health Organization): “Gestational age is expressed in completed days or completed weeks”; 280 to 286 completed days count as 40 weeks. https://ec.europa.eu/eurostat/statistics-explained/index.php?title=Glossary:Gestational_age
 * How it was checked: Lines opened in all three; replayed in node.
+* The editions 2003, 2007 and 2012, `calcWeek`: OSCAR 19 `formbcarpg2.jsp` 692 and `formbcarpg3.jsp` 686, `formbcar2007pg2.jsp` 674 and `formbcar2007pg3.jsp` 658, `formbcar2012pg2.jsp` 721 and `formbcar2012pg3.jsp` 662; original CARLOS 746, 740, 737, 719, 780 and 776; OSCAR Pro 694, 688, 676, 660, 723 and 664. It was replayed in node for one page of each edition in the three programs: six days before the first day gives “-1w+-6”, the first day “0w+0”, ten days later “1w+3”.
+
+### COR-102 · BC antenatal record 2003, 2007 and 2012: due date behind the gestational age
+
+* `calcWeek`, lines as in COR-14. The first day of the pregnancy is written into the script when the page is made, from the stored due date (OSCAR 19 `formbcarpg2.jsp` 693–701). The box `c_EDD` stands on the same page and can be changed (1166). Without a stored due date the function is empty.
+* Source: The form contradicts itself: the age and the due date on the same page do not belong together.
+* How it was checked: Lines opened for one page of each edition in all three programs. Not run in a browser.
+
+### COR-103 · BC antenatal record 2003, 2007 and 2012: change of units
+
+* `wtEnglish2Metric`: OSCAR 19 `formbcarpg2.jsp` 197, `formbcar2007pg1.jsp` 213, `formbcar2012pg1.jsp` 176, and on other pages; `htEnglish2Metric`: 209, 227 and 190; `convertWeightUnits`: `formbcar2007pg1.jsp` 346, `formbcar2012pg1.jsp` 304. Original CARLOS: 267, 301 and 255; 280, 316 and 268; 441 and 392. OSCAR Pro: 199, 215 and 177; 211, 229 and 191; 348 and 305.
+* The check for a number stands in the height function, but it is switched off as a comment (OSCAR 19 `formbcarpg2.jsp` 221).
+* Source: An empty box is not a weight of 0, and “NaN” is no measurement.
+* How it was checked: The functions of the three programs were run in node with a stand-in page and gave the same results. Empty weight: “Are you sure you want to change  pounds to 0kg?”, then 0. Height 5'x: “NaN” after the same kind of question. Birth weight, change of unit: empty gives 0.000 and “about 3” gives NaN, both without a question.
 
 ### COR-15 · BC labour and birth summary, both editions: time from rupture of membranes to birth
 
@@ -121,6 +135,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Lines opened for the narrowest: TSH of the BC antenatal record 2007: `maxlength` 255 on the page, original CARLOS `formbcar2007pg2.jsp` 1523–1526, OSCAR 19 1298, column of 3 characters, `oscarinit_bc.sql` 2015. (The edition 2012 has a column of 10.) Annual health review, second edition: no limit on the page, OSCAR 19 `formannualfemaleV2.jsp` 341–361 and `formannualmaleV2.jsp` 336–351, original CARLOS 355–375 and 352–367, columns of 4 and 7 characters, `oscarinit.sql` 4736–4740.
 * Annual health review, second edition, women and men, in a browser in original CARLOS, Ontario, with made-up patients: weight 102.5 was stored as “102.”, height 170.5 as “170.” and waist 101.5 as “101.”. The save gave no message. The form that was opened again and the printed page showed the cut numbers too. Whole numbers (72, 168, 84) and blood pressures (180/110, 120/100) were stored completely. OSCAR 19 was not run with this form.
 * The cut of a TSH of 10.5 follows from the width of the column. It was not run.
+* BC antenatal record 2003, type of an earlier delivery: the page itself offers “Vacuum and Forceps” and “Forceps Trial and C-section” (OSCAR 19 `formbcarpg1.jsp` 607 and 612), but the column holds 15 characters (`oscarinit_bc.sql` 1029). The editions 2007 and 2012 have 30. Read, not run.
 
 | Form | Boxes in CARLOS | Boxes in OSCAR 19 | Boxes of 30 characters or less |
 | --- | --- | --- | --- |
@@ -161,10 +176,52 @@ of the routine was run in node or Python. Where a running program, a browser or 
 
 ### COR-100 · WorkSafeBC report (`bc-wcb`): empty date of injury
 
-* A new report without a date of injury gets the date of the day when it is saved, `BillingmasterDAO.java`, `save(WCB)`: OSCAR 19 111–116, OSCAR Pro 113–114, original CARLOS 283–288 (there only for a new report). The column does not take an empty date, OSCAR 19 `oscarinit_bc.sql` 4356.
+* A new report without a date of injury gets the date of the day when it is saved, `BillingmasterDAO.java`, `save(WCB)`: OSCAR 19 111–116, OSCAR Pro 113–114, original CARLOS 283–288 (there only for a new report). The column does not take an empty date, OSCAR 19 `oscarinit_bc.sql` 4356. (Its default is 0000-00-00 there and in CARLOS. In the database that the OSCAR 19 package installs it is 2000-01-01, `OscarBC19.sql` 17397, also for the date of birth, 17361, and the date of service, 17377. By our reading the program does not use the default, because it always sends a date.)
 * The date goes into the claim, `WCBTeleplanSubmission.java`: OSCAR 19 333, original CARLOS 319.
 * Source: The program contradicts itself. It has a message for this case, “Please enter a date of injury”, and two checks that would show it: OSCAR 19 `WCBForm.java` 996–997 and `WCB.java` 623–624, 775 and 874. The first check is never called. The others belong to the billing pages and see the report only after the date was filled in.
 * How it was checked: Lines opened. Nothing was run, and the new behaviour was not tested, because it is not built yet.
+
+### COR-101 · Removed measurements that come back
+
+* Before the form files a reading, it looks for an equal one, `write2MeasurementTable`: OSCAR 19 and OSCAR Pro `FrmFormAction.java` 376–411 (compared by a script, the same text), original CARLOS `FrmForm2Action.java` 585–619. It looks only in the table of the measurements. A removed reading is moved to another table, `measurementsDeleted`: OSCAR 19 `EctDeleteDataAction.java` 73–74, OSCAR Pro 76–77, original CARLOS `EctDeleteData2Action.java` 131–132. So it is not found, and the reading is filed again.
+* Source: The program contradicts itself: the clinic removed the reading, and nobody entered it again.
+* What counts as the same reading: patient, type, instruction, value, comment and day, whoever entered it. A reading that somebody entered by hand and that is equal in all these points counts as the same.
+* How it was checked: Lines opened in all three. Not run in the original programs. The tests of the new behaviour are written, but had not passed yet when this was written.
+* Not known: whether a clinic relied on the readings being filed again.
+
+### COR-111 · Rh immune globulin: more than one open pregnancy
+
+* The page shows the first entry of the list and sends its number with the save: OSCAR 19 `formRhImmuneGlobulin.jsp` 238–242 and 267. The save writes state and due date to it, `FrmFormRHPreventionAction.java` 134–145. The query gives no order, OSCAR 19 `WorkFlowDao.java` 62–72.
+* Original CARLOS takes the first one too, `formRhImmuneGlobulin.jsp` 247–249, unless a link of the work list names the pregnancy, 250–257. OSCAR Pro is like OSCAR 19, page 244–245 and 270, save 134–145.
+* Source: The form contradicts itself: it says “Current Pregnancy” and does not know which one it is.
+* How it was checked: Lines opened. Not run.
+
+### COR-105 · INR record: an INR without a date is replaced
+
+* The page takes a row as free when its date has not ten characters, and writes the date and the INR of the new result into it: OSCAR 19 `formbcinr.jsp` 578–597, OSCAR Pro 580–599, original CARLOS 590–608. It does not look at the INR of the row. This is done only for a sheet that was saved before (`formId!=0`).
+* Source: The form contradicts itself: a row with an INR is not empty.
+* How it was checked: Lines opened in all three. Not run in the original programs.
+
+### COR-106 · INR record: results that are left out
+
+* Full sheet: the loop ends after 20 rows, and the results that are left are not shown, OSCAR 19 `formbcinr.jsp` 578–597.
+* First group only: `getINRLabData` reads one group of tests for each report, `if (rs1.next())` and not a loop, `FrmBCINRRecord.java`: OSCAR 19 115, OSCAR Pro 114, original CARLOS 226. The query has no order.
+* Source: The program looks for the groups of the whole report and then uses one of them.
+* How it was checked: Lines opened in all three. Not run. In the new form the reading of all groups was read in the source by its builder, not run against a database.
+
+### COR-104 · Boxes for whole numbers
+
+* TWEAK: `ar2_tweakT` is `int(2)` in both editions, OSCAR 19 `oscarinit_bc.sql` 977 and 2501. The page does not check the box (`formbcar2007pg2.jsp` 2707, `formbcar2012pg2.jsp` 2947).
+* Cost questionnaire: 21 columns `int(3)` or `int(5)`, OSCAR 19 `oscarinit.sql` 5417–5453. Intake information: `int(3)`, `int(4)` and `int(5)`, 6416–6461. Their check `isNumeric` lets a point through, `formScripts.js` 150–160.
+* Source: The form contradicts itself when the stored number is not the typed one.
+* Original CARLOS and OSCAR Pro have the same check, and `ar2_tweakT`, `visitNurse` and `nbCigarettes` are whole numbers there too.
+* How it was checked: Lines opened. What the database stores was not run.
+
+### COR-109 · Cost questionnaire: a deleted cost becomes 0
+
+* `roundCost`: OSCAR 19 `formcostquestionnaire.jsp` 131–135, called when one of the three cost boxes was changed (316, 328, 340); original CARLOS 141–145, OSCAR Pro 132–136.
+* Source: The form offers an empty box for a cost that is not known.
+* How it was checked: Lines opened in all three. `Math.round` of an empty text was run in node: 0.
 
 ### COR-97 · SF-36, patient and caregiver: “Bathing and dressing yourself”
 
@@ -696,9 +753,26 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Source: Only one reading is possible.
 * How it was checked: Lines opened in OSCAR 19 and OSCAR Pro; not found in original CARLOS.
 
+### COR-107 · “Save and Exit” asks although all is answered
+
+* The page counts the ticked boxes between two numbered positions, `isFormCompleted`, OSCAR 19 `formScripts.js` 324–361. The positions were counted by a script in all three programs, with the same result.
+* Function scale: the boxes of the additional page are 167–206, the check takes 166–205, `formlatelifeFDIfunction.jsp` 284 and 288. It leaves out the last box, “Cannot do” of question FD32.
+* Intake information: the third page has seven questions (62–85). The check at the end asks for eight, `formintakeinfo.jsp` 184; the button to the fourth page asks for seven, 143.
+* Cost questionnaire: the check starts at 31, `formcostquestionnaire.jsp` 124. The box “No” of the planned stay in hospital is 30. The button to the third page starts at 30, 110.
+* The same checks: original CARLOS 295 and 298, 191, 134; OSCAR Pro 285 and 289, 185, 125.
+* Source: The forms contradict themselves. In the last two the button to the next page counts correctly. The function scale leaves out an answer that it offers.
+* How it was checked: Lines opened and positions counted. Not run in a browser.
+
+### COR-108 · Function scale of the elderly: total score
+
+* `calculateScore`, OSCAR 19 `formlatelifeFDIfunction.jsp` 302–323. Original CARLOS and OSCAR Pro have the same function, compared by a script. Each answer gives 1 to 5 points, so 32 answers give 32 to 160. The sum starts at 0 and is written also when nothing was ticked. Two ticks for one question are both added; only the save refuses them (“Please select one item only for each question”).
+* The table has no column for the total, so it is not stored.
+* Source: The form contradicts itself: 0 is not a possible total, and the save allows only one answer for each question.
+* How it was checked: Lines opened. Not run in a browser.
+
 ### COR-98 · SF-36, spelling
 
-* Caregiver: OSCAR 19 `formSF36caregiver.jsp` 974 and 1218 (“Some the Time”), 1378 (“Some what”), 694 (problmes), 518 (“one blocks”); original CARLOS 1095, 1399, 1593, 785 and 572; OSCAR Pro 975, 1219, 1379, 695 and 519. Patient: OSCAR 19 and OSCAR Pro `formSF36.jsp` 976, 1220, 1380, 696 and 520. Original CARLOS has the patient page right.
+* Caregiver: OSCAR 19 `formSF36caregiver.jsp` 974 and 1218 (“Some the Time”), 1378 (“Some what”), 694 (problmes), 518 (“one blocks”), 587 and 709 (“A litte of the time”; original CARLOS 650 and 801, OSCAR Pro 588 and 710); original CARLOS 1095, 1399, 1593, 785 and 572; OSCAR Pro 975, 1219, 1379, 695 and 519. Patient: OSCAR 19 and OSCAR Pro `formSF36.jsp` 976, 1220, 1380, 696 and 520. Original CARLOS has the patient page right.
 * Source: The patient page of original CARLOS has the same questions with the right words, `oscarResources_en.properties` 13032, 12974 and 12998.
 * How it was checked: Lines opened. No points or totals change.
 
@@ -706,6 +780,12 @@ of the routine was run in node or Python. Where a running program, a browser or 
 
 * OSCAR 19 `formSelfAssessment.jsp` 303 and 304, OSCAR Pro 304 and 305, original CARLOS `oscarResources_en.properties` 12926 and 12927.
 * Source: The intake form of original CARLOS asks the same with “do you have”, the same file 5525 and 5526.
+* How it was checked: Lines opened.
+
+### COR-110 · Risk assessment, question 7
+
+* OSCAR 19 `formselfadministered.jsp` 288–289, OSCAR Pro 288–289. Original CARLOS asks another question here, “Does a relative take care of you?”, `oscarResources_en.properties` 12442.
+* Source: The sentence itself.
 * How it was checked: Lines opened.
 
 ## Open questions
@@ -773,6 +853,10 @@ of the routine was run in node or Python. Where a running program, a browser or 
 **Q-35.** Lines opened in OSCAR 19 `formannualmaleV2.jsp` 1056, 1248 and 1298–1303; `formannualfemaleV2.jsp` 1102 and 1300. The items were not compared one by one with current guidance.
 
 **Q-36.** Lines opened in OSCAR 19 `formcaregiver.jsp` 133–146 (runs only when a “Yes” box is clicked) and 475–479.
+
+**Q-58.** `calculateScore`, see COR-108: a question without a tick adds nothing.
+
+**Q-59.** Lines opened: without an open pregnancy the save always adds one, OSCAR 19 `FrmFormRHPreventionAction.java` 134 and 147–153, original CARLOS `FrmFormRHPrevention2Action.java` 163–181, OSCAR Pro 134 and 152. Original CARLOS refuses the save when the form was opened by a link that names a closed pregnancy (175–177). Not run.
 
 **Q-37.** Lines opened in OSCAR 19 `formselfmanagement.jsp` 212–234, 244–253, 289–300 and 303–314. Tangible help: `tangibleScore`, OSCAR 19 273–280, original CARLOS 280–287, OSCAR Pro 274–281. It counts the ticked “Yes” boxes and asks for no lowest number of answers. The three functions were run in node: one “Yes” and six empty rows give 1, seven times “No” gives 0. The page asks for “Yes or No for each category” (716) and gives a range of 0 to 7. The score for cognitive symptoms of the same form does refuse more than two missing answers (257–271).
 
