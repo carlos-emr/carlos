@@ -23,12 +23,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.demographic.cdsexport.dto.CdsExportCapturedTableDto.ReportRevision;
 import io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportDataSummaryOccurrenceService.PrintRefusal;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
@@ -78,8 +81,10 @@ class CdsExportEngineFormComposerUnitTest {
     @BeforeEach
     void installSample() throws Exception {
         var relation = new HistorySource.Relation("formrourke2017", "ID", "demographic_no", null, null, null, null, Map.of());
-        when(directory.source("fakeShapes")).thenReturn(Optional.of(new HistorySource("fakeShapes", "FAKE", Set.of(), "carlos", Map.of("record", relation), false,
-                new HistorySource.Access(List.of(), Set.of(), false), HistorySource.Listing.LISTED, HistorySource.Write.APPEND, 0)));
+        var source = new HistorySource("fakeShapes", "FAKE", Set.of(), "carlos", Map.of("record", relation), false,
+                new HistorySource.Access(List.of(), Set.of(), false), HistorySource.Listing.LISTED, HistorySource.Write.APPEND, 0);
+        when(directory.source("fakeShapes")).thenReturn(Optional.of(source));
+        when(directory.sources()).thenReturn(List.of(source));
         when(directory.savedReleases()).thenReturn(Map.of(PLAN.manifest(), new RecordDirectory.SavedRelease(PLAN.id(), PLAN.release(), "FAKE"),
                 "c".repeat(64), new RecordDirectory.SavedRelease(PLAN.id(), "0.9.0", "FAKE")));
         when(catalog.release(PLAN.manifest())).thenReturn(Optional.of(PLAN));
@@ -112,6 +117,33 @@ class CdsExportEngineFormComposerUnitTest {
         verifyNoInteractions(forms);
     }
 
+    /** The package of an earlier CARLOS was never installed here, and it could have another name for the form. */
+    @Test
+    void shouldPrintVisitOfAnEarlierCarlos_withThePackageThatReadsItsTable() throws Exception {
+        when(catalog.reader("fakeShapes")).thenReturn(Optional.of(PLAN));
+        for (String form : List.of(PLAN.id(), "an-earlier-name")) {
+            var visit = saved(form, "d".repeat(64));
+            assertThat(composer.saved(visit)).isFalse();
+            assertThat(composer.print(reader, visit)).isEqualTo(PAPER);
+        }
+        verify(forms, times(2)).report(reader, null, new ReportCommand(PLAN.id(), 27, "12", "fakeShapes", null, null, "map", null));
+        // A release of this engine that is gone does not become an earlier CARLOS by that.
+        assertThatThrownBy(() -> composer.print(reader, saved(PLAN.id(), "c".repeat(64)))).isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_MISSING");
+    }
+
+    @Test
+    void shouldRefuseVisitOfAnEarlierCarlos_whenNoPackageReadsItsTable() {
+        var visit = saved(PLAN.id(), "d".repeat(64));
+        assertThatThrownBy(() -> composer.print(reader, visit)).isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_MISSING");
+        when(catalog.reader("fakeShapes")).thenReturn(Optional.of(PLAN));
+        assertThatThrownBy(() -> composer.print(reader, new ReportRevision(27, "formRourke2020", 12, PLAN.id(), PLAN.edition(), "d".repeat(64))))
+                .as("a package reads another table").isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_MISSING");
+        when(catalog.reader("fakeShapes")).thenReturn(Optional.empty());
+        when(catalog.sourceProblem("fakeShapes")).thenReturn(Optional.of(HandlerProblem.of(HandlerState.INVALID, PLAN.id(), "FAKE", "FAKE")));
+        assertThatThrownBy(() -> composer.print(reader, visit)).isInstanceOf(PrintRefusal.class).hasMessage("FORM_RELEASE_UNAVAILABLE");
+        verifyNoInteractions(forms);
+    }
+
     @ParameterizedTest
     @CsvSource({"DENIED, NOT_AUTHORIZED", "NOT_FOUND, FORM_MAPPING_MISMATCH", "UNAVAILABLE, FORM_RELEASE_UNAVAILABLE", "REPORT, FORM_REPORT_REFUSED"})
     void shouldNameTheReason_whenTheEngineRefuses(FormRefusal.Code code, String reason) throws Exception {
@@ -127,5 +159,6 @@ class CdsExportEngineFormComposerUnitTest {
         var commandLine = new CdsExportEngineFormComposer(bean(FormLifecycle.class, null), bean(FormCatalog.class, null), bean(RecordDirectory.class, null));
         assertThat(commandLine.isRunning()).isFalse();
         assertThat(commandLine.saved(saved(PLAN.id(), PLAN.manifest()))).isFalse();
+        assertThatThrownBy(() -> commandLine.print(reader, saved(PLAN.id(), PLAN.manifest()))).isInstanceOf(PrintRefusal.class).hasMessage("FORM_ENGINE_NOT_RUNNING");
     }
 }
