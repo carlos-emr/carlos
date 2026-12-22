@@ -9,7 +9,8 @@ Google Cloud mirror of Central, but only when a Central 429 failed the build bef
 test started: any other failure, or a run whose tests had started, is never repeated.
 
 The package smoke build runs Maven through the same wrapper. The release builds do not:
-their jobs hold tokens, and what they build is published.
+what they build is published, so they use scripts/release-maven/mvn, which reaches the
+mirror only with the pinned SHA-512 list enforced (test_release_maven_wrapper.py).
 """
 import ast
 import json
@@ -372,12 +373,16 @@ class CiMavenRateLimitTest(unittest.TestCase):
             with self.subTest(checkout=checkout.splitlines()[0]):
                 self.assertRegex(checkout, r'(?m)^\s+persist-credentials: false[ \t]*$')
 
-    def test_release_builds_keep_plain_maven(self):
+    def test_release_builds_never_use_the_ci_wrapper(self):
+        # The CI wrapper retries through the mirror without the pinned list. The release
+        # builds reach the mirror only through scripts/release-maven/mvn, with the list.
         for name in RELEASE_WORKFLOWS:
             text = workflow(name)
             for marker in ('.github/actions/dev-container/bin', SETTINGS.name, GOOGLE_CENTRAL):
                 with self.subTest(workflow=name, marker=marker):
                     self.assertNotIn(marker, text, name + ' lets a release build fetch through the mirror')
+            with self.subTest(workflow=name, marker='scripts/release-maven'):
+                self.assertIn('scripts/release-maven', text)
 
     def test_cds_harnesses_run_their_maven_commands_through_the_wrapper(self):
         for harness, expected_workflows in HARNESS_WORKFLOWS.items():

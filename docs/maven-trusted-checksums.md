@@ -19,13 +19,34 @@ passes them, and that the lists are well formed.
 
 `dependencies-lock.json` pins the WAR's own dependencies by hash, but not the Maven plugins that
 compile, package and describe it. Those plugins run inside the release job, which can publish
-and attest a release. Until now that was the reason release builds never used the Google Cloud
-mirror of Central when Central answered with HTTP 429 (`test_release_builds_keep_plain_maven`).
+and attest a release. That was why release builds never used the Google Cloud mirror of Central,
+so a Central HTTP 429 failed the release.
 
 With every file pinned, it no longer matters which server delivers it. A file from Central, from a
 mirror of Central, from a repository a POM names (Shibboleth, JBoss), or from a restored CI cache
-either has the recorded bytes or fails the build. That makes a mirror fallback safe to add to
-the release builds later.
+either has the recorded bytes or fails the build.
+
+## Waiting out Central rate limiting
+
+The release builds run Maven through `scripts/release-maven/mvn`:
+
+- When a Central download fails with HTTP 429 or 5xx before any test has started, it runs the same
+  command again after a wait of 1, 2 and 4 minutes, then every 5. What was already downloaded stays
+  in the local repository.
+- After 10 minutes of waiting (`CARLOS_RELEASE_MAVEN_CENTRAL_WAIT`, in seconds), it continues through
+  the Google Cloud mirror (`scripts/release-maven/central-mirror-settings.xml`), only for a command
+  that enforces the pinned list above. A command without it, such as `debian/rules` building a
+  developer's `DRUGREF_SRC`, only ever waits on Central.
+- It stops waiting after 25 minutes (`CARLOS_RELEASE_MAVEN_TOTAL_WAIT`). Then re-run the job; never
+  move or re-tag.
+- Any other failure, a 404 included, is returned at once and never repeated.
+
+`publish-release.yml` puts it first on the release container's `PATH`; `deb-packages.yml` does the
+same for `dpkg-buildpackage`, whose `debian/rules` runs a bare `mvn`, and runs it without the job's
+GitHub and OIDC tokens. Both jobs allow 90 minutes. The CI wrapper
+(`.github/actions/dev-container/bin/mvn`) is separate: it retries once through the mirror without the
+pinned list, and the release workflows never use it (`scripts/ci/test_release_maven_wrapper.py`,
+`test_ci_maven_rate_limit.py`).
 
 ## What a failure looks like
 

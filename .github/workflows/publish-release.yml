@@ -208,7 +208,7 @@ jobs:
     needs: [validate, full-check]
     if: always() && needs.validate.outputs.skip != 'true' && inputs.qualification_run_id == '' && needs.full-check.result == 'success'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90  # Maven may wait out a Central 429 (scripts/release-maven/mvn)
     permissions:
       contents: write
       attestations: write
@@ -255,6 +255,7 @@ jobs:
           mkdir -p .m2-cache release-assets
           # Maven refuses any download, plugins and imported BOMs included, whose SHA-512
           # is not in .mvn/checksums/checksums.sha512 (docs/maven-trusted-checksums.md).
+          # scripts/release-maven/mvn waits out a Central 429, then uses the mirror.
           pinned=$(python3 scripts/maven_trusted_checksums.py args carlos --root /workspace | tr '\n' ' ')
           docker run --rm --name carlos-release-build \
             -v "$GITHUB_WORKSPACE:/workspace" \
@@ -262,6 +263,8 @@ jobs:
             -w /workspace \
             carlos-release-build-env bash -euo pipefail -c "
               git config --global --add safe.directory /workspace
+              export PATH=/workspace/scripts/release-maven:\$PATH
+              test \"\$(command -v mvn)\" = /workspace/scripts/release-maven/mvn
               mvn $pinned se.vandmo:dependency-lock-maven-plugin:check -q
               mvn $pinned clean -DskipTests=true -DbuildNumber=$TAG_COMMIT -T 1C package
               mvn $pinned org.cyclonedx:cyclonedx-maven-plugin:2.9.3:makeAggregateBom \
