@@ -121,7 +121,7 @@ abstract class MeasurementRead extends ClinicalOperation {
         return leavesUnitOpen(fixed) && unitsOfAny(fixed).anyMatch(String::isEmpty) ? Map.of("value", READING) : Map.of();
     }
 
-    static Map<String, String> reasons(Map<String, Object> fixed) {
+    static Map<String, String> otherUnits(Map<String, Object> fixed) {
         return leavesUnitOpen(fixed) && unitsOfAny(fixed).anyMatch(unit -> !unit.isEmpty()) ? Map.of("value", OTHER_UNIT) : Map.of();
     }
 
