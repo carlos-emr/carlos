@@ -1,0 +1,148 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.store;
+
+import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PATIENT;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+
+/** What a site inventory may change, and what it may not. */
+@Tag("integration")
+@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
+class SourceInventoryIntegrationTest {
+    private StoreDatabase database;
+
+    @BeforeEach
+    void open() {
+        database = new StoreDatabase(StoreDatabase.PACKAGED);
+        for (String table : List.of("formFakeOne", "formFakeTwo")) {
+            database.table("CREATE TABLE " + table + " (ID int NOT NULL AUTO_INCREMENT PRIMARY KEY, demographic_no int NOT NULL, kind varchar(10)) ENGINE=InnoDB");
+        }
+    }
+
+    @AfterEach
+    void close() throws Exception {
+        database.close();
+    }
+
+    private static JsonNode inventory(String... sources) {
+        return SamplePackage.parse("{'format':1,'sources':[" + String.join(",", sources) + "]}");
+    }
+
+    private static String source(String key, String table, String write, String more) {
+        return "{'key':'%s','label':'FAKE','names':['Fake'],'write':'%s','relations':{'record':{'table':'%s'}%s}}".formatted(key, write, table, more);
+    }
+
+    private List<SourceInventory.Problem> apply(String province, String... sources) {
+        return database.inventory.apply(inventory(sources), province);
+    }
+
+    private Map<String, String> row(String key) {
+        return database.rows("SELECT * FROM native_form_source WHERE source_key = ?", key).getFirst();
+    }
+
+    private String count(String key) {
+        return database.one("SELECT COUNT(*) FROM native_form_source WHERE source_key = ?", key);
+    }
+
+    @Test
+    void shouldChangeNothing_whenAppliedAgain() {
+        assertThat(apply("ON", source("fakeOne", "formFakeOne", "append", ""))).isEmpty();
+        // A second write would set a new date.
+        database.sql("UPDATE native_form_source SET lastUpdateDate = '2001-01-01 00:00:00' WHERE source_key = 'fakeOne'");
+        var first = row("fakeOne");
+        assertThat(first.get("relations")).isEqualTo("{\"record\":{\"table\":\"formFakeOne\",\"id\":\"ID\",\"patient\":\"demographic_no\"}}");
+
+        assertThat(apply("ON", source("fakeOne", "formFakeOne", "append", ""))).isEmpty();
+        assertThat(database.inventory.apply(null, "ON")).isEmpty();
+        assertThat(apply("ON")).isEmpty();
+
+        assertThat(row("fakeOne")).isEqualTo(first);
+    }
+
+    @Test
+    void shouldApplyOnlySources_ofThisProvince() {
+        String bc = source("fakeOne", "formFakeOne", "append", "").replace("'write'", "'provinces':['BC'],'write'");
+        assertThat(apply("ON", bc, source("fakeTwo", "formFakeTwo", "append", ""))).isEmpty();
+        assertThat(count("fakeOne") + count("fakeTwo")).isEqualTo("01");
+        assertThat(apply("BC", bc)).isEmpty();
+        assertThat(count("fakeOne")).isEqualTo("1");
+    }
+
+    @Test
+    void shouldRefuseOnlyTheWrongSource_whenRowsAlreadyHaveAnOwner() {
+        assertThat(apply("ON", source("fakeOne", "formFakeOne", "append", ""))).isEmpty();
+        var first = row("fakeOne");
+
+        var problems = apply("ON", source("fakeOne", "formFakeTwo", "append", ""), source("fakeCopy", "formFakeOne", "append", ""), source("fakeTwo", "formFakeTwo", "append", ""));
+
+        assertThat(problems).extracting(SourceInventory.Problem::source).containsExactly("fakeOne", "fakeCopy");
+        assertThat(row("fakeOne")).isEqualTo(first);
+        assertThat(count("fakeCopy") + count("fakeTwo")).isEqualTo("01");
+    }
+
+    @Test
+    void shouldShareRelation_betweenDifferentFixedColumns() {
+        String shared = source("fakeA", "formFakeOne", "append", "").replace("'table':'formFakeOne'", "'table':'formFakeOne','match':{'kind':'%s'}");
+
+        assertThat(apply("ON", shared.formatted("a"), shared.replace("fakeA", "fakeB").formatted("b"), shared.replace("fakeA", "fakeC").formatted("a")))
+                .extracting(SourceInventory.Problem::source).containsExactly("fakeC");
+    }
+
+    @Test
+    void shouldNeverThawOrLowerMark_ofFrozenSource() {
+        for (int i = 0; i < 3; i++) database.sql("INSERT INTO formFakeOne (demographic_no) VALUES (?)", PATIENT);
+        assertThat(apply("ON", source("fakeOne", "formFakeOne", "frozen", ""))).isEmpty();
+        assertThat(row("fakeOne")).containsEntry("high_water_id", "3").containsEntry("next_id", "4");
+
+        assertThat(apply("ON", source("fakeOne", "formFakeOne", "append", ""))).hasSize(1);
+        assertThat(apply("ON", source("fakeOne", "formFakeOne", "none", ""))).hasSize(1);
+        assertThat(row("fakeOne")).containsEntry("write_mode", "frozen");
+        // Also when the last rows are gone and the counter starts again.
+        database.sql("DELETE FROM formFakeOne WHERE ID > 1");
+        database.sql("ALTER TABLE formFakeOne AUTO_INCREMENT = 2");
+        assertThat(apply("ON", source("fakeOne", "formFakeOne", "frozen", ""))).isEmpty();
+        assertThat(row("fakeOne")).containsEntry("high_water_id", "3").containsEntry("next_id", "4");
+    }
+
+    @Test
+    void shouldKeepGrantedRole_andLeaveOutOneThatNeverExisted() {
+        String child = ",'marks':{'table':'formFakeTwo','owner':'demographic_no'},'gone':{'table':'formFakeNever','owner':'x'}";
+        assertThat(apply("ON", source("fakeOne", "formFakeOne", "append", child))).isEmpty();
+        assertThat(row("fakeOne").get("relations")).contains("\"marks\"").doesNotContain("gone");
+
+        database.sql("RENAME TABLE formFakeTwo TO formFakeAway");
+        try {
+            assertThat(apply("ON", source("fakeOne", "formFakeOne", "append", child))).isEmpty();
+            assertThat(row("fakeOne").get("relations")).contains("\"marks\"").doesNotContain("gone");
+        } finally {
+            database.sql("RENAME TABLE formFakeAway TO formFakeTwo");
+        }
+    }
+}

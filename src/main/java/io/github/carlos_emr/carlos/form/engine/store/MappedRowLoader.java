@@ -29,6 +29,8 @@ import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.CellAnswer;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.ChildTable;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.Scope;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
@@ -162,9 +164,9 @@ class MappedRowLoader {
             if (left.contains(column)) continue;
             Retained known = declared.get(column.name());
             String stored = rows.record().get(column.name());
-            boolean disclosed = !layout.technical().contains(column.name()) && isRecorded(column, stored)
-                    && (known == null || known.disclose() && !stored.equals(known.defaultValue()));
-            kept.add(new KeptValue(column.name(), known == null ? null : wording(plan, known.label()), stored, column.kind() == Kind.BINARY, disclosed, null, null));
+            boolean disclosed = !layout.technical().contains(column.name()) && isRecorded(stored)
+                    && (known == null || !stored.equals(known.defaultValue()));
+            kept.add(new KeptValue(column.name(), known == null ? null : wording(plan, known.label()), stored, column.kind() == Kind.BINARY, isNoDate(column, stored), disclosed, null, null));
         }
         layout.children().forEach((role, child) -> {
             var children = rows.children().get(role);
@@ -175,6 +177,7 @@ class MappedRowLoader {
     }
 
     private static void keptCells(MappedLayout layout, String role, ChildTable child, List<Map<String, String>> rows, List<KeptValue> kept) {
+        var silent = Arrays.asList(child.order(), child.author(), child.edited());
         var claimed = new HashSet<List<String>>();
         for (CellAnswer cell : layout.cells().values()) if (cell.places().contains(role)) claimed.add(cell.key());
         for (var row : rows) {
@@ -186,8 +189,8 @@ class MappedRowLoader {
                 if (isStructure(child, column) || child.key().contains(column)) continue;
                 // An answer that is stored twice shows both texts as one. Each of them is kept as well.
                 if (isValue && isAnswer && rows.stream().filter(other -> child.keyOf(other).equals(key)).count() == 1) continue;
-                kept.add(new KeptValue(role + key + (isValue ? "" : "." + column.name()), null, stored, column.kind() == Kind.BINARY,
-                        isValue && !isAnswer && isRecorded(column, stored), null, null));
+                kept.add(new KeptValue(role + key + (isValue ? "" : "." + column.name()), null, stored, column.kind() == Kind.BINARY, isNoDate(column, stored),
+                        !(isValue && isAnswer) && !silent.contains(column) && isRecorded(stored), null, null));
             }
         }
     }
@@ -201,8 +204,8 @@ class MappedRowLoader {
             for (Column column : child.table().columns().values()) {
                 String stored = rows.get(i).get(column.name());
                 if (isStructure(child, column) || answers.contains(column)) continue;
-                kept.add(new KeptValue(role + "[" + keys.get(i) + "]." + column.name(), null, stored, column.kind() == Kind.BINARY,
-                        !silent.contains(column) && isRecorded(column, stored), group, keys.get(i)));
+                kept.add(new KeptValue(role + "[" + keys.get(i) + "]." + column.name(), null, stored, column.kind() == Kind.BINARY, isNoDate(column, stored),
+                        !silent.contains(column) && isRecorded(stored), group, keys.get(i)));
             }
         }
     }
@@ -211,14 +214,20 @@ class MappedRowLoader {
         return column.equals(child.scope().owner()) || column.equals(child.scope().patient()) || column.equals(child.identity()) || child.scope().match().containsKey(column);
     }
 
-    /** An unchecked box and a zero date say that nothing was recorded. */
-    private static boolean isRecorded(Column column, String stored) {
-        if (stored == null || stored.isEmpty()) return false;
-        return switch (column.kind()) {
-            case INTEGER -> !(column.type().equals("tinyint") && stored.equals("0"));
-            case DATE, DATETIME -> !stored.startsWith("0000-00-00");
-            default -> true;
-        };
+    /** A zero and a zero date are shown: only a package can say, with the default of a retained column, that they mean "nothing recorded". */
+    private static boolean isRecorded(String stored) {
+        return stored != null && !stored.isEmpty();
+    }
+
+    /** Such a value can be what is left of a date that somebody typed and that the database could not store. */
+    private static boolean isNoDate(Column column, String stored) {
+        if (stored == null || column.kind() != Kind.DATE && column.kind() != Kind.DATETIME) return false;
+        try {
+            LocalDate.parse(stored.substring(0, Math.min(10, stored.length())));
+            return false;
+        } catch (DateTimeParseException impossible) {
+            return true;
+        }
     }
 
     private static String wording(FormPlan plan, Message label) {

@@ -158,7 +158,7 @@ class ContinuedStoreIntegrationTest {
             expected.forEach((column, text) -> assertThat(kept).as(column).containsEntry(column, text == null ? "NULL" : text));
             assertThat(kept).containsEntry("cells[9, 9, 9]", "FAKE far").containsEntry("cells[1, 1, 1]", "one+two").containsEntry("marks[gone]", "1");
             assertThat(record.answers().values()).containsEntry("edgeTop", new Answer(State.UNREPRESENTED, "one | two"));
-            assertThat(record.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "[2 bytes]", "1", "FAKE far");
+            assertThat(record.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "FAKE hidden ", "0", "[2 bytes]", "0000-00-00", "1", "FAKE far");
         }
     }
 
