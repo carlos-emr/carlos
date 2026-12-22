@@ -31,6 +31,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
@@ -47,6 +49,9 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import org.apache.struts2.ActionContext;
@@ -57,6 +62,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 /** {@code form/native}: what is asked of the lifecycle, and what the clinician sees when it refuses. */
 @Tag("unit")
@@ -128,6 +135,31 @@ class NativeFormPageUnitTest {
                 .doesNotContain("unsafe", "http:", "https:", "*");
         assertThat(exchange.response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(exchange.response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
+    }
+
+    /** The clinic's statement is printed with the page and stays off the screen only while the browser accepts its style. */
+    @Test
+    void shouldAllowTheStyleOfTheConfidentialityStatement_asCarlosSendsIt() throws Exception {
+        String key = "confidentiality_statement.v1";
+        String before = CarlosProperties.getInstance().getProperty(key);
+        var page = new MockHttpServletResponse();
+        CarlosProperties.getInstance().setProperty(key, "FAKE statement");
+        try {
+            new PrivacyStatementAppendingFilter().doFilter(new MockHttpServletRequest("GET", "/form/native"), page, (_, response) -> {
+                response.setContentType("text/html;charset=UTF-8");
+                response.getWriter().write("<!doctype html><html></html>");
+            });
+        } finally {
+            if (before == null) CarlosProperties.getInstance().remove(key);
+            else CarlosProperties.getInstance().setProperty(key, before);
+        }
+        String added = page.getContentAsString();
+        assertThat(added).contains("FAKE statement");
+        String style = added.substring(added.indexOf('>', added.indexOf("<style")) + 1, added.indexOf("</style>"));
+
+        String hash = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256").digest(style.getBytes(StandardCharsets.UTF_8)));
+
+        assertThat(NativeForm2Action.POLICY).contains("style-src 'self' 'sha256-" + hash + "';");
     }
 
     @ParameterizedTest

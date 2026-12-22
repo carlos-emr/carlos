@@ -36,6 +36,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.apache.logging.log4j.Logger;
 import org.springframework.stereotype.Service;
@@ -55,6 +56,7 @@ import io.github.carlos_emr.carlos.documentManager.data.AttachmentLabResultData;
 import io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentData;
 import io.github.carlos_emr.carlos.documentManager.data.TicklerAttachmentParameters;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
@@ -63,6 +65,7 @@ import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 
@@ -499,15 +502,17 @@ public class TicklerAttachmentService {
             boolean owned;
             if (documentType == DocumentType.FORM) {
                 if (viewable && formNames == null) {
-                    List<EctFormData.PatientForm> forms = formsManager.getEncounterFormsbyDemographicNumber(
-                            loggedInInfo, demographicNo, true, false);
-                    formNames = uniqueFormNames(forms);
-                    ownedFormIds = new HashSet<>();
-                    if (forms != null) for (EctFormData.PatientForm form : forms) {
-                        if (form != null && form.getFormId() != null) ownedFormIds.add(form.getFormId());
+                    try {
+                        List<EctFormData.PatientForm> forms = attachableForms(loggedInInfo, demographicNo);
+                        formNames = uniqueFormNames(forms);
+                        ownedFormIds = forms.stream().map(EctFormData.PatientForm::getFormId).collect(Collectors.toSet());
+                    } catch (HistoryUnavailable unreadable) {
+                        reportUnreadableForms(unreadable);
+                        formNames = Collections.emptyMap();
                     }
                 }
-                owned = !viewable || ownedFormIds.contains(documentId);
+                // Null when the forms could not be read: the row stays, without a name and so without a link.
+                owned = !viewable || ownedFormIds == null || ownedFormIds.contains(documentId);
             } else {
                 owned = belongsToPatient(loggedInInfo, documentType, ticklerDoc.getDocumentNo(), ticklerDoc.getLabType(), demographicNo);
             }
@@ -563,37 +568,50 @@ public class TicklerAttachmentService {
      * Resolves encounter form names for one patient, keyed by form id.
      *
      * <p>Attachment rows store only {@code (document_no, doctype)}; encounter forms live in many
-     * tables with independent id sequences, so an id claimed by two form types cannot be linked
-     * safely and is dropped rather than resolved to either. Used by the tickler lists to build
-     * form links, which need the form name.</p>
+     * tables with independent id sequences. Only forms that can be attached are considered, and an
+     * id claimed by two of them cannot be linked safely and is dropped rather than resolved to
+     * either. Used by the tickler lists to build form links, which need the form name.</p>
      *
      * @param loggedInInfo LoggedInInfo the authenticated session
      * @param demographicNo Integer the patient
      * @return Map&lt;String, String&gt; form id to form name; empty when the caller lacks
-     *         {@code _form} read on the patient
+     *         {@code _form} read on the patient, and when the forms cannot be read now
      */
     public Map<String, String> formNamesByFormId(LoggedInInfo loggedInInfo, Integer demographicNo) {
         if (demographicNo == null || !isTypeReadable(loggedInInfo, DocumentType.FORM, demographicNo)) {
             return Collections.emptyMap();
         }
-        // Every version, not only the latest: an attached form stops being the patient's newest of
-        // its type as soon as another is created, and it still has to resolve.
-        List<EctFormData.PatientForm> forms =
-                formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, true, false);
-        return uniqueFormNames(forms);
+        try {
+            return uniqueFormNames(attachableForms(loggedInInfo, demographicNo));
+        } catch (HistoryUnavailable unreadable) {
+            reportUnreadableForms(unreadable);
+            return Collections.emptyMap();
+        }
+    }
+
+    /**
+     * The patient's encounter forms that an attachment row can mean. A row keeps the number alone, and forms that cannot be
+     * attached count their records from one as well, so one of those must never give the row its name. Every version, not only
+     * the latest: an attached form stops being the newest of its type as soon as another is created, and it still has to
+     * resolve.
+     *
+     * @throws HistoryUnavailable when they could not all be read
+     */
+    private List<EctFormData.PatientForm> attachableForms(LoggedInInfo loggedInInfo, Integer demographicNo) {
+        List<EctFormData.PatientForm> forms = formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, true, true);
+        return forms == null ? List.of() : forms.stream().filter(form -> form != null && form.getFormId() != null).toList();
+    }
+
+    private static void reportUnreadableForms(HistoryUnavailable unreadable) {
+        logger.warn("Tickler form attachments could not be checked: {}", LogSafe.sanitize(unreadable.getMessage()));
     }
 
     private static Map<String, String> uniqueFormNames(List<EctFormData.PatientForm> forms) {
         Map<String, String> formNames = new HashMap<>();
         Set<String> ambiguous = new HashSet<>();
-        if (forms != null) {
-            for (EctFormData.PatientForm form : forms) {
-                if (form == null || form.getFormId() == null) {
-                    continue;
-                }
-                if (formNames.put(form.getFormId(), form.getFormName()) != null) {
-                    ambiguous.add(form.getFormId());
-                }
+        for (EctFormData.PatientForm form : forms) {
+            if (formNames.put(form.getFormId(), form.getFormName()) != null) {
+                ambiguous.add(form.getFormId());
             }
         }
         formNames.keySet().removeAll(ambiguous);
@@ -617,10 +635,11 @@ public class TicklerAttachmentService {
      * id would either miss or hit an unrelated HL7 lab.
      *
      * @throws SecurityException when the item does not exist or belongs to another patient
+     * @throws HistoryUnavailable when that cannot be decided because the forms cannot be read now
      */
     private void requireBelongsToPatient(LoggedInInfo loggedInInfo, DocumentType documentType,
                                          AttachmentRef ref, Integer demographicNo) {
-        if (!belongsToPatient(loggedInInfo, documentType, ref, demographicNo)) {
+        if (!isPatientsItem(loggedInInfo, documentType, ref, demographicNo)) {
             // The identifiers are PHI-correlating; the message names only the type.
             logger.warn("Rejected tickler attachment: {} item is not the tickler's patient's", documentType.getName());
             throw new SecurityException(documentType.getName() + " attachment does not belong to the patient");
@@ -638,7 +657,8 @@ public class TicklerAttachmentService {
      * @param documentNo int the item id
      * @param labType String the lab source for labs (blank reads as HL7), ignored otherwise
      * @param demographicNo Integer the tickler's patient
-     * @return boolean true when the item is the patient's now
+     * @return boolean true when the item is the patient's now, and for a stored form while the
+     *         patient's forms cannot be read: a fault must not take an attachment off a tickler
      */
     public boolean belongsToPatient(LoggedInInfo loggedInInfo, DocumentType documentType, int documentNo,
                                     String labType, Integer demographicNo) {
@@ -650,6 +670,16 @@ public class TicklerAttachmentService {
 
     private boolean belongsToPatient(LoggedInInfo loggedInInfo, DocumentType documentType,
                                      AttachmentRef ref, Integer demographicNo) {
+        try {
+            return isPatientsItem(loggedInInfo, documentType, ref, demographicNo);
+        } catch (HistoryUnavailable unreadable) {
+            reportUnreadableForms(unreadable);
+            return true;
+        }
+    }
+
+    private boolean isPatientsItem(LoggedInInfo loggedInInfo, DocumentType documentType,
+                                   AttachmentRef ref, Integer demographicNo) {
         Integer documentNo = ref.documentNo();
         if (demographicNo == null) {
             return false;
@@ -718,18 +748,9 @@ public class TicklerAttachmentService {
     }
 
     private boolean formBelongsToPatient(LoggedInInfo loggedInInfo, Integer formId, Integer demographicNo) {
-        List<EctFormData.PatientForm> forms =
-                formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, true, false);
-        if (forms == null) {
-            return false;
-        }
         String wanted = String.valueOf(formId);
-        for (EctFormData.PatientForm form : forms) {
-            if (form != null && wanted.equals(form.getFormId()) && demographicNo.equals(form.demographicId)) {
-                return true;
-            }
-        }
-        return false;
+        return attachableForms(loggedInInfo, demographicNo).stream()
+                .anyMatch(form -> wanted.equals(form.getFormId()) && demographicNo.equals(form.demographicId));
     }
 
     /** Lab names keyed by {@link TicklerAttachmentParameters#labValue}; sources number their own ids. */

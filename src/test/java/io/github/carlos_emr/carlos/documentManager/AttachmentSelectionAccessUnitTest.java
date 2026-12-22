@@ -8,6 +8,9 @@ import io.github.carlos_emr.carlos.commn.model.CtlDocumentPK;
 import io.github.carlos_emr.carlos.commn.model.EFormData;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentToDemographicDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.model.HRMDocumentToDemographic;
 import io.github.carlos_emr.carlos.managers.FormsManager;
@@ -52,6 +55,15 @@ class AttachmentSelectionAccessUnitTest {
         verify(eforms).lockForAttachmentSync(7);
     }
 
+    @Test
+    void shouldAcceptOnlyWhatIsAttached_whenFormsCannotBeRead() {
+        when(forms.getEncounterFormsbyDemographicNumber(info, 42, true, true))
+                .thenThrow(new HistoryUnavailable(new HandlerProblem(HandlerState.STORAGE_UNAVAILABLE, null, null, null, "FAKE relation")));
+
+        assertThat(access.validate(info, DocumentType.FORM, 42, List.of("7"), List.of("7"))).isTrue();
+        assertThatThrownBy(() -> access.validate(info, DocumentType.FORM, 42, List.of("7", "8"), List.of("7"))).isInstanceOf(HistoryUnavailable.class);
+    }
+
     private void owner(DocumentType type, int patient) {
         switch (type) {
             case DOC -> {
@@ -74,7 +86,7 @@ class AttachmentSelectionAccessUnitTest {
                 link.setDemographicNo(patient);
                 when(hrms.findByHrmDocumentId(7)).thenReturn(List.of(link));
             }
-            case FORM -> when(forms.getEncounterFormsbyDemographicNumber(info, 42, true, false))
+            case FORM -> when(forms.getEncounterFormsbyDemographicNumber(info, 42, true, true))
                     .thenReturn(List.of(new EctFormData.PatientForm("formAnnual", "Annual", 7, patient)));
             default -> throw new AssertionError(type);
         }
