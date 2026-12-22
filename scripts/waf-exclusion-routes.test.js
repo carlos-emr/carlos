@@ -955,6 +955,28 @@ test('shouldKeepClinicalRequestAndResponseExceptionsOnExactRoutes_forMilestoneFi
   }
 });
 
+test('shouldKeepFhirSearchTermsOutOfTheAuditLog_forEveryAddressForm', () => {
+  // Rule 1317 removes the audit log parts that hold the address, headers and body. A form of the address it
+  // misses writes the names in a patient search to the log, so the empty path after the slash counts too.
+  const rule = allRules().find((entry) => entry.id === '1317');
+  assert.ok(rule, 'missing rule 1317');
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from the repository WAF exclusion rule
+  const pattern = new RegExp(`^${CONTEXT}${rule.route}${TERMINATOR}`);
+  for (const resource of ['Patient', 'ServiceRequest', 'Task', 'Appointment', 'Communication', 'QuestionnaireResponse',
+    'DocumentReference', 'Practitioner', 'Organization']) {
+    for (const rest of ['', '?name=FAKE', ';x=1?name=FAKE', '/', '/?name=FAKE', '/;x=1?name=FAKE', '//?name=FAKE',
+      '/_search', '/7', '/7?_format=json', '/7/_history/1']) {
+      assert.ok(pattern.test(`${CONTEXT}fhir/r4/${resource}${rest}`), `${resource}${rest} would reach the audit log`);
+    }
+    for (const rest of ['X', 'X?name=FAKE', '-list/7', 'X/7']) {
+      assert.equal(pattern.test(`${CONTEXT}fhir/r4/${resource}${rest}`), false, `${resource}${rest} is another address`);
+    }
+  }
+  for (const other of ['fhir/r4/metadata', 'fhir/r5/Patient/7', 'x/fhir/r4/Patient/7']) {
+    assert.equal(pattern.test(`${CONTEXT}${other}`), false, `${other} is another address`);
+  }
+});
+
 test('shouldExpandAlternationsAndOptionalGroups_intoRequiredRoutes', () => {
   const required = (pattern) => expandRoutePattern(pattern).filter((route) => !route.optional).map((route) => route.text);
   assert.deepEqual(required('eform/addEForm'), ['eform/addEForm']);

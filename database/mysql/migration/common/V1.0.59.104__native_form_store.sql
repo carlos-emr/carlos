@@ -17,7 +17,8 @@
 -- https://github.com/carlos-emr/carlos
 
 -- Storage of the generic native form engine. docs/native-forms/spec/runtime.md describes the tables.
--- No statement here names a form. Existing form tables are read for their column names only and never changed.
+-- The tables and the seed name no form. Only the last two statements do: they keep three forms that CARLOS had removed out
+-- of the lists. Existing form tables are read for their column names only and never changed.
 
 -- CREATE TABLE IF NOT EXISTS would silently accept a site's own table or view of the same name.
 -- Each GROUP BY makes the server read information_schema once, for this database only.
@@ -307,3 +308,22 @@ END$$
 DELIMITER ;
 CALL carlos_seed_native_form_source();
 DROP PROCEDURE carlos_seed_native_form_source;
+
+-- CARLOS took three assessment forms out of its lists and kept their records. The code knew them by name. Here it is a
+-- setting of the source, so a later form with one of these names is listed like any other, and the inventory of a site can
+-- list the old records again. Two of the relations are registered only after an import from OSCAR, or never. They are
+-- entered now, because the import would register them as listed. What an inventory has set is never changed.
+INSERT INTO native_form_source (source_key, label, form_names, origin, relations, access_policy, counts, listed, write_mode, lastUpdateUser)
+VALUES ('formreceptionassessment', 'Reception Assessment', JSON_ARRAY('Reception Assessment'), 'carlos',
+        '{"record":{"table":"formreceptionassessment","id":"ID","patient":"demographic_no","created":"formCreated","edited":"formEdited","author":"provider_no"}}',
+        '{}', 'revisions', 'suppressed', 'none', 'system'),
+       ('formcounsellorassessment', 'Counsellor Assessment', JSON_ARRAY('Counsellor Assessment'), 'carlos',
+        '{"record":{"table":"formcounsellorassessment","id":"ID","patient":"demographic_no","created":"formCreated","edited":"formEdited","author":"provider_no"}}',
+        '{}', 'revisions', 'suppressed', 'none', 'system')
+ON DUPLICATE KEY UPDATE source_key = VALUES(source_key);
+UPDATE native_form_source source
+   SET source.listed = 'suppressed'
+ WHERE source.lastUpdateUser = 'system'
+   AND EXISTS (SELECT 1 FROM encounterForm e WHERE BINARY e.form_table = BINARY source.source_key)
+   AND NOT EXISTS (SELECT 1 FROM encounterForm e WHERE BINARY e.form_table = BINARY source.source_key
+                      AND LOWER(TRIM(e.form_name)) NOT IN ('counsellor assessment', 'discharge summary', 'reception assessment'));
