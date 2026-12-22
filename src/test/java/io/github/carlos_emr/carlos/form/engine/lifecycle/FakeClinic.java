@@ -633,6 +633,11 @@ final class FakeClinic {
         }
 
         @Override
+        public boolean isNumber(String name) {
+            return DeclaredOperations.facts().isNumber(name);
+        }
+
+        @Override
         public Map<String, Object> read(OperationContext context, Set<String> names) {
             var found = new HashMap<>(facts);
             found.put("today", context.today());
@@ -719,6 +724,11 @@ final class FakeClinic {
         @Override
         public Map<String, ValueType> output() {
             return output;
+        }
+
+        @Override
+        public Set<String> numbers() {
+            return Set.of();
         }
 
         @Override

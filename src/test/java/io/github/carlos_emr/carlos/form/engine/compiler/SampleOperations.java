@@ -67,6 +67,12 @@ public record SampleOperations(Map<String, FormOperation> operations) implements
     }
 
     private record Declared(String id, Kind kind, Map<String, Port> input, Map<String, ValueType> output, boolean rows) implements FormOperation {
+        /** As the operation of the same name in the application has them. */
+        @Override
+        public Set<String> numbers() {
+            return id.startsWith("directory.") ? Set.of("number") : Set.of();
+        }
+
         @Override
         public boolean needsRecord() {
             return id.startsWith("requisition.");

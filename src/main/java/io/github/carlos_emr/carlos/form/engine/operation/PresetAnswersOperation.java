@@ -37,7 +37,7 @@ import org.springframework.stereotype.Component;
 @Component
 class PresetAnswersOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "preset.answers@1").needsOpenForm("r").required(ValueType.TEXT, "name")
-            .gives(ValueType.TEXT, "question", "value", "issue").gives(ValueType.TEXTS, "values").gives(ValueType.BOOLEAN, "checked").rows();
+            .gives(ValueType.TEXT, "question", "issue").givesNumber(ValueType.TEXT, "value").givesNumber(ValueType.TEXTS, "values").gives(ValueType.BOOLEAN, "checked").rows();
     private static final Set<String> CHECKED = Set.of("checked", "checked='checked'", "checked=\"checked\"", "on", "1");
     private static final Set<String> NOT_CHECKED = Set.of("", "off", "0");
 

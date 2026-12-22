@@ -43,6 +43,7 @@ final class CivilDates {
     private static final Pattern PATTERN = Pattern.compile(
             "(?:(?<!y)(?:yyyy|yy)(?!y)|(?<!M)M{1,4}(?!M)|(?<!d)d{1,2}(?!d)|[ /.,-]){1,40}");
 
+    static final List<String> LANGUAGES = List.of("en", "fr", "es", "pl", "pt");
     /** Fixed here because Java and the browsers abbreviate months differently, and change that between versions. */
     private static final Map<String, List<String>> MONTHS = Map.of(
             "en", names("January February March April May June July August September October November December"),

@@ -352,6 +352,11 @@ final class ReportFixture {
         }
 
         @Override
+        public boolean isNumber(Expression.Reference reference) {
+            return false;
+        }
+
+        @Override
         public ExpressionScope inside(String inner) {
             return new Scope(questions, inner);
         }

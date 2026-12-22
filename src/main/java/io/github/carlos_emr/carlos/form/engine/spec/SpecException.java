@@ -20,6 +20,9 @@
 package io.github.carlos_emr.carlos.form.engine.spec;
 
 import java.io.Serial;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
 
 /**
  * A package file breaks the specification. The message never contains an answer or a file path outside the package.
@@ -27,6 +30,8 @@ import java.io.Serial;
 public final class SpecException extends Exception {
     @Serial
     private static final long serialVersionUID = 1L;
+    /** More than an author reads at once. */
+    private static final int MOST = 50;
     private final Code code;
     private final String file;
     private final String pointer;
@@ -39,6 +44,26 @@ public final class SpecException extends Exception {
         this.code = code;
         this.file = file;
         this.pointer = pointer;
+    }
+
+    /**
+     * One exception for everything that was found. It is the first problem, and {@link #all()} gives up to 49 others too.
+     *
+     * @param problems at least one
+     */
+    public static SpecException of(Collection<SpecException> problems) {
+        var first = problems.iterator().next();
+        if (problems.size() == 1) return first;
+        var all = new SpecException(first.code, first.file, first.pointer, first.getMessage());
+        problems.stream().limit(MOST).skip(1).forEach(all::addSuppressed);
+        return all;
+    }
+
+    /** This problem and the others that were found with it, in the order in which they were found. */
+    public List<SpecException> all() {
+        var result = new ArrayList<SpecException>(List.of(this));
+        for (var other : getSuppressed()) if (other instanceof SpecException problem) result.add(problem);
+        return result;
     }
 
     public Code code() {

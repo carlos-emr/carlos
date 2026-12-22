@@ -117,7 +117,7 @@
         "separator": {"enum": ["/", "-"]},
         "accept": {"$comment": "date: a full date. partial: a year or a year and month as well. text: any text, a valid date is still recognized.", "enum": ["date", "partial", "text"]},
         "writes": {"$comment": "What the calendar writes into a text instead of a full date. Month names are in the language of the form.", "enum": ["yyyy", "yyyy/MM", "yyyy-MM", "MM/yyyy", "MMM yyyy", "MMMM yyyy"]},
-        "minYear": {"type": "integer", "minimum": 1000, "maximum": 9999},
+        "minYear": {"$comment": "From 1000 when it is absent, and maxYear to 9999. Not above maxYear.", "type": "integer", "minimum": 1000, "maximum": 9999},
         "maxYear": {"type": "integer", "minimum": 1000, "maximum": 9999},
         "picker": {"type": "boolean"},
         "typed": {"type": "boolean"}
@@ -126,9 +126,9 @@
     "number": {
       "type": "object", "additionalProperties": false,
       "properties": {
-        "integerDigits": {"type": "integer", "minimum": 1, "maximum": 30},
-        "fractionDigits": {"type": "integer", "minimum": 0, "maximum": 12},
-        "min": {"type": "number"}, "max": {"type": "number"}, "exclusiveMin": {"type": "boolean"},
+        "integerDigits": {"$comment": "Most digits before the point.", "type": "integer", "minimum": 1, "maximum": 30},
+        "fractionDigits": {"$comment": "Most digits after the point. Zeros at the end do not count, so 82.50 fits one digit. 0 is a whole number.", "type": "integer", "minimum": 0, "maximum": 12},
+        "min": {"$comment": "Limits that no number can meet, such as a min above max, are refused with the package.", "type": "number"}, "max": {"type": "number"}, "exclusiveMin": {"type": "boolean"},
         "signed": {"type": "boolean"},
         "accept": {"$comment": "number: digits only. text: an original free text column whose numbers can be calculated with.", "enum": ["number", "text"]}
       }
