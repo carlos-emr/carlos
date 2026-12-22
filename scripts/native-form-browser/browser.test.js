@@ -2657,6 +2657,25 @@ describe('row keys and suggested answers after a save', () => {
         await waitForState(page, 'no changes');
     });
 
+    it('saves what a page suggests with another answer of that page, although a different page is open', async () => {
+        const page = await openWalk({initial: {homeTown: ['VALUE', 'FAKE Town']}, waiting: {homeTown: 'notes'}, record});
+        await fill(page, {startTime: '08:30'});
+        await button(page, 'Save').click();
+        await waitForState(page, 'without 1 suggested');
+        await page.getByRole('tab', {name: 'Notes'}).click();
+        await fill(page, {summary: 'FAKE dry'});
+        await page.getByRole('tab', {name: 'Walk', exact: true}).click();
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.doesNotMatch(await state(page).textContent(), /without/);
+        const {page: from, set} = backend.bodies('nativeSave').at(-1);
+        assert.deepEqual([from, set], ['walk', {summary: 'FAKE dry'}]);
+        await page.getByRole('tab', {name: 'Notes'}).click();
+        assert.equal(await remark(page, 'homeTown').count(), 0);
+        await button(page, 'Save').click();
+        await waitForState(page, 'no changes');
+    });
+
     it('takes the same choice again as a confirmation, and sends it', async () => {
         const data = pageData(directory('river-walk'), {initial: {wet: ['VALUE', 'false']}, waiting: {wet: ''}, record});
         Object.assign(data.questions.wet, {required: true});

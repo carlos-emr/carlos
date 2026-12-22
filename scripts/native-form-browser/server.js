@@ -154,7 +154,7 @@ class Backend {
         if (!own && !['save', 'saveExit'].includes(body.submission)) throw door.invalid('submission ' + body.submission);
         if ((body.page ?? null) !== null && !data.layout.pages.some(({id}) => id === body.page)) throw door.invalid('page ' + body.page);
         const isComplete = own?.complete ?? (lifecycle.completeOn ?? ['saveExit']).includes(body.submission);
-        const {wrong, isEdited} = door.answers(form, body);
+        const {wrong, isEdited, pages} = door.answers(form, body);
         if (body.timed && (isComplete || lifecycle.autosave?.mode !== 'revision')) throw door.invalid('a timed save that the form does not have');
         if (body.timed && !isEdited) throw door.invalid('a timed save without a change');
         if (wrong.length) throw new door.Refused(422, 'check', wrong.map(({item}) => item).join(), wrong);
@@ -165,7 +165,7 @@ class Backend {
         door.store(form, body, () => String(form.nextKey++));
         // A store can give every row of a new revision a new key, as the mapped tables of older forms do.
         if (this.isRenumbering) for (const rows of Object.values(form.answers.rows)) for (const row of rows) row.key = String(form.nextKey++);
-        for (const [item, page] of Object.entries(form.waiting)) if (item in body.set || page && (!body.page || page === body.page)) delete form.waiting[item];
+        for (const [item, page] of Object.entries(form.waiting)) if (item in body.set || page && (!body.page || page === body.page || pages.has(page))) delete form.waiting[item];
         const {then = body.submission === 'saveExit' ? 'exit' : 'stay', readOnlyAfter} = own ?? {};
         form.record = {id: String(500 + form.revision), isNew: false, isReadOnly: readOnlyAfter === true, isLatest: true, created: '2026-06-15T09:00:00', edited: '2026-06-15T10:00:00',
             author: 'FAKE Author', origin: 'carlos', complete: isComplete, page: body.page};
