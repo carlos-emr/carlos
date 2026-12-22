@@ -88,7 +88,8 @@ class SuppressedSourcesIntegrationTest {
     }
 
     private void register(String name, String table) {
-        database.sql("INSERT INTO encounterForm (form_name, form_value, form_table, hidden) VALUES (?, ?, ?, 1)", name, "../form/fake" + table + ".jsp?demographic_no=", table);
+        database.sql("INSERT INTO encounterForm (form_name, form_value, form_table, hidden) VALUES (?, ?, ?, 1)", name,
+                "../form/fake" + name.replace(" ", "") + table + ".jsp?demographic_no=", table);
     }
 
     @Test

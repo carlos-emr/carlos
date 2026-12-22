@@ -228,7 +228,7 @@ class AvailabilityReportLoaderUnitTest {
             assertThat(line(Kind.SOURCE).detail()).endsWith("listed = 'suppressed'");
 
             site.install("note", "a", FREE, entry("note", "FAKE note", true, 1));
-            assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention, Line::opener).containsExactly("NOT_LISTED", true, "note");
+            assertThat(line(Kind.SOURCE)).extracting(Line::state, Line::needsAttention, Line::opener).containsExactly("AVAILABLE", false, "note");
         }
 
         @Test

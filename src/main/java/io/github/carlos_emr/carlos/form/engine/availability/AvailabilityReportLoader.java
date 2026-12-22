@@ -160,10 +160,9 @@ public class AvailabilityReportLoader {
             } else if (!described) {
                 state = AvailabilityReport.UNDESCRIBED;
                 detail = "registered relation " + source.relations().get("record").table();
-            } else if (source.listing() == HistorySource.Listing.SUPPRESSED) {
+            } else if (source.listing() == HistorySource.Listing.SUPPRESSED && handler.plan() == null) {
                 state = AvailabilityReport.NOT_LISTED;
-                // A clinic that installs a form for these records wants to see them.
-                attention = handler.plan() != null && usage.records() > 0;
+                attention = false;
             } else if (problem == null) {
                 attention = false;
             } else if (problem.state() == HandlerState.MISSING && registered.map(SiteForms.Row::builtIn).isPresent()) {

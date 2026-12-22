@@ -45,6 +45,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -61,7 +62,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class ChartHistory implements FormHistory {
-    /** Newest edit first. Within one source this is also the order that decides which record {@code latest} opens. */
+    /** Newest edit first. The records of one form are put right afterwards, because a clock can be wrong. */
     private static final Comparator<HistoryEntry> NEWEST_FIRST = Comparator
             .comparing(HistoryEntry::edited, Comparator.nullsLast(Comparator.reverseOrder()))
             .thenComparing(HistoryEntry::label, String.CASE_INSENSITIVE_ORDER)
@@ -206,7 +207,9 @@ public class ChartHistory implements FormHistory {
         }
 
         private boolean listed(HistorySource source) {
-            return source.listing() == HistorySource.Listing.LISTED;
+            // What clinicians save in an installed form must appear, also in a source that was hidden before.
+            return source.listing() == HistorySource.Listing.LISTED
+                    || source.listing() == HistorySource.Listing.SUPPRESSED && handler(source).plan() != null;
         }
 
         /**
@@ -257,7 +260,7 @@ public class ChartHistory implements FormHistory {
             String url = builtIn.map(row -> "/form/forwardshortcutname?formname=" + encoded(row.name()) + "&demographic_no=" + chart + "&formId=" + ref.id())
                     .orElse(address(ref, plan == null ? record.formKey() : plan.id(), chart, handler.problem() != null));
             found.put(ref, new HistoryEntry(ref, chart, problem == null && plan != null ? plan.id() : null, label, record.created(), record.edited(),
-                    record.author(), false, record.complete(), problem == null ? null : problem.in(locale, label), url, record.manifest()));
+                    record.author(), record.latest(), record.complete(), problem == null ? null : problem.in(locale, label), url, record.manifest()));
         }
 
         /** The site's own name first, because clinicians know it from the menu. */
@@ -272,12 +275,28 @@ public class ChartHistory implements FormHistory {
             return own != null ? own : names.getOrDefault(plan.language(), plan.title());
         }
 
-        /** In order, with the newest record of each form marked. */
+        /** Newest first, with the latest record of each form and chart number marked and before the others of that form. */
         private List<HistoryEntry> records() {
-            Set<String> seen = new HashSet<>();
-            return found.values().stream().sorted(NEWEST_FIRST).map(entry -> !seen.add(entry.form()) ? entry
-                    : new HistoryEntry(entry.ref(), entry.demographicNo(), entry.formId(), entry.label(), entry.created(), entry.edited(), entry.author(),
-                            true, entry.complete(), entry.problem(), entry.url(), entry.manifest())).toList();
+            List<HistoryEntry> sorted = found.values().stream().sorted(NEWEST_FIRST).toList();
+            Map<List<Object>, HistoryEntry> latest = new HashMap<>();
+            Set<List<Object>> answered = new HashSet<>();
+            // The directory knows which revision continues which one. A superseded revision can have a later date.
+            for (HistoryEntry entry : sorted) {
+                if (!entry.latest()) continue;
+                latest.putIfAbsent(List.of(entry.demographicNo(), entry.form()), entry);
+                answered.add(List.of(entry.demographicNo(), entry.ref().source()));
+            }
+            // The latest of an author who may see only the own records is the one with the last date.
+            for (HistoryEntry entry : sorted) {
+                if (!answered.contains(List.of(entry.demographicNo(), entry.ref().source()))) latest.putIfAbsent(List.of(entry.demographicNo(), entry.form()), entry);
+            }
+            Set<HistoryEntry> ordered = new LinkedHashSet<>();
+            for (HistoryEntry entry : sorted) {
+                HistoryEntry newest = latest.get(List.of(entry.demographicNo(), entry.form()));
+                if (newest != null) ordered.add(newest.latest(true));
+                if (entry != newest) ordered.add(entry.latest(false));
+            }
+            return List.copyOf(ordered);
         }
 
         private List<ChartForms.Offer> offers() {
@@ -305,7 +324,8 @@ public class ChartHistory implements FormHistory {
                 if (row.order() <= 0 || installed.contains(row)) continue;
                 Optional<HistorySource> source = row.table() == null ? Optional.empty()
                         : sources.values().stream().filter(candidate -> SiteForms.covers(candidate, row.table())).findFirst();
-                if (source.isPresent() && (source.get().listing() == HistorySource.Listing.SUPPRESSED || !rights.mayList(source.get().access()))) continue;
+                if (source.isPresent() && (source.get().listing() == HistorySource.Listing.SUPPRESSED && !listed(source.get())
+                        || !rights.mayList(source.get().access()))) continue;
                 HandlerProblem problem = source.map(found -> handler(found).problem()).orElse(null);
                 if (problem != null && problem.state() != HandlerState.MISSING) {
                     report(problem.in(locale, row.name()));
