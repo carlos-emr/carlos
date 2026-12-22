@@ -55,6 +55,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import javax.xml.parsers.ParserConfigurationException;
 import org.springframework.stereotype.Component;
 import org.w3c.dom.Document;
@@ -228,6 +229,11 @@ class MappedRowPersister {
                     || isItem(storage.record().edited(), linkId) && (answer == null || answer.state() == State.NULL || answer.state() == State.BLANK);
         }
 
+        /** The save has written its own moment over the one of the base. */
+        private boolean isStampedAgain(String linkId) {
+            return Stream.of(storage.record().created(), storage.record().edited()).anyMatch(moment -> isItem(moment, linkId) && moment.perRevision());
+        }
+
         /** The save writes the code of its own page, whatever the answers say about the last one. */
         private boolean isSavedPage(String linkId) {
             return storage.record().page() != null && linkId.equals(storage.record().page().item());
@@ -241,7 +247,7 @@ class MappedRowPersister {
             try {
                 return Optional.of(column.cell(answer, base == null));
             } catch (Unfit unfit) {
-                faults.add(new Item(linkId, rowKey, unfit.reason));
+                faults.add(new Item(linkId, rowKey, unfit.reason, unfit.size));
                 return Optional.empty();
             }
         }
@@ -298,7 +304,7 @@ class MappedRowPersister {
                 try {
                     put(values, column.column(), column.cell(answer, stored == null));
                 } catch (Unfit unfit) {
-                    faults.add(new Item(linkId, row.key(), unfit.reason));
+                    faults.add(new Item(linkId, row.key(), unfit.reason, unfit.size));
                 }
             });
             if (!values.isEmpty() || stored == null) stamp(child, values);
@@ -352,13 +358,16 @@ class MappedRowPersister {
 
         /** A new record belongs to the day on which its form was opened, also when it is saved after midnight. A column with the time has the moment of the save. */
         private LocalDateTime createdAt() {
-            boolean opened = base == null && revision.openedOn() != null && hasDayOnly(storage.record().created());
+            boolean opened = base == null && revision.openedOn() != null && hasDayOnly(layout, storage.record().created());
             return opened ? revision.openedOn().atStartOfDay() : revision.recorded();
         }
 
+        /** A date that the clinician has entered or changed in this window stays. A question that only shows the last one gets the new one. */
         private void stampMoment(Moment moment, LocalDateTime time) {
-            boolean answered = moment.item() != null && (base != null || !isStampedLater(moment.item(), after.get(moment.item())));
-            if (!answered && (base == null || moment.perRevision())) written.put(moment.column(), format(layout.column(moment.column()), moment.codec(), time));
+            if (base != null && !moment.perRevision()) return;
+            String linkId = moment.item();
+            boolean answered = linkId != null && (base == null ? !isStampedLater(linkId, after.get(linkId)) : isEdited(before.get(linkId), after.get(linkId)));
+            if (!answered) written.put(moment.column(), format(layout.column(moment.column()), moment.codec(), time));
         }
 
         private Cell fixed(AnswerColumn column, String value) {
@@ -380,10 +389,6 @@ class MappedRowPersister {
         private void stamp(ChildTable child, Map<String, String> values) {
             if (child.author() != null) values.put(child.author().name(), author(child.author()));
             if (child.edited() != null) values.put(child.edited().name(), format(child.edited(), null, edited));
-        }
-
-        private boolean hasDayOnly(Moment moment) {
-            return layout.column(moment.column()).kind() == Kind.DATE || "date".equals(moment.codec());
         }
 
         private String format(Column column, String codec, LocalDateTime time) {
@@ -490,7 +495,7 @@ class MappedRowPersister {
             StoredRecord stored = loader.record(plan, layout, rows, patient, id, true);
             // The last word has the answer itself, whatever the comparisons of rows above have missed.
             before.forEach((linkId, answer) -> {
-                if (!isSavedPage(linkId) && !isEdited(answer, after.get(linkId)) && !answer.equals(stored.answers().values().get(linkId))) throw altered(linkId);
+                if (!isSavedPage(linkId) && !isStampedAgain(linkId) && !isEdited(answer, after.get(linkId)) && !answer.equals(stored.answers().values().get(linkId))) throw altered(linkId);
             });
             return stored;
         }
@@ -568,7 +573,12 @@ class MappedRowPersister {
         }
     }
 
-    private static boolean isEdited(Answer before, Answer after) {
+    /** The column has no time, or the package leaves it out. */
+    static boolean hasDayOnly(MappedLayout layout, Moment moment) {
+        return layout.column(moment.column()).kind() == Kind.DATE || "date".equals(moment.codec());
+    }
+
+    static boolean isEdited(Answer before, Answer after) {
         return !(before == null ? after == null || after.state() == State.NULL : before.equals(after));
     }
 

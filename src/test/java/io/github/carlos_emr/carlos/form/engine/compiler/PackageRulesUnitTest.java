@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Each line changes one place of a sound sample, corrects all digests and names the expected refusal. A single quote stands
@@ -388,6 +389,24 @@ class PackageRulesUnitTest {
     @DisplayName("should refuse storage without exactly one place for each answer")
     void shouldRefuse_forStorage(String place, String json, Code code, String pointer, String message) {
         refuse("shape-map", "storage", place, json, code, pointer, message);
+    }
+
+    /** The save numbers the rows, links them to their record and says who wrote them. An answer in such a column would be replaced. */
+    @ParameterizedTest
+    @ValueSource(strings = {"visit", "chart", "no", "pos", "writer", "changed", "form"})
+    @DisplayName("should refuse a question over a column that every row has for the save")
+    void shouldRefuseAQuestion_overAColumnOfTheRowsThemselves(String column) throws SpecException {
+        var sample = withList().edit("assets/storage.json", storage -> storage.put("backend", "mapped"))
+                .set("storage", "/children", "{'list': {'kind': 'rows', 'owner': 'visit', 'patient': 'chart', 'id': 'no', 'order': 'pos', 'author': 'writer', 'edited': 'changed', 'match': {'form': 'fake'}, 'group': 'medicines'}}");
+        for (var key : Map.of("medicineName", "what", "medicineDose", "dose", "medicineStart", "since", "medicineDaily", "daily").entrySet()) {
+            sample.set("storage", "/fields/" + key.getKey(), "{'child': 'list', 'key': ['" + key.getValue() + "']}");
+        }
+        sample.write(directory.resolve("rows"));
+        assertThat(SamplePackage.compiler().compile(directory.resolve("rows")).storage().fields().get("medicineDose").key()).containsExactly("dose");
+
+        sample.set("storage", "/fields/medicineDose/key", "['" + column + "']").write(directory.resolve("own"));
+        var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory.resolve("own")));
+        assertThat(refusal).hasMessageContaining("\"" + column + "\" has another purpose already").returns("/fields/medicineDose/key", SpecException::pointer).returns(Code.REFERENCE, SpecException::code);
     }
 
     /** The visit check as a form whose old records hold their medicines as a list in one column. */

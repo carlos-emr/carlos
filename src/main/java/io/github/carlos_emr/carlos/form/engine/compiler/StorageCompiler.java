@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Storage.SavedPage;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -260,6 +261,10 @@ final class StorageCompiler {
         if (question.group() == null ? group != null : !question.group().equals(group)) {
             throw field.error(Code.REFERENCE, question.group() == null ? "is not repeated and cannot be stored in rows" : "belongs in the rows of \"" + question.group() + '"');
         }
+        if (target != null && target.kind() == Child.Kind.ROWS && isOwnColumn(target, key.getFirst())) {
+            // The save numbers the rows and says to whom they belong, so an answer in such a column would be replaced.
+            throw field.at("key").error(Code.REFERENCE, "\"" + key.getFirst() + "\" has another purpose already");
+        }
         if (target != null && target.kind() == Child.Kind.FLAGS && question.type() != Type.BOOLEAN) throw field.error(Code.TYPE, "is not a yes or no question");
         if (target != null && target.kind() == Child.Kind.LIST) requireText(field, question);
         var codec = codec(field);
@@ -272,6 +277,10 @@ final class StorageCompiler {
         return new Field(question.linkId(), field.text("column", null), child.text(), List.copyOf(key), codec, field.text("yes", null), field.text("no", null),
                 field.text("cleared", null), field.text("unset", null), field.text("format", null), field.flag("ignoreCase", false),
                 Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false), readAsYes(field, codec));
+    }
+
+    private static boolean isOwnColumn(Child child, String column) {
+        return child.match().containsKey(column) || Arrays.asList(child.owner(), child.patient(), child.id(), child.order(), child.author(), child.edited()).contains(column);
     }
 
     /** Other programs wrote other words for a chosen box. A word with two meanings would change the answer. */
