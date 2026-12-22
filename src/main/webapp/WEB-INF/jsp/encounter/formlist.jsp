@@ -80,6 +80,8 @@
 <%@ page import="io.github.carlos_emr.carlos.utility.SafeEncode" %>
 <%@ page import="io.github.carlos_emr.carlos.form.engine.history.ChartForms" %>
 <%@ page import="io.github.carlos_emr.carlos.form.engine.history.FormHistory" %>
+<%@ page import="io.github.carlos_emr.carlos.form.engine.history.HistoryEntry" %>
+<%@ page import="io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.PatientRecordAccess" %>
 <%@ page import="io.github.carlos_emr.carlos.utility.SpringUtils" %>
 <%@ page import="java.util.ArrayList" %>
@@ -111,7 +113,7 @@
     // across all form types, so its bounds and the Next link need the whole list's size.
     List<EctFormData.PatientForm[]> patientFormsByType = new ArrayList<EctFormData.PatientForm[]>();
     int totalFormRows = 0;
-    for (var records : chartForms.byForm(EctFormData.CHART_ORDER)) {
+    for (List<HistoryEntry> records : chartForms.byForm(EctFormData.CHART_ORDER)) {
         EctFormData.PatientForm[] pforms = records.stream().map(EctFormData.PatientForm::new)
                 .sorted(EctFormData.PatientForm.CREATED_DATE_COMPARATOR).toArray(EctFormData.PatientForm[]::new);
         patientFormsByType.add(pforms);
@@ -155,7 +157,7 @@
         </tr>
     </table>
     <center>
-        <% for (var problem : chartForms.problems()) { %>
+        <% for (HandlerProblem problem : chartForms.problems()) { %>
         <p role="alert"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
             <% if (problem.label() != null) { %><b><carlos:encode value='<%= problem.label() %>'/>:</b><% } %>
             <carlos:encode value='<%= problem.clinical() %>'/></p>

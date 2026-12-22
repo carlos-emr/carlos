@@ -116,7 +116,7 @@ class FormPageAssemblerUnitTest {
                 + "'selections':[{'id':'all','label':'All','when':{'isNew':true}}]}}"));
         assertThat(data.get("chartRefresh")).isEqualTo(WebFixture.json("[{'item':'note','label':'Note','stored':'old','chart':'new','answer':['VALUE','new code']}]"));
         assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[]"));
-        assertThat(data.get("notices")).isEqualTo(WebFixture.json("[{'severity':'info','text':'FAKE notice'}]"));
+        assertThat(data.get("notices")).isEqualTo(WebFixture.json("[{'severity':'info','text':'FAKE notice','url':null}]"));
         assertThat(data.get("draft").isNull()).isTrue();
         assertThat(data.get("clinic")).isEqualTo(WebFixture.json("{'today':'2026-01-31','timeZone':'America/Toronto'}"));
         assertThat(data.get("chart")).isEqualTo(WebFixture.json("{'demographicNo':'12'}"));
