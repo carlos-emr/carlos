@@ -104,7 +104,10 @@ final class FormContext implements EvaluationContext {
         fields.put("isReadOnly", readOnly);
         fields.put("isLatest", saved == null || saved.latest());
         fields.put("page", page);
+        // Of the first revision. An edited record of the earlier program stays one of that program.
         fields.put("origin", saved == null ? "carlos" : saved.origin());
+        // Every revision that was written here names its release.
+        fields.put("revisionOrigin", saved == null || saved.manifest() != null ? "carlos" : saved.origin());
         // An empty text stands for the earlier program, which had no releases.
         fields.put("firstRelease", saved == null ? plan.release() : Objects.requireNonNullElse(saved.beginning().release(), ""));
         if (saved != null) {

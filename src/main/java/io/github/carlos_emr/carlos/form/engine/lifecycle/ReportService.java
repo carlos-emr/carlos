@@ -120,7 +120,11 @@ public class ReportService {
         madeOfSuggested.forEach(item -> remark(remarks, opening, state, Place.of(item), "answer.suggestedResult", null));
         suggested.forEach(item -> remark(remarks, opening, state, Place.of(item), "answer.suggested", null));
         outdated.forEach(place -> remark(remarks, opening, state, place, "answer.notRecalculated", "answer.notCalculated"));
-        opening.unavailable().forEach(item -> remark(remarks, opening, state, Place.of(item), "value.unavailable", "value.unavailable"));
+        Set<String> damaged = opening.record() == null ? Set.of() : opening.record().unreadable();
+        opening.unavailable().forEach(item -> {
+            String key = damaged.contains(item) ? "value.damaged" : "value.unavailable";
+            remark(remarks, opening, state, Place.of(item), key, key);
+        });
         return remarks;
     }
 

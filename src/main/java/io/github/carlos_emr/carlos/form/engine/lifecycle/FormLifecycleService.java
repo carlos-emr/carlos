@@ -169,7 +169,8 @@ public class FormLifecycleService implements FormLifecycle {
             Opening opening = editor.opening();
             records.requireAccess(user, opening.demographicNo(), "w");
             if (opening.readOnly() || !records.mayWrite(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
-            drafts.keep(user, editor, patch);
+            var own = drafts.keep(user, editor, patch);
+            editors.update(session, token, now -> now.withDrafts(own));
             return null;
         }));
     }

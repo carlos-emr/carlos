@@ -133,7 +133,8 @@ public class SaveService {
         FormPlan plan = opening.plan();
         Behaviour.Submission submission = plan.behaviour().submissions().get(request.submission());
         UUID receipt = receipt(request.receipt());
-        if (submission == null || receipt == null) throw refusal(opening, Code.INVALID, "refusal.invalid");
+        boolean known = request.page() == null || plan.pages().stream().anyMatch(page -> page.id().equals(request.page()));
+        if (submission == null || receipt == null || !known) throw refusal(opening, Code.INVALID, "refusal.invalid");
         String command = CommandDigest.of(opening, request);
 
         ledger.lockPatient(opening.demographicNo());
@@ -141,10 +142,10 @@ public class SaveService {
         records.requireAccess(user, opening.demographicNo(), "w");
         if (!records.mayWrite(user, opening.demographicNo(), plan, opening.record())) throw refusal(opening, Code.DENIED, "refusal.denied");
         if (opening.readOnly()) throw refusal(opening, Code.DENIED, "refusal.readOnly");
-        var known = ledger.receipt(receipt);
+        var earlier = ledger.receipt(receipt);
         Saved saved;
-        if (known.isPresent()) {
-            saved = replay(editor, known.get(), command, submission, request);
+        if (earlier.isPresent()) {
+            saved = replay(editor, earlier.get(), command, submission, request);
         } else {
             if (editor.superseded()) throw refusal(opening, Code.STALE, "refusal.stale");
             records.requireUsable(plan, user, opening.language());
@@ -266,7 +267,7 @@ public class SaveService {
 
         var revision = new Revision(opening.demographicNo(), base, answers, request.patch(), columns(plan, base, now), editor.providerNo(),
                 editor.securityNo(), opening.appointmentNo(), LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS), submission.name(),
-                submission.complete(), opening.language());
+                submission.complete(), opening.language(), request.page(), opening.day());
         StoredRecord saved;
         try {
             saved = records.backend(plan).append(plan, revision);
@@ -283,10 +284,7 @@ public class SaveService {
                 DeliveryStore.State.ACKNOWLEDGED, command, null, evidence.text());
         if (!evidence.isEmpty()) deliveries.write(kept);
         if (!remarks.isEmpty()) deliveries.write(Remarks.entry(kept, remarks));
-        if (!request.keepDraft()) {
-            drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), base == null ? null : base.ref());
-            if (opening.draft() != null) drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), opening.draft().base());
-        }
+        if (!request.keepDraft()) DraftService.discard(drafts, editor);
         var warnings = new ArrayList<>(findings.warnings());
         warnings.addAll(remarks);
         return result(opening, submission, request, saved, decision, receipt, notices(warnings), false);

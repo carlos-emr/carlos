@@ -34,6 +34,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationContext;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan.Page;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
@@ -47,6 +48,7 @@ import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -59,6 +61,8 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -125,10 +129,10 @@ public class RecordOpener {
         DraftService.Offer draft = editable ? drafts.offer(Editors.account(user), plan, language, request.demographicNo(), record) : null;
         if (draft != null && draft.notice() != null) notices.add(new Notice("warning", draft.notice()));
 
-        var base = new Opening(plan, entry == null ? null : entry.id(), page(plan, entry, request.page()), request.demographicNo(), appointment(request),
+        var base = new Opening(plan, entry == null ? null : entry.id(), page(plan, request.page(), entry, record), request.demographicNo(), appointment(request),
                 LocalDate.now(clock), clock.getZone(), language, parameters.values(), !editable, record, newest, outdated(plan, record),
-                records.backend(plan).unavailable(plan), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(),
-                draft == null ? null : new Opening.OfferedDraft(draft.base()), null);
+                unavailable(plan, record), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(),
+                draft == null ? List.of() : List.of(new Opening.KeptDraft(draft.base(), draft.saved())), null);
         // Operations and facts know the record, so one that is meant for a new record cannot replace what this one holds.
         OperationContext call = base.call(user, null, null, base.day());
         Map<String, Object> chart = facts.read(call, PlanIndex.of(plan).facts());
@@ -143,7 +147,7 @@ public class RecordOpener {
             notices.add(new Notice("info", messages.engine(language, "notice.hidden", messages.questions(plan, language, hidden))));
         }
         var offered = draft == null || draft.patch().isEmpty() ? null
-                : new OfferedDraft(draft.patch(), draft.saved(), DraftService.page(plan, draft.patch()), draft.notice() != null);
+                : new OfferedDraft(draft.patch(), draft.saved().truncatedTo(ChronoUnit.SECONDS), DraftService.page(plan, draft.patch()), draft.notice() != null);
         return new Opened(opening, editable, filling.changes, List.copyOf(notices), offered, links(opening, call));
     }
 
@@ -192,10 +196,18 @@ public class RecordOpener {
                 .orElseThrow(() -> new FormRefusal(Code.INVALID, messages.engine(language, "refusal.invalid")));
     }
 
-    private static String page(FormPlan plan, Registration.Entry entry, String wanted) {
-        String preset = entry == null ? null : entry.page();
-        Predicate<String> known = id -> plan.pages().stream().anyMatch(page -> page.id().equals(id));
-        return known.test(wanted) ? wanted : known.test(preset) ? preset : plan.pages().isEmpty() ? null : plan.pages().getFirst().id();
+    /** The page of the address, of the entry, of the last save, or the first one. */
+    private static String page(FormPlan plan, String wanted, Registration.Entry entry, StoredRecord record) {
+        Set<String> known = plan.pages().stream().map(Page::id).collect(Collectors.toSet());
+        return Stream.of(wanted, entry == null ? null : entry.page(), record == null ? null : record.page())
+                .filter(page -> page != null && known.contains(page)).findFirst().orElse(plan.pages().isEmpty() ? null : plan.pages().getFirst().id());
+    }
+
+    /** A question without a place at this site, or with a stored text that is damaged, is not an unanswered one. */
+    private Set<String> unavailable(FormPlan plan, StoredRecord record) {
+        var questions = new HashSet<>(records.backend(plan).unavailable(plan));
+        if (record != null) questions.addAll(record.unreadable());
+        return questions;
     }
 
     /** An appointment of another patient is ignored: its date and reason must not reach this chart. */

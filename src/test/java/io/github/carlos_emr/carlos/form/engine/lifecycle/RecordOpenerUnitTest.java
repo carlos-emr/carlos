@@ -449,6 +449,76 @@ class RecordOpenerUnitTest {
         assertThat(site.drafts()).isEmpty();
     }
 
+    /** A command sets a read-only answer together with a typed one, such as the day of a new weight. One without the other would be wrong. */
+    @Test
+    void shouldOfferWhatACommandHasSet_inTheDraftOfAnEarlierRevision() throws FormRefusal {
+        site.existing(install("snapshot", "\"commands\": {\"stamp\": {\"steps\": [{\"do\": \"assign\", \"assign\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}]}]}},"),
+                values("note", "FAKE one"), Map.of());
+        String slow = site.open(FORM, "1").token();
+        site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));
+        draft(slow, "remark", "FAKE weight", "name", "FAKE-Stamped");
+
+        OpenedForm opened = site.open(FORM, "2");
+
+        assertThat(opened.draft().patch().values()).isEqualTo(values("remark", "FAKE weight", "name", "FAKE-Stamped"));
+        assertThat(site.save(edit(opened.token()).set("remark", "FAKE weight").set("name", "FAKE-Stamped")).record().answers().values())
+                .containsEntry("name", Answer.of("FAKE-Stamped"));
+    }
+
+    /** A command sets a read-only answer together with a typed one, such as the day of a new weight. One without the other would be wrong. */
+    @Test
+    void shouldOfferWhatACommandHasSet_inTheDraftOfAnEarlierRevision() throws FormRefusal {
+        site.existing(install("snapshot", "\"commands\": {\"stamp\": {\"steps\": [{\"do\": \"assign\", \"assign\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}]}]}},"),
+                values("note", "FAKE one"), Map.of());
+        String slow = site.open(FORM, "1").token();
+        site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));
+        draft(slow, "remark", "FAKE weight", "name", "FAKE-Stamped");
+
+        OpenedForm opened = site.open(FORM, "2");
+
+        assertThat(opened.draft().patch().values()).isEqualTo(values("remark", "FAKE weight", "name", "FAKE-Stamped"));
+        assertThat(site.save(edit(opened.token()).set("remark", "FAKE weight").set("name", "FAKE-Stamped")).record().answers().values())
+                .containsEntry("name", Answer.of("FAKE-Stamped"));
+    }
+
+    /** Both windows are a new record of the same user, and there is one place for unsaved work. */
+    @Test
+    void shouldLeaveTheDraftOfAnotherWindow_whateverThisOneDoes() throws FormRefusal {
+        String first = site.open(FORM, "new").token();
+        String second = site.open(FORM, "new").token();
+        draft(first, "note", "FAKE first");
+
+        assertThatThrownBy(() -> draft(second, "note", "FAKE second")).isInstanceOfSatisfying(FormRefusal.class, refusal -> {
+            assertThat(refusal.code()).isEqualTo(Code.CONFLICT);
+            assertThat(refusal.getMessage()).startsWith("Another window of this form has unsaved work of yours");
+        });
+        site.lifecycle.draft(site.user, site.session, second, null);
+        site.save(edit(second).set("note", "FAKE second"));
+        assertThat(site.open(FORM, "new").draft().patch().values()).isEqualTo(values("note", "FAKE first"));
+
+        // The first window goes on with its own draft, and its save removes it.
+        draft(first, "note", "FAKE first and more");
+        site.save(edit(first).set("note", "FAKE first and more"));
+        assertThat(site.drafts()).isEmpty();
+        assertThat(site.records()).hasSize(2);
+    }
+
+    @Test
+    void shouldGoOnWithAnOfferedDraft_onlyInTheFirstWindowThatTakesIt() throws FormRefusal {
+        draft(site.open(FORM, "new").token(), "note", "FAKE yesterday");
+        String first = site.open(FORM, "new").token();
+        String second = site.open(FORM, "new").token();
+
+        draft(first, "note", "FAKE yesterday, first");
+
+        assertThatThrownBy(() -> draft(second, "note", "FAKE yesterday, second")).isInstanceOf(FormRefusal.class);
+        assertThat(site.open(FORM, "new").draft().patch().values()).isEqualTo(values("note", "FAKE yesterday, first"));
+        // The second window can keep its work again when that place is free.
+        site.save(edit(first).set("note", "FAKE yesterday, first"));
+        draft(second, "note", "FAKE yesterday, second");
+        assertThat(site.drafts()).hasSize(1);
+    }
+
     /** Work of an earlier day is offered. As long as the clinician has not decided about it, no save removes it. */
     @Test
     void shouldLeaveTheOfferedDraft_untilTheClinicianHasDecided() throws FormRefusal {

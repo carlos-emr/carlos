@@ -336,7 +336,15 @@ final class FakeClinic {
 
     /** A record as another program or an earlier release left it. */
     RecordRef existing(FormPlan plan, Map<String, Answer> values, Map<String, List<Answers.Row>> rows) {
-        return new Backend().store(plan, PATIENT, null, new Answers(values, rows), "101", plan.manifest(), null).ref();
+        return new Backend().store(plan, PATIENT, null, new Answers(values, rows), "101", plan.manifest(), null, null).ref();
+    }
+
+    /** A record with a stored text that nobody can read. */
+    void damaged(FormPlan plan, Map<String, Answer> values, Set<String> unreadable) {
+        RecordRef ref = existing(plan, values, Map.of());
+        StoredRecord from = tables.records.get(ref);
+        tables.records.put(ref, new StoredRecord(ref, from.demographicNo(), from.author(), from.created(), from.edited(), from.manifest(), from.origin(), from.answers(),
+                List.of(new StoredRecord.Undisplayed("drugs", "FAKE drugs", "FAKE [{")), from.fingerprint(), true, true, null, from.beginning(), null, unreadable));
     }
 
     /** The row of a record disappears, as when somebody restores a part of the database. */
@@ -494,7 +502,7 @@ final class FakeClinic {
         public StoredRecord append(FormPlan plan, Revision revision) {
             requireTransaction();
             revisions.add(revision);
-            StoredRecord saved = store(plan, revision.demographicNo(), revision.base(), keyed(revision.answers()), revision.providerNo(), plan.manifest(), revision.complete());
+            StoredRecord saved = store(plan, revision.demographicNo(), revision.base(), keyed(revision.answers()), revision.providerNo(), plan.manifest(), revision.complete(), revision.page());
             if (failAfterAppend != null) throw failAfterAppend;
             return readBack.apply(saved);
         }
@@ -511,12 +519,12 @@ final class FakeClinic {
             return new Answers(answers.values(), rows);
         }
 
-        private StoredRecord store(FormPlan plan, int patient, StoredRecord base, Answers answers, String author, String manifest, Boolean complete) {
+        private StoredRecord store(FormPlan plan, int patient, StoredRecord base, Answers answers, String author, String manifest, Boolean complete, String page) {
             var ref = new RecordRef(plan.numbering(), tables.records.size() + 1);
             var now = LocalDateTime.now(clock).plusSeconds(ref.id());
             var record = new StoredRecord(ref, patient, base == null ? author : base.author(), base == null ? now : base.created(), now, manifest, base == null ? "carlos" : base.origin(), answers,
                     List.of(), "print-" + ref.id(), true, false, complete,
-                    base == null ? new StoredRecord.Beginning(manifest, plan.release()) : base.beginning());
+                    base == null ? new StoredRecord.Beginning(manifest, plan.release()) : base.beginning(), page, Set.of());
             tables.records.put(ref, record);
             if (base != null) tables.successors.put(base.ref(), ref);
             // Only the list of the chart, which is read outside of a transaction.
