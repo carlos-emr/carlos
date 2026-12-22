@@ -54,6 +54,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import javax.imageio.IIOImage;
@@ -224,13 +226,14 @@ class PdfReportRendererUnitTest {
 
         @Test
         void shouldNotStand_whereAnAnswerIsPrinted() throws Exception {
-            statement = "FAKE Clinic: CONFIDENTIAL";
+            // Too long for the paper on either side of the answer.
+            statement = "FAKE Clinic: CONFIDENTIAL and only for the person to whom it is addressed, also when it is found in another chart";
             byte[] pdf = print(sheet("{kind: 'text', value: {item: 'name'}, x: 300, y: 14, align: 'center', font: {size: 9}}, {kind: 'line', x: 0, y: 30, x2: 600, y2: 30}"), Map.of("name", "FAKE-Doe"));
             Run answer = PrintedPdf.run(pdf, "FAKE-Doe");
             assertThat(foot(pdf, 1)).hasSize(2).filteredOn(run -> !run.equals(answer)).singleElement().satisfies(run -> {
-                assertThat(run.text()).isEqualTo("FAKE Clinic: CONFIDENTIAL \u00b7 " + FOOT);
-                assertThat(run.x() + run.width() < answer.x() || run.x() > answer.x() + answer.width() || run.y() + 0.7f * run.size() < answer.y() - 2).isTrue();
-                assertThat(run.y()).isLessThan(28);
+                assertThat(run.text()).isEqualTo(statement + " \u00b7 " + FOOT);
+                assertThat(run.y() + 0.7f * run.size()).isLessThan(answer.y() - 2);
+                assertThat(run.y()).isGreaterThan(2);
             });
         }
 
@@ -1153,13 +1156,18 @@ class PdfReportRendererUnitTest {
             String text = IntStream.rangeClosed(1, 200).mapToObj(line -> "FAKE line " + line + ".").reduce((a, b) -> a + "\n" + b).orElseThrow();
             byte[] pdf = body("{kind: 'field', item: 'note'}", "", Map.of("note", text));
             assertThat(PrintedPdf.pages(pdf)).hasSize(3);
-            assertThat(VisibleText.of(pdf)).contains("FAKEline77.").contains("FAKEline78.FAKEline79.").contains("FAKEline200.");
+            // Every line once and in its order, wherever a page ends.
+            assertThat(Pattern.compile("FAKEline\\d+\\.").matcher(VisibleText.of(pdf)).results().map(MatchResult::group))
+                    .containsExactly(IntStream.rangeClosed(1, 200).mapToObj(line -> "FAKEline" + line + ".").toArray(String[]::new));
         }
 
         @Test
         void shouldStartLongAnswer_besideItsWording() throws Exception {
             byte[] pdf = body("{kind: 'element', tag: 'p', items: ['Remarks: ', {kind: 'field', item: 'note'}]}", "", Map.of("note", "FAKE one\n" + "FAKE line\n".repeat(20)));
-            assertThat(PrintedPdf.run(pdf, "Remarks: ").y()).isCloseTo(PrintedPdf.run(pdf, "FAKE one").y(), within(6f));
+            // The reader of the PDF gives one run for what stands on one line.
+            assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.text().startsWith("Remarks: ")).singleElement().satisfies(wording ->
+                    assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.text().endsWith("FAKE one")).singleElement()
+                            .satisfies(answer -> assertThat(answer.y()).isCloseTo(wording.y(), within(6f))));
         }
 
         /** A loose second sheet must not end in the wrong chart. */
