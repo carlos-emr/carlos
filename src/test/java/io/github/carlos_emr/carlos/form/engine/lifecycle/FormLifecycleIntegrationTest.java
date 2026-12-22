@@ -460,7 +460,7 @@ class FormLifecycleIntegrationTest {
         var inventory = new ObjectMapper().readTree(getClass().getResourceAsStream("/native-forms/samples/inventory.json"));
         ((ObjectNode) inventory.at("/sources/0")).put("write", "frozen");
         database.grant(inventory);
-        FormPlan continued = compile(SamplePackage.of(FORM).set("storage", "/backend", "'continued'"), "continued");
+        FormPlan continued = compile(SamplePackage.of(FORM).continued(), "continued");
         site.forms.granted.put(continued.manifest(), Set.of("fakeShapes"));
     }
 

@@ -165,6 +165,18 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         return Cell.of(stored);
     }
 
+    /**
+     * Stored form of a value that the save sets by itself. The value is an answer text; a plain number or date column has its
+     * own spelling for yes, no and midnight. Nobody can edit this copy, so a character that an older column does not know must
+     * not stop the save.
+     */
+    Cell copy(String value) throws Unfit {
+        String text = value;
+        if (codec == Codec.INTEGER && value != null && (value.equals("true") || value.equals("false"))) text = value.equals("true") ? "1" : "0";
+        if (codec == Codec.TIMESTAMP && value != null && AnswerText.isDate(value)) text = value + MIDNIGHT;
+        return write(Answer.of(text == null ? null : supported(text)));
+    }
+
     /** What an unanswered question becomes in a new record. */
     Cell unset() throws Unfit {
         return empty(field.unset(), true);

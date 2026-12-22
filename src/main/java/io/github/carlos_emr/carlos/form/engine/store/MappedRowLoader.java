@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Storage.Child;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Retained;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.SavedPage;
 import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerColumn.Unfit;
 import io.github.carlos_emr.carlos.form.engine.store.FormBackend.Excerpt;
 import io.github.carlos_emr.carlos.form.engine.store.ListParser.Property;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
@@ -259,7 +260,7 @@ class MappedRowLoader {
             Retained known = declared.get(column.name());
             String stored = rows.record().get(column.name());
             boolean disclosed = !layout.technical().contains(column.name()) && isRecorded(stored)
-                    && (known == null || !stored.equals(known.defaultValue()));
+                    && (known == null || known.defaultValue() == null || !isUsual(column, layout.fixed().get(column.name()), known.defaultValue(), stored));
             kept.add(new KeptValue(column.name(), known == null ? null : wording(plan, known.label()), stored, column.kind() == Kind.BINARY, isNoDate(column, stored), disclosed,
                     known == null ? KeptGroup.ANSWERS : known.group(), null, null));
         }
@@ -336,6 +337,16 @@ class MappedRowLoader {
     /** A zero and a zero date are shown: only a package can say, with the default of a retained column, that they mean "nothing recorded". */
     private static boolean isRecorded(String stored) {
         return stored != null && !stored.isEmpty();
+    }
+
+    /** Whether {@code stored} is the value that says nothing, in the spelling of the column or of a save that sets it. */
+    private static boolean isUsual(Column column, AnswerColumn set, String usual, String stored) {
+        if (stored.equals(usual) || AnswerColumn.stores(column, usual, stored)) return true;
+        try {
+            return set != null && AnswerColumn.stores(column, set.copy(usual).text(), stored);
+        } catch (Unfit otherKind) {
+            return false;
+        }
     }
 
     /** Such a value can be what is left of a date that somebody typed and that the database could not store. */

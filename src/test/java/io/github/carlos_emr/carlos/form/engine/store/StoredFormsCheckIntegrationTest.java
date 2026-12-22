@@ -96,7 +96,7 @@ class StoredFormsCheckIntegrationTest {
                  'marks':{'table':'formFakeShapeMarks','owner':'shape_id','match':{'form_class':'FakeShapes'}},'cells':{'table':'formFakeShapeCells','owner':'shape_id'}}}]}"""));
         database.sql("INSERT INTO native_form_source SELECT 'fakeOlder', label, form_names, origin, REPLACE(relations, 'formFake', 'formGone'), access_policy, counts, listed, 'none', NULL, NULL, lastUpdateUser, lastUpdateDate"
                 + " FROM native_form_source WHERE source_key = 'fakeShapes'");
-        FormPlan shapes = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/backend", "'continued'"), packages);
+        FormPlan shapes = FakePlans.compile(SamplePackage.of("shape-map").continued(), packages);
         var base = database.continued.read(shapes, PATIENT, new RecordRef("fakeShapes", old)).orElseThrow();
         var values = new LinkedHashMap<>(base.answers().values());
         values.put("remark", Answer.of("FAKE edited"));

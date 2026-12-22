@@ -424,7 +424,7 @@ class PackageRulesUnitTest {
             /children/more                 | {'kind': 'list', 'column': 'drugs', 'group': 'medicines'} | REFERENCE | /children/more/group | held by another child
             /children/more                 | {'kind': 'rows', 'owner': 'visit', 'group': 'medicines'}  | REFERENCE | /children/more/group | held by another child
             /children/more                 | {'kind': 'cells', 'owner': 'visit', 'key': ['k'], 'value': 'v', 'longer': 'list'} | REFERENCE | /children/more/longer | same kind
-            /columns                       | {'drugs': {'set': 'create', 'value': 'x'}} | REFERENCE | /columns/drugs | has another purpose already
+            /columns                       | {'other': {'set': 'create', 'value': 'x'}} | UNSUPPORTED | | needs the backend "mapped"
             /retained                      | [{'column': 'drugs'}]             | REFERENCE   | /retained/0/column | has another purpose already
             /fields/medicineDose/key       | ['what']                          | COVERAGE    | /fields/medicineDose | same place as "medicineName"
             /fields/medicineDose/key       | ['what', 'how']                   | SCHEMA      | | does not have the parts

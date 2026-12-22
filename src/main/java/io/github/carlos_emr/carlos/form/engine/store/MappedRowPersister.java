@@ -329,7 +329,8 @@ class MappedRowPersister {
             var record = storage.record();
             if (base == null) {
                 layout.record().fixed(0, patient).forEach((name, value) -> written.put(name, value));
-                layout.retained().stream().filter(column -> column.defaultValue() != null && layout.column(column.column()) != null)
+                // The default of a column that the save sets decides only what is shown. Its value follows below.
+                layout.retained().stream().filter(column -> column.defaultValue() != null && layout.column(column.column()) != null && !storage.columns().containsKey(column.column()))
                         .forEach(column -> written.putIfAbsent(column.column(), column.defaultValue()));
             }
             if (record.author() != null && (base == null || record.authorPerRevision())) written.put(record.author(), author(layout.column(record.author())));
@@ -361,13 +362,8 @@ class MappedRowPersister {
         }
 
         private Cell fixed(AnswerColumn column, String value) {
-            String text = value;
-            // The value is an answer text. A plain number or text column has its own spelling for yes, no and midnight.
-            if (column.codec() == Storage.Codec.INTEGER && value != null && (value.equals("true") || value.equals("false"))) text = value.equals("true") ? "1" : "0";
-            if (column.codec() == Storage.Codec.TIMESTAMP && value != null && AnswerText.isDate(value)) text = value + " 00:00:00";
             try {
-                // Nobody can edit this copy, so a character that an older column does not know must not stop the save.
-                return column.write(Answer.of(text == null ? null : column.supported(text)));
+                return column.copy(value);
             } catch (Unfit unfit) {
                 throw new StoreRefusal(Code.UNAVAILABLE, "COLUMN_TYPE: column " + column.column().name() + " cannot hold the value that the package sets");
             }

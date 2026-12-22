@@ -192,8 +192,8 @@ class ComposedPackageUnitTest {
         var content = SamplePackage.of("shape-map").set("storage", "/columns", "{'copy': " + name + ", 'word': {'set': 'create', 'value': 'W'}, 'mark': {'set': 'create', 'value': true},"
                 + " 'none': {'set': 'create', 'value': false}, 'size': {'set': 'revision', 'value': 2.5}}").set("storage", "/retained", "[]");
         assertThat(compile(content).storage().retained()).extracting(Storage.Retained::column, Storage.Retained::label, Storage.Retained::group, Storage.Retained::defaultValue)
-                .containsExactly(tuple("copy", null, KeptGroup.DETAILS, null), tuple("word", null, KeptGroup.DETAILS, "W"), tuple("mark", null, KeptGroup.DETAILS, "1"),
-                        tuple("none", null, KeptGroup.DETAILS, "0"), tuple("size", null, KeptGroup.DETAILS, "2.5"));
+                .containsExactly(tuple("copy", null, KeptGroup.DETAILS, null), tuple("word", null, KeptGroup.DETAILS, "W"), tuple("mark", null, KeptGroup.DETAILS, "true"),
+                        tuple("none", null, KeptGroup.DETAILS, "false"), tuple("size", null, KeptGroup.DETAILS, "2.5"));
 
         var named = compile(content.set("storage", "/retained", "[{'column': 'copy', 'label': 'Name in the chart', 'group': 'details'}, {'column': 'word', 'default': 'S'}]")).storage().retained();
         assertThat(named.subList(5, 7)).extracting(Storage.Retained::column, column -> column.label() == null ? null : column.label().literal(), Storage.Retained::group, Storage.Retained::defaultValue)

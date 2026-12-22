@@ -106,7 +106,8 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
      * always shown to the clinician.
      *
      * @param group list in which it is shown
-     * @param defaultValue text that means that nothing was recorded, or null
+     * @param defaultValue text that means that nothing was recorded, or null. It is written into a new record, but not into a
+     *                     column that the save sets by itself: there it is the constant of the package, or only decides what is shown
      */
     public record Retained(String column, Message label, KeptGroup group, Set<String> sources, String defaultValue) { }
 }
