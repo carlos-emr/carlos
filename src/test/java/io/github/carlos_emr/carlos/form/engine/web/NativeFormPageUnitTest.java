@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -139,7 +140,20 @@ class NativeFormPageUnitTest {
         assertThat(exchange.response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
     }
 
-    /** The clinic's statement is printed with the page and stays off the screen only while the browser accepts its style. */
+    @ParameterizedTest
+    @CsvSource(value = {"' FAKE statement ', FAKE statement", "'  ', ''", "NONE, ''"}, nullValues = "NONE")
+    void shouldGiveThePageTheStatementOfTheClinic_forTheEndOfThePaper(String set, String printed) throws Exception {
+        when(forms.open(any(), any(), any())).thenReturn(WebFixture.opened(plan, null));
+
+        try (var site = mockStatic(CarlosProperties.class)) {
+            site.when(CarlosProperties::getConfidentialityStatement).thenReturn(set);
+            open("form", "fake-visit", "demographic_no", "7", "view", "print");
+        }
+
+        assertThat(exchange.request.getAttribute("confidentiality")).isEqualTo(printed);
+    }
+
+    /** On a page that does not print the clinic's statement itself, it stays off the screen only while the browser accepts its style. */
     @Test
     void shouldAllowTheStyleOfTheConfidentialityStatement_asCarlosSendsIt() throws Exception {
         String key = "confidentiality_statement.v1";
@@ -147,7 +161,7 @@ class NativeFormPageUnitTest {
         var page = new MockHttpServletResponse();
         CarlosProperties.getInstance().setProperty(key, "FAKE statement");
         try {
-            new PrivacyStatementAppendingFilter().doFilter(new MockHttpServletRequest("GET", "/form/native"), page, (_, response) -> {
+            new PrivacyStatementAppendingFilter().doFilter(new MockHttpServletRequest("GET", "/form/nativeHandlers"), page, (_, response) -> {
                 response.setContentType("text/html;charset=UTF-8");
                 response.getWriter().write("<!doctype html><html></html>");
             });
@@ -169,9 +183,9 @@ class NativeFormPageUnitTest {
     void shouldOpenReadOnly_exceptForAnEditor(String view, boolean readOnly) throws Exception {
         when(forms.open(any(), any(), any())).thenReturn(WebFixture.opened(plan, null));
 
-        open("form", "fake-visit", "demographic_no", "7", "view", view);
+        open("form", "fake-visit", "demographic_no", "7", "formId", "41", "view", view);
 
-        verify(forms).open(any(), any(), eq(new OpenRequest("fake-visit", 7, null, null, null, null, null, Map.of(), readOnly)));
+        verify(forms).open(any(), any(), eq(new OpenRequest("fake-visit", 7, "41", null, null, null, null, Map.of(), readOnly)));
     }
 
     @Test
@@ -225,6 +239,16 @@ class NativeFormPageUnitTest {
     }
 
     @Test
+    void shouldSayWhereTheNewestRecordIs_whenItIsNotInThisChart() throws Exception {
+        refuse(FormRefusal.Code.NOT_FOUND, "FAKE: the newest one is in a merged chart");
+
+        open("form", "fake-visit", "demographic_no", "7", "formId", "latest");
+
+        assertThat(explanation(404).text()).isEqualTo("FAKE: the newest one is in a merged chart");
+        assertThat(explanation(404).form()).isNull();
+    }
+
+    @Test
     void shouldDenyLikeEveryPageOfCarlos_whenThePatientIsClosedToTheUser() throws Exception {
         refuse(FormRefusal.Code.DENIED, "FAKE");
 
@@ -267,6 +291,7 @@ class NativeFormPageUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"form=fake-visit", "form=fake-visit&demographic_no=0", "demographic_no=7", "demographic_no=7&source=fakeSource",
             "demographic_no=7&source=fakeSource&formId=latest", "form=fake-visit&demographic_no=7&demographic_no=8", "form=fake-visit&demographic_no=7&view=raw",
+            "form=fake-visit&demographic_no=7&view=history",
             "form=fake-visit&demographic_no=7&appointmentNo=x", "form=../fake&demographic_no=7", "form=fake-visit&demographic_no=7&formId=41%20or%201"})
     void shouldRefuseAnAddress_thatIsIncompleteOrAmbiguous(String query) throws Exception {
         String[] parts = query.split("[=&]");

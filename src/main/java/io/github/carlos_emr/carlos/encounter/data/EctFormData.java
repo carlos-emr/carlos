@@ -39,7 +39,6 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -49,6 +48,7 @@ import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -143,8 +143,15 @@ public class EctFormData {
      * the user may not see forms of this chart. A form that cannot be opened has a {@link PatientForm#problem}.
      */
     public static ArrayList<PatientForm> getGroupedPatientFormsFromAllTables(LoggedInInfo loggedInInfo, Integer demographicId) {
+        List<HistoryEntry> records;
+        try {
+            records = history().chart(loggedInInfo, demographicId).records();
+        } catch (SecurityException _) {
+            // The notes around this list have rights of their own.
+            return new ArrayList<>();
+        }
         Set<List<Object>> days = new HashSet<>();
-        return permitted(() -> history().chart(loggedInInfo, demographicId).records()).stream()
+        return records.stream()
                 .filter(record -> days.add(Arrays.asList(record.form(), record.demographicNo(),
                         record.edited() == null ? null : record.edited().toLocalDate())))
                 .map(PatientForm::new).collect(Collectors.toCollection(ArrayList::new));
@@ -152,15 +159,6 @@ public class EctFormData {
 
     private static FormHistory history() {
         return SpringUtils.getBean(FormHistory.class);
-    }
-
-    /** These lists are parts of pages with other content, so a user without access to forms gets the page without them. */
-    private static List<HistoryEntry> permitted(Supplier<List<HistoryEntry>> records) {
-        try {
-            return records.get();
-        } catch (SecurityException noAccess) {
-            return List.of();
-        }
     }
 
     public static ArrayList<PatientForm> getGroupedPatientFormsAsArrayList(String demoNo, String formName, String table, String jsp) {
@@ -261,17 +259,46 @@ public class EctFormData {
     }
 
     /**
-     * Records of one form in this chart, newest creation date first. Empty when the user may not see them.
+     * Records of one form in this chart, newest creation date first and highest number first within a day, as the page
+     * scripts have always received them. An empty answer means that there are none.
      *
      * @param table registered relation, form id or registered name
-     * @throws io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable when they could not be read
+     * @throws SecurityException when the user may not see forms of this patient
+     * @throws HistoryUnavailable when they could not be read
      */
     public static PatientForm[] getPatientFormsFromLocalAndRemote(LoggedInInfo loggedInInfo, String demoNo, String table) {
         Integer demographicNo = parseDemographicNo(demoNo);
         if (demographicNo == null || StringUtils.isBlank(table)) return new PatientForm[0];
-        return permitted(() -> history().records(loggedInInfo, demographicNo, table.trim())).stream()
+        return history().records(loggedInInfo, demographicNo, table.trim()).stream()
                 .filter(record -> record.demographicNo() == demographicNo).map(PatientForm::new)
-                .sorted(PatientForm.CREATED_DATE_COMPARATOR).toArray(PatientForm[]::new);
+                .sorted(PatientForm.CREATED_DATE_COMPARATOR.thenComparing(form -> form.formId, Comparator.reverseOrder()))
+                .toArray(PatientForm[]::new);
+    }
+
+    /** Answer for a page that only says whether a patient has a form. Its readers often have no access to forms. */
+    public enum Completion {
+        YES("msgFormCompleted"), NO("msgFormNotCompleted"), NO_ACCESS("msgFormNoAccess"), UNREADABLE("msgFormUnreadable");
+
+        private final String message;
+
+        Completion(String message) {
+            this.message = message;
+        }
+
+        public String messageKey() {
+            return "appointment.addappointment." + message;
+        }
+    }
+
+    /** Whether the patient has a record of this form. What is not known is never answered with no. */
+    public static Completion completion(LoggedInInfo loggedInInfo, String demoNo, String table) {
+        try {
+            return getPatientFormsFromLocalAndRemote(loggedInInfo, demoNo, table).length > 0 ? Completion.YES : Completion.NO;
+        } catch (SecurityException _) {
+            return Completion.NO_ACCESS;
+        } catch (HistoryUnavailable _) {
+            return Completion.UNREADABLE;
+        }
     }
 
     /**

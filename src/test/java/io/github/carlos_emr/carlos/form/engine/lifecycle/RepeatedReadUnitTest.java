@@ -48,18 +48,18 @@ class RepeatedReadUnitTest {
 
     @BeforeEach
     void install() {
-        plan = site.install(PlanReader.of("""
+        site.reads("fake.highest@1", (_, input) -> {
+            if (isDown) throw new OperationFailure("FAKE failure");
+            return OperationResult.ok(List.of(Map.of("dose", new BigDecimal(input.get("drug").toString().length()))));
+        }, Map.of("drug", new FormOperation.Port(ValueType.TEXT, true, false))).gives(Map.of("dose", ValueType.DECIMAL));
+        plan = site.install("""
                 {"id": "fake-lookup", "pages": [{"items": [
                   {"id": "drug", "type": "string", "text": "FAKE drug"}, {"id": "factor", "type": "decimal", "text": "FAKE factor"},
                   {"id": "limit", "type": "decimal", "text": "FAKE limit"}]}],
                  "behaviour": {
                   "calculations": [{"item": "limit", "value": {"mul": [{"item": "factor"}, {"result": "highest", "field": "dose"}]}}],
                   "operations": {"highest": {"operation": "fake.highest@1", "load": "open", "input": {"drug": {"item": "drug"}}}}}}
-                """, "d".repeat(64)));
-        site.reads("fake.highest@1", (_, input) -> {
-            if (isDown) throw new OperationFailure("FAKE failure");
-            return OperationResult.ok(List.of(Map.of("dose", new BigDecimal(input.get("drug").toString().length()))));
-        }, Map.of("drug", new FormOperation.Port(ValueType.TEXT, true, false)));
+                """);
     }
 
     private State look(OpenedForm opened, String drug) throws FormRefusal {

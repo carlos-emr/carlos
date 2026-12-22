@@ -56,7 +56,7 @@ A record is identified by `RecordRef(source, id)`: `source` is the inventory key
 
    A `date`, `datetime` or `time` column without NULL has no value for "not answered". Without a rule an empty answer is refused there ("cannot be left empty"), also in a new record. A stored `0000-00-00` stays as it is until somebody enters a date.
 
-**An answer that takes what a write gave.** `assign` of an effect names questions that nobody can edit and an expression for each, in which `{"var": "row"}` is the result of the write: `"assign": {"episode": {"number": {"var": "row", "field": "id"}}}`. Such an effect is carried out before the revision is written, after the locks of step 2 and the checks of step 3, in the same transaction and in the order of the file. The revision, `storage.columns`, the other effects and the comparison see the assigned answers, so the record and what it opened elsewhere in the chart name each other after one save. If anything fails, neither is written. An effect that does not run assigns nothing, and the answer stays what it was. The compiler refuses an operation that needs the saved record. A repeated request with the same receipt runs nothing again and gives the same answers as the first time.
+**An answer that takes what a write gave.** `assign` of an effect names questions that nobody can edit and an expression for each, in which `{"var": "row"}` is the result of the write: `"assign": {"episode": {"number": {"var": "row", "field": "id"}}}`. Such an effect is carried out before the revision is written, after the locks of step 2 and the checks of step 3, in the same transaction and in the order of the file. The revision, `storage.columns`, the other effects and the comparison see the assigned answers, so the record and what it opened elsewhere in the chart name each other after one save. If anything fails, neither is written. An effect that does not run assigns nothing, and the answer stays what it was. The compiler refuses an operation that needs the saved record, an effect that runs once for each row, and a calculation or copy that reads an assigned question, because it has run before the write; a derived value follows. A repeated request with the same receipt runs nothing again and gives the same answers as the first time.
 
 A connection that breaks while the database commits leaves the outcome unknown. The answer is then 500 `uncertain`, never "nothing was saved", and the browser repeats the request with the same receipt.
 
@@ -66,7 +66,7 @@ What the clinician was asked and has confirmed is kept with the revision: one ro
 
 **Checks of what was edited.** A check with `"scope": "edited"` concerns the answers that changed since the window was opened, not only since the last save. An error that an earlier save allowed therefore still prevents the completion, and an old answer of the opened record never does. A timed save that makes a revision runs the error checks of `save`; when one fails there is no revision, and the browser keeps the answers as a private draft.
 
-**Effects** run once for each edit. What was edited before a save that does not run an effect waits for the submission that does: `save`, then `saveExit` writes the chart entry of both. A timed save never writes into the chart. The answer of a save names every waiting effect, the submissions that write it and the questions that it is about.
+**Effects** run once for each edit. An effect whose `edited` names questions of one repeating group runs once for each row in which one of them was edited, and its condition and input read the answers of that row. What was edited before a save that does not run an effect waits for the submission that does: `save`, then `saveExit` writes the chart entry of both. A timed save never writes into the chart. The answer of a save names every waiting effect, the submissions that write it and the questions that it is about.
 
 **Which record is changed.** With the generic and the continued backend a record is a chain of revisions; an older one opens for reading, with a link to the newest. A frozen source takes no more rows, so everything that the engine has saved is newer than all of them, also when an old row has a date in the future. A mapped source cannot say whether a row corrects another one or belongs to another day. An older row can be edited, but the page names the newer one, and the first save asks (`newer:<id>`). Opening and saving use the same rule, for the chart that was asked for; a newer record in a merged chart is a notice with a link.
 
@@ -171,7 +171,7 @@ All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_f
 | `form/nativeSave` | POST JSON | Save. Also timed saves |
 | `form/nativeDraft` | POST JSON | Keep or discard a draft |
 | `form/nativeInvoke` | POST JSON | Read, lookup or confirmed write operation |
-| `form/nativeWindow` | POST | `token`, `open`: the page is still open, or was closed |
+| `form/nativeWindow` | POST JSON | `token`, `open`: the page is still open, or was closed |
 | `form/nativeReport` | POST | PDF of a saved record, or of unsaved answers when the report allows it. The response is `application/pdf` |
 | `form/nativeAsset` | GET | `manifest`, `path`. Immutable, only an asset of an approved package, only for a signed-in user with `_form` r |
 | `form/nativeExport` | GET | One saved record as FHIR R4 QuestionnaireResponse JSON that names the exact Questionnaire version |
@@ -191,7 +191,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "form": {"id": "", "edition": "", "release": "", "title": "", "language": "en", "manifest": "", "entry": ""},
  "record": {"id": null, "isNew": true, "isReadOnly": false, "isLatest": true, "created": null, "edited": null, "author": null, "origin": "carlos", "revisionOrigin": "carlos", "page": null, "firstRelease": "1.0.0"},
  "editor": {"token": null, "readingToken": null},
- "urls": {"save": "", "draft": "", "invoke": "", "report": "", "asset": "", "history": "", "form": ""},
+ "urls": {"save": "", "draft": "", "invoke": "", "window": "", "report": "", "asset": "", "history": "", "form": ""},
  "questions": {"linkId": {"type": "text", "text": "", "page": "page-1", "group": null, "options": [{"code": "", "display": ""}], "required": false, "readOnly": false, "maxLength": 255}},
  "groups": {"linkId": {"text": "", "page": "page-1", "items": [], "min": 0, "max": 50}},
  "layout": {}, "behaviour": {}, "plots": {}, "reports": {"id": {"title": "", "shows": "saved", "selections": [{"id": "", "label": ""}]}},
@@ -200,7 +200,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "waiting": {"linkId": "page-1, or empty when it has to be confirmed"},
  "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"],
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
- "links": {"name": {"url": "", "width": 800, "height": 600}}, "denied": ["name of an operation"],
+ "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}}, "denied": ["name of an operation"],
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],
  "undisplayed": [{"label": "", "text": "", "group": "answers"}],
  "notices": [{"severity": "info", "text": "", "url": null}],
@@ -208,6 +208,8 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
 ```
 
 `behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. An operation has `"writes": true` when it changes the chart: after a lost answer the page cannot say that nothing has changed, and repeats it only with the same receipt. Its `unavailable` is there too: the page shows these words of the package before the reason that the server gives for a refused write. `denied` lists the writes for which this user lacks a privilege; the page does not offer a button whose command carries one out. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
+
+A link with `"record": true` names the open record in the parameter `formId`. A save gives the record another number, so the page puts `record.id` of the last save into the address each time it opens the link. While there is none, an address that already has a `formId` is opened as it is, and one without it asks for a save first. A read-only view (`view=history`) without `formId` is refused.
 
 ### Save
 
@@ -223,7 +225,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
 ```json
 {"record": {}, "token": "next token or null", "then": "stay", "rowKeys": {"group": ["7", "8"]}, "waiting": {"linkId": ""},
  "effects": [{"id": "", "state": "done"}, {"id": "", "state": "waiting", "on": ["saveExit"], "items": ["linkId"]}],
- "assigned": {"linkId": ["VALUE", "17"]}, "links": {"name": {"url": "", "width": 800, "height": 600}}, "notices": []}
+ "assigned": {"linkId": ["VALUE", "17"]}, "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}}, "notices": []}
 ```
 
 `assigned` holds the answers that effects of this save have assigned, as they are stored now; the page takes them as saved answers. `links` replaces the links of the page: it is what the page would have after opening the saved record, for this user and at this moment. So a step `open` after `submit` can name the record that was just saved.

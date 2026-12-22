@@ -33,13 +33,16 @@ const kinds = (form, events, options) => form.findings(events, options).map(({ki
 
 describe('answers in the browser and on the server', () => {
     const {cases, saves} = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/answer-cases.json'), 'utf8'));
-    const texts = values => Object.fromEntries(Object.entries(values ?? {}).map(([id, text]) => [id, VALUE(text)]));
+    const texts = values => Object.fromEntries(Object.entries(values ?? {}).map(([id, text]) => [id, Array.isArray(text) ? text : VALUE(text)]));
     const put = (form, edits) => form.edit(Object.entries(edits).map(([id, text]) => [form.cell(id), model.answer(text)]));
-    for (const {name, items, behaviour, stored, edits, sent, answers, locked = [], refused = []} of cases) it(name, () => {
+    for (const {name, items, behaviour, stored, edits, sent, answers, locked = [], refused = [], asks = []} of cases) it(name, () => {
         const form = open({questions: Object.fromEntries(items.map(({id, ...question}) => [id, question])), behaviour, record: {isNew: !stored}, values: texts(stored)});
         for (const edit of edits) put(form, edit);
-        assert.deepEqual(form.findings(['save']).flatMap(({cells}) => cells.map(({id}) => id)), refused);
+        const found = form.findings(['save']);
+        const of = wanted => found.filter(({severity}) => severity === wanted);
+        assert.deepEqual(of('error').flatMap(({cells}) => cells.map(({id}) => id)), refused);
         if (refused.length) return;
+        assert.deepEqual(of('confirm').map(({id}) => id), asks);
         assert.deepEqual(form.patch().set, sent);
         const recorded = items.map(({id}) => form.cell(id)).filter(cell => model.isRecorded(cell.answer));
         assert.deepEqual(Object.fromEntries(recorded.map(cell => [cell.id, cell.answer.text])), answers);
@@ -65,6 +68,15 @@ describe('answers in the browser and on the server', () => {
         const form = open({questions: several.questions, behaviour: {copies: several.copies}});
         for (const [id, text] of Object.entries(answers)) enter(form, id, text);
         assert.deepEqual([shown(form, 'mail') ?? null, Boolean(form.gate(form.cell('mail')).locked)], [mail, locked]);
+    });
+
+    it('make a check once that names an answer outside of the rows and one inside, however many rows there are', () => {
+        for (const count of [0, 1, 3]) {
+            const form = open({questions: {home: 'string'}, groups: {visits: {items: {count: 'decimal'}}}, values: {home: VALUE('x')},
+                rows: {visits: Array.from({length: count}, (_, index) => ({key: String(index + 1), values: {count: VALUE('1')}}))},
+                behaviour: {checks: [{id: 'both', items: ['home', 'count'], valid: {missing: {item: 'home'}}, on: ['save'], scope: 'always', message: 'm'}]}});
+            assert.deepEqual(kinds(form, ['save']), ['check both'], count + ' rows');
+        }
     });
 
     it('still checks a row that was added in this window after a save gave it another key', () => {
@@ -563,6 +575,187 @@ describe('saving', () => {
         const left = form.restore({set: {a: 'typed', b: true, c: null, gone: 'z'}, rows: {g: [{key: '4', set: {n: 'q'}}, {key: 'new-3', set: {n: 'r'}}]}}, parse);
         assert.deepEqual(left, ['gone']);
         assert.deepEqual(form.patch(), {set: {a: 'typed', b: true, c: null}, rows: {g: [{key: '4', set: {n: 'q'}}, {key: 'new-1', set: {n: 'r'}}]}});
+    });
+});
+
+describe('results that are made of a stored answer that nobody can read', () => {
+    const FOREIGN = ['UNREPRESENTED', '7'];
+    const points = item => ({cases: [[{item}, 10], 0]});
+    /** Two ticks, their sum as a derived value, a result of it, and a result of that one. */
+    const score = (more = {}, rule = {}) => open({questions: {a: 'boolean', b: 'boolean', other: 'string', total: 'decimal', next: 'decimal'}, values: {a: FOREIGN, total: VALUE('59'), next: VALUE('60')},
+        behaviour: {derived: {sum: {type: 'decimal', value: {add: [points('a'), points('b')]}}}, ...more,
+            calculations: [{item: 'total', value: {derived: 'sum'}, ...rule}, {item: 'next', value: {add: [{item: 'total'}, 1]}}]}});
+    const state = (form, id) => [shown(form, id), form.resultState(form.cell(id))];
+
+    it('stay as they are recorded while nothing changes, and are marked and asked about after an edit', () => {
+        const form = score();
+        enter(form, 'other', 'x');
+        assert.deepEqual([state(form, 'total'), kinds(form, ['save'])], [['59', null], []]);
+        enter(form, 'b', 'true');
+        assert.deepEqual([state(form, 'total'), state(form, 'next')], [['59', 'stale'], ['60', 'stale']], 'never the lower number that leaves the answer out');
+        assert.deepEqual(form.findings(['save']).map(({id, severity}) => [id, severity]), [['calculation:total', 'confirm'], ['calculation:next', 'confirm']]);
+        assert.deepEqual(form.patch().set, {b: true, other: 'x'});
+        assert.deepEqual([form.reasonOf(form.cell('total')), form.reasonOf(form.cell('next'))], ['unreadable', 'unreadable'], 'the words can say why');
+    });
+
+    it('are calculated as soon as that question has another answer, also none', () => {
+        for (const [text, result] of [['true', '20'], ['false', '10'], [null, '10']]) {
+            const form = score();
+            enter(form, 'b', 'true');
+            enter(form, 'a', text);
+            assert.deepEqual([state(form, 'total'), state(form, 'next')], [[result, null], [String(Number(result) + 1), null]], String(text));
+        }
+        const only = score();
+        enter(only, 'a', null);
+        assert.deepEqual(state(only, 'total'), ['0', null], 'taking the unreadable answer away is a change of an input');
+        only.edit([[only.cell('a'), only.cell('a').base]]);
+        assert.deepEqual(state(only, 'total'), ['59', null]);
+        assert.equal(only.isDirty, false);
+    });
+
+    it('stay when the clinician asks for a calculation, which is named as impossible, and are not cleared for want of a value', () => {
+        const form = score({}, {mode: 'command'});
+        enter(form, 'b', 'true');
+        assert.deepEqual(form.calculate(['total']).map(({id}) => id), ['total']);
+        assert.deepEqual(state(form, 'total'), ['59', 'stale']);
+        const sum = open({questions: {a: 'decimal', b: 'decimal', sum: 'decimal'}, values: {a: ['UNREPRESENTED', 'x'], b: VALUE('1'), sum: VALUE('5')}, behaviour: {calculations: [{item: 'sum', value: {add: [{item: 'a'}, {item: 'b'}]}}]}});
+        enter(sum, 'b', '2');
+        assert.deepEqual(state(sum, 'sum'), ['5', 'stale']);
+        enter(sum, 'b', null);
+        assert.deepEqual(state(sum, 'sum'), ['5', 'stale'], 'an answer that nobody can read is not the same as no answer');
+    });
+
+    it('have a check ask instead of passing or refusing, and leave conditions as they were', () => {
+        const form = score({checks: [{id: 'low', items: ['b'], valid: {lt: [{derived: 'sum'}, 30]}, on: ['save'], message: 'm'}, {id: 'hint', items: ['b'], valid: {item: 'a'}, severity: 'warning', on: ['save'], message: 'm'}],
+            dependencies: [{items: ['other'], when: {item: 'a'}, effect: 'show', otherwise: 'keep'}, {items: ['next'], when: {gt: [{derived: 'sum'}, 100]}, effect: 'lock'}]});
+        enter(form, 'b', 'true');
+        assert.deepEqual(form.findings(['save']).filter(({kind}) => kind === 'unchecked').map(({id, severity, reason}) => [id, severity, reason]),
+            [['unchecked:low', 'confirm', 'unreadable'], ['unchecked:hint', 'warning', 'unreadable']]);
+        assert.deepEqual([form.gate(form.cell('other')).shown, form.gate(form.cell('next')).locked], [false, true], 'the second is locked only because nobody may type over it');
+        assert.deepEqual([form.lack({item: 'a'}), form.holds({not: {item: 'a'}}), form.lackOfResult({derived: 'sum'})], [null, true, 'unreadable']);
+    });
+
+    it('are a matter of their own row, and of every row for a total', () => {
+        const form = open({questions: {all: 'decimal'}, groups: {g: {items: {x: 'decimal', twice: 'decimal'}}}, values: {all: VALUE('9')},
+            rows: {g: [{key: '1', values: {x: ['UNREPRESENTED', 'x'], twice: VALUE('8')}}, {key: '2', values: {x: VALUE('1'), twice: VALUE('2')}}]},
+            behaviour: {calculations: [{item: 'twice', value: {mul: [{item: 'x'}, 2]}}, {item: 'all', value: {sum: {column: 'x'}}}]}});
+        const [first, second] = form.rows('g');
+        enter(form, 'x', '5', second);
+        assert.deepEqual([shown(form, 'twice', first), shown(form, 'twice', second), form.resultState(form.cell('twice', second))], ['8', '10', null]);
+        assert.deepEqual(state(form, 'all'), ['9', 'stale']);
+        enter(form, 'x', '4', first);
+        assert.deepEqual([shown(form, 'twice', first), state(form, 'all')], ['8', ['9', null]]);
+    });
+});
+
+describe('a calculated answer that may be typed over', () => {
+    const rate = (more = {}) => open({questions: {input: 'decimal', rate: 'decimal', locked: 'decimal', other: 'string'}, values: {input: VALUE('80'), rate: VALUE('75'), locked: VALUE('81')},
+        behaviour: {calculations: [{item: 'rate', value: {sub: [150, {item: 'input'}]}, override: 'allowed'}, {item: 'locked', value: {add: [{item: 'input'}, 1]}}]}, ...more});
+
+    it('is sent whenever something that it is made of changed, also when it reads like the recorded one', () => {
+        const form = rate();
+        enter(form, 'other', 'x');
+        assert.deepEqual(form.patch().set, {other: 'x'});
+        enter(form, 'input', '90');
+        enter(form, 'rate', '75');
+        assert.deepEqual(form.patch().set, {other: 'x', input: '90', rate: '75', locked: '91'}, 'the server would store 60, and the page would go on showing 75');
+        enter(form, 'input', '80');
+        assert.deepEqual(form.patch().set, {other: 'x'});
+    });
+
+    it('is sent when it was cleared, also when nothing was recorded before', () => {
+        const form = rate();
+        enter(form, 'input', '90');
+        enter(form, 'rate', null);
+        assert.equal(form.patch().set.rate, null);
+        const fresh = rate({values: {}, record: {id: null, isNew: true}});
+        enter(fresh, 'input', '90');
+        assert.equal(shown(fresh, 'rate'), '60');
+        enter(fresh, 'rate', null);
+        assert.deepEqual(fresh.patch().set, {input: '90', rate: null, locked: '91'});
+    });
+
+    it('is not sent for that reason alone when it waits for a command, because the server does not calculate it either', () => {
+        const form = open({questions: {input: 'decimal', rate: 'decimal'}, values: {input: VALUE('80'), rate: VALUE('75')}, behaviour: {calculations: [{item: 'rate', value: {sub: [150, {item: 'input'}]}, override: 'allowed', mode: 'command'}]}});
+        enter(form, 'input', '90');
+        assert.deepEqual([shown(form, 'rate'), form.patch().set], ['75', {input: '90'}]);
+        form.calculate();
+        assert.deepEqual(form.patch().set, {input: '90', rate: '60'});
+    });
+
+    it('is sent in the row where something changed', () => {
+        const form = open({groups: {g: {items: {input: 'decimal', rate: 'decimal'}}}, rows: {g: ['1', '2'].map(key => ({key, values: {input: VALUE('80'), rate: VALUE('75')}}))},
+            behaviour: {calculations: [{item: 'rate', value: {sub: [150, {item: 'input'}]}, override: 'allowed'}]}});
+        const [, second] = form.rows('g');
+        enter(form, 'input', '90', second);
+        enter(form, 'rate', '75', second);
+        assert.deepEqual(form.patch().rows, {g: [{key: '1', set: {}}, {key: '2', set: {input: '90', rate: '75'}}]});
+    });
+
+    it('is not sent while it is an old result, unless the clinician typed or cleared it', () => {
+        const make = more => open({questions: {input: 'decimal', rate: 'decimal'}, values: {input: VALUE('80'), rate: VALUE('75')}, results: {factor: {state: 'failed', rows: []}}, types: {results: {factor: {value: 'decimal'}}},
+            behaviour: {calculations: [{item: 'rate', value: {mul: [{item: 'input'}, {result: 'factor', field: 'value'}]}, override: 'allowed'}]}, ...more});
+        const form = make();
+        enter(form, 'input', '90');
+        assert.deepEqual([form.patch().set, form.resultState(form.cell('rate'))], [{input: '90'}, 'stale']);
+        enter(form, 'rate', '70');
+        assert.deepEqual([form.patch().set, form.resultState(form.cell('rate')), kinds(form, ['save'])], [{input: '90', rate: '70'}, null, []]);
+        enter(form, 'rate', null);
+        assert.deepEqual([form.patch().set, kinds(form, ['save'])], [{input: '90', rate: null}, []], 'taking away what is recorded is a decision');
+        const fresh = make({values: {}, initial: {input: VALUE('80')}, record: {id: null, isNew: true}});
+        assert.deepEqual(kinds(fresh, ['save']), ['stale calculation:rate']);
+        enter(fresh, 'rate', '70');
+        assert.deepEqual([fresh.patch().set, kinds(fresh, ['save'])], [{rate: '70'}, []]);
+        enter(fresh, 'rate', null);
+        assert.deepEqual([fresh.patch().set, kinds(fresh, ['save'])], [{}, ['stale calculation:rate']], 'leaving it empty is none');
+    });
+
+    it('tells which typed value a calculated or a recorded one has replaced, until the next save', () => {
+        const form = rate();
+        const cell = form.cell('rate');
+        enter(form, 'input', '90');
+        enter(form, 'rate', '72');
+        assert.equal(cell.replaced, null);
+        enter(form, 'input', '80');
+        assert.deepEqual([shown(form, 'rate'), cell.replaced, form.resultState(cell)], ['75', '72', 'replaced']);
+        enter(form, 'rate', '71');
+        assert.equal(form.resultState(cell), null);
+        form.saved(form.snapshot(), SAVED);
+        enter(form, 'input', '85');
+        assert.deepEqual([shown(form, 'rate'), cell.replaced], ['65', '71'], 'a typed value stays one after a save');
+        enter(form, 'input', '86');
+        assert.deepEqual([shown(form, 'rate'), cell.replaced], ['64', '71']);
+        form.saved(form.snapshot(), SAVED);
+        assert.equal(form.resultState(cell), null);
+        enter(form, 'rate', '63.0');
+        enter(form, 'input', '87');
+        assert.equal(form.resultState(cell), null, 'the same number is no replacement');
+    });
+
+    it('tells the same of a value that an earlier visit typed, as far as the opened answers show it', () => {
+        const form = rate({values: {input: VALUE('80'), rate: VALUE('72'), locked: VALUE('9')}});
+        const cell = form.cell('rate');
+        enter(form, 'input', '90');
+        assert.deepEqual([shown(form, 'rate'), cell.replaced], ['60', '72']);
+        assert.equal(form.cell('locked').replaced, null, 'nobody can type there');
+        enter(form, 'input', '80');
+        assert.deepEqual([shown(form, 'rate'), cell.replaced, form.isDirty], ['72', null, false], 'it is back');
+        enter(form, 'input', '78');
+        assert.deepEqual([shown(form, 'rate'), cell.replaced], ['72', null], 'the calculated result is the same');
+        enter(form, 'input', '79');
+        assert.deepEqual([shown(form, 'rate'), cell.replaced], ['71', '72']);
+        const own = rate({values: {input: VALUE('80'), rate: VALUE('70.0')}});
+        enter(own, 'input', '90');
+        assert.equal(own.cell('rate').replaced, null, 'the recorded result was the calculated one');
+    });
+
+    it('comes back from a draft as it was typed', () => {
+        const form = rate();
+        enter(form, 'input', '90');
+        enter(form, 'rate', '75');
+        const other = rate();
+        other.restore(JSON.parse(JSON.stringify(form.patch())), (cell, text) => model.answer(text));
+        assert.deepEqual([shown(other, 'input'), shown(other, 'rate'), other.resultState(other.cell('rate'))], ['90', '75', 'manual']);
     });
 });
 

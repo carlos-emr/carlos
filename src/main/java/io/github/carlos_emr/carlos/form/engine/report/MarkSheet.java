@@ -82,9 +82,9 @@ final class MarkSheet {
             scaleY = 1;
         }
         var foot = sheet.at("foot");
-        canvas = paper.sheet(width, height, false, sheet.has("foot")
-                ? new Paper.FootLine(foot.number("x", 0) * scaleX, y(foot.number("y", 0)), align(foot, "center")) : null);
-        if (background != null) artwork.draw(background, paper, width, height);
+        canvas = paper.sheet(sheet.text("id", ""), width, height, false, background == null ? PageInk.none() : artwork.ink(background, width, height), sheet.has("foot")
+                ? new FootLines.Point(foot.number("x", 0) * scaleX, y(foot.number("y", 0)), align(foot, "center")) : null);
+        if (background != null) artwork.draw(background, width, height);
     }
 
     private Located plotArt(Located sheet) {
@@ -115,9 +115,12 @@ final class MarkSheet {
                     continuation.notes.add(values.message(mark.at("text"), scope));
                 }
                 case "line" -> stroke(mark, 1, () -> {
+                    float toX = mark.number("x2", 0) * scaleX;
+                    float toY = y(mark.number("y2", 0) + shift);
                     canvas.moveTo(x, y);
-                    canvas.lineTo(mark.number("x2", 0) * scaleX, y(mark.number("y2", 0) + shift));
+                    canvas.lineTo(toX, toY);
                     canvas.stroke();
+                    paper.taken(new FootLines.Area(Math.min(x, toX), Math.min(y, toY), Math.max(x, toX), Math.max(y, toY)));
                 });
                 case "box" -> box(mark, row, x, y);
                 case "plot" -> plot(mark.text("plot", ""), scope);
@@ -261,8 +264,19 @@ final class MarkSheet {
         }
         canvas.restoreState();
         float left = align == Element.ALIGN_LEFT ? 0 : align == Element.ALIGN_RIGHT ? -text.width() : -text.width() / 2;
+        float low = first + ascent - text.height();
+        taken(x, y, cos, sin, left, low, left + text.width(), first + ascent);
         return inside(x, y, cos, sin, left, first) && inside(x, y, cos, sin, left + text.width(), first)
-                && inside(x, y, cos, sin, left, first + ascent - text.height()) && inside(x, y, cos, sin, left + text.width(), first + ascent - text.height());
+                && inside(x, y, cos, sin, left, low) && inside(x, y, cos, sin, left + text.width(), low);
+    }
+
+    /** The part of the page that a turned box covers. */
+    private void taken(float x, float y, float cos, float sin, float left, float low, float right, float high) {
+        float wide = Math.abs(cos * (right - left)) + Math.abs(sin * (high - low));
+        float tall = Math.abs(sin * (right - left)) + Math.abs(cos * (high - low));
+        float middleX = x + cos * (left + right) / 2 - sin * (low + high) / 2;
+        float middleY = y + sin * (left + right) / 2 + cos * (low + high) / 2;
+        paper.taken(new FootLines.Area(middleX - wide / 2, middleY - tall / 2, middleX + wide / 2, middleY + tall / 2));
     }
 
     private static void line(PdfContentByte canvas, int align, Phrase phrase, String text, float y) {
@@ -299,6 +313,7 @@ final class MarkSheet {
             if ("dot".equals(symbol)) canvas.fill();
             else canvas.stroke();
             canvas.restoreState();
+            paper.taken(new FootLines.Area(centre - size / 2, middle - size / 2, centre + size / 2, middle + size / 2));
             onPaper = centre >= 0 && centre <= width && middle >= 0 && middle <= height;
         } else {
             String drawn = switch (symbol) {
@@ -327,6 +342,7 @@ final class MarkSheet {
         float wide = mark.number("width", 0) * scaleX;
         float high = mark.number("height", 0) * scaleY;
         float bottom = fromTop ? y - high : y;
+        paper.taken(new FootLines.Area(x, bottom, x + wide, bottom + high));
         if (mark.has("fill")) {
             canvas.saveState();
             canvas.setColorFill(ReportFont.colour(mark.text("fill", "")));

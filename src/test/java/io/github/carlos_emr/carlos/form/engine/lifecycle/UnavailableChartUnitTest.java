@@ -68,12 +68,12 @@ class UnavailableChartUnitTest {
 
     @BeforeEach
     void prepare() {
-        allergies = site.reads("fake.allergies@1", (_, _) -> OperationResult.ok(List.of()), Map.of(), new FormOperation.Privilege("_fakeAllergy", "r"));
+        allergies = site.reads("fake.allergies@1", (_, _) -> OperationResult.ok(List.of()), Map.of(), new FormOperation.Privilege("_fakeAllergy", "r")).lists(Map.of("textName", ValueType.TEXT));
         site.forms.grants.add("_fakeAllergy:r");
     }
 
     private FormPlan install(String extra) {
-        return site.install(PlanReader.of(TEMPLATE.replace("EXTRA", extra), "7".repeat(64)));
+        return site.install(TEMPLATE.replace("EXTRA", extra));
     }
 
     private void unavailable(boolean denied) {
@@ -158,16 +158,20 @@ class UnavailableChartUnitTest {
         site.existing(plan, values("reason", "FAKE rash"), Map.of());
         unavailable(false);
 
-        assertThat(site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE")).record().answers().values()).isEqualTo(values("reason", "FAKE rash", "note", "FAKE"));
-        // A new answer is neither cleared nor refused because of a condition that nobody knows.
-        assertThat(site.save(edit(site.open(FORM, "2").token()).set("reason", "FAKE hives")).record().answers().values()).containsEntry("reason", Answer.of("FAKE hives"));
+        Edit other = edit(site.open(FORM, "1").token()).set("note", "FAKE");
+        // Nobody knows either whether the weight is needed, so that is a question and no refusal.
+        assertThat(site.refused(other).issues()).allMatch(Issue::confirmable).extracting(Issue::check).containsExactly("required:weight");
+        assertThat(site.save(other.accept("required:weight")).record().answers().values()).isEqualTo(values("reason", "FAKE rash", "note", "FAKE"));
+        // A new answer is not cleared because of a condition that nobody knows.
+        assertThat(site.save(edit(site.open(FORM, "2").token()).set("reason", "FAKE hives").accept("required:weight")).record().answers().values())
+                .containsEntry("reason", Answer.of("FAKE hives"));
     }
 
     @Test
     void shouldPassTheReasonOn_toAnOperationThatNeedsTheResult() throws FormRefusal {
-        site.install(PlanReader.of(TEMPLATE.replace("EXTRA", "\"prefill\": [{\"item\": \"none\", \"value\": {\"eq\": [{\"countRows\": {\"result\": \"advice\"}}, 0]}}],").replace("\"operations\": {",
-                "\"operations\": {\"advice\": {\"operation\": \"fake.advice@1\", \"load\": \"open\", \"input\": {\"name\": {\"result\": \"allergies\", \"field\": \"textName\"}}}, "), "7".repeat(64)));
-        FakeOperation advice = site.reads("fake.advice@1", (_, _) -> OperationResult.ok(List.of()), Map.of("name", port(ValueType.TEXT, true)));
+        FakeOperation advice = site.reads("fake.advice@1", (_, _) -> OperationResult.ok(List.of()), Map.of("name", port(ValueType.TEXT, true))).lists(Map.of("text", ValueType.TEXT));
+        site.install(TEMPLATE.replace("EXTRA", "\"prefill\": [{\"item\": \"none\", \"value\": {\"eq\": [{\"countRows\": {\"result\": \"advice\"}}, 0]}}],").replace("\"operations\": {",
+                "\"operations\": {\"advice\": {\"operation\": \"fake.advice@1\", \"load\": \"open\", \"input\": {\"name\": {\"result\": \"allergies\", \"field\": \"textName\"}}}, "));
         // There is no allergy to ask about, so nothing was looked up. That is not the answer "none".
         OpenedForm empty = site.open(FORM, "new");
         assertThat(empty.initial()).isEmpty();
@@ -183,9 +187,9 @@ class UnavailableChartUnitTest {
 
     @Test
     void shouldAskBeforeLeavingOutAnEntry_whenItsContentIsUnknown() throws FormRefusal {
+        site.writes("fake.task@1", Map.of("text", port(ValueType.TEXT, true)));
         install("""
                 "effects": [{"id": "task", "operation": "fake.task@1", "on": ["save"], "when": {"derived": "noAllergy"}, "input": {"text": {"item": "note"}}}],""");
-        site.writes("fake.task@1", Map.of("text", port(ValueType.TEXT, true)));
         unavailable(true);
         Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
 
@@ -202,7 +206,7 @@ class UnavailableChartUnitTest {
     @Test
     void shouldConcludeNothing_fromAQuestionWithoutAPlace() throws FormRefusal {
         FormPlan plan = install("""
-                "dependencies": [{"items": ["reason"], "when": {"notMissing": {"item": "weight"}}, "effect": "show", "otherwise": "clear"},
+                "dependencies": [{"items": ["reason"], "when": {"answered": {"item": "weight"}}, "effect": "show", "otherwise": "clear"},
                   {"items": ["allergyNote"], "when": {"missing": {"item": "weight"}}, "effect": "require", "on": ["save"], "message": "FAKE needed without a weight"}],
                 "calculations": [{"item": "dose", "value": {"mul": [{"item": "weight"}, 2]}}],""");
         site.existing(plan, values("reason", "FAKE rash", "dose", "80"), Map.of());
@@ -216,11 +220,11 @@ class UnavailableChartUnitTest {
     /** One missing column hides an answer of a row, but everybody can still see how many rows there are. Without its table, nobody knows. */
     @Test
     void shouldCountRows_unlessTheirWholeTableIsMissing() throws FormRefusal {
-        FormPlan plan = site.install(PlanReader.of("""
+        FormPlan plan = site.install("""
                 {"id": "fake-review", "pages": [{"items": [{"id": "note", "type": "string", "text": "FAKE note"}, {"id": "many", "type": "string", "text": "FAKE many"},
                    {"id": "drugs", "type": "group", "text": "FAKE drugs", "max": 5, "items": [{"id": "drug", "type": "string", "text": "FAKE drug"}, {"id": "daily", "type": "string", "text": "FAKE daily"}]}]}],
                  "behaviour": {"dependencies": [{"items": ["many"], "when": {"ge": [{"countRows": "drugs"}, 1]}, "effect": "require", "on": ["save"], "message": "FAKE needed with drugs"}]}}
-                """, "7".repeat(64)));
+                """);
         site.existing(plan, values(), Map.of("drugs", List.of(row("1", "drug", "FAKE one"))));
         site.withoutPlace.add("daily");
         assertThat(site.refused(edit(site.open(FORM, "1").token()).set("note", "FAKE")).issues()).extracting(Issue::check, Issue::confirmable).containsExactly(org.assertj.core.groups.Tuple.tuple(null, false));
@@ -231,9 +235,9 @@ class UnavailableChartUnitTest {
 
     @Test
     void shouldNotPrintUnsavedAnswers_whenACheckOfThePaperCannotBeCarriedOut() throws FormRefusal {
-        site.install(PlanReader.of(TEMPLATE.replace("EXTRA",
+        site.install(TEMPLATE.replace("EXTRA",
                 "\"checks\": [{\"id\": \"known\", \"items\": [\"dose\"], \"valid\": {\"derived\": \"noAllergy\"}, \"on\": [\"print\"], \"message\": \"FAKE known allergy\"}],")
-                .replaceFirst("\\{\"id\"", "{\"reports\": {\"reports\": {\"current\": {\"shows\": \"current\"}}}, \"id\""), "7".repeat(64)));
+                .replaceFirst("\\{\"id\"", "{\"reports\": {\"reports\": {\"current\": {\"shows\": \"current\"}}}, \"id\""));
         unavailable(false);
         String token = site.open(FORM, "new").token();
         var command = new ReportCommand(FORM, FakeClinic.PATIENT, null, null, token,

@@ -44,12 +44,13 @@ public class NativeFormDraft2Action extends FormRouteAction {
     @Override
     void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
         JsonBody body = JsonBody.read(call.request(), FIELDS);
-        String token = body.requiredText("token", 200);
+        String token = token(body);
         AnswerPatch patch = switch (body.requiredText("action", 16)) {
             case "keep" -> AnswerCodec.patch(body.object("set"), body.object("rows"));
             case "discard" -> null;
             default -> throw new RequestRefused("The field action is not valid.");
         };
+        requireSame(forms, call, token);
         forms.draft(call.user(), call.session(), token, patch);
         ObjectNode reply = JsonNodeFactory.instance.objectNode();
         reply.put("saved", patch == null || patch.isEmpty() ? null : LocalDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString());

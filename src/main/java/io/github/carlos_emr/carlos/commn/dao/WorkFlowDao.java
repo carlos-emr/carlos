@@ -45,6 +45,14 @@ public interface WorkFlowDao extends AbstractDao<WorkFlow> {
      */
     Integer findLatestRhFormId(int demographicNo, int workflowId);
 
+    /**
+     * Reads the committed state and keeps it from changing until the transaction of the caller ends.
+     *
+     * @param workflowId int workflow identifier
+     * @return WorkFlow the locked workflow, or null when it does not exist
+     */
+    WorkFlow findForUpdate(int workflowId);
+
     List<WorkFlow> findByWorkflowType(String type);
 
     List<WorkFlow> findActiveByWorkflowType(String type);

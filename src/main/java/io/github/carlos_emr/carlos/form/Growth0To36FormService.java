@@ -3,7 +3,6 @@ package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.model.FormGrowth0To36;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -30,15 +29,15 @@ public class Growth0To36FormService {
     private final FormGrowth0To36Dao forms;
     private final DemographicManager demographics;
     private final SecurityInfoManager security;
-    private final RecordDirectory records;
+    private final OriginalFormTable originals;
 
     /** Creates the service with the patient-bound DAO and demographic/access managers. */
     public Growth0To36FormService(FormGrowth0To36Dao forms, DemographicManager demographics, SecurityInfoManager security,
-            RecordDirectory records) {
+            OriginalFormTable originals) {
         this.forms = forms;
         this.demographics = demographics;
         this.security = security;
-        this.records = records;
+        this.originals = originals;
     }
 
     /**
@@ -110,7 +109,7 @@ public class Growth0To36FormService {
     public int saveVersion(LoggedInInfo actor, int patient, int sourceId, Properties values) {
         require(actor, patient, "w");
         if (sourceId > 0) requireVersion(patient, sourceId);
-        OriginalFormTable.requireWritable(records, "formGrowth0_36");
+        originals.requireWritable("formGrowth0_36");
         FormGrowth0To36 form = Growth0To36FormValues.fromProperties(values);
         Date now = FormXmlArchive.currentSecond();
         Date edited = FormXmlArchive.nextEditTime("formGrowth0_36", patient, now,

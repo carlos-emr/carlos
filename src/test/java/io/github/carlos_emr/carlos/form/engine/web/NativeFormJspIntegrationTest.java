@@ -110,6 +110,25 @@ class NativeFormJspIntegrationTest {
     }
 
     @Test
+    void shouldEndThePaperWithTheStatementOfTheClinic_whenItHasOne() throws Exception {
+        var page = new FormPage("FAKE title", "en", WebFixture.PATIENT, "FAKE", "{}");
+
+        Document html = server.render(FORM, request -> {
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), WebFixture.USER);
+            request.setAttribute("nativeForm", page);
+            request.setAttribute("confidentiality", "FAKE first line<br>FAKE <b>second</b> line");
+        }).assertOk().document();
+
+        var end = html.select("#printed-end");
+        assertThat(end).hasSize(1);
+        assertThat(end.first().wholeText().strip()).isEqualTo("FAKE first line\nFAKE <b>second</b> line\nEND OF PRINTED DOCUMENT");
+        assertThat(end.select("b")).isEmpty();
+        assertThat(end.first().classNames()).as("only on paper").contains("d-none", "d-print-block");
+        assertThat(end.first().elementSiblingIndex()).isGreaterThan(html.selectFirst("main#native-form").elementSiblingIndex());
+        assertThat(render(FORM, "nativeForm", page).text()).doesNotContain("END OF PRINTED DOCUMENT");
+    }
+
+    @Test
     void shouldSayWhatIsWrongAndWhereToGo_withoutTheRuntime() throws Exception {
         var links = List.of(new FormExplanation.Link("FAKE <i>list</i>", "/form/nativeHistory?form=a%26b&demographic_no=12"));
 

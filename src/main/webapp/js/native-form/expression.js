@@ -561,6 +561,8 @@ const RECORD = {
     isNew: 'boolean', isReadOnly: 'boolean', isLatest: 'boolean', created: 'date', edited: 'date',
     author: 'text', id: 'text', origin: 'text', revisionOrigin: 'text', page: 'text'
 };
+// What a database keeps in a date column that has to have a value.
+const NOTHING_RECORDED = /^0000-00-00( 00:00:00(\.0+)?)?$/;
 const COMPARISONS = new Set(['eq', 'ne', 'lt', 'le', 'gt', 'ge']);
 const NAMED = {item: 'item', column: 'column', stored: 'item', fact: 'fact', derived: 'derived', parameter: 'parameter'};
 const escape = name => name.replaceAll('~', '~0').replaceAll('/', '~1');
@@ -687,7 +689,7 @@ class Compilation {
         switch (name) {
             case 'written':
                 return this.named(name, value, null, site, at, key => !scope || scope.item(key) && !scope.column(key) ? 'text' : null,
-                    (context, key) => context.written(key));
+                    (context, key) => NOTHING_RECORDED.test(context.written(key)) ? null : context.written(key));
             case 'record':
                 return this.named(name, value, null, site, at, key => Object.hasOwn(RECORD, key) ? RECORD[key] : null, (context, key) => context.record(key));
             case 'result':
