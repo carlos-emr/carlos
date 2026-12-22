@@ -41,7 +41,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
@@ -51,8 +50,6 @@ import java.util.stream.Stream;
  * @since 2026-12-19
  */
 public final class BcarPdf {
-    // Name and referral fields may scale to fit. Keep the smallest printed type on the original sheets.
-    private static final float MIN_FONT_SIZE = 6f;
     private static final String PAGE = "/oscar/form/bcar2020/BCAR2020_pg";
     /** Compiled pages, which hold no patient data. */
     private static final Map<Integer, JasperReport> TEMPLATES = new HashMap<>();
@@ -89,7 +86,7 @@ public final class BcarPdf {
         var context = DefaultJasperReportsContext.getInstance();
         var family = JasperTextGuard.fontFamily(context);
         var pages = new ArrayList<JasperPrint>();
-        var texts = new JasperContinuedText(context, family, MIN_FONT_SIZE);
+        var texts = new JasperContinuedText(context, family);
         String patient = "";
         String birthDate = "";
         var pdf = new ByteArrayOutputStream();
@@ -102,11 +99,11 @@ public final class BcarPdf {
                 for (var key : values.stringPropertyNames()) params.put(key, values.getProperty(key));
                 params.put("background_image", image.toExternalForm());
                 params.put("s_languagePreferred", LanguageUtil.getLanguage(values.getProperty("s_languagePreferred", "")));
-                var print = texts.fill(template(page), () -> template(PAGE + page + ".jrxml"), params, page);
+                var names = Stream.of("t_patientSurname", "t_patientGivenName").map(key -> values.getProperty(key, "")).filter(name -> !name.isBlank()).toList();
+                var print = texts.fill(template(page), () -> template(PAGE + page + ".jrxml"), params, page, names);
                 if (print.getPages().isEmpty()) throw new IOException("Empty BC-AR page");
                 pages.add(print);
-                patient = Stream.of("t_patientSurname", "t_patientGivenName").map(key -> values.getProperty(key, "")).filter(name -> !name.isBlank())
-                        .collect(Collectors.joining(", "));
+                patient = String.join(", ", names);
                 birthDate = values.getProperty("t_patientDOB", "");
             }
             texts.addSheet(pages, "BC Antenatal Record 2020", patient, birthDate);

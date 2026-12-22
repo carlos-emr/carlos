@@ -315,9 +315,9 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
             String text = new PDFTextStripper().getText(pdf);
             for (int line = 1; line <= 6; line++) assertThat(text).contains("FAKE-CONCERN-" + line, "FAKE-PLAN-" + line);
             PDFTextStripperByArea headCircumference = new PDFTextStripperByArea();
-            headCircumference.addRegion("value", new Rectangle2D.Double(956, 432, 60, 22));
+            headCircumference.addRegion("value", new Rectangle2D.Double(956, 413, 60, 41));
             headCircumference.extractRegions(pdf.getPage(0));
-            assertThat(headCircumference.getTextForRegion("value").strip()).isEqualTo("47.25 cm");
+            assertThat(headCircumference.getTextForRegion("value").strip().replaceAll("\\s+", " ")).isEqualTo("47.25 cm");
         }
     }
 
@@ -363,7 +363,7 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
     void shouldPrintAnOverlongName_onTheAddedSheet() throws Exception {
         String name = "FAKE-" + "LONG-NAME-".repeat(60);
         try (PDDocument pdf = Loader.loadPDF(print(recordProperties(name), List.of(1)))) {
-            assertThat(new PDFTextStripper().getText(pdf).replaceAll("\\s+", "")).contains("See(a)ontheaddedpage", "(a)Page1" + name);
+            assertThat(new PDFTextStripper().getText(pdf).replaceAll("\\s+", "")).contains("FAKE-LONG-NAME-LONG-NAME-", "\u2026(a)", "(a)Page1" + name);
         }
     }
 
@@ -582,9 +582,11 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
         Properties values = recordProperties(name);
         values.setProperty("p2_development2m", "FAKE note");
         try (PDDocument pdf = Loader.loadPDF(print(values, List.of(2)))) {
-            assertThat(pdf.getNumberOfPages()).isEqualTo(2);
+            // The guide itself has only the beginning, which leads to the third page.
+            assertThat(pdf.getNumberOfPages()).isEqualTo(3);
             PDFTextStripper text = new PDFTextStripper();
             text.setStartPage(2);
+            text.setEndPage(2);
             assertThat(text.getText(pdf).replaceAll("\\s+", " ")).contains(name, "FAKE note");
         }
     }
