@@ -155,9 +155,12 @@ function compare(root, workflow, region, variant, first, second, {harness, allow
             findings.push(...look.findings, ...reports.findings);
             const screens = [a, b].map(e => (e.files || []).map(f => f.path).filter(f => f.endsWith('.png') && !f.includes('-print-')));
             const views = [];
+            const earlier = (load(path.join(target, name))?.pictures || []), changed = file => fs.statSync(file).mtimeMs;
             const picture = (image, other, what) => {
-                const at = path.join(target, `${image.replace(/\.png$/, '')}-side-by-side.png`);
-                views.push({what, ...outputs.sideBySide([{title: titleOf(a, what), image: path.join(folders[0], image)}, {title: titleOf(b, what), image: path.join(folders[1], other)}], at), file: path.basename(at)});
+                const at = path.join(target, `${image.replace(/\.png$/, '')}-side-by-side.png`), done = earlier.find(p => p.file === path.basename(at));
+                // Joining two pictures takes longer than all other checks; one that is younger than its two parts is still right.
+                const fresh = done && fs.existsSync(at) && changed(at) > Math.max(changed(path.join(folders[0], image)), changed(path.join(folders[1], other)));
+                views.push(fresh ? done : {what, ...outputs.sideBySide([{title: titleOf(a, what), image: path.join(folders[0], image)}, {title: titleOf(b, what), image: path.join(folders[1], other)}], at), file: path.basename(at)});
                 files.push(at);
             };
             for (const image of screens[0]) if (screens[1].includes(image)) picture(image, image, image.replace(/\.png$/, ''));
