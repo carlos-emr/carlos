@@ -275,6 +275,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "initial": {"linkId": ["VALUE", "prefilled, not yet saved"]},
  "waiting": {"linkId": "page-1, or empty when it has to be confirmed"},
  "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"], "unreadable": ["linkId whose stored text is damaged"],
+ "storedTexts": {"linkId of a date": "1/6/2026, as the record holds it with a month or day of one digit"},
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
  "links": {"name": {"url": "", "width": 800, "height": 600}}, "denied": ["name of an operation"],
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],

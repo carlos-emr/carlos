@@ -65,7 +65,7 @@ import org.junit.jupiter.api.Test;
 class PageDataFixtureUnitTest {
     private static final Path FIXTURE = Path.of("scripts/fixtures/native-form/page-data.json");
     /** The names in these objects come from the package or the chart: every member has the same description. */
-    private static final Set<String> NAMED = Set.of("questions", "groups", "reports", "results", "links", "answers.rows");
+    private static final Set<String> NAMED = Set.of("questions", "groups", "reports", "results", "links", "answers.rows", "storedTexts");
     /** What is in these is described by the contract of the package or by the type of a value. */
     private static final Set<String> WHOLE = Set.of("layout", "behaviour", "plots", "messages", "facts", "parameters", "types", "initial", "waiting", "answers.values",
             "answers.rows.*[].values", "draft.set", "draft.rows", "results.*.rows", "chartRefresh[].answer");
@@ -95,8 +95,10 @@ class PageDataFixtureUnitTest {
     }
 
     private StoredRecord kept() {
-        return WebFixture.record(new RecordRef("fakeSource", 41), new Answers(Map.of("note", Answer.of("FAKE")), Map.of("items", List.of(new Answers.Row("7", Map.of("itemName", Answer.NULL))))),
+        StoredRecord kept = WebFixture.record(new RecordRef("fakeSource", 41), new Answers(Map.of("note", Answer.of("FAKE")), Map.of("items", List.of(new Answers.Row("7", Map.of("itemName", Answer.NULL))))),
                 List.of(new StoredRecord.Undisplayed("old_column", null, "kept"), new StoredRecord.Undisplayed("old_day", "Day", "2020-02-31", true, KeptGroup.DETAILS)), true);
+        return new StoredRecord(kept.ref(), kept.demographicNo(), kept.author(), kept.created(), kept.edited(), kept.manifest(), kept.origin(), kept.answers(), kept.undisplayed(), kept.fingerprint(),
+                kept.latest(), kept.readOnly(), kept.complete(), kept.beginning(), kept.page(), Set.of("size"), kept.revisionOrigin(), Map.of("note", "1/6/2026"));
     }
 
     /** A row of the original program in a table without columns for its author and its moment. */
