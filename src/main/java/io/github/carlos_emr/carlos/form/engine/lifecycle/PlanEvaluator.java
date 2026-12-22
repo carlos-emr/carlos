@@ -31,7 +31,9 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -74,23 +76,29 @@ public class PlanEvaluator {
         var order = new LinkedHashSet<>(behaviour.order());
         order.addAll(copies.keySet());
         order.addAll(behaviour.calculations().keySet());
+        // Whether an answer still applies can depend on a result, so nothing is cleared before the results are known.
+        follow(work, order, copies);
         // Clearing an answer can change a result, and a result can be what another answer depends on.
         for (int pass = 0; pass < PASSES; pass++) {
             int version = work.current().answers().version();
             work.decided().clear();
             work.unresolved().clear();
             clearWhatNoLongerApplies(work);
-            mirror(work);
-            for (String item : order) {
-                Behaviour.Calculation calculation = behaviour.calculations().get(item);
-                for (Place place : work.places(item)) {
-                    boolean copied = copies.getOrDefault(item, List.of()).stream().anyMatch(copy -> copy(work, copy, place));
-                    if (!copied && calculation != null) calculate(work, calculation, place);
-                }
-            }
+            follow(work, order, copies);
             if (version == work.current().answers().version()) return;
         }
         throw new IllegalStateException("The rules of form " + work.plan().id() + " do not settle");
+    }
+
+    private static void follow(Evaluation work, Collection<String> order, Map<String, List<Behaviour.Copy>> copies) {
+        mirror(work);
+        for (String item : order) {
+            Behaviour.Calculation calculation = work.plan().behaviour().calculations().get(item);
+            for (Place place : work.places(item)) {
+                boolean copied = copies.getOrDefault(item, List.of()).stream().anyMatch(copy -> copy(work, copy, place));
+                if (!copied && calculation != null) calculate(work, calculation, place);
+            }
+        }
     }
 
     private static void clearWhatNoLongerApplies(Evaluation work) {
@@ -154,13 +162,13 @@ public class PlanEvaluator {
     private static void calculate(Evaluation work, Behaviour.Calculation calculation, Place place) {
         if (NOT_APPLICABLE.equals(work.decided().get(place))) return;
         boolean submitted = work.submitted().containsKey(place);
-        // The clinician may type another value than the calculated one.
-        if (submitted && !calculation.locked()) return;
+        OperationResult.State unavailable = submitted || calculation.automatic() ? unavailable(work, calculation.value(), place) : null;
+        // The clinician may type another value than the calculated one. An empty answer does not replace a result that is unavailable.
+        if (submitted && !calculation.locked() && (unavailable == null || AnswerValues.isRecorded(work.submitted().get(place)))) return;
         Question question = work.question(place);
         Set<Expression.Reference> sources = PlanIndex.of(work.plan()).sources().get(calculation.item());
         Answer before = work.before(place);
         boolean touched = work.isTouched(sources, place);
-        OperationResult.State unavailable = submitted || calculation.automatic() ? unavailable(work, calculation.value(), place) : null;
         boolean waiting = unavailable != null && (touched || work.isNewRecord());
         if (!submitted && !waiting && !(touched && calculation.automatic())) {
             // An earlier pass calculated it from an answer that has been cleared since.
@@ -289,6 +297,14 @@ public class PlanEvaluator {
         return issues;
     }
 
+    /** Answers that have no place in the storage of this record. */
+    List<Issue> notStorable(Evaluation work, List<StoreRefusal.Item> items) {
+        return items.stream().map(item -> {
+            var place = new Place(item.linkId(), item.rowKey());
+            return new Issue(place.item(), place.row(), null, sentence(work, place, "storage." + item.reason().name().toLowerCase(Locale.ROOT)), false);
+        }).toList();
+    }
+
     private void verifyValue(Evaluation work, Place place, Answer answer, List<Issue> issues) {
         AnswerValues.Broken broken = AnswerValues.broken(work.question(place), answer);
         if (broken != null) {
@@ -410,17 +426,18 @@ public class PlanEvaluator {
         return found;
     }
 
-    /** Results that come only from prefilled answers which are not saved yet. They wait together with them. */
+    /**
+     * Results that nothing in this editor changed and that come from a prefilled answer which is not saved yet. They are
+     * saved together with it, so a record never holds a result without the answer behind it.
+     */
     Set<String> waitingResults(Evaluation work, Set<String> waiting) {
         var found = new LinkedHashSet<String>();
         if (waiting.isEmpty()) return found;
-        var calculations = work.plan().behaviour().calculations();
-        for (String item : calculations.keySet()) {
-            if (work.question(Place.of(item)).group() != null || work.submitted().containsKey(Place.of(item)) || work.isChanged(item)) continue;
-            var answered = PlanIndex.of(work.plan()).sources().get(item).stream().filter(source -> source.kind() != Kind.RESULT)
-                    .filter(source -> source.kind() != Kind.ITEM || !calculations.containsKey(source.name())
-                            && AnswerValues.isRecorded(work.now(Place.of(source.name())))).toList();
-            if (!answered.isEmpty() && answered.stream().allMatch(source -> waiting.contains(source.name()))) found.add(item);
+        for (String item : work.plan().behaviour().order()) {
+            if (!work.plan().behaviour().calculations().containsKey(item) || work.question(Place.of(item)).group() != null
+                    || work.submitted().containsKey(Place.of(item)) || work.isChanged(item)) continue;
+            if (PlanIndex.of(work.plan()).sources().get(item).stream().filter(source -> source.kind() == Kind.ITEM)
+                    .anyMatch(source -> waiting.contains(source.name()) || found.contains(source.name()))) found.add(item);
         }
         return found;
     }

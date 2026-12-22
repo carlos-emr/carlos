@@ -29,6 +29,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.UnaryOperator;
 import org.springframework.stereotype.Service;
 
@@ -58,6 +59,12 @@ public class Editors {
         private Editor current;
         private String previous;
         private Editor saved;
+        /** Held while a request changes something, so that two tabs or a double click follow each other. */
+        private final ReentrantLock busy = new ReentrantLock();
+    }
+
+    interface Use<T> {
+        T with(Editor editor) throws FormRefusal;
     }
 
     /** Of one session. Every access is synchronized on it. */
@@ -86,15 +93,35 @@ public class Editors {
     Editor find(HttpSession session, LoggedInInfo user, String token) throws FormRefusal {
         Opened opened = opened(session);
         synchronized (opened) {
-            Window window = window(opened, token);
-            Editor editor = window == null ? null : window.current.token().equals(token) ? window.current : window.saved;
-            if (editor == null || editor.securityNo() != account(user) || !editor.providerNo().equals(user.getLoggedInProviderNo())) {
-                String language = user.getLocale() == null ? "en" : user.getLocale().toLanguageTag();
-                throw new FormRefusal(Code.INVALID, messages.engine(language, opened.closed.contains(token) ? "refusal.editorClosed" : "refusal.editorExpired",
-                        WINDOWS));
-            }
-            return editor;
+            return editor(opened, window(opened, token), user, token);
         }
+    }
+
+    /** Runs one request alone in its window. The editor is what the request before it left. */
+    <T> T alone(HttpSession session, LoggedInInfo user, String token, Use<T> use) throws FormRefusal {
+        Opened opened = opened(session);
+        ReentrantLock busy;
+        synchronized (opened) {
+            Window window = window(opened, token);
+            editor(opened, window, user, token);
+            busy = window.busy;
+        }
+        busy.lock();
+        try {
+            return use.with(find(session, user, token));
+        } finally {
+            busy.unlock();
+        }
+    }
+
+    private Editor editor(Opened opened, Window window, LoggedInInfo user, String token) throws FormRefusal {
+        Editor editor = window == null ? null : window.current.token().equals(token) ? window.current : window.saved;
+        if (editor == null || editor.securityNo() != account(user) || !editor.providerNo().equals(user.getLoggedInProviderNo())) {
+            String language = user.getLocale() == null ? "en" : user.getLocale().toLanguageTag();
+            boolean closed = token != null && opened.closed.contains(token);
+            throw new FormRefusal(Code.INVALID, messages.engine(language, closed ? "refusal.editorClosed" : "refusal.editorExpired", WINDOWS));
+        }
+        return editor;
     }
 
     /**
@@ -117,20 +144,22 @@ public class Editors {
             if (window.previous != null) opened.windowOf.remove(window.previous);
             window.previous = saved.token();
             window.saved = new Editor(saved.token(), saved.securityNo(), saved.providerNo(), saved.opening(), true);
-            window.current = editor(user, next);
+            // A lookup that finished during the save belongs to the next editor.
+            Opening now = window.current.opening();
+            window.current = editor(user, now == saved.opening() ? next : next.with(now.results(), now.renewed()));
             opened.windowOf.put(window.current.token(), opened.windowOf.get(saved.token()));
             return window.current.token();
         }
     }
 
-    /** Changes what the editor knows without a new token. */
+    /** Changes what the window knows without a new token, also when it was saved since this token was given. */
     void update(HttpSession session, String token, UnaryOperator<Opening> change) {
         Opened opened = opened(session);
         synchronized (opened) {
             Window window = window(opened, token);
-            if (window == null || !window.current.token().equals(token)) return;
+            if (window == null) return;
             Editor now = window.current;
-            window.current = new Editor(token, now.securityNo(), now.providerNo(), change.apply(now.opening()), now.superseded());
+            window.current = new Editor(now.token(), now.securityNo(), now.providerNo(), change.apply(now.opening()), now.superseded());
         }
     }
 

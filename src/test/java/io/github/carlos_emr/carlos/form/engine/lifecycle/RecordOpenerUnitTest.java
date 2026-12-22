@@ -1,0 +1,406 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.edit;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.one;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.values;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.ChartChange;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.State;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpSession;
+
+/** What a new and a saved record show when they are opened, and which of it a save stores. */
+@Tag("unit")
+class RecordOpenerUnitTest {
+    private static final String FORM = "fake-order";
+    private static final String TEMPLATE = """
+            {"id": "fake-order", "pages": [
+               {"items": [{"id": "name", "type": "string", "text": "FAKE name", "readOnly": true}, {"id": "clinician", "type": "string", "text": "FAKE clinician"},
+                  {"id": "phone", "type": "string", "text": "FAKE phone", "maxLength": 12}, {"id": "clinic", "type": "string", "text": "FAKE clinic", "maxLength": 8},
+                  {"id": "note", "type": "text", "text": "FAKE note"}, {"id": "asked", "type": "string", "text": "FAKE asked"}]},
+               {"items": [{"id": "weight", "type": "decimal", "text": "FAKE weight"}, {"id": "half", "type": "decimal", "text": "FAKE half"},
+                  {"id": "hint", "type": "string", "text": "FAKE hint"}, {"id": "remark", "type": "text", "text": "FAKE remark"}]}],
+             "registration": {"capture": "CAPTURE", "entries": [{"id": "one"}, {"id": "two", "page": "page-2"}],
+                "parameters": {"asked": {"type": "text", "maxLength": 10}}},
+             "behaviour": {
+               "prefill": [
+                 {"item": "name", "value": {"fact": "patient.name"}},
+                 {"item": "clinician", "value": {"result": "orderer", "field": "text"}, "missing": "FAKE choose the clinician."},
+                 {"item": "phone", "value": {"fact": "patient.phone"}}, {"item": "clinic", "value": {"fact": "clinic.name"}, "overflow": "ellipsis"},
+                 {"item": "asked", "value": {"parameter": "asked"}},
+                 {"item": "weight", "value": {"fact": "chart.weight"}, "record": "page"},
+                 {"item": "hint", "value": {"fact": "chart.hint"}, "record": "offered"}],
+               "calculations": [{"item": "half", "value": {"div": [{"item": "weight"}, 2]}}],
+               EXTRA
+               "operations": {"orderer": {"operation": "fake.orderer@1", "load": "open"}},
+               "links": {"orders": {"to": "fakeOrders", "with": {"name": {"item": "name"}}}, "gone": {"to": "none"}},
+               "lifecycle": {"autosave": {"mode": "draft"}}},
+             "reports": {"reports": {"print": {}}}}
+            """;
+    private final MemorySite site = new MemorySite();
+    private MemorySite.FakeOperation orderer;
+
+    private FormPlan install(String capture, String extra) {
+        return site.install(PlanReader.of(TEMPLATE.replace("CAPTURE", capture).replace("EXTRA", extra), "c".repeat(64)));
+    }
+
+    @BeforeEach
+    void prepare() {
+        install("snapshot", "");
+        site.facts.put("patient.name", "FAKE-Smith");
+        site.facts.put("chart.weight", new BigDecimal("80"));
+        site.facts.put("chart.hint", "FAKE hint");
+        // As the host's operation for a new order: it never answers for a record that exists.
+        orderer = site.reads("fake.orderer@1", (context, _) -> {
+            if (context.record() != null) throw new OperationFailure("FAKE only for a new order");
+            return one("text", "FAKE Dr " + context.user().getLoggedInProviderNo());
+        }, Map.of());
+    }
+
+    private OpenedForm open(OpenRequest request) throws FormRefusal {
+        return site.lifecycle.open(site.user, site.session, request);
+    }
+
+    private OpenRequest request(String record, String entry, String page, Integer appointment, Map<String, String> parameters) {
+        return new OpenRequest(FORM, MemorySite.PATIENT, record, null, entry, page, appointment, parameters, false);
+    }
+
+    private static List<String> texts(OpenedForm opened) {
+        return opened.notices().stream().map(Notice::text).toList();
+    }
+
+    @Test
+    void shouldFillEveryQuestion_ofANewRecord() throws FormRefusal {
+        site.facts.put("clinic.name", "FAKE long clinic");
+        site.facts.put("patient.phone", "555-123-4567 x89");
+
+        OpenedForm opened = open(request("new", null, null, null, Map.of("asked", "FAKE why")));
+
+        // The phone number is shown in full, because leaving out digits would make another number of it.
+        assertThat(opened.initial()).containsAllEntriesOf(values("name", "FAKE-Smith", "clinician", "FAKE Dr 101", "clinic", "FAKE lo\u2026",
+                "phone", "555-123-4567 x89", "asked", "FAKE why", "weight", "80", "half", "40", "hint", "FAKE hint"));
+        assertThat(texts(opened)).containsExactly("The chart value for FAKE phone has 16 characters, and the form can save 12. Shorten it before you save.");
+        assertThat(opened.links()).containsOnlyKeys("orders");
+        assertThat(site.refused(edit(opened.token())).issues()).extracting(FormRefusal.Issue::message)
+                .containsExactly("FAKE phone can have at most 12 characters and has 16 now.");
+    }
+
+    @Test
+    void shouldStorePrefilledAnswers_whenTheirPageIsSaved() throws FormRefusal {
+        OpenedForm opened = site.open(FORM, "new");
+
+        SaveOutcome first = site.save(edit(opened.token()).set("note", "FAKE").page("page-1"));
+        assertThat(first.record().answers().values()).containsKeys("name", "clinician", "note").doesNotContainKeys("weight", "half", "hint");
+
+        SaveOutcome second = site.save(edit(first.token()).set("remark", "FAKE").page("page-2"));
+        assertThat(second.record().answers().values()).containsEntry("weight", Answer.of("80")).containsEntry("half", Answer.of("40")).doesNotContainKey("hint");
+
+        SaveOutcome third = site.save(edit(second.token()).set("hint", "FAKE hint").page("page-2"));
+        assertThat(third.record().answers().values()).containsEntry("hint", Answer.of("FAKE hint"));
+    }
+
+    @Test
+    void shouldFillAnUntouchedPage_ofASavedRecord() throws FormRefusal {
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE").page("page-1"));
+        site.facts.put("chart.weight", new BigDecimal("90"));
+        site.facts.put("patient.name", "FAKE-Changed");
+
+        OpenedForm opened = site.open(FORM, "1");
+
+        assertThat(opened.initial()).containsOnly(Map.entry("weight", Answer.of("90")), Map.entry("half", Answer.of("45")));
+        assertThat(opened.record().answers().values()).containsEntry("name", Answer.of("FAKE-Smith"));
+    }
+
+    /** Height is on the first page and its weight on the second: 80 / (2 * 2) = 20, and 100 / (2 * 2) = 25. */
+    @Test
+    void shouldSaveAResult_togetherWithThePrefilledAnswerBehindIt() throws FormRefusal {
+        FormPlan plan = site.install(PlanReader.of("""
+                {"id": "fake-order", "pages": [
+                   {"items": [{"id": "height", "type": "decimal", "text": "FAKE height"}, {"id": "index", "type": "decimal", "text": "FAKE index"},
+                              {"id": "note", "type": "text", "text": "FAKE note"}]},
+                   {"items": [{"id": "weight", "type": "decimal", "text": "FAKE weight"}]}],
+                 "behaviour": {"prefill": [{"item": "weight", "value": {"fact": "chart.weight"}, "record": "page"}],
+                   "calculations": [{"item": "index", "value": {"div": [{"item": "weight"}, {"mul": [{"item": "height"}, {"item": "height"}]}]}}]}}
+                """, "f".repeat(64)));
+        site.existing(plan, values("height", "2", "index", "20"), Map.of());
+        site.facts.put("chart.weight", new BigDecimal("100"));
+
+        OpenedForm opened = site.open(FORM, "1");
+        assertThat(opened.initial()).isEqualTo(values("weight", "100", "index", "25"));
+
+        SaveOutcome first = site.save(edit(opened.token()).set("note", "FAKE").page("page-1"));
+        assertThat(first.record().answers().values()).containsEntry("index", Answer.of("20")).doesNotContainKey("weight");
+        SaveOutcome second = site.save(edit(first.token()).page("page-2"));
+        assertThat(second.record().answers().values()).containsEntry("weight", Answer.of("100")).containsEntry("index", Answer.of("25"));
+    }
+
+    /** Saved orders keep the clinician who was stored, whoever opens them and whatever is opened with them. */
+    @Test
+    void shouldKeepTheStoredClinician_whenAnotherUserEditsTheOrder() throws FormRefusal {
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE").page("page-1"));
+        site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE second").page("page-1"));
+        site.user = MemorySite.user("202", 22);
+        orderer.calls.clear();
+
+        OpenedForm two = site.open(FORM, "2");
+        OpenedForm stale = site.open(FORM, "1");
+        open(new OpenRequest(FORM, MemorySite.PATIENT, "2", null, null, null, null, Map.of(), true));
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, MemorySite.PATIENT, "2", null, null, null, "print", null));
+        site.lifecycle.invoke(site.user, site.session, two.token(), "orderer", Map.of(), null);
+
+        // Every call named the record, so the operation for a new order refused each time.
+        assertThat(orderer.calls).hasSize(5).allMatch(call -> call.record() != null);
+        assertThat(two.results().get("orderer").state()).isEqualTo(State.FAILED);
+        assertThat(two.initial()).doesNotContainKeys("clinician", "name");
+        assertThat(stale.initial()).doesNotContainKeys("clinician", "name");
+
+        SaveOutcome saved = site.save(edit(two.token()).set("remark", "FAKE unrelated"));
+        assertThat(saved.record().answers().values()).containsEntry("clinician", Answer.of("FAKE Dr 101")).containsEntry("name", Answer.of("FAKE-Smith"));
+
+        site.lifecycle.draft(site.user, site.session, saved.token(), new AnswerPatch(values("note", "FAKE third"), Map.of()));
+        OpenedForm drafted = site.open(FORM, "3");
+        assertThat(drafted.draft().values()).containsOnlyKeys("note");
+        assertThat(orderer.calls).allMatch(call -> call.record() != null);
+        assertThat(site.save(edit(drafted.token()).set("note", "FAKE third")).record().answers().values()).containsEntry("clinician", Answer.of("FAKE Dr 101"));
+    }
+
+    @Test
+    void shouldOpenTheNewestRecord_ofALongitudinalForm() throws FormRefusal {
+        install("longitudinal", "");
+        site.save(edit(site.open(FORM, null).token()).set("note", "FAKE one"));
+
+        assertThat(site.open(FORM, null).record().ref()).isEqualTo(new RecordRef(FORM, 1));
+        assertThat(site.open(FORM, "new").record()).isNull();
+    }
+
+    @Test
+    void shouldNotStartASecondRecord_whenALongitudinalOneAppeared() throws FormRefusal {
+        install("longitudinal", "");
+        String first = site.open(FORM, null).token();
+        String second = site.open(FORM, null).token();
+        site.save(edit(first).set("note", "FAKE one"));
+
+        assertThat(site.refused(edit(second).set("note", "FAKE two")).code()).isEqualTo(Code.STALE);
+    }
+
+    @Test
+    void shouldStartANewRecord_ofASnapshotForm() throws FormRefusal {
+        site.save(edit(site.open(FORM, null).token()).set("note", "FAKE one"));
+
+        assertThat(site.open(FORM, null).record()).isNull();
+        assertThatThrownBy(() -> site.lifecycle.open(site.user, site.session, new OpenRequest(FORM, MemorySite.OTHER_PATIENT, "latest", null, null, null, null, Map.of(), false)))
+                .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.NOT_FOUND));
+    }
+
+    @Test
+    void shouldChooseEntryAndPage_fromTheRequest() throws FormRefusal {
+        assertThat(open(request("new", "two", null, null, Map.of())).page()).isEqualTo("page-2");
+        assertThat(open(request("new", "two", "page-1", null, Map.of())).page()).isEqualTo("page-1");
+        assertThat(open(request("new", null, "unknown", null, Map.of())).page()).isEqualTo("page-1");
+        assertThatThrownBy(() -> open(request("new", "three", null, null, Map.of())))
+                .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.INVALID));
+    }
+
+    @Test
+    void shouldLeaveOutParameters_thatAreNotDeclaredOrTooLong() throws FormRefusal {
+        OpenedForm opened = open(request("new", null, null, null, Map.of("asked", "FAKE much too long", "other", "FAKE")));
+
+        assertThat(opened.parameters()).isEmpty();
+        assertThat(texts(opened)).containsExactly("The link that opened this form had values that the form does not accept. They were not used.");
+    }
+
+    @Test
+    void shouldUseAnAppointment_onlyOfThisPatient() throws FormRefusal {
+        site.appointment(5, MemorySite.PATIENT);
+        site.appointment(6, MemorySite.OTHER_PATIENT);
+        open(request("new", null, null, 5, Map.of()));
+        open(request("new", null, null, 6, Map.of()));
+
+        assertThat(orderer.calls).extracting(call -> call.appointmentNo()).containsExactly(5, null);
+    }
+
+    @Test
+    void shouldTellWhatIsMissing_whenAnOperationHasNoAnswer() throws FormRefusal {
+        orderer.behaviour = (_, _) -> OperationResult.ok(List.of());
+
+        assertThat(texts(site.open(FORM, "new"))).containsExactly("FAKE choose the clinician.");
+    }
+
+    // Values that follow the chart
+
+    @Test
+    void shouldShowTheChartValue_ofALiveQuestion() throws FormRefusal {
+        FormPlan plan = install("snapshot", "\"live\": {\"name\": {\"fact\": \"patient.name\"}},");
+        site.existing(plan, values("name", "FAKE-Old", "note", "FAKE"), Map.of());
+
+        OpenedForm opened = site.open(FORM, "1");
+        assertThat(opened.initial()).containsEntry("name", Answer.of("FAKE-Smith"));
+        assertThat(site.save(edit(opened.token()).set("note", "FAKE new")).record().answers().values()).containsEntry("name", Answer.of("FAKE-Smith"));
+
+        site.facts.remove("patient.name");
+        assertThat(site.open(FORM, "1").initial()).containsEntry("name", Answer.NULL);
+        assertThat(open(new OpenRequest(FORM, MemorySite.PATIENT, "1", null, null, null, null, Map.of(), true)).initial()).isEmpty();
+    }
+
+    @Test
+    void shouldOfferChartValues_andStoreOnlyTheAcceptedOnes() throws FormRefusal {
+        FormPlan plan = install("snapshot", """
+                "chartRefresh": {"mode": "offer", "items": [{"item": "weight", "value": {"fact": "chart.weight"}, "label": "FAKE chart weight"},
+                  {"item": "phone", "value": {"fact": "patient.phone"}}, {"item": "note", "value": {"fact": "chart.note"}}]},""");
+        site.facts.put("patient.phone", "555-0100");
+        site.existing(plan, values("weight", "70", "half", "35", "phone", "555-0199", "note", "FAKE"), Map.of());
+
+        OpenedForm opened = site.open(FORM, "1");
+
+        assertThat(opened.chartRefresh()).containsExactly(new ChartChange("weight", "FAKE chart weight", "70", "80"),
+                new ChartChange("phone", "FAKE phone", "555-0199", "555-0100"));
+        assertThat(opened.initial()).isEmpty();
+        // The accepted weight changes the result that is made of it.
+        assertThat(site.save(edit(opened.token()).refresh("weight")).record().answers().values()).containsEntry("weight", Answer.of("80"))
+                .containsEntry("half", Answer.of("40")).containsEntry("phone", Answer.of("555-0199"));
+        assertThat(site.refused(edit(site.open(FORM, "1").token()).refresh("note")).code()).isEqualTo(Code.INVALID);
+    }
+
+    @Test
+    void shouldOnlyInform_whenThePackageWarnsAboutChartValues() throws FormRefusal {
+        FormPlan plan = install("snapshot", "\"chartRefresh\": {\"mode\": \"warn\", \"items\": [{\"item\": \"weight\", \"value\": {\"fact\": \"chart.weight\"}}]},");
+        site.existing(plan, values("weight", "70"), Map.of());
+        OpenedForm opened = site.open(FORM, "1");
+
+        assertThat(opened.chartRefresh()).hasSize(1);
+        assertThat(site.refused(edit(opened.token()).refresh("weight")).code()).isEqualTo(Code.INVALID);
+    }
+
+    // Releases
+
+    @Test
+    void shouldOpenWithItsOwnRelease_afterANewerOneWasInstalled() throws FormRefusal {
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE"));
+        String open = site.open(FORM, "1").token();
+        FormPlan later = site.install(PlanReader.of(TEMPLATE.replace("CAPTURE", "snapshot").replace("EXTRA", "").replace("FAKE remark", "FAKE later remark"), "d".repeat(64)));
+
+        assertThat(site.open(FORM, "1").plan().manifest()).isEqualTo("c".repeat(64));
+        assertThat(site.open(FORM, "new").plan()).isSameAs(later);
+        // The open editor goes on with the release that the clinician sees.
+        assertThat(site.save(edit(open).set("note", "FAKE more")).record().manifest()).isEqualTo("c".repeat(64));
+    }
+
+    @Test
+    void shouldOnlyRead_whenTheReleaseHasAProblem() throws FormRefusal {
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE"));
+        String before = site.open(FORM, "1").token();
+        site.forms.releaseProblems.put("c".repeat(64), HandlerProblem.of(HandlerState.REVOKED, FORM, "FAKE", "FAKE reason"));
+
+        OpenedForm opened = site.open(FORM, "1");
+
+        assertThat(opened.token()).isNull();
+        assertThat(opened.record()).isNotNull();
+        assertThat(texts(opened)).singleElement().asString().contains("was withdrawn");
+        assertThat(site.refused(edit(before).set("note", "FAKE more")).code()).isEqualTo(Code.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldExplain_whenTheReleaseIsNotInstalled() {
+        site.existing(PlanReader.of(TEMPLATE.replace("CAPTURE", "snapshot").replace("EXTRA", ""), "e".repeat(64)), values("note", "FAKE"), Map.of());
+
+        assertThatThrownBy(() -> site.open(FORM, "1")).isInstanceOfSatisfying(FormRefusal.class, refusal -> {
+            assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE);
+            assertThat(refusal.getMessage()).contains("version").doesNotContain("eeee");
+        });
+    }
+
+    // Drafts
+
+    private void draft(String token, Object... answers) throws FormRefusal {
+        site.lifecycle.draft(site.user, site.session, token, new AnswerPatch(values(answers), Map.of()));
+    }
+
+    @Test
+    void shouldOfferTheDraft_toItsOwnUserOnly() throws FormRefusal {
+        draft(site.open(FORM, "new").token(), "note", "FAKE unsaved");
+        site.session.invalidate();
+
+        OpenedForm mine = site.lifecycle.open(site.user, new MockHttpSession(), request("new", null, null, null, Map.of()));
+        OpenedForm other = site.lifecycle.open(MemorySite.user("202", 22), new MockHttpSession(), request("new", null, null, null, Map.of()));
+
+        assertThat(mine.draft().values()).isEqualTo(values("note", "FAKE unsaved"));
+        assertThat(mine.initial()).doesNotContainKey("note");
+        assertThat(mine.notices()).isEmpty();
+        assertThat(other.draft()).isNull();
+        assertThat(site.records()).isEmpty();
+    }
+
+    @Test
+    void shouldRemoveTheDraft_whenItsAnswersAreSavedOrDiscarded() throws FormRefusal {
+        String token = site.open(FORM, "new").token();
+        draft(token, "note", "FAKE unsaved");
+        site.save(edit(token).set("note", "FAKE unsaved"));
+        assertThat(site.drafts()).isEmpty();
+        assertThatThrownBy(() -> draft(token, "note", "FAKE late")).isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.STALE));
+
+        String next = site.open(FORM, "1").token();
+        draft(next, "note", "FAKE again");
+        site.lifecycle.draft(site.user, site.session, next, null);
+        assertThat(site.drafts()).isEmpty();
+    }
+
+    @Test
+    void shouldAskForAReview_whenTheDraftBelongsToAnEarlierRevision() throws FormRefusal {
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
+        String slow = site.open(FORM, "1").token();
+        site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));
+        draft(slow, "note", "FAKE unsaved", "phone", "far too long for this form");
+        site.day("2026-03-12");
+
+        OpenedForm opened = site.open(FORM, "2");
+
+        assertThat(opened.draft().values()).isEqualTo(values("note", "FAKE unsaved"));
+        assertThat(texts(opened)).singleElement().asString().startsWith("You have unsaved work from 2026-03-10").contains("Part of it no longer fits");
+        site.save(edit(opened.token()).set("note", "FAKE merged"));
+        assertThat(site.drafts()).isEmpty();
+    }
+
+    @Test
+    void shouldRefuseADraft_ofQuestionsThatDoNotExist() throws FormRefusal {
+        String token = site.open(FORM, "new").token();
+
+        assertThatThrownBy(() -> draft(token, "unknown", "FAKE")).isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.INVALID));
+        assertThat(site.drafts()).isEmpty();
+    }
+}

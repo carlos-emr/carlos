@@ -72,6 +72,30 @@ public sealed interface DocumentUploadOutcome {
     }
 
     /**
+     * The document is stored, but it did not reach the selected inbox or queue (HTTP 200). This is not an error
+     * entry: the uploader keeps files with an error for another attempt, which would store the document twice.
+     *
+     * @param name stored or sanitized filename
+     * @param size uploaded byte size
+     * @param warning localized text telling the user that the document is saved and was not routed
+     */
+    record UploadedNotRouted(String name, long size, String warning) implements DocumentUploadOutcome {
+        @Override
+        public int httpStatus() {
+            return HttpServletResponse.SC_OK;
+        }
+
+        @Override
+        public List<Map<String, Object>> toJsonArray() {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("name", name);
+            item.put("size", size);
+            item.put("warning", warning);
+            return List.of(item);
+        }
+    }
+
+    /**
      * Authorization refusal during upload storage (HTTP 403).
      *
      * @param error fixed non-empty authorization refusal text

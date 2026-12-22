@@ -1,0 +1,222 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.edit;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.row;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.values;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.Edit;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+/** Conditions, copies, equal answers and results, also in the rows of a group and on records that break today's rules. */
+@Tag("unit")
+class FormRulesUnitTest {
+    private static final String FORM = "fake-rules";
+    private final MemorySite site = new MemorySite();
+    private FormPlan plan;
+
+    @BeforeEach
+    void install() {
+        plan = site.install(PlanReader.of("""
+                {"id": "fake-rules", "pages": [{"items": [
+                   {"id": "first", "type": "decimal", "text": "FAKE first"}, {"id": "second", "type": "decimal", "text": "FAKE second"},
+                   {"id": "sum", "type": "decimal", "text": "FAKE sum", "readOnly": true}, {"id": "reason", "type": "text", "text": "FAKE reason"},
+                   {"id": "smoker", "type": "boolean", "text": "FAKE smoker"}, {"id": "packs", "type": "decimal", "text": "FAKE packs"},
+                   {"id": "signed", "type": "boolean", "text": "FAKE signed"}, {"id": "advice", "type": "text", "text": "FAKE advice"},
+                   {"id": "leftTop", "type": "boolean", "text": "FAKE box top"}, {"id": "leftBottom", "type": "boolean", "text": "FAKE box bottom"},
+                   {"id": "home", "type": "string", "text": "FAKE home"}, {"id": "mail", "type": "string", "text": "FAKE mail"},
+                   {"id": "same", "type": "boolean", "text": "FAKE same address"}, {"id": "seen", "type": "string", "text": "FAKE seen"},
+                   {"id": "fixed", "type": "string", "text": "FAKE fixed", "readOnly": true}]},
+                  {"items": [{"id": "tests", "type": "group", "text": "FAKE tests", "max": 3, "items": [
+                     {"id": "count", "type": "decimal", "text": "FAKE count"}, {"id": "price", "type": "decimal", "text": "FAKE price"},
+                     {"id": "cost", "type": "decimal", "text": "FAKE cost"}, {"id": "urgent", "type": "boolean", "text": "FAKE urgent"},
+                     {"id": "why", "type": "string", "text": "FAKE why"}]},
+                   {"id": "total", "type": "decimal", "text": "FAKE total"}]}],
+                 "controls": {"seen": {"date": {"order": "day-first", "accept": "partial"}}, "packs": {"number": {"min": 0, "max": 5}}},
+                 "behaviour": {
+                   "calculations": [
+                     {"item": "sum", "value": {"add": [{"item": "first"}, {"item": "second"}]}},
+                     {"item": "cost", "value": {"mul": [{"item": "count"}, {"item": "price"}]}},
+                     {"item": "total", "value": {"sumOf": [{"column": "cost"}]}, "missing": "blank"}],
+                   "choices": [{"members": ["leftTop", "leftBottom"], "relation": "mirror"}],
+                   "copies": [{"from": "home", "to": "mail", "when": {"item": "same"}}],
+                   "dependencies": [
+                     {"items": ["reason"], "when": {"ge": [{"item": "sum"}, 10]}, "effect": "require", "on": ["complete"]},
+                     {"items": ["packs"], "when": {"item": "smoker"}, "effect": "show", "otherwise": "clear"},
+                     {"items": ["advice"], "when": {"item": "signed"}, "effect": "lock"},
+                     {"items": ["why"], "when": {"item": "urgent"}, "effect": "require", "on": ["save", "complete"]}],
+                   "checks": [{"id": "price-limit", "items": ["price"], "valid": {"or": [{"missing": {"item": "price"}}, {"le": [{"item": "price"}, 100]}]},
+                               "severity": "warning", "message": "FAKE price above 100"}]}}
+                """, "b".repeat(64)));
+    }
+
+    private Edit start() throws FormRefusal {
+        return edit(site.open(FORM, "new").token());
+    }
+
+    private Edit saved(Map<String, Answer> values, Answers.Row... rows) throws FormRefusal {
+        var ref = site.existing(plan, values, rows.length == 0 ? Map.of() : Map.of("tests", List.of(rows)));
+        return edit(site.open(FORM, Integer.toString(ref.id())).token());
+    }
+
+    private Map<String, Answer> save(Edit edit) throws FormRefusal {
+        return site.save(edit).record().answers().values();
+    }
+
+    /** At least ten needs a reason: worked out by hand as 12, 10 and 9. */
+    @ParameterizedTest
+    @CsvSource({"7,5,true", "5,5,true", "4,5,false", "0,0,false", "5,,false"})
+    void shouldNeedAReason_fromTenUp(String first, String second, boolean needed) throws FormRefusal {
+        Edit edit = start().set("first", first).set("second", second).complete();
+
+        if (needed) {
+            assertThat(site.refused(edit).issues()).containsExactly(new Issue("reason", null, "FAKE reason has to be answered.", false));
+            edit.set("reason", "FAKE because");
+        }
+        assertThat(AnswerValues.isRecorded(save(edit).get("reason"))).isEqualTo(needed);
+    }
+
+    @Test
+    void shouldClearAnAnswer_whenTheClinicianEndsItsCondition() throws FormRefusal {
+        assertThat(save(saved(values("smoker", "true", "packs", "2")).set("smoker", "false"))).containsEntry("packs", Answer.NULL).containsEntry("smoker", Answer.NO);
+    }
+
+    @Test
+    void shouldKeepHistory_thatDidNotApplyWhenItWasOpened() throws FormRefusal {
+        var ref = site.existing(plan, values("smoker", "false", "packs", "2"), Map.of());
+        OpenedForm opened = site.open(FORM, Integer.toString(ref.id()));
+
+        assertThat(opened.notices()).extracting(OpenedForm.Notice::text)
+                .containsExactly("This record has answers to questions that the form does not show now: FAKE packs.");
+        assertThat(save(edit(opened.token()).set("reason", "FAKE"))).containsEntry("packs", Answer.of("2"));
+    }
+
+    @Test
+    void shouldRefuseAnAnswer_thatDoesNotApply() throws FormRefusal {
+        assertThat(site.refused(saved(values("smoker", "false")).set("packs", "2")).issues()).extracting(Issue::item).containsExactly("packs");
+        assertThat(site.refused(saved(values("smoker", "true", "packs", "1")).set("smoker", "false").set("packs", "2")).issues())
+                .extracting(Issue::item).containsExactly("packs");
+    }
+
+    @Test
+    void shouldRefuseAnEdit_ofALockedOrReadOnlyAnswer() throws FormRefusal {
+        assertThat(site.refused(saved(values("signed", "true", "advice", "FAKE old")).set("advice", "FAKE new")).issues())
+                .containsExactly(new Issue("advice", null, "FAKE advice is locked by another answer and cannot be changed.", false));
+        assertThat(site.refused(saved(values("fixed", "FAKE")).set("fixed", "FAKE new")).issues())
+                .containsExactly(new Issue("fixed", null, "FAKE fixed cannot be changed.", false));
+        // Unlocking and locking belong to the same save as the edit.
+        assertThat(save(saved(values("signed", "true", "advice", "FAKE old")).set("signed", "false").set("advice", "FAKE new"))).containsEntry("advice", Answer.of("FAKE new"));
+        assertThat(save(start().set("signed", "true").set("advice", "FAKE new"))).containsEntry("advice", Answer.of("FAKE new"));
+    }
+
+    @Test
+    void shouldGiveBothPlacesTheSameAnswer_whenOneIsChanged() throws FormRefusal {
+        assertThat(save(start().set("leftTop", "true"))).containsEntry("leftTop", Answer.YES).containsEntry("leftBottom", Answer.YES);
+        // An old record in which they differ is not touched by an unrelated edit.
+        assertThat(save(saved(values("leftTop", "true", "leftBottom", "false")).set("reason", "FAKE"))).containsEntry("leftBottom", Answer.NO);
+        assertThat(site.refused(start().set("leftTop", "true").set("leftBottom", "false")).issues()).extracting(Issue::item).containsExactly("leftBottom");
+    }
+
+    @Test
+    void shouldCopyTheAnswer_whileItsConditionHolds() throws FormRefusal {
+        assertThat(save(start().set("home", "FAKE street").set("same", "true"))).containsEntry("mail", Answer.of("FAKE street"));
+        assertThat(save(saved(values("home", "FAKE street", "mail", "FAKE box", "same", "true")).set("reason", "FAKE"))).containsEntry("mail", Answer.of("FAKE box"));
+        assertThat(save(saved(values("home", "FAKE street", "mail", "FAKE box", "same", "true")).set("home", "FAKE road"))).containsEntry("mail", Answer.of("FAKE road"));
+        assertThat(site.refused(start().set("home", "FAKE street").set("same", "true").set("mail", "FAKE other")).issues()).extracting(Issue::item).containsExactly("mail");
+    }
+
+    @Test
+    void shouldCalculateEachRow_andTheirTotal() throws FormRefusal {
+        // 2 of 3.50 are 7, 3 of 10 are 30, together 37.
+        var saved = site.save(start().rows("tests", row("new-1", "count", "2", "price", "3.50"), row("new-2", "count", "3", "price", "10"))).record();
+
+        assertThat(saved.answers().rows().get("tests")).extracting(each -> each.values().get("cost").text()).containsExactly("7", "30");
+        assertThat(saved.answers().values()).containsEntry("total", Answer.of("37"));
+        var less = site.save(edit(site.open(FORM, "1").token()).rows("tests", row("2"))).record();
+        assertThat(less.answers().values()).containsEntry("total", Answer.of("30"));
+        // Nothing to add gives 0, and a row whose cost is unknown makes the total unknown.
+        assertThat(site.save(edit(site.open(FORM, "2").token()).rows("tests")).record().answers().values()).containsEntry("total", Answer.of("0"));
+        assertThat(site.save(edit(site.open(FORM, "2").token()).rows("tests", row("2"), row("new-1", "count", "4"))).record().answers().values())
+                .containsEntry("total", Answer.BLANK);
+    }
+
+    @Test
+    void shouldJudgeEachRow_onItsOwn() throws FormRefusal {
+        Edit edit = start().rows("tests", row("new-1", "urgent", "true", "why", "FAKE"), row("new-2", "urgent", "true"), row("new-3", "price", "200"));
+
+        assertThat(site.refused(edit).issues()).containsExactly(new Issue("why", "new-2", null, "FAKE why (row 2) has to be answered.", false));
+        assertThat(site.save(start().rows("tests", row("new-1", "price", "100"), row("new-2", "price", "200"))).notices())
+                .containsExactly(new OpenedForm.Notice("warning", "FAKE price above 100 (row 2)"));
+    }
+
+    @Test
+    void shouldRefuseMoreRows_thanTheGroupAllows() throws FormRefusal {
+        assertThat(site.refused(start().rows("tests", row("new-1"), row("new-2"), row("new-3"), row("new-4"))).issues())
+                .containsExactly(new Issue("tests", null, "FAKE tests: too many rows. The limit is 3.", false));
+        // An old record with more rows can still be edited.
+        assertThat(site.save(saved(Map.of(), row("1"), row("2"), row("3"), row("4"), row("5")).rows("tests", row("1", "count", "1"), row("2"), row("3"), row("4")))
+                .record().answers().rows().get("tests")).hasSize(4);
+    }
+
+    @Test
+    void shouldNotTouchStoredResults_thatDisagreeWithTheirInputs() throws FormRefusal {
+        Map<String, Answer> old = values("first", "7", "second", "5", "sum", "11");
+
+        assertThat(save(saved(old).set("reason", "FAKE"))).containsEntry("sum", Answer.of("11"));
+        assertThat(save(saved(old).set("first", "7.0"))).containsEntry("sum", Answer.of("11"));
+        assertThat(save(saved(old).set("first", "8"))).containsEntry("sum", Answer.of("13"));
+    }
+
+    @Test
+    void shouldKeepAnUnreadableAnswer_untilItIsReplaced() throws FormRefusal {
+        Map<String, Answer> old = Map.of("smoker", new Answer(Answer.State.UNREPRESENTED, "maybe"), "packs", new Answer(Answer.State.UNREPRESENTED, "2-3"));
+
+        assertThat(save(saved(old).set("reason", "FAKE"))).containsEntry("smoker", new Answer(Answer.State.UNREPRESENTED, "maybe"));
+        assertThat(save(saved(old).set("smoker", "true"))).containsEntry("smoker", Answer.YES).containsEntry("packs", new Answer(Answer.State.UNREPRESENTED, "2-3"));
+        assertThat(save(saved(old).set("smoker", null))).containsEntry("smoker", Answer.NULL);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"31/12/2025,true", "2025,true", "12/2025,false", "2025-12,true", "31/13/2025,false", "FAKE,false"})
+    void shouldAcceptWhatADateText_allows(String text, boolean accepted) throws FormRefusal {
+        Edit edit = start().set("seen", text);
+
+        if (accepted) assertThat(save(edit)).containsEntry("seen", Answer.of(text));
+        else assertThat(site.refused(edit).issues()).containsExactly(new Issue("seen", null, "FAKE seen is not a valid date.", false));
+    }
+
+    @Test
+    void shouldRefuseCharacters_thatCannotBeStored() throws FormRefusal {
+        assertThat(site.refused(start().set("reason", "FAKE \u0000")).issues()).extracting(Issue::message).containsExactly("FAKE reason contains a character that cannot be saved.");
+        assertThat(save(start().set("reason", "FAKE line\r\nnext \uD83D\uDE00"))).containsEntry("reason", Answer.of("FAKE line\r\nnext \uD83D\uDE00"));
+    }
+}

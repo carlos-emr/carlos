@@ -28,6 +28,8 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasureme
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBeanHandler;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMUtil;
 import io.github.carlos_emr.carlos.integration.olis.config.OlisFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.olis.dao.OlisConfigDao;
+import io.github.carlos_emr.carlos.integration.olis.model.OlisConfig;
 import io.github.carlos_emr.carlos.lab.ca.on.CommonLabResultData;
 import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.managers.MessagingManager;
@@ -43,6 +45,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Optional;
 import java.util.Vector;
 import java.util.stream.Stream;
 import org.apache.struts2.ServletActionContext;
@@ -53,6 +56,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -458,10 +462,18 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         assertThat(source).doesNotContain("item.setTitle(dispname);").contains("item.setTitle(SafeEncode.forHtmlContent(dispname));");
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldKeepBothLabLinksAndEncodedResultTitle_whenOlisAvailabilityChanges(boolean available) {
+    @ParameterizedTest(name = "Ontario deployment {0}, OLIS switched on {1}")
+    @CsvSource(value = {"true,true", "true,false", "true,unset", "false,true"}, nullValues = "unset")
+    void shouldKeepBothLabLinksAndEncodedResultTitle_whenOlisAvailabilityChanges(boolean ontario, Boolean enabled) {
         registerLabDependencies();
+        // The search link needs both an Ontario deployment and a saved OLIS configuration that is on.
+        boolean available = ontario && Boolean.TRUE.equals(enabled);
+        var configs = createAndRegisterMock(OlisConfigDao.class);
+        when(configs.findSingleton()).thenReturn(Optional.ofNullable(enabled).map(on -> {
+            var config = new OlisConfig();
+            config.setEnabled(on);
+            return config;
+        }));
         request.setContextPath("/carlos");
         var result = mock(LabResultData.class);
         result.segmentID = "7";
@@ -475,7 +487,7 @@ class EctDisplayStoredTitleEncodingUnitTest extends CarlosUnitTestBase {
         doReturn(null).when(action).getServiceDate(user, result);
         var panel = new NavBarDisplayDAO();
         try (var guard = mockConstruction(OlisFeatureAvailability.class,
-                     (check, context) -> when(check.isAvailable()).thenReturn(available));
+                     (check, context) -> when(check.isAvailable()).thenReturn(ontario));
              var data = mockConstruction(CommonLabResultData.class, (source, context) ->
                      when(source.populateLabResultsData(user, "", "101", "", "", "", "U"))
                              .thenReturn(new ArrayList<>(List.of(result))))) {

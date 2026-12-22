@@ -23,12 +23,13 @@ import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.ReportCommand;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
-import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -78,7 +79,7 @@ public class NativeFormReport2Action extends FormRouteAction {
 
     /** File name that the package gives the report. The specification allows only letters, digits, {@code _} and {@code -} in it. */
     private String file(String form, String report) {
-        return Optional.ofNullable(catalog.active(form).orElse(null)).map(plan -> plan.reports().reports().get(report))
-                .map(found -> found.file()).filter(name -> name != null && name.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,80}")).orElse("form");
+        return catalog.active(form).map(FormPlan::reports).map(reports -> reports.reports().get(report)).map(Reports.Report::file)
+                .filter(name -> name != null && name.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,80}")).orElse("form");
     }
 }

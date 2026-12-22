@@ -1,0 +1,617 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.report;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.within;
+
+import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestServices;
+import io.github.carlos_emr.carlos.form.engine.report.PrintedPdf.Run;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+import javax.imageio.ImageIO;
+import org.apache.pdfbox.pdmodel.PDDocument;
+import org.apache.pdfbox.pdmodel.PDPage;
+import org.apache.pdfbox.pdmodel.PDPageContentStream;
+import org.apache.pdfbox.pdmodel.common.PDRectangle;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+@Tag("unit")
+@DisplayName("Printing the reports of a package")
+class PdfReportRendererUnitTest {
+    private static final String QUESTIONS = """
+            {name: {text: 'Name'}, note: {type: 'text', text: 'Note'}, weight: {type: 'decimal', text: 'Weight'}, seen: {type: 'date', text: 'Seen on'},
+             well: {type: 'boolean', text: 'Well'}, smokes: {type: 'boolean', text: 'Smokes', control: 'yesno'},
+             level: {type: 'choice', text: 'Level', options: {'1': 'Low', '2': 'High'}},
+             drug: {text: 'Drug', group: 'drugs'}, dose: {type: 'decimal', text: 'Dose', group: 'drugs'}}""";
+    @TempDir
+    private Path folder;
+    private final PdfReportRenderer renderer = new PdfReportRenderer(HtmlPdfTestServices.newService());
+
+    private ReportFixture sheet(String marks) {
+        return report("sheets: [{id: 'a', size: [600, 800], marks: [" + marks + "]}]");
+    }
+
+    private ReportFixture report(String body) {
+        return report(body, Map.of());
+    }
+
+    private ReportFixture report(String body, Map<String, byte[]> media) {
+        return new ReportFixture(QUESTIONS, "{format: 1, reports: {r: {title: 'FAKE report', " + body + "}}}", media, folder);
+    }
+
+    private byte[] print(ReportFixture form, Map<String, Object> answers) throws ReportRefused {
+        return renderer.render(form.request("r", null, answers));
+    }
+
+    private static byte[] png(int width, int height, Color colour) throws IOException {
+        var image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        for (int x = 0; x < width; x++) for (int y = 0; y < height; y++) image.setRGB(x, y, y < height / 2 ? colour.getRGB() : Color.WHITE.getRGB());
+        var bytes = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", bytes);
+        return bytes.toByteArray();
+    }
+
+    /** A page of 200 by 100 points with a red block in the lower left quarter of the unrotated page. */
+    private static byte[] pdf(int rotation) throws IOException {
+        try (var document = new PDDocument()) {
+            var page = new PDPage(new PDRectangle(200, 100));
+            page.setRotation(rotation);
+            document.addPage(page);
+            try (var content = new PDPageContentStream(document, page)) {
+                content.setNonStrokingColor(Color.RED);
+                content.addRect(0, 0, 100, 50);
+                content.fill();
+            }
+            var bytes = new ByteArrayOutputStream();
+            document.save(bytes);
+            return bytes.toByteArray();
+        }
+    }
+
+    @Nested
+    class Coordinates {
+        @Test
+        void shouldPlaceBaseline_fromBottomLeft() throws Exception {
+            Run run = PrintedPdf.run(print(sheet("{kind: 'text', value: {item: 'name'}, x: 72, y: 700, font: {size: 9}}"), Map.of("name", "FAKE-Doe")), "FAKE-Doe");
+            assertThat(run).extracting(Run::x, Run::y, Run::size).containsExactly(72f, 700f, 9f);
+        }
+
+        @Test
+        void shouldMeasureDown_whenOriginIsTop() throws Exception {
+            var form = report("origin: 'top', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'text', value: {item: 'name'}, x: 72, y: 100}]}]");
+            assertThat(PrintedPdf.run(print(form, Map.of("name", "FAKE-Doe")), "FAKE-Doe").y()).isEqualTo(700f);
+        }
+
+        @Test
+        void shouldScalePixelCoordinates_toThePage() throws Exception {
+            var form = report("origin: 'top', unit: 'px', sheets: [{id: 'a', size: [612, 792], background: {asset: 'assets/p.png', size: [1700, 2200]},"
+                    + " marks: [{kind: 'text', value: {item: 'name'}, x: 850, y: 550, font: {size: 25}}]}]", Map.of("assets/p.png", png(17, 22, Color.WHITE)));
+            Run run = PrintedPdf.run(print(form, Map.of("name", "FAKE-Doe")), "FAKE-Doe");
+            assertThat(run.x()).isCloseTo(306f, within(0.01f));
+            assertThat(run.y()).isCloseTo(594f, within(0.01f));
+            assertThat(run.size()).isCloseTo(9f, within(0.01f));
+        }
+
+        @Test
+        void shouldAlignAndAnchor_aroundThePoint() throws Exception {
+            byte[] pdf = print(sheet("""
+                    {kind: 'text', value: {item: 'name'}, x: 300, y: 700, align: 'right'}, {kind: 'text', value: {item: 'weight'}, x: 300, y: 600, align: 'center'},
+                    {kind: 'text', value: {item: 'level'}, x: 300, y: 500, anchor: 'top', font: {size: 20}},
+                    {kind: 'text', value: {item: 'seen'}, x: 300, y: 400, anchor: 'bottom', font: {size: 20}}"""),
+                    Map.of("name", "FAKE-Doe", "weight", "72.5", "level", "1", "seen", "2026-01-31"));
+            Run right = PrintedPdf.run(pdf, "FAKE-Doe");
+            Run centre = PrintedPdf.run(pdf, "72.5");
+            assertThat(right.x() + right.width()).isCloseTo(300f, within(0.05f));
+            assertThat(centre.x() + centre.width() / 2).isCloseTo(300f, within(0.05f));
+            // Below the top edge by the ascent of the face, above the bottom edge by its descent.
+            assertThat(PrintedPdf.run(pdf, "1").y()).isBetween(478f, 486f);
+            assertThat(PrintedPdf.run(pdf, "2026-01-31").y()).isBetween(402f, 407f);
+        }
+
+        @Test
+        void shouldRotateText_counterClockwise() throws Exception {
+            BufferedImage image = PrintedPdf.image(print(sheet("{kind: 'text', value: {item: 'name'}, x: 300, y: 400, rotate: 90, font: {size: 20}}"), Map.of("name", "FAKE-Doe-FAKE")), 1);
+            assertThat(ink(image, 280, 250, 305, 400)).isPositive();
+            assertThat(ink(image, 306, 250, 599, 420)).isZero();
+        }
+
+        @Test
+        void shouldDrawLinesAndBoxes_inTheirColours() throws Exception {
+            BufferedImage image = PrintedPdf.image(print(sheet("{kind: 'box', x: 100, y: 100, width: 50, height: 40, fill: '#00ff00'}, {kind: 'line', x: 200, y: 300, x2: 300, y2: 300, weight: 4, colour: '#0000ff'}"),
+                    Map.of()), 1);
+            assertThat(new Color(image.getRGB(125, 800 - 120))).isEqualTo(Color.GREEN);
+            assertThat(new Color(image.getRGB(125, 800 - 145))).isEqualTo(Color.WHITE);
+            assertThat(new Color(image.getRGB(250, 800 - 300))).isEqualTo(Color.BLUE);
+        }
+
+        @Test
+        void shouldStretchImage_overThePage() throws Exception {
+            BufferedImage image = PrintedPdf.image(print(report("sheets: [{id: 'a', size: [300, 400], background: {asset: 'assets/p.png'}, marks: []}]",
+                    Map.of("assets/p.png", png(30, 40, Color.RED))), Map.of()), 1);
+            assertThat(image.getWidth()).isEqualTo(300);
+            assertThat(new Color(image.getRGB(150, 100))).isEqualTo(Color.RED);
+            assertThat(new Color(image.getRGB(150, 300))).isEqualTo(Color.WHITE);
+        }
+
+        @Test
+        void shouldShowPdfPage_asItIsRotated() throws Exception {
+            // The block stands in the lower left quarter; a clockwise turn moves it to the upper left, then upper right, then lower right.
+            int[][] centres = {{50, 75, 200, 100}, {25, 50, 100, 200}, {150, 25, 200, 100}, {75, 150, 100, 200}};
+            for (int turn = 0; turn < 4; turn++) {
+                var form = report("sheets: [{id: 'a', background: {asset: 'assets/p.pdf'}, marks: []}]", Map.of("assets/p.pdf", pdf(turn * 90)));
+                BufferedImage image = PrintedPdf.image(print(form, Map.of()), 1);
+                assertThat(new int[] {image.getWidth(), image.getHeight()}).containsExactly(centres[turn][2], centres[turn][3]);
+                assertThat(new Color(image.getRGB(centres[turn][0], centres[turn][1]))).as("turned by %d", turn * 90).isEqualTo(Color.RED);
+                assertThat(ink(image, 0, 0, image.getWidth(), image.getHeight())).isBetween(4900, 5200);
+            }
+        }
+    }
+
+    private static int ink(BufferedImage image, int left, int top, int right, int bottom) {
+        return (int) IntStream.range(left, right).mapToLong(x -> IntStream.range(top, bottom).filter(y -> (image.getRGB(x, y) & 0xffffff) != 0xffffff).count()).sum();
+    }
+
+    @Nested
+    class Fitting {
+        private static final String LONG = "FAKE one two three four five six seven eight nine ten";
+
+        @Test
+        void shouldShrinkText_onlyAsFarAsNeeded() throws Exception {
+            byte[] pdf = print(sheet("{kind: 'text', value: {item: 'name'}, x: 50, y: 700, width: 200, minSize: 5}"), Map.of("name", LONG));
+            Run run = PrintedPdf.run(pdf, LONG);
+            assertThat(PrintedPdf.pages(pdf)).hasSize(1);
+            assertThat(run.width()).isBetween(190f, 200.1f);
+            assertThat(run.size()).isBetween(5f, 9.9f);
+        }
+
+        @Test
+        void shouldContinueCompleteText_whenItDoesNotFit() throws Exception {
+            byte[] pdf = print(sheet("{kind: 'text', value: {item: 'name'}, x: 50, y: 700, width: 60, minSize: 8, overflow: 'continue'}"), Map.of("name", LONG));
+            List<String> pages = PrintedPdf.pages(pdf);
+            assertThat(pages).hasSize(2);
+            assertThat(pages.get(0)).contains("*1").contains("Continued on page 2").doesNotContain("FAKE one");
+            assertThat(pages.get(1)).contains("*1 Name").contains(LONG).contains("Page 2 of 2");
+        }
+
+        @Test
+        void shouldKeepLineBreaks_onTheContinuation() throws Exception {
+            byte[] pdf = print(sheet("{kind: 'text', value: {item: 'note'}, x: 50, y: 700, width: 30}"), Map.of("note", "FAKE one\nFAKE two"));
+            assertThat(PrintedPdf.pages(pdf)).last().asString().contains("*1 Note FAKE one").containsPattern("FAKE one\\s*\n\\s*FAKE two");
+        }
+
+        @Test
+        void shouldRefuseWithQuestion_whenTextMustFit() {
+            var form = sheet("{kind: 'text', value: {item: 'name'}, x: 50, y: 700, width: 60, overflow: 'refuse'}");
+            var refused = catchThrowableOfType(ReportRefused.class, () -> print(form, Map.of("name", LONG)));
+            assertThat(refused.items()).containsExactly("name");
+            assertThat(refused).hasMessageContaining("Name").message().doesNotContain("FAKE");
+        }
+
+        @Test
+        void shouldWrapWithoutLosingLines_insideTheBox() throws Exception {
+            byte[] pdf = print(sheet("{kind: 'text', value: {item: 'note'}, x: 50, y: 700, width: 120, height: 100, anchor: 'top', leading: 12}"),
+                    Map.of("note", "FAKE first\n\nsecond line that is wider than the box\nPneumonoultramicroscopicsilicovolcanoconiosis"));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(1);
+            assertThat(PrintedAnswers.compact(PrintedPdf.pages(pdf).getFirst())).contains("FAKEfirstsecondlinethatiswiderthantheboxPneumonoultramicroscopicsilicovolcanoconiosis");
+            assertThat(PrintedPdf.runs(pdf)).allSatisfy(run -> assertThat(run.x() + run.width()).isLessThanOrEqualTo(170.1f));
+            // An empty line keeps its height.
+            assertThat(PrintedPdf.run(pdf, "FAKE first").y() - PrintedPdf.runs(pdf).get(1).y()).isCloseTo(24f, within(0.01f));
+        }
+
+        @Test
+        void shouldFitExactly_atTheBoundary() throws Exception {
+            // Two lines need ascent + descent + one leading; a box lower by one point holds only one.
+            float two = PrintedPdf.runs(print(sheet("{kind: 'text', value: {item: 'note'}, x: 50, y: 700, width: 100, height: 24, leading: 12}"), Map.of("note", "a\nb"))).size();
+            assertThat(two).isEqualTo(2);
+            assertThat(PrintedPdf.pages(print(sheet("{kind: 'text', value: {item: 'note'}, x: 50, y: 700, width: 100, height: 20, leading: 12}"), Map.of("note", "a\nb")))).hasSize(2);
+        }
+
+        @Test
+        void shouldPrintEveryScript_withBundledFaces() throws Exception {
+            String text = "FAKE \u00c9lo\u00efse \u738b\u5c0f\u660e \u2713 \u0141\u00f3d\u017a \uD83D\uDC8A";
+            byte[] pdf = print(sheet("{kind: 'text', value: {item: 'name'}, x: 50, y: 700}"), Map.of("name", text));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(1).first().asString().contains("\u738b\u5c0f\u660e").contains("\u0141\u00f3d\u017a").contains("\uD83D\uDC8A").doesNotContain("\ufffd");
+        }
+    }
+
+    @Nested
+    class Completeness {
+        @Test
+        void shouldListAnswers_withoutAPlace() throws Exception {
+            var form = report("""
+                    sheets: [{id: 'a', marks: [{kind: 'text', value: {item: 'name'}, x: 50, y: 700}]}],
+                    unplaced: [{item: 'note', label: 'Remark'}], continuation: {title: 'More answers', header: [{label: 'Patient', value: {item: 'name'}}]}""");
+            var answers = new LinkedHashMap<String, Object>(Map.of("name", "FAKE-Doe", "note", "FAKE note", "weight", "0", "level", "2", "seen", "2026-02-28", "smokes", "false"));
+            answers.put("drugs", List.of(Map.of("drug", "FAKEcillin", "dose", "250"), Map.of("drug", "FAKEprofen")));
+            List<String> pages = PrintedPdf.pages(print(form, answers));
+            assertThat(pages).hasSize(2);
+            assertThat(pages.get(1)).contains("More answers", "Patient: FAKE-Doe", "Recorded 2026-12-03", "Remark FAKE note", "Weight 0", "Level High", "Seen on 2026-02-28",
+                    "Smokes No", "Drug (row 1) FAKEcillin", "Dose (row 1) 250", "Drug (row 2) FAKEprofen").doesNotContain("Dose (row 2)");
+        }
+
+        @Test
+        void shouldStayOnePage_whenNothingElseIsRecorded() throws Exception {
+            var answers = new LinkedHashMap<String, Object>(Map.of("name", "FAKE-Doe", "note", "", "well", "false"));
+            answers.put("weight", null);
+            assertThat(PrintedPdf.pages(print(sheet("{kind: 'text', value: {item: 'name'}, x: 50, y: 700}"), answers))).hasSize(1);
+        }
+
+        @Test
+        void shouldShowStoredText_whenItIsNoValueOfTheQuestion() throws Exception {
+            byte[] pdf = print(sheet("{kind: 'text', value: {item: 'weight'}, x: 50, y: 700}, {kind: 'mark', when: {item: 'well'}, x: 50, y: 600}"), Map.of("weight", "raw:72,5 kg", "well", "raw:maybe"));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Weight 72,5 kg", "Well maybe");
+        }
+
+        @Test
+        void shouldNotTrustMark_beyondTheEdge() throws Exception {
+            byte[] pdf = print(sheet("{kind: 'text', value: {item: 'name'}, x: 50, y: 851}, {kind: 'mark', when: {item: 'well'}, x: 700, y: 500}"), Map.of("name", "FAKE-Doe", "well", "true"));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Name FAKE-Doe", "Well Yes");
+        }
+
+        @Test
+        void shouldNotTakeATotal_forItsParts() throws Exception {
+            var form = sheet("{kind: 'text', value: {count: {items: ['well', 'smokes']}}, x: 50, y: 700}, {kind: 'text', value: {length: {item: 'name'}}, x: 50, y: 600}");
+            assertThat(PrintedPdf.pages(print(form, Map.of("well", "true", "smokes", "true", "name", "FAKE-Doe")))).last().asString().contains("Well Yes", "Smokes Yes", "Name FAKE-Doe");
+        }
+
+        @Test
+        void shouldAcceptRewording_whenThePackageDeclaresIt() throws Exception {
+            var form = sheet("{kind: 'text', value: {slice: [{item: 'name'}, 0, 4]}, item: ['name'], x: 50, y: 700}");
+            assertThat(PrintedPdf.pages(print(form, Map.of("name", "FAKE-Doe")))).hasSize(1);
+        }
+
+        @Test
+        void shouldAcceptWording_ofExactlyThisCode() throws Exception {
+            var form = sheet("{kind: 'text', value: {map: [{item: 'level'}, {'1': 'mild'}, 'other']}, x: 50, y: 700}");
+            assertThat(PrintedPdf.pages(print(form, Map.of("level", "1")))).hasSize(1);
+            assertThat(PrintedPdf.pages(print(form, Map.of("level", "2")))).hasSize(2).last().asString().contains("Level High");
+        }
+
+        @Test
+        void shouldCountTick_onlyForTheCodeItStandsFor() throws Exception {
+            var form = sheet("{kind: 'mark', when: {eq: [{item: 'level'}, '1']}, x: 50, y: 700}, {kind: 'mark', when: {answered: {item: 'name'}}, x: 50, y: 600}");
+            assertThat(PrintedPdf.pages(print(form, Map.of("level", "1")))).hasSize(1);
+            assertThat(PrintedPdf.pages(print(form, Map.of("level", "2", "name", "FAKE-Doe")))).last().asString().contains("Level High", "Name FAKE-Doe");
+        }
+
+        @Test
+        void shouldRefuse_whenAnAnswerMustHaveAPlace() {
+            var form = report("sheets: [{id: 'a', marks: []}], unplaced: [{item: 'note', print: 'refuse'}, {item: 'name', print: 'omit', reason: 'FAKE'}]");
+            var refused = catchThrowableOfType(ReportRefused.class, () -> print(form, Map.of("note", "FAKE secret", "name", "FAKE-Doe")));
+            assertThat(refused.items()).containsExactly("note");
+            assertThat(refused).message().contains("Note").doesNotContain("secret");
+        }
+
+        @Test
+        void shouldLeaveOut_whatTheReviewAccepted() throws Exception {
+            var form = report("sheets: [{id: 'a', marks: []}], unplaced: [{item: 'name', print: 'omit', reason: 'FAKE'}]");
+            assertThat(PrintedPdf.pages(print(form, Map.of("name", "FAKE-Doe")))).hasSize(1);
+        }
+
+        @Test
+        void shouldListValues_withoutAQuestion() throws Exception {
+            var request = sheet("").request("r", null, Map.of(), List.of("old_column: FAKE value"), false, "en");
+            assertThat(PrintedPdf.pages(renderer.render(request))).hasSize(2).last().asString().contains("belong to no question", "old_column: FAKE value");
+        }
+
+        @Test
+        void shouldPrintRows_untilThePaperIsFull() throws Exception {
+            var form = sheet("""
+                    {kind: 'rows', from: {rows: 'drugs'}, step: -20, max: 2, marks: [{kind: 'text', value: {item: 'drug'}, x: 50, y: 700}, {kind: 'text', value: {item: 'dose'}, x: 200, y: 700}]}""");
+            byte[] pdf = print(form, Map.of("drugs", List.of(Map.of("drug", "FAKE-A", "dose", "1"), Map.of("drug", "FAKE-B"), Map.of("drug", "FAKE-C", "dose", "3"))));
+            assertThat(PrintedPdf.run(pdf, "FAKE-A").y()).isEqualTo(700f);
+            assertThat(PrintedPdf.run(pdf, "FAKE-B").y()).isEqualTo(680f);
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Drug (row 3) FAKE-C", "Dose (row 3) 3").doesNotContain("FAKE-A", "FAKE-B");
+        }
+
+        @Test
+        void shouldKeepRowsApart_whenAConditionSelectsThem() throws Exception {
+            var form = sheet("{kind: 'rows', from: {where: [{rows: 'drugs'}, {gt: [{item: 'dose'}, 2]}]}, step: -20, marks: [{kind: 'text', value: {item: 'drug'}, x: 50, y: 700}, {kind: 'text', value: {item: 'dose'}, x: 200, y: 700}]}");
+            byte[] pdf = print(form, Map.of("drugs", List.of(Map.of("drug", "FAKE-A", "dose", "1"), Map.of("drug", "FAKE-B", "dose", "5"))));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Drug (row 1) FAKE-A").doesNotContain("FAKE-B");
+        }
+
+        @Test
+        void shouldPrintOperationRows_andContinueTheRest() throws Exception {
+            var form = sheet("{kind: 'rows', from: {result: 'list'}, step: -20, max: 1, marks: [{kind: 'text', value: {'var': 'row', field: 'name'}, x: 50, y: 700}, {kind: 'text', value: {'var': 'row', field: 'dose'}, x: 200, y: 700}]}");
+            form.results.put("list", List.of(Map.of("name", "FAKE-A", "dose", "1 mg"), Map.of("name", "FAKE-B", "dose", "2 mg")));
+            List<String> pages = PrintedPdf.pages(print(form, Map.of()));
+            assertThat(pages.get(0)).contains("FAKE-A", "1 mg").doesNotContain("FAKE-B");
+            assertThat(pages.get(1)).contains("FAKE-B \u00b7 2 mg");
+        }
+    }
+
+    @Nested
+    class Sheets {
+        private ReportFixture two() {
+            return report("""
+                    shows: 'current', sheets: [{id: 'a', marks: [{kind: 'text', value: {item: 'name'}, x: 50, y: 700}]},
+                    {id: 'b', when: {item: 'well'}, marks: [{kind: 'text', value: {item: 'note'}, x: 50, y: 700}, {kind: 'mark', when: {item: 'well'}, x: 50, y: 600}]}],
+                    selections: {front: {label: 'Front', sheets: ['a']}, back: {label: 'Back', sheets: ['b']}, never: {label: 'Never', sheets: ['a'], when: {item: 'smokes'}}}""");
+        }
+
+        @Test
+        void shouldPrintOnlyTheSelection_withoutListingTheOtherSheet() throws Exception {
+            byte[] pdf = renderer.render(two().request("r", "front", Map.of("name", "FAKE-Doe", "note", "FAKE note", "well", "true", "weight", "70")));
+            // The weight has no place on any sheet, so every print names it.
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Weight 70").doesNotContain("FAKE note");
+        }
+
+        @Test
+        void shouldListAnswers_ofASheetWhoseConditionFails() throws Exception {
+            assertThat(PrintedPdf.pages(print(two(), Map.of("name", "FAKE-Doe", "note", "FAKE note")))).hasSize(2).last().asString().contains("Note FAKE note");
+        }
+
+        @Test
+        void shouldRefuse_whenNoSheetApplies() {
+            assertThatThrownBy(() -> renderer.render(two().request("r", "back", Map.of()))).isInstanceOf(ReportRefused.class);
+            assertThatThrownBy(() -> renderer.render(two().request("r", "never", Map.of()))).isInstanceOf(ReportRefused.class);
+            assertThatThrownBy(() -> renderer.render(two().request("r", "unknown", Map.of()))).isInstanceOf(IllegalArgumentException.class);
+        }
+
+        @Test
+        void shouldMarkEveryPage_whenAnswersAreNotSaved() throws Exception {
+            byte[] pdf = renderer.render(two().request("r", null, Map.of("name", "FAKE-Doe", "weight", "70"), List.of(), true, "en"));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).allSatisfy(page -> assertThat(page).contains("UNSAVED ANSWERS"));
+        }
+
+        @Test
+        void shouldRefuseUnsavedAnswers_whenOnlySavedOnesArePrinted() {
+            assertThatThrownBy(() -> renderer.render(sheet("").request("r", null, Map.of(), List.of(), true, "en"))).isInstanceOf(ReportRefused.class).hasMessageContaining("Save the form first");
+        }
+
+        @Test
+        void shouldRefuseForCheck_andNameItsQuestions() {
+            var form = report("checks: [{refuseWhen: {gt: [{item: 'weight'}, 100]}, message: 'FAKE limit'}], sheets: [{id: 'a'}]");
+            var refused = catchThrowableOfType(ReportRefused.class, () -> print(form, Map.of("weight", "100.1")));
+            assertThat(refused).hasMessage("FAKE limit");
+            assertThat(refused.items()).containsExactly("weight");
+        }
+
+        @Test
+        void shouldPrint_whenCheckIsMissingItsValue() throws Exception {
+            var form = report("checks: [{refuseWhen: {gt: [{item: 'weight'}, 100]}, message: 'FAKE limit'}], sheets: [{id: 'a'}]");
+            assertThat(print(form, Map.of())).startsWith("%PDF".getBytes());
+            assertThat(print(form, Map.of("weight", "100"))).startsWith("%PDF".getBytes());
+        }
+
+        @Test
+        void shouldMarkSample_whenThePackageIsASample() throws Exception {
+            assertThat(PrintedPdf.pages(print(report("sampleMark: true, sheets: [{id: 'a', marks: []}]"), Map.of())).getFirst()).contains("SAMPLE");
+        }
+
+        @Test
+        void shouldSpeakTheLanguage_ofTheForm() throws Exception {
+            var form = new ReportFixture(QUESTIONS, "{format: 1, reports: {r: {title: {text: 'title'}, sheets: [{id: 'a', marks: [{kind: 'caption', text: {text: 'hello', with: {who: {item: 'name'}}}, x: 50, y: 700}]}]}}}",
+                    Map.of(), folder, Map.of("en", Map.of("title", "Report", "hello", "Hello {who}"), "fr", Map.of("hello", "Bonjour {who}\u00a0!")));
+            List<String> pages = PrintedPdf.pages(renderer.render(form.request("r", null, Map.of("name", "FAKE-Doe", "well", "true"), List.of(), false, "fr")));
+            assertThat(pages.get(0)).contains("Bonjour FAKE-Doe").contains("Page 1 de 2", "Suite \u00e0 la page 2");
+            assertThat(pages.get(1)).contains("Report \u2013 page suppl\u00e9mentaire", "Well Oui", "Enregistr\u00e9 2026-12-03");
+        }
+    }
+
+    @Nested
+    class Lists {
+        @Test
+        void shouldListEveryQuestion_withoutMarksOrBody() throws Exception {
+            var answers = new LinkedHashMap<String, Object>(Map.of("name", "FAKE-Doe", "level", "2", "well", "false", "weight", "0"));
+            answers.put("drugs", List.of(Map.of("drug", "FAKEcillin", "dose", "250"), Map.of("drug", "FAKEprofen")));
+            List<String> pages = PrintedPdf.pages(print(report("sheets: [{id: 'a'}]"), answers));
+            assertThat(pages).hasSize(1);
+            assertThat(pages.getFirst()).contains("FAKE report", "Name FAKE-Doe", "Note", "Weight 0", "Seen on", "Well No", "Smokes", "Level High", "Group drugs", "Drug Dose", "FAKEcillin 250", "FAKEprofen", "Page 1 of 1");
+        }
+
+        @Test
+        void shouldRunOverPages_withHeadingAndCompleteText() throws Exception {
+            String text = IntStream.rangeClosed(1, 400).mapToObj(line -> "FAKE line " + line + ".").reduce((a, b) -> a + "\n" + b).orElseThrow();
+            List<String> pages = PrintedPdf.pages(print(report("sheets: [{id: 'a'}]"), Map.of("note", text)));
+            assertThat(pages).hasSizeGreaterThan(5).allSatisfy(page -> assertThat(page).contains("FAKE report", "Recorded 2026-12-03"));
+            assertThat(String.join("\n", pages).lines().filter(line -> line.contains("FAKE line")).map(line -> line.substring(line.indexOf("FAKE")))).containsExactlyElementsOf(text.lines().toList());
+        }
+
+        @Test
+        void shouldRefuse_whenThereAreTooManyPages() {
+            String text = "FAKE\n".repeat(40_000);
+            assertThatThrownBy(() -> print(report("sheets: [{id: 'a'}]"), Map.of("note", text))).isInstanceOf(ReportRefused.class).hasMessageContaining("300 pages");
+        }
+    }
+
+    @Nested
+    class Reprints {
+        @Test
+        void shouldGiveTheSameBytes_forTheSameRevision() throws Exception {
+            var form = report("""
+                    sheets: [{id: 'a', background: {asset: 'assets/a.pdf'}, marks: [{kind: 'text', value: {item: 'name'}, x: 5, y: 50, font: {family: 'serif'}}]},
+                    {id: 'b', background: {asset: 'assets/b.pdf'}, marks: [{kind: 'mark', when: {item: 'well'}, x: 5, y: 50}]},
+                    {id: 'c', body: [{kind: 'element', tag: 'p', items: ['FAKE ', {kind: 'field', item: 'note'}]}]}, {id: 'd', background: {asset: 'assets/c.png'}, marks: []}]""",
+                    Map.of("assets/a.pdf", pdf(0), "assets/b.pdf", pdf(90), "assets/c.png", png(10, 10, Color.RED)));
+            Map<String, Object> answers = Map.of("name", "FAKE-Doe \u738b", "well", "true", "note", "FAKE note", "weight", "70");
+            byte[] first = print(form, answers);
+            assertThat(print(form, answers)).isEqualTo(first);
+            assertThat(PrintedPdf.pages(first)).hasSize(5);
+        }
+
+        @Test
+        void shouldChangeTheFileId_whenAnAnswerDiffers() throws Exception {
+            var form = sheet("{kind: 'text', value: {item: 'name'}, x: 5, y: 50}");
+            assertThat(print(form, Map.of("name", "FAKE-A"))).isNotEqualTo(print(form, Map.of("name", "FAKE-B")));
+        }
+
+        @Test
+        void shouldRefuseArt_thatIsNotTheReviewedFile() throws Exception {
+            var form = report("sheets: [{id: 'a', background: {asset: 'assets/p.png'}, marks: []}]", Map.of("assets/p.png", png(10, 10, Color.RED)));
+            Files.write(form.plan.assets().get("assets/p.png").file(), png(10, 10, Color.BLUE));
+            assertThatThrownBy(() -> print(form, Map.of())).isInstanceOf(IllegalStateException.class).hasMessageContaining("assets/p.png");
+        }
+    }
+
+    @Nested
+    class Documents {
+        private byte[] body(String nodes, String styles, Map<String, Object> answers) throws ReportRefused {
+            return print(report("sheets: [{id: 'a', body: [" + nodes + "], styles: [" + styles + "]}]"), answers);
+        }
+
+        @Test
+        void shouldPrintAnswersAndMarks_asADocument() throws Exception {
+            byte[] pdf = body("""
+                    {kind: 'element', tag: 'table', items: [{kind: 'element', tag: 'tr', items: [{kind: 'element', tag: 'td', items: ['Name ', {kind: 'field', item: 'name'}]},
+                     {kind: 'element', tag: 'td', items: [{kind: 'field', item: 'well'}, ' Well ', {kind: 'field', item: 'smokes', option: 'yes'}, ' yes ', {kind: 'field', item: 'smokes', option: 'no'}, ' no']}]}]},
+                    {kind: 'field', item: 'level'}, {kind: 'field', item: 'note'}, {kind: 'value', value: {concat: ['Total ', {text: {item: 'weight'}}]}},
+                    {kind: 'repeat', group: 'drugs', items: [{kind: 'element', tag: 'p', items: [{kind: 'field', item: 'drug'}, ' / ', {kind: 'field', item: 'dose'}]}]},
+                    {kind: 'button', command: 'print', label: 'FAKE button'}""", "",
+                    Map.of("name", "FAKE-Doe", "well", "true", "smokes", "false", "level", "2", "note", "FAKE one\n\nFAKE two", "weight", "70.5",
+                            "drugs", List.of(Map.of("drug", "FAKE-A", "dose", "1"), Map.of("drug", "FAKE-B", "dose", "2"))));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(1).first().asString().contains("FAKE-Doe", "\u2612", "\u25cb", "\u25c9", "High", "FAKE one", "FAKE two", "Total 70.5", "FAKE-A", "/ 1", "FAKE-B", "/ 2", "Page 1 of 1")
+                    .doesNotContain("FAKE button");
+        }
+
+        @Test
+        void shouldListAnswer_thatAStyleHides() throws Exception {
+            byte[] pdf = body("{kind: 'element', tag: 'p', classes: ['gone'], items: [{kind: 'field', item: 'name'}]}, {kind: 'field', item: 'weight'}",
+                    "{select: '.gone', set: {display: 'none'}}", Map.of("name", "FAKE-Doe", "weight", "70"));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Name FAKE-Doe").doesNotContain("Weight");
+        }
+
+        @Test
+        void shouldIgnoreScreenStyles_onPaper() throws Exception {
+            byte[] pdf = body("{kind: 'element', tag: 'p', classes: ['gone'], items: [{kind: 'field', item: 'name'}]}", "{select: '.gone', set: {display: 'none'}, media: 'screen'}", Map.of("name", "FAKE-Doe"));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(1);
+        }
+
+        @Test
+        void shouldPrintMarkup_asText() throws Exception {
+            String hostile = "FAKE \"><script>alert(1)</script><img src='file:///etc/passwd'/>&amp;</textarea>";
+            byte[] pdf = body("{kind: 'field', item: 'name'}, {kind: 'field', item: 'note'}, {kind: 'value', value: {item: 'name'}}", "", Map.of("name", hostile, "note", hostile));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(1);
+            assertThat(PrintedAnswers.compact(PrintedPdf.pages(pdf).getFirst()).split("<script>alert\\(1\\)</script>", -1)).hasSize(4);
+        }
+
+        @Test
+        void shouldNotCountAShortAnswer_thatOnlyStandsElsewhere() throws Exception {
+            byte[] pdf = body("'Item 7 of the FAKE list', {kind: 'element', tag: 'p', classes: ['gone'], items: [{kind: 'field', item: 'weight'}]}", "{select: '.gone', set: {display: 'none'}}", Map.of("weight", "71"));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Weight 71");
+        }
+
+        @Test
+        void shouldListAnswer_thatItsBoxCutsOff() throws Exception {
+            byte[] pdf = body("{kind: 'element', tag: 'div', classes: ['narrow'], items: [{kind: 'field', item: 'note'}]}", "{select: '.narrow', set: {height: '20pt', overflow: 'hidden'}}",
+                    Map.of("note", "FAKE first\nsecond\nthird\nfourth\nfifth FAKE end"));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Note FAKE first", "fifth FAKE end");
+        }
+
+        @Test
+        void shouldPrintLongText_overSeveralPages() throws Exception {
+            String text = IntStream.rangeClosed(1, 200).mapToObj(line -> "FAKE line " + line + ".").reduce((a, b) -> a + "\n" + b).orElseThrow();
+            byte[] pdf = body("{kind: 'field', item: 'note'}", "", Map.of("note", text));
+            assertThat(PrintedPdf.pages(pdf)).hasSize(3);
+            assertThat(VisibleText.of(pdf)).contains("FAKEline77.").contains("FAKEline78.FAKEline79.").contains("FAKEline200.");
+        }
+    }
+
+    @Nested
+    class Plots {
+        private static final String AXES = "x: {min: 0, max: 10, from: 100, to: 300, label: 'Week'}, y: {min: 0, max: 50, from: 400, to: 200, label: 'Height'}";
+
+        private ReportFixture plot(String definition) {
+            return new ReportFixture(QUESTIONS, "{format: 1, reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'p'}]}]}}, plots: {p: {title: 'FAKE chart', "
+                    + definition + "}}}", Map.of(), folder);
+        }
+
+        @Test
+        void shouldDrawPoint_fromTheTopOfTheArt() throws Exception {
+            // Week 5 is in the middle of 100 to 300. Height 40 is four fifths of the way up from 400 to 200.
+            byte[] pdf = print(plot(AXES + ", series: [{label: 'Height', points: [{x: 5, y: {item: 'weight'}}], size: 9}]"), Map.of("weight", "40"));
+            BufferedImage image = PrintedPdf.image(pdf, 1);
+            assertThat(new Color(image.getRGB(200, 240))).isEqualTo(Color.BLACK);
+            assertThat(ink(image, 0, 0, 600, 780)).isBetween(50, 90);
+            // A dot is not the number, so the exact value is listed.
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Weight 40");
+        }
+
+        @Test
+        void shouldDiscloseValue_beyondTheAxis() throws Exception {
+            for (String beyond : List.of("50.01", "-0.01")) {
+                byte[] pdf = print(plot(AXES + ", series: [{label: 'Height', points: [{x: 5, y: {item: 'weight'}, label: 'first visit'}]}]"), Map.of("weight", beyond));
+                assertThat(ink(PrintedPdf.image(pdf, 1), 0, 0, 600, 780)).isZero();
+                assertThat(PrintedPdf.pages(pdf)).last().asString().contains("not drawn on the chart", "FAKE chart \u00b7 Height \u00b7 first visit Week 5, Height " + beyond);
+            }
+        }
+
+        @Test
+        void shouldDrawValue_onTheEndOfTheAxis() throws Exception {
+            BufferedImage image = PrintedPdf.image(print(plot(AXES + ", series: [{points: [{x: 10, y: {item: 'weight'}}], size: 9}]"), Map.of("weight", "50")), 1);
+            assertThat(new Color(image.getRGB(300, 200))).isEqualTo(Color.BLACK);
+        }
+
+        @Test
+        void shouldDisclosePoint_whenTheOtherAxisIsMissing() throws Exception {
+            byte[] pdf = print(plot(AXES + ", series: [{points: [{x: {item: 'weight'}, y: 20}]}]"), Map.of());
+            assertThat(PrintedPdf.pages(pdf)).last().asString().contains("Week missing, Height 20");
+        }
+
+        @Test
+        void shouldNotDrawPoint_inAnAreaOutsideTheChart() throws Exception {
+            var form = plot(AXES + ", outside: [{area: [[0, 0], [5, 0], [5, 50], [0, 50]]}], series: [{points: [{x: {item: 'weight'}, y: 25}], size: 9}]");
+            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "4")), 1), 0, 0, 600, 780)).isZero();
+            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "5")), 1), 0, 0, 600, 780)).isZero();
+            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "5.1")), 1), 0, 0, 600, 780)).isPositive();
+        }
+
+        @Test
+        void shouldInterruptLine_whereAPointIsMissing() throws Exception {
+            String series = ", series: [{join: true, size: 3, points: [{x: 0, y: 25}, {x: 4, y: %s}, {x: 10, y: 25}]}]";
+            BufferedImage joined = PrintedPdf.image(print(plot(AXES + series.formatted("25")), Map.of()), 1);
+            BufferedImage broken = PrintedPdf.image(print(plot(AXES + series.formatted("51")), Map.of()), 1);
+            assertThat(ink(joined, 230, 295, 260, 305)).isPositive();
+            assertThat(ink(broken, 110, 200, 290, 400)).isZero();
+        }
+
+        @Test
+        void shouldPlaceDates_byCalendarDays() throws Exception {
+            var form = plot("x: {type: 'date', min: '2026-01-01', max: '2026-04-11', from: 100, to: 300}, y: {min: 0, max: 50, from: 400, to: 200}, series: [{points: [{x: {item: 'seen'}, y: 25}], size: 9}]");
+            // 100 days lie between the ends; 2 March is 60 days after the first.
+            BufferedImage image = PrintedPdf.image(print(form, Map.of("seen", "2026-03-02")), 1);
+            assertThat(new Color(image.getRGB(220, 300))).isEqualTo(Color.BLACK);
+        }
+
+        @Test
+        void shouldPlotRows_ofAGroup() throws Exception {
+            var form = plot(AXES + ", series: [{label: 'Dose', points: {from: {rows: 'drugs'}, x: 5, y: {item: 'dose'}}, size: 9}]");
+            byte[] pdf = print(form, Map.of("drugs", List.of(Map.of("dose", "10"), Map.of("dose", "60"), Map.of("drug", "FAKE"))));
+            assertThat(new Color(PrintedPdf.image(pdf, 1).getRGB(200, 360))).isEqualTo(Color.BLACK);
+            assertThat(PrintedPdf.pages(pdf)).last().asString().contains("Dose \u00b7 row 2 Week 5, Height 60").doesNotContain("row 1 Week").doesNotContain("row 3 Week");
+        }
+    }
+}

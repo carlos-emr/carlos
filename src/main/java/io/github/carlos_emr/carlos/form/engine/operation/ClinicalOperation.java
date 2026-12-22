@@ -21,10 +21,12 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.commn.exception.AccessDeniedException;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.util.List;
 import java.util.Map;
+import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
@@ -84,6 +86,22 @@ abstract class ClinicalOperation implements FormOperation {
                 || TransactionSynchronizationManager.isCurrentTransactionReadOnly() || context.receipt() == null) {
             throw new IllegalStateException(id() + " runs only while a form is being saved");
         }
+    }
+
+    /** Records a write in the audit log as part of the same save, so that neither exists without the other. */
+    static void audit(OperationContext context, String action, String content, Object id) {
+        LogAction.addLogStrict(context.user().getLoggedInProviderNo(), action, content, id.toString(), context.user().getIp(),
+                Integer.toString(context.demographicNo()), null);
+    }
+
+    /** For what lives outside the database, such as a cache. */
+    static void afterSave(Runnable work) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                work.run();
+            }
+        });
     }
 
     @Override
