@@ -305,10 +305,8 @@ class MappedStoreIntegrationTest {
         var base = read(plan, id);
         assertThat(base.answers().values()).containsEntry("d_one", Answer.of("2026-06-01")).containsEntry("d_mixed", Answer.of("2026-06-01")).containsEntry("d_two", Answer.of("2026-06-15"))
                 .containsEntry("d_never", kept("31/2/2026")).containsEntry("d_year", kept("1/6/26"))
-                .containsEntry("d_cell1", Answer.of("2026-06-02")).containsEntry("d_cell2", kept("2026-06-03 | 2026-06-04")).containsEntry("d_cell3", Answer.of("2026-06-05"));
+                .containsEntry("d_cell1", Answer.of("2026-06-02")).containsEntry("d_cell2", kept("3/6/2026 | 4/6/2026")).containsEntry("d_cell3", Answer.of("2026-06-05"));
         assertThat(base.oneDigitTexts()).isEqualTo(Map.of("d_one", "1/6/2026", "d_mixed", "01/6/2026", "d_cell1", "2/6/2026", "d_cell3", "5/6/2026"));
-        // Both texts of the cell with two days are among the kept values.
-        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).contains("3/6/2026", "4/6/2026");
 
         var other = save(plan, base, Map.of("remark", Answer.of("new")), Map.of());
 
@@ -1443,6 +1441,10 @@ class MappedStoreIntegrationTest {
         });
     }
 
+    private static LocalDateTime second(int second) {
+        return LocalDateTime.of(2026, 3, 4, 10, 20, second);
+    }
+
     /** The moment of a save is the one of the application. The clock and the zone of the database say nothing about it. */
     @ParameterizedTest
     @ValueSource(strings = {"-07:30", "+12:45"})
@@ -1459,7 +1461,7 @@ class MappedStoreIntegrationTest {
             var second = save(plan, first, Map.of("remark", Answer.of("two")), VERSION);
 
             assertThat(database.commit(() -> database.jdbc.sql("SELECT @@SESSION.time_zone").query(String.class).single())).isEqualTo(zone);
-            assertThat(List.of(first, second, read(plan, second.ref().id()))).extracting(StoredRecord::edited).containsExactly(NOW, NOW.plusSeconds(1), NOW.plusSeconds(1));
+            assertThat(List.of(first, second, read(plan, second.ref().id()))).extracting(StoredRecord::edited).containsExactly(second(30), second(31), second(31));
             assertThat(List.of(first, second)).extracting(this::editedOf).containsExactly("2026-03-04 10:20:30", "2026-03-04 10:20:31");
             assertThat(database.mapped.latest(plan, PATIENT).orElseThrow().ref()).isEqualTo(second.ref());
             String name = SHAPES + "_" + PATIENT + "_202603041020";
@@ -1905,7 +1907,7 @@ class MappedStoreIntegrationTest {
                 "changeNote", "contactMethod", "nextVisitWeeks", "comments")) fields.append("'%s':{'column':'%s'},".formatted(column, column));
         fields.append("""
                 'medicineName':{'child':'medicines','key':['name']},'medicineDose':{'child':'medicines','key':['dose']},
-                'medicineStart':{'child':'medicines','key':['started']},'medicineDaily':{'child':'medicines','key':['daily']}}""");
+                'medicineStart':{'child':'medicines','key':['started']},'medicineDaily':{'child':'medicines','key':['daily'],'unset':'zero','cleared':'zero'}}""");
         return FakePlans.compile(SamplePackage.of("visit-check").file("assets/storage.json", """
                 {"format":1,"backend":"mapped","source":"fakeVisits","record":{"id":"ID","patient":"demographic_no","author":{"column":"provider_no"},
                  "created":{"column":"formCreated"},"edited":{"column":"formEdited"}},"children":{"medicines":{"kind":"rows","owner":"visit_id","order":"position","group":"medicines"}},
