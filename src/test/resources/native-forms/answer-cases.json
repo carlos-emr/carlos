@@ -1,0 +1,73 @@
+{
+  "comment": "What an edit does to the answers, in the browser (scripts/native-form-model.test.js) and on the server (AnswerCasesUnitTest). 'stored' is the record that is opened, none for a new one. 'edits' are the entries of the clinician in their order. 'sent' is what the browser saves, 'answers' is what is stored, 'locked' are the questions that a rule closes, 'refused' are the questions that prevent the save.",
+  "cases": [
+    {
+      "name": "a length counts characters, also those outside the basic plane",
+      "items": [{"id": "a", "type": "string", "maxLength": 3}],
+      "edits": [{"a": "ab\ud83d\ude00"}],
+      "sent": {"a": "ab\ud83d\ude00"}, "answers": {"a": "ab\ud83d\ude00"}
+    },
+    {
+      "name": "one character more than the length is refused",
+      "items": [{"id": "a", "type": "string", "maxLength": 3}],
+      "edits": [{"a": "abc\ud83d\ude00"}],
+      "refused": ["a"]
+    },
+    {
+      "name": "a stored text that is longer than its limit does not prevent another edit",
+      "items": [{"id": "a", "type": "string", "maxLength": 3}, {"id": "b", "type": "string"}],
+      "stored": {"a": "abcdef"},
+      "edits": [{"b": "FAKE"}],
+      "sent": {"b": "FAKE"}, "answers": {"a": "abcdef", "b": "FAKE"}
+    },
+    {
+      "name": "of two copies the only active one decides, also when it is not the last one",
+      "items": [{"id": "a", "type": "string"}, {"id": "b", "type": "string"}, {"id": "useA", "type": "boolean"}, {"id": "useB", "type": "boolean"}, {"id": "t", "type": "string"}],
+      "behaviour": {"copies": [{"from": "a", "to": "t", "when": {"item": "useA"}}, {"from": "b", "to": "t", "when": {"item": "useB"}}]},
+      "edits": [{"a": "FAKE a", "b": "FAKE b"}, {"useA": "true"}],
+      "sent": {"a": "FAKE a", "b": "FAKE b", "useA": true, "t": "FAKE a"},
+      "answers": {"a": "FAKE a", "b": "FAKE b", "useA": "true", "t": "FAKE a"}, "locked": ["t"]
+    },
+    {
+      "name": "of two active copies the first one of the file decides",
+      "items": [{"id": "a", "type": "string"}, {"id": "b", "type": "string"}, {"id": "useA", "type": "boolean"}, {"id": "useB", "type": "boolean"}, {"id": "t", "type": "string"}],
+      "behaviour": {"copies": [{"from": "a", "to": "t", "when": {"item": "useA"}}, {"from": "b", "to": "t", "when": {"item": "useB"}}]},
+      "edits": [{"a": "FAKE a", "b": "FAKE b"}, {"useA": "true"}, {"useB": "true"}, {"b": "FAKE b2"}],
+      "sent": {"a": "FAKE a", "b": "FAKE b2", "useA": true, "useB": true, "t": "FAKE a"},
+      "answers": {"a": "FAKE a", "b": "FAKE b2", "useA": "true", "useB": "true", "t": "FAKE a"}, "locked": ["t"]
+    },
+    {
+      "name": "when the first copy ends, the next active one takes over",
+      "items": [{"id": "a", "type": "string"}, {"id": "b", "type": "string"}, {"id": "useA", "type": "boolean"}, {"id": "useB", "type": "boolean"}, {"id": "t", "type": "string"}],
+      "behaviour": {"copies": [{"from": "a", "to": "t", "when": {"item": "useA"}}, {"from": "b", "to": "t", "when": {"item": "useB"}}]},
+      "stored": {"a": "FAKE a", "b": "FAKE b", "useA": "true", "useB": "true", "t": "FAKE a"},
+      "edits": [{"useA": "false"}],
+      "sent": {"useA": false, "t": "FAKE b"},
+      "answers": {"a": "FAKE a", "b": "FAKE b", "useA": "false", "useB": "true", "t": "FAKE b"}, "locked": ["t"]
+    },
+    {
+      "name": "a stored difference of a copy stays while nothing that it depends on changes",
+      "items": [{"id": "a", "type": "string"}, {"id": "use", "type": "boolean"}, {"id": "t", "type": "string"}, {"id": "other", "type": "string"}],
+      "behaviour": {"copies": [{"from": "a", "to": "t", "when": {"item": "use"}}]},
+      "stored": {"a": "FAKE a", "use": "true", "t": "FAKE old"},
+      "edits": [{"other": "FAKE"}],
+      "sent": {"other": "FAKE"}, "answers": {"a": "FAKE a", "use": "true", "t": "FAKE old", "other": "FAKE"}, "locked": ["t"]
+    },
+    {
+      "name": "a stored result stays while its inputs are the opened ones",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "sum", "type": "decimal"}, {"id": "other", "type": "string"}],
+      "behaviour": {"calculations": [{"item": "sum", "value": {"add": [{"item": "a"}, 1]}}]},
+      "stored": {"a": "1", "sum": "9"},
+      "edits": [{"a": "5"}, {"a": "1", "other": "FAKE"}],
+      "sent": {"other": "FAKE"}, "answers": {"a": "1", "sum": "9", "other": "FAKE"}, "locked": ["sum"]
+    },
+    {
+      "name": "an answer that no longer applies is cleared, and what is copied from it follows",
+      "items": [{"id": "use", "type": "boolean"}, {"id": "a", "type": "string"}, {"id": "t", "type": "string"}],
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "use"}, "effect": "show", "otherwise": "clear"}], "copies": [{"from": "a", "to": "t"}]},
+      "stored": {"use": "true", "a": "FAKE a", "t": "FAKE a"},
+      "edits": [{"use": "false"}],
+      "sent": {"use": false, "a": null, "t": null}, "answers": {"use": "false"}, "locked": ["t"]
+    }
+  ]
+}

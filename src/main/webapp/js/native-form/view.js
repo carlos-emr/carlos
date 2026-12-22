@@ -17,11 +17,11 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-import {className, dress, packageStyles, paperStyles, TAGS} from './appearance.js';
+import {className, dress, dressControl, packageStyles, paperStyles, paperWidth, scopedSelector, TAGS} from './appearance.js';
 import {answerText, calendarButton, Control, staleText, Suggestions} from './controls.js';
 import {el, freeId, icon} from './dom.js';
 import {fill, say, show, wording} from './messages.js';
-import {expression, isRecorded} from './model.js';
+import {expression, isRecorded, lengthOf} from './model.js';
 import {Pages} from './pages.js';
 import {drawPlot} from './plot.js';
 
@@ -118,6 +118,8 @@ export class FormView {
     #hiddenNow = new Set();
     #isPressing = false;
     #waiting = new Set();
+    /** Selectors of what the package leaves out on paper. */
+    #paperless = [];
     #stale = new Set();
 
     constructor(data, model, main) {
@@ -161,10 +163,12 @@ export class FormView {
         this.#complete();
         this.header = el('div', {class: 'nf-header'}, el('h1', {class: 'nf-title', text: this.data.form.title}), this.state);
         const styles = [paperStyles(sheetOptions.print), packageStyles(layout.styles)];
+        this.#paperless = (layout.styles ?? []).filter(({media, set}) => media === 'print' && (/^\s*none/i.test(set.display ?? '') || /^\s*(hidden|collapse)/i.test(set.visibility ?? '')))
+            .map(({select}) => scopedSelector(select));
         document.adoptedStyleSheets = [...document.adoptedStyleSheets, ...styles];
         this.sheet.classList.add('nf-print-' + (sheetOptions.print?.pages ?? 'all'));
         main.replaceChildren(this.header, this.notices, this.problems,
-            el('p', {class: 'nf-print-note', text: say('state.printedUnsaved')}), this.sheet, this.live);
+            this.paperNote = el('p', {class: 'nf-print-note'}), this.sheet, this.live);
         for (const cell of this.model.everyCell()) if (!this.model.gate(cell).shown) this.#hiddenAtOpening.add(cell);
         this.model.subscribe(turn => this.#follow(turn));
         this.pages.start();
@@ -332,7 +336,7 @@ export class FormView {
         const {main} = control;
         if (this.look === 'carlos') main.classList.add(...{select: ['form-select', 'form-select-sm'], checkbox: ['form-check-input'], radio: [], yesno: [], readout: [],
             hidden: []}[control.kind] ?? ['form-control', 'form-control-sm']);
-        dress(control.root, {classes: node.classes, attributes: node.attributes, style: node.style});
+        dressControl(control.root, {classes: node.classes, attributes: node.attributes, style: node.style});
         main.dataset.kind = control.kind;
         if (control.kind === 'date' && control.editable && (date?.picker ?? (this.look === 'carlos' || date?.typed === false)))
             control.parts.push(calendarButton(() => control, this.nameOf(cell)));
@@ -574,8 +578,8 @@ export class FormView {
         const update = () => {
             const text = control.cell.answer.text ?? '';
             const width = control.cell.question.control.cols;
-            const used = {characters: text.length, lines: text === '' ? 0 : text.split(/\r\n?|\n/)
-                .reduce((sum, line) => sum + Math.max(1, width ? Math.ceil(line.length / width) : 1), 0)};
+            const used = {characters: lengthOf(text), lines: text === '' ? 0 : text.split(/\r\n?|\n/)
+                .reduce((sum, line) => sum + Math.max(1, width ? Math.ceil(lengthOf(line) / width) : 1), 0)};
             const parts = Object.entries({characters, lines}).filter(([, limit]) => limit);
             counter.textContent = parts.map(([name, limit]) => message ? fill(this.wording(message, control.place), {used: used[name], limit, left: limit - used[name]})
                 : say('answer.counter', {used: used[name], limit})).join(' · ');
@@ -850,15 +854,22 @@ export class FormView {
         this.problems.scrollIntoView({block: 'nearest'});
     }
 
+    /** The controls that show the answer. Of single option buttons only the button of the answer does. */
+    #placesOf(cell) {
+        const visible = this.controlsOf(cell).filter(({kind}) => kind !== 'hidden');
+        const chosen = visible.filter(({option, main}) => option !== undefined && main.checked);
+        return chosen.length ? [...chosen, ...visible.filter(({option}) => option === undefined)] : visible;
+    }
+
     /** Recorded answers that no longer have a visible place are listed: nothing that is recorded disappears silently. */
     #listHidden() {
         this.#isMoved = false;
         const hidden = [];
         for (const [cell, controls] of this.#controls) {
             if (!isRecorded(cell.answer) || this.#hiddenAtOpening.has(cell)) continue;
-            if (cell.value === false && controls.every(({kind}) => kind === 'checkbox' || kind === 'radio')) continue;
-            const visible = controls.filter(({kind}) => kind !== 'hidden');
-            if (visible.length && visible.every(({root}) => root.closest('[hidden]'))) hidden.push(cell);
+            if (isUnticked(cell, controls)) continue;
+            const places = this.#placesOf(cell);
+            if (places.length && places.every(({root}) => root.closest('[hidden]'))) hidden.push(cell);
         }
         const text = hidden.map(cell => [cell.id, cell.answer.text, this.model.isSuggested(cell)].join('\n')).join('\n');
         if (text === this.hiddenText) return;
@@ -923,7 +934,7 @@ export class FormView {
         // Images and fonts change heights after the first drawing.
         addEventListener('load', () => this.remeasure());
         addEventListener('beforeprint', () => this.#preparePrint());
-        addEventListener('afterprint', () => { sheet.querySelectorAll('.nf-print-copy').forEach(copy => copy.remove()); });
+        addEventListener('afterprint', () => this.#endPrint());
     }
 
     print(pages) {
@@ -934,18 +945,55 @@ export class FormView {
         classList.replace('nf-print-' + pages, usual);
     }
 
-    /** Paper cannot scroll: a text that is longer than its field is printed in full. */
+    /** What a printed page says about itself above the form; empty for a form as it is recorded. */
+    tellPaper(text) { this.paperNote.textContent = text; }
+
+    /** Makes the page ready for paper, which can neither scroll nor open what is folded. */
     #preparePrint() {
+        this.#endPrint();
         const {sheet} = this;
-        sheet.querySelectorAll('.nf-print-copy').forEach(copy => copy.remove());
-        for (const control of [...this.#controls.values()].flat()) {
-            const [input] = control.inputs;
-            if (!control.isEntry || !input.value) continue;
-            const isLong = input.scrollHeight > input.clientHeight + 2 || input.scrollWidth > input.clientWidth + 2 ||
-                !input.offsetParent && input.value.length > (input.cols || input.size || 20) * (input.rows || 1);
-            input.classList.toggle('nf-print-long', isLong);
-            if (isLong) input.after(el('span', {class: 'nf-print-copy', 'aria-hidden': 'true', text: input.value}));
+        const {style} = sheet;
+        // Everything is measured where it will be printed: with all printed pages open, and not wider than the paper.
+        const own = style.getPropertyValue('max-width');
+        const isWide = !style.getPropertyValue('width') && !own;
+        sheet.classList.add('nf-measuring');
+        if (isWide) style.setProperty('max-width', paperWidth(this.sheetOptions.print));
+        const long = [...this.#controls.values()].flat().filter(control => control.isEntry && control.main.value && isCut(control.main)).map(({main}) => main);
+        const lines = this.#unprinted();
+        if (isWide) style.removeProperty('max-width');
+        sheet.classList.remove('nf-measuring');
+        for (const input of long) {
+            input.classList.add('nf-print-long');
+            input.after(el('span', {class: 'nf-print-copy', 'aria-hidden': 'true', text: input.value}));
         }
+        if (lines.length) sheet.after(el('div', {class: 'nf-print-list'}, el('p', {text: say('print.unshown', {count: lines.length})}),
+            el('ul', {}, ...lines.map(text => el('li', {text})))));
+    }
+
+    #endPrint() {
+        this.main.querySelectorAll('.nf-print-copy, .nf-print-list').forEach(part => part.remove());
+        this.sheet.querySelectorAll('.nf-print-long').forEach(input => input.classList.remove('nf-print-long'));
+    }
+
+    /** In words, every recorded answer that belongs to the printed pages and has no visible place on them. */
+    #unprinted() {
+        const {model, sheet} = this;
+        const isPart = sheet.classList.contains('nf-print-current') && !this.pages.isCombined && this.pages.arrangement === 'one';
+        const isOnPaper = ({root}) => root.getClientRects().length > 0 && !this.#paperless.some(selector => root.closest(selector));
+        const lines = [];
+        for (const cell of model.everyCell()) {
+            if (!isRecorded(cell.answer) || isPart && cell.question.page !== this.pages.current) continue;
+            const controls = this.controlsOf(cell);
+            if (controls.length && isUnticked(cell, controls) || this.#placesOf(cell).some(isOnPaper)) continue;
+            lines.push(this.sentenceOf(cell));
+        }
+        return [...lines, ...(this.data.undisplayed ?? []).map(({label, text}) => label + ': ' + text)];
     }
 }
 
+/** An empty box is how "no" looks on such a form, so a hidden one is not reported. */
+const isUnticked = (cell, controls) => cell.value === false && 
+    controls.every(({kind, option}) => kind === 'checkbox' || kind === 'radio' && option !== 'no');
+
+/** Whether a field shows only a part of its text. */
+const isCut = input => input.scrollHeight > input.clientHeight + 2 || input.scrollWidth > input.clientWidth + 2;

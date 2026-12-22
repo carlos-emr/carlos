@@ -93,7 +93,8 @@ export class Session {
 
     #changed() {
         const isDirty = this.model.isDirty;
-        this.view.main.classList.toggle('nf-dirty', isDirty);
+        // Leaving a form that shows only suggestions asks nothing, but on paper they look like what is recorded.
+        this.view.tellPaper(this.record.isNew ? say('state.printedNew') : isDirty || this.model.suggested.length ? say('state.printedUnsaved') : '');
         if (this.#isStopped || this.#isSending) return;
         if (isDirty && !this.#attempt) this.view.setState(say('state.unsaved'));
         else if (!isDirty && this.view.state.textContent === say('state.unsaved')) this.view.setState('');
@@ -296,6 +297,7 @@ export class Session {
             view.notice('effect-' + id, {severity: state === 'failed' ? 'error' : 'info', text: say('save.effect.' + state, {name: message || id})});
         }
         if (wasNew || !attempt.body.timed) this.#refreshChartWindow();
+        this.#changed();
         view.setState(model.isDirty ? say('state.unsaved') : this.#savedText());
         if (model.isDirty && !attempt.body.timed) view.announce(say('save.later'));
         if (!this.token) this.#close();
@@ -545,9 +547,9 @@ export class Session {
         const canSave = !model.readOnly && this.token;
         const already = canSave ? await this.examine(['print'], {title: say('problem.print')}) : [];
         if (!already) return false;
-        if (canSave && (save === 'always' || save === 'changed' && (model.isDirty || this.record.isNew)) && !await this.save('save', {isStep: true, already})) return false;
+        if (canSave && (save === 'always' || save === 'changed' && model.isDirty) && !await this.save('save', {isStep: true, already})) return false;
         const isSaved = Boolean(this.record.id);
-        const isCurrent = definition.shows === 'current' && model.isDirty && canSave;
+        const isCurrent = definition.shows === 'current' && canSave && (!isSaved || model.isDirty || model.suggested.length > 0);
         if (!isSaved && definition.shows !== 'current') {
             await inform(say('print.needsSave'), title);
             return false;
@@ -560,8 +562,8 @@ export class Session {
         const wanted = selection ?? await this.#chooseSelection(definition, title);
         if (wanted === null) return false;
         view.setState(say('print.preparing'));
-        const result = await this.server.send(data.urls.report, {token: isCurrent || !isSaved ? this.token : null, record: this.record.id ?? null, report,
-            selection: wanted === '' ? null : wanted, ...isCurrent || !isSaved ? model.patch() : {set: {}, rows: {}}});
+        const result = await this.server.send(data.urls.report, {token: isCurrent ? this.token : null, record: isCurrent ? null : this.record.id, report,
+            selection: wanted === '' ? null : wanted, ...isCurrent ? model.patch() : {set: {}, rows: {}}});
         view.setState(model.isDirty ? say('state.unsaved') : '');
         if (result.file) {
             await showFile(result.file, title);

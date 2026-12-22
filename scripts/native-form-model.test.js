@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only */
 'use strict';
 const assert = require('node:assert/strict');
+const {readFileSync} = require('node:fs');
 const path = require('node:path');
 const {before, describe, it} = require('node:test');
 
@@ -27,6 +28,31 @@ const SAVED = {rowKeys: {}, waiting: {}};
 const enter = (form, id, text, row) => form.edit([[form.cell(id, row), model.answer(text)]]);
 const shown = (form, id, row) => form.cell(id, row).answer.text;
 const kinds = (form, events, options) => form.findings(events, options).map(({kind, id, cells}) => [kind, id ?? cells[0]?.id].join(' '));
+
+describe('answers in the browser and on the server', () => {
+    const {cases} = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/answer-cases.json'), 'utf8'));
+    for (const {name, items, behaviour, stored, edits, sent, answers, locked = [], refused = []} of cases) it(name, () => {
+        const form = open({questions: Object.fromEntries(items.map(({id, ...question}) => [id, question])), behaviour, record: {isNew: !stored},
+            values: Object.fromEntries(Object.entries(stored ?? {}).map(([id, text]) => [id, VALUE(text)]))});
+        for (const edit of edits) form.edit(Object.entries(edit).map(([id, text]) => [form.cell(id), model.answer(text)]));
+        assert.deepEqual(form.findings(['save']).flatMap(({cells}) => cells.map(({id}) => id)), refused);
+        if (refused.length) return;
+        assert.deepEqual(form.patch().set, sent);
+        const recorded = items.map(({id}) => form.cell(id)).filter(cell => model.isRecorded(cell.answer));
+        assert.deepEqual(Object.fromEntries(recorded.map(cell => [cell.id, cell.answer.text])), answers);
+        assert.deepEqual(items.map(({id}) => id).filter(id => form.gate(form.cell(id)).locked), locked);
+    });
+
+    it('does not know the submission outside checks, as the specification says', () => {
+        const form = open({questions: {a: 'string', kind: 'string'}, behaviour: {calculations: [{item: 'kind', value: {if: [{eq: [{submission: true}, 'saveExit']}, 'Final', 'Draft']}}],
+            checks: [{id: 'final', items: ['a'], valid: {ne: [{submission: true}, 'saveExit']}, on: ['save'], message: 'm'}]}});
+        enter(form, 'a', 'x');
+        form.calculate(['kind']);
+        assert.equal(shown(form, 'kind'), 'Draft');
+        assert.deepEqual(kinds(form, ['save'], {submission: 'saveExit'}), ['check final']);
+        assert.deepEqual(form.patch().set, {a: 'x', kind: 'Draft'});
+    });
+});
 
 describe('answers', () => {
     it('sends nothing for answers that nobody changed, whatever their state', () => {

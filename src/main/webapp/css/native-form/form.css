@@ -73,6 +73,15 @@
     scroll-margin-top: 3rem;
 }
 
+/* A box of a package can lie outside the sheet. It must never cover whose form this is, or what CARLOS says about it. */
+.native-form-patient,
+.nf-notices,
+.nf-problems {
+    position: relative;
+    z-index: 19;
+    background-color: #fff;
+}
+
 .nf-title {
     margin: 0;
     font-size: 1.15rem;
@@ -123,7 +132,8 @@
     background: #fff5f5;
 }
 
-.nf-print-note {
+.nf-print-note,
+.nf-print-list {
     display: none;
 }
 
@@ -205,7 +215,9 @@
 }
 
 @media screen {
-    #native-form .nf-sheet .nf-away {
+    /* Before printing, the pages that will be on paper are laid out to be measured. */
+    #native-form .nf-sheet:not(.nf-measuring) .nf-away,
+    #native-form .nf-print-current .nf-away {
         display: none !important;
     }
 }
@@ -723,9 +735,17 @@
         box-shadow: none !important;
     }
 
-    .nf-dirty .nf-print-note {
+    .nf-print-note:not(:empty) {
         display: block;
         font-weight: bold;
+    }
+
+    .nf-print-list {
+        display: block;
+        margin-top: 8px;
+        border-top: 1px solid #000;
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
     }
 
     #native-form .nf-page + .nf-page {

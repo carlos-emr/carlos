@@ -1324,6 +1324,20 @@ describe('navigation', () => {
     });
 });
 
+describe('a box of a package outside the sheet', () => {
+    it('covers neither the patient, the title and the save state, nor what CARLOS says', async () => {
+        const data = pageData(directory('river-walk'), {notices: [{severity: 'warning', text: 'FAKE notice'}]});
+        data.layout.pages[0].items.unshift({kind: 'element', tag: 'div', style: {position: 'absolute', top: '-400px', left: '-20px', width: '900px', height: '420px', background: '#ffffff', 'z-index': '9999'}, items: ['FAKE cover']});
+        const page = await openData(data);
+        await page.locator('.nf-state').evaluate(state => { state.textContent = 'FAKE state'; });
+        for (const selector of ['.native-form-patient', '.nf-title', '.nf-state', '.nf-notice p'])
+            assert.equal(await page.locator(selector).first().evaluate(element => {
+                const {left, top, height} = element.getBoundingClientRect();
+                return element.contains(document.elementFromPoint(left + 14, top + height / 2));
+            }), true, selector);
+    });
+});
+
 describe('printing and reports', () => {
     it('prints the pages without the parts that belong to the screen, and long answers in full', async () => {
         const page = await openWalk();
@@ -1346,6 +1360,95 @@ describe('printing and reports', () => {
         assert.ok(pdf.subarray(0, 4).toString() === '%PDF');
     });
 
+    /** Presses the print button of the page without a printer: afterwards the page is as it is on paper. */
+    async function print(page) {
+        await page.evaluate(() => { window.print = () => { dispatchEvent(new Event('beforeprint')); document.body.dataset.printed = 'yes'; }; delete document.body.dataset.printed; });
+        await button(page, 'Print').click();
+        await page.waitForSelector('body[data-printed]');
+        await page.emulateMedia({media: 'print'});
+    }
+    const unshown = page => page.locator('.nf-print-list li:visible').allTextContents();
+    const note = async page => (await page.locator('.nf-print-note:visible').allTextContents()).join();
+    const record = {id: '7', isNew: false};
+
+    it('lists on paper every recorded answer that has no visible place there', async () => {
+        const page = await openWalk({record, answers: {values: {extra: ['VALUE', 'FAKE hidden at opening'], weather: ['VALUE', '1'], guide: ['VALUE', 'FAKE guide']}, rows: {}},
+            undisplayed: [{label: 'old_code', text: 'FAKE 17'}]});
+        await print(page);
+        assert.deepEqual(await unshown(page), ['Extra remark: FAKE hidden at opening', 'old_code: FAKE 17']);
+        assert.match(await page.locator('.nf-print-list').textContent(), /recorded.*not shown/i);
+        await page.evaluate(() => dispatchEvent(new Event('afterprint')));
+        await page.emulateMedia({media: 'screen'});
+        assert.equal(await page.locator('.nf-print-list').count(), 0);
+    });
+
+    it('lists on paper what a folded part, a hidden control or a closed page keeps, and nothing that is there', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, record, answers: {values: {secret: ['VALUE', 'FAKE secret'], legacy: ['VALUE', 'FAKE legacy'], wind: ['VALUE', '1'], gust: ['VALUE', '2'], remark: ['VALUE', 'FAKE on another page'], orphan: ['VALUE', 'FAKE orphan']}, rows: {}}});
+        // The package itself leaves the remark out on paper.
+        data.layout.styles.push({select: 'textarea', set: {display: 'none'}, media: 'print'});
+        data.questions.orphan = {type: 'string', text: 'Orphan', page: 'crew', group: null, options: [], required: false, readOnly: false, maxLength: null};
+        const page = await openData(data, {assets: directory('kite-club')});
+        await print(page);
+        assert.deepEqual((await unshown(page)).sort(), ['Folded remark: FAKE secret', 'Old number: FAKE legacy', 'Orphan: FAKE orphan', 'Remark: FAKE on another page']);
+        const pdf = await page.pdf({preferCSSPageSize: true});
+        assert.ok(pdf.subarray(0, 4).toString() === '%PDF');
+        await page.emulateMedia({media: 'screen'});
+        await page.evaluate(() => dispatchEvent(new Event('afterprint')));
+        await button(page, 'Crew').click();
+        await button(page, 'More').click();
+        await print(page);
+        assert.deepEqual((await unshown(page)).sort(), ['Old number: FAKE legacy', 'Orphan: FAKE orphan', 'Remark: FAKE on another page'], 'an open part is on the paper itself');
+    });
+
+    it('leaves out of that list what the clinician does not print', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, record, answers: {values: {legacy: ['VALUE', 'FAKE legacy'], secret: ['VALUE', 'FAKE secret'], remark: ['VALUE', 'FAKE on another page']}, rows: {}}});
+        data.layout.sheet.print.pages = 'current';
+        const page = await openData(data, {assets: directory('kite-club')});
+        await print(page);
+        assert.deepEqual(await unshown(page), ['Old number: FAKE legacy']);
+    });
+
+    it('says on paper that a form was never saved, or that it holds something that is not saved', async () => {
+        const fresh = await openWalk({initial: {guide: ['VALUE', 'FAKE Moss']}});
+        await print(fresh);
+        assert.match(await note(fresh), /^Not saved/);
+        await fresh.emulateMedia({media: 'screen'});
+        await fill(fresh, {distance: '2'});
+        await fresh.emulateMedia({media: 'print'});
+        assert.match(await note(fresh), /^Not saved/);
+        await fresh.emulateMedia({media: 'screen'});
+        await button(fresh, 'Save').click();
+        await saved(fresh);
+        await fresh.emulateMedia({media: 'print'});
+        assert.equal(await note(fresh), '');
+        await fresh.emulateMedia({media: 'screen'});
+        await fill(fresh, {distance: '3'});
+        await fresh.emulateMedia({media: 'print'});
+        assert.equal(await note(fresh), 'Contains answers that are not saved.');
+        const suggested = await openWalk({record, initial: {guide: ['VALUE', 'FAKE Moss']}, waiting: {guide: ''}});
+        await print(suggested);
+        assert.equal(await note(suggested), 'Contains answers that are not saved.');
+        assert.equal(await state(suggested).textContent(), '', 'leaving such a form asks nothing');
+        const recorded = await openWalk({record, answers: {values: {guide: ['VALUE', 'FAKE Moss']}, rows: {}}});
+        await print(recorded);
+        assert.equal(await note(recorded), '');
+    });
+
+    it('prints a long answer in full, also on a page that is not open and in a field that is narrower on paper', async () => {
+        const data = pageData(directory('river-walk'), {record, answers: {values: {summary: ['VALUE', 'one\ntwo\nthree\nfour\nfive\nsix'], homeTown: ['VALUE', 'FAKE fourteen!'], walkTown: ['VALUE', 'FAKE'], guide: ['VALUE', 'FAKE '.repeat(30).trim()]}, rows: {}}});
+        const field = (item, width) => ({kind: 'field', item, style: {width}});
+        data.layout.controls = {...data.layout.controls, summary: {control: 'textarea', rows: 2, cols: 60}};
+        data.layout.pages[0].items = [field('guide', '100%')];
+        data.layout.pages[2].items = [{kind: 'field', item: 'summary'}, field('homeTown', '60px'), field('walkTown', '200px')];
+        const page = await openData(data, {viewport: {width: 1900, height: 900}});
+        await print(page);
+        const copies = await page.locator('.nf-print-copy:visible').allTextContents();
+        assert.deepEqual(copies.map(text => text.slice(0, 13)), ['FAKE FAKE FAK', 'one\ntwo\nthree', 'FAKE fourteen']);
+        assert.match(copies[1], /six$/);
+        assert.equal(await page.locator('[data-item=walkTown]').isVisible(), true, 'a short answer stays in its field');
+        assert.equal(await page.locator('.nf-page[data-page=walk]').evaluate(section => section.getBoundingClientRect().width > 1000), true, 'nothing of the measuring is left');
+    });
+
     it('sends the answers of the window for a report of the current answers', async () => {
         const page = await openKite();
         await fill(page, {wind: '3', gust: '4'});
@@ -1361,6 +1464,39 @@ describe('printing and reports', () => {
         await fill(page, {wind: '30', gust: '31'});
         await button(page, 'PDF').click();
         assert.deepEqual(await dialog(page).getByRole('button').allTextContents(), ['Cancel', 'Front only', 'All pages'], 'a selection without its condition is not offered');
+    });
+
+    it('names either the open editor or the saved record for a report, never both', async () => {
+        const saved = {values: {wind: ['VALUE', '3'], gust: ['VALUE', '4']}, rows: {}};
+        const report = async (page, more) => {
+            await button(page, 'PDF').click();
+            await answer(page, 'Calm days');
+            await dialog(page).locator('iframe').waitFor();
+            const {token, record: named, set} = backend.bodies('nativeReport').at(-1);
+            await answer(page, 'Close');
+            return [token, named, set, ...more ?? []];
+        };
+        const kite = more => openData(pageData(directory('kite-club'), {...KITE, record, answers: saved, ...more}), {assets: directory('kite-club')});
+        const page = await kite({});
+        assert.deepEqual(await report(page), [null, '7', {}]);
+        await fill(page, {wind: '2'});
+        const changed = await report(page);
+        assert.deepEqual([changed[0], changed[1], changed[2].wind], ['token-0', null, '2']);
+        assert.deepEqual(await report(await kite({initial: {remark: ['VALUE', 'FAKE suggested']}, waiting: {remark: ''}})), ['token-0', null, {}], 'the paper shows what the window shows');
+    });
+
+    it('makes no record by printing a new form in which nothing was entered', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, initial: {wind: ['VALUE', '3'], gust: ['VALUE', '4']}});
+        data.behaviour.commands.report.steps = [{do: 'print', report: 'sheet', selection: 'calm', save: 'changed'}];
+        data.layout.actions.items.push({kind: 'button', command: 'savedReport', label: 'Kept'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        await button(page, 'PDF').click();
+        await dialog(page).locator('iframe').waitFor();
+        await answer(page, 'Close');
+        await button(page, 'Kept').click();
+        await dialog(page).getByText('Save the form before you print this report.').waitFor();
+        assert.deepEqual(backend.bodies('nativeSave'), []);
+        assert.equal(backend.bodies('nativeReport').length, 1);
     });
 
     it('saves before a report of the record, and prints nothing that is not saved', async () => {

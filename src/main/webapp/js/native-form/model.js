@@ -42,6 +42,8 @@ const NEW_ROW = 'new-';
 export const isRecorded = answer => answer.state === 'VALUE' || answer.state === 'UNREPRESENTED';
 const same = (one, other) => one.state === other.state && one.text === other.text;
 const list = value => value ?? [];
+/** Length of a text as the server counts it: one for every character, also for one outside the basic plane. */
+export const lengthOf = text => [...text].length;
 
 /** Answer with an exact text, null for "not answered". */
 export const answer = text => text === null ? NULL : text === '' ? BLANK : answerOf('VALUE', text);
@@ -367,12 +369,14 @@ export class FormModel {
         }
         for (const [name, {value}] of Object.entries(behaviour.derived ?? {}))
             nodes.push({kind: 'derived', output: 'derived:' + name, name, value, keys: expression(value).keys, isBlocked: false});
+        /** Copies of each target in the order of the file. The first one whose condition holds decides the answer. */
         this.copies = new Map();
         for (const {from, to, when = true} of list(behaviour.copies)) {
-            const node = {kind: 'copy', output: 'item:' + to, id: to, from: this.question(from).id, when,
-                keys: new Set(['item:' + from, ...inputs(when)]), group: this.question(to).group};
+            const earlier = list(this.copies.get(to));
+            const node = {kind: 'copy', output: 'item:' + to, id: to, from: this.question(from).id, when, earlier,
+                keys: new Set(['item:' + from, ...inputs(when), ...earlier.flatMap(other => [...inputs(other.when)])]), group: this.question(to).group};
             nodes.push(node);
-            this.copies.set(to, node);
+            this.copies.set(to, [...earlier, node]);
         }
         this.order = inOrder(nodes);
         this.derivedNodes = new Map(this.order.filter(({kind}) => kind === 'derived').map(node => [node.name, node]));
@@ -435,8 +439,7 @@ export class FormModel {
             else if (rule.effect === 'require') gate.required ||= active;
             else gate.locked ||= active;
         }
-        const copy = this.copies.get(cell.id);
-        if (copy && this.isTrue(copy.when, {row: cell.row}) || this.calculations.get(cell.id)?.locked) gate.locked = true;
+        if (list(this.copies.get(cell.id)).some(({when}) => this.isTrue(when, {row: cell.row})) || this.calculations.get(cell.id)?.locked) gate.locked = true;
         return gate;
     }
 
@@ -560,14 +563,14 @@ export class FormModel {
                 for (const cell of this.#cellsAt(rule, row)) this.#write(cell, NULL, next);
             }
         }
-        for (const [id, copy] of this.copies) if (concerns(copy.keys)) this.#turn.gates.add(id);
+        for (const [id, copies] of this.copies) if (copies.some(({keys}) => concerns(keys))) this.#turn.gates.add(id);
         return next;
     }
 
     #copy(node, row, seen) {
         const target = this.cell(node.id, row);
         const source = this.cell(node.from, row);
-        if (!this.isTrue(node.when, {row})) return;
+        if (!this.isTrue(node.when, {row}) || node.earlier.some(({when}) => this.isTrue(when, {row}))) return;
         const untouched = !row?.isNew && this.#isUntouched(node, row);
         this.#write(target, untouched ? target.base : source.answer.state === 'ABSENT' ? NULL : source.answer, seen);
     }
@@ -800,7 +803,7 @@ export class FormModel {
     problem(cell) {
         const {answer: now, question} = cell;
         if (now.state === 'INVALID') return {kind: 'invalid', text: now.problem};
-        const used = now.text?.length ?? 0;
+        const used = lengthOf(now.text ?? '');
         return cell.isChanged && question.maxLength > 0 && used > question.maxLength ? {kind: 'length', params: {used, limit: question.maxLength}} : null;
     }
 

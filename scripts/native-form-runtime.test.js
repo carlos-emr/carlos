@@ -79,6 +79,17 @@ describe('appearance of a package', () => {
             assert.throws(() => appearance.setStyle(target, {[name]: value}), /Unknown style/, name + ' ' + value);
     });
 
+    it('refuses what would hide an answer without announcing it', () => {
+        const element = {style: {setProperty() { }}, classList: {add() { }}, setAttribute() { }};
+        const style = {'opacity': '0.65', 'width': '0.5em', 'height': '10px', 'transform': 'scale(0.9)', 'font-size': '10px'};
+        appearance.dressControl(element, {style, attributes: {tabindex: '3', size: '4'}, classes: ['wide']});
+        assert.throws(() => appearance.dressControl(element, {attributes: {type: 'hidden'}}), /Unknown attribute type/);
+        for (const [name, value] of [['opacity', '0'], ['opacity', '.0'], ['opacity', '0%'], ['transform', 'scale(0)'], ['transform', 'rotate(1deg) scaleX( 0.0 )'], ['transform', 'scale(1, 0)']])
+            assert.throws(() => appearance.setStyle(element, {[name]: value}), /Unknown style/, name + ' ' + value);
+        for (const [name, value] of [['width', '0'], ['height', '0px'], ['max-height', '.0em'], ['font-size', '0'], ['display', 'none'], ['visibility', 'hidden']])
+            assert.throws(() => appearance.dressControl(element, {style: {[name]: value}}), /Unknown style/, name + ' ' + value);
+    });
+
     it('accepts and refuses the same style values as the schema', () => {
         const {pattern, not} = JSON.parse(fs.readFileSync(RESOURCES + 'native-forms/spec/v1/layout.schema.json', 'utf8')).$defs.style.additionalProperties;
         const [allowed, refused] = [new RegExp(pattern), new RegExp(not.pattern.replace('(?i:', '(?:'), 'i')];
