@@ -266,6 +266,18 @@ class ViewScheduleWorkspaceActionUnitTest {
     }
 
     @Test
+    @DisplayName("a session that ended after the login was read is a security failure, and none is started")
+    void shouldThrow_whenSessionEndsMeanwhile() {
+        MockHttpServletRequest sessionless = new MockHttpServletRequest("GET", "/carlos/schedule/workspace");
+        use(sessionless);
+
+        assertThatThrownBy(() -> action(false).execute()).isInstanceOf(SecurityException.class)
+                .hasMessage("missing session");
+        assertThat(sessionless.getSession(false)).isNull();
+        verifyNoInteractions(assembler);
+    }
+
+    @Test
     @DisplayName("a HEAD draws the page for the chosen site but changes nothing in the session")
     void shouldLeaveSessionAlone_forHead() throws Exception {
         use(ScheduleWorkspaceFixtures.request("HEAD", info));

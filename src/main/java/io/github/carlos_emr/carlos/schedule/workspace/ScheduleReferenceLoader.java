@@ -9,7 +9,6 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -87,13 +86,10 @@ public class ScheduleReferenceLoader {
         // In id order, so a letter with two rows (the ON and BC data give C twice) means its last
         // one, as on the legacy day sheet, whatever order the database returned them in.
         List<ScheduleTemplateCode> rows = new ArrayList<>(dao.findAll());
-        rows.removeIf(Objects::isNull);
+        rows.removeIf(row -> row == null || row.getCode() == null);
         rows.sort(Comparator.comparing(ScheduleTemplateCode::getId, Comparator.nullsFirst(Comparator.naturalOrder())));
         Map<Character, TemplateCode> codes = new HashMap<>();
         for (ScheduleTemplateCode code : rows) {
-            if (code == null || code.getCode() == null) {
-                continue;
-            }
             codes.put(code.getCode(), templateCode(code));
         }
         return Map.copyOf(codes);
@@ -114,7 +110,7 @@ public class ScheduleReferenceLoader {
         Map<Integer, String> labels = new HashMap<>();
         if (list != null && list.getItems() != null) {
             for (LookupListItem item : list.getItems()) {
-                if (item != null && item.getId() != null && item.getLabel() != null) {
+                if (item != null && item.getId() != null) {
                     labels.put(item.getId(), item.getLabel().trim());
                 }
             }

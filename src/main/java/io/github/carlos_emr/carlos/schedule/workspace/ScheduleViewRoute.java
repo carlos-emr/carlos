@@ -6,7 +6,6 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
-import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -172,12 +171,9 @@ public final class ScheduleViewRoute {
         if (y < MIN_YEAR || y > MAX_YEAR) {
             return today;
         }
-        try {
-            LocalDate resolved = LocalDate.of(y, 1, 1).plusMonths(m - 1L).plusDays(d - 1L);
-            return resolved.getYear() < MIN_YEAR || resolved.getYear() > MAX_YEAR ? today : resolved;
-        } catch (DateTimeException outOfRange) {
-            return today;
-        }
+        // Four digits a part at most, so this stays far inside LocalDate's range.
+        LocalDate resolved = LocalDate.of(y, 1, 1).plusMonths(m - 1L).plusDays(d - 1L);
+        return resolved.getYear() < MIN_YEAR || resolved.getYear() > MAX_YEAR ? today : resolved;
     }
 
     private static boolean wellFormed(String value) {

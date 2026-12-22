@@ -244,6 +244,7 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
             "caf&#233;|caf\u00e9",
             "Tom &amp; Jerry|Tom & Jerry",
             "&lt;none&gt;|<none>",
+            "l&apos;heure|l'heure",
             "a&nbsp;b|a\u00a0b",
             "&#0;|&#0;",
             "&#xD800;|&#xD800;",

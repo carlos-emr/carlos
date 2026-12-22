@@ -370,6 +370,24 @@ class ScheduleMoveValidatorUnitTest {
     }
 
     @Test
+    @DisplayName("an appointment stored without a status still takes its time")
+    void shouldRequireConfirmOverlap_whenOtherHasNoStatus() {
+        existing(7, null, LocalTime.of(9, 10), LocalTime.of(9, 24));
+
+        assertThat(validator.validate(move(), info, VIEW).confirm()).containsExactly("overlap");
+    }
+
+    @Test
+    @DisplayName("the application's validator, on the system clock, checks the request first")
+    void shouldRefuseMalformedRequest_withSystemClock() {
+        ScheduleMoveValidator application = new ScheduleMoveValidator(settingsLoader, resourceResolver,
+                templateComposer, appointmentDao, security);
+
+        assertThat(application.validate(move("start", null), info, VIEW).status()).isEqualTo(400);
+        verifyNoInteractions(appointmentDao);
+    }
+
+    @Test
     @DisplayName("an overlap with another active appointment of the target provider needs confirming")
     void shouldRequireConfirmOverlap_whenIntervalsMeet() {
         existing(7, "t", LocalTime.of(9, 10), LocalTime.of(9, 24));

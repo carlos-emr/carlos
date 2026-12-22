@@ -417,6 +417,21 @@ class ScheduleDayDataLoaderUnitTest {
     }
 
     @Test
+    @DisplayName("a source that answers nothing at all is an empty one, not a missing one")
+    void shouldTreatNullAnswers_asNoRows() {
+        when(customDao.findByDemographicNos(any())).thenReturn(null);
+        when(userPropertyDao.getAllProperties(eq(UserPropertyDAO.COLOR_PROPERTY), anyList())).thenReturn(null);
+        doReturn(null).when(ticklerDao).findActiveByDemographicNosAndDate(any(), any());
+
+        ScheduleDayData data = loadBoth(true);
+
+        assertThat(data.custom()).isEmpty();
+        assertThat(data.ticklers()).isEmpty();
+        assertThat(data.doctorColours()).isEmpty();
+        assertThat(data.warnings()).isEmpty();
+    }
+
+    @Test
     @DisplayName("prevention warnings are not read when preventions are disabled")
     void shouldSkipPreventions_whenDisabled() {
         when(preventionManager.isDisabled()).thenReturn(true);

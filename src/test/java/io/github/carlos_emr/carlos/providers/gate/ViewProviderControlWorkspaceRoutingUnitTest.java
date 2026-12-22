@@ -306,6 +306,18 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
     }
 
     @Test
+    @DisplayName("a session whose login has no record stays on the legacy page")
+    void shouldRenderLegacy_withoutLoggedInInfo() throws Exception {
+        loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(null);
+        when(security.hasPrivilege(null, "_appointment", "r", null)).thenReturn(true);
+
+        assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
+        assertThat(response.getRedirectedUrl()).isNull();
+        verify(preferences, never()).resolve(any());
+    }
+
+    @Test
     @DisplayName("a login with no provider number stays on the legacy page")
     void shouldRenderLegacy_withoutProviderNumber() throws Exception {
         when(viewer.getLoggedInProviderNo()).thenReturn(null);

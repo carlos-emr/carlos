@@ -131,6 +131,23 @@ class ScheduleWorkspaceContextActionUnitTest {
     }
 
     @Test
+    @DisplayName("a session that ended after the login was read is a security failure, and none is started")
+    void shouldThrow_whenSessionEndsMeanwhile() {
+        grant(security, "_appointment", "r");
+        use(new MockHttpServletRequest("POST", "/carlos/schedule/workspace/context") {
+            @Override
+            public HttpSession getSession(boolean create) {
+                return create ? super.getSession(true) : null;
+            }
+        });
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
+        request.setParameter("group", ScheduleWorkspaceSettings.DEFAULT_GROUP);
+
+        assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessage("missing session");
+        verifyNoInteractions(persister);
+    }
+
+    @Test
     @DisplayName("a POST without a session is a security failure")
     void shouldThrow_whenNoSession() {
         use(ScheduleWorkspaceFixtures.request("POST", null));
