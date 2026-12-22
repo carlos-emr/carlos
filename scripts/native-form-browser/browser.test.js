@@ -655,6 +655,37 @@ describe('commands of a package', () => {
         }
     });
 
+    it('tells the window that opened it which record was saved, and nothing to a window of another site', async () => {
+        await openWalk();
+        const opener = await context.newPage();
+        await opener.goto(server.origin + '/carlos/lookup');
+        await opener.evaluate(() => {
+            window.told = [];
+            addEventListener('carlos:form-saved', ({detail}) => window.told.push({...detail}));
+        });
+        const data = pageData(directory('river-walk'));
+        const opened = opener.waitForEvent('popup');
+        await opener.evaluate(address => { window.open(address); }, server.origin + backend.add(data));
+        const page = await opened;
+        await page.waitForSelector('#native-form[data-state]');
+        const save = async words => {
+            await fill(page, {guide: words});
+            await button(page, 'Save').click();
+            await saved(page);
+        };
+        await save('FAKE one');
+        const first = {form: data.form.id, record: '501', demographicNo: '1'};
+        assert.deepEqual(await opener.evaluate(() => window.told), [first]);
+        await save('FAKE two');
+        assert.deepEqual(await opener.evaluate(() => window.told), [first, {...first, record: '502'}]);
+        await opener.goto('data:text/html,<title>FAKE other site</title>');
+        await save('FAKE three');
+        await opener.close();
+        await save('FAKE four');
+        assert.equal(await page.locator('.nf-notice').count(), 0);
+        await page.close();
+    });
+
     it('opens the window of a record with the number of its last save, and not before there is one', async () => {
         const url = '/carlos/lookup?name=FAKE%20a%26b';
         const links = {ofRecord: {url, record: true}, alsoWithout: {url: url + '&formId=0', record: true}, plain: {url: url + '&formId=0'}};

@@ -517,9 +517,23 @@ export class Session {
         location.replace(location.href);
     }
 
+    /** Tells the window that opened this one which record was saved. A page such as a bill may show a list of them. */
+    #tellOpener() {
+        const {opener} = window;
+        const {data: {form, chart}, record} = this;
+        try {
+            if (!opener || opener.closed) return;
+            opener.dispatchEvent(new opener.CustomEvent('carlos:form-saved', {detail: {form: form.id, record: record.id, demographicNo: chart?.demographicNo}}));
+        } catch (error) {
+            // The clinician may have gone to another site in that window, which is then closed to this one.
+            if (error.name !== 'SecurityError') throw error;
+        }
+    }
+
     #refreshChartWindow() {
         const failed = () => this.view.notice('chart-window', {severity: 'info', text: say('encounter.refresh')});
         if (window.refreshEncounterForms?.(window, this.data.chart?.demographicNo, failed) === false) failed();
+        this.#tellOpener();
     }
 
     // ---- leaving
