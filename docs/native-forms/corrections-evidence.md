@@ -111,6 +111,19 @@ of the routine was run in node or Python. No server, database or browser was use
 * Source: The stored reasons themselves.
 * How it was checked: Lines opened in all three; not run.
 
+### COR-89 · Text longer than its column
+
+* The boxes have no `maxlength`. Laboratory requisition, oldest edition: `orn` (column of 12 characters), `paymentProgram` (4), `v_hepA`, `v_hepB`, `h_other`, `i_other` and `m_other` (20 each): original CARLOS `formlabreq.jsp` 472, 492, 627, 634, 713, 778 and 829, OSCAR 19 455, 475, 610, 617, 696, 759 and 807. ALPHA has the limit in original CARLOS, not in OSCAR 19.
+* The CARLOS package sets `sql_mode = ""` (`debian/assets/mariadb/60-carlos-emr.cnf` 43). MariaDB then cuts the text and gives only a warning.
+* Source: The form contradicts itself: the saved record and the text on the screen differ, and nobody is told.
+* How it was checked: In original CARLOS, Ontario, with that setting, the boxes got a text 15 characters longer than the column in a browser. The save answered normally, without a message, and the stored text was cut. In OSCAR 19 only the source of the laboratory requisition was read so far.
+
+### COR-90 · Grip strength: average of a hand
+
+* `calScore` adds the three boxes and divides by three. An empty box makes the sum “NaN”, and the check before saving refuses a text that is not a number. OSCAR 19 `formgripstrength.jsp` 87–94, the same function in original CARLOS (96) and OSCAR Pro (88).
+* Source: The form contradicts itself: it asks for each hand separately and gives no way to leave one out.
+* How it was checked: The original function was run in node: 30, 31, 33 gives 31.333…; 30, 31 and an empty box gives NaN; three empty boxes give NaN. With one hand only, original CARLOS and OSCAR 19 refused to save in a browser: “Only numeric value is valid in the highlighted field(s)”. OSCAR Pro was only read.
+
 ### COR-88 · BC labour and birth summary: elapsed times
 
 * `calculateDiffDateTime` checks neither the dates nor their order before it writes. 1st edition: OSCAR 19 `formbcbirthsummo.jsp` 433–457, original CARLOS 463–487, OSCAR Pro from 435. 2008 edition, `formbcbirthsummo2008.jsp`: from 485, 521 and 487. A double click on six fields calls it (1st edition, OSCAR 19: `calc1` to `calc3`, `calcRup`, `calcLOS`, `calcPPLOS`, 373–428).
