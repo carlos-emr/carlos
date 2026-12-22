@@ -213,6 +213,16 @@ The save and execution paths validate report criteria, including criteria loaded
   version. Fix a failure by managing the artifact at its family's version, then `make lock`; a
   deliberate downgrade needs a reasoned `requireUpperBoundDeps` exclude. See
   `docs/dependency-convergence.md`.
+## Pinned Maven Downloads
+
+- Release builds (WAR, SBOM, DrugRef), the CI build job and `debian/rules` refuse any Maven
+  download, plugins and imported BOMs included, whose SHA-512 is not on
+  `.mvn/checksums/checksums.sha512` (DrugRef: `debian/drugref-maven-checksums/`), via Maven
+  Resolver trusted checksums. A bump fails CI with "Missing from summaryFile trusted checksum(s)"
+  until `python3 scripts/maven_trusted_checksums.py record carlos --check-mirror` is run (JDK 25,
+  Maven 3.9). A checksum *mismatch* is never fixed by re-recording: find out which server served
+  different bytes. See `docs/maven-trusted-checksums.md`.
+
 ## HAPI HL7 v2 Parsing
 
 - `ca.uhn.hapi` (HL7 v2, 2.6.0; not the `ca.uhn.hapi.fhir` line) reads lab and PHS/STAR messages

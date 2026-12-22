@@ -120,7 +120,11 @@ jobs:
             if [ -f src/test/resources/over_ride_config.properties.template ] && [ ! -f src/test/resources/over_ride_config.properties ]; then
               cp src/test/resources/over_ride_config.properties.template src/test/resources/over_ride_config.properties
             fi
-            /workspace/.github/actions/dev-container/bin/mvn -B -ntp -T 1C -DskipTests clean package war:exploded
+            # The release build refuses any download not in .mvn/checksums/checksums.sha512, so this
+            # build does too: a dependency or plugin bump fails here until it is re-recorded
+            # (python3 scripts/maven_trusted_checksums.py record carlos).
+            pinned=$(python3 scripts/maven_trusted_checksums.py args carlos)
+            /workspace/.github/actions/dev-container/bin/mvn -B -ntp -T 1C $pinned -DskipTests clean package war:exploded
           '
 
       - name: Verify native XML objects and unchanged published clients
