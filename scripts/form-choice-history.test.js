@@ -139,7 +139,7 @@ test('2009 combined guides submit first-visit defaults and keep saved empty grou
     const guides = path.join(web, 'WEB-INF/jsp/form');
     const first = fs.readFileSync(path.join(guides, 'formrourke2009p1.jsp'), 'utf8');
     const editor = fs.readFileSync(path.join(guides, 'formrourke2009complete.jsp'), 'utf8');
-    assert.match(first, /name="ID"\s+value="<%= props\.getProperty\("ID", "0"\) %>"/);
+    assert.match(first, /name="ID"\s+value="<%= SafeEncode\.forHtmlAttribute\(props\.getProperty\("ID", "0"\)\) %>"/);
     assert.match(first, /name="formId" value="<%=formId%>"/);
     assert.match(editor, /\/share\/javascript\/forms\/form-choice-history\.js/);
     assert.match(editor, /bindFormChoiceHistory\(document\.getElementById\('frmP1'\)\)/);

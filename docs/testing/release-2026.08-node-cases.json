@@ -321,7 +321,7 @@
     "scripts/flyway-upgrade-check.test.js": "92f9cbca0bd40e30936654ceb247db0ef03ffc5f1b0d69408ca7d76e4b97768a",
     "scripts/form-asset-paths.test.js": "1b9924ac8c2c9e04ce9b71d9f119b787c989cf644cdf9fd2654747b2ded00852",
     "scripts/form-bc-newborn-labels.test.js": "4ec7bedba99a298dd0c6f8cf468388cc3a3de17f3341c75cbfab2b3f9323c348",
-    "scripts/form-choice-history.test.js": "6684f10754a193f1adfd62d29c23238ea60c64838c36f8b4192c083da461fa33",
+    "scripts/form-choice-history.test.js": "c118666d3cc6bd2dc5e282f4f7183f6fd86ede46c5d005e4eb2d79a1a4b8c3df",
     "scripts/form-claims.test.js": "c668b88041f3d44b79b0f0e684193e4ed3dc48527177a6bcb0d5acfcdced0f8d",
     "scripts/form-completion.test.js": "fe4320217149b7dc7466b1f448be59820ffbba130456abddee4b7ce6df889808",
     "scripts/form-menu-url.test.js": "ea91812e8da576cf2306ce763b371f0441afd93a8bfd22e36edc1fe3d98f1401",
