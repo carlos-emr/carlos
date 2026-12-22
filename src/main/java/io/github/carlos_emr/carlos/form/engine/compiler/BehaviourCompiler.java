@@ -695,9 +695,9 @@ final class BehaviourCompiler {
                         // After a lost answer the page must not say that nothing has changed, and must not write a second time.
                         if (scope.names().operations().get(use.key()).kind() == FormOperation.Kind.WRITE) {
                             operation.put("writes", true);
-                            // The server gives its reason for a refused write; what this means for the form is in the words of the package.
-                            if (use.at("unavailable").exists()) operation.set("unavailable", use.at("unavailable").node());
                         }
+                        // The server gives its reason for a refused write or a request that failed; what this means for the form is in the words of the package.
+                        if (use.at("unavailable").exists()) operation.set("unavailable", use.at("unavailable").node());
                         // The save that turns a new record into a saved one can make it true. The page then asks for the result.
                         if (use.at("when").exists()) operation.set("when", use.at("when").node());
                         var input = operation.putObject("input");

@@ -566,12 +566,12 @@ class ComposedPackageUnitTest {
     }
 
     @Test
-    @DisplayName("should tell the browser which operations write")
+    @DisplayName("should tell the browser which operations write, and what the package says when one gives nothing")
     void shouldTellBrowser_whichOperationsWrite() throws SpecException {
         var plan = compile(SamplePackage.of("shape-map").set("behaviour", "/operations/addLength",
                 "{'operation': 'measurement.append@1', 'load': 'demand', 'unavailable': 'The length was not saved.', 'input': {'type': 'FAKELEN', 'value': {'item': 'remark'}}}"));
         assertThat(plan.behaviour().browser().get("operations")).isEqualTo(SamplePackage.parse(
-                "{'earlierLengths': {'load': 'open', 'input': {}}, 'addLength': {'load': 'demand', 'writes': true, 'unavailable': 'The length was not saved.', 'input': {'value': {'item': 'remark'}}}}"));
+                "{'earlierLengths': {'load': 'open', 'unavailable': 'Earlier lengths cannot be shown.', 'input': {}}, 'addLength': {'load': 'demand', 'writes': true, 'unavailable': 'The length was not saved.', 'input': {'value': {'item': 'remark'}}}}"));
     }
 
     /** Otherwise a changed request could name another entry of the chart than the one that the server has read. */
