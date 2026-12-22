@@ -226,9 +226,11 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
             status = "S";
         }
 
+        boolean statusChanged = false;
         if (!StringUtils.isNullOrEmpty(status)) {
             status = MSPReconcile.NOTSUBMITTED.equals(status) ? MSPReconcile.WCB : status;
             claim.setBillingstatus(status);
+            statusChanged = true;
         }
         BillingHistoryDAO dao = new BillingHistoryDAO();
         //If the adjustment amount field isn't empty, create an archive of the adjustment
@@ -239,22 +241,54 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
                 dblAdj = dblAdj * -1.0;
             }
             dao.createBillingHistoryArchive(this.getId(), dblAdj, MSPReconcile.PAYTYPE_IA);
-            new MSPReconcile().settleIfBalanced(getId(), claim::setBillingstatus);
+            boolean[] settled = {false};
+            new MSPReconcile().settleIfBalanced(getId(), nextStatus -> {
+                claim.setBillingstatus(nextStatus);
+                settled[0] = true;
+            });
+            if (settled[0]) {
+                statusChanged = true;
+            }
         } else {
             /**
              * Ensure that an audit of the currently modified bill is captured
              */
             dao.createBillingHistoryArchive(this.getId());
         }
-        // C02 uses the selected claim's P30 and P36. Keep these in step with the form
-        // without clearing existing values on a legacy submission that omitted a field.
+        // C02 uses the selected claim's P06, P08, P30, P36 and P40. Keep these in step with
+        // the form without clearing existing values on a legacy submission that omitted a field.
         if (serviceDate != null) claim.setServiceDate(serviceDate.format(DateTimeFormatter.BASIC_ISO_DATE));
         if (!icd9.isEmpty()) claim.setDxCode1(icd9);
+        String serviceLocation = getServiceLocation() == null ? "" : getServiceLocation().strip();
+        if (!serviceLocation.isEmpty()) claim.setServiceLocation(serviceLocation);
+
+        String submittedProvider = getProviderNo() == null ? "" : getProviderNo().strip();
+        ProviderData provider = new ProviderData(submittedProvider);
+        String payeeNo = provider.getBilling_no() == null ? "" : provider.getBilling_no().strip();
+        String pracNo = provider.getOhip_no() == null ? "" : provider.getOhip_no().strip();
+        String effectivePayeeNo = !payeeNo.isEmpty() ? payeeNo : pracNo;
+        if (!effectivePayeeNo.isEmpty()) claim.setPayeeNo(effectivePayeeNo);
+        if (!pracNo.isEmpty()) claim.setPractitionerNo(pracNo);
+
         masters.updateWcbCorrectionUnits(getBillingUnit(), invoice);
 
         if (billing != null) {
-            if (!StringUtils.isNullOrEmpty(status)) {
-                billing.setStatus(status);
+            boolean billingChanged = false;
+            if (statusChanged && !StringUtils.isNullOrEmpty(claim.getBillingstatus())) {
+                billing.setStatus(claim.getBillingstatus());
+                billingChanged = true;
+            }
+            if (!pracNo.isEmpty()) {
+                if (!submittedProvider.isEmpty() && !submittedProvider.equals(billing.getProviderNo())) {
+                    billing.setProviderNo(submittedProvider);
+                    billingChanged = true;
+                }
+                if (!pracNo.equals(billing.getProviderOhipNo())) {
+                    billing.setProviderOhipNo(pracNo);
+                    billingChanged = true;
+                }
+            }
+            if (billingChanged) {
                 billingDao.merge(billing);
             }
         }
@@ -305,10 +339,11 @@ public class TeleplanCorrectionActionWCB2Action extends ActionSupport {
         w.setToFollow(this.getW_tofollow());
         w.setDoi(ConversionUtils.fromDateString(this.getW_doi()));
         w.setServiceLocation(this.getServiceLocation());
-        ProviderData provider = new ProviderData(getProviderNo());
-        w.setProviderNo(Integer.parseInt(getProviderNo()));
-        w.setPayeeNo(provider.getBilling_no());
-        w.setPracNo(provider.getOhip_no());
+        if (!submittedProvider.isEmpty()) {
+            w.setProviderNo(submittedProvider);
+            w.setPayeeNo(!payeeNo.isEmpty() ? provider.getBilling_no() : (!pracNo.isEmpty() ? pracNo : provider.getBilling_no()));
+            w.setPracNo(provider.getOhip_no());
+        }
         wcbDao.merge(w);
     }
 

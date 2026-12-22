@@ -55,11 +55,14 @@ import java.util.stream.Collectors;
  * @param unavailable questions whose relation or column does not exist in this source, so that an answer can neither be shown nor stored
  * @param lost relations that the site has granted and that do not exist any more. Their answers are missing, not empty
  * @param unstored questions that the package does not map at all
- * @param technical columns that place the record, or say who saved it, when and on which page. The record shows that in another way
+ * @param technical columns that place the record, or say who saved it, when and on which page. The record shows that in another way.
+ *                  Among them is the number that the record had in OSCAR 19, which the import can keep beside its own
  */
 record MappedLayout(HistorySource source, Storage storage, Scope record, Map<String, AnswerColumn> answers, Map<String, CellAnswer> cells,
                     Map<String, RowGroup> groups, Map<String, ListColumn> lists, Map<String, ChildTable> children, Map<String, AnswerColumn> fixed, Set<String> unavailable, Set<String> lost, Set<String> unstored,
                     Set<String> technical) {
+
+    private static final String IMPORTED_NUMBER = "import_archived_";
 
     /** Rows of one relation that belong to one owner and patient. {@code owner} is the identifier for the record itself. */
     record Scope(LiveTable table, Column owner, Column patient, Map<Column, String> match) {
@@ -399,6 +402,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             if (record.page() != null) names.add(column(table, record.page().column()).name());
             Relation granted = source.relations().get("record");
             names.addAll(granted.match().keySet());
+            names.add(IMPORTED_NUMBER + record.id());
             for (String name : new String[] {granted.created(), granted.edited(), granted.author()}) if (name != null) names.add(name);
             return names;
         }

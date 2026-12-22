@@ -51,7 +51,7 @@
         EctMeasurementTypesBean measurementTypesBean = mType.getMeasurementType(mstring);
 
         if (measurementTypesBean != null) {
-            // Output is JDOM2 XMLOutputter-generated XML which handles XML escaping internally.
+            // Output is XML written by the CARLOS XML tree, which handles XML escaping internally.
             // Do NOT wrap with SafeEncode.forHtml() as that would double-encode and break the XML structure.
             ExportMeasurementType emt = new ExportMeasurementType();
             export = emt.export(measurementTypesBean);

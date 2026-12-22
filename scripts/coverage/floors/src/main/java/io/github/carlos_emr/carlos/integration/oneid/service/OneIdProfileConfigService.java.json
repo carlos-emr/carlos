@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/oneid/service/OneIdProfileConfigService.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 218,
+    "executableLines": 243,
     "lines": 61.93,
     "instructions": 62.32,
     "branches": 48.15,
-    "sourceBlob": "24ebdc79eb3c79f2a9d741b221cbe1496fe81cd2"
+    "sourceBlob": "27173ffc4372b19c89e96852d873289fe1d3d4cc"
   },
-  "evidenceSha256": "a5c69e4bd4cf13abea60f129413052ab85d1db9f3b2f473b0da03d986bf3941a"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

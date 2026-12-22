@@ -104,7 +104,7 @@ public class MeasurementBlockLoader implements ChartSpaceBlockLoader {
         List<EctMeasurementsDataBean> latest = new ArrayList<>();
         for (EctMeasurementsDataBean type : new EctMeasurementsDataBeanHandler(demographicNo).getMeasurementsDataVector()) {
             List<EctMeasurementsDataBean> readings = new ArrayList<>(
-                    new EctMeasurementsDataBeanHandler(demographicNo, type.getType()).getMeasurementsDataVector());
+                    new EctMeasurementsDataBeanHandler(demographicNo, type.getType(), 0, true).getMeasurementsDataVector());
             if (!readings.isEmpty()) {
                 latest.add(readings.get(0));
             }

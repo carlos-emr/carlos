@@ -1031,7 +1031,7 @@ public class CaseManagementView2Action extends ActionSupport {
         Issue issue = issueDao.getIssue(issueId);
 
         issueDisplay.code = issue.getCode();
-        issueDisplay.codeType = CarlosProperties.getInstance().getProperty("COMMUNITY_ISSUE_CODETYPE").toUpperCase();
+        issueDisplay.codeType = CarlosProperties.getInstance().getProperty("COMMUNITY_ISSUE_CODETYPE").toUpperCase(Locale.ROOT);
         issueDisplay.description = issue.getDescription();
         issueDisplay.location = "local";
         issueDisplay.major = cmi.isMajor() ? "major" : "not major";

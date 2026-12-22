@@ -164,7 +164,7 @@ jQuery(document).ready(function () {
                 demographicNo: demographicNo
             },
             function (response) {
-                if (response instanceof Array) {
+                if (Array.isArray(response)) {
                     addresses = response;
                 } else {
                     var arr = new Array();

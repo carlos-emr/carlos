@@ -395,12 +395,15 @@ public class BpmhFormRetrieve2Action extends ActionSupport {
 
     /**
      * Checks both read privileges on the requested patient after a saved history has been matched to that patient.
+     * Each refusal names the object that was missing, so a refused user's administrator grants the right one.
      */
     private void requirePatientRead(LoggedInInfo loggedInInfo, Integer requestedDemographicNo) {
         int patient = requestedDemographicNo;
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", patient)
-                || !securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", patient)) {
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_demographic", "r", patient)) {
             throw new SecurityException("missing required sec object (_demographic)");
+        }
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", patient)) {
+            throw new SecurityException("missing required sec object (_form)");
         }
     }
 

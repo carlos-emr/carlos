@@ -49,7 +49,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 import org.apache.struts2.ActionSupport;
@@ -230,13 +229,16 @@ public class MsgCreateMessage2Action extends ActionSupport {
             // raised ("sent, but not linked to the patient") would otherwise never be seen. The
             // repeat retries none of those steps.
             String sentTo = saved[2];
-            if (versioned && AFTER_SEND_WARNINGS.matcher(sentTo).lookingAt()) {
-                for (int i = 0; i < AFTER_SEND_FAILURES.length; i++) {
-                    if (sentTo.charAt(i) == '1') {
+            java.util.regex.Matcher warnings = AFTER_SEND_WARNINGS.matcher(sentTo);
+            if (versioned && warnings.lookingAt()) {
+                // A result saved before a warning was added has fewer digits; the missing ones were not raised.
+                String digits = warnings.group(1);
+                for (int i = 0; i < digits.length(); i++) {
+                    if (digits.charAt(i) == '1') {
                         request.setAttribute(AFTER_SEND_FAILURES[i], Boolean.TRUE);
                     }
                 }
-                sentTo = sentTo.substring(AFTER_SEND_FAILURES.length + 1);
+                sentTo = sentTo.substring(warnings.end());
             }
             if (archiveRequested() && (intentSeparator < 0
                     || !archiveIntent().equals(identity.substring(intentSeparator + 1)))) {
@@ -267,11 +269,17 @@ public class MsgCreateMessage2Action extends ActionSupport {
                 + afterSendWarnings + ":" + (sentToWho == null ? "" : sentToWho);
     }
 
-    /** The after-send warnings of this request, as {@link #savedResult} records them. */
-    private String afterSendWarnings() {
+    /**
+     * The after-send warnings of this request, as {@link #savedResult} records them. While the steps
+     * after delivery have still to run ({@code archivePending}), a requested archive counts as not
+     * done, so a repeat that arrives meanwhile says how to archive the message from the inbox.
+     */
+    private String afterSendWarnings(boolean archivePending) {
         StringBuilder digits = new StringBuilder(AFTER_SEND_FAILURES.length);
         for (String attribute : AFTER_SEND_FAILURES) {
-            digits.append(Boolean.TRUE.equals(request.getAttribute(attribute)) ? '1' : '0');
+            boolean raised = Boolean.TRUE.equals(request.getAttribute(attribute))
+                    || archivePending && archiveRequested() && ARCHIVE_AFTER_SEND_FAILED.equals(attribute);
+            digits.append(raised ? '1' : '0');
         }
         return digits.toString();
     }
@@ -323,7 +331,8 @@ public class MsgCreateMessage2Action extends ActionSupport {
             String[] providers = this.getProvider();
             String subject = this.getSubject();
 
-            MiscUtils.getLogger().debug("Providers: " + Arrays.toString(providers));
+            // Counted, never listed: the ids are posted text naming providers.
+            MiscUtils.getLogger().debug("Recipients ticked: {}", providers == null ? 0 : providers.length);
             MiscUtils.getLogger().debug("Subject length: " + (subject != null ? subject.length() : 0));
             MiscUtils.getLogger().debug("Message length: " + (message != null ? message.length() : 0));
 
@@ -391,6 +400,12 @@ public class MsgCreateMessage2Action extends ActionSupport {
                         parsedDemoNo);
             }
 
+            // A ticked recipient who is no longer an active provider has no member data and is left
+            // out of the listing (#6934). The message still goes to the others; the sent page names
+            // them and says that not everyone chosen received it. Counted from the de-duplicated ids
+            // the listing was built from, one entry at most for each.
+            int ticked = providers.length;
+            int notReached = ticked - providerListing.size();
             sentToWho = messageData.createSentToString(providerListing);
             if (sentToWho != null) {
                 sentToWho = sentToWho.trim();
@@ -413,10 +428,16 @@ public class MsgCreateMessage2Action extends ActionSupport {
                 return stored;
             });
             sent = messageId != null && !messageId.isEmpty();
+            if (sent && notReached > 0) {
+                // Counted, never named: the log carries no provider number.
+                MiscUtils.getLogger().warn("Message not delivered to {} of its {} recipients, who are not active providers",
+                        notReached, ticked);
+                request.setAttribute(RECIPIENTS_NOT_REACHED, Boolean.TRUE);
+            }
             if (claim != null && sent) {
                 // Recorded now, so a failure in the steps below still leaves the form sent; the
                 // repeat is answered only once the claim closes, with what is recorded last.
-                claim.saved(savedResult(messageId, sentToWho, archiveRequested() ? "001" : "000"));
+                claim.saved(savedResult(messageId, sentToWho, afterSendWarnings(true)));
             }
 
             if (messageId == null || messageId.isEmpty()) {
@@ -449,11 +470,17 @@ public class MsgCreateMessage2Action extends ActionSupport {
             }
 
             if (archiveRequested()) {
-                archiveRepliedMessage(userNo);
+                if (Boolean.TRUE.equals(request.getAttribute(RECIPIENTS_NOT_REACHED))) {
+                    // The reply did not reach everyone it was addressed to, so the message replied to
+                    // stays in the inbox to follow up; the sent page says how to archive it.
+                    request.setAttribute(ARCHIVE_AFTER_SEND_FAILED, Boolean.TRUE);
+                } else {
+                    archiveRepliedMessage(userNo);
+                }
             }
             if (claim != null) {
                 // A repeat of this form (a double click, a reload) shows these warnings too.
-                claim.saved(savedResult(messageId, sentToWho, afterSendWarnings()));
+                claim.saved(savedResult(messageId, sentToWho, afterSendWarnings(false)));
             }
             return SUCCESS;
         } catch (RuntimeException e) {
@@ -495,11 +522,22 @@ public class MsgCreateMessage2Action extends ActionSupport {
     static final String PATIENT_LINK_AFTER_SEND_FAILED = "patientLinkAfterSendFailed";
     /** The message was sent, but saved chart attachments could not be released. */
     static final String ATTACHMENTS_AFTER_SEND_FAILED = "attachmentsAfterSendFailed";
-    /** The sent page's warnings that a repeat of the same form shows again, in their recorded order. */
+    /** The message was sent, but not to every recipient ticked: one is no longer an active provider. */
+    static final String RECIPIENTS_NOT_REACHED = "recipientsNotReached";
+    /**
+     * The sent page's warnings that a repeat of the same form shows again, in their recorded order.
+     * A new warning goes at the end, so a result saved before it was added still reads.
+     */
     private static final String[] AFTER_SEND_FAILURES = {
-            PATIENT_LINK_AFTER_SEND_FAILED, ATTACHMENTS_AFTER_SEND_FAILED, ARCHIVE_AFTER_SEND_FAILED};
-    /** The recorded warning digits at the start of a saved result's recipient part ({@link #savedResult}). */
-    private static final java.util.regex.Pattern AFTER_SEND_WARNINGS = java.util.regex.Pattern.compile("[01]{3}:");
+            PATIENT_LINK_AFTER_SEND_FAILED, ATTACHMENTS_AFTER_SEND_FAILED, ARCHIVE_AFTER_SEND_FAILED,
+            RECIPIENTS_NOT_REACHED};
+    /**
+     * The recorded warning digits at the start of a saved result's recipient part ({@link #savedResult}).
+     * A result saved before {@link #RECIPIENTS_NOT_REACHED} was added has three digits: a session
+     * can outlive a redeploy, so both are read.
+     */
+    private static final java.util.regex.Pattern AFTER_SEND_WARNINGS =
+            java.util.regex.Pattern.compile("([01]{3," + AFTER_SEND_FAILURES.length + "}):");
     private static final String SAVED_SEND_VERSION = "v2.";
 
     private boolean archiveRequested() {

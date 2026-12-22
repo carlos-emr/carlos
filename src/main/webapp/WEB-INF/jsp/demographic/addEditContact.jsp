@@ -129,11 +129,11 @@
                 </td>
             </tr>
             <tr bgcolor="#EEEEFF">
-                <td align="right"><b><fmt:message key="demographic.contactForm.province"/></b></td>
+                <td align="right"><label for="contactProvince"><b><fmt:message key="demographic.contactForm.province"/></b></label></td>
                 <td>
                     <c:set var="region" value="${empty contact.province and not (contact.id gt 0) ? 'ON' : contact.province}"/>
                     <c:set var="regionKey">,${region},</c:set>
-                    <select name="contact.province">
+                    <select name="contact.province" id="contactProvince">
                     <c:if test="${empty region or not fn:contains(',AB,BC,MB,NB,NL,NT,NS,NU,ON,PE,QC,SK,YT,US,', regionKey)}">
                         <option value="${carlos:forHtmlAttribute(region)}" selected>${carlos:forHtml(region)}</option>
                     </c:if>

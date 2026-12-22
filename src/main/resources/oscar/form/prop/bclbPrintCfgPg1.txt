@@ -190,7 +190,7 @@ c_newBornID     : left, 41, 88, 0, BaseFont.HELVETICA, 8
  comLabPlaHosp   : left, 383, 702, 0, BaseFont.HELVETICA, 8 , X
  comLabPlaHome   : left, 441, 702, 0, BaseFont.HELVETICA, 8 , X
  comLabPlaTran   : left, 497, 702, 0, BaseFont.HELVETICA, 8 , X
- comLabBirth     : left, 45, 700, 0, BaseFont.HELVETICA, 8 , _, 459, 744, 9
+ comLabBirth     : left, 45, 700, 0, BaseFont.HELVETICA, 8 , _, 459, 737, 9
  consultTo       : left, 95, 744, 0, BaseFont.HELVETICA, 7 
  conObste        : left, 44, 754, 0, BaseFont.HELVETICA, 8 , X
  conPedia        : left, 116, 754, 0, BaseFont.HELVETICA, 8 , X

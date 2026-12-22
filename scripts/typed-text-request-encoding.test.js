@@ -274,4 +274,3 @@ test('shouldIncludeContextPathEncodeParamsAndUseWindowOpen_inBcPathNetSearchRepo
   assert.match(page, /labReport = window\.open\('<%= request\.getContextPath\(\) %>\/lab\/CA\/BC\/ViewReport\?pid=' \+ encodeURIComponent\(pid\)/);
   assert.match(page, /if \(labReport\) \{\s*labReport\.focus\(\);\s*\}/);
 });
-

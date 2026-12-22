@@ -23,7 +23,10 @@
 package io.github.carlos_emr.carlos.demographic.cdsimport.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.carlos_emr.carlos.demographic.cdsimport.support.CdsImportException;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
@@ -146,6 +149,40 @@ class CdsRulesetFingerprintUnitTest {
                                         : url.openStream());
         assertThat(sent).hasValue((16L << 20) + 1);
         assertThat(larger.sha256()).matches("[0-9a-f]{64}").isNotEqualTo(original.sha256());
+    }
+
+    @Test
+    void shouldStop_whenAClassStreamMakesNoProgress() {
+        ClassLoader deployed = CdsImportJobService.class.getClassLoader();
+        var stalled =
+                new ByteArrayInputStream(new byte[] {1}) {
+                    @Override
+                    public synchronized int read(byte[] bytes, int offset, int length) {
+                        return pos++ == 0 ? 0 : -1;
+                    }
+                };
+        assertThatThrownBy(() -> CdsRulesetFingerprint.forClassLoader(deployed, url -> stalled))
+                .isInstanceOf(CdsImportException.class)
+                .hasMessage("IMPORT_RULESET_IMPLEMENTATION_UNAVAILABLE");
+    }
+
+    @Test
+    void shouldRefuseInconsistentBytes_forTheSameDeploymentClass() {
+        // This DAO is found by both the Cds*.class scan and the explicit native class list.
+        ClassLoader deployed = CdsImportJobService.class.getClassLoader();
+        String dao = BASE + "commn/dao/CdsExportPatientTableReadDao.class";
+        var reads = new AtomicInteger();
+        CdsRulesetFingerprint.NativeResourceOpener changing =
+                url -> {
+                    if (url.toExternalForm().endsWith(dao) && reads.incrementAndGet() == 2) {
+                        return InputStream.nullInputStream();
+                    }
+                    return url.openStream();
+                };
+        assertThatThrownBy(() -> CdsRulesetFingerprint.forClassLoader(deployed, changing))
+                .isInstanceOf(CdsImportException.class)
+                .hasMessage("IMPORT_RULESET_IMPLEMENTATION_UNAVAILABLE");
+        assertThat(reads).hasValue(2);
     }
 
     private static InputStream generated(long length, AtomicLong sent) {

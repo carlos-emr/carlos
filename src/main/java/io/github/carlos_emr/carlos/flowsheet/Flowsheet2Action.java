@@ -54,11 +54,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.apache.commons.io.FileUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.xmlbeans.XmlOptions;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.JDOMException;
-import org.jdom2.filter.Filters;
-import org.jdom2.output.XMLOutputter;
+import org.xml.sax.SAXException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
@@ -87,6 +83,9 @@ import io.github.carlos_emr.carlos.utility.JsonResponseWriter;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementFlowSheet;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.MeasurementTemplateFlowSheetConfig;
@@ -1093,7 +1092,7 @@ public class Flowsheet2Action extends ActionSupport {
         condition.setValue(request.getParameter("value"));
         warning.setRecommendationCondition(List.of(condition));
 
-        Element recommendation;
+        XmlElement recommendation;
         try {
             FlowsheetRuleValidator.validate(warning, measurement);
             recommendation = warning.getFlowsheetXML();
@@ -1101,7 +1100,7 @@ public class Flowsheet2Action extends ActionSupport {
             return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Invalid rule definition");
         }
         return saveRule(measurement, item -> {
-            Element rules = getOrAddChild(item, "rules");
+            XmlElement rules = getOrAddChild(item, "rules");
             recommendation.setNamespace(rules.getNamespace());
             recommendation.getChildren().forEach(child -> child.setNamespace(rules.getNamespace()));
             rules.addContent(recommendation);
@@ -1121,7 +1120,7 @@ public class Flowsheet2Action extends ActionSupport {
         target.setIndicationColor(indicator);
         target.setTargetConditions(List.of(condition));
 
-        Element targetCondition;
+        XmlElement targetCondition;
         try {
             FlowsheetRuleValidator.validate(target);
             targetCondition = condition.getFlowsheetXML();
@@ -1129,11 +1128,11 @@ public class Flowsheet2Action extends ActionSupport {
             return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Invalid rule definition");
         }
         return saveRule(measurement, item -> {
-            Element rules = getOrAddChild(item, "ruleset");
-            Element rule = rules.getChildren("rule", rules.getNamespace()).stream()
+            XmlElement rules = getOrAddChild(item, "ruleset");
+            XmlElement rule = rules.getChildren("rule", rules.getNamespace()).stream()
                     .filter(candidate -> indicator.equals(candidate.getAttributeValue("indicationColor")))
                     .findFirst().orElseGet(() -> {
-                        Element newRule = new Element("rule", rules.getNamespace()).setAttribute("indicationColor", indicator);
+                        XmlElement newRule = new XmlElement("rule", rules.getNamespace()).setAttribute("indicationColor", indicator);
                         rules.addContent(newRule);
                         return newRule;
                     });
@@ -1142,7 +1141,7 @@ public class Flowsheet2Action extends ActionSupport {
         });
     }
 
-    private String saveRule(String measurement, Consumer<Element> update) throws IOException {
+    private String saveRule(String measurement, Consumer<XmlElement> update) throws IOException {
         int id;
         try {
             id = Integer.parseInt(request.getParameter("flowsheetId"));
@@ -1157,24 +1156,24 @@ public class Flowsheet2Action extends ActionSupport {
             return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
         }
 
-        Document document;
+        XmlDocument document;
         try {
-            document = XmlUtils.createSecureSAXBuilder().build(new StringReader(flowsheet.getXmlContent()));
-        } catch (JDOMException | IOException e) {
+            document = XmlUtils.createSecureXmlTreeParser().parse(new StringReader(flowsheet.getXmlContent()));
+        } catch (SAXException | IOException e) {
             return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
         }
-        Element root = document.getRootElement();
+        XmlElement root = document.getRootElement();
         if (!"flowsheet".equals(root.getName())) {
             return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Unable to read flowsheet definition");
         }
-        for (Element item : root.getDescendants(Filters.element("item", root.getNamespace()))) {
+        for (XmlElement item : root.getDescendants("item", root.getNamespace())) {
             if (measurement != null && measurement.equals(item.getAttributeValue("measurement_type"))) {
                 try {
                     update.accept(item);
                 } catch (IllegalArgumentException e) {
                     return ruleSaveFailure(HttpServletResponse.SC_BAD_REQUEST, "Invalid rule definition");
                 }
-                flowsheet.setXmlContent(new XMLOutputter().outputString(document));
+                flowsheet.setXmlContent(document.toXml(XmlFormat.raw()));
                 flowsheetUserCreatedDao.merge(flowsheet);
                 ObjectNode json = objectMapper.createObjectNode().put("success", true);
                 writeJsonResponse(json);
@@ -1184,10 +1183,10 @@ public class Flowsheet2Action extends ActionSupport {
         return ruleSaveFailure(HttpServletResponse.SC_NOT_FOUND, "Flowsheet item not found");
     }
 
-    private static Element getOrAddChild(Element parent, String name) {
-        Element child = parent.getChild(name, parent.getNamespace());
+    private static XmlElement getOrAddChild(XmlElement parent, String name) {
+        XmlElement child = parent.getChild(name, parent.getNamespace());
         if (child == null) {
-            child = new Element(name, parent.getNamespace());
+            child = new XmlElement(name, parent.getNamespace());
             parent.addContent(child);
         }
         return child;

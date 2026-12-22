@@ -240,7 +240,7 @@ public class MDSSegmentData {
      * and the first caret ({@code "XFKGLU^Glucose"} names {@code "FKGLU"}), or the whole remainder when
      * an imported identifier has no caret.
      */
-    private static String mnemonicOf(String observationIdentifier) {
+    public static String mnemonicOf(String observationIdentifier) {
         if (observationIdentifier.length() < 2) {
             return "";
         }

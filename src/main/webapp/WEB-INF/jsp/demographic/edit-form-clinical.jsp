@@ -211,17 +211,21 @@
     final String hasPrimary = "Has Primary Care Physician";
     final String empStatus = "Employment Status";
     boolean hasDemoExt = (demographicExt != null && !demographicExt.trim().isEmpty());
+    // As in OSCAR 19: showPrimaryCarePhysicianCheck and showEmploymentStatus show these two selects,
+    // and each reads the value stored under its name without spaces, the name the select posts.
+    // This block read neither (it looped over propDemoExt before filling it, with underscored
+    // keys), so the selects always opened on N/A and every save wrote N/A over the stored answer
+    // (#6919). showEmploymentStatusOnAddEdit, the name these pages used, is still honoured.
     boolean hasHasPrimary = (oscarProps != null && oscarProps.isPropertyActive("showPrimaryCarePhysicianCheck"));
-    boolean hasEmpStatus = (oscarProps != null && oscarProps.isPropertyActive("showEmploymentStatusOnAddEdit"));
-    if (hasDemoExt && propDemoExt != null) {
-        for (String item : propDemoExt) {
-            if (hasPrimary.equals(item)) {
-                hasPrimaryCarePhysician = org.apache.commons.lang3.StringUtils.defaultString(demoExt.get(hasPrimary.replace(" ", "_")), "N/A");
-            }
-            if (empStatus.equals(item)) {
-                employmentStatus = org.apache.commons.lang3.StringUtils.defaultString(demoExt.get(empStatus.replace(" ", "_")), "N/A");
-            }
-        }
+    boolean hasEmpStatus = (oscarProps != null && (oscarProps.isPropertyActive("showEmploymentStatus")
+            || oscarProps.isPropertyActive("showEmploymentStatusOnAddEdit")));
+    if (hasHasPrimary && demoExt != null
+            && org.apache.commons.lang3.StringUtils.isNotBlank(demoExt.get(hasPrimary.replace(" ", "")))) {
+        hasPrimaryCarePhysician = demoExt.get(hasPrimary.replace(" ", ""));
+    }
+    if (hasEmpStatus && demoExt != null
+            && org.apache.commons.lang3.StringUtils.isNotBlank(demoExt.get(empStatus.replace(" ", "")))) {
+        employmentStatus = demoExt.get(empStatus.replace(" ", ""));
     }
     if (demographicExt != null && !demographicExt.isEmpty()) {
         propDemoExt = demographicExt.split("\\|");
@@ -244,9 +248,6 @@
     }
     public String isProgramSelected(List<Admission> admissions, Integer programId) {
         return DemographicEditHelper.isProgramSelected(admissions, programId);
-    }
-    public int timeStrToMins(String timeStr) {
-        return DemographicEditHelper.timeStrToMins(timeStr);
     }
 %>
 <%
@@ -979,13 +980,13 @@
                                                                                     <c:if test="${ not empty patientConsent and not empty patientConsent.optout }">
                                                                                         <c:choose>
                                                                                             <c:when test="${ patientConsent.optout }">
-                                                                                                <div id="consentDate_${consentType.type}"
+                                                                                                <div id="consentDate_${carlos:forHtmlAttribute(consentType.type)}"
                                                                                                      style="color:red;white-space:nowrap;">
                                                                                                     Opted Out:${carlos:forHtml(patientConsent.optoutDate)}
                                                                                                 </div>
                                                                                             </c:when>
                                                                                             <c:otherwise>
-                                                                                                <div id="consentDate_${consentType.type}"
+                                                                                                <div id="consentDate_${carlos:forHtmlAttribute(consentType.type)}"
                                                                                                      style="color:green;white-space:nowrap;">
                                                                                                     Consented:${carlos:forHtml(patientConsent.consentDate)}
                                                                                                 </div>
@@ -1003,17 +1004,17 @@
                                                                                     <fieldset>
                                                                                         <legend class="visually-hidden">${carlos:forHtml(consentType.name)}</legend>
                                                                                         <input type="radio"
-                                                                                               name="${ consentType.type }"
-                                                                                               id="optin_${ consentType.type }"
+                                                                                               name="${carlos:forHtmlAttribute(consentType.type)}"
+                                                                                               id="optin_${carlos:forHtmlAttribute(consentType.type)}"
                                                                                                value="0"
                                                                                                 <c:if test="${ not empty patientConsent and not empty patientConsent.optout and not patientConsent.optout }">
                                                                                                     ${carlos:forHtml('checked')}
                                                                                                 </c:if>
                                                                                         />
-                                                                                        <label for="optin_${ consentType.type }"><fmt:message key="demographic.demographiceditdemographic.optIn"/></label>
+                                                                                        <label for="optin_${carlos:forHtmlAttribute(consentType.type)}"><fmt:message key="demographic.demographiceditdemographic.optIn"/></label>
                                                                                         <input type="radio"
-                                                                                               name="${ consentType.type }"
-                                                                                               id="optout_${ consentType.type }"
+                                                                                               name="${carlos:forHtmlAttribute(consentType.type)}"
+                                                                                               id="optout_${carlos:forHtmlAttribute(consentType.type)}"
                                                                                                value="1"
                                                                                                 <c:if test="${ not empty patientConsent and not empty patientConsent.optout and patientConsent.optout }">
                                                                                                     ${carlos:forHtml('checked')}
@@ -1028,14 +1029,14 @@
 
                                                                                             <%-- Was this consent set by the user? Or by the database?  --%>
                                                                                         <input type="hidden"
-                                                                                               name="consentPreset_${consentType.type}"
-                                                                                               id="consentPreset_${consentType.type}"
+                                                                                               name="consentPreset_${carlos:forHtmlAttribute(consentType.type)}"
+                                                                                               id="consentPreset_${carlos:forHtmlAttribute(consentType.type)}"
                                                                                                value="${ not empty patientConsent }"/>
 
                                                                                             <%-- This consent will be labeled for delete when the clear button is clicked. --%>
                                                                                         <input type="hidden"
-                                                                                               name="deleteConsent_${consentType.type}"
-                                                                                               id="deleteConsent_${consentType.type}"
+                                                                                               name="deleteConsent_${carlos:forHtmlAttribute(consentType.type)}"
+                                                                                               id="deleteConsent_${carlos:forHtmlAttribute(consentType.type)}"
                                                                                                value="0"/>
                                                                                     </fieldset>
                                                                                 </td>

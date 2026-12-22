@@ -32,6 +32,11 @@ const { runWorkflow } = require('./lib/workflow-session');
 
 const NAME = 'ws-rest-auth-csrf-path-hardening';
 
+// nginx's own 400 page, which ModSecurity's request-body rules answer with; never Tomcat's.
+function isFrontDoorBodyRefusal(status, body) {
+  return status === 400 && /<title>400 Bad Request<\/title>/.test(body || '') && /<center>nginx<\/center>/i.test(body || '');
+}
+
 async function workflow(s) {
   const { config, context } = s;
   const appUrl = (route) => h.appUrl(config.baseUrl, route);
@@ -60,9 +65,12 @@ async function workflow(s) {
       const status = response.status();
       const body = await response.text();
       await response.dispose();
-      // Behind nginx/ModSecurity, text/plain or broken bodies may be blocked at front door with 403;
-      // anything reaching Tomcat must answer uniform 401 without parser diagnostics.
-      const acceptable = status === 401 || (config.expectFrontDoor && h.isWafPage(status, body));
+      // Behind nginx/ModSecurity, text/plain or broken bodies may be blocked at front door with 403,
+      // and an unparseable XML body is refused 400 by rule 200002 (REQBODY_ERROR, #6678/#6891)
+      // before it reaches Tomcat; anything reaching Tomcat must answer uniform 401 without parser
+      // diagnostics.
+      const acceptable = status === 401
+        || (config.expectFrontDoor && (h.isWafPage(status, body) || (opts.data !== undefined && isFrontDoorBodyRefusal(status, body))));
       h.assert(acceptable, `${label}: expected HTTP 401, got HTTP ${status}`);
       h.assert(!/JAXBException|Wstx|JsonParseException|Expected elements/i.test(body),
         `${label}: response leaked parser diagnostics`);

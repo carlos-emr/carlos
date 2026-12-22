@@ -1272,15 +1272,4 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
         String trimmed = colour.trim();
         return trimmed.matches("#[0-9A-Fa-f]{3,8}|[A-Za-z]{1,32}") ? trimmed : "";
     }
-
-    String wrapWithSpanIfNotNull(String s, String colour) {
-        String ret = "";
-        if (s != null) {
-            String safeColour = cssColour(colour);
-            String styleAttr = safeColour.isEmpty() ? "" : " style='color:" + SafeEncode.forHtmlAttribute(safeColour) + "'";
-            ret = "<span" + styleAttr + ">" + SafeEncode.forHtmlContent(s) + "</span> <br/>";
-        }
-        return ret;
-    }
-
 %>

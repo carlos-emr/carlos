@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Inbound fax inbox lifecycle test: takes an inbound fax that the scheduler
 // has imported and left UNCLAIMED (see backbone-loopback.js, which must run
 // first to produce one), then drives the real provider workflow through the

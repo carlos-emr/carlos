@@ -48,6 +48,7 @@ import io.github.carlos_emr.carlos.commn.model.WorkFlow;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
+import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
@@ -144,6 +145,18 @@ class PreventionOperationsTest {
                 Map.entry("dateText", "2025-10-01"), Map.entry("status", "given"), Map.entry("providerNumber", "202"),
                 Map.entry("provider", "FAKE-Jones, Dana"), Map.entry("nextDate", LocalDate.of(2026, 10, 1)), Map.entry("never", false),
                 Map.entry("extension.lot", "FAKE-L1")));
+    }
+
+    /** As {@code PreventionDisplayConfig} describes a vaccine that the catalogue has under one name with several codes. */
+    @Test
+    void shouldKeepRecordedVaccine_whenItsCatalogueCodeIsUncertain() throws Exception {
+        when(catalogue.find("FAKE-DTaP")).thenReturn(Map.of("name", "FAKE-DTaP", "desc", PreventionDisplayConfig.CATALOGUE_WARNING, "layout", "injection",
+                "resultDesc", "", "showIfMinRecordNum", "1", "catalogueUncertain", "true"));
+        chart(prevention(1, "FAKE-DTaP", LocalDate.of(2025, 1, 1), "202"));
+
+        assertThat(read("name", Map.of("category", "immunization"))).containsExactly("FAKE-DTaP");
+        assertThat(read("status", Map.of())).containsExactly("given");
+        assertThat(read("id", Map.of("category", "screening"))).isEmpty();
     }
 
     @Test

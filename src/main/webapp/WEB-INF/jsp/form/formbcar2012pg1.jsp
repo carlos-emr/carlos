@@ -113,6 +113,7 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/jquery.are-you-sure.js"></script>
 
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
         <script type="text/javascript">
 
 
@@ -606,7 +607,7 @@
        adding a calendar a matter of 1 or 2 lines of code. -->
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <style type="text/css">
             <!--
             .demo {
@@ -1468,7 +1469,7 @@
 
                 <td><input type="text" name="pg1_deliType1" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType1", "")) %>" @oscar.formDB/>
                 </td>
 

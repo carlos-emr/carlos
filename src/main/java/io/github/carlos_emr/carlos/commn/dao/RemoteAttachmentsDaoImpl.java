@@ -52,12 +52,4 @@ public class RemoteAttachmentsDaoImpl extends AbstractDaoImpl<RemoteAttachments>
         query.setParameter(1, demoNo);
         return query.getResultList();
     }
-
-    @Override
-    public List<RemoteAttachments> findByDemoNoAndMessageId(Integer demographicNo, Integer messageId) {
-        Query query = createQuery("a", "a.demographicNo = ?1 and a.messageId = ?2");
-        query.setParameter(1, demographicNo);
-        query.setParameter(2, messageId);
-        return query.getResultList();
-    }
 }

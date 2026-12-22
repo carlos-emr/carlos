@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/web/ReconcileEReferralCorrection2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 88,
+    "lines": 20.45,
+    "instructions": 21.95,
+    "branches": 6.52,
+    "sourceBlob": "29e1ec749eddf92ff4f4a477f96837071aeaf3d6"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

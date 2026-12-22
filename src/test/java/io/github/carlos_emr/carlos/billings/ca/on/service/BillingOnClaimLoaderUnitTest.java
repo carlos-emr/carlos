@@ -359,10 +359,14 @@ class BillingOnClaimLoaderUnitTest {
         ReflectionTestUtils.setField(item, "id", 10);
         item.setFee("12.34");
         item.setServiceCount("1");
+        BillingONItem fractional = new BillingONItem();
+        ReflectionTestUtils.setField(fractional, "id", 11);
+        fractional.setFee("18.51");
+        fractional.setServiceCount("1.5");
         when(clinicLocationDao.searchVisitLocation("1234")).thenReturn("Owned clinic");
         when(dao.findByMagic2(anyList(), any(), any(), any(), any(), any(), anyList(),
                 any(), any(), any(), any(), any(), any()))
-                .thenReturn(List.of(new Object[]{located, item}, new Object[]{missing, item}));
+                .thenReturn(List.of(new Object[]{located, item}, new Object[]{missing, fractional}));
 
         for (String direction : List.of("asc", "desc")) {
             List<BillingClaimHeaderDto> rows = loader.getBillWithSorting(
@@ -372,7 +376,9 @@ class BillingOnClaimLoaderUnitTest {
                     .containsExactlyElementsOf(direction.equals("asc") ? List.of("2", "1") : List.of("1", "2"));
             BillingClaimHeaderDto row = rows.stream().filter(r -> r.id().equals("1")).findFirst().orElseThrow();
             assertThat(row.facilityNumber()).isEqualTo("Owned clinic");
-            assertThat(row.numItems()).isEqualTo(1);
+            assertThat(row.numItems()).isEqualByComparingTo(BigDecimal.ONE);
+            assertThat(rows.stream().filter(r -> r.id().equals("2")).findFirst().orElseThrow().numItems())
+                    .isEqualByComparingTo("1.5");
             assertThat(row.cashTotal()).isEqualByComparingTo(BigDecimal.ZERO);
             assertThat(row.debitTotal()).isEqualByComparingTo(BigDecimal.ZERO);
         }

@@ -26,6 +26,8 @@ const { runWorkflow, expectValue } = require('./lib/workflow-session');
 const { INBOX_LINK } = require('./messenger-demographic-link-playwright-checks');
 
 const TIMEOUT = 30000;
+/** The label the attachment window carries while Attach closes it (see h.excuseAbandonedScriptLoads). */
+const CLOSING_WINDOW = 'messenger-attachments-closing-window';
 
 async function settle(page) {
   await page.waitForLoadState('domcontentloaded', { timeout: TIMEOUT });
@@ -335,6 +337,8 @@ async function workflow(s) {
       if (request.method() === 'POST' && new URL(request.url()).pathname.endsWith('/messenger/Doc2PDF')) posts.push(request.postData() || '');
     };
     const since = s.recorder.requestFailures.length;
+    // Labelled apart so that only the closing window's abandoned loads can be excused below.
+    h.relabelStrictPage(attach, CLOSING_WINDOW);
     s.context.on('request', onRequest);
     try {
       await Promise.all([
@@ -345,13 +349,9 @@ async function workflow(s) {
     // Wait for the refreshed compose page first, so every request event of the closed
     // window has been delivered before the aborts are consumed.
     await compose.locator('#pdf-attachment-indicator').waitFor({ state: 'visible' });
-    // The result page closes its own window at once, which cancels that page's csrfguard
-    // script load; consume exactly those aborts.
-    for (let i = s.recorder.requestFailures.length - 1; i >= since; i--) {
-      const entry = s.recorder.requestFailures[i];
-      if (entry.label === 'messenger-attachments' && entry.resourceType === 'script' && entry.errorText === 'net::ERR_ABORTED'
-        && new URL(entry.url).pathname.endsWith('/csrfguard')) s.recorder.requestFailures.splice(i, 1);
-    }
+    // The result page closes its own window at once, which abandons that page's script loads
+    // (csrfguard, and since #7156 the logout broadcast script); excuse only those proven abandoned.
+    h.excuseAbandonedScriptLoads(s.recorder, since, CLOSING_WINDOW);
     // One request carries both keys; the server renders each ticked item.
     const body = posts.length === 1 ? new URLSearchParams(posts[0]) : null;
     h.assert(body && JSON.stringify(body.getAll('item')) === JSON.stringify(['demographic', 'prescriptions'])

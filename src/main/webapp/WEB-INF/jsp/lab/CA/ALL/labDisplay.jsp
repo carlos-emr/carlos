@@ -462,7 +462,7 @@ if (securityInfoManager.hasPrivilege(loggedInInfo, "_tickler", "r", demoI) && is
 <html lang="<%= SafeEncode.forHtmlAttribute(LocaleUtils.resolveBundleLocale(request).toLanguageTag()) %>">
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+    <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     <title><%=SafeEncode.forHtml(handler.getPatientName()) + " Lab Results"%>
     </title>
 
@@ -2582,10 +2582,10 @@ input[id^='acklabel_']{
                 }
 
                 String lineClass = "NormalRes";
-                String abnormal = handler.getOBXAbnormalFlag(j, k);
-                if (abnormal != null && abnormal.startsWith("L")) {
+                String abnormal = MessageHandler.measurementFlag(handler, j, k, handler.getOBXAbnormalFlag(j, k));
+                if ("L".equals(abnormal)) {
                     lineClass = "HiLoRes";
-                } else if (abnormal != null && (abnormal.equals("A") || abnormal.startsWith("H") || handler.isOBXAbnormal(j, k))) {
+                } else if ("A".equals(abnormal)) {
                     lineClass = "AbnormalRes";
                 }
 
@@ -3226,20 +3226,6 @@ input[id^='acklabel_']{
 
 </body>
 </html>
-<%!
-    public String[] divideStringAtFirstNewline(String s) {
-        int i = s.indexOf("<br />");
-        String[] ret = new String[2];
-        if (i == -1) {
-            ret[0] = new String(s);
-            ret[1] = null;
-        } else {
-            ret[0] = s.substring(0, i);
-            ret[1] = s.substring(i + 6);
-        }
-        return ret;
-    }
-%>
 <%--
    AD Address
    CE Coded Entry

@@ -750,7 +750,7 @@ public class CdsExportDataSummaryReadDao {
      * Exact key values: integers as Long, character keys as their stored text. A part of a key can be empty text: an answer
      * of the form engine that stands in no table of the form has an empty row key.
      */
-    private static List<Object> key(Plan plan, Object[] row, int offset) {
+    static List<Object> key(Plan plan, Object[] row, int offset) {
         var key = new ArrayList<Object>();
         for (int i = 0; i < plan.keys().size(); i++) {
             Object value = row[offset + i];

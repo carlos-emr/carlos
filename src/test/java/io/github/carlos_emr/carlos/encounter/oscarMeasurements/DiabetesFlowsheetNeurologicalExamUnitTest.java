@@ -25,9 +25,9 @@ package io.github.carlos_emr.carlos.encounter.oscarMeasurements;
 
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.filter.Filters;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -71,7 +71,7 @@ class DiabetesFlowsheetNeurologicalExamUnitTest {
     @ValueSource(strings = {"omdDiabetesFlowsheet.xml", "diabetesQueensFlowsheet.xml", "diabetesFlowsheet.xml"})
     @DisplayName("should label FTLS as the 10g monofilament exam without mentioning the tuning fork")
     void shouldRelabelMonofilamentItem_forEveryDiabetesFlowsheet(String resource) throws Exception {
-        Element ftls = findItem(parse(resource), "FTLS").orElseThrow();
+        XmlElement ftls = findItem(parse(resource), "FTLS").orElseThrow();
 
         assertThat(ftls.getAttributeValue("display_name")).isEqualTo(FTLS_LABEL);
         assertThat(ftls.getAttributeValue("guideline")).doesNotContainIgnoringCase("tuning fork");
@@ -81,13 +81,13 @@ class DiabetesFlowsheetNeurologicalExamUnitTest {
     @ValueSource(strings = {"omdDiabetesFlowsheet.xml", "diabetesQueensFlowsheet.xml", "diabetesFlowsheet.xml"})
     @DisplayName("should add the NRTF tuning fork item and its measurement definition")
     void shouldDefineTuningForkItem_forEveryDiabetesFlowsheet(String resource) throws Exception {
-        Element root = parse(resource);
+        XmlElement root = parse(resource);
 
-        Element item = findItem(root, "NRTF").orElseThrow();
+        XmlElement item = findItem(root, "NRTF").orElseThrow();
         assertThat(item.getAttributeValue("display_name")).isEqualTo(NRTF_LABEL);
         assertThat(item.getAttributeValue("value_name")).isEqualTo("Normal");
 
-        Element definition = root.getChildren("measurement").stream()
+        XmlElement definition = root.getChildren("measurement").stream()
                 .filter(m -> "NRTF".equals(m.getAttributeValue("type")))
                 .findFirst()
                 .orElseThrow();
@@ -98,7 +98,7 @@ class DiabetesFlowsheetNeurologicalExamUnitTest {
     @Test
     @DisplayName("should warn in the OMD flowsheet when the tuning fork exam is overdue or never done")
     void shouldCarryOverdueRules_forOmdTuningForkItem() throws Exception {
-        Element item = findItem(parse("omdDiabetesFlowsheet.xml"), "NRTF").orElseThrow();
+        XmlElement item = findItem(parse("omdDiabetesFlowsheet.xml"), "NRTF").orElseThrow();
 
         List<String> conditionParams = item.getChild("rules").getChildren("recommendation").stream()
                 .map(rec -> rec.getChild("condition"))
@@ -170,18 +170,18 @@ class DiabetesFlowsheetNeurologicalExamUnitTest {
                 .doesNotContain("(`id`");
     }
 
-    private static Element parse(String resource) throws Exception {
+    private static XmlElement parse(String resource) throws Exception {
         try (InputStream in = DiabetesFlowsheetNeurologicalExamUnitTest.class
                 .getResourceAsStream(FLOWSHEET_DIR + resource)) {
             assertThat(in).as(resource + " must be on the classpath").isNotNull();
-            Document document = XmlUtils.createSecureSAXBuilder().build(in);
+            XmlDocument document = XmlUtils.createSecureXmlTreeParser().parse(in);
             return document.getRootElement();
         }
     }
 
     /** Items sit directly under the root or inside {@code <header>} groups, depending on the variant. */
-    private static Optional<Element> findItem(Element root, String measurementType) {
-        for (Element item : root.getDescendants(Filters.element("item"))) {
+    private static Optional<XmlElement> findItem(XmlElement root, String measurementType) {
+        for (XmlElement item : root.getDescendants("item", XmlNamespace.NONE)) {
             if (measurementType.equals(item.getAttributeValue("measurement_type"))) {
                 return Optional.of(item);
             }

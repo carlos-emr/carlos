@@ -1,0 +1,85 @@
+version = 1
+
+# When tables overlap, the last match wins. A file's own SPDX line wins unless the
+# table says "override".
+
+# Default: scripts from the OSCAR project, 2001 to 2020.
+[[annotations]]
+path = "**"
+SPDX-FileCopyrightText = "2001-2020 Department of Family Medicine, McMaster University, and other OSCAR contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# 2021 to 2025, including the DrugRef data.
+[[annotations]]
+path = [
+  "updates/update-2021*", "updates/update-2022*", "updates/update-2023*", "updates/update-2024*",
+  "updates/update-2025*", "updates/update-*-2025-*", "updates/formRourke20*",
+  "firstNationCommunities_lu_list.sql", "development-drugref.sql",
+]
+SPDX-FileCopyrightText = "2021-2025 OSCAR, OpenO EMR and OpenOSP contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# January 2026.
+[[annotations]]
+path = "updates/update-2026-01*"
+SPDX-FileCopyrightText = "2026 Magenta Health"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# February 2026 onward.
+[[annotations]]
+path = [
+  "updates/update-2026-02*", "updates/update-2026-03*", "updates/update-2026-04*", "updates/update-2026-05*",
+  "updates/update-2026-06*", "updates/update-2026-07*", "updates/update-2026-08*", "updates/update-2026-09*",
+  "updates/README.md", "build-demo.sh", "collation-policy.json", "drugref/**", "schema-contract/**", "REUSE.toml",
+]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# These say "version 2 or later" in their own words, which the tool cannot read.
+[[annotations]]
+path = ["importCPP.*", "importCasemgmt.*"]
+SPDX-FileCopyrightText = "2001-2002 Department of Family Medicine, McMaster University"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+[[annotations]]
+path = "OfficeCodes.sql"
+SPDX-FileCopyrightText = "2012 Peter Hutten-Czapski"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Migrations are checksummed by Flyway and cannot be edited.
+[[annotations]]
+path = "migration/**"
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Migrations built from the OSCAR schema and seed data.
+[[annotations]]
+path = ["migration/common/V1__*", "migration/on/V1.0.1__*", "migration/bc/V1.0.1__*"]
+SPDX-FileCopyrightText = [
+  "2001-2020 Department of Family Medicine, McMaster University, and other OSCAR contributors",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-2.0-or-later"
+
+# Our SQL carrying code lists or fee schedules from others. "override" because the tool
+# mistakes a diagnosis name in the seed data for a copyright notice.
+[[annotations]]
+path = [
+  "migration/on/V1.0.2__*", "migration/bc/V1.0.2__*", "migration/common/V1.0.5__*", "migration/bc/V1.0.6__*",
+]
+precedence = "override"
+SPDX-FileCopyrightText = [
+  "2001-2020 Department of Family Medicine, McMaster University, and other OSCAR contributors",
+  "2026 CARLOS Contributors",
+]
+SPDX-License-Identifier = "GPL-2.0-or-later AND LicenseRef-Third-Party-Data-Unreviewed"
+
+[[annotations]]
+path = ["migration/on/V1.0.34__*", "migration/bc/V1.0.59.70__*"]
+SPDX-FileCopyrightText = "2026 CARLOS Contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later AND LicenseRef-Third-Party-Data-Unreviewed"
+
+[[annotations]]
+path = "newBillingDiagnosticCodes.sql"
+SPDX-FileCopyrightText = "2001-2020 Department of Family Medicine, McMaster University, and other OSCAR contributors"
+SPDX-License-Identifier = "GPL-2.0-or-later AND LicenseRef-Third-Party-Data-Unreviewed"

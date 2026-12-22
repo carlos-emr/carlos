@@ -53,6 +53,8 @@ permissions:
 
 env:
   SONAR_SCANNER_VERSION: '5.7.0.6970'
+  # Bump when SonarCloud updates server-side analyzer packages to refresh the push cache.
+  SONAR_CACHE_REVISION: 'v1'
 
 jobs:
   build:
@@ -109,14 +111,16 @@ jobs:
         run: python3 scripts/sonar_reliability_report.py
 
       - name: Cache SonarCloud packages (push)
-        # Keyed only on the scanner version (not pom.xml) and saved only on branch
-        # pushes so PRs do not write 600+ MB per-branch caches that evict Linux-maven-*.
+        # Keyed on scanner version + explicit cache revision (not pom.xml) and saved
+        # only on branch pushes so PRs do not write 600+ MB per-branch caches that
+        # evict Linux-maven-*.
         if: github.event_name == 'push'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .sonar-cache
-          key: ${{ runner.os }}-sonar-${{ env.SONAR_SCANNER_VERSION }}
+          key: ${{ runner.os }}-sonar-${{ env.SONAR_SCANNER_VERSION }}-${{ env.SONAR_CACHE_REVISION }}
           restore-keys: |
+            ${{ runner.os }}-sonar-${{ env.SONAR_SCANNER_VERSION }}-
             ${{ runner.os }}-sonar-
 
       - name: Restore SonarCloud packages (pull request)
@@ -124,8 +128,9 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .sonar-cache
-          key: ${{ runner.os }}-sonar-${{ env.SONAR_SCANNER_VERSION }}
+          key: ${{ runner.os }}-sonar-${{ env.SONAR_SCANNER_VERSION }}-${{ env.SONAR_CACHE_REVISION }}
           restore-keys: |
+            ${{ runner.os }}-sonar-${{ env.SONAR_SCANNER_VERSION }}-
             ${{ runner.os }}-sonar-
 
       - name: Prepare SonarCloud cache directory

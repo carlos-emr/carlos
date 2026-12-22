@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/messenger/data/MsgMessageData.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 146,
+    "executableLines": 147,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "e2e0c16613ecad977465d9a53e2c714dfb3ea720"
+    "sourceBlob": "eb91d11e5a5422fc3bfef0fdabd95cd8da4a675a"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Python dependencies of the scripts in scripts/ci, hash-pinned so the CI
 # install is reproducible and tamper-evident (pip --require-hashes).
 # Update the version and the wheel hash together:

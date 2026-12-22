@@ -81,6 +81,16 @@ class PreventionPrintPdfUnitTest extends CarlosUnitTestBase {
     }
 
     @Test
+    void shouldPrintTheOriginalNameDateAndWarning_evenWithoutComments() throws Exception {
+        var entry = new Entry("2024-10-01", "44 years", "0", null, null, null,
+                null, null, null, null, null, null);
+        var section = new Section("Generic influenza", false, false, List.of(entry), true);
+        String text = print(new Printout(patient, null, true, List.of(section))).replaceAll("\\s+", " ");
+        assertThat(text).containsOnlyOnce("Generic influenza").containsOnlyOnce("2024-10-01")
+                .containsOnlyOnce("Catalogue match uncertain. Check the original record.");
+    }
+
+    @Test
     @DisplayName("should print every entry, with immunizations before screenings")
     void shouldPrintEverySection_withImmunizationsBeforeScreenings() throws Exception {
         Entry flu = new Entry("2025-10-01", "45 years", "3", null, null, null, "left deltoid", "Sanofi Pasteur",
