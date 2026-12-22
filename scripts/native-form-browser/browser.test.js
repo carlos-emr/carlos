@@ -9,6 +9,7 @@
  * Needs Playwright with Chromium. CARLOS, Tomcat and a database are not needed.
  */
 const assert = require('node:assert/strict');
+const os = require('node:os');
 const path = require('node:path');
 const {after, afterEach, before, describe, it} = require('node:test');
 const {chromium} = require('playwright');
@@ -1615,7 +1616,9 @@ function largeForm(size) {
 describe('large forms', () => {
     it('opens 2,000 questions in less than a second of work and follows an edit in less than 50 ms', async context2 => {
         const page = await openData(largeForm(1));
-        // Everything the page does is measured in processor time. On a busy machine the clock tells of the other work there.
+        // Processor time decides this test, because on a busy machine the clock tells of the other work there.
+        // It does not show waiting, and what is promised is the wait: under a second to open, under 50 ms after an edit.
+        // So the clock is printed with the load of the machine. Only a run on a quiet machine shows that the promise is kept.
         const session = await context.newCDPSession(page);
         await session.send('Performance.enable', {timeDomain: 'threadTicks'});
         const worked = async work => {
@@ -1630,9 +1633,10 @@ describe('large forms', () => {
         });
         const clocked = await page.evaluate(() => performance.getEntriesByName('native-form')[0].duration);
         assert.equal(await page.locator('.nf-question').count(), 2000);
-        const edits = [];
+        const [edits, waits] = [[], []];
         const edit = async () => {
-            for (let index = 0; index < 30; index++) edits.push(await worked(() => page.evaluate(async text => {
+            for (let index = 0; index < 30; index++) edits.push(await worked(async () => waits.push(await page.evaluate(async text => {
+                const from = performance.now();
                 const input = document.querySelector('[data-item=q2]');
                 input.value = text;
                 input.dispatchEvent(new Event('input', {bubbles: true}));
@@ -1640,15 +1644,16 @@ describe('large forms', () => {
                 // What measures the page happens in the next frame.
                 await new Promise(resolve => { requestAnimationFrame(resolve); });
                 document.body.getBoundingClientRect();
-            }, String(index))));
+                return performance.now() - from;
+            }, String(index)))));
         };
         await edit();
         await page.locator('[role=tab]').last().click();
         await page.waitForTimeout(300);
         await edit();
-        edits.sort((one, other) => one - other);
-        const typical = edits[Math.floor(edits.length / 2)];
-        context2.diagnostic(`first render ${opening.toFixed(0)} ms (${clocked.toFixed(0)} ms by the clock), edit median ${typical.toFixed(1)} ms, slowest ${edits.at(-1).toFixed(1)} ms`);
+        const [typical, waited] = [edits, waits].map(times => times.sort((one, other) => one - other)[Math.floor(times.length / 2)]);
+        context2.diagnostic(`checked, processor time: first render ${opening.toFixed(0)} ms, median edit ${typical.toFixed(1)} ms, slowest ${edits.at(-1).toFixed(1)} ms`);
+        context2.diagnostic(`not checked, clock: first render ${clocked.toFixed(0)} ms, median edit ${waited.toFixed(1)} ms, slowest ${waits.at(-1).toFixed(1)} ms; load ${os.loadavg()[0].toFixed(1)} on ${os.cpus().length} processors`);
         assert.ok(opening < 1000, 'first render took ' + opening);
         assert.ok(typical < 50, 'an edit took ' + typical);
     });
