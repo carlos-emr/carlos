@@ -1,0 +1,106 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.encounter.data;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.carlos_emr.carlos.encounter.data.EctFormData.Completion;
+import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
+import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
+import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.util.List;
+import java.util.Locale;
+import java.util.ResourceBundle;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+@Tag("unit")
+@DisplayName("Saved forms for the older pages")
+class EctFormDataHistoryUnitTest extends CarlosUnitTestBase {
+    private final FakeForms site = new FakeForms();
+
+    @BeforeEach
+    void registerHistory() {
+        site.register("FAKE visit", "/form/visit", "formVisit", 10);
+        site.row("formVisit", 20, "2021-01-15");
+        site.row("formVisit", 21, "2021-06-15");
+        registerMock(FormHistory.class, site.history());
+    }
+
+    private PatientForm[] records() {
+        return EctFormData.getPatientFormsFromLocalAndRemote(site.user, "7", "formVisit");
+    }
+
+    @Test
+    void shouldListRecordsOfThisChart_withoutThoseOfMergedCharts() {
+        site.merged.put(7, List.of(8));
+        site.row(8, "formVisit", 22, "2021-09-15", "101", null);
+
+        assertThat(records()).extracting(form -> form.formId).containsExactly(21, 20);
+    }
+
+    @Test
+    void shouldGiveNoRecords_whenNoneAreSaved() {
+        site.rows.clear();
+
+        assertThat(records()).isEmpty();
+        assertThat(EctFormData.completion(site.user, "7", "formVisit")).isEqualTo(Completion.NO);
+    }
+
+    @Test
+    void shouldFail_whenRecordsCannotBeRead() {
+        site.failures.put("formVisit", new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "FAKE"));
+
+        assertThatThrownBy(this::records).isInstanceOf(HistoryUnavailable.class);
+        assertThat(EctFormData.completion(site.user, "7", "formVisit")).isEqualTo(Completion.UNREADABLE);
+    }
+
+    @Test
+    void shouldFail_whenTheUserMayNotSeeForms() {
+        site.grants.remove("_form:r");
+
+        assertThatThrownBy(this::records).isInstanceOf(SecurityException.class);
+        assertThat(EctFormData.completion(site.user, "7", "formVisit")).isEqualTo(Completion.NO_ACCESS);
+        assertThat(EctFormData.getGroupedPatientFormsFromAllTables(site.user, 7)).isEmpty();
+    }
+
+    @Test
+    void shouldAnswerYes_whenARecordIsSaved() {
+        assertThat(EctFormData.completion(site.user, "7", "formVisit")).isEqualTo(Completion.YES);
+        assertThat(EctFormData.getGroupedPatientFormsFromAllTables(site.user, 7)).hasSize(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "es", "fr", "pl", "pt-BR"})
+    void shouldHaveASentence_forEveryAnswer(String language) {
+        ResourceBundle texts = ResourceBundle.getBundle("oscarResources", Locale.forLanguageTag(language));
+
+        assertThat(Completion.values()).extracting(answer -> texts.getString(answer.messageKey())).doesNotHaveDuplicates()
+                .allSatisfy(text -> assertThat(text).isNotBlank());
+    }
+}
