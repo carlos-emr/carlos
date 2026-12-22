@@ -72,7 +72,7 @@ class MappedDifferenceUnitTest {
         questions.add(FakePlans.question("day", Type.DATE));
         questions.add(FakePlans.question("changed", Type.STRING));
         var record = new Storage.RecordColumns("ID", "demographic_no", null, true, new Storage.Moment("day", "date", false, false, "day"),
-                new Storage.Moment("changed", "timestamp", true, true, "changed"), null, Set.of());
+                new Storage.Moment("changed", "timestamp", true, true, "changed"), null, Set.of(), null);
         var rows = new Storage.Child("medicines", Storage.Child.Kind.ROWS, "visit_id", null, Map.of(), List.of(), null, null, null, "medicines", null, null, 0, 0, null, false);
         var fields = new LinkedHashMap<String, Storage.Field>();
         fields.put("box", FakePlans.field("box", Codec.FLAG, "zero", "zero"));
