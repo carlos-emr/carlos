@@ -193,6 +193,7 @@ class PackageRulesUnitTest {
             /calculations/-                | {'item': 'totalScore', 'value': 1} | REFERENCE | /calculations/1/item | is calculated twice
             /calculations/0/value/add/0    | {'item': 'patientName'}          | TYPE        | | decimal
             /derived/a                     | {'value': {'derived': 'b'}}      | REFERENCE   | /derived/a/value/derived | b
+            /calculations/0/value          | {'number': {'written': 'totalScore'}} | CYCLE  | `` | "totalScore" depends on its own result
             /derived/ageAtVisit/value      | {'derived': 'ageAtVisit'}        | CYCLE       | /derived/ageAtVisit | depends on its own result
             /derived/ageAtVisit/type       | 'date'                           | TYPE        | /derived/ageAtVisit/value | date
             /choices/0/members/0           | 'comments'                       | TYPE        | | not a yes or no question
@@ -302,6 +303,9 @@ class PackageRulesUnitTest {
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             /record/id                     | 'ID; DROP TABLE x'               | SCHEMA    | | must match
             /record/page                   | {'column': 'last_page', 'codes': {'gone': 'pg1'}} | REFERENCE | /record/page/codes/gone | Unknown page "gone"
+            /record/page                   | {'column': 'last_page', 'codes': {'map': 'pg1'}, 'item': 'gone'} | REFERENCE | /record/page/item | Unknown question
+            /record/page                   | {'column': 'last_page', 'codes': {'map': 'pg1'}, 'item': 'remark'} | REFERENCE | /record/page/item | can be entered by the clinician
+            /record/page                   | {'column': 'last_page', 'codes': {'map': 'pg1'}, 'item': 'outline'} | TYPE | /record/page/item | is not a question with a text
             /record/page                   | {'column': 'last_page', 'codes': {}} | SCHEMA | /record/page/codes | must have
             /record/page                   | {'column': 'last_page', 'codes': {'map': ''}} | SCHEMA | /record/page/codes/map | must have
             /record/page                   | {'column': 'remark', 'codes': {'map': 'pg1'}} | REFERENCE | /fields/remark | has another purpose already
