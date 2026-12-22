@@ -722,7 +722,7 @@
 	<databaseap>
 		<ap-name>next_appt_date</ap-name>
 		<ap-sql>SELECT appointment_date, start_time from appointment WHERE
-			demographic_no = ${demographic} AND `status` NOT IN('C', 'N', 'NS')
+			demographic_no = ${demographic} AND (`status` IS NULL OR `status` NOT IN('C', 'N', 'NS'))
 			AND appointment_date >= CURDATE( )
 			ORDER BY appointment_date LIMIT 1
 		</ap-sql>
@@ -731,7 +731,7 @@
 	<databaseap>
 		<ap-name>next_appt_time</ap-name>
 		<ap-sql>SELECT LEFT(start_time,5) AS start_time from appointment WHERE
-			demographic_no = ${demographic} AND `status` NOT IN('C', 'N', 'NS')
+			demographic_no = ${demographic} AND (`status` IS NULL OR `status` NOT IN('C', 'N', 'NS'))
 			AND appointment_date >= CURDATE( )
 			ORDER BY appointment_date LIMIT 1
 		</ap-sql>
@@ -741,7 +741,7 @@
 		<ap-name>nextf_appt_date</ap-name>
 		<ap-sql>SELECT DATE_FORMAT(appointment_date, '%Y-%b-%d' ) as
 			nextf_appt_date from appointment WHERE demographic_no =
-			${demographic} AND `status` NOT IN('C', 'N', 'NS') AND
+			${demographic} AND (`status` IS NULL OR `status` NOT IN('C', 'N', 'NS')) AND
 			appointment_date >= CURDATE( )
 			ORDER BY appointment_date LIMIT 1
 		</ap-sql>
