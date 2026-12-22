@@ -209,6 +209,8 @@ class PackageRulesUnitTest {
             /calculations/0/value          | {'item': 'totalScore'}           | CYCLE       | /calculations/0 | "totalScore" depends on its own result
             /calculations/-                | {'item': 'totalScore', 'value': 1} | REFERENCE | /calculations/1/item | is calculated twice
             /calculations/0/value/add/0    | {'item': 'patientName'}          | TYPE        | | decimal
+            /calculations/0/mode           | 'command'                        | COVERAGE    | /calculations/0/mode | needs "override" with "allowed", because this result can be older than the answers
+            /calculations/0                | {'item': 'totalScore', 'value': 1, 'mode': 'command'} | COVERAGE | /calculations/0/mode | needs "override" with "allowed"
             /derived/a                     | {'value': {'derived': 'b'}}      | REFERENCE   | /derived/a/value/derived | b
             /calculations/0/value          | {'number': {'written': 'totalScore'}} | CYCLE  | /calculations/0 | "totalScore" depends on its own result
             /derived/ageAtVisit/value      | {'derived': 'ageAtVisit'}        | CYCLE       | /derived/ageAtVisit | depends on its own result
