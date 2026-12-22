@@ -68,5 +68,8 @@
     {"type": {"pg1_eddByUs": "2026/02/14"}, "refused": true},
     {"type": {"pg1_eddByUs": "05/2026"}, "refused": true},
     {"type": {"pg1_eddByUs": "2026"}, "refused": true},
-    {"type": {"pg1_eddByUs": "unknown"}, "refused": true}]}
+    {"type": {"pg1_eddByUs": "unknown"}, "refused": true}]},
+  {"name": "times", "workflow": "F13", "region": "BC", "page": "formbcnewbornpg2", "cases": [
+    {"type": {"pg2_11List1": "FAKE note"}, "stored": {"pg2_11List1": "FAKE note", "ar2_9Test1Time": null, "pg1_delRomBirthTime": null, "pg1_routProEyeTime": null, "pg1_routProVitTime": null, "pg1_Time": null}},
+    {"type": {"ar2_9Test1Time": "13:45"}, "stored": {"ar2_9Test1Time": "13:45:00"}}]}
 ]
