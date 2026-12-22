@@ -260,9 +260,11 @@ Current notes under the named issues, in the order of the chart. Locked notes ar
 ### `prevention.list@1` (read, `_prevention` r)
 
 In: `types?: texts`, `=category?: text`, `=status?: text`, `=order?: text`, `=withExtension?: text`, `extensionValue?: text`.
-Rows: text `id` `type` `name` `category` `dateText` `status` `statusText` `provider` `providerNumber` `extension.*`; date `date` `nextDate`; boolean `never`.
+Rows: text `id` `type` `name` `category` `dateText` `status` `statusText` `provider` `providerNumber` `extension.*`; date `date` `nextDate`; boolean `never` `uncertain`.
 
 Immunizations and screenings. `category` is `immunization` or `screening`; `status` is `given`, `refused`, `ineligible`, `external` (completed elsewhere) or `unknown`; `statusText` then has the stored text. The clinic's list has entries that ask for a history, such as smoking. Their `status` is `yes`, `no`, `previous` or `unknown`. As an input, `status` keeps one of these. `order` is `oldest` (default) or `newest`. `withExtension` and `extensionValue` keep only those that carry this detail, for example those of one episode.
+
+The vaccine catalogue can have no unique code for the name under which a vaccine was recorded. Such a vaccine is an `immunization`, `name` is the recorded name, and `uncertain` is true. The result then has a message with these names, which the page shows: "Catalogue match uncertain. Check the original record." A paper that lists vaccines says it with `uncertain`.
 
 `dateText` is what is known of the date: `yyyy-MM-dd`, `yyyy-MM` or `yyyy`. `date` has a value only when the whole day is known, so a calculation says nothing instead of something wrong. In the order, a month or a year stands where it begins.
 
