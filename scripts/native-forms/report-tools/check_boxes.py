@@ -126,19 +126,20 @@ class Package:
         """What somebody usually answers, or None when nothing is known about it."""
         question = self.questions.get(name, {})
         kind = question.get('type', 'string')
-        if name in self.words:
-            return list(self.words[name] if kind == 'choice' else self.words[name].values())
+        if name in self.words and kind == 'choice':
+            return list(self.words[name])
+        offered = list(self.words.get(name, {}).values())  # a suggestion is not the only answer to a question for a text
         if kind == 'date':
-            return ['2026-12-31']
+            return offered + ['2026-12-31']
         if kind == 'decimal':
-            return ['102.5']
+            return offered + ['102.5']
         if kind in ('boolean', 'text'):
-            return []
+            return offered
         text = question.get('text')
         text = text if isinstance(text, str) else re.sub(r'(?<=[a-z])(?=[A-Z])|_|(?<=\D)(?=\d)', ' ', name)
         values = next((values for pattern, values in ORDINARY if pattern.search(text)), None)
         longest = question.get('maxLength', 1000)
-        return values and ([value for value in values if len(value) <= longest] or None)  # nobody can type more
+        return offered + [value for value in values or [] if len(value) <= longest] or None  # nobody can type more
 
     def texts(self, value):
         """What an expression prints for ordinary answers; None in the list stands for an answer of which nothing is known."""
