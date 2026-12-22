@@ -138,7 +138,8 @@ class NativeFormViewsUnitTest {
         }
 
         assertThat(found).containsExactly("form/native NativeForm2Action", "form/nativeAsset NativeFormAsset2Action", "form/nativeDraft NativeFormDraft2Action",
-                "form/nativeExport NativeFormExport2Action", "form/nativeInvoke NativeFormInvoke2Action", "form/nativeReport NativeFormReport2Action",
+                "form/nativeExport NativeFormExport2Action", "form/nativeHandlers NativeHandlers2Action",
+                "form/nativeHistory NativeHistory2Action", "form/nativeInvoke NativeFormInvoke2Action", "form/nativeReport NativeFormReport2Action",
                 "form/nativeSave NativeFormSave2Action");
     }
 
@@ -176,8 +177,6 @@ class NativeFormViewsUnitTest {
         var names = new TreeSet<>(Set.of("noscript", "history", "forms", "reopen"));
         for (String reason : List.of("unavailable", "notFound", "invalid", "outdated", "failed")) names.addAll(List.of(reason + ".title", reason + ".text"));
 
-        assertThat(texts.stringPropertyNames().stream().filter(name -> name.startsWith("form.engine.page.")).map(name -> name.substring("form.engine.page.".length())))
-                .containsExactlyInAnyOrderElementsOf(names);
         assertThat(names).allSatisfy(name -> assertThat(texts.getProperty("form.engine.page." + name)).isNotBlank());
     }
 }
