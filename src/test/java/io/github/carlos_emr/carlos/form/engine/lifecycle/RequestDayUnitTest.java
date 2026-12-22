@@ -54,7 +54,7 @@ class RequestDayUnitTest {
                    {"id": "due", "type": "date", "text": "FAKE due"}]}],
                  "behaviour": {
                    "prefill": [{"item": "seen", "value": {"fact": "today"}}],
-                   "derived": {"openedOn": {"fact": "today"}},
+                   "derived": {"openedOn": {"value": {"fact": "today"}}},
                    "calculations": [{"item": "due", "value": {"addDays": [{"fact": "today"}, {"item": "days"}]}}],
                    "checks": [{"id": "not-later", "items": ["seen"], "valid": {"le": [{"item": "seen"}, {"fact": "today"}]}, "message": "FAKE seen later than today"},
                               {"id": "new-day", "items": ["days"], "valid": {"eq": [{"derived": "openedOn"}, {"fact": "today"}]}, "severity": "warning",
