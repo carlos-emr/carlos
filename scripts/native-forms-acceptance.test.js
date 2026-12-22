@@ -386,6 +386,14 @@ test('a browser print has the wording of its page, and the id of the page only f
     assert.deepEqual(ids([page, {...page, control: 'spelling'}, print], [rule]), ['D10', undefined, undefined], 'as long as the page has an open difference, its print has it too');
 });
 
+test('an answer that the paper cuts or leaves out is found', () => {
+    const {checkPaper} = require('./native-forms/acceptance/checks'), paper = 'Allergies FAKE PENICILLIN, SULFA, LATEX: Notes 5598 FAKE line one 5598b FAKE line two Date 07/09/2026 longword-that- breaks'.split(' ');
+    const kinds = shown => checkPaper(shown, paper).map(f => [f.control, f.actual]);
+    assert.deepEqual(kinds({allergies: 'FAKE PENICILLIN, SULFA, LATEX: HIVES'}), [['allergies', 'FAKE PENICILLIN, SULFA, LATEX:']]);
+    assert.deepEqual(kinds({notes: '5598 FAKE line one\n5598b FAKE line two', date: '2026-09-07', word: 'longword-that-breaks', empty: '', tick: true}), []);
+    assert.deepEqual(kinds({reason: '9a6e', date: '2026-09-08'}), [['reason', null], ['date', null]]);
+});
+
 test('a rule for captions takes only its own words of a page, and all of them', () => {
     const page = (first, second) => ({check: 'page', control: 'words', kind: 'different', expected: {only: first.length, of: 9, first}, actual: {only: second.length, of: 9, first: second}});
     const rules = [{id: 'A01', programs: ['old'], checks: ['page'], texts: [['<'], ['BELOW']]}], mark = found => applyIntended(found, {workflow: 'F01', programs: ['old']}, rules);

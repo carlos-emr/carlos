@@ -235,6 +235,12 @@ class Runner {
         const prints = this.print && PRINTED.has(scenario) ? await this.prints(scenario, record, files) : undefined;
         // The statement and the page numbers are demanded of the new forms whatever the originals did (COR-94).
         if (program.printsHostText) findings.push(...(prints || []).filter(p => p.file && p.hostText !== 'complete').map(p => ({check: 'print', page: p.page, control: p.button, kind: 'host-text-missing', expected: 'complete', actual: p.hostText})));
+        // On the paper of the originals many boxes cut their text (COR-149, COR-171, COR-174); the new forms leave nothing out.
+        const papers = (prints || []).filter(p => p.wordFile);
+        if (program.printsHostText && papers.length) {
+            const words = papers.flatMap(p => JSON.parse(fs.readFileSync(path.join(this.folder, p.wordFile), 'utf8')).map(w => w.text));
+            for (const [name, {reopened}] of Object.entries(pages)) findings.push(...checks.checkPaper(reopened || {}, words).map(f => ({...f, page: name})));
+        }
         return {findings, notes, pages, base: base || null, record: recordOf(saved), prints, browser: program.noise(), files};
     }
 
@@ -297,7 +303,7 @@ class Runner {
     async printed(view, page, name, files) {
         const result = [];
         for (const made of await view.print(this.folder, `${name}-print`)) {
-            const entry = {page, button: made.button, does: made.does, kind: made.kind, styles: made.styles, reason: made.reason, dialogs: made.dialogs};
+            const entry = {page, button: made.button, does: made.does, kind: made.kind, styles: made.styles, alsoSends: made.alsoSends, reason: made.reason, dialogs: made.dialogs};
             if (made.path) {
                 const document = outputs.readPdf(made.path), {host} = outputs.hostText(document.words, {kind: made.kind, pages: document.pages, statement: this.program.settings.confidentialityStatement}), words = made.path.replace(/\.pdf$/, '.words.json');
                 fs.writeFileSync(words, JSON.stringify(document.words) + '\n');

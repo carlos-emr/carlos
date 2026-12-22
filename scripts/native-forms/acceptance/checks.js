@@ -191,4 +191,13 @@ function checkPrograms(a, b) {
     return findings;
 }
 
-module.exports = {placesOf, spacesKind, heldAsTyped, isAnswered, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkUntouched, checkPrograms};
+/** Text answers that the paper lacks or shows only in part. The words of an answer may stand in several lines, and a date may be written in another order. */
+function checkPaper(shown, words) {
+    const plain = text => text.replace(/\s+/g, ''), paper = plain(words.join(' ')), known = new Set(words);
+    const asDate = text => { const [, a, b, c] = /^(\d{4}|\d{1,2})[-/](\d{1,2})[-/](\d{4}|\d{1,2})$/.exec(text) || []; return a ? [[a, b, c], [c, b, a], [b, c, a], [b, a, c]].flatMap(parts => [parts.join('/'), parts.join('-')]) : []; };
+    const isWhole = text => paper.includes(plain(text)) || text.split(/\s+/).filter(Boolean).every(word => known.has(word)) || asDate(text).some(date => known.has(date));
+    return Object.entries(shown).filter(([, text]) => typeof text === 'string' && text.trim() && !isWhole(text)).map(([control, text]) => ({check: 'print', control, kind: 'not-on-paper', expected: text,
+        actual: text.split(/\s+/).filter(word => known.has(word)).join(' ') || null}));
+}
+
+module.exports = {checkPaper, placesOf, spacesKind, heldAsTyped, isAnswered, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkUntouched, checkPrograms};
