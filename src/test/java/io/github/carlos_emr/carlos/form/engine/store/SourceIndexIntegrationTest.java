@@ -33,14 +33,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** The history of a chart asks every source for one patient, so each of them needs an index that starts with the patient column. */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 @ParameterizedClass
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.TRADITIONAL})
 class SourceIndexIntegrationTest {
@@ -62,6 +60,7 @@ class SourceIndexIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
+        if (database == null) return;
         database.sql("DROP VIEW IF EXISTS formFakeView");
         database.sql("DELETE FROM native_form_source WHERE source_key LIKE 'FORMFAKE%'");
         database.close();

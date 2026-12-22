@@ -49,7 +49,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestReporter;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
@@ -57,7 +56,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 /** Rows of FAKE original relations before and after a save, seen by SQL of its own, under each {@code sql_mode}. */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 @ParameterizedClass
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.STRICT, StoreDatabase.TRADITIONAL})
 class MappedStoreIntegrationTest {
@@ -80,6 +78,7 @@ class MappedStoreIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
+        if (database == null) return;
         database.close();
     }
 

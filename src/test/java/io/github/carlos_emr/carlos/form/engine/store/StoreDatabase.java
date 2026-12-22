@@ -19,6 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -80,10 +82,16 @@ public final class StoreDatabase implements AutoCloseable {
     private final Connection own;
     private final List<String> created = new ArrayList<>();
 
-    /** @param mode {@code sql_mode} of every pooled connection, as the server of an installation would have it */
+    /**
+     * Skips the test when {@value #PROPERTY} names no database. A condition on the class would leave a parameterized class out
+     * of the report altogether, so nobody would see that it did not run.
+     *
+     * @param mode {@code sql_mode} of every pooled connection, as the server of an installation would have it
+     */
     public StoreDatabase(String mode) {
         this.mode = mode;
         String url = System.getProperty(PROPERTY);
+        assumeTrue(url != null && !url.isBlank(), PROPERTY + " names no database");
         pool.setUrl(url);
         pool.setMaxTotal(8);
         pool.setConnectionInitSqls(List.of("SET SESSION sql_mode='" + mode + "'"));
