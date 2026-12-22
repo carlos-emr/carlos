@@ -25,8 +25,8 @@ package io.github.carlos_emr.carlos.report.reportByTemplate;
 import java.io.StringReader;
 import java.util.Properties;
 
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.XmlUtils;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -51,14 +51,14 @@ class ReportTemplateSqlValidatorUnitTest {
         PROPERTIES.setProperty("db_name", "carlos");
     }
 
-    private static Element report(String xml) throws Exception {
-        return new SAXBuilder().build(new StringReader(xml)).getRootElement();
+    private static XmlElement report(String xml) throws Exception {
+        return XmlUtils.createSecureXmlTreeParser().parse(new StringReader(xml)).getRootElement();
     }
 
     @Test
     @DisplayName("should accept a parameterised SELECT with a SELECT param-query")
     void shouldAccept_whenEveryStatementIsSelect() throws Exception {
-        Element report = report("<report title='FAKE' description='FAKE'>"
+        XmlElement report = report("<report title='FAKE' description='FAKE'>"
                 + "<query>SELECT demographic_no, last_name FROM demographic WHERE sex = '{sexpick}'"
                 + " AND date_joined &gt;= '{since}'</query>"
                 + "<param id='sexpick' type='list' description='Sex'><choice id='F'>Female</choice></param>"
@@ -81,7 +81,7 @@ class ReportTemplateSqlValidatorUnitTest {
             "SELECT LOAD_FILE('/etc/passwd')"})
     @DisplayName("should refuse a <query> that is not a single plain SELECT")
     void shouldRefuseQuery_whenNotASingleSelect(String sql) throws Exception {
-        Element report = report("<report title='FAKE' description='FAKE'><query/></report>");
+        XmlElement report = report("<report title='FAKE' description='FAKE'><query/></report>");
         report.getChild("query").setText(sql);
 
         assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES))
@@ -92,7 +92,7 @@ class ReportTemplateSqlValidatorUnitTest {
     @Test
     @DisplayName("should refuse a non-SELECT param-query, which would run as soon as the template is opened")
     void shouldRefuseParamQuery_whenNotSelect() throws Exception {
-        Element report = report("<report title='FAKE' description='FAKE'><query>SELECT 1</query>"
+        XmlElement report = report("<report title='FAKE' description='FAKE'><query>SELECT 1</query>"
                 + "<param id='who' type='list' description='Who'>"
                 + "<param-query>DELETE FROM provider</param-query></param></report>");
 
@@ -103,9 +103,9 @@ class ReportTemplateSqlValidatorUnitTest {
     @Test
     @DisplayName("should check each statement of a sequenced template separately")
     void shouldValidateEachStatement_forSequencedTemplate() throws Exception {
-        Element ok = report("<report title='FAKE' description='FAKE' sequence='true'>"
+        XmlElement ok = report("<report title='FAKE' description='FAKE' sequence='true'>"
                 + "<query>SELECT 1; SELECT ';' AS separator_in_literal;</query></report>");
-        Element bad = report("<report title='FAKE' description='FAKE' sequence='true'>"
+        XmlElement bad = report("<report title='FAKE' description='FAKE' sequence='true'>"
                 + "<query>SELECT 1; UPDATE provider SET status = '0'</query></report>");
 
         assertThat(ReportTemplateSqlValidator.validateReport(ok, PROPERTIES)).isNull();
@@ -116,7 +116,7 @@ class ReportTemplateSqlValidatorUnitTest {
     @Test
     @DisplayName("should treat a non-sequenced template with two statements as stacked SQL")
     void shouldRefuseStackedStatements_whenNotSequenced() throws Exception {
-        Element report = report("<report title='FAKE' description='FAKE'>"
+        XmlElement report = report("<report title='FAKE' description='FAKE'>"
                 + "<query>SELECT 1; SELECT 2</query></report>");
 
         assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES)).startsWith("Error: The <query> was refused:");
@@ -125,7 +125,7 @@ class ReportTemplateSqlValidatorUnitTest {
     @Test
     @DisplayName("should refuse a blank query on a SQL template, which could never run")
     void shouldRefuseBlankQuery_forSqlTemplate() throws Exception {
-        Element report = report("<report title='FAKE' description='FAKE'><query>   </query></report>");
+        XmlElement report = report("<report title='FAKE' description='FAKE'><query>   </query></report>");
 
         assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES))
                 .isEqualTo("Error: The <query> was refused: SQL query must not be empty");
@@ -134,7 +134,7 @@ class ReportTemplateSqlValidatorUnitTest {
     @Test
     @DisplayName("should accept file-access words that are only quoted text")
     void shouldAcceptFileAccessWords_whenInsideQuotedLiterals() throws Exception {
-        Element report = report("<report title='FAKE' description='FAKE'>"
+        XmlElement report = report("<report title='FAKE' description='FAKE'>"
                 + "<query>SELECT 'load_file' AS label, 'into outfile' AS other FROM demographic</query></report>");
 
         assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES)).isNull();
@@ -143,7 +143,7 @@ class ReportTemplateSqlValidatorUnitTest {
     @Test
     @DisplayName("should accept identifiers that only contain a file-access word")
     void shouldAcceptIdentifiers_whenTheyOnlyContainFileAccessWords() throws Exception {
-        Element report = report("<report title='FAKE' description='FAKE'>"
+        XmlElement report = report("<report title='FAKE' description='FAKE'>"
                 + "<query>SELECT reload_file_count, upload_data, into_outfile_path FROM demographic</query></report>");
 
         assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES)).isNull();
@@ -152,7 +152,7 @@ class ReportTemplateSqlValidatorUnitTest {
     @Test
     @DisplayName("should accept a non-SQL report type with a blank query")
     void shouldAccept_whenNonSqlTypeHasBlankQuery() throws Exception {
-        Element report = report("<report title='FAKE' description='FAKE'><type>inr</type><query> </query></report>");
+        XmlElement report = report("<report title='FAKE' description='FAKE'><type>inr</type><query> </query></report>");
 
         assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES)).isNull();
     }
@@ -160,7 +160,7 @@ class ReportTemplateSqlValidatorUnitTest {
     @Test
     @DisplayName("should refuse a default-type template with no <query> element, which SQLReporter would run")
     void shouldRefuseMissingQuery_forDefaultTypeTemplate() throws Exception {
-        Element report = report("<report title='FAKE' description='FAKE'></report>");
+        XmlElement report = report("<report title='FAKE' description='FAKE'></report>");
 
         assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES))
                 .isEqualTo("Error: The <query> was refused: SQL query must not be empty");
@@ -168,7 +168,7 @@ class ReportTemplateSqlValidatorUnitTest {
 
     @Test
     void shouldRecognizeListAndQuotedParameters_whenValidatingAUnion() throws Exception {
-        Element report = report("<report><query>SELECT last_name FROM demographic"
+        XmlElement report = report("<report><query>SELECT last_name FROM demographic"
                 + " WHERE provider_no IN ({providers}) AND last_name LIKE '%{name}%'"
                 + " UNION ALL SELECT last_name FROM provider WHERE provider_no = '{provider}'</query></report>");
 
@@ -179,7 +179,7 @@ class ReportTemplateSqlValidatorUnitTest {
 
     @Test
     void shouldRefuseUnclosedPlaceholder_whenSavingAReport() throws Exception {
-        Element report = report("<report><query>SELECT 1 WHERE 1 = {value</query></report>");
+        XmlElement report = report("<report><query>SELECT 1 WHERE 1 = {value</query></report>");
 
         assertThat(ReportTemplateSqlValidator.validateReport(report, PROPERTIES))
                 .isEqualTo("Error: The <query> was refused: A parameter placeholder is not closed");

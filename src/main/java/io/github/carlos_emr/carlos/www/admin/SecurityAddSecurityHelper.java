@@ -150,6 +150,10 @@ public class SecurityAddSecurityHelper {
         String password = request.getParameter("password");
         String passwordError = validatePassword(password, request.getParameter("conPassword"));
         if (passwordError != null) return passwordError;
+        String pin = request.getParameter("pin");
+        if (pin != null && !pin.isEmpty() && !io.github.carlos_emr.carlos.security.PinCredentials.validForLogin(pin)) {
+            return "admin.securityrecord.msgPinInvalid";
+        }
 
         String providerNo = request.getParameter("provider_no");
         boolean isUserRecordAlreadyCreatedForProvider = !securityDao.findByProviderNo(providerNo).isEmpty();

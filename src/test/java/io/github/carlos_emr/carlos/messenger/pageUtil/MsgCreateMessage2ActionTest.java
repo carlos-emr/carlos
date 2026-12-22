@@ -218,6 +218,8 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
         private String sentTo = RECIPIENT;
         private RuntimeException sendFailure;
         private boolean noRecipients;
+        /** How many ticked recipients are active providers who can receive it; {@code null} for all of them. */
+        private Integer reachable;
         private String thisWindow;
         private String otherWindow;
 
@@ -241,8 +243,14 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
         private String send() throws Exception {
             try (MockedConstruction<MsgMessageData> ignored = mockConstruction(MsgMessageData.class, (data, context) -> {
                 when(data.getDups4(any())).thenAnswer(invocation -> invocation.getArgument(0));
-                when(data.getProviderStructure(any(), any())).thenReturn(
-                        noRecipients ? new ArrayList<>() : new ArrayList<>(List.of(new MsgProviderData())));
+                when(data.getProviderStructure(any(), any())).thenAnswer(invocation -> {
+                    ArrayList<MsgProviderData> listing = new ArrayList<>();
+                    int members = noRecipients ? 0 : reachable == null ? 1 : reachable;
+                    for (int i = 0; i < members; i++) {
+                        listing.add(new MsgProviderData());
+                    }
+                    return listing;
+                });
                 when(data.createSentToString(any())).thenReturn(sentTo);
                 when(data.sendMessage2(any(), any(), any(), any(), any(), any(), any(), any(), any()))
                         .thenAnswer(invocation -> {
@@ -460,6 +468,7 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
             assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.PATIENT_LINK_AFTER_SEND_FAILED)).isNull();
             assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ATTACHMENTS_AFTER_SEND_FAILED)).isNull();
             assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED)).isNull();
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.RECIPIENTS_NOT_REACHED)).isNull();
         }
 
         @org.junit.jupiter.params.ParameterizedTest
@@ -641,6 +650,104 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
             assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED)).isNull();
             // The repeat retries none of the after-send steps.
             verify(mockDemoManager, times(1)).attachDemographicToMessage(any(), eq(77), eq(101));
+        }
+
+        /**
+         * #6934: a ticked recipient who is no longer an active provider is left out and the message
+         * goes to the others. It used to fail the whole send with HTTP 500; it must not now go out
+         * to fewer people than were chosen without the sent page saying so.
+         */
+        @Test
+        @DisplayName("should send to the active recipients and say on the sent page that not everyone chosen received it")
+        void shouldWarnOnTheSentPage_whenATickedRecipientIsNoLongerActive() throws Exception {
+            action.setProvider(new String[]{RECIPIENT, "FAKE-departed"});
+            reachable = 1;
+
+            try (io.github.carlos_emr.carlos.test.logging.LogCapture logs =
+                         io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(MsgCreateMessage2Action.class)) {
+                assertThat(send()).isEqualTo("success");
+
+                // Counted, never named: the log carries no provider number.
+                assertThat(logs.messages())
+                        .contains("Message not delivered to 1 of its 2 recipients, who are not active providers")
+                        .noneMatch(logged -> logged.contains("FAKE-departed") || logged.contains(RECIPIENT));
+            }
+            assertThat(sends.get()).isEqualTo(1);
+            assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.RECIPIENTS_NOT_REACHED)).isEqualTo(Boolean.TRUE);
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED)).isNull();
+            assertThat(getMockRequest().getAttribute("createMessageError")).isNull();
+        }
+
+        @Test
+        @DisplayName("should say again that not everyone received it when the partly delivered form is submitted again")
+        void shouldRepeatTheNotReachedWarning_whenThePartlyDeliveredFormIsSubmittedAgain() throws Exception {
+            String token = FormSubmissionGuard.issue(getMockSession(), FormSubmissionGuard.Scope.MESSENGER_SEND, null);
+            repeatSubmission(token);
+            action.setProvider(new String[]{RECIPIENT, "FAKE-departed"});
+            reachable = 1;
+            assertThat(send()).isEqualTo("success");
+
+            repeatSubmission(token);
+            action.setProvider(new String[]{"FAKE-departed", RECIPIENT});
+            assertThat(send()).isEqualTo("success");
+
+            assertThat(sends.get()).isEqualTo(1);
+            assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.RECIPIENTS_NOT_REACHED)).isEqualTo(Boolean.TRUE);
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.PATIENT_LINK_AFTER_SEND_FAILED)).isNull();
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ATTACHMENTS_AFTER_SEND_FAILED)).isNull();
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED)).isNull();
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.CsvSource({"100, true, false", "010, false, true", "000, false, false"})
+        @DisplayName("should show a send's warnings when its result was saved with three warning digits, before the fourth was added")
+        void shouldReadTheThreeDigitWarnings_whenTheSavedResultPredatesTheNotReachedWarning(
+                String digits, boolean patientLinkFailed, boolean attachmentsFailed) throws Exception {
+            repeatSubmission(null);
+            // The first send took this window's attachments, as a real send does.
+            MsgAttachmentStaging.take(getMockSession(), thisWindow);
+            java.lang.reflect.Method digest = MsgCreateMessage2Action.class.getDeclaredMethod("contentDigest");
+            digest.setAccessible(true);
+            java.lang.reflect.Method answer = MsgCreateMessage2Action.class.getDeclaredMethod("answerUsedForm",
+                    jakarta.servlet.http.HttpSession.class, String.class);
+            answer.setAccessible(true);
+            // A session that outlived a redeploy: "id:v2.digest.intent:warnings:recipients" with three digits.
+            String saved = "77:v2." + digest.invoke(action) + ".send:" + digits + ":" + RECIPIENT;
+
+            assertThat(answer.invoke(action, getMockSession(), saved)).isEqualTo("success");
+
+            assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.PATIENT_LINK_AFTER_SEND_FAILED))
+                    .isEqualTo(patientLinkFailed ? Boolean.TRUE : null);
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ATTACHMENTS_AFTER_SEND_FAILED))
+                    .isEqualTo(attachmentsFailed ? Boolean.TRUE : null);
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED)).isNull();
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.RECIPIENTS_NOT_REACHED)).isNull();
+        }
+
+        @Test
+        @DisplayName("should confirm the whole recipient line and raise no warning when a versioned result has no warning digits")
+        void shouldConfirmTheWholeRecipientLine_whenAVersionedResultHasNoWarningDigits() throws Exception {
+            repeatSubmission(null);
+            // The first send took this window's attachments, as a real send does.
+            MsgAttachmentStaging.take(getMockSession(), thisWindow);
+            java.lang.reflect.Method digest = MsgCreateMessage2Action.class.getDeclaredMethod("contentDigest");
+            digest.setAccessible(true);
+            java.lang.reflect.Method answer = MsgCreateMessage2Action.class.getDeclaredMethod("answerUsedForm",
+                    jakarta.servlet.http.HttpSession.class, String.class);
+            answer.setAccessible(true);
+            // Every versioned result carries its warning digits; one without them is read as recipients only.
+            String saved = "77:v2." + digest.invoke(action) + ".send:" + RECIPIENT;
+
+            assertThat(answer.invoke(action, getMockSession(), saved)).isEqualTo("success");
+
+            assertThat(getMockRequest().getAttribute("SentMessageProvs")).isEqualTo(RECIPIENT);
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.PATIENT_LINK_AFTER_SEND_FAILED)).isNull();
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ATTACHMENTS_AFTER_SEND_FAILED)).isNull();
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED)).isNull();
+            assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.RECIPIENTS_NOT_REACHED)).isNull();
         }
 
         @Test
@@ -1056,6 +1163,28 @@ class MsgCreateMessage2ActionTest extends CarlosWebTestBase {
                 verify(messageListDao, times(1)).merge(ownCopy);
                 assertThat(MsgAttachmentStaging.peek(getMockSession(), thisWindow)).isNull();
                 assertThat(MsgAttachmentStaging.peek(getMockSession(), otherWindow).pdfDemographicNo()).isEqualTo(202);
+            }
+
+            /**
+             * A reply that did not reach everyone it was addressed to leaves the message replied to in
+             * the inbox, to follow up; the sent page says so and how to archive it (CodeRabbit, #6934).
+             */
+            @Test
+            void shouldKeepTheMessageRepliedTo_whenTheReplyDidNotReachEveryRecipient() throws Exception {
+                getMockRequest().setParameter(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND, "1");
+                action.setProvider(new String[]{RECIPIENT, "FAKE-departed"});
+                reachable = 1;
+
+                assertThat(send()).isEqualTo("success");
+
+                assertThat(sends.get()).isEqualTo(1);
+                assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.RECIPIENTS_NOT_REACHED))
+                        .isEqualTo(Boolean.TRUE);
+                assertThat(getMockRequest().getAttribute(MsgCreateMessage2Action.ARCHIVE_AFTER_SEND_FAILED))
+                        .isEqualTo(Boolean.TRUE);
+                assertThat(ownCopy.getStatus()).isEqualTo(MessageList.STATUS_READ);
+                verify(messageListDao, never()).findByProviderNoAndMessageNo(TEST_PROVIDER, 55L);
+                verify(messageListDao, never()).merge(any(MessageList.class));
             }
 
             @Test

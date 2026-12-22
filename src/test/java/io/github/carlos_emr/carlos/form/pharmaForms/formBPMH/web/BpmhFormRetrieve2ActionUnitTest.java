@@ -1149,4 +1149,57 @@ class BpmhFormRetrieve2ActionUnitTest extends CarlosUnitTestBase {
                 .hasMessage("missing required sec object (_form)");
         org.mockito.Mockito.verifyNoInteractions(handler);
     }
+
+    /**
+     * A chart review redisplays an unsaved draft, which the page offers only for a new form (id 0). A review
+     * posted for a saved history is refused before the chart or the history is read.
+     */
+    @Test
+    void shouldRefuseAChartReview_forASavedHistory() {
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("review");
+        BpmhForm2Bean saved = new BpmhForm2Bean();
+        saved.setDemographicNo("1001");
+        saved.setFormId("7");
+        action.setForm(saved);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).setStatus(400);
+        org.mockito.Mockito.verifyNoInteractions(handler);
+    }
+
+    /** Opening a form needs 0 for a new form or a saved history's id; any other history number is refused. */
+    @ParameterizedTest
+    @ValueSource(strings = {"-1", "invalid"})
+    void shouldRefuseOpeningAForm_withAnInvalidHistoryNumber(String formId) {
+        when(request.getParameter("demographic_no")).thenReturn("1001");
+        when(request.getParameter("formId")).thenReturn(formId);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        verify(response).setStatus(400);
+        org.mockito.Mockito.verifyNoInteractions(handler);
+    }
+
+    /**
+     * The re-check that guards a redisplayed draft names the privilege it found missing. It named
+     * {@code _demographic} for both, so a user refused for want of form read was sent to get a right they had.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"_demographic", "_form"})
+    void shouldNameTheWithdrawnReadObject_whenTheDraftIsRedisplayed(String withdrawn) {
+        // The first check grants the privilege; the re-check before the draft is shown again refuses it.
+        when(securityInfoManager.hasPrivilege(loggedInInfo, withdrawn, "r", 1001)).thenReturn(true, false);
+        when(request.getMethod()).thenReturn("POST");
+        when(request.getParameter("method")).thenReturn("review");
+        BpmhForm2Bean draft = new BpmhForm2Bean();
+        draft.setDemographicNo("1001");
+        draft.setFormId("0");
+        action.setForm(draft);
+
+        assertThatThrownBy(() -> action.execute())
+                .isInstanceOf(SecurityException.class)
+                .hasMessage("missing required sec object (" + withdrawn + ")");
+        verify(securityInfoManager, times(2)).hasPrivilege(loggedInInfo, withdrawn, "r", 1001);
+        org.mockito.Mockito.verifyNoInteractions(handler);
+    }
 }

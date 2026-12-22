@@ -72,7 +72,7 @@ public class MeasurementReadingLoader {
     @Autowired
     public MeasurementReadingLoader(MeasurementTypeDao measurementTypes) {
         this(measurementTypes, (demographicNo, type) ->
-                new ArrayList<>(new EctMeasurementsDataBeanHandler(demographicNo, type).getMeasurementsDataVector()));
+                new ArrayList<>(new EctMeasurementsDataBeanHandler(demographicNo, type, 0, true).getMeasurementsDataVector()));
     }
 
     /** Test seam: {@code readings} replaces the legacy reads of one type's readings, newest first. */

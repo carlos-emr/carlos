@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Browser regression check for the eChart "Print Notes" button.
  *
@@ -216,10 +217,11 @@ async function completePrintNavigation(page, sql) {
     const editor = document.forms.caseManagementEntryForm;
     return { patient: String(demographicNo), provider: String(providerNo), noteId: String(editor.elements.noteId.value),
       token: editor.elements.chartContext.value, csrf: CarlosAjax.getCsrfToken(),
+      editor: String(editor.elements.encounterDraftEditor?.value || ''),
       endpoint: new URL(chartActionUrl('/CaseManagementEntry'), location.href).href,
       url: location.href, timeOrigin: performance.timeOrigin };
   });
-  assert(form.patient === demographicNo && form.provider === providerNo && form.token && form.csrf
+  assert(form.patient === demographicNo && form.provider === providerNo && form.token && form.csrf && form.editor
     && JSON.stringify([...new URL(form.endpoint).searchParams.keys()]) === JSON.stringify(['chartContext'])
     && new URL(form.endpoint).searchParams.get('chartContext') === form.token,
   'The final navigation lost its exact owned editor authority');
@@ -246,12 +248,20 @@ async function completePrintNavigation(page, sql) {
     if (request.resourceType() !== 'ping' || new URL(request.url()).pathname !== new URL(form.endpoint).pathname) return;
     const item = { request, bodyAvailable: request.postData() !== null };
     const fields = new URLSearchParams(request.postData() || '');
+    const owned = (keys, values) => JSON.stringify([...fields.keys()].sort()) === JSON.stringify(keys)
+      && Object.entries(values).every(([name, value]) => fields.get(name) === value);
+    // Besides the lock release, an unchanged editor's pagehide sends its own `method=cleanup`
+    // (fbda1e1fa64, #7301): it releases only this editor's server form, named by encounterDraftEditor.
+    if (item.bodyAvailable && owned(['CSRF-TOKEN', 'demographicNo', 'encounterDraftEditor', 'method'],
+      { method: 'cleanup', demographicNo: form.patient, encounterDraftEditor: form.editor, 'CSRF-TOKEN': form.csrf })) {
+      item.kind = 'cleanup';
+    } else if (item.bodyAvailable && owned(['CSRF-TOKEN', 'demographicNo', 'method', 'noteId', 'providerNo'],
+      { method: 'releaseNoteLock', demographicNo: form.patient, providerNo: form.provider, noteId: form.noteId,
+        'CSRF-TOKEN': form.csrf })) {
+      item.kind = 'release';
+    }
     if (request.frame().page() !== page || request.method() !== 'POST' || request.url() !== form.endpoint
-      || item.bodyAvailable && !(JSON.stringify([...fields.keys()].sort()) === JSON.stringify(
-        ['CSRF-TOKEN', 'demographicNo', 'method', 'noteId', 'providerNo'])
-        && fields.get('method') === 'releaseNoteLock' && fields.get('demographicNo') === form.patient
-        && fields.get('providerNo') === form.provider && fields.get('noteId') === form.noteId
-        && fields.get('CSRF-TOKEN') === form.csrf)) errors.push('A native release differs from its exact owned editor');
+      || item.bodyAvailable && !item.kind) errors.push('A native release differs from its exact owned editor');
     requests.push(item);
   };
   const failed = request => {
@@ -291,6 +301,9 @@ async function completePrintNavigation(page, sql) {
     evidence.witness = witness;
     state.after = clinical(); state.afterLocks = sql.rows(lockQuery);
     assert(errors.length === 0, errors.join('; '));
+    // cleanUpNoteDraft left the editor unchanged and idle, so leaving it must send exactly one cleanup.
+    assert(requests.filter(item => item.kind === 'cleanup').length === 1,
+      'Leaving the unchanged print editor did not send exactly one owned cleanup beacon');
     const proof = provenPrintNavigationAborts(recorder, { page, form, arrived, requests, witness, state });
     evidence.audit = proof.audit;
     // Keep the complete raw entry and same-request CDP acknowledgment before exact identity removal.

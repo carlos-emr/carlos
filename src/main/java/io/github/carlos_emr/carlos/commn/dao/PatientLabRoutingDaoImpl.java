@@ -92,17 +92,6 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
 
     /**
      * Finds routing record containing reference to the demographic record with the
-     * specified lab results reference number of {@link #HL7} lab type.
-     * <p>
-     * LabId is also refereed to as Lab_no, and segmentId.
-     */
-    @Override
-    public PatientLabRouting findDemographicByLabId(Integer labId) {
-        return findDemographics(HL7, labId);
-    }
-
-    /**
-     * Finds routing record containing reference to the demographic record with the
      * specified lab type and lab results reference number.
      *
      * @param labType Type of the lab record to look up
@@ -231,7 +220,7 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findUniqueTestNamesForPatientExcelleris(Integer demoNo, String labType) {
-        String sql = "SELECT DISTINCT p.labType, x.observationIdentifier FROM PatientLabRouting p, Hl7Msh m, Hl7Pid pi, Hl7Obr r, Hl7Obx x WHERE p.demographicNo = ?1 AND p.labNo = m.messageId AND pi.messageId = m.messageId AND r.id = pi.id AND r.id = x.obrId AND p.labType = ?2";
+        String sql = "SELECT DISTINCT p.labType, x.observationIdentifier FROM PatientLabRouting p, Hl7Msh m, Hl7Pid pi, Hl7Obr r, Hl7Obx x WHERE p.demographicNo = ?1 AND p.labNo = m.messageId AND pi.messageId = m.messageId AND r.pidId = pi.id AND r.id = x.obrId AND p.labType = ?2";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, demoNo);
         query.setParameter(2, labType);
@@ -292,15 +281,30 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
         return query.getResultList();
     }
 
+    private static String escapeLike(String value) {
+        if (value == null) {
+            return "";
+        }
+        return value.replace("!", "!!").replace("%", "!%").replace("_", "!_");
+    }
+
     @SuppressWarnings("unchecked")
     @Override
     public List<Object[]> findMdsRoutings(Integer demoNo, String testName, String labType) {
-        String sql = "SELECT x, m, p FROM MdsOBX x, MdsMSH m, PatientLabRouting p WHERE p.labType = ?1 AND p.demographicNo = ?2 AND x.observationIdentifier like ?3 AND x.id = m.id AND m.id = p.labNo ORDER BY m.dateTime";
+        // segmentID identifies the report, so Hibernate cannot use it to distinguish OBX entities.
+        String sql = "SELECT m, x.observationIdentifier, x.observationResultStatus, x.observationValue, x.abnormalFlags "
+                + "FROM MdsOBX x, MdsMSH m WHERE x.id = m.id "
+                + "AND EXISTS (SELECT p.id FROM PatientLabRouting p WHERE p.labType = ?1 "
+                + "AND p.demographicNo = ?2 AND p.labNo = m.id) "
+                + "AND (x.observationIdentifier like ?3 escape '!' OR x.observationIdentifier like ?4 escape '!') "
+                + "ORDER BY m.dateTime, m.id, x.associatedOBR, x.obxId";
 
+        String escapedTestName = escapeLike(testName);
         Query query = entityManager.createQuery(sql);
-        query.setParameter(1, demoNo);
-        query.setParameter(2, "%^" + testName + "%");
-        query.setParameter(3, labType);
+        query.setParameter(1, labType);
+        query.setParameter(2, demoNo);
+        query.setParameter(3, "%^" + escapedTestName);
+        query.setParameter(4, "%^" + escapedTestName + "^%");
         return query.getResultList();
     }
 
@@ -320,55 +324,12 @@ public class PatientLabRoutingDaoImpl extends AbstractDaoImpl<PatientLabRouting>
 
     @SuppressWarnings("unchecked")
     @Override
-    public List<Object[]> findRoutingsAndConsultDocsByRequestId(Integer reqId, String docType) {
-        Query query = entityManager.createQuery("SELECT p, c FROM PatientLabRouting p, ConsultDocs c WHERE p.id = c.documentNo AND c.requestId = ?1 AND c.docType = ?2 AND c.deleted IS NULL");
-        query.setParameter(1, reqId);
-        query.setParameter(2, docType);
-        return query.getResultList();
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
     public List<Object[]> findResultsByDemographicAndLabType(Integer demographicNo, String labType) {
         String sql = "SELECT p, msh, zrg FROM PatientLabRouting p, " + MdsMSH.class.getName() + " msh, " + MdsZRG.class.getName() + " zrg WHERE p.labNo = msh.id AND p.labNo = zrg.id AND p.labType = ?1 AND p.demographicNo = ?2";
         Query query = entityManager.createQuery(sql);
         query.setParameter(1, labType);
         query.setParameter(2, demographicNo);
         return query.getResultList();
-    }
-
-    @Override
-    public List<Object[]> findRoutingAndPhysicianInfoByTypeAndDemoNo(String labType, Integer demographicNo) {
-        Query query = entityManager.createQuery("SELECT p, l FROM PatientLabRouting p, LabPatientPhysicianInfo l WHERE p.labType = ?1 AND p.labNo = l.id AND p.demographicNo = ?2");
-        query.setParameter(1, labType);
-        query.setParameter(2, demographicNo);
-        return query.getResultList();
-    }
-
-    @Override
-    public List<Object[]> findRoutingsAndMdsMshByDemoNo(Integer demographicNo) {
-        Query query = entityManager.createQuery("SELECT p, m FROM PatientLabRouting p, MdsMSH m WHERE p.labType = 'MDS' AND p.labNo = m.id AND p.demographicNo = ?1");
-        query.setParameter(1, demographicNo);
-        return query.getResultList();
-    }
-
-    @SuppressWarnings("unchecked")
-    @Override
-    public List<PatientLabRouting> findLabNosByDemographic(Integer demographicNo, String[] labTypes) {
-
-        if (demographicNo == null || demographicNo <= 0) {
-            throw new IllegalArgumentException("A positive demographic number is required");
-        }
-        if (labTypes == null || labTypes.length == 0) return java.util.Collections.emptyList();
-        for (String type : labTypes) {
-            if (type == null || type.isBlank()) throw new IllegalArgumentException("A lab type is required");
-        }
-        Query q = entityManager.createQuery("SELECT x FROM PatientLabRouting x"
-                + " WHERE x.demographicNo = :patient AND x.labType IN :types");
-        q.setParameter("patient", demographicNo);
-        q.setParameter("types", java.util.Arrays.asList(labTypes));
-
-        return q.getResultList();
     }
 
     @SuppressWarnings("unchecked")

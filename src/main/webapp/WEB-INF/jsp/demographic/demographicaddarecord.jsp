@@ -52,7 +52,7 @@
     <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js" integrity="sha384-h817gA2qqzZn0X4k+9mCnwEHyMZV1+vd4xYqH1xAfYTWsp7dFcg+RtSTf0wA/aYC"></script>
     <link rel="stylesheet" href="<%= request.getContextPath() %>/web.css"/>
     <script src="${pageContext.request.contextPath}/js/demographic/registration-result.js" integrity="sha384-d5Bc/Xakdh2YiSwq2reuzyx5mMRvlCTa8a5RkvtoRRKCJvG69bNslu5sX18f30P8"></script>
-    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-M0ITzpe2V9UVukHcw1pT9wjYGlZgZdZiCvzokQh7mVHmTgKD5OqHwwhV+v1xVmFY"></script>
+    <script defer src="${pageContext.request.contextPath}/js/demographic/record-actions.js" integrity="sha384-Mr2o2Hdke8nRzZ7jbXmOhCly/9mDUuhu3W/dJVb3s8kwEkkkA7z9UXLxks1AM5b1"></script>
 </head>
 <body data-record-load="start" bgproperties="fixed" topmargin="0" leftmargin="0" rightmargin="0">
 <div class="container">
@@ -146,7 +146,7 @@
         <a href="DemographicEdit?demographic_no=<carlos:encode value='<%= dem != null ? dem : "" %>' context="uriComponent"/>">
             <fmt:message key="demographic.demographicaddarecord.goToRecord"/></a>
 
-        
+
 
     </p>
     <% } %>

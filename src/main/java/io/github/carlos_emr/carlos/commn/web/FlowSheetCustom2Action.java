@@ -31,10 +31,9 @@
 package io.github.carlos_emr.carlos.commn.web;
 
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Element;
 import org.apache.commons.lang3.StringUtils;
-import org.jdom2.output.Format;
-import org.jdom2.output.XMLOutputter;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetCustomizationDao;
 import io.github.carlos_emr.carlos.commn.dao.FlowSheetUserCreatedDao;
 import io.github.carlos_emr.carlos.commn.model.FlowSheetCustomization;
@@ -394,14 +393,12 @@ public class FlowSheetCustom2Action extends ActionSupport {
 
                 FlowSheetItem item = new FlowSheetItem(h);
                 item.setRecommendations(ds);
-                Element va = templateConfig.getItemFromObject(item);
+                XmlElement va = templateConfig.getItemFromObject(item);
 
-                XMLOutputter outp = new XMLOutputter();
-                outp.setFormat(Format.getPrettyFormat());
 
                 FlowSheetCustomization cust = new FlowSheetCustomization();
                 cust.setAction(FlowSheetCustomization.ADD);
-                cust.setPayload(outp.outputString(va));
+                cust.setPayload(va.toXml(XmlFormat.pretty()));
                 cust.setFlowsheet(flowsheet);
                 cust.setMeasurement(prevItem); //THIS THE MEASUREMENT TO SET THIS AFTER!
                 cust.setProviderNo(providerNo);
@@ -538,14 +535,12 @@ public class FlowSheetCustom2Action extends ActionSupport {
             item.setTargetColour(targets);
             item.setRecommendations(recommendations);
 
-            Element va = templateConfig.getItemFromObject(item);
+            XmlElement va = templateConfig.getItemFromObject(item);
 
-            XMLOutputter outp = new XMLOutputter();
-            outp.setFormat(Format.getPrettyFormat());
 
             FlowSheetCustomization cust = new FlowSheetCustomization();
             cust.setAction(FlowSheetCustomization.UPDATE);
-            cust.setPayload(outp.outputString(va));
+            cust.setPayload(va.toXml(XmlFormat.pretty()));
             cust.setFlowsheet(flowsheet);
             if (demographicNo != null) {
                 cust.setDemographicNo(demographicNo);

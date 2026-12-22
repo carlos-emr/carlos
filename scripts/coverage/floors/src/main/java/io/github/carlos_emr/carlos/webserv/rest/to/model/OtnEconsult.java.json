@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/webserv/rest/to/model/OtnEconsult.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 29,
+    "executableLines": 28,
     "lines": 96.55,
     "instructions": 97.18,
     "branches": 75.0,
-    "sourceBlob": "6a4c76cfec6e4a678adf8be2b45c78eef3c817ea"
+    "sourceBlob": "45881baca57cff7ea84a05ef063a7dcf5f6334da"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

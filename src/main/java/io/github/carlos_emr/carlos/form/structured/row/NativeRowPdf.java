@@ -333,28 +333,10 @@ final class NativeRowPdf {
 
     private static void drawFixedArea(Page page, NativeRowForm form, Placement placement, String key, String value)
             throws IOException {
-        float x = placement.x();
-        float y = placement.y();
-        float height = page.height();
-        var canvas = page.canvas();
-        if (form == NativeRowForm.NEWBORN_2008) {
-            float bottom = switch (key) {
-                case "Section16Text", "Section16TextPg3" -> height - 480;
-                case "ProblemsrequiringFollowup", "ProblemsrequiringFollowupPg3" -> height - 580;
-                default -> throw incompatible();
-            };
-            paragraph(canvas, value, placement.font(), new Bounds(x, y + 9, 582, bottom, 9));
-        } else if (form == NativeRowForm.BIRTH_2008
-                && Set.of("birMDPres", "birNurPres", "birOtherPres").contains(key)) {
-            paragraph(canvas, value, placement.font(), new Bounds(x, y + 9, 582, y - 24, 9));
-        } else if (form == NativeRowForm.POSITION_HAZARD) {
-            // These boxes hold several lines. The old single-baseline renderer discarded lines after the first.
-            float bottom = switch (key) {
-                case "Nanotechnology" -> 792 - 407;
-                case "AdditionalNotes" -> 792 - 620;
-                default -> throw incompatible();
-            };
-            paragraph(canvas, value, placement.font(), new Bounds(x, y + 10, 580, bottom, 10));
+        // The one large box that has no size in the print list.
+        if (form == NativeRowForm.BIRTH_2008 && "birNurPres".equals(key)) {
+            float y = placement.y();
+            paragraph(page.canvas(), value, placement.font(), new Bounds(placement.x(), y + 9, 582, y - 24, 9));
         } else throw incompatible();
     }
 

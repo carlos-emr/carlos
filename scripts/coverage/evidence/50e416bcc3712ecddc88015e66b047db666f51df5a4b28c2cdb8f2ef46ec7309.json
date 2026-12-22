@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "66d24c66eccbf282508853e33b58f721f5ce7a80",
+  "comparisonSha256": "a1631b266c7291b0558dfc1305d8bc2c33e9cab68b04561062dfad5ed8ed8d14",
+  "baselineCommit": "dc38fbe8449cca90137edf995a221a9f24dc66a1",
+  "baselineSourceTree": "66d24c66eccbf282508853e33b58f721f5ce7a80",
+  "baselineReportSha256": "3a2d4228f20e31cb0acdf03cc121ffa8ec3ad806e76b008176b324671502e830",
+  "baselineLane": "Focused Java 25 Maven Surefire runs with JaCoCo 0.8.16 for the merge of release/2026.08 (#7461) into PR #7446, appended to one data file against the same compiled classes: the BC private billing, eConsult display, issue #3043 constructor, ONE ID, XML tree and lab parser tests (1,518 tests), then the remaining lab parser, upload and OLIS tests (1,480 tests); 0 failures, 0 errors. Each measured figure is the lower of the whole-file and changed-line (against the reviewed base) figure, truncated to 0.01. Separate MariaDB runs are excluded. Higher existing thresholds are retained.",
+  "exclusions": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/package-info.java": {
+      "reason": "Package documentation only (Javadoc, no annotations): it has no executable Java bytecode. The rules it documents are exercised by the package's unit tests.",
+      "tests": [
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParserUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeParserSecurityUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/XmlTreeWriterUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/utility/xml/tree/JdomRemovalPolicyUnitTest.java"
+      ]
+    }
+  },
+  "exclusionSourceBlobs": {
+    "src/main/java/io/github/carlos_emr/carlos/utility/xml/tree/package-info.java": "d96508dac1d896d78ae1cd445a483e625698101c"
+  },
+  "refusalLineMappings": {},
+  "note": "Merge of release/2026.08 at 9c9d873150 (#7461) into PR #7446: the sources with floors this PR carries whose source the merge changed, measured on the merge revision",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingStatement2Action.java": {
+      "executableLines": 208,
+      "lines": 87.01,
+      "instructions": 88.75,
+      "branches": 59.09,
+      "sourceBlob": "6662b266877201c1201feff4183c57ece296bd03"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/privateBilling/BcPrivateBillingStatementRepository.java": {
+      "executableLines": 81,
+      "lines": 79.01,
+      "instructions": 81.4,
+      "branches": 46.55,
+      "sourceBlob": "523e5b0bbf1e6ad6485378d777a8c2c9e4d01480"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayEconsult2Action.java": {
+      "executableLines": 67,
+      "lines": 97.01,
+      "instructions": 98.82,
+      "branches": 100.0,
+      "sourceBlob": "b76c5127b66942f32363bbdc424dc0782b8d577c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/integration/oneid/audit/OneIdSecurityAuditService.java": {
+      "executableLines": 31,
+      "lines": 100.0,
+      "instructions": 92.7,
+      "branches": 58.33,
+      "sourceBlob": "ce49c138f13838cfd1b814125adc82ed8580b3e7"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/all/parsers/Factory.java": {
+      "executableLines": 165,
+      "lines": 83.03,
+      "instructions": 86.06,
+      "branches": 82.5,
+      "sourceBlob": "d75b8be93312f8242bbedf35f0b916d331ce92ff"
+    }
+  }
+}

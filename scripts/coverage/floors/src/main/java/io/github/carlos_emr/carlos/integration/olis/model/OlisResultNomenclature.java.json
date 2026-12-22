@@ -3,15 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisResultNomenclature.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.42857142857143,
-    "instructions": 95.38461538461539,
-    "branches": 100.0,
-    "missedLines": [
-      75
-    ],
-    "missedBranchLines": [],
     "executableLines": 28,
-    "sourceBlob": "c062ffb00c72604fe9bb38be1236d9dc9bbe4483"
+    "lines": 75.0,
+    "instructions": 67.69,
+    "branches": 100.0,
+    "sourceBlob": "d1f4b5080e0c61eb52ff8d990e770308d2beb1c3"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

@@ -58,10 +58,10 @@ class Action2UtilsOutboxUnitTest {
     @Test
     void shouldPreserveAllSelectedMinistryResourceIdsIncludingValuesWiderThanAnInteger() {
         var request = new MockHttpServletRequest();
-        assertThat(Action2Utils.getResourceIds(request)).isEmpty();
+        assertThat(io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds(request)).isEmpty();
         request.addParameter("resourceId", "4294967306", "57");
         List<BigInteger> expected = List.of(new BigInteger("4294967306"), BigInteger.valueOf(57));
-        assertThat(Action2Utils.getResourceIds(request)).containsExactlyElementsOf(expected);
+        assertThat(io.github.carlos_emr.carlos.integration.mcedt.ActionUtils.getResourceIds(request)).containsExactlyElementsOf(expected);
         assertThat(ActionUtils.getResourceIds(request)).containsExactlyElementsOf(expected);
     }
 

@@ -5,16 +5,22 @@
 package io.github.carlos_emr.carlos.eform.actions;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
-import static org.mockito.Mockito.when;
 
 import org.apache.struts2.ActionSupport;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
-import io.github.carlos_emr.carlos.commn.dao.EFormDataDao;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService.EFormInstanceException;
+import io.github.carlos_emr.carlos.eform.EFormInstanceService.InstanceAccessDeniedException;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.base.CarlosWebTestBase;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -28,15 +34,16 @@ class UnRemEForm2ActionIntegrationTest extends CarlosWebTestBase {
     void shouldRedirectOnlyForRestorableRows_whenPostingFromTheDeletedList() {
         allowPrivilege("_eform", SecurityInfoManager.WRITE);
         mockRequest.setMethod("POST");
-        var dao = mock(EFormDataDao.class);
-        when(dao.restoreDeleted(19)).thenReturn(true);
+        var service = mock(EFormInstanceService.class);
+        doThrow(new EFormInstanceException(EFormInstanceException.Reason.RETIRED))
+                .when(service).restore(any(), eq(18));
         try (var beans = mockStatic(SpringUtils.class)) {
             beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(mockSecurityInfoManager);
-            beans.when(() -> SpringUtils.getBean(EFormDataDao.class)).thenReturn(dao);
+            beans.when(() -> SpringUtils.getBean(EFormInstanceService.class)).thenReturn(service);
             var action = new UnRemEForm2Action();
             assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
             assertThat(mockResponse.getStatus()).isEqualTo(400);
-            verifyNoInteractions(dao);
+            verifyNoInteractions(service);
 
             mockRequest.setParameter("fdid", "18");
             mockResponse.reset();
@@ -47,6 +54,25 @@ class UnRemEForm2ActionIntegrationTest extends CarlosWebTestBase {
             mockResponse.reset();
             assertThat(action.execute()).isEqualTo(ActionSupport.SUCCESS);
             assertThat(mockResponse.getStatus()).isEqualTo(200);
+            verify(service).restore(any(), eq(19));
+        }
+    }
+
+    @Test
+    void shouldPropagateSecurityException_whenInstanceAuthorizationDeniesRestore() {
+        allowPrivilege("_eform", SecurityInfoManager.WRITE);
+        mockRequest.setMethod("POST");
+        mockRequest.setParameter("fdid", "25");
+        var service = mock(EFormInstanceService.class);
+        doThrow(new InstanceAccessDeniedException("Access to this patient record is restricted"))
+                .when(service).restore(any(), eq(25));
+        try (var beans = mockStatic(SpringUtils.class)) {
+            beans.when(() -> SpringUtils.getBean(SecurityInfoManager.class)).thenReturn(mockSecurityInfoManager);
+            beans.when(() -> SpringUtils.getBean(EFormInstanceService.class)).thenReturn(service);
+            var action = new UnRemEForm2Action();
+            assertThatThrownBy(action::execute)
+                    .isInstanceOf(InstanceAccessDeniedException.class);
+            verify(service).restore(any(), eq(25));
         }
     }
 }

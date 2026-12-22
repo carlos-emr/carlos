@@ -87,7 +87,12 @@ public final class ChartSpaceIssuedWidgets implements Serializable {
         ChartSpaceIssuedWidgets issued;
         synchronized (CREATE_LOCK) {
             Object held = session.getAttribute(SESSION_ATTRIBUTE);
-            issued = held instanceof ChartSpaceIssuedWidgets existing ? existing : new ChartSpaceIssuedWidgets();
+            if (held instanceof ChartSpaceIssuedWidgets existing) {
+                issued = existing;
+            } else {
+                issued = new ChartSpaceIssuedWidgets();
+                session.setAttribute(SESSION_ATTRIBUTE, issued);
+            }
         }
         layout.widgets().forEach((id, widget) -> {
             String key = ChartSpaceWidgetKey.of(widget);

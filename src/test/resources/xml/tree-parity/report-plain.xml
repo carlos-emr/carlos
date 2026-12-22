@@ -1,0 +1,1 @@
+<report title="FAKE" description="d" active="1" zeta="z" alpha="a"><type>SQL</type><query>select demographic_no from demographic</query><param id="pick" type="list" description="Pick one"><choice id="a">Alpha</choice><choice id="b">Beta</choice></param><empty/><blank /></report>

@@ -61,7 +61,16 @@ public class DocumentConverter extends AbstractConverter<Document, DocumentTo1> 
         d.setContenttype(t.getContentType());
         d.setCdsContentPrecision(t.getCdsContentPrecision());
         d.setContentdatetime(t.getContentDateTime());
-        d.setReportMedia(t.getReportMedia());
+        String reportMedia = t.getReportMedia();
+        if (reportMedia == null || reportMedia.isBlank()) {
+            d.setReportMedia(null);
+        } else {
+            try {
+                d.setReportMedia(Integer.valueOf(reportMedia.trim()));
+            } catch (NumberFormatException e) {
+                throw new ConversionException("Invalid reportMedia integer value", e);
+            }
+        }
         d.setSentDateTime(t.getSentDateTime());
         d.setPublic1(t.getPublic1());
         d.setObservationdate(t.getObservationDate());
@@ -115,7 +124,7 @@ public class DocumentConverter extends AbstractConverter<Document, DocumentTo1> 
         t.setContentType(d.getContenttype());
         t.setContentDateTime(d.getContentdatetime());
         t.setCdsContentPrecision(d.getCdsContentPrecision());
-        t.setReportMedia(d.getReportMedia());
+        t.setReportMedia(d.getReportMedia() != null ? d.getReportMedia().toString() : null);
         t.setSentDateTime(d.getSentDateTime());
         t.setPublic1(d.getPublic1());
         t.setObservationDate(d.getObservationdate());

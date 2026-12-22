@@ -459,11 +459,11 @@
                     <%
                         }
                     %>
-                    
-                    
+
+
                         <td class="name"><carlos:encode value='<%= Misc.toUpperLowerCase(demo.getLastName() + ", " + Misc.toUpperLowerCase(demo.getFirstName()) + (demo.getMiddleNames() != null && !demo.getMiddleNames().isEmpty() ? " " + Misc.toUpperLowerCase(demo.getMiddleNames()) : "")) %>' context="html"/>
                         </td>
-                    
+
                     <td class="chartNo"><carlos:encode value='<%= demo.getChartNo() == null || demo.getChartNo().equals("") ? " " : demo.getChartNo() %>' context="html"/>
                     </td>
                     <td class="sex"><carlos:encode value='<%= demo.getSex() == null ? "" : demo.getSex() %>' context="html"/>
@@ -520,7 +520,7 @@
 </form>
             </div>
 
-            
+
 
 
         </div>

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarLogDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 137,
+    "executableLines": 130,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "d5aaa72fe10ab1b095bf3c86c56f6db2cad86b67"
+    "sourceBlob": "c1ed783da30aaa1e016fb8946ffc75216d79f790"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

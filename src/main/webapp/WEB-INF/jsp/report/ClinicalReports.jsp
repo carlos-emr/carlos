@@ -122,7 +122,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <title><fmt:message key="report.ClinicalReports.title"/></title>
-        <base href="<carlos:encode value='<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>' context="htmlAttribute"/>">
+        <base href="<carlos:encode value='<%= request.getContextPath() + "/" %>' context="htmlAttribute"/>">
         <link rel="stylesheet" type="text/css" href="<%= request.getContextPath() %>/share/css/OscarStandardLayout.css">
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/calendar/calendar.css" title="win2k-cold-1"/>
 
@@ -849,42 +849,6 @@
 
 
         return obj;
-    }
-
-    String completed(boolean b) {
-        String ret = "";
-        if (b) {
-            ret = "checked";
-        }
-        return ret;
-    }
-
-    String refused(boolean b) {
-        String ret = "";
-        if (!b) {
-            ret = "checked";
-        }
-        return ret;
-    }
-
-    String str(String first, String second) {
-        String ret = "";
-        if (first != null) {
-            ret = first;
-        } else if (second != null) {
-            ret = second;
-        }
-        return ret;
-    }
-
-    String checked(String first, String second) {
-        String ret = "";
-        if (first != null && second != null) {
-            if (first.equals(second)) {
-                ret = "checked";
-            }
-        }
-        return ret;
     }
 
     String dchecked(String[] first, String second) {

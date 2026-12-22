@@ -1,6 +1,6 @@
 # CARLOS EMR Clean-Room v2 Read-Only Pull Request Verification Workflow
 # Maintainer template — apply to .github/workflows/cleanroom-pr-verify.yml
-# Licensed under GPL-3.0-or-later.
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 name: CARLOS EMR Clean-Room v2 PR Verification
 
 on:

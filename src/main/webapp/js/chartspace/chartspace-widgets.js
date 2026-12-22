@@ -32,7 +32,7 @@
     return {
       list: list,
       many: many,
-      refreshWith: list === 'measurements' ? 'measurements' : null,
+      refreshWith: list,
       create: function (cs, id) {
         return cs.rowBlock(id);
       },
@@ -74,7 +74,7 @@
         return cs.oceanBlock(id, !!(options.ocean && options.ocean.shown), options.ocean);
       }
     }],
-    ['photos', { create: photo }]
+    ['photos', { refreshWith: 'documents', create: photo }]
   ]);
 
   function choices(options, widgets) {

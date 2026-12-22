@@ -115,6 +115,7 @@ migration/
            V1.0.59.78__clinic_messages_and_issue_editor_rbac.sql
            V1.0.59.79__migrate_facility_flags_to_system_preferences.sql
            V1.0.59.80__add_clinical_programs.sql
+           V1.0.59.81__fix_hibernate_schema_drift.sql
            V1.0.59.82__account_mfa_attempts.sql
            V1.0.59.83__appointment_search.sql
            V1.0.59.84__widen_patient_alert.sql
@@ -156,6 +157,7 @@ migration/
            V1.0.59.31__restore_bcar2007_urine_culture_text.sql
            V1.0.59.36__preserve_bc_history_amount.sql
            V1.0.59.70__seed_bc_billing_reference_data.sql
+           V1.0.59.92__align_wcb_provider_no.sql
            V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
 ```
 
@@ -199,21 +201,30 @@ room for the complete localized age on the four forms that store it. It leaves e
 values and wider fields unchanged. ChartSpace (#4349) follows at `common/V1.0.59.77`
 (originally `V1.0.83` on `develop`). Site-aware Clinic Messages and Issue Editor RBAC follow at
 `common/V1.0.59.78`, migrated Clinic Settings in `SystemPreferences` at `common/V1.0.59.79`,
-and Clinical Programs & Waitlist tables and RBAC at `common/V1.0.59.80`. `V1.0.59.82` adds account-level MFA attempt state.
-The mobile authorization change in #7219 uses `V1.0.59.81`. Integrate it first or renumber that
-unreleased migration above the merged head before deploying it.
-`V1.0.59.83` creates the provider booking configuration table on fresh installs and preserves
-existing appointment search configurations. The patient alert (`demographiccust.cust3` and its
+and Clinical Programs & Waitlist tables and RBAC at `common/V1.0.59.80`. Issue #6912 adds `AppointmentSearch`
+and aligns the provider IDs in `billing_preferences` and `program_functional_user` at
+`common/V1.0.59.81` and in `wcb` at `bc/V1.0.59.92` (renumbered from unpublished `bc/V1.0.59.84` on `main`
+to avoid colliding with `common/V1.0.59.84`). Account-level MFA attempt tracking uses `common/V1.0.59.82`.
+`common/V1.0.59.83` creates the provider booking configuration table on fresh installs and preserves
+existing `AppointmentSearch` configurations. The patient alert (`demographiccust.cust3` and its
 archive copy) becomes TEXT in `common/V1.0.59.84` (#6264, first numbered `V1.0.59.54`, then
 `V1.0.59.81`; never published under either number). Its isolated-database regression is
 `python3 scripts/test-patient-alert-migration.py`, run like the provider signature regression below.
-`V1.0.59.85` adds the opt-in mobile registration, authorization, replay and revocation tables.
-It was renumbered from the unpublished `V1.0.59.84` after #6264. #7219 shares this migration.
-Ontario uses `V1.0.59.86` and `V1.0.59.87` for ONE ID, CMS and DHDR. Ontario
-scripts also include HRM transport and audit at `V1.0.59.88` and OLIS integration
-and audit at `V1.0.59.89`. eReferral uses `V1.0.59.90` and `V1.0.59.91`. The
-seven unreleased native form migrations start at `V1.0.59.100`. Discard and rebuild disposable
-trial databases that used the earlier draft numbering. Never repair a live
+`common/V1.0.59.85` adds the opt-in mobile registration, authorization, replay and revocation tables
+(renumbered from unpublished `V1.0.59.84` after #6264; #7219 shares this migration).
+Ontario Track 2 integrations occupy `on/V1.0.59.86` (ONE ID), `on/V1.0.59.87` (CMS/DHDR),
+`on/V1.0.59.88` (HRM), `on/V1.0.59.89` (OLIS), `on/V1.0.59.90` (SMART/eReferral), and
+`on/V1.0.59.91` (Track 2 hardening).
+
+For these provider ID conversions, review any values longer than six characters before upgrading.
+The migration stops and reports an example if a value will not fit. It restores leading zeros
+only for a unique, nonzero numeric match. Review zero and ambiguous references manually.
+For example, MariaDB stores both `4E2` and `00400` as the integer `400`. If both providers
+exist, the migration leaves the reference as `400` for manual reconciliation.
+
+The nine unreleased native form migrations are `V1.0.59.100` to `V1.0.59.108`. Discard and rebuild
+disposable trial databases that used an earlier draft numbering, and those that ran `V1.0.59.100`
+before `common/V1.0.59.81` and `bc/V1.0.59.92` arrived from the release line. Never repair a live
 migration history to accept a different script at an existing version.
 
 `common/V1.0.59.100` adds the native form ledger and supplemental note tables. Run

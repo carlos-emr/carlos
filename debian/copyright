@@ -56,6 +56,10 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        scripts/lib/native-manual-save-browser-checks.cjs
        scripts/lib/native-specialized-browser-checks.cjs
        scripts/migration/o19/fixtures/legacy-invoice.sql
+       scripts/migration/o19/fixtures/oscar15-site/README.md
+       scripts/migration/o19/fixtures/oscar15-site/reproduce.py
+       scripts/migration/o19/tests/test_oscar15_site_fixture.py
+       scripts/migration/o19/tests/test_stable_tables.py
        scripts/native-chf-egfr.test.js
        scripts/native-form-age.test.js
        scripts/native-form-browser/*
@@ -108,6 +112,7 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/main/java/io/github/carlos_emr/carlos/form/util/JasperContinuedText.java
        src/main/java/io/github/carlos_emr/carlos/form/util/JasperTextGuard.java
        src/main/java/io/github/carlos_emr/carlos/util/FormXmlChecksum.java
+       src/main/resources/db/o19/import-rourke-answers.sql
        src/main/resources/native-forms/*
        src/main/resources/native-forms/pre-profile-manifests.sha256
        src/main/webapp/WEB-INF/jsp/form/engine/*
@@ -122,6 +127,7 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/main/webapp/share/javascript/forms/form-revision-autosave.js
        src/main/webapp/share/javascript/forms/form-saved-revision.js
        src/test/java/io/github/carlos_emr/carlos/billings/ca/bc/data/ClaimReportStorageIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/commn/dao/CdsExportDataSummaryReadDaoUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/FormImportChecksUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/FrmLabReqPreSetDaoIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/commn/dao/forms/Rourke2009GraphReadUnitTest.java

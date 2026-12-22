@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/GroupMembersDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 60,
+    "executableLines": 41,
     "lines": 26.67,
     "instructions": 29.29,
     "branches": 44.44,
-    "sourceBlob": "c4c3f740ab2eb7b4b8675018f50bf0fe968fa298"
+    "sourceBlob": "252f8fcdf901599e579ff6af48d0c7382b9315e3"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.commn.model.Security;
 import io.github.carlos_emr.carlos.commn.model.SecurityArchive;
 
 public interface SecurityArchiveDao extends AbstractDao<SecurityArchive> {
-    List<SecurityArchive> findBySecurityNo(Integer securityNo);
 
     List<String> findPreviousPasswordsByProviderNo(String providerNo, int maxResult);
 

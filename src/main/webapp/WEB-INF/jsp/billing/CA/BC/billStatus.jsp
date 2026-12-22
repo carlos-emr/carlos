@@ -126,7 +126,7 @@
 <html>
 <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
-    <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+    <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     <title><fmt:message key="admin.admin.editInvoices"/></title>
     <script src="${pageContext.request.contextPath}/library/bootstrap/5.3.8/js/bootstrap.bundle.min.js"
             type="text/javascript"></script>
@@ -712,30 +712,12 @@
 </body>
 </html>
 <%!
-    String getReasonEx(String reason) {
-        if (reason.equals("N")) reason = "Do Not Bill ";
-        if (reason.equals("O")) reason = "Bill MSP ";
-        if (reason.equals("W")) reason = "Bill WCB ";
-        if (reason.equals("H")) reason = "Capitated Bill ";
-        if (reason.equals("P")) reason = "Bill Patient";
-        return reason;
-    }
-
     String isRejected(String billingNo, Properties p, boolean wcb, String contextPath) {
         String s = "";
         if (p.containsKey(billingNo)) {
             s = "<a href=\"javascript: popupPage(700,1000,'" + contextPath + "/billing/CA/BC/reprocessBill?billingmaster_no=" + billingNo + "')\" > " + p.getProperty(billingNo) + "</a>";
         }
         return s;
-    }
-
-    String moneyFormat(String str) {
-        String moneyStr = "0.00";
-        try {
-            moneyStr = new java.math.BigDecimal(str).movePointLeft(2).toString();
-        } catch (Exception moneyException) {
-        }
-        return moneyStr;
     }
 
     String s(String str) {

@@ -28,6 +28,7 @@
 
 package io.github.carlos_emr.carlos.commn.model;
 
+import io.github.carlos_emr.carlos.commn.model.converter.LegacyCharZeroOneBooleanConverter;
 import io.github.carlos_emr.carlos.phone.PhoneColumn;
 import io.github.carlos_emr.carlos.phone.PhoneFields;
 import io.github.carlos_emr.carlos.phone.PhoneNumber;
@@ -40,6 +41,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import jakarta.persistence.Access;
 import jakarta.persistence.AccessType;
 import jakarta.persistence.Column;
+import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
@@ -76,7 +78,9 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
     @Temporal(TemporalType.TIMESTAMP)
     @JsonFormat(shape = JsonFormat.Shape.NUMBER)
     private java.util.Date dateCreated;
-    private boolean hidden;
+    @Column(name = "hidden", length = 1)
+    @Convert(converter = LegacyCharZeroOneBooleanConverter.class)
+    private Boolean hidden = Boolean.FALSE;
 
     public enum DemographicProperty {
         PHU, EmploymentStatus, HasPrimaryCarePhysician,
@@ -272,7 +276,7 @@ public class DemographicExt extends AbstractModel<Integer> implements Serializab
      * Return the value associated with the column: hidden
      */
     public boolean isHidden() {
-        return hidden;
+        return Boolean.TRUE.equals(hidden);
     }
 
     /**

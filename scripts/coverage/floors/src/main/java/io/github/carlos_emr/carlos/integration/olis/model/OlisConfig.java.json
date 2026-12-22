@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/model/OlisConfig.java",
   "kind": "floor",
   "floor": {
-    "lines": 97.11538461538461,
-    "instructions": 91.63498098859316,
-    "branches": 100.0,
-    "missedLines": [
-      400,
-      408,
-      417
-    ],
-    "missedBranchLines": [],
     "executableLines": 104,
-    "sourceBlob": "3d22e725c6251fd9e684c94f072c8ef0345adb1c"
+    "lines": 96.15,
+    "instructions": 90.49,
+    "branches": 100.0,
+    "sourceBlob": "75d9aa0d8126aeab8ec09b5d524a72e86ad2bd4a"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

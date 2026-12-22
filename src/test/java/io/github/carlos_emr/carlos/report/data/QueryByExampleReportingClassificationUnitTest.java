@@ -24,6 +24,8 @@ package io.github.carlos_emr.carlos.report.data;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -67,6 +69,8 @@ class QueryByExampleReportingClassificationUnitTest {
     /** The grant list, relative to the project directory Maven runs tests from. */
     private static final Path GRANTS = Path.of("src/main/resources/db/reporting/carlos_report_grants.sql");
     private static final Path MIGRATIONS = Path.of("database/mysql/migration");
+    private static final Path O19_SCHEMA = Path.of("debian/assets/o19-manifest/o19map_schema.json");
+    private static final Path ROURKE_ANSWERS = Path.of("src/main/resources/db/o19/import-rourke-answers.sql");
     private static final List<String> MIGRATION_LOCATIONS = List.of("common", "on", "bc");
 
     private static final Pattern CREATE_TABLE = Pattern.compile(
@@ -151,15 +155,73 @@ class QueryByExampleReportingClassificationUnitTest {
     }
 
     @Test
-    @DisplayName("hides only columns that exist")
-    void shouldHideExistingColumns_whenTableExcludesColumns() {
+    void shouldRetainEveryNativeColumnInOrder_whenCopiedTablesCanGainArchiveColumns() throws Exception {
+        var root = new ObjectMapper().readTree(O19_SCHEMA.toFile());
+        var props = new java.util.Properties();
+        props.setProperty("db_name", "carlos");
+        // Forks can add source-only fields even on tables without a stock dropped column.
+        for (var entry : classified.values()) {
+            if (!entry.reportable() || !entry.hidesOnlyImportArchives()) continue;
+            String table = entry.table();
+            if (table.equals("form_boolean_value")) continue; // its wildcard stays, see QueryByExampleSqlValidatorUnitTest
+            boolean copied = false;
+            for (var profile : List.of(root, root.path("PROFILES").path("bc"))) {
+                if (!profile.path("TABLES").has(table)) continue; // BC-only forms
+                assertThat(profile.path("TABLES").path(table).path("class").asText()).as(table).isEqualTo("copy");
+                var columns = profile.path("CARLOS_COLUMNS").path(table);
+                assertThat(columns.isArray() && !columns.isEmpty()).as(table).isTrue();
+                var names = new java.util.StringJoiner(", ");
+                columns.forEach(column -> names.add(column.asText()));
+                String sql = "SELECT * FROM " + table;
+                String projection = "SELECT " + names + " FROM " + table;
+                assertThat(QueryByExampleSqlValidator.validate(sql, props).sql()).isEqualTo(projection);
+                assertThat(QueryByExampleSqlValidator.validateTemplateStatement(sql, props).sql()).isEqualTo(projection);
+                copied = true;
+            }
+            assertThat(copied).as("No packaged schema for %s", table).isTrue();
+        }
+    }
+
+    @Test
+    @DisplayName("hides only columns declared by Flyway or added by the OSCAR importer")
+    void shouldHideExistingColumns_whenTableExcludesColumns() throws IOException {
+        JsonNode tables = new ObjectMapper().readTree(O19_SCHEMA.toFile()).path("TABLES");
         for (ReportingGrantList.Entry entry : classified.values()) {
             Set<String> columns = migrationColumns.getOrDefault(entry.table(), Set.of()).stream()
                     .map(column -> column.toLowerCase(Locale.ROOT))
                     .collect(Collectors.toSet());
+            // Grant sync runs both before and after import. A table-wide grant would
+            // immediately expose the new columns as soon as the importer adds them.
+            if (Set.of("CVCImmunization", "DHIRSubmissionLog", "erefer_attachment").contains(entry.table())) {
+                JsonNode table = tables.path(entry.table());
+                assertThat(table.isObject()).as("Hidden columns require %s TABLES.%s", O19_SCHEMA, entry.table())
+                        .isTrue();
+                JsonNode dropped = table.path("dropped");
+                assertThat(dropped.isObject() && !dropped.isEmpty())
+                        .as("Hidden columns require nonempty %s TABLES.%s.dropped", O19_SCHEMA, entry.table())
+                        .isTrue();
+                dropped.fieldNames().forEachRemaining(name -> {
+                    String archived = "import_archived_" + name;
+                    columns.add(archived.toLowerCase(Locale.ROOT));
+                    assertThat(entry.hides(archived)).as("%s.%s", entry.table(), archived).isTrue();
+                });
+            }
+            if ("formRourke2017".equals(entry.table())) {
+                // The current map copies the form and its answers in full. A clinic imported with o19map-11 keeps the
+                // parent ID which that import added, and the startup step below still reads it there.
+                assertThat(tables.path(entry.table()).path("class").asText()).isEqualTo("copy");
+                assertThat(tables.path(entry.table()).path("dropped")).as("columns the current map archives").isEmpty();
+                assertThat(Files.readString(ROURKE_ANSWERS)).contains("JOIN formRourke2017 f ", "f.import_archived_ID = f.ID");
+                assertThat(entry.hides("import_archived_ID")).as("import_archived_ID of earlier imports").isTrue();
+                columns.add("import_archived_id");
+            }
             for (String excluded : entry.excludedColumns()) {
+                if (ReportingGrantList.ARCHIVE_COLUMNS.equals(excluded)) {
+                    assertThat(entry.hides("import_archived_clinicField")).as(entry.table()).isTrue();
+                    continue;
+                }
                 assertThat(columns)
-                        .as("%s hides %s, which no migration creates: a typo would grant the real column",
+                        .as("%s hides %s, which no migration or import creates: a typo would grant the real column",
                                 entry.table(), excluded)
                         .contains(excluded.toLowerCase(Locale.ROOT));
             }
