@@ -153,8 +153,8 @@ public class SaveService {
         return saved;
     }
 
-    /** Whether a save of this account was committed under a receipt, for an editor that is no longer open. */
-    @Transactional(isolation = Isolation.READ_COMMITTED, readOnly = true)
+    /** Whether a save of this account was committed under a receipt, for an editor that is no longer open. The ledger locks what it reads. */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public boolean isKnown(LoggedInInfo user, String receipt) {
         UUID id = receipt(receipt);
         int account = Editors.account(user);

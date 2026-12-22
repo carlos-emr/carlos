@@ -61,7 +61,7 @@ class RecordOpenerUnitTest {
                 "parameters": {"asked": {"type": "text", "maxLength": 10}}},
              "behaviour": {
                "prefill": [
-                 {"item": "name", "value": {"fact": "patient.name"}},
+                 {"item": "name", "value": {"fact": "patient.name"}, "overflow": "cut"},
                  {"item": "clinician", "value": {"result": "orderer", "field": "text"}, "missing": "FAKE choose the clinician."},
                  {"item": "phone", "value": {"fact": "patient.phone"}}, {"item": "clinic", "value": {"fact": "clinic.name"}, "overflow": "ellipsis"},
                  {"item": "asked", "value": {"parameter": "asked"}},
