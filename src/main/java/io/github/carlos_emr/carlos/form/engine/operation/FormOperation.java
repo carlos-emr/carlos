@@ -69,6 +69,17 @@ public interface FormOperation {
         return Map.of();
     }
 
+    /**
+     * Output fields that a row can lack for a reason, each with the field that gives the reason, for example a measured value in
+     * another unit than the question. A command that reads the first one also has to read the second: it would otherwise empty
+     * an answer without a word.
+     *
+     * @param fixed the inputs that the package writes as plain JSON
+     */
+    default Map<String, String> reasons(Map<String, Object> fixed) {
+        return Map.of();
+    }
+
     /** Whether a write refers to the saved revision itself. It can then not be carried out before that revision is written. */
     default boolean needsRecord() {
         return false;

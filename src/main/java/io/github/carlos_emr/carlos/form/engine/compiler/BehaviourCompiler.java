@@ -26,6 +26,7 @@ import com.fasterxml.jackson.databind.node.BooleanNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
+import com.google.common.collect.Iterables;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Variable;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
@@ -520,11 +521,12 @@ final class BehaviourCompiler {
     }
 
     private void requireExplained(OperationUse use) throws SpecException {
-        var read = scope.names().read().getOrDefault(use.name(), Set.of());
-        for (var field : scope.names().operations().get(use.name()).explained(Checker.plain(use.input())).entrySet()) {
-            if (read.contains(field.getKey()) && !read.contains(field.getValue())) {
+        var operation = scope.names().operations().get(use.name());
+        var fixed = Checker.plain(use.input());
+        for (var field : Iterables.concat(operation.explained(fixed).entrySet(), operation.reasons(fixed).entrySet())) {
+            if (scope.names().read().lacks(use.name(), field.getKey(), field.getValue())) {
                 throw behaviour.at("operations").at(use.name()).at("input").error(Code.COVERAGE, "leaves open what \"" + field.getKey()
-                        + "\" means, so the package has to show \"" + field.getValue() + "\" with it");
+                        + "\" means, so the package has to read \"" + field.getValue() + "\" as well");
             }
         }
     }

@@ -43,10 +43,11 @@ import java.util.function.Function;
  * @param servesForm whether it needs {@code _form} only because it serves the open form, so that the right of that form counts instead
  * @param agreement refuses fixed inputs that do not fit together, see {@link FormOperation#checkFixed}
  * @param explanations see {@link FormOperation#explained}
+ * @param reasons see {@link FormOperation#reasons}
  */
 record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, Set<String> numbers, boolean rows, Set<String> changes,
-                List<Privilege> privileges, boolean servesForm, Consumer<Map<String, Object>> agreement, Function<Map<String, Object>, Map<String, String>> explanations)
-        implements FormOperation {
+                List<Privilege> privileges, boolean servesForm, Consumer<Map<String, Object>> agreement, Function<Map<String, Object>, Map<String, String>> explanations,
+                Function<Map<String, Object>, Map<String, String>> reasons) implements FormOperation {
 
     static Builder of(Kind kind, String id) {
         return new Builder(kind, id);
@@ -60,6 +61,11 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
     @Override
     public Map<String, String> explained(Map<String, Object> fixed) {
         return explanations.apply(fixed);
+    }
+
+    @Override
+    public Map<String, String> reasons(Map<String, Object> fixed) {
+        return reasons.apply(fixed);
     }
 
     @Override
@@ -115,6 +121,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         private boolean servesForm;
         private Consumer<Map<String, Object>> agreement = _ -> { };
         private Function<Map<String, Object>, Map<String, String>> explanations = _ -> Map.of();
+        private Function<Map<String, Object>, Map<String, String>> reasons = _ -> Map.of();
 
         private Builder(Kind kind, String id) {
             this.kind = kind;
@@ -178,6 +185,11 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
             return this;
         }
 
+        Builder reasoning(Function<Map<String, Object>, Map<String, String>> fields) {
+            reasons = fields;
+            return this;
+        }
+
         private Builder ports(Port port, String... names) {
             for (var name : names) input.put(name, port);
             return this;
@@ -210,7 +222,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
 
         private Contract build(boolean rows) {
             return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), Set.copyOf(numbers), rows, Set.copyOf(changes),
-                    List.copyOf(privileges), servesForm, agreement, explanations);
+                    List.copyOf(privileges), servesForm, agreement, explanations, reasons);
         }
     }
 }

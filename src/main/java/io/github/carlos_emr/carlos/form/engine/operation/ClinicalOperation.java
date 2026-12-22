@@ -175,6 +175,11 @@ abstract class ClinicalOperation implements FormOperation {
     }
 
     @Override
+    public final Map<String, String> reasons(Map<String, Object> fixed) {
+        return contract.reasons(fixed);
+    }
+
+    @Override
     public final boolean rows() {
         return contract.rows();
     }

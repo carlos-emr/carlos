@@ -37,19 +37,27 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.apache.commons.lang3.StringUtils;
 
 /**
  * Reads measurements of named types. The unit of a value is in its measuring instruction, so a package says for each type which
- * instruction it expects, or that it takes any and shows it. When the chart has a type only with another instruction, the
- * clinician is told so.
+ * instruction it expects, or that it takes any and in which unit its question is. When the chart has a type only with another
+ * instruction, the clinician is told so. The number of a reading in another unit than the question never leaves here as a value,
+ * so that no list, button or suggestion can take it over.
  */
 abstract class MeasurementRead extends ClinicalOperation {
     static final String INSTRUCTIONS = "instructions";
     /** Other instructions of clinics that mean the same as the one of the form. */
     static final String WORDINGS = "wordings";
-    /** Accepts every instruction. The package then has to read the instruction beside the value. */
+    /** For types that are read with any instruction, the unit of the question that shows or takes the value. */
+    static final String UNITS = "units";
+    /** The units that a reading names, when they are not the one of the question. */
+    static final String OTHER_UNIT = "otherUnit";
+    /** Value and unit as they were filed, only to be shown. */
+    static final String READING = "reading";
+    /** Accepts every instruction. */
     static final String ANY = "any";
     /** Accepts every instruction, because the values have no unit, for example a blood group. */
     private static final String UNITLESS = "unitless";
@@ -73,6 +81,22 @@ abstract class MeasurementRead extends ClinicalOperation {
         requireWordings(values);
     }
 
+    /** @throws IllegalArgumentException when a type is read with any instruction and nobody says in which unit the question is */
+    static void requireUnits(Map<String, Object> values) {
+        if (!(values.get(UNITS) instanceof List<?> units)) {
+            if (values.get(INSTRUCTIONS) instanceof List<?> instructions && instructions.contains(ANY)) {
+                throw new IllegalArgumentException(UNITS + " has to give the unit of the question for each of the types, because one is read with \"" + ANY + '"');
+            }
+            return;
+        }
+        if (values.get("types") instanceof List<?> types && types.size() != units.size()) throw new IllegalArgumentException(UNITS + " needs one entry for each of the types");
+        for (var unit : units) {
+            if (!String.valueOf(unit).isEmpty() && !MeasurementUnits.isKnown(String.valueOf(unit))) {
+                throw new IllegalArgumentException(UNITS + " has \"" + unit + "\", which CARLOS cannot compare. An empty text leaves it open");
+            }
+        }
+    }
+
     /** @throws IllegalArgumentException when an entry does not name a type and an instruction */
     static void requireWordings(Map<String, Object> values) {
         for (var row : wordings(values)) {
@@ -90,6 +114,22 @@ abstract class MeasurementRead extends ClinicalOperation {
     /** Whether readings with another unit than the package expects can be among the result. */
     static boolean leavesUnitOpen(Map<String, Object> fixed) {
         return !(fixed.get(INSTRUCTIONS) instanceof List<?> instructions) || instructions.contains(ANY);
+    }
+
+    /** Without a unit to compare, a value has to be shown as it was filed. */
+    static Map<String, String> explanations(Map<String, Object> fixed) {
+        return leavesUnitOpen(fixed) && unitsOfAny(fixed).anyMatch(String::isEmpty) ? Map.of("value", READING) : Map.of();
+    }
+
+    static Map<String, String> reasons(Map<String, Object> fixed) {
+        return leavesUnitOpen(fixed) && unitsOfAny(fixed).anyMatch(unit -> !unit.isEmpty()) ? Map.of("value", OTHER_UNIT) : Map.of();
+    }
+
+    /** What a package does not say is open. */
+    private static Stream<String> unitsOfAny(Map<String, Object> fixed) {
+        if (!(fixed.get(UNITS) instanceof List<?> units)) return Stream.of("");
+        return IntStream.range(0, units.size()).filter(at -> !(fixed.get(INSTRUCTIONS) instanceof List<?> instructions) || ANY.equals(instructions.get(at)))
+                .mapToObj(at -> (String) units.get(at));
     }
 
     /** Small and capital letters, blanks and a full stop at the end make no other instruction. Nothing else is taken for the same. */
@@ -133,11 +173,16 @@ abstract class MeasurementRead extends ClinicalOperation {
      * One type, and the instructions it can be measured with.
      *
      * @param instructions the one of the form first, then its other wordings. An empty text stands for those without one
+     * @param unit the one of the question when any instruction is accepted, otherwise empty
      */
-    record Wanted(String type, List<String> instructions) {
+    record Wanted(String type, List<String> instructions, String unit) {
         static Wanted of(String type, String instruction, Input input) {
+            return of(type, instruction, "", input);
+        }
+
+        private static Wanted of(String type, String instruction, String unit, Input input) {
             return new Wanted(type, Stream.concat(Stream.of(instruction(instruction)), wordings(input.values()).stream()
-                    .filter(row -> isSameType(type, String.valueOf(row.get("type")).strip())).map(row -> (String) row.get("instruction"))).toList());
+                    .filter(row -> isSameType(type, String.valueOf(row.get("type")).strip())).map(row -> (String) row.get("instruction"))).toList(), ANY.equals(instruction) ? unit : "");
         }
 
         boolean names(String stored) {
@@ -151,15 +196,21 @@ abstract class MeasurementRead extends ClinicalOperation {
         boolean fits(Measurement reading) {
             return reading.getType() != null && isSameType(type, reading.getType()) && fits(reading.getMeasuringInstruction());
         }
+
+        /** @return the units that the reading names, or null when its value is one for the question */
+        String otherUnit(String stored) {
+            return unit.isEmpty() ? null : MeasurementUnits.other(unit, stored);
+        }
     }
 
     /** A type can be asked for with several instructions. */
     static Set<Wanted> wanted(Input input) {
         var types = input.column("types");
         var instructions = input.column(INSTRUCTIONS);
+        var units = input.column(UNITS);
         var wanted = new LinkedHashSet<Wanted>();
         for (int i = 0; i < types.size(); i++) {
-            if (Row.blankToNull(types.get(i)) != null) wanted.add(Wanted.of(types.get(i).strip(), instructions.get(i), input));
+            if (Row.blankToNull(types.get(i)) != null) wanted.add(Wanted.of(types.get(i).strip(), instructions.get(i), units.isEmpty() ? "" : units.get(i), input));
         }
         return wanted;
     }
@@ -209,13 +260,16 @@ abstract class MeasurementRead extends ClinicalOperation {
         if (readings.isEmpty()) return List.of();
         var units = details.findByMeasurementIdsAndKey(readings.stream().map(Measurement::getId).toList(), "unit").stream()
                 .filter(unit -> unit.getVal() != null).collect(Collectors.toMap(MeasurementsExt::getMeasurementId, MeasurementsExt::getVal, (first, _) -> first));
-        return readings.stream().map(reading -> new Row().text("type", asked(wanted, reading)).text("value", reading.getDataField())
-                .text("unit", units.get(reading.getId())).date("date", reading.getDateObserved()).text("time", Row.time(reading.getDateObserved())).date("entered", reading.getCreateDate())
-                .text("instruction", reading.getMeasuringInstruction()).text("comments", reading.getComments())
-                .text("id", reading.getId().toString()).put("more", more ? true : null).map()).toList();
-    }
-
-    private static String asked(Set<Wanted> wanted, Measurement reading) {
-        return wanted.stream().filter(one -> one.fits(reading)).findFirst().orElseThrow().type();
+        return readings.stream().map(reading -> {
+            var asked = wanted.stream().filter(one -> one.fits(reading)).findFirst().orElseThrow();
+            var value = Row.blankToNull(reading.getDataField());
+            var unit = Row.blankToNull(units.get(reading.getId()));
+            var instruction = Row.blankToNull(reading.getMeasuringInstruction());
+            var other = asked.otherUnit(Stream.of(instruction, unit).filter(Objects::nonNull).collect(Collectors.joining(" ")));
+            return new Row().text("type", asked.type()).text("value", other == null ? value : null).text(OTHER_UNIT, other)
+                    .text(READING, value == null ? null : Stream.of(value, instruction == null ? unit : instruction).filter(Objects::nonNull).collect(Collectors.joining(" ")))
+                    .text("unit", unit).text("instruction", instruction).date("date", reading.getDateObserved()).text("time", Row.time(reading.getDateObserved()))
+                    .date("entered", reading.getCreateDate()).text("comments", reading.getComments()).text("id", reading.getId().toString()).put("more", more ? true : null).map();
+        }).toList();
     }
 }

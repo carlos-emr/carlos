@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -50,11 +51,11 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
      * @param operations operations of {@code behaviour.operations} by the name that the package gave them
      * @param numberFacts whether a fact is a number of somebody or a code
      * @param numbers questions and derived values that hold such a number
-     * @param read output fields that the package reads, by the name of the operation. They are entered while its expressions are compiled
+     * @param read output fields that the package reads. They are entered while its expressions are compiled
      * @param release release of the package
      */
     record Names(Map<String, Question> questions, Map<String, Group> groups, Function<String, ValueType> facts, Predicate<String> numberFacts,
-                 Map<String, ValueType> derived, Numbers numbers, Map<String, FormOperation> operations, Map<String, Set<String>> read,
+                 Map<String, ValueType> derived, Numbers numbers, Map<String, FormOperation> operations, Reads read,
                  Map<String, ValueType> parameters, String release) { }
 
     /**
@@ -79,6 +80,35 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
             boolean wrong = !Collections.disjoint(denied, known);
             denied.clear();
             return wrong;
+        }
+    }
+
+    /** Output fields of operations that expressions read, by the name that the package gave the operation. */
+    static final class Reads {
+        private final Map<String, Set<String>> all = new HashMap<>();
+        private final Map<String, Set<String>> inCommand = new HashMap<>();
+
+        private void add(String operation, String field) {
+            for (var read : List.of(all, inCommand)) read.computeIfAbsent(operation, _ -> new HashSet<>()).add(field);
+        }
+
+        void startCommand() {
+            inCommand.clear();
+        }
+
+        /** Whether the package reads {@code field} without ever reading {@code other}. */
+        boolean lacks(String operation, String field, String other) {
+            return lacks(all, operation, field, other);
+        }
+
+        /** The same for what was read since the command started. */
+        boolean commandLacks(String operation, String field, String other) {
+            return lacks(inCommand, operation, field, other);
+        }
+
+        private static boolean lacks(Map<String, Set<String>> read, String operation, String field, String other) {
+            var fields = read.getOrDefault(operation, Set.of());
+            return fields.contains(field) && !fields.contains(other);
         }
     }
 
@@ -172,7 +202,7 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
         var used = names.operations.get(operation);
         if (used == null) return null;
         if (field == null) return ValueType.ROWS;
-        names.read.computeIfAbsent(operation, _ -> new HashSet<>()).add(field);
+        names.read.add(operation, field);
         return FormOperation.named(used.output(), field);
     }
 

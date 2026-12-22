@@ -32,11 +32,11 @@ import org.springframework.stereotype.Component;
 @Component
 class MeasurementHistoryOperation extends MeasurementRead {
     static final Contract CONTRACT = Contract.of(Kind.READ, "measurement.history@1").needs("_measurement", "r")
-            .required(ValueType.TEXTS, "types", INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions)
-            .explaining(fixed -> leavesUnitOpen(fixed) ? Map.of("value", "instruction") : Map.of()).optional(ValueType.DATE, "since", "until")
-            .option(ValueType.DECIMAL, "limit").option(ValueType.TEXT, "order").option(ValueType.ROWS, WORDINGS)
-            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", "unit", "instruction", "comments", "id", "time").gives(ValueType.DATE, "date", "entered")
-            .gives(ValueType.BOOLEAN, "more").rows();
+            .required(ValueType.TEXTS, "types", INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions).agreeing(MeasurementRead::requireUnits)
+            .explaining(MeasurementRead::explanations).reasoning(MeasurementRead::reasons).optional(ValueType.DATE, "since", "until")
+            .option(ValueType.TEXTS, UNITS).option(ValueType.DECIMAL, "limit").option(ValueType.TEXT, "order").option(ValueType.ROWS, WORDINGS)
+            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", OTHER_UNIT, READING, "unit", "instruction", "comments", "id", "time")
+            .gives(ValueType.DATE, "date", "entered").gives(ValueType.BOOLEAN, "more").rows();
 
     MeasurementHistoryOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details) {
         super(CONTRACT, security, measurements, details);

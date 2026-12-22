@@ -24,6 +24,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.NodeCompiler.Place;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Names;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Numbers;
+import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Reads;
 import io.github.carlos_emr.carlos.form.engine.compiler.QuestionnaireReader.Definition;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ExpressionCompiler;
@@ -39,7 +40,6 @@ import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -214,7 +214,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
         private FormPlan plan(Source source, Set<String> linkIds, Map<String, FormPlan> alternatePlans, Numbers numbers) throws SpecException {
             var definition = source.definition;
             var derivedTypes = new LinkedHashMap<String, ValueType>();
-            var names = new Names(definition.questions(), definition.groups(), this::fact, facts::isNumber, derivedTypes, numbers, used(source.behaviour), new HashMap<>(),
+            var names = new Names(definition.questions(), definition.groups(), this::fact, facts::isNumber, derivedTypes, numbers, used(source.behaviour), new Reads(),
                     RegistrationCompiler.parameterTypes(source.registration), manifest.text("release", null));
             var layoutCheck = new Checker(expressions, new PackageScope(names, null, Map.of()), source.locales, definition.language(), files, findings);
             var behaviourCheck = layoutCheck.another();
@@ -245,7 +245,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             // What follows compares the parts with each other, which only complete parts allow.
             findings.stop();
             nodes.requireAllPlaced(source.layout.at("pages"));
-            commands.finish(nodes);
+            commands.finish(nodes, rules.operations());
             registrations.requireSettled(registration, definition.questions(), rules, alternatePlans.values());
             behaviour.requireExplained(rules.operations());
             findings.stop();

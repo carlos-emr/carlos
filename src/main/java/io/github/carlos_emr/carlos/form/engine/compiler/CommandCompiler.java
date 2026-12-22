@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Variable;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Kind;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.OperationUse;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Question.Type;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
@@ -32,6 +33,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -134,8 +136,9 @@ final class CommandCompiler {
      * Checks the steps of every command for every use, including the uses inside the commands.
      *
      * @param pages the compiled pages, whose regions a step can name
+     * @param operations the compiled uses of the operations that a step can invoke
      */
-    void finish(NodeCompiler pages) throws SpecException {
+    void finish(NodeCompiler pages, Map<String, OperationUse> operations) throws SpecException {
         this.pages = pages;
         for (var command : commands.entries()) {
             if (used.contains(command.key())) continue;
@@ -148,7 +151,23 @@ final class CommandCompiler {
         }
         while (!waiting.isEmpty()) {
             var use = waiting.remove();
-            check.attempt(use.place == use.command ? null : use.place, () -> steps(use.command, use.scope));
+            check.attempt(use.place == use.command ? null : use.place, () -> {
+                use.scope.names().read().startCommand();
+                steps(use.command, use.scope);
+                requireReasons(use, operations);
+            });
+        }
+    }
+
+    private static void requireReasons(Use use, Map<String, OperationUse> operations) throws SpecException {
+        var names = use.scope.names();
+        for (var operation : operations.values()) {
+            for (var field : names.operations().get(operation.name()).reasons(Checker.plain(operation.input())).entrySet()) {
+                if (names.read().commandLacks(operation.name(), field.getKey(), field.getValue())) {
+                    throw use.command.error(Code.COVERAGE, "takes \"" + field.getKey() + "\" of \"" + operation.name() + "\" without a look at \"" + field.getValue()
+                            + "\", which says why it can be missing");
+                }
+            }
         }
     }
 
