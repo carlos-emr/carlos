@@ -331,4 +331,26 @@ class ComposedPackageUnitTest {
                         + "{'do': 'help', 'title': 'Pictures', 'items': ['Pictures'], 'window': {'width': 640, 'height': 768}}]}")
                 .set("behaviour", "/events", "[{'on': 'doubleClick', 'items': ['comments'], 'command': 'beside'}]"))).isNotNull();
     }
+
+    @Test
+    @DisplayName("should know the column and the codes of the page that a record was saved on")
+    void shouldReadSavedPage_ofMappedRecord() throws SpecException {
+        String page = "{'column': 'last_page', 'codes': {'map': 'pg1'}}";
+        var record = compile(SamplePackage.of("shape-map").set("storage", "/record/page", page)).storage().record();
+        assertThat(record.page().column()).isEqualTo("last_page");
+        assertThat(record.page().codes()).containsExactly(java.util.Map.entry("map", "pg1"));
+        assertThat(compile(SamplePackage.of("shape-map")).storage().record().page()).isNull();
+        assertThat(refusal(SamplePackage.of("shape-map").set("storage", "/record/page", page).set("storage", "/backend", "'continued'"))).contains("/record/page: needs the backend \"mapped\"");
+    }
+
+    @Test
+    @DisplayName("should tell the answer of a hidden question that means nothing from a recorded one")
+    void shouldKnowUnrecordedAnswer_ofHiddenQuestion() throws SpecException {
+        var questions = compile(SamplePackage.of("visit-check").set("layout", "/controls/tobaccoNever", "{'control': 'hidden', 'default': false}")
+                .set("layout", "/controls/comments", "{'control': 'hidden'}")).questions();
+        assertThat(questions.get("tobaccoNever").isUnrecorded("false")).isTrue();
+        assertThat(questions.get("tobaccoNever").isUnrecorded("true")).isFalse();
+        assertThat(questions.get("comments").isUnrecorded("")).isFalse();
+        assertThat(questions.get("tobaccoFormer").isUnrecorded("false")).isFalse();
+    }
 }

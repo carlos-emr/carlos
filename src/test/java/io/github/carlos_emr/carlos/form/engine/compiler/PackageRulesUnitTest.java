@@ -109,6 +109,9 @@ class PackageRulesUnitTest {
             /controls/birthDate            | {'date': {'writes': 'yyyy'}}     | TYPE      | /layout/controls/birthDate/date/writes | does not fit "accept": "date"
             /controls/patientName          | {'date': {'accept': 'partial', 'writes': 'MMM yyyy'}} | TYPE | /layout/controls/patientName/date/writes | does not fit "accept": "partial"
             /controls/patientName          | {'date': {'accept': 'text', 'writes': 'dd'}} | SCHEMA | /layout/controls/patientName/date/writes | must be one of
+            /controls/patientName          | {'default': 'x'}                 | TYPE      | /layout/controls/patientName/default | belongs to a question whose control is hidden
+            /controls/birthDate            | {'control': 'hidden', 'default': '2026-01-01'} | TYPE | /layout/controls/birthDate/default | does not fit a question of type date
+            /controls/tobaccoNever         | {'control': 'hidden', 'default': 'false'} | TYPE | /layout/controls/tobaccoNever/default | does not fit a question of type boolean
             /controls/patientName          | {'control': 'number'}            | TYPE      | | needs "number"
             /pages/0/items/0/items/0       | {'kind': 'script'}               | SCHEMA    | /layout/pages/0/items/0/items/0/kind | must be one of
             /pages/0/items/0/tag           | 'script'                         | SCHEMA    | | must be one of
@@ -240,6 +243,10 @@ class PackageRulesUnitTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             /record/id                     | 'ID; DROP TABLE x'               | SCHEMA    | | must match
+            /record/page                   | {'column': 'last_page', 'codes': {'gone': 'pg1'}} | REFERENCE | /record/page/codes/gone | Unknown page "gone"
+            /record/page                   | {'column': 'last_page', 'codes': {}} | SCHEMA | /record/page/codes | must have
+            /record/page                   | {'column': 'last_page', 'codes': {'map': ''}} | SCHEMA | /record/page/codes/map | must have
+            /record/page                   | {'column': 'remark', 'codes': {'map': 'pg1'}} | REFERENCE | /fields/remark | has another purpose already
             /fields/gone                   | {'column': 'x'}                  | REFERENCE | | Unknown question
             /fields/remark                 | {'column': 'outline'}            | COVERAGE  | | is stored in the same place as "outline"
             /fields/remark                 | {'column': 'demographic_no'}     | REFERENCE | | has another purpose already

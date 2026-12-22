@@ -103,7 +103,7 @@ final class FakePlans {
         add(questions, fields, question("w_opaque", Type.STRING), Codec.OPAQUE, "null", "null");
         for (String filler : fillers()) add(questions, fields, question(filler, Type.STRING), Codec.TEXT, "blank", "null");
         var record = new Storage.RecordColumns("ID", "demographic_no", "provider_no", true, new Storage.Moment("formCreated", "date", false, false, null),
-                new Storage.Moment("formEdited", "timestamp", true, true, null), null, Set.of());
+                new Storage.Moment("formEdited", "timestamp", true, true, null), null, Set.of(), null);
         var storage = new Storage(Storage.Backend.MAPPED, "fakeWide", record, Map.of(), fields, Map.of(), List.of(new Storage.Retained("x_note", Message.of("FAKE note"), KeptGroup.ANSWERS, Set.of(), null),
                 new Storage.Retained("x_hidden", Message.of("FAKE hidden"), KeptGroup.DETAILS, Set.of(), null)), false);
         return with(SamplePackage.plan("shape-map"), "cd".repeat(32), questions, storage);
