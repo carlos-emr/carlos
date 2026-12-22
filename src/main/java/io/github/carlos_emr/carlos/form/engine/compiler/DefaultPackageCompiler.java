@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -171,7 +172,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
         private FormPlan plan(Source source, Set<String> linkIds, Map<String, FormPlan> alternatePlans) throws SpecException {
             var definition = source.definition;
             var derivedTypes = new LinkedHashMap<String, ValueType>();
-            var names = new Names(definition.questions(), definition.groups(), this::fact, derivedTypes, used(source.behaviour),
+            var names = new Names(definition.questions(), definition.groups(), this::fact, derivedTypes, used(source.behaviour), new HashMap<>(),
                     RegistrationCompiler.parameterTypes(source.registration), manifest.text("release", null));
             var layoutCheck = new Checker(expressions, new PackageScope(names, null, Map.of()), source.locales, definition.language(), files);
             var behaviourCheck = layoutCheck.another();
@@ -195,6 +196,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var storage = new StorageCompiler(layoutCheck.another(), source.storage, linkIds, pageIds).compile();
             var reports = new ReportCompiler(layoutCheck.another(), source.reports, commands).compile();
             commands.finish(nodes);
+            behaviour.requireExplained(rules.operations());
             return new FormPlan(manifest.text("id", null), manifest.text("edition", null), manifest.text("release", null), manifest.text("specification", null),
                     definition.title(), definition.language(), manifest.text("region", null), files.digest(), Collections.unmodifiableMap(definition.questions()),
                     Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules,

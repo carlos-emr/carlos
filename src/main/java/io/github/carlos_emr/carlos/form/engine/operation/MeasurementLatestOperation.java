@@ -32,7 +32,8 @@ import org.springframework.stereotype.Component;
 @Component
 class MeasurementLatestOperation extends MeasurementRead {
     static final Contract CONTRACT = Contract.of(Kind.READ, "measurement.latest@1").needs("_measurement", "r")
-            .required(ValueType.TEXTS, "types").optional(ValueType.TEXTS, "instructions").optional(ValueType.DATE, "onOrBefore")
+            .required(ValueType.TEXTS, "types", INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions)
+            .explaining(fixed -> leavesUnitOpen(fixed) ? Map.of("value", "instruction") : Map.of()).optional(ValueType.DATE, "onOrBefore")
             .option(ValueType.TEXT, "by")
             .gives(ValueType.TEXT, "type", "value", "unit", "instruction", "comments", "id").gives(ValueType.DATE, "date", "entered").rows();
 

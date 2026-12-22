@@ -44,7 +44,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @DisplayName("Specification of operations")
 class OperationSpecificationTest {
     private static final Pattern SECTION = Pattern.compile("(?m)^### `([^`]+)` \\((read|lookup|write), ([^)]*)\\)\\n\\nIn: (.*)\\.\\n(Rows|One row): (.*)\\.$");
-    private static final Pattern PORT = Pattern.compile("`(=?)([A-Za-z.*]+)([?~]?): ([a-z]+)`");
+    private static final Pattern PORT = Pattern.compile("`(=?)([A-Za-z.*]+)([?~!]?): ([a-z]+)`");
     private static final Pattern REMARK = Pattern.compile("new OperationResult[.]Remark\\(\"(\\w+)\"(,?)");
     /** How the page names the right with which the calling form is opened. */
     private static final String FORM = "right of the open form";
@@ -158,7 +158,7 @@ class OperationSpecificationTest {
     }
 
     private static String notation(FormOperation.Port port, boolean detail) {
-        return (port.fixed() ? "=" : "") + (detail ? "~" : port.required() ? "" : "?") + ' ' + lower(port.type());
+        return (port.fixed() ? "=" : "") + (detail ? port.required() ? "!" : "~" : port.required() ? "" : "?") + ' ' + lower(port.type());
     }
 
     private static String lower(Enum<?> value) {

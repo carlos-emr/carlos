@@ -35,7 +35,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * Adds one reading to the chart. The clinic's own rule for the type decides what is accepted, or the package's rule when the
- * clinic does not have the measurement or the package replaces its rule. A form is often saved again with the readings of an
+ * clinic does not have the measurement or the package replaces its rule. The unit of a value is in the measuring instruction, so
+ * a reading is never filed under another one than the package names. A form is often saved again with the readings of an
  * earlier visit, also by someone else, so the chart keeps each reading once, and one that was removed does not come back with
  * it. What the clinician enters or changes in this window is a new decision and is added.
  */
@@ -44,7 +45,7 @@ class MeasurementAppendOperation extends ClinicalOperation {
     /** Name of the measurement whose removed reading was not added again. */
     private static final String LEFT_OUT = "leftOut";
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "measurement.append@1").needs("_measurement", "w")
-            .required(ValueType.TEXT, "type", "value").required(ValueType.DATE, "date").optional(ValueType.TEXT, "instruction").detail(ValueType.TEXT, "comments")
+            .required(ValueType.TEXT, "type", "value").required(ValueType.DATE, "date").stated(ValueType.TEXT, "instruction").detail(ValueType.TEXT, "comments")
             .option(ValueType.ROWS, MeasurementDefinition.INPUT).agreeing(MeasurementDefinition::all)
             .gives(ValueType.TEXT, "id", LEFT_OUT).single();
 
@@ -67,10 +68,11 @@ class MeasurementAppendOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var value = input.needed("value");
-        var definition = MeasurementDefinition.find(input, input.needed("type"), input.text("instruction"));
+        var instruction = MeasurementRead.instruction(input.text("instruction"));
+        var definition = MeasurementDefinition.find(input, input.needed("type"), instruction);
         boolean isMissing = definition != null && !rules.has(definition.measurement());
         if (!isMissing && definition != null && !definition.replaces()) definition = null;
-        var type = definition == null ? rules.type(input.needed("type"), input.text("instruction")) : definition.measurement();
+        var type = definition == null ? rules.type(input.needed("type"), instruction) : definition.measurement();
         // The clinic's rule must not change between the check and the reading that it allowed.
         if (definition == null) types.lockForMeasurementEntry(type.getId());
         rules.check(type, definition == null ? rules.rule(type) : definition.rule(), value);
@@ -83,7 +85,7 @@ class MeasurementAppendOperation extends ClinicalOperation {
 
         var reading = new Measurement();
         reading.setType(type.getType());
-        reading.setMeasuringInstruction(Objects.requireNonNullElse(type.getMeasuringInstruction(), ""));
+        reading.setMeasuringInstruction(MeasurementRead.instruction(type.getMeasuringInstruction()));
         reading.setDemographicId(context.demographicNo());
         reading.setProviderNo(context.user().getLoggedInProviderNo());
         reading.setDataField(value);

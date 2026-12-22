@@ -52,6 +52,16 @@ public interface FormOperation {
      */
     default void checkFixed(Map<String, Object> fixed) { }
 
+    /**
+     * Output fields that say too little alone, each with the field that a package has to read as well when it reads the first
+     * one, for example a measured value of which the package does not know the unit.
+     *
+     * @param fixed the inputs that the package writes as plain JSON
+     */
+    default Map<String, String> explained(Map<String, Object> fixed) {
+        return Map.of();
+    }
+
     /** Whether a write refers to the saved revision itself. It can then not be carried out before that revision is written. */
     default boolean needsRecord() {
         return false;

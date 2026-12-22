@@ -28,8 +28,10 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -63,16 +65,32 @@ class MeasurementRules {
         };
     }
 
-    /** @throws OperationFailure when the clinic has no such type, or the type alone does not say which instruction is meant */
+    /**
+     * @param instruction with which the form measures, empty when it has none. It tells the unit, so no other one is taken instead
+     * @throws OperationFailure when the clinic has no such measurement, with what it has instead, or several with different rules
+     */
     MeasurementType type(String type, String instruction) throws OperationFailure {
-        var found = instruction == null ? types.findByType(type) : types.findByTypeAndMeasuringInstruction(type, instruction);
-        var matching = found.stream().filter(each -> type.equalsIgnoreCase(each.getType())
-                && (instruction == null || instruction.equalsIgnoreCase(each.getMeasuringInstruction()))).toList();
-        if (matching.isEmpty()) throw new OperationFailure("The clinic has no measurement " + type + ". Nothing was saved.");
-        if (matching.stream().map(each -> Objects.requireNonNullElse(each.getMeasuringInstruction(), "") + "\n" + each.getValidation()).distinct().count() > 1) {
+        var found = types.findByType(type).stream().filter(each -> type.equalsIgnoreCase(each.getType())).toList();
+        if (found.isEmpty()) throw new OperationFailure("The clinic has no measurement " + type + ". Nothing was saved.");
+        var matching = found.stream().filter(each -> MeasurementRead.isSame(instruction, each.getMeasuringInstruction())).toList();
+        if (matching.isEmpty()) throw new OperationFailure(otherInstruction(found, instruction));
+        if (matching.stream().map(MeasurementType::getValidation).distinct().count() > 1) {
             throw new OperationFailure("The clinic has more than one measurement " + type + ". Nothing was saved.");
         }
         return matching.stream().min(Comparator.comparing(MeasurementType::getId)).orElseThrow();
+    }
+
+    private static String otherInstruction(List<MeasurementType> found, String instruction) {
+        var first = found.getFirst();
+        var name = Row.blankToNull(first.getTypeDisplayName());
+        var clinic = found.stream().map(each -> quoted(each.getMeasuringInstruction())).distinct().sorted().limit(5).collect(Collectors.joining(" or "));
+        return "The clinic measures " + (name == null || name.equalsIgnoreCase(first.getType()) ? first.getType() : name + " (" + first.getType() + ")") + ' ' + clinic
+                + ", but this form gives it " + quoted(instruction) + ". Nothing was saved, because the value could be read in the wrong unit.";
+    }
+
+    private static String quoted(String instruction) {
+        var text = MeasurementRead.instruction(instruction);
+        return text.isEmpty() ? "without a unit" : '"' + text + '"';
     }
 
     boolean has(MeasurementType measurement) {

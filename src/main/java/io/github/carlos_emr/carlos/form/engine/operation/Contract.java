@@ -33,17 +33,18 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Declared shape of one operation, as listed in {@code operations.md}. It can be read without the application, but not run.
  *
- * @param details inputs that only add something when they have a value. Without one nothing is recorded, and nothing else changes.
- *                In a list each entry can be missing, but not the list
+ * @param details inputs that can be without a value. In a list each entry can be missing, but not the list
  * @param servesForm whether it needs {@code _form} only because it serves the open form, so that the right of that form counts instead
  * @param agreement refuses fixed inputs that do not fit together, see {@link FormOperation#checkFixed}
+ * @param explanations see {@link FormOperation#explained}
  */
 record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, boolean rows, List<Privilege> privileges,
-                boolean servesForm, Consumer<Map<String, Object>> agreement) implements FormOperation {
+                boolean servesForm, Consumer<Map<String, Object>> agreement, Function<Map<String, Object>, Map<String, String>> explanations) implements FormOperation {
 
     static Builder of(Kind kind, String id) {
         return new Builder(kind, id);
@@ -52,6 +53,11 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
     @Override
     public void checkFixed(Map<String, Object> fixed) {
         agreement.accept(fixed);
+    }
+
+    @Override
+    public Map<String, String> explained(Map<String, Object> fixed) {
+        return explanations.apply(fixed);
     }
 
     @Override
@@ -104,6 +110,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         private final List<Privilege> privileges = new ArrayList<>();
         private boolean servesForm;
         private Consumer<Map<String, Object>> agreement = _ -> { };
+        private Function<Map<String, Object>, Map<String, String>> explanations = _ -> Map.of();
 
         private Builder(Kind kind, String id) {
             this.kind = kind;
@@ -135,6 +142,12 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
             return optional(type, names);
         }
 
+        /** The package has to say it, and an empty one says something too. */
+        Builder stated(ValueType type, String... names) {
+            details.addAll(List.of(names));
+            return required(type, names);
+        }
+
         /** Required plain JSON of the package. */
         Builder fixed(ValueType type, String... names) {
             return ports(new Port(type, true, true), names);
@@ -153,6 +166,11 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
 
         Builder agreeing(Consumer<Map<String, Object>> check) {
             agreement = agreement.andThen(check);
+            return this;
+        }
+
+        Builder explaining(Function<Map<String, Object>, Map<String, String>> fields) {
+            explanations = fields;
             return this;
         }
 
@@ -175,7 +193,8 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         }
 
         private Contract build(boolean rows) {
-            return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), rows, List.copyOf(privileges), servesForm, agreement);
+            return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), rows, List.copyOf(privileges), servesForm, agreement,
+                    explanations);
         }
     }
 }

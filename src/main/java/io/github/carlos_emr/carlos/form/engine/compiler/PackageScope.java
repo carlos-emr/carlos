@@ -26,7 +26,9 @@ import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan.Group;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -40,10 +42,11 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
      * Names that the whole package can use.
      *
      * @param operations operations of {@code behaviour.operations} by the name that the package gave them
+     * @param read output fields that the package reads, by the name of the operation. They are entered while its expressions are compiled
      * @param release release of the package
      */
     record Names(Map<String, Question> questions, Map<String, Group> groups, Function<String, ValueType> facts, Map<String, ValueType> derived,
-                 Map<String, FormOperation> operations, Map<String, ValueType> parameters, String release) { }
+                 Map<String, FormOperation> operations, Map<String, Set<String>> read, Map<String, ValueType> parameters, String release) { }
 
     /**
      * A command argument, a step result or a row.
@@ -64,9 +67,11 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
             return new Variable(null, fields, null);
         }
 
-        static Variable rows(FormOperation operation) {
-            return new Variable(ValueType.ROWS, field -> FormOperation.named(operation.output(), field), null);
-        }
+    }
+
+    /** What a step of a command gets from an operation. */
+    Variable resultOf(String operation) {
+        return new Variable(ValueType.ROWS, field -> result(operation, field), null);
     }
 
     PackageScope with(String name, Variable variable) {
@@ -117,7 +122,9 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
     public ValueType result(String operation, String field) {
         var used = names.operations.get(operation);
         if (used == null) return null;
-        return field == null ? ValueType.ROWS : FormOperation.named(used.output(), field);
+        if (field == null) return ValueType.ROWS;
+        names.read.computeIfAbsent(operation, _ -> new HashSet<>()).add(field);
+        return FormOperation.named(used.output(), field);
     }
 
     @Override

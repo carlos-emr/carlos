@@ -380,6 +380,19 @@ final class BehaviourCompiler {
         for (var use : uses.keySet()) if (!order.contains(use)) throw behaviour.at("operations").at(use).error(Code.CYCLE, "depends on its own result");
     }
 
+    /** A field that says too little alone must not stand anywhere without the one that explains it. Everything else is compiled by now. */
+    void requireExplained(Map<String, OperationUse> uses) throws SpecException {
+        for (var use : uses.values()) {
+            var read = scope.names().read().getOrDefault(use.name(), Set.of());
+            for (var field : scope.names().operations().get(use.name()).explained(Checker.plain(use.input())).entrySet()) {
+                if (read.contains(field.getKey()) && !read.contains(field.getValue())) {
+                    throw behaviour.at("operations").at(use.name()).at("input").error(Code.COVERAGE, "leaves open what \"" + field.getKey()
+                            + "\" means, so the package has to show \"" + field.getValue() + "\" with it");
+                }
+            }
+        }
+    }
+
     private static Set<String> results(Expression expression) {
         var result = new LinkedHashSet<String>();
         if (expression == null) return result;
