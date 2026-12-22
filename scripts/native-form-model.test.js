@@ -408,6 +408,47 @@ describe('rules', () => {
         });
     });
 
+    describe('the text of an answer that is no value', () => {
+        const wrong = {and: [{missing: {item: 'a'}}, {answered: {written: 'a'}}]};
+        const start = (stored, more = {}) => open({questions: {a: 'date', b: 'string', c: 'string'}, values: stored && {a: stored, b: VALUE('FAKE recorded')},
+            behaviour: {derived: {text: {value: {written: 'a'}}, wrong: {value: wrong}}, ...more}});
+        const now = form => [form.derived.get('text'), form.derived.get('wrong')];
+
+        it('is there for a rule as it is stored, and is not an answer that cannot be read', () => {
+            const form = start(['UNREPRESENTED', '2020-00-15']);
+            assert.deepEqual(now(form), ['2020-00-15', true]);
+            assert.deepEqual([form.lack({derived: 'text'}), form.lackOfResult({written: 'a'}), form.lackOfResult({item: 'a'})], [null, null, 'unreadable']);
+            assert.deepEqual(now(start(VALUE('2020-01-15'))), ['2020-01-15', false]);
+            assert.deepEqual(now(start(null)), [null, false]);
+        });
+
+        it('is told to the rules once the box is left, not with every key, and at once when it is an answer or gone', () => {
+            const form = start(null);
+            const type = text => form.type(form.cell('a'), text === null ? model.NULL : /^\d{4}-\d\d-\d\d$/.test(text) ? model.answer(text) : model.invalid(text, 'FAKE'));
+            type('2020-1');
+            assert.deepEqual(now(form), [null, false]);
+            form.leave(form.cell('a'));
+            assert.deepEqual(now(form), ['2020-1', true]);
+            type('2020-11-0');
+            assert.deepEqual(now(form), ['2020-1', true]);
+            type('2020-11-05');
+            assert.deepEqual(now(form), ['2020-11-05', false]);
+            type(null);
+            assert.deepEqual(now(form), [null, false]);
+            form.edit([[form.cell('a'), model.invalid('FAKE', 'FAKE')]]);
+            assert.deepEqual(now(form), ['FAKE', true], 'a command does not type');
+        });
+
+        it('calculates again when only the text changed, and leaves a stored result alone while it is the opened one', () => {
+            const form = start(['UNREPRESENTED', '2020-00-15'], {calculations: [{item: 'b', value: {written: 'a'}}]});
+            assert.equal(shown(form, 'b'), 'FAKE recorded');
+            form.edit([[form.cell('a'), model.invalid('2020-00-16', 'FAKE')]]);
+            assert.equal(shown(form, 'b'), '2020-00-16');
+            form.edit([[form.cell('a'), form.cell('a').base]]);
+            assert.equal(shown(form, 'b'), 'FAKE recorded');
+        });
+    });
+
     it('requires answers at the declared events, but not where the question cannot be answered', () => {
         const form = open({questions: {a: 'boolean', b: 'string', c: {type: 'string', required: true}, d: {type: 'string', required: true}}, behaviour: {dependencies: [
             {items: ['b'], when: {item: 'a'}, effect: 'require', on: ['save'], message: 'Say more.'}, {items: ['d'], when: {item: 'a'}, effect: 'show'}]}});

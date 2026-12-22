@@ -746,13 +746,14 @@ export class FormView {
     /** An edit of the clinician at one question. */
     edit(cell, answer) {
         this.#issues.delete(cell);
-        this.model.edit([[cell, answer]]);
+        this.model.type(cell, answer);
         if (!this.model.problem(cell)) this.#errors.delete(cell);
         this.#showError(cell);
     }
 
     /** The clinician has finished with a question for now: what is wrong with it is told. */
     settled(cell) {
+        this.model.leave(cell);
         const problem = this.model.problem(cell);
         if (problem) {
             const text = this.textOf({...problem, cells: [cell]});

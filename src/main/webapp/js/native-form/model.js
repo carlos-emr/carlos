@@ -86,6 +86,12 @@ export function received(pair, id) {
     return state === 'NULL' ? NULL : state === 'BLANK' ? BLANK : answerOf(state, String(text));
 }
 
+/** Text of an answer as it was typed or stored, also when it is no value of its type; null when nothing is there. */
+const writtenOf = ({text}) => text || null;
+/** Questions whose answer or whose text something is made of. */
+const IS_ITEM = /^(item|written):/;
+const itemsIn = sources => [...sources].filter(source => IS_ITEM.test(source)).map(source => source.slice(source.indexOf(':') + 1));
+
 /** Whether a dependency that ends takes the answers away. */
 const isClearing = rule => rule.otherwise === 'clear' && rule.effect !== 'lock';
 
@@ -111,6 +117,8 @@ class Cell {
         /** The answer that a dependency has cleared, as long as nothing else has changed this place since. */
         this.cleared = null;
         this.reset(initial ?? opened);
+        /** What {"written": …} reads. It does not follow a text that is no value yet while somebody is still typing it. */
+        this.written = writtenOf(this.answer);
         /** What this window showed at its opening. A save does not move it. */
         this.atOpening = this.base;
     }
@@ -191,6 +199,8 @@ class Context {
         return this.model.cell(id, this.scope.row)?.value ?? null;
     }
 
+    written(id) { return this.model.cell(id).written; }
+
     column(id) { return this.model.cells(id).map(cell => cell.value); }
 
     stored(id) {
@@ -220,7 +230,7 @@ class Context {
     at(values) { return new Context(this.model, {...this.scope, row: undefined, values}); }
 }
 
-const KEYS = {item: 'item:', column: 'item:', derived: 'derived:', result: 'result:', group: 'group:', stored: 'stored', record: 'record',
+const KEYS = {item: 'item:', written: 'written:', column: 'item:', derived: 'derived:', result: 'result:', group: 'group:', stored: 'stored', record: 'record',
     fact: null, parameter: null, var: null, submission: null};
 /** Compares the release of the first revision, which never changes in a window but may be one that nobody could read. */
 const SAVED_BEFORE = 'record:savedBefore';
@@ -406,7 +416,7 @@ export class FormModel {
         const reasons = [...keys].flatMap(key => {
             const id = key.slice(key.indexOf(':') + 1);
             if (key.startsWith('derived:')) return this.derivedNodes.get(id).lackOfResult ? [this.#reasonIn(this.derivedNodes.get(id).keys, null)] : [];
-            return key.startsWith('item:') ? this.#cellsOf(id, row).filter(({isStale}) => isStale).map(cell => this.reasonOf(cell)) : [];
+            return IS_ITEM.test(key) ? this.#cellsOf(id, row).filter(({isStale}) => isStale).map(cell => this.reasonOf(cell)) : [];
         });
         return reasons.every(reason => reason === 'unreadable') ? 'unreadable' : 'unavailable';
     }
@@ -433,7 +443,7 @@ export class FormModel {
         const sources = [...expression(json).keys].flatMap(key => {
             const id = key.slice(key.indexOf(':') + 1);
             if (key.startsWith('derived:')) return [...this.derivedNodes.get(id)?.sources ?? []];
-            return key.startsWith('item:') ? [...this.calculations.get(id)?.sources ?? []] : [key];
+            return IS_ITEM.test(key) ? [...this.calculations.get(id)?.sources ?? []] : [key];
         });
         return new Set(sources.filter(source => source.startsWith('result:')).map(source => source.slice(7)));
     }
@@ -631,6 +641,27 @@ export class FormModel {
         });
     }
 
+    /** One key of the clinician in a box. What is no value yet is told to the rules once the box is left. */
+    type(cell, value) {
+        if (this.readOnly) return;
+        this.#during(seen => {
+            this.#turn.typed = cell;
+            this.#enter(cell, value, seen);
+        });
+    }
+
+    /** The clinician has finished with a box for now. */
+    leave(cell) {
+        if (cell.written !== writtenOf(cell.answer)) this.#during(seen => this.#tellText(cell, seen));
+    }
+
+    #tellText(cell, seen) {
+        const text = writtenOf(cell.answer);
+        if (text === cell.written) return;
+        cell.written = text;
+        this.#touch('written:' + cell.id, seen);
+    }
+
     #enter(cell, value, seen) {
         this.#write(cell, value, seen);
         const node = this.calculations.get(cell.id);
@@ -698,6 +729,7 @@ export class FormModel {
         cell.cleared = null;
         this.returned.delete(cell);
         this.#turn.cells.add(cell);
+        if (this.#turn.typed !== cell || next.state !== 'INVALID') this.#tellText(cell, seen);
         const isSame = sameValue(before, cell.value);
         if (isSame && isUnreadable(old) === isUnreadable(next)) return;
         this.#touch('item:' + cell.id, seen);
@@ -838,15 +870,16 @@ export class FormModel {
             const kind = key.slice(0, at);
             if (kind === 'result' && UNAVAILABLE.has(this.results.get(id)?.state)) return 'unavailable';
             if (key === SAVED_BEFORE && this.record.get('firstRelease') === null) return 'unavailable';
-            if (kind === 'item' && this.unavailable.has(id) || kind === 'group' && !this.isGroupAvailable(id)) return 'unavailable';
+            if (IS_ITEM.test(key) && this.unavailable.has(id) || kind === 'group' && !this.isGroupAvailable(id)) return 'unavailable';
             if (kind === 'derived') {
                 const node = this.derivedNodes.get(id);
                 // Of a condition only its truth is asked, and that is not known, whatever the reason.
                 if (isResult) found.add(node?.lackOfResult);
                 else if (node?.lack) return 'unavailable';
-            } else if (kind === 'item' && (isResult || this.calculations.has(id))) for (const cell of this.#cellsOf(id, row)) {
+            } else if (IS_ITEM.test(key) && (isResult || this.calculations.has(id))) for (const cell of this.#cellsOf(id, row)) {
                 if (cell.isStale) found.add('stale');
-                if (isResult && isUnreadable(cell.answer)) found.add('unreadable');
+                // Its text can be read, whatever it says.
+                if (isResult && kind === 'item' && isUnreadable(cell.answer)) found.add('unreadable');
             }
         }
         return ['unavailable', 'unreadable', 'stale'].find(lack => found.has(lack)) ?? null;
@@ -882,6 +915,9 @@ export class FormModel {
                 if (this.#renewed.has(id)) return false;
             } else if (kind === 'group') {
                 if (this.#rowsChanged(id)) return false;
+            } else if (kind === 'written') {
+                const {written, base} = this.cell(id);
+                if (written !== writtenOf(base)) return false;
             } else {
                 const {group} = this.question(id);
                 const inRow = row && group === row.group;
@@ -954,7 +990,7 @@ export class FormModel {
         const node = this.calculations.get(cell.id);
         // A result that is in the record stays there as it is.
         if (!node || same(cell.base, cell.opened)) return false;
-        return [...node.sources].filter(source => source.startsWith('item:')).map(source => this.single.get(source.slice(5)))
+        return itemsIn(node.sources).map(id => this.single.get(id))
             .some(source => source && source.waiting !== null && !source.isEdited && counts(source.waiting));
     }
 
@@ -1180,7 +1216,7 @@ export class FormModel {
         }
         if (!waiting && snapshot.suggested.size) throw new Error('Suggestions that are left are not known');
         const isLeftOut = cell => snapshot.suggested.has(cell) && (cell.waiting !== null ? Object.hasOwn(waiting, cell.id)
-            : [...this.calculations.get(cell.id).sources].some(source => source.startsWith('item:') && Object.hasOwn(waiting, source.slice(5))));
+            : itemsIn(this.calculations.get(cell.id).sources).some(id => Object.hasOwn(waiting, id)));
         const leftOut = new Set([...snapshot.answers.keys()].filter(isLeftOut));
         for (const [cell, sent] of snapshot.answers) {
             if (leftOut.has(cell)) continue;
@@ -1313,8 +1349,8 @@ function inOrder(nodes) {
         state.set(node, 'open');
         node.sources = new Set();
         for (const key of node.keys) {
-            if (/^(item|group|result):/.test(key)) node.sources.add(key);
-            for (const maker of list(makers.get(key))) {
+            if (/^(item|written|group|result):/.test(key)) node.sources.add(key);
+            for (const maker of list(makers.get(key.replace(/^written:/, 'item:')))) {
                 visit(maker);
                 maker.sources.forEach(source => node.sources.add(source));
             }
