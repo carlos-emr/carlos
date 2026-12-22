@@ -609,7 +609,7 @@ class ComposedPackageUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"yyyy-MM-dd, 10, true", "yyyy-MM-dd, 9, false", "dd/MM/yy, 8, true", "MMMM yyyy, 10, false", "dd MMM yyyy, 11, false", "d/M/yyyy, 8, false"})
+    @CsvSource({"yyyy-MM-dd, 10, true", "yyyy-MM-dd, 9, false", "dd/MM/yy, 8, true", "yyyy yyMMdd, 11, true", "MMMM yyyy, 10, false", "dd MMM yyyy, 11, false", "d/M/yyyy, 8, false"})
     @DisplayName("should know the length of a prefilled date in figures")
     void shouldKnowLength_ofPrefilledDate(String pattern, int limit, boolean fits) {
         var locked = SamplePackage.of("visit-check").set("layout", "/controls/comments", "{'control': 'hidden'}").set("questionnaire", "/item/1/item/3/maxLength", Integer.toString(limit))

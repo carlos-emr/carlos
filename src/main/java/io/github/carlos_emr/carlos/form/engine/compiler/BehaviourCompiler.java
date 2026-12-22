@@ -64,8 +64,8 @@ final class BehaviourCompiler {
     private static final int DRAFT_SECONDS = 60;
     private static final int WINDOW_WIDTH = 900;
     private static final int WINDOW_HEIGHT = 700;
-    /** Not MMM and MMMM: the name of a month can be longer than its pattern. */
-    private static final Pattern DATE_IN_FIGURES = Pattern.compile("(?!.*MMM)(?:yyyy|yy|MM|dd|[ /.,-])+");
+    /** Not MMM and MMMM: the name of a month can be longer than its pattern. "yyyy" is "yy" twice, so a text has one reading. */
+    private static final Pattern DATE_IN_FIGURES = Pattern.compile("(?!.*MMM)(?:yy|MM|dd|[ /.,-])++");
 
     private final Checker check;
     private final PackageScope scope;
