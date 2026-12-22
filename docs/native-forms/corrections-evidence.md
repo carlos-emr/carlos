@@ -1,0 +1,657 @@
+<!-- Copyright (c) 2026 CARLOS Contributors. All Rights Reserved. SPDX-License-Identifier: AGPL-3.0-only -->
+
+# Evidence for the corrections from COR-06 on
+
+The corrections are listed in [Corrections for clinical review](corrections-for-review.md).
+
+Line numbers: original CARLOS is `d09ece3da`, OSCAR 19 is Stable 2026 build 5040, OSCAR Pro is the reference
+copy used for this work. “Lines opened” means that the lines were read in the source for this page. “Replayed” means that a small copy
+of the routine was run in node or Python. No server, database or browser was used.
+
+### COR-06 · INR record (`bc-inr`)
+
+* OSCAR 19 `formbcinr.jsp` 566–576: the loop goes on by two (`i=i+2`) also after it removed two entries at position `i`; 577–597: what is left is placed in the next empty row, in pink. OSCAR Pro 568–595 and original CARLOS 578–605 are the same.
+* `FrmBCINRRecord.getLastLabDate` (OSCAR 19, 73–102) gives the date of the last filled row.
+* Source: The comment in the original code states the intention: “get rid of the old lab data”.
+* How it was checked: Lines opened in all three. The loop was replayed in Python with three results; the one of 8 February survives.
+
+### COR-07 · Heart failure (`chf`): eGFR, all three visits
+
+* `if (document.forms[0].sex.value="F")` has one equals sign, so it sets F instead of asking for it: OSCAR 19 `formchf.jsp` 463, original CARLOS 464, OSCAR Pro 464. The hidden field `sex` is at OSCAR 19 490–491.
+* `formchf.sex` is a stored column (OSCAR 19 `oscarinit.sql` 11252), and `FrmRecordHelp.updateResultSet` writes every posted field whose name matches a column.
+* The differences register has this as D04 but names original CARLOS only. It is in all three.
+* Source: NIDDK, previous eGFR equations: MDRD = 175 × (creatinine in µmol/L ÷ 88.4)^-1.154 × age^-0.203 × (0.742 if female). https://www.niddk.nih.gov/research-funding/research-programs/kidney-clinical-research-epidemiology/laboratory/glomerular-filtration-rate-equations/adults/previous (The form uses the older factor 186, see Q-02.)
+* How it was checked: Lines opened in all three. The function was replayed in node.
+
+### COR-08 · BC antenatal record 2007 and 2012: due date from the last menstrual period
+
+* `calByLMP` sets year, month and day one after the other on today's date: OSCAR 19 `formbcar2007pg1.jsp` 497–511 and `formbcar2012pg1.jsp` 457–471; original CARLOS 600–603 and 553–556; OSCAR Pro 506–509 and 465–468.
+* Source: American College of Obstetricians and Gynecologists, Committee Opinion 700, Methods for Estimating the Due Date, May 2017, page 1: “By convention, the EDD is 280 days after the first day of the LMP.” https://www.healthcare.uiowa.edu/familymedicine/fpinfo/OB/OB2017/ACOG%20redating%20gestational%20age.pdf
+* Source: The 2003 edition of the same form sets year, month and day in one step and is right (OSCAR 19 `formbcarpg1.jsp` 376).
+* How it was checked: Lines opened in all three. Replayed in node for every day of 2026 with periods 5 to 30 weeks back: 132 of 9,490 combinations are wrong by more than a day, all of them on the 29th, 30th or 31st.
+
+### COR-09 · Heart failure (`chf`): eGFR without a creatinine
+
+* `geteGFR`: OSCAR 19 `formchf.jsp` 450–471, OSCAR Pro 463–470, original CARLOS about 452–472. `checkIt` lets an empty box through (OSCAR 19 373–385); the calculation runs on change (987 and the two sister rows).
+* A single 0 is refused by the box, and a box that was never touched is not calculated. So the fault needs a cleared box or 00/000.
+* Source: NIDDK, previous eGFR equations: MDRD = 175 × (creatinine in µmol/L ÷ 88.4)^-1.154 × age^-0.203 × (0.742 if female). https://www.niddk.nih.gov/research-funding/research-programs/kidney-clinical-research-epidemiology/laboratory/glomerular-filtration-rate-equations/adults/previous (The form uses the older factor 186, see Q-02.) The equation needs a measured creatinine: dividing by zero gives infinity, which the form then cuts to 90.
+* How it was checked: Lines opened; replayed in node: blank, 00 and 000 all give 90.
+
+### COR-10 · Rh immune globulin (`rh-immune-globulin`): weeks of pregnancy
+
+* `calculateGestationAge`: OSCAR 19 `UtilDateUtilities.java` 315–340, original CARLOS 359, OSCAR Pro 289. Used at `formRhImmuneGlobulin.jsp` 248 and 253 (CARLOS 266, Pro 251) and `RhInjectionDisplay.jsp` 58 (CARLOS 92, Pro 59).
+* The routine steps back from the due date while the day is not after it. With a time of day it always ends one week high; with dates only it is right on exact weeks.
+* Source: Eurostat glossary, Gestational age (definition of the World Health Organization): “Gestational age is expressed in completed days or completed weeks”; 280 to 286 completed days count as 40 weeks. https://ec.europa.eu/eurostat/statistics-explained/index.php?title=Glossary:Gestational_age
+* Source: The form contradicts its own list of injections, which shows one week less on the same day when the injection falls on an exact week.
+* How it was checked: Lines opened in all three. Port replayed: on the form 23w6d gives 24, 24w0d 25, 27w0d 28, 28w0d 29, 40w0d 41; in the list 27w0d gives 27, 27w1d 28, 28w0d 28, 28w1d 29.
+
+### COR-11 · Vascular tracker (`vascular-tracker`): waist, hip, waist/hip, heart rate, height and weight
+
+* No date control for the six: OSCAR 19 `formVTForm.jsp` 1124, 1161, 1182, 1207, 1225, 1247; OSCAR Pro 1125, 1162, 1183, 1208, 1226, 1248; original CARLOS 1292, 1322, 1347, 1385, 1411, 1438. Blood pressure has one (1103, 1104, 1268).
+* A missing date becomes today: OSCAR 19 and OSCAR Pro `FrmFormAction.java` 208–214, original CARLOS `FrmForm2Action.java` 322–327. Filed only on “exit”. Same value, date and comment are not filed twice: OSCAR 19 378–412, original CARLOS 585–621.
+* In the native code: `ObservationForms.java` 241–246.
+* Source: The form itself: it stores a date for each reading and has a check against entering the same reading twice, which the new date defeats.
+* How it was checked: Lines opened; not run.
+
+### COR-12 · BC antenatal record 2003, 2007 and 2012: pages 2 and 3
+
+* `var ret = checkAllDates(); ret = checkAllNumber();` throws the first answer away: OSCAR 19 `formbcarpg2.jsp` 383–384 and 399–400, `formbcarpg3.jsp` 377–378, `formbcar2007pg2.jsp` 362–363 and 378–379, `formbcar2007pg3.jsp` 346–347 and 362–363, `formbcar2012pg2.jsp` 164–165 and 180–181, `formbcar2012pg3.jsp` 350–351 and 366–367. Original CARLOS and OSCAR Pro have the same pairs. In `formbcarpg3.jsp` “Save and Exit” has the reverse order (393–394): there the date check works and the number check is lost.
+* Dates are then read leniently: OSCAR 19 `UtilDateUtilities.java` 53–61 with `FrmRecordHelp.java` 169–182; original CARLOS `CachedDateFormats.java` (its comment says “lenient parsing”).
+* Related, not corrected here: the 2008 newborn record has the same check switched off in its “Save” button (OSCAR 19 `formBCNewBorn2008pg1.jsp` 131–137, page 2 132–138, page 3 133–139). The native form refuses such dates as well.
+* Source: The form's own check: it says “Invalid … in field …” and page 1 stops the save.
+* How it was checked: Lines opened in all three; not run.
+
+### COR-13 · BC antenatal record 2020: due date from the last menstrual period
+
+* `calDate.getTime() + (280 * 86400000)` with the time of day at midnight: OSCAR 19 `js/formBCAR2020Record.js` 954–956, original CARLOS 983–985, OSCAR Pro 965–967.
+* Source: American College of Obstetricians and Gynecologists, Committee Opinion 700, Methods for Estimating the Due Date, May 2017, page 1: “By convention, the EDD is 280 days after the first day of the LMP.” https://www.healthcare.uiowa.edu/familymedicine/fpinfo/OB/OB2017/ACOG%20redating%20gestational%20age.pdf
+* Source: The 2003 edition of the form counts calendar days.
+* How it was checked: Lines opened in all three. Replayed in node: in Toronto and Vancouver time 84 start days of 2025 (10 March to 1 June) are one day early; in Regina none. By the time zone data on this machine British Columbia no longer changes its clocks from 2026 on, so there only older records are affected.
+
+### COR-14 · BC antenatal record 2020: gestational age button
+
+* `var offset;` gets a value only when the difference is above 0: OSCAR 19 `js/formBCAR2020Record.js` 1033–1045, original CARLOS 1062–1074, OSCAR Pro 1043–1055.
+* Source: Eurostat glossary, Gestational age (definition of the World Health Organization): “Gestational age is expressed in completed days or completed weeks”; 280 to 286 completed days count as 40 weeks. https://ec.europa.eu/eurostat/statistics-explained/index.php?title=Glossary:Gestational_age
+* How it was checked: Lines opened in all three; replayed in node.
+
+### COR-15 · BC labour and birth summary, both editions: time from rupture of membranes to birth
+
+* `calcRup`: OSCAR 19 `formbcbirthsummo.jsp` 402–411 and `formbcbirthsummo2008.jsp` 454–463; original CARLOS 429–438 and 487–496; OSCAR Pro 404–413 and 456–465.
+* Source: Usual way to write hours and minutes; the form's own clock times have two digits.
+* How it was checked: Lines opened in all three; replayed in node: 5:3.
+
+### COR-16 · BC newborn record 2008, page 1: delivery type
+
+* `getProperty("Section4DeliveryType", "Vacuum and Forceps").equals("")` has the two texts swapped: OSCAR 19 `formBCNewBorn2008pg1.jsp` 747, OSCAR Pro 749, original CARLOS 937. `Misc.getString` turns an empty column into an empty text (OSCAR 19 506–507), so the condition is true for every saved record without an answer.
+* A new form is right, because the answer does not exist yet. The value is printed (`bcNB2008PrintCfgPg1.txt` 83).
+* Source: The six other choices of the same list are written correctly.
+* How it was checked: Lines opened in all three. The gap search tried the two cases in a small static page in Chrome.
+
+### COR-17 · Health passport (`health-passport`): vaccine dates of a new passport
+
+* The loop reads only type and date: OSCAR 19 `formbchppg1.jsp` 89–134 and `formbchppg2.jsp` 93–151. The list it reads has a `refused` value (OSCAR 19 `PreventionData.java` 313). The word “refused” does not occur in any health passport page of the three.
+* Source: The prevention record itself stores that the vaccine was refused.
+* How it was checked: Lines opened; not run.
+
+### COR-18 · Best possible medication history (`bpmh`): “as needed” medicines
+
+* `getHow` never uses `getPrn`: OSCAR 19 `BpmhDrug.java` 99–156 (the value is only stored, 287–292), OSCAR Pro 98–155 and 286–290. Original CARLOS: 319–337 and 478–484.
+* Source: The prescription itself is marked as needed.
+* How it was checked: Lines opened in all three; not run.
+
+### COR-19 · BC antenatal record 2020, medical history: heart and blood pressure
+
+* `toggleFieldRulesUnique([...])`: OSCAR 19 `js/formBCAR2020Record.js` 127 (function 361–374), OSCAR Pro 126, original CARLOS 149.
+* Source: The paper form BCAR2020_pg1.pdf (PSBC 1905) prints three separate boxes without a restriction. The same page prints “(select one only)” in two other places: “ART: (select one only)” and “Primary route: (select one only)” for cannabis. In those two places the page has the same rule, and there it stays (OSCAR 19 `js/formBCAR2020Record.js` 119, 169 and 171).
+* How it was checked: Lines opened in all three; text of the paper read.
+
+### COR-20 · Best possible medication history (`bpmh`): reason for a medicine
+
+* `drugReasonCode` and `dxCodeTranslations` are declared before the loop and never cleared: OSCAR 19 `BpmhFormHandler.java` 586–625, OSCAR Pro 440–466. Original CARLOS 654–686.
+* Source: The stored reasons themselves.
+* How it was checked: Lines opened in all three; not run.
+
+### COR-87 · Medication history (`bpmh`): family physician
+
+* `setFormBeanFamilyDoctor`: only type 3 has a branch of its own; every other type goes to `getProContactDao().find(…)`. OSCAR 19 `BpmhFormHandler.java` 396–409 (method from 352), OSCAR Pro 342–352, original CARLOS `BpmhForm2Handler.java` 448–463. `DemographicContact` 47–53: 0 provider, 1 patient, 2 contact, 3 specialist.
+* The report named the outside specialists as the wrong list. It is the list of professional contacts; the specialists have the branch of their own.
+* No result gives an error: the name is read from the result without a check, and the calling page of OSCAR 19 (`BpmhFormRetrieve.java`) catches nothing.
+* Source: The same software: for a member of type 0 the care team page asks the provider table (original CARLOS `Contact2Action.java` 216 and `DemographicContactCreator.java` 128–131). The page that adds a member calls this type “Internal” (OSCAR 19 `procontact.jsp` 70).
+* How it was checked: Lines opened in all three. The error was read, not run.
+
+### COR-21 · BC antenatal record 2020, page 1: date of the Tdap vaccine
+
+* OSCAR 19 `formBCAR2020pg1.jsp` 1485: the box named `…TDAPDate` is filled from `…FluDate`. OSCAR Pro 1419–1422 and original CARLOS 1826–1830 are right.
+* Source: The stored column of the vaccine.
+* How it was checked: Lines opened in all three.
+
+### COR-22 · Lab requisition 2010: sex on a new order
+
+* `else { props.setProperty("male", "on") }`: OSCAR 19 `FrmLabReq10Record.java` 93–98, original CARLOS 92–96. OSCAR Pro 93–97 is right.
+* Source: OSCAR Pro already asks for M before it ticks male.
+* How it was checked: Lines opened in all three.
+
+### COR-23 · BC antenatal record 2020, page 1: biological father or donor
+
+* OSCAR 19 `js/formBCAR2020Record.js` 202–205 (copy at 220–233), OSCAR Pro 200–203, original CARLOS 226–229.
+* Source: The paper form has an empty box: “Biological father / donor: Surname, given name(s) OR ☐ Same as partner”.
+* How it was checked: Lines opened in all three; text of the paper read.
+
+### COR-24 · BC antenatal record 2003, 2007 and 2012, BC newborn record 2008: answers that CARLOS did not save
+
+* Original CARLOS writes them in other letter case, and `FrmRecordHelp` matches names exactly: `formbcarpg1.jsp` 2024 `pg1_disVbac`; `formbcar2007pg2.jsp` 2970, `pg3` 2829, `formbcar2012pg2.jsp` 3132, `pg3` 2910 `ar2_topVbac`; `formbcar2007pg2.jsp` 1986 and following `pg2_fm1…`; `formBCNewBorn2008pg1.jsp` 1504 and 1509 `Section8Date`, `Section8Signature`.
+* OSCAR 19: `formbcarpg1.jsp` 1927, `formbcar2007pg2.jsp` 2301, `pg3` 2169, `formbcar2012pg2.jsp` 2455, `pg3` 2203, `formBCNewBorn2008pg1.jsp` 1050 and 1052. Columns: `V1.0.1__bc_schema.sql` 327, 1191, 1209, 2037; `V1.0.6__restore_live_legacy_bc_tables…sql` 1456, 1458.
+* Source: The database columns, the print maps and the OSCAR 19 pages use the same names.
+* How it was checked: Names compared by a search in all pages named here and in the migrations; not run.
+
+### COR-25 · BC antenatal record 2020, page 1: first examination
+
+* `getProperty("t_initialExamBP", "0")` and the three like it: OSCAR 19 `formBCAR2020pg1.jsp` 1905, 1912, 1919, 1926; OSCAR Pro 1844, 1851, 1858, 1865; original CARLOS 2363, 2373, 2383, 2393.
+* Source: Nobody has a blood pressure or a height of 0; all other answers of the form start blank.
+* How it was checked: Lines opened in all three.
+
+### COR-26 · Vascular tracker (`vascular-tracker`): values outside the allowed range
+
+* OSCAR 19 and OSCAR Pro `FrmFormAction.java` 162–164: `valid = validate(…)` in the loop, then `valid = ectValidation.isDate(…)`. Original CARLOS `FrmForm2Action.java` 252–260.
+* Source: The form's own range checks and messages.
+* How it was checked: Lines opened in all three; not run.
+
+### COR-27 · Health passport (`health-passport`): influenza, hepatitis A and hepatitis B on a new passport
+
+* OSCAR 19 `formbchppg1.jsp` 108, 117, 120 ask for Flu, HepA and HepB; its `PreventionItems.xml` 295, 348, 369 and `update-2024-09-14.sql` 6 and 10 use Inf, HA and HB. OSCAR Pro is consistent with itself; original CARLOS translates old names.
+* Source: The same OSCAR 19 release renames the types in its own update script.
+* How it was checked: Lines opened; not run.
+
+### COR-86 · Vascular tracker (`vascular-tracker`): flu shot in the list of medicines
+
+* OSCAR 19 `FrmSetupFormAction.java` 263 and 291 with `FrmToXMLUtil.java` 373–383, OSCAR Pro the same lines, original CARLOS `FrmSetupForm2Action.java` 296 and 335–350. The query is `BillingDao.findBillings` (OSCAR 19 93–122, OSCAR Pro 152–181, original CARLOS `BillingDaoImpl.java` 114–143): entities Billing and BillingDetail only.
+* The report said that nothing is ever shown in Ontario. That goes a little too far: the separate page for flu billing (`dbAddFluBilling.jsp`, original CARLOS `FluBillingAdd2Action.java` 192–229) still writes to the old tables, so a shot billed there was shown. That is why both places must be searched.
+* In OSCAR 19 and OSCAR Pro the same function also decides whether “flu shot done this season” is sent in the exported data (`FrmToXMLUtil.java` 133–135).
+* Source: The same software: the flu report reads Ontario claims from the new tables (`RptFluReportData.java`, OSCAR 19 136, OSCAR Pro 143, original CARLOS 145).
+* How it was checked: Lines opened in all three.
+
+### COR-28 · Mental Health Act Forms 1, 14 and 42, chart checklist: impossible dates
+
+* OSCAR 19 `formMentalHealthForm1.jsp` 266–279, `formMentalHealthForm14.jsp` 263–275, `formMentalHealthForm42.jsp` 267 and `formbcclientchartchecklist.jsp` 286–322; OSCAR Pro one or two lines later. A count of the controls shows that none of b_dateSigned, o_specimenCollectionDate, birFHR and birTimeDate1 to 5 exists on these pages; the checklist of OSCAR 19 has only pg1_formDate, so that one date was checked and the others were not.
+* Source: The page has a date check whose field names do not exist on the page. The missing field stops the script with an error, and the browser then sends the form.
+* How it was checked: Lines opened and field names counted by script in both. A comment in original CARLOS (`formMentalHealthForm14.jsp` 281–282) reports the same: every save threw an error and the form was sent unchecked. Not run.
+
+### COR-29 · Counselling note (`counseling`): saved notes
+
+* OSCAR 19 `formCounseling.jsp` 111–115, 125, 150–191 and `FrmCounselingRecord.java` 63–68; original CARLOS 115–119, 159–213 and 68–73; OSCAR Pro 151–185. The print uses the same names (`CounselingNotePrint.txt`). Letterhead: OSCAR 19 `formConsultant.jsp` 166–192.
+* Source: COR-02 is the same decision for lab orders. The letterhead form of the same family already shows its saved values.
+* How it was checked: Lines opened in all three; not run.
+
+### COR-30 · Heart failure (`chf`): emergency visits at visits 2 and 3
+
+* The boxes are named ervisits12 and ervisits13: OSCAR 19 `formchf.jsp` 1031 and 1034, original CARLOS 1071 and 1075, OSCAR Pro 1032 and 1035. Columns ervisits1 to 3: `oscarinit.sql` 11350–11352.
+* Source: The database columns.
+* How it was checked: Lines opened in all three.
+
+### COR-31 · Heart failure (`chf`): self-management challenge
+
+* The boxes are named challenge1 to 3: OSCAR 19 `formchf.jsp` 1145, 1148, 1151, original CARLOS 1194, 1197, 1200, OSCAR Pro 1146 and following. Columns: `oscarinit.sql` 11383–11385, varchar(60).
+* Source: The database columns.
+* How it was checked: Lines opened in all three.
+
+### COR-32 · Lab requisition 2007: province of the health card
+
+* The hidden field `province` is filled from `hcType`: OSCAR 19 `formlabreq07.jsp` 496–498, original CARLOS 519–521, OSCAR Pro 502–504. `hcType` is set only for a new order (OSCAR 19 `FrmLabReq07Record.java` 88, original CARLOS 82), and the table has no such column. Printed by `labReqPrint07.txt` 36.
+* Source: The stored column.
+* How it was checked: Lines opened in all three; not run.
+
+### COR-33 · BC newborn record 2008, page 3: signature
+
+* OSCAR 19 `formBCNewBorn2008pg3.jsp` 797, OSCAR Pro 799, original CARLOS 1060–1061. Section 9 on the same page reads its own column (OSCAR 19 496). Printed by `bcNB2008PrintCfgPg3.txt` 121.
+* Source: The page's own column, which is also the one that is printed.
+* How it was checked: Lines opened in all three.
+
+### COR-34 · BC newborn record 2008, page 2: signature of the discharge examination
+
+* Original CARLOS `formBCNewBorn2008pg2.jsp` 545 and 1031 both say Section9Signature. OSCAR 19 492 and 793, OSCAR Pro 494 and 795 have two names. Column: `V1.0.6…sql` 1577. Print: `bcNB2008PrintCfgPg2.txt` 16 and 137.
+* Source: The column SIGNATURE and its place on the print.
+* How it was checked: Names compared in all three.
+
+### COR-35 · Letterhead, mental health referral, Mental Health Act Form 1: a new form
+
+* The text is joined in the database: `CONCAT(…)` in OSCAR 19 `FrmConsultantRecord.java` 51, `FrmMentalHealthRecord.java` 46, `FrmMentalHealthForm1Record.java` 43; original CARLOS 55, 52, 48; OSCAR Pro 55, 46, 43. A NULL result becomes an empty text (OSCAR 19 `Misc.java` 506–507).
+* Source: MariaDB manual, CONCAT: “CONCAT() returns NULL if any argument is NULL.” https://mariadb.com/kb/en/concat/
+* How it was checked: Lines opened in all three; not run.
+
+### COR-36 · Letterhead (`letterhead`): address of the referring doctor on a new letter
+
+* OSCAR 19 `FrmConsultantRecord.java` 92 writes `t_address`, but the page and the column are `t_address1` (`formConsultant.jsp` 138 and 220, `oscarinit.sql` 5385). OSCAR Pro 96 is right.
+* Source: OSCAR Pro and original CARLOS fill it.
+* How it was checked: Lines opened.
+
+### COR-37 · BC newborn record 2003, pages 2 and 3: date of the page
+
+* OSCAR 19 `formbcnewbornpg2.jsp` 564–566 and `pg3` 554–556, OSCAR Pro 566–568 and 556–558. Original CARLOS 604–606 and 590–592 are right.
+* Source: The page's own column.
+* How it was checked: Lines opened in all three.
+
+### COR-38 · BC antenatal record 2007, page 1: “US performed”
+
+* The tag before it is not closed, so the browser reads the tick box as a part of the date box: OSCAR 19 `formbcar2007pg1.jsp` 1470–1475, OSCAR Pro 1472–1477, original CARLOS 1624–1630. The checker of an earlier search said that OSCAR Pro and CARLOS have the box; they have the same error.
+* Column: OSCAR 19 `oscarinit_bc.sql` 1783. Print: `bcar1PrintCfgPg1_2007.txt` 110.
+* Source: The database column and the place on the print exist.
+* How it was checked: Lines opened in all three; the piece of page was put through an HTML parser: one text box, no tick box.
+
+### COR-39 · Best possible medication history (`bpmh`): “Prepared by” and “Prepared on”
+
+* OSCAR 19 `BpmhFormHandler.java` 308–345 and `OscarAppointmentDao.java` 77–78 (newest first, only deleted ones left out); OSCAR Pro 278–303. The user cannot change the two texts (OSCAR 19 `formBPMH.jsp` 102–133). Original CARLOS `BpmhFormRetrieve2Action.java` 288, 525, 535–537.
+* Source: The captions “Prepared by” and “Prepared on”; the family doctor has a separate place on the form.
+* How it was checked: Lines opened in all three; not run.
+
+### COR-40 · Best possible medication history (`bpmh`): word after the directions
+
+* OSCAR 19 `BpmhDrug.java` 148–150 and OSCAR Pro 147–149 add `getCustomInstructions()`, a text into which `BeanUtils.copyProperties` (511 and 427) copies the yes/no value of `Drug.java` 121–122.
+* Source: The stored value is a yes/no setting.
+* How it was checked: Lines opened; not run.
+
+### COR-41 · Counselling note (`counseling`): missing address part
+
+* OSCAR 19 `formCounseling.jsp` 150–191, for example 159 and 167; OSCAR Pro 151–185 (`Encode.forHtmlAttribute(null)` gives “null”).
+* Source: Java writes a missing value as “null”.
+* How it was checked: Lines opened; not run.
+
+### COR-42 · Vascular tracker (`vascular-tracker`): notes and comments
+
+* OSCAR 19 and OSCAR Pro `FrmFormAction.java` 184–189 and 217 (`escapeSql`), then `updateString` in `FrmRecordHelp.java` 203, which needs no such change.
+* Source: The typed text.
+* How it was checked: Lines opened in both; not run.
+
+### COR-43 · Most forms: a quotation mark (") in a one-line box
+
+* The page writes the value without protection: `value="<%= props.getProperty("other1Name", "")%>"`, OSCAR 19 `formalpha.jsp` 380; the first quotation mark ends the box. A count of this way of writing: 125 form pages in OSCAR 19 and 144 in OSCAR Pro. Original CARLOS corrected most pages (for example `formalpha.jsp` 330), but not `form2minwalk`, `formadfv2`, `formannualfemale`, `formannualmale` and their V2 pages, `formcaregiver`, `formchf`, `formcostquestionnaire`, `formgripstrength`, `formimmunallergy`, `formintakeinfo`, `formmmse`, `formperimenopausal`, `formPositionHazard`, `formSatisfactionScale`, `formSelfAssessment`, `formselfefficacy`, `formselfmanagement` and three boxes of `formbcar2012pg1` (pg1_eddByUsGestWks, pg1_eddByUsGestDays, pg1_cvOrRespSpec).
+* The comparison run on a running OSCAR 19 build 5040 saw it on ALPHA (four boxes), heart failure (27) and the three lab requisitions (6, 30 and 31). Its result file for ALPHA was read (first save complete, page “0941 É”, second save “0941 É”).
+* Source: The stored text itself.
+* How it was checked: Lines opened in all three, pages counted by script. The effect was seen by the comparison run on OSCAR 19; for OSCAR Pro and original CARLOS it is read, not run.
+
+### COR-44 · BC antenatal record 2020: a page with many answers
+
+* OSCAR 19 `oscarinit_bc.sql` 2521–2540 and lines 1517 and 1527 of `patch.sql` in package 5040: ``UNIQUE KEY `form_data` (`form_id`,`page_no`,`field`(20))``. Full key: OSCAR 19 `update-2021-10-20.sql`, OSCAR Pro `oscarinit_bc.sql` 5313–5331, original CARLOS `V1.0.6…sql` 138–158.
+* `FrmBCAR2020Action.java` 187 and 193 store the answers in groups of 50, and each group is final on its own (`AbstractDao.java` 73–96). A search of the pages finds 30 groups of names with the same first 20 characters on page 1 (115 names), 17 on page 2 and one each on pages 3 to 5.
+* The comparison run on build 5040 got the error 500 with “Duplicate entry '25-1-t_obHistoryLabourDur' for key 'form_data'” and found 51 of 155 answers stored on page 1; pages 2, 3 and 4 failed in the same way.
+* Source: OSCAR Pro, original CARLOS and the OSCAR 19 update script of 2021-10-20 use the full name.
+* How it was checked: Lines opened in all three, names counted by script. The effect was seen by the comparison run only.
+
+### COR-45 · Lab requisition, oldest edition (`lab-req`): “Other” tests of haematology and immunology
+
+* `labReqPrint.txt` has no place for h_other and i_other in any of the three. Screen: OSCAR 19 `formlabreq.jsp` 693–696 and 756–759, OSCAR Pro 695–698 and 758–761, original CARLOS 710–714 and 775–779. HTML print: original CARLOS `formlabreqprint.jsp` 467–469 and 529–531.
+* Source: The paper newReqLab.pdf has the area “Other test, one per line”; the form's own HTML print shows both rows.
+* How it was checked: Lines opened; the print map searched in all three.
+
+### COR-46 · BC antenatal record 2012, risk sheet: “BMI over 30 (Obesity)”
+
+* Screen “BMI over 30 (Obesity)”: OSCAR 19 `formbcar2012pg1.jsp` 2740–2743, OSCAR Pro 2742, original CARLOS 3083. Place on the print: `bcar1PrintCfgPg2_2012.txt` 101, `394, 249`, the same in all three. Text of the paper: the box at 394,242–251 is followed by “Medical complications eg. diabetes, hypertension, cardiac, pulmonary disease, obstructive sleep apnea”, under the heading “OBESITY (BMI > 30)” at 385,227.
+* The 2007 paper has a box of its own (`bcar1PrintCfgPg2_2007.txt` 31).
+* Source: The paper bcarRisk_2012.pdf and the caption of the screen.
+* How it was checked: Position of the mark compared with the position of the words in the PDF.
+
+### COR-47 · BC antenatal record 2007 and 2012: print of all pages together
+
+* `props.getProperty("pg3_date1", "") == "" ? …` chooses the print without page 3: OSCAR 19 `formbcar2007pg1.jsp` 280 and 288, `pg2` 331 and 339, `pg3` 315 and 323, `formbcar2012pg3.jsp` 319 and 327; OSCAR Pro `formbcar2007pg3.jsp` 317 and 325; original CARLOS 397 and 406.
+* Source: The stored answers of the page.
+* How it was checked: Lines opened in all three for 2007 and in OSCAR 19 for 2012; not run.
+
+### COR-85 · BC antenatal record 2020, page 1: number of cigarettes
+
+* Screen: OSCAR 19 `formBCAR2020pg1.jsp` 1651 “# Cigarette per week” and 1732 “# Uses per day”; original CARLOS 2038 and 2142 with `oscarResources_en.properties` 8952; OSCAR Pro 1588 and 1669. The alcohol row (1587) says per week on both.
+* Print: OSCAR 19 `BCAR2020_pg1.jrxml` 2789–2800 at x 500 and 550, y 504, and 2990–3001 at y 556; original CARLOS 2811–2822 and 3012–3023, same places. The words “Cigarettes per day” stand at y 504–513 of the paper.
+* This row was a question in an earlier search. The unit of the print is clear by the rule: the form contradicts its own paper, naming the asked unit is the only right print of a saved number, and the number itself stays. It is the same kind of mistake as a weight printed with the wrong unit. The unit for new records stays a question.
+* Source: The paper of the form itself, BCAR2020_pg1, section 9: “# Cigarettes per day”, “# Times used per (circle to specify) day week month”.
+* How it was checked: Lines opened in all three; paper viewed as a picture and measured in the PDF.
+
+### COR-48 · BC antenatal record 2012, page 2: follow-up of the Edinburgh depression scale
+
+* Screen: OSCAR 19 `formbcar2012pg2.jsp` 1486–1493. Print: `bcar2PrintCfgPg1_2012.txt` 75 and `bcar2PrintCfgPg2_2012.txt` 75 have only ar2_labEdinY, the same in all three. Paper: box at 312,217–224 “Yes”, box at 338,217–224 “No”. 2007: `bcar2PrintCfgPg1_2007.txt` 62–63.
+* Source: The paper bcar2_2012.pdf; the 2007 edition prints both answers.
+* How it was checked: Print maps searched in all three; boxes measured in the PDF.
+
+### COR-49 · BC labour and birth summary 2008: induction, “Other” and “Primary indication”
+
+* `bclb2008PrintCfgPg1.txt` 46 and 47: both `355, 160`, the same in all three. 2003: `bclbPrintCfgPg1.txt` 39–40, 323 and 423. On the paper “Other:” ends at about 355 and “Primary Indication:” runs from about 384 to 452.
+* Source: The paper bcbirthsummary2008.pdf has the caption “Primary Indication:”; the 2003 edition prints the two apart.
+* How it was checked: Print maps compared in all three; the paper looked at.
+
+### COR-50 · Mental health referral, assessment and outcome (`mental-health`)
+
+* Comparison of the field names of `formmhreferral.jsp`, `formmhassessment.jsp` and `formmhoutcome.jsp` with their print pages: these 18 are missing in all three systems. In OSCAR Pro the phone number is also missing on the referral print.
+* Source: The screen pages of the same form.
+* How it was checked: Compared by script in all three; not run.
+
+### COR-51 · BC antenatal record 2012, page 1: topic “Maternity pathway”
+
+* Screen “Maternity pathway”: OSCAR 19 `formbcar2012pg1.jsp` 2453–2454, OSCAR Pro 2455, original CARLOS 2783. Print: `bcar1PrintCfgPg1_2012.txt` 115, `487, 631`, the same in all three. Paper: the box at 487,625–632 is followed by “Breastfeeding”. The 2007 paper has “Maternity pathway” (`bcar1PrintCfgPg1_2007.txt` 254).
+* Source: The paper bcar1_2012.pdf and the caption of the screen.
+* How it was checked: Position of the mark compared with the position of the words in the PDF.
+
+### COR-52 · Growth charts, both: two measurements at the same age or the same length
+
+* `prop.setProperty(xy[0], xy[1])` keeps one value for each horizontal position: original CARLOS `FrmPdfGraphicGrowthChart.java` 72, OSCAR 19 and OSCAR Pro 49.
+* Source: The table on the same page.
+* How it was checked: Lines opened in all three; not run.
+
+### COR-53 · Growth chart 0 to 36 months, boys, head circumference: gestational age at birth
+
+* OSCAR 19 `growthBoyHead0_36Print.txt` 5 is switched off with `#`; `growthGirlHead0_36Print.txt` 5 prints at 360,656. Original CARLOS the same, one line lower. The words “GESTATIONAL AGE AT BIRTH … WEEKS” stand at 657 (boys) and 660 (girls).
+* OSCAR Pro is not affected: it uses another chart without this line. The finding had named OSCAR Pro too.
+* Source: The paper itself and the girls' sheet.
+* How it was checked: Files opened in all three, text positions measured, the sheet of OSCAR Pro looked at.
+
+### COR-54 · Lab requisition 2010: address of another letterhead
+
+* OSCAR 19 `formlabreq10.jsp` 385 (joined) and 390 (with a space), OSCAR Pro 461 and 484, original CARLOS 382 and 387. The checker of an earlier search had said that OSCAR Pro is right; it has the same line.
+* Source: The next lines of the same script show it with a space.
+* How it was checked: Lines opened in all three.
+
+### COR-55 · Heart failure (`chf`): creatinine
+
+* OSCAR 19 `formchf.jsp` 989, 994 and 999 (“mmol/L”) against 983 (“umol/L”); original CARLOS 1022, 1028 and 1034 against 1016; OSCAR Pro 990, 995 and 1000 against 984.
+* Input check: OSCAR 19 987, 992 and 997 call `checkIt` with the pattern of two or three digits and calculate only when it matches; `checkIt` (373–385) shows a message and returns false, but does not clear the box or stop saving.
+* Source: The form itself: heading “male <114 female <90 umol/L” and the division by 88.4 in the formula, which fits µmol/L only.
+* How it was checked: Lines opened in all three; the pattern tried in node with 0.09, .09, 9, 90 and 900.
+
+### COR-56 · INR record BC (`bc-inr`): colours of the warfarin tablets
+
+* OSCAR 19 `formbcinr.jsp` 491, original CARLOS 504, OSCAR Pro 493.
+* Source: [TARO-WARFARIN product monograph, Health Canada](https://pdf.hres.ca/dpd_pm/00084195.PDF): “7.5 mg: Yellow”, 5 mg peach, 6 mg teal, 10 mg white.
+* Source: [COUMADIN product monograph, Health Canada](https://pdf.hres.ca/dpd_pm/00038460.PDF): no 7 mg tablet.
+* How it was checked: Lines opened; both monographs downloaded and searched.
+
+### COR-57 · Perimenopausal (`perimenopausal`): vitamin D
+
+* OSCAR 19 `formperimenopausal.jsp` 868 against 1027–1030; original CARLOS 892; OSCAR Pro 869. 1 µg is 40 IU, so 400 mg = 400 000 µg = 16 000 000 IU.
+* Source: The form itself: “200 IU/day” and “400 - 800 IU/day” under Vitamin D.
+* How it was checked: Lines opened, number recalculated.
+
+### COR-58 · BC antenatal record 2020, page 2: rubella and HIV
+
+* Original CARLOS `formBCAR2020pg2.jsp` 411–418 (Imm = “yes”, NonImm = “no”) and 442–449 (Neg = “no”, Pos = “yes”). OSCAR 19 371–376 and 397–402, OSCAR Pro 307–312 and 333–338. Paper text: “Rubella Imm Non-imm”, “HIV Neg Pos”.
+* An earlier search said that “Yes” meant negative for HIV. That is wrong: “Yes” is on the Pos column.
+* Source: The paper BCAR2020_pg2; OSCAR 19 and OSCAR Pro.
+* How it was checked: Lines opened in all three; text of the paper read.
+
+### COR-59 · BC labour and birth summary, both editions: estimated blood loss
+
+* OSCAR 19 `formbcbirthsummo.jsp` 1176 and `formbcbirthsummo2008.jsp` 1163; original CARLOS 1288 and 1384; OSCAR Pro 1178 and 1165. Print places 477,409 and 455,449 are the middle boxes.
+* Source: Both paper forms: “500 - 1000 cc” and “500-1000ml”.
+* How it was checked: Lines opened; both papers looked at.
+
+### COR-60 · BC labour and birth summary 2008: cord clamped
+
+* OSCAR 19 `formbcbirthsummo2008.jsp` 1083–1084 and OSCAR Pro 1085–1086 (closing bracket missing), original CARLOS `oscarResources_en.properties` 12803.
+* Source: The paper bcbirthsummary2008.pdf: “Late (≥2min)”.
+* How it was checked: Lines opened; the paper looked at.
+
+### COR-61 · Lab requisition, oldest edition (`lab-req`): white blood cell count
+
+* OSCAR 19 `formlabreq.jsp` 674 and `formlabreqprint.jsp` 431; original CARLOS 691 and 448; OSCAR Pro 676 and 427. Insurer: OSCAR 19 386.
+* Source: The paper newReqLab.pdf: “W. B. C. count”.
+* How it was checked: Lines opened; text of the paper read.
+
+### COR-62 · BC antenatal record 2007 and 2012, pages 2 and 3: three-hour glucose test
+
+* OSCAR 19 `formbcar2007pg2.jsp` 1384, `pg3` 1252, `formbcar2012pg2.jsp` 1402, `pg3` 1266; original CARLOS 1637 (text key), 1496, 1701, 1557; OSCAR Pro 1386, 1254, 1404, 1268. 2020 edition: original CARLOS `oscarResources_en.properties` 8882.
+* Source: The 2020 edition of the same record says “GTT”.
+* Source: [MedlinePlus, Gamma-glutamyl transferase (GGT) test](https://medlineplus.gov/lab-tests/gamma-glutamyl-transferase-ggt-test/): “The GGT enzyme is found throughout your body, but it is mainly found in your liver.”
+* Source: [PMC2453676](https://pmc.ncbi.nlm.nih.gov/articles/PMC2453676/): the 3-hour oral glucose tolerance test before birth.
+* How it was checked: Lines opened; both web pages read.
+
+### COR-63 · Annual exam V2 (`annual-v2`), both sexes: risk factors for osteoporosis
+
+* OSCAR 19 `formannualfemaleV2.jsp` 1189, `formannualmaleV2.jsp` 1143; OSCAR Pro 1190 and 1144; original CARLOS 1240 (`oscarResources_en.properties` 11861) and 1205.
+* Source: [Osteoporosis in menopause, table 11.3](https://pmc.ncbi.nlm.nih.gov/articles/PMC5110318/): major “Primary hyperparathyroidism”, minor “Past history of clinical hyperthyroidism”.
+* How it was checked: Lines opened; the table read.
+
+### COR-64 · Perimenopausal: definition of osteoporosis
+
+* OSCAR 19 `formperimenopausal.jsp` 999–1002 and 1010; original CARLOS 1031–1032 and 1044; OSCAR Pro 1000–1001 and 1011.
+* Source: [2002 clinical practice guidelines for osteoporosis in Canada](https://pmc.ncbi.nlm.nih.gov/articles/PMC134653/): “Osteoporosis is defined as a T-score lower than –2.5.”
+* How it was checked: Lines opened; guideline page read.
+
+### COR-65 · HOME FAST (`home-fast`), item 3: slippery floors
+
+* OSCAR 19 `formhomefalls.jsp` 241 and 281–283; OSCAR Pro 242 and 282–284; original CARLOS `oscarResources_en.properties` 3808 and 3810.
+* Source: [HOME FAST, revised 2012](https://stopfallsathome.com.au/wp-content/uploads/2019/06/HOME-FALLS-AND-ACCIDENTS-SCREENING-TOOL-revised-2012.pdf), items 1 and 3.
+* How it was checked: Lines opened; the published tool downloaded and read.
+
+### COR-66 · Antenatal psychosocial assessment (`alpha`): two repeated captions
+
+* One text key is used twice: OSCAR 19 `formalpha.jsp` 156 and 271, and 180 and 401; original CARLOS 157 and 243, and 176 and 348; OSCAR Pro 157 and 272, and 181 and 402. Older pages: OSCAR 19 `provider/formALPHA.jsp` 290 and 416, `provider/formALPHAprint1.jsp` 89 and 189; original CARLOS `provider/formALPHAprint1.jsp` 99 and 199.
+* Source: The form's own older pages: “What was your parents' relationship like?” and “Prenatal education services”. The published ALPHA guide could not be opened.
+* How it was checked: Lines opened.
+
+### COR-67 · WorkSafeBC report (`bc-wcb`): estimated time off work
+
+* OSCAR 19 `billing/CA/BC/formwcb.jsp` 710–711, original CARLOS 762, OSCAR Pro 720. Correction page: OSCAR 19 `billingTeleplanCorrectionWCB.jsp` 565–567.
+* Source: [WorkSafeBC, Physician's Report, form 8/11](https://bccfe.ca/wp-content/uploads/2020/07/8_11-pdf-en.pdf): “14–20 days”, “> 20 days”.
+* Source: The software's own page for correcting a claim shows code 9 as “> 20 days”.
+* How it was checked: Lines opened; the official form downloaded and read.
+
+### COR-68 · Mental Health Act Form 14 (`mental-health-form14`): title
+
+* OSCAR 19 `formMentalHealthForm14.jsp` 333–335, original CARLOS 347–349, OSCAR Pro 334–336. The text below the heading is the consent (OSCAR 19 340–372).
+* Source: The paper mentalHealthForm14.pdf.
+* How it was checked: Lines opened; text of the paper read.
+
+### COR-69 · MMSE (`mmse`): the sentence to repeat and the drawing
+
+* OSCAR 19 `formmmse.jsp` 243 and 381–382, original CARLOS 262 and 409, OSCAR Pro 244 and 383.
+* Source: [Mini-Mental State Examination, University of Toronto](https://meded.temertymedicine.utoronto.ca/sites/default/files/assets/resource/document/mini-mental-state-examinationmmse.pdf): “No ifs, ands, or buts.” and “Ignore tremor and rotation.”
+* How it was checked: Lines opened; the published sheet downloaded and read.
+
+### COR-70 · CES-D (`cesd`): scoring note
+
+* OSCAR 19 `formCESD.jsp` 607–609, original CARLOS 634–635, OSCAR Pro 608–609. The calculation gives the four positive items 3, 2, 1, 0: OSCAR 19 118–145.
+* Source: [CES-D](https://saferbirth.org/wp-content/uploads/cesdscale.pdf): “The scoring of positive items is reversed.”
+* How it was checked: Lines opened; the published scale downloaded and read.
+
+### COR-71 · Annual exam V2, both sexes: two notes on osteoporosis
+
+* OSCAR 19 `formannualfemaleV2.jsp` 1161 and 1248, `formannualmaleV2.jsp` 1115 and 1199; OSCAR Pro 1162, 1249, 1116 and 1200; original CARLOS `oscarResources_en.properties` 11854, female 1299, male 1176 and 1261.
+* Source: Other lines of the same pages, for example “annual FOB age 50 yrs”.
+* How it was checked: Lines opened.
+
+### COR-72 · BC labour and birth summary 2008: fetal position at delivery
+
+* Original CARLOS `formbcbirthsummo2008.jsp` 1027–1033 with `oscarResources_en.properties` 11937; OSCAR 19 922–925; OSCAR Pro 927.
+* Source: The paper bcbirthsummary2008.pdf: “Fetal Position at Delivery: OA OP Other:”.
+* How it was checked: Lines opened; the paper looked at.
+
+### COR-73 · Growth charts 2 to 19 years (`growth-charts`): heading
+
+* OSCAR 19 `formGrowthChart.jsp` 354, original CARLOS 370, OSCAR Pro 356. `__fEndX : 19` in all six graph maps.
+* Source: The sheets: “2 TO 19 YEARS”.
+* How it was checked: Lines opened; text of the sheets and the graph maps read.
+
+### COR-74 · BC antenatal record, editions before 2020: preferred language
+
+* OSCAR 19 `formbcarpg1.jsp` 410, `formbcar2007pg1.jsp` 564, `formbcar2012pg1.jsp` 572; original CARLOS 466, 660 and 742; OSCAR Pro 412, 566 and 574. 2020 edition: OSCAR 19 `formBCAR2020pg1.jsp` 346 “Hindi”.
+* Source: The 2020 edition of the same record.
+* How it was checked: Lines opened in all three.
+
+### COR-75 · Mental Health Act Form 1 and Form 42, on the screen
+
+* Form 1: OSCAR 19 415, 477, 507, 510, 667; original CARLOS 445, 511, 546, 551, 740; OSCAR Pro 416, 478, 508, 511, 668. Form 42: OSCAR 19 453, 500, 552; original CARLOS 478, 531, 590; OSCAR Pro 454, 501, 553.
+* Source: The printed forms have the right words.
+* How it was checked: Lines opened or found by search in all three.
+
+### COR-76 · Self-efficacy
+
+* OSCAR 19 561, 885, 1335, 1492, 1538, 1553; original CARLOS 580, 927, 1418, 1593, 1648, 1666; OSCAR Pro 562, 886, 1336, 1493, 1539, 1554. The form's own line 1553 says “sad or down in the dumps”.
+* Source: Only one reading is possible.
+* How it was checked: Lines opened or found by search in all three.
+
+### COR-77 · CES-D (`cesd`)
+
+* OSCAR 19 212, 227 and 463; original CARLOS 222, 238 and 484; OSCAR Pro 213, 228 and 464.
+* Source: [CES-D](https://saferbirth.org/wp-content/uploads/cesdscale.pdf): “Please tell me how often you have felt this way during the past week.”
+* How it was checked: Lines opened or found by search in all three.
+
+### COR-78 · Mental health referral and assessment (`mental-health`): lists and print
+
+* Lists `PsychiatricSymptoms.txt` 4 and 22, `PsychosocialIssues.txt` 13 (each in mhReferral and mhAssessment), `mhAssessment/TreatmentPlan.txt` 2 and 3, `mhReferral/InterventionsRequested.txt` 10, the same in all three. Print label: OSCAR 19 `formmhoutcomeprint.jsp` 155, OSCAR Pro 157; right in original CARLOS. The record stores the position in the list, not the word: the print reads line “stored number minus 1”, `formmhoutcomeprint.jsp` 140–175.
+* Source: Only one reading is possible.
+* How it was checked: Lists searched in all three; the reading of the position checked in the print page.
+
+### COR-79 · Annual exam V2 (`annual-v2`)
+
+* OSCAR 19 `formannualfemaleV2.jsp` 1229, `formannualmaleV2.jsp` 1180 and 1302; original CARLOS male 1242 and 1367, `oscarResources_en.properties` 11873; OSCAR Pro 1230, 1181 and 1303.
+* Source: Only one reading is possible.
+* How it was checked: Lines opened or found by search in all three.
+
+### COR-80 · Perimenopausal (`perimenopausal`): name of the journal, twice
+
+* OSCAR 19 1013 and 1044, original CARLOS 1048 and 1080, OSCAR Pro 1014 and 1045. The two articles were not opened.
+* Source: Only one reading is possible.
+* How it was checked: Lines opened or found by search in all three.
+
+### COR-81 · BC labour and birth summary 2008
+
+* OSCAR 19 935, 1079 and 1085; OSCAR Pro 937, 1081 and 1087; original CARLOS `oscarResources_en.properties` 12786 (Gasses).
+* Source: The paper: “Abnormalities/Complications”.
+* How it was checked: Lines opened or found by search in all three.
+
+### COR-82 · Self-management, twice
+
+* OSCAR 19 918 and 984, original CARLOS 972 and 1043, OSCAR Pro 919 and 985.
+* Source: Only one reading is possible.
+* How it was checked: Lines opened or found by search in all three.
+
+### COR-83 · Palliative care (`pall-care`)
+
+* OSCAR 19 382, original CARLOS 401, OSCAR Pro 383.
+* Source: Only one reading is possible.
+* How it was checked: Lines opened or found by search in all three.
+
+### COR-84 · HOME FAST (`home-fast`)
+
+* OSCAR 19 720 and 821, OSCAR Pro 721 and 822.
+* Source: Only one reading is possible.
+* How it was checked: Lines opened in OSCAR 19 and OSCAR Pro; not found in original CARLOS.
+
+## Open questions
+
+**Q-05.** OSCAR 19 `WorkFlowInfo.java` 135 and `WorkFlowList.jsp` 159 call `calculateGestationAge`, which is one too high. The rules file `Rh_workflow.drl` tests <24, ≥24, ≥27, ≤28, >28 and >42.
+
+**Q-06.** Lines opened in OSCAR 19 `formbchppg1.jsp` 111–113 (only `Pneu-C`) and 1090 (row “Pneumo vacc”).
+
+**Q-07.** Lines opened in OSCAR 19: the caption of Form 14 (395) says “Date (day / month / year)”, Form 42 (373, 621) “(day/month/year)”; Form 1 has no such words.
+
+**Q-08.** Page 1 of the paper and its print map were compared for COR-51. Lines opened in OSCAR 19 `formbcar2012pg1.jsp` 2454: the screen names only “Maternity pathway”.
+
+**Q-09.** Lines opened in OSCAR 19 `formperimenopausal.jsp` 1052–1053, original CARLOS 1088–1089, OSCAR Pro 1053–1054. Source opened: [PMC3547645](https://pmc.ncbi.nlm.nih.gov/articles/PMC3547645) (2013): “Menopausal HT is not suitable for long-term prevention of CHD given risks of stroke, venous thromboembolism, and breast cancer”.
+
+**Q-10.** Lines opened in OSCAR 19 `formbcinr.jsp` 450–462 (three targets), 500–503 (heading “Dosage Adjustments for Warfarin Maintenance Target INR 2.0-3.0”), 505–546 (rows, link `…/protoguides/gps/overanticoag.pdf`, note); OSCAR Pro 452–542, original CARLOS 462–560 with `oscarResources_en.properties` 3676–3692. The link did not answer on 22 December 2026 (503). Source opened: [BC Guidelines, Warfarin, effective 18 January 2023](https://www2.gov.bc.ca/assets/gov/health/practitioner-pro/bc-guidelines/doctorsbc-warfarin-guideline_v5.pdf), Table 3: “1.5 < INR < therapeutic range: No change in dose. If two consecutive INRs are low, increase weekly dose by 10-20%”. The rows below 1.5 and above the range are close to the form's. In CARLOS the link is shown only when the clinic has set its address.
+
+**Q-11.** Lines opened in OSCAR 19 `FrmBCINRRecord.java` 118 (`observation_result_status='F'`), original CARLOS 228, the earlier native `NativeInrLabs.java` 121. Source opened: [HL7 table 0085](https://terminology.hl7.org/6.1.0/CodeSystem-v2-0085.html), code C: “Record coming over is a correction and thus replaces a final result”.
+
+**Q-12.** Lines opened in OSCAR 19 `formchf.jsp` 1181–1195 (captopril, enalapril) and 1282–1294 (metoprolol). For the other medicines in these two lists only the highest dose counts. No current Canadian table could be opened.
+
+**Q-13.** Lines opened in OSCAR 19 `formchf.jsp` 387–427 (`setNYHA`). Source opened: [American Heart Association](https://www.heart.org/en/health-topics/heart-failure/what-is-heart-failure/classes-of-heart-failure): class II “Slight limitation of physical activity”, class III “Marked limitation”. The classes depend on the degree of limitation, not on the kind of symptom.
+
+**Q-14.** Lines opened in OSCAR 19 `formbcar2007pg2.jsp` 764–778 and `formbcar2012pg2.jsp` 529–543. Source opened: [EPDS sheet of New Jersey](https://nj.gov/health/fhs/maternalchild/documents/PPD-Edinburgh-Scale.pdf): “All ten items must be completed.” `NativeAntenatalScreening.java` 77 leaves the total empty only when nothing is answered. Register row B01 is the neighbouring case.
+
+**Q-15.** Lines opened in OSCAR 19 `formCESD.jsp` 116–146.
+
+**Q-16.** Original CARLOS `V1.0.2__on_data.sql` 17926–17927 (both `o_otherTests1`); “Bp” 17894–17895 and “Uti” 18005–18006 use lines 1 and 2.
+
+**Q-17.** Original CARLOS `V1.0.2__on_data.sql` 17875–17877; the other seven hold `checked`.
+
+**Q-18.** Original CARLOS `V1.0.2__on_data.sql` 17971–17972 (twice `stool c+s x1`), “Gastro” 17949–17950 (`c+s` and `c+p`).
+
+**Q-19.** Original CARLOS `formchf.jsp` 513 (`labType=CHF`). In `V1.0.2__on_data.sql` the name CHF appears once, in the list of forms (17214), and never as a lab shortcut.
+
+**Q-20.** Lines opened in OSCAR 19 `formVTForm.jsp` 1103 (hidden `BPDate`). The six readings without any date on the page are COR-11.
+
+**Q-21.** `VTForm.xml` 133. Source opened: [Diabetes Canada, chapter 25](https://guidelines.diabetes.ca/cpg/chapter25): “LDL-C consistently less than 2.0 mmol/L”. The text is also the key under which older values are found, so only the visible caption may change. Other targets in the form (blood pressure, HbA1c <0.07) were not compared.
+
+**Q-22.** `VTForm.xml` 95, 107–109, 184–187 and 197–200. No published source for the limits was found.
+
+**Q-23.** Lines opened in OSCAR 19: `BpmhFormHandler.java` 466 calls `findByDemographicId(…, false)`, which looks only at “archived”; OSCAR Pro 391 and CARLOS `BpmhForm2Handler.java` 569 the same.
+
+**Q-24.** Lines opened in OSCAR 19 `formbcbirthsummo2008.jsp` 932–936; print map `bclb2008PrintCfgPg1.txt` 91–94.
+
+**Q-25.** See COR-85.
+
+**Q-26.** Lines opened in OSCAR 19 `FrmBCAR2012Record.java` 90 and 107. `NativeAntenatalWorkflow.java` 210 holds the message. Moved from “clear”: the original does this on purpose, and both ways are reasonable.
+
+**Q-27.** Lines opened in OSCAR 19 `formGrowth0_36.jsp` 218–228.
+
+**Q-28.** Lines opened in OSCAR 19 `formGrowthChart.jsp` 39 and `formGrowth0_36.jsp` 40. `NativeGrowthWorkflow.java` 134.
+
+**Q-29.** Lines opened in OSCAR 19 `growthChartBoyGraphic2.txt` (`__fEndX:19`); `NativeGrowthPdf.java` 137 and 194–195.
+
+**Q-30.** Lines opened in OSCAR 19 `formGrowth0_36.jsp` 322–328 (“Birth to 24 Months”); `NativeGrowthPdf.java` 194–195.
+
+**Q-31.** Lines opened in OSCAR 19 `formmmse.jsp` 214 and 351–353. Source opened: MMSE handout of the University of Toronto (“dlorw=3”).
+
+**Q-32.** Lines opened in OSCAR 19 `formmmse.jsp` 304–322.
+
+**Q-33.** Lines opened in OSCAR 19 `formperimenopausal.jsp` 405–406. Source opened: [HealthLink BC file 68e](https://www.healthlinkbc.ca/sites/default/files/documents/healthfiles/hfile68e.pdf): milk 250 mL (1 cup), 310 mg.
+
+**Q-34.** Lines opened in OSCAR 19 `formannualmaleV2.jsp` 1073 and `formannualfemaleV2.jsp` 1119 carry the same words. Sources opened: [Canadian Cardiovascular Society 2006](https://pmc.ncbi.nlm.nih.gov/articles/PMC2570238): “Physicians should screen all men 40 years or older and all women who are postmenopausal and/or 50 years or older”; the [guidelines of 2009](https://pmc.ncbi.nlm.nih.gov/articles/PMC2782500) say the same. It stays a question because it sets a clinical limit.
+
+**Q-35.** Lines opened in OSCAR 19 `formannualmaleV2.jsp` 1056, 1248 and 1298–1303; `formannualfemaleV2.jsp` 1102 and 1300. The items were not compared one by one with current guidance.
+
+**Q-36.** Lines opened in OSCAR 19 `formcaregiver.jsp` 133–146 (runs only when a “Yes” box is clicked) and 475–479.
+
+**Q-37.** Lines opened in OSCAR 19 `formselfmanagement.jsp` 212–234, 244–253, 289–300 and 303–314.
+
+**Q-38.** Lines opened in OSCAR 19 `formselfmanagement.jsp` 289–300 and 303–314, replayed for 5.5 and 18.5 (score 1).
+
+**Q-39.** Lines opened in OSCAR 19 `formfalls.jsp` 124–129 (`fallenLast12MY`).
+
+**Q-40.** Lines opened in OSCAR 19 `formcostquestionnaire.jsp` 213–214 and 300–301; 185, 412, 472 and 496 say 9 months. Moved from “clear”: the plan of the study that the questionnaire belongs to was not found.
+
+**Q-41.** Fact Sheet 5 of the Information and Privacy Commissioner of Ontario (April 2005) refused a direct read (403). The statement comes from a search result and must be confirmed.
+
+**Q-42.** Lines opened in OSCAR 19 `PatientNotSeen.txt` 1 and `PsychosocialIssues.txt` 30–31.
+
+**Q-43.** `bchpPrintCfgPg1.txt` holds 2 pneumococcal, 5 Td, 3 hepatitis A and 3 hepatitis B places. `NativePassportPdf.java` 74 and 160–171.
+
+**Q-44.** Lines opened in OSCAR 19 `formannual.jsp` 49–57 and `formannualV2.jsp` 48–56. `NativeAnnualWorkflow.java` 97.
+
+**Q-45.** Lines opened in OSCAR 19 `formannualfemaleprint.jsp` 400–453; in `formannualfemale.jsp` 677–712 the boxes are switched off.
+
+**Q-46.** Lines opened in OSCAR 19 `formlabreq.jsp` 608–619 (text boxes), `labReqPrint.txt` 47–48 (cross). `NativeOrderPdf.java` 47 and 92.
+
+**Q-47.** Print map `sex : left, 438, 165`; the check of the paper is from an earlier search. Two smaller points of the same finding need no decision: the caption WCB (the paper says WSIB) and an unused place for the stool blood test.
+
+**Q-48.** Lines opened in OSCAR 19 `WCBForm.java` 80–103; captions in `formwcb.jsp` 574–745.
+
+**Q-49.** Lines opened in OSCAR 19 `ViewWCBAction.java` 106–107, original CARLOS `ViewWCB2Action.java` 116–117. `WcbProjection.java` 140.
+
+**Q-50.** Lines opened in OSCAR 19 `FrmConsultantRecord.java` 103; `NativeRowPrefill.java` 86. The Ontario rule on the title was seen only in a search result.
+
+**Q-51.** Text of `bpmh_template_marked.pdf` read; `CounselingNoteForm.pdf` holds one picture, the crest was seen by an earlier search.
+
+**Q-52.** Lines opened in OSCAR 19 `formbcbirthsummo.jsp` 979.
+
+## Additions to earlier rows
+
+**COR-01, addition**. OSCAR 19 `FrmLabReqRecord.java`, method `getFormCustRecord`: every lookup of a clinician stands inside `if (!demoProvider.equals(""))`. Lines opened in OSCAR 19; original CARLOS 114 and OSCAR Pro the same by an earlier search. The 2007 and 2010 classes look up the signed-in clinician without this condition.
+
+**COR-02, addition**. The same method ends with `clinicDao.getClinic()` and sets clinicName, clinicProvince, clinicAddress, clinicCity and clinicPC for new and saved orders alike. Lines opened in OSCAR 19 (`FrmLabReqRecord.java`, end of the method). Other editions by an earlier search: 2007 at 212–219, 2010 at 194–198, original CARLOS 191 and following, 183 and following, 191 and following. In 2010 the page also rewrites the letterhead when it opens (`formlabreq10.jsp`).
+
+**Q-02, addition.** OSCAR 19 `formchf.jsp` 455–458: `year-document.forms[0].birthDate.value.split('/',1)`, and no estimate when the result is below 18 or above 85. Lines opened.
+
+## What nobody looked at
+
+From the two searches that this list is based on. A form that is not named here was read, but not proven right.
+
+* The searches did not run the forms: no server, no database, no automated test.
+* Scripts that compared field names do not see names that program code builds.
+* BC antenatal record 2020: the attachments page and the lower visit rows of the print of page 2.
+* BC newborn records: the page 3 sheets. BC antenatal record 2003: the combined print of page 3. BC antenatal record 2007: the overlay of the score page.
+* Newborn record 2008: “Save” does not check dates in the original, because the check is switched off; “Save and exit” does check them. It looks deliberate. This was read by one search only.
+* Annual exam, first version: searched for numbers, not read line by line.
+* Growth percentile curves were not compared with the WHO tables.
+* Questionnaires were not compared item by item with the publishers' manuals: satisfaction, caregiver strain, self-efficacy, self-management, late-life function and disability, SF-36, risk assessment, treatment preference.
+* Limits of the Edinburgh scale, the SPPB and the MMSE, and the waist and BMI limits of Annual V2, were not checked against a source.
+* Vascular tracker targets other than LDL, and the target doses of the heart failure form, were not compared with current guidelines.
+* Chart checklist, position hazard, self-assessment, intake information and internet access: only text and field names were read.
+* French text, fax output, long continuation pages of the medication history, and the splitting of telephone numbers in the WorkSafeBC report.
+* Forms outside the 61. One mistake was seen by chance. In the Ontario antenatal record 2017 of OSCAR 19, pages 3 and 4 have the first and the last name crossed: the box “Last Name” shows the last name and saves it as the first name, and the other way round (`formAR2017Record3.jsp` 683 and 686, `formAR2017Record4.jsp` 677 and 680). OSCAR Pro has it on page 4 (225 and 228), and its page 3 shows the first name under “Last Name” (234). Original CARLOS has no such page. Lines opened. It matters when such records are imported.
