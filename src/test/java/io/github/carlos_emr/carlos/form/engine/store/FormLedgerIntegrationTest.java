@@ -226,6 +226,11 @@ class FormLedgerIntegrationTest {
 
         assertThat(database.directory.columns(source, row, PATIENT, List.of("remark", "area", "OUTLINE", "formCreated")))
                 .isEqualTo(Map.of("remark", "FAKE  é ", "OUTLINE", "1", "formCreated", "0000-00-00"));
+        database.table("CREATE TABLE formFakeScale (id int NOT NULL AUTO_INCREMENT PRIMARY KEY, demographic_no int, weight float, exact_weight decimal(5,2))");
+        int scale = database.sql("INSERT INTO formFakeScale (demographic_no, weight, exact_weight) VALUES (?, 0.1, 70.50)", PATIENT);
+        var scales = new HistorySource("formFakeScale", "FAKE scale", java.util.Set.of(), "carlos", Map.of("record", new HistorySource.Relation("formFakeScale", "id", "demographic_no", null, null, null, null, Map.of())),
+                false, source.access(), source.listing(), HistorySource.Write.NONE, 0);
+        assertThat(database.directory.columns(scales, scale, PATIENT, List.of("weight", "exact_weight"))).isEqualTo(Map.of("weight", "0.1", "exact_weight", "70.50"));
         assertThatThrownBy(() -> database.directory.columns(source, other, PATIENT, List.of("remark"))).isInstanceOf(StorageMismatch.class).hasMessageNotContaining("FAKE");
         assertThatThrownBy(() -> database.directory.columns(source, row, PATIENT, List.of("remark` FROM demographic -- "))).isInstanceOf(StorageMismatch.class);
     }

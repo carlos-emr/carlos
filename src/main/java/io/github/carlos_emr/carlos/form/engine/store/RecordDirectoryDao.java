@@ -237,7 +237,10 @@ class RecordDirectoryDao implements RecordDirectory {
             return jdbc.read(() -> jdbc.sql("SELECT " + String.join(",", columns.stream().map(Column::text).toList()) + " FROM " + scope.table().quoted() + scope.where())
                     .params(scope.values(id, demographicNo)).query((row, index) -> {
                         var values = new LinkedHashMap<String, String>();
-                        for (int i = 0; i < names.size(); i++) if (row.getString(i + 1) != null) values.put(names.get(i), row.getString(i + 1));
+                        for (int i = 0; i < names.size(); i++) {
+                            String value = columns.get(i).exact(row.getString(i + 1));
+                            if (value != null) values.put(names.get(i), value);
+                        }
                         return (Map<String, String>) values;
                     }).optional()).orElseThrow(() -> new StorageMismatch(Reason.UNAVAILABLE, "Source " + source.key() + " does not have this row"));
         } catch (StoreRefusal database) {
