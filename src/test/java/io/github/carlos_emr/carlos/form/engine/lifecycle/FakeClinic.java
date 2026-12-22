@@ -127,10 +127,11 @@ final class FakeClinic {
 
     private static final class MovableClock extends Clock {
         private Instant now = Instant.parse("2026-03-10T15:00:00Z");
+        private ZoneId zone = ZoneOffset.UTC;
 
         @Override
         public ZoneId getZone() {
-            return ZoneOffset.UTC;
+            return zone;
         }
 
         @Override
@@ -297,6 +298,12 @@ final class FakeClinic {
 
     void day(String date) {
         clock.now = Instant.parse(date + "T15:00:00Z");
+    }
+
+    /** @param zone the one of the clinic */
+    void moment(String instant, String zone) {
+        clock.now = Instant.parse(instant);
+        clock.zone = ZoneId.of(zone);
     }
 
     // What a clinician does
