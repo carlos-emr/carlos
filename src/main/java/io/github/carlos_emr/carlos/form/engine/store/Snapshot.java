@@ -39,9 +39,9 @@ import java.util.TreeMap;
  * that an edit with a newer or older release never drops an answer.
  *
  * @param nextKeys next number of a new row by group; a removed row's key is never given to another row
- * @param retained recorded values of the original source that never had a question
+ * @param retained values of the original source that are not answers
  */
-record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows, Map<String, Integer> nextKeys, List<Undisplayed> retained) {
+record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows, Map<String, Integer> nextKeys, List<KeptValue> retained) {
     static final Snapshot EMPTY = new Snapshot(Map.of(), Map.of(), Map.of(), List.of());
     private static final String ADDED = "new-";
 
@@ -49,8 +49,8 @@ record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows,
     record View(Answers answers, List<Undisplayed> undisplayed) { }
 
     /** First content of a record that continues a source which is not written any more. */
-    static Snapshot of(StoredRecord source) {
-        return new Snapshot(source.answers().values(), source.answers().rows(), Map.of(), source.undisplayed());
+    static Snapshot of(StoredRecord source, List<KeptValue> kept) {
+        return new Snapshot(source.answers().values(), source.answers().rows(), Map.of(), kept);
     }
 
     String json(FormPlan plan) {
@@ -62,7 +62,12 @@ record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows,
             AnswerJson.writeRows(node.putArray("rows"), list);
         });
         var kept = json.putArray("retained");
-        retained.forEach(value -> kept.addObject().put("column", value.column()).put("label", value.label()).put("text", value.text()));
+        for (KeptValue value : retained) {
+            ObjectNode node = kept.addObject().put("column", value.column()).put("label", value.label()).put("text", value.text());
+            if (value.binary()) node.put("binary", true);
+            if (!value.disclosed()) node.put("hidden", true);
+            if (value.group() != null) node.put("group", value.group()).put("row", value.row());
+        }
         return json.toString();
     }
 
@@ -74,8 +79,9 @@ record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows,
             rows.put(group.getKey(), AnswerJson.readRows(group.getValue().get("rows")));
             next.put(group.getKey(), group.getValue().get("next").intValue());
         });
-        var retained = new ArrayList<Undisplayed>();
-        json.get("retained").forEach(value -> retained.add(new Undisplayed(value.get("column").textValue(), value.get("label").textValue(), value.get("text").textValue())));
+        var retained = new ArrayList<KeptValue>();
+        json.get("retained").forEach(value -> retained.add(new KeptValue(value.get("column").textValue(), value.get("label").textValue(), value.get("text").textValue(),
+                value.has("binary"), !value.has("hidden"), value.path("group").textValue(), value.path("row").textValue())));
         return new Snapshot(AnswerJson.read(json.get("answers")), rows, next, retained);
     }
 
@@ -88,7 +94,7 @@ record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows,
             for (Answers.Row row : list) visible.add(new Answers.Row(row.key(), view(plan, group, group + "[" + row.key() + "].", row.values(), undisplayed)));
             if (plan.groups().containsKey(group)) groups.put(group, visible);
         });
-        undisplayed.addAll(retained);
+        retained.stream().filter(KeptValue::disclosed).map(KeptValue::shown).forEach(undisplayed::add);
         return new View(new Answers(shown, groups), undisplayed);
     }
 
@@ -144,7 +150,10 @@ record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows,
             newRows.put(group, result);
         }
         if (!faults.isEmpty()) throw new StoreRefusal(Code.NOT_STORABLE, "Answers do not fit their questions", faults);
-        return new Snapshot(newValues, newRows, next, retained);
+        // With a row that the clinician removed goes what was stored beside its answers.
+        var left = retained.stream().filter(value -> value.group() == null || !plan.groups().containsKey(value.group())
+                || newRows.getOrDefault(value.group(), List.of()).stream().anyMatch(row -> row.key().equals(value.row()))).toList();
+        return new Snapshot(newValues, newRows, next, left);
     }
 
     private static Map<String, Answer> edit(FormPlan plan, String group, String row, Map<String, Answer> stored, Map<String, Answer> shown, Map<String, Answer> given, List<Item> faults) {

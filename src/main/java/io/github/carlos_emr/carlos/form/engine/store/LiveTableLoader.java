@@ -40,6 +40,7 @@ class LiveTableLoader {
 
     LiveTableLoader(StoreJdbc jdbc) {
         this.jdbc = jdbc;
+        jdbc.whenOutdated(this::forget);
     }
 
     void forget() {
@@ -51,6 +52,12 @@ class LiveTableLoader {
         if (cached != null) return cached;
         load(List.of(name));
         return known.getOrDefault(name, Optional.empty());
+    }
+
+    /** Reads these relations again. The caller's transaction already uses them, so that nobody can change them before its end. */
+    void refresh(Collection<String> names) {
+        names.forEach(known::remove);
+        load(names);
     }
 
     void load(Collection<String> names) {

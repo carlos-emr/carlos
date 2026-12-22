@@ -247,7 +247,7 @@ class MappedRowPersister {
             layout.groups().forEach((group, mapped) -> {
                 ChildTable child = layout.children().get(mapped.child());
                 var stored = base == null ? List.<Map<String, String>>of() : base.children().get(mapped.child());
-                var keys = MappedRowLoader.rowKeys(child, stored);
+                var keys = base == null ? List.<String>of() : MappedRowLoader.rowKeys(child, stored, base.id());
                 var given = revision.answers().rows().get(group);
                 if (given == null && !stored.isEmpty()) throw lost(group);
                 var rows = new ArrayList<NewRow>();
