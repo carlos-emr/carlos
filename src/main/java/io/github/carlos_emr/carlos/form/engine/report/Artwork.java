@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.report;
 
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import com.github.benmanes.caffeine.cache.Cache;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -41,12 +42,31 @@ final class Artwork {
     /** Greatest number of pixels that is decoded: a Letter page at 600 dpi. */
     private static final long MAX_PIXELS = 34_000_000;
     private final Map<String, FormPlan.Asset> assets;
+    private final Cache<Ink, PageInk> inks;
     private final Map<String, byte[]> contents = new HashMap<>();
     private final Map<String, PdfReader> readers = new HashMap<>();
     private final Map<String, Image> images = new HashMap<>();
 
-    Artwork(Map<String, FormPlan.Asset> assets) {
+    /** What decides which places of a page the art prints on. */
+    record Ink(String sha256, int page, float width, float height) { }
+
+    /** @param inks outlives this report, because looking at the art takes much longer than printing it */
+    Artwork(Map<String, FormPlan.Asset> assets, Cache<Ink, PageInk> inks) {
         this.assets = assets;
+        this.inks = inks;
+    }
+
+    /** What the art prints at the lower edge of a page of this size. */
+    PageInk ink(Located background, float width, float height) {
+        String path = background.text("asset", "");
+        int page = page(background);
+        return inks.get(new Ink(asset(path).sha256(), page, width, height), _ -> {
+            try {
+                return isPdf(path) ? PageInk.ofPdf(content(path), page, width, height) : PageInk.ofImage(content(path), width, height);
+            } catch (IOException error) {
+                throw new UncheckedIOException(path + " cannot be read", error);
+            }
+        });
     }
 
     byte[] content(String path) {

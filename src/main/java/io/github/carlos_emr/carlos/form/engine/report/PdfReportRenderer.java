@@ -19,6 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.report;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
+import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -28,8 +31,10 @@ import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Place;
 import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Row;
 import io.github.carlos_emr.carlos.form.engine.report.ReportValues.Holds;
+import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.time.Clock;
 import java.time.DateTimeException;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -40,25 +45,42 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import org.apache.logging.log4j.Logger;
 import org.openpdf.text.pdf.PdfReader;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
  * Prints the reports of a package as PDF: pages drawn by coordinates over page art, documents written in the layout
  * vocabulary, and lists of all questions. A recorded answer that the sheets do not show is listed behind them, or the report is
- * refused; which answers were shown is taken from what was drawn. The same revision always gives the same bytes.
+ * refused; which answers were shown is taken from what was drawn. Every page has the confidentiality statement of the site, its
+ * number and the day of printing at the foot. On one day the same revision always gives the same bytes.
  */
 @Service
 public class PdfReportRenderer implements ReportRenderer {
+    private static final Logger LOGGER = MiscUtils.getLogger();
     private static final int NAMED_QUESTIONS = 5;
     /** What a database returns for a date column that holds no date. */
     private static final Pattern NO_DATE = Pattern.compile("0000-00-00( 00:00:00(\\.0+)?)?");
+    private static final int KNOWN_PAGES = 256;
     private final HtmlPdfRenderService documents;
+    private final Supplier<String> statement;
+    private final Clock clock;
+    private final Cache<Artwork.Ink, PageInk> inks = Caffeine.newBuilder().maximumSize(KNOWN_PAGES).build();
 
+    @Autowired
     public PdfReportRenderer(HtmlPdfRenderService documents) {
+        this(documents, CarlosProperties::getConfidentialityStatement, Clock.systemUTC());
+    }
+
+    /** @param statement confidentiality statement of the site, null or blank when it has none */
+    PdfReportRenderer(HtmlPdfRenderService documents, Supplier<String> statement, Clock clock) {
         this.documents = documents;
+        this.statement = statement;
+        this.clock = clock;
     }
 
     @Override
@@ -84,11 +106,14 @@ public class PdfReportRenderer implements ReportRenderer {
         if (request.unsaved()) watermarks.add(values.word("unsaved"));
         if (source.flag("sampleMark", false)) watermarks.add(values.word("sample"));
         try {
-            var paper = new Paper(values, values.message(report.title()), watermarks);
+            String confidential = Objects.requireNonNullElse(statement.get(), "").strip().replaceAll("\\s+", " ");
+            var paper = new Paper(values, values.message(report.title()), watermarks, confidential, LocalDate.now(clock.withZone(values.context().zone())));
             var continuation = new Continuation();
             print(values, printed, paper, continuation, source, chosen, request);
             finish(values, printed, paper, continuation, source, elsewhere(values, source, chosen), request);
-            return paper.finish(edited(values));
+            byte[] pdf = paper.finish(edited(values));
+            if (!paper.crowded().isEmpty()) LOGGER.warn("reports.json {} of {} has no room for the confidentiality statement or the page number at the foot of the sheets {}", source.pointer(), plan.id(), paper.crowded());
+            return pdf;
         } catch (Paper.TooLong error) {
             throw new ReportRefused(values.word("tooLong", Paper.MAX_PAGES), List.of());
         }
@@ -111,7 +136,7 @@ public class PdfReportRenderer implements ReportRenderer {
 
     private void print(ReportValues values, PrintedAnswers printed, Paper paper, Continuation continuation, Located source, List<Located> sheets,
                        ReportRequest request) throws ReportRefused {
-        var artwork = new Artwork(values.plan().assets());
+        var artwork = new Artwork(values.plan().assets(), inks);
         boolean nothing = true;
         for (Located sheet : sheets) {
             Holds holds = values.holds(sheet, "when", values.context());
@@ -122,7 +147,7 @@ public class PdfReportRenderer implements ReportRenderer {
                 new MarkSheet(values, printed, continuation, artwork, paper, source, sheet).draw(sheet.at("marks"), values.context(), null, 0);
             } else if (sheet.has("body")) {
                 var document = new DocumentSheet(values, printed, artwork);
-                append(paper, document.render(documents, sheet));
+                append(paper, sheet.text("id", ""), document.render(documents, sheet));
                 for (String plot : document.plots()) {
                     Located art = ChartPlot.source(values, plot);
                     new MarkSheet(values, printed, continuation, artwork, paper, Located.NONE, art).plot(plot, values.context());
@@ -138,12 +163,13 @@ public class PdfReportRenderer implements ReportRenderer {
         if (nothing) throw new ReportRefused(values.word("nothing"), List.of());
     }
 
-    private static void append(Paper paper, byte[] pdf) {
+    private static void append(Paper paper, String id, byte[] pdf) {
         try {
+            PageInk[] inks = PageInk.ofPages(pdf);
             var reader = new PdfReader(pdf);
             for (int page = 1; page <= reader.getNumberOfPages(); page++) {
                 var size = reader.getPageSize(page);
-                paper.sheet(size.getWidth(), size.getHeight(), true, null).addTemplate(paper.imported(reader, page), -size.getLeft(), -size.getBottom());
+                paper.sheet(id, size.getWidth(), size.getHeight(), true, inks[page - 1], null).addTemplate(paper.imported(reader, page), -size.getLeft(), -size.getBottom());
             }
         } catch (IOException error) {
             throw new UncheckedIOException(error);
