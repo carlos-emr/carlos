@@ -198,7 +198,11 @@ final class CommandCompiler {
             }
         }
         // A step that is left out is one more source for the answers of the steps that are still here.
-        while (found.removeIf(lookup -> !Collections.disjoint(lookup.values().keySet(), others) && others.addAll(lookup.values().keySet()))) { }
+        while (found.removeIf(lookup -> {
+            boolean isShared = !Collections.disjoint(lookup.values().keySet(), others);
+            if (isShared) others.addAll(lookup.values().keySet());
+            return isShared;
+        })) { }
         return List.copyOf(found);
     }
 
