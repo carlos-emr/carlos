@@ -79,7 +79,8 @@ class OtherUnitUnitTest {
         OpenedForm opened = site.open(FORM, "new");
 
         assertThat(opened.initial()).containsEntry("height", Answer.of("171")).doesNotContainKey("weight");
-        assertThat(opened.notices()).extracting(OpenedForm.Notice::text).anySatisfy(text -> assertThat(text).contains(POUNDS));
+        // The page shows the message of each operation as a notice.
+        assertThat(opened.results().get("weight").message()).isEqualTo(POUNDS);
         assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).containsEntry("height", Answer.of("171")).doesNotContainValue(Answer.of("154"));
     }
 
