@@ -52,6 +52,8 @@ export class Session {
     #seen = new Set();
     /** For each operation whose rows are in use the values with which it was asked, as text. */
     #asked = new Map();
+    /** Requests to write in the chart whose answer nobody has, by operation and values, as text. */
+    #unconfirmed = new Map();
 
     constructor(data, model, view) {
         this.data = data;
@@ -103,7 +105,7 @@ export class Session {
         this.#changed();
     }
 
-    get #wouldLose() { return !this.#isLeaving && (this.model.isDirty || this.#attempt !== null || this.#waiting.length > 0); }
+    get #wouldLose() { return !this.#isLeaving && (this.model.isDirty || this.#attempt !== null || this.#waiting.length > 0 || this.#unconfirmed.size > 0); }
 
     #changed() {
         const isDirty = this.model.isDirty;
@@ -625,7 +627,41 @@ export class Session {
     // ---- operations and reports
 
     /** @return result with its rows, or null after telling why there is none */
-    async invoke(operation, input) {
+    invoke(operation, input) { return this.data.behaviour?.operations?.[operation]?.writes ? this.#carryOut(operation, input) : this.#read(operation, input); }
+
+    /**
+     * An entry in the chart that is no part of a save. Until its answer is certain, the same step with the same values is the
+     * same request with the same receipt: the server makes the entry once, whoever repeats it, the notice or the clinician.
+     */
+    async #carryOut(operation, input) {
+        const {data, model, view} = this;
+        const key = JSON.stringify([operation, input]);
+        const body = this.#unconfirmed.get(key) ?? {token: this.token ?? data.editor?.readingToken, receipt: uuid(), operation, input};
+        const result = await this.server.sendSafely(data.urls.invoke, body);
+        const {code, message} = result.error ?? {};
+        // An attempt before a server that is too busy, or before the end of the session, may have been carried out.
+        if (result.state === 'unknown' || result.state === 'signedOut' || code === 'unavailable') {
+            this.#unconfirmed.set(key, body);
+            view.notice('unconfirmed-' + body.receipt, {severity: 'error', canClose: false, text: say(result.state === 'signedOut' ? 'save.session' : 'invoke.unknown'),
+                actions: [{label: say('invoke.retry'), run: () => this.commands.start(body, () => this.#carryOut(operation, input))}]});
+            return null;
+        }
+        this.#unconfirmed.delete(key);
+        view.notice('unconfirmed-' + body.receipt);
+        if (result.data?.state === 'ok') {
+            const rows = model.typedResult(operation, result.data);
+            model.setResult(operation, rows);
+            view.notice('operation-' + operation, {severity: 'success', text: rows.message || say('invoke.done')});
+            return rows;
+        }
+        const {unavailable} = data.behaviour.operations[operation];
+        // A conflict is the answer to a repeated step that was done. What the package says about a step that was not would be wrong.
+        const text = code === 'conflict' ? message : [unavailable !== undefined && view.wording(unavailable, {}), message ?? result.data?.message].filter(Boolean).join(' ');
+        view.notice('operation-' + operation, {severity: 'error', text: text || say('invoke.notDone')});
+        return null;
+    }
+
+    async #read(operation, input) {
         const {data, model, view} = this;
         const result = await this.server.sendSafely(data.urls.invoke, {token: this.token ?? data.editor?.readingToken, receipt: uuid(), operation, input});
         const state = result.state === 'ok' ? result.data.state : result.error?.code === 'denied' ? 'denied' : 'failed';
@@ -635,15 +671,12 @@ export class Session {
             this.#remember(operation, input, rows);
             return rows;
         }
-        // A read can be repeated at any time. For anything else nobody knows whether it was done.
-        const isRead = data.behaviour?.operations?.[operation]?.load !== undefined;
         // Earlier rows stay when the same question was asked again. They are not the answer to another one, and what was made of them is not current.
-        if (isRead && this.#asked.get(operation) !== JSON.stringify(input)) {
+        if (this.#asked.get(operation) !== JSON.stringify(input)) {
             this.#asked.delete(operation);
             model.setResult(operation, {state, rows: [], message: result.data?.message ?? null});
         }
-        const reason = result.state === 'signedOut' ? 'save.session' : result.state === 'unknown' && !isRead ? 'invoke.unknown' : 'invoke.' + state;
-        this.#tellMissing(operation, state, result.data?.message ?? result.error?.message, reason);
+        this.#tellMissing(operation, state, result.data?.message ?? result.error?.message, result.state === 'signedOut' ? 'save.session' : 'invoke.' + state);
         return null;
     }
 

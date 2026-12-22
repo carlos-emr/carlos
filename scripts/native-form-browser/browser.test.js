@@ -41,6 +41,7 @@ afterEach(async () => {
     backend.requests = [];
     backend.queue = {};
     backend.invoked = {};
+    backend.chart.clear();
     backend.isSignedOut = false;
     backend.isRenumbering = false;
     backend.isForgetful = false;
@@ -654,17 +655,95 @@ describe('commands of a package', () => {
     });
 });
 
-describe('saving', () => {
-    const notice = (page, text) => page.locator('.nf-notice', {hasText: text});
-    const unavailable = () => [503, {error: {code: 'unavailable', message: 'The database is busy.'}}];
-    /** The server carries the request out, and its answer never arrives. */
-    const lost = async (carryOut, body, response) => {
-        await carryOut();
-        // With a part of the answer the browser does not repeat the request by itself.
-        response.writeHead(200, {'Content-Type': 'application/json'});
-        response.write('{');
-        setTimeout(() => response.destroy(), 20);
+const notice = (page, text) => page.locator('.nf-notice', {hasText: text});
+const unavailable = () => [503, {error: {code: 'unavailable', message: 'The database is busy.'}}];
+/** The server carries the request out, and its answer never arrives. */
+const lost = async (carryOut, body, response) => {
+    await carryOut();
+    // With a part of the answer the browser does not repeat the request by itself.
+    response.writeHead(200, {'Content-Type': 'application/json'});
+    response.write('{');
+    setTimeout(() => response.destroy(), 20);
+};
+
+describe('an entry in the chart outside a save', () => {
+    const openEntry = async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.operations.entry = {operation: 'measurement.append@1', load: 'demand', writes: true, unavailable: 'FAKE The wind is not in the chart.'};
+        data.behaviour.commands.enter = {steps: [{do: 'invoke', operation: 'entry', input: {value: {item: 'wind'}}}]};
+        data.layout.pages[0].items.unshift({kind: 'button', label: 'Enter the wind', command: 'enter'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {wind: '50'});
+        return page;
     };
+    const enter = page => button(page, 'Enter the wind').click();
+    const values = () => [...backend.chart.values()].map(({value}) => value);
+
+    it('is repeated with the same receipt until its answer is certain, so that it is never made twice', async () => {
+        const page = await openEntry();
+        backend.next('nativeInvoke', lost, lost, lost, lost);
+        await enter(page);
+        const open = notice(page, 'did not confirm this step');
+        await open.waitFor();
+        assert.doesNotMatch(await page.locator('.nf-notices').textContent(), /not in the chart|Nothing was changed/, 'nobody knows that');
+        let asked = false;
+        page.once('dialog', async guard => { asked = guard.type() === 'beforeunload'; await guard.dismiss(); });
+        await page.close({runBeforeUnload: true});
+        await eventually(async () => assert.equal(asked, true));
+        await open.getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.equal(backend.bodies('nativeInvoke').length, 4));
+        await open.waitFor();
+        // The same button, for the same value, is the same step.
+        await enter(page);
+        await notice(page, 'CARLOS has confirmed this step').waitFor();
+        assert.equal(await open.count(), 0);
+        const bodies = backend.bodies('nativeInvoke');
+        assert.equal(bodies.length, 5);
+        for (const body of bodies) assert.deepEqual(body, bodies[0]);
+        assert.deepEqual(values(), ['50']);
+        await enter(page);
+        await eventually(async () => assert.equal(backend.chart.size, 2, 'after the answer it is a new step'));
+    });
+
+    it('is another one for another value, and the open one keeps its own notice', async () => {
+        const page = await openEntry();
+        backend.next('nativeInvoke', lost, lost);
+        await enter(page);
+        const open = notice(page, 'did not confirm this step');
+        await open.waitFor();
+        await fill(page, {wind: '60'});
+        await enter(page);
+        await notice(page, 'CARLOS has confirmed this step').waitFor();
+        assert.deepEqual(values(), ['50', '60']);
+        assert.equal(await open.count(), 1);
+        await open.getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.equal(await open.count(), 0));
+        const [first, , , last] = backend.bodies('nativeInvoke');
+        assert.deepEqual(last, first);
+        assert.deepEqual(values(), ['50', '60']);
+    });
+
+    it('says what the server knows about it, and not that nothing was done when it was', async () => {
+        const page = await openEntry();
+        backend.next('nativeInvoke', lost, () => [409, {error: {code: 'conflict', message: 'FAKE An earlier attempt was carried out.'}}]);
+        await enter(page);
+        await notice(page, 'FAKE An earlier attempt was carried out.').waitFor();
+        assert.doesNotMatch(await page.locator('.nf-notices').textContent(), /not in the chart|not carried out/);
+        backend.next('nativeInvoke', () => [403, {error: {code: 'denied', message: 'FAKE You may not do this.'}}]);
+        await enter(page);
+        await notice(page, 'FAKE The wind is not in the chart. FAKE You may not do this.').waitFor();
+        assert.equal(await page.getByRole('button', {name: 'Try again'}).count(), 0);
+        backend.next('nativeInvoke', unavailable);
+        await enter(page);
+        await notice(page, 'did not confirm this step').getByRole('button', {name: 'Try again'}).click();
+        await notice(page, 'CARLOS has confirmed this step').waitFor();
+        const receipts = backend.bodies('nativeInvoke').map(({receipt}) => receipt);
+        assert.equal(new Set(receipts).size, 3);
+        assert.equal(receipts.at(-1), receipts.at(-2));
+    });
+});
+
+describe('saving', () => {
 
     it('sends the changes once, however often the button is pressed, and leaves a record that can be opened again', async () => {
         const page = await openWalk();
