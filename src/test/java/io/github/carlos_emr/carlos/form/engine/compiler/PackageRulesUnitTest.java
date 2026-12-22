@@ -367,7 +367,7 @@ class PackageRulesUnitTest {
         for (String reading : List.of(
                 "{'value': {'at': [{'each': [{'result': 'earlierLengths'}, {'var': 'row', 'field': 'FIELD'}]}, 0]}}",
                 "{'value': {'result': 'earlierLengths', 'field': 'FIELD'}}")) {
-            sample.set("behaviour", "/derived", "{'unit': " + reading.replace("FIELD", field) + "}").write(directory);
+            sample.set("behaviour", "/derived", "{'unit': " + reading.replace("FIELD", field) + ", 'remark': " + reading.replace("FIELD", "remark") + "}").write(directory);
             assertThat(realOperations().compile(directory).behaviour().derived()).as(reading).containsKey("unit");
         }
         sample.set("behaviour", "/derived", "{}").set("behaviour", input + "instructions", "['unitless']").write(directory);
@@ -383,7 +383,7 @@ class PackageRulesUnitTest {
         String alert = "{'do': 'alert', 'when': {'answered': {'var': 'chosen', 'field': 'otherUnit'}}, 'stop': true, 'message': {'value': {'concat':"
                 + " ['This reading is in ', {'var': 'chosen', 'field': 'otherUnit'}, '. This box is in cm.']}}}";
         var sample = SamplePackage.of("shape-map").set("behaviour", "/operations/earlierLengths/input", "{'types': ['FAKELEN'], 'instructions': ['any'], 'units': ['cm']}")
-                .set("behaviour", "/derived", "{'unit': {'value': {'result': 'earlierLengths', 'field': 'otherUnit'}}}")
+                .set("behaviour", "/derived", "{'unit': {'value': {'result': 'earlierLengths', 'field': 'otherUnit'}}, 'remark': {'value': {'result': 'earlierLengths', 'field': 'remark'}}}")
                 .set("behaviour", "/commands/take", "{'steps': [" + choose + ", " + assign + "]}");
         sample.write(directory);
         var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
@@ -486,6 +486,10 @@ class PackageRulesUnitTest {
             /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'readAsYes': ['on', 'yes']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
             /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'no': 'no', 'readAsYes': ['no']} | REFERENCE | /fields/outline/readAsYes/0 | has a meaning already
             /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'ignoreCase': true, 'readAsYes': ['on', 'ON']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
+            /fields/area/unset             | 'zero'                           | TYPE      | | a 0 would look like an answer
+            /fields/area/cleared           | 'zero'                           | TYPE      | | a 0 would look like an answer
+            /fields/shapeSize/cleared      | 'zero'                           | TYPE      | | a 0 would look like an answer
+            /fields/remark/unset           | 'zero'                           | TYPE      | | a 0 would look like an answer
             /columns/layout_version2       | {'set': 'create', 'value': {'fact': 'gone'}} | REFERENCE | /columns/layout_version2/value/fact | gone
             /columns/layout_version2       | {'set': 'create', 'value': {'join': [', ', {'fact': 'patient.lastName'}, 'x']}} | COVERAGE | /columns/layout_version2/value | needs "slice" with the length of the column
             /columns/layout_version2       | {'set': 'revision', 'codec': 'text', 'value': {'slice': [{'fact': 'patient.lastName'}, 3]}} | COVERAGE | /columns/layout_version2/value | needs "slice"

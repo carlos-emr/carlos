@@ -263,7 +263,7 @@ A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask`, 
 
 ## Copies
 
-`behaviour.copies` lets a question follow another one, always or while `when` is true, for example a postal address that is the same as the home address. The question is locked while it follows. **If several copies to one question are active, the first one in the file decides**, on the screen and on the server. A question with an unconditional copy or a calculation has no further copy.
+`behaviour.copies` lets a question follow another one, always or while `when` is true, for example a postal address that is the same as the home address. The question is locked while it follows. **If several copies to one question are active, the first one in the file decides**, on the screen and on the server. While the condition of a copy reads a stored answer that nobody can read, neither it nor a later one copies anything. A question with an unconditional copy or a calculation has no further copy.
 
 A copy moves the exact text, and nobody can correct the locked question. So the compiler requires that both questions have the same type and, for dates, the same `order` and separator; that the target accepts every text that the source accepts; and that a choice has an option for each answer of the source. A text with a `date` or `number` control counts as a date or a number here, so it can only be copied into a question with the same control, and not into plain text. A calculation converts between notations; a copy does not.
 
@@ -297,7 +297,7 @@ A copy moves the exact text, and nobody can correct the locked question. So the 
 | `registration.capture`, `menu.offerNew`, `menu.order`, `right` | `snapshot`, true, 0, `_form` |
 | `aliases.paths[].patient`, `record` | `demographic_no`, `formId` |
 | `storage.fields.<id>.codec` | What fits the type of the question and of the column |
-| `unset`, `cleared` in a column of the record | NULL for an answer that nobody gave, or an empty text where the column cannot be NULL. A text that was emptied is an empty text, everything else NULL. A number, date, yes or no in a column that cannot be NULL has no value for "not answered": there the package has to state both |
+| `unset`, `cleared` in a column of the record | NULL for an answer that nobody gave, or an empty text where the column cannot be NULL. A text that was emptied is an empty text, everything else NULL. A number, date, yes or no in a column that cannot be NULL has no value for "not answered": there the package has to state both. `"zero"` can be stated for a yes or no question only |
 | `unset`, `cleared` in a child relation | `absent`: no row. `remove`: the row goes away |
 | `record.author.set`, `record.edited.set`, `record.created.set` | `revision`, `revision`, `create` |
 

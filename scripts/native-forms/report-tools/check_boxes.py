@@ -26,6 +26,8 @@ Each finding is of one kind:
 
 size        an ordinary answer goes to the added page, or is printed too small to read
 column      the box reaches over a ruled line or a printed word of the paper beside it
+ink         the box reaches over letters that only the picture of the paper shows, because the art has no words for them, or out of the
+            ruled frame of the form; or a text begins on something that is printed
 word        an ordinary answer covers a word that the package prints
 neighbour   the box reaches into the box of another answer, or over a place for a tick
 edge        the box reaches beyond the paper, or into the margin that printers cannot reach
@@ -46,16 +48,16 @@ from pathlib import Path
 from PIL import ImageFont
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from printed_columns import Paper, asset  # noqa: E402
+from printed_columns import CAPITAL, Paper, asset  # noqa: E402
 
 READABLE, STEP = 5.5, .25  # points
 OVER = 1.5  # points that a box may reach over a line
-CAPITAL = .72  # height of a capital letter
 COVERS = .3, 1  # points that an answer may reach into a caption, sideways and up or down
 CROSSES = 1.5, 1  # points that a box may reach into the next one, sideways and up or down
 MARGIN = 6  # points at the edge that printers leave white
+BEGINS = 1.2  # points at the edge of a box where a ruled line cuts the first letter
 TICK, TICK_BOX = .75, 16  # width of a tick as a part of its size, and points of the largest box to tick
-KINDS = 'size', 'column', 'word', 'neighbour', 'edge'
+KINDS = 'size', 'column', 'ink', 'word', 'neighbour', 'edge'
 DATES = ['31/12/2026', '2026-12-31']
 NOTE = 'Hypertension'  # a text of several lines can be anything, but one word has to fit
 ORDINARY = [(re.compile(pattern, re.IGNORECASE), values) for pattern, values in (
@@ -266,6 +268,18 @@ class Box:
         wide = needed if 'width' not in self.mark else min(needed, self.width) if closed else self.width
         return self.place(wide, self.size, self.height if 'height' in self.mark else None)
 
+    @functools.cached_property
+    def lines(self):
+        """The base line of each line that the box has room for, from the upper edge of the paper."""
+        ascent, descent = (part / 1000 * self.size for part in self.face.getmetrics())
+        several = self.mark.get('wrap', 'height' in self.mark) and self.height < float('inf')
+        most = max(1, 1 + int((self.height + .01 - ascent - descent) / self.leading)) if several else 1
+        found = set()
+        for count in {1, most}:
+            first = self.place(0, self.size, ascent + descent + self.leading * (count - 1))[2] + CAPITAL * self.size
+            found |= {round(first + self.leading * line, 2) for line in range(count)}
+        return sorted(found)
+
     def largest(self, text):
         """The size at which the engine prints the text on the form, or None."""
         size = self.size
@@ -345,6 +359,25 @@ def covered(box, sizes, captions):
     return None
 
 
+def between(art, box, scale, drawn):
+    """What the paper leaves free to the left and to the right, in its own unit, at the height of each line of the box."""
+    free = [art.column(box.mark['x'], line / scale, box.size / scale, box.mark.get('align', 'left'), drawn) for line in box.lines]
+    return max(low for low, _ in free), min(high for _, high in free)
+
+
+def begins(art, box, scale):
+    """What is printed at the place where a line of the box begins, ends or has its middle."""
+    x, align, size = box.mark['x'], box.mark.get('align', 'left'), box.size / scale
+    for line in box.lines:
+        on = art.under(x, line / scale, size, align)
+        if on:
+            return f'stands on printed letters from {on[0]:.1f} to {on[1]:.1f}'
+        for left, right in art.lines(line / scale, size) if align != 'center' else ():
+            if (left < x + BEGINS / scale and right > x) if align == 'left' else (left < x and right > x - BEGINS / scale):
+                return f'{"begins" if align == "left" else "ends"} on the ruled line at {left:.1f} to {right:.1f}'
+    return None
+
+
 def names(mark):
     """The questions that a mark prints."""
     value = mark.get('value', mark.get('when'))
@@ -376,17 +409,23 @@ def check(package):
             words = covered(box, sizes, captions)
             if words:
                 yield question, 'word', place, words
-            beside = art and report.get('origin', 'top') == 'top' and mark.get('anchor', 'baseline') == 'baseline'
-            low, high = art.column(mark['x'], mark['y'], box.size / scale) if beside else (float('-inf'), float('inf'))
-            free = f'; the paper is free from {low:.1f} to {high:.1f}' if beside else ''
+            low, high = between(art, box, scale, False) if art else (float('-inf'), float('inf'))
+            first, last = between(art, box, scale, True) if art else (low, high)
+            free = f'; the paper is free from {first:.1f} to {last:.1f}' if art else ''
             if bad:
                 small, none = ([text for text, size in bad.items() if bool(size) == fits] for fits in (True, False))
                 said = [f'does not take {json.dumps(none, ensure_ascii=False)[1:-1]}'] if none else []
                 said += [f'takes "{text}" only at {bad[text]:.2f} pt' for text in small]
                 yield question, 'size', place, f'{", ".join(said)}{free}'
-            over = max(low * scale - whole[0], whole[1] - high * scale) if beside and whole[1] > whole[0] else 0
-            if over > OVER:
-                yield question, 'column', place, f'reaches {over:.1f} pt over what is printed beside it{free}'
+            if art and whole[1] > whole[0]:
+                over, more = (max(left * scale - whole[0], whole[1] - right * scale) for left, right in ((low, high), (first, last)))
+                if over > OVER:
+                    yield question, 'column', place, f'reaches {over:.1f} pt over what is printed beside it{free}'
+                on = begins(art, box, scale)
+                if on:
+                    yield question, 'ink', place, on
+                elif more > max(over, OVER):
+                    yield question, 'ink', place, f'reaches {more:.1f} pt over drawn letters or the frame{free}'
             # Texts at one place stand there one at a time, and so do a text and the ticks of its own question.
             others = [(f'the box of {other[2]}', other[5]) for later, other in enumerate(boxes) if later != at and (other[0]['x'], other[0]['y']) != (mark['x'], mark['y'])
                       and other[2] != question and (whole[0], at) < (other[5][0], later)]

@@ -26,13 +26,19 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.form.engine.operation.BilledServiceLoader.Billed;
+import java.nio.charset.StandardCharsets;
 import java.sql.DriverManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -181,6 +187,30 @@ class ChartLoadersIntegrationTest {
         assertThat(found.getFirst().time()).isNull();
         assertThat(new ReportedLabResults(source).read(PATIENT, List.of("pt", "INR"))).hasSize(7);
         assertThat(new ReportedLabResults(source).read(PATIENT, List.of())).isEmpty();
+    }
+
+    /** Neither the numbers nor the order of arrival tell which report the laboratory sent last. */
+    @Test
+    void shouldTellWhenReportsWereSent_whereTheLaboratorySaysIt() {
+        var stored = new ReportedLabResults(source);
+        // The last one is not in this format. One is stored in lines, so that the part which is read ends between four letters that belong together.
+        for (var message : List.of("MSH|^~\\&|FAKE|LAB|FAKE|FAKE|20260118093015-0500||ORU^R01", "MSH|^~\\&|FAKE|LAB|||202601180930||ORU^R01", "MSH|^~\\&|FAKE|LAB|||20260118||ORU^R01",
+                "MSH|^~\\&|FAKE|LAB|||20261818093015", "MSH|^~\\&|FAKE", "FAKE", "", "*")) {
+            var bytes = (message + "\r" + "x".repeat(message.length() > 40 ? 5000 : 0)).getBytes(StandardCharsets.UTF_8);
+            var encoder = message.contains("|202601180930|") ? Base64.getMimeEncoder(72, new byte[] {'\n'}) : Base64.getEncoder();
+            sql.update("INSERT INTO hl7TextMessage (fileUploadCheck_id, message, type, serviceName, created) VALUES (0, ?, 'FAKE', 'FAKE', NOW())", message.equals("*") ? "FAKE*" : encoder.encodeToString(bytes));
+        }
+        int first = Objects.requireNonNull(sql.queryForObject("SELECT MAX(lab_id) FROM hl7TextMessage", Integer.class)) - 7;
+        var all = IntStream.range(first, first + 8).mapToObj(Integer::toString).collect(Collectors.toSet());
+
+        assertThat(stored.messages(all)).containsExactlyInAnyOrderEntriesOf(Map.of(Integer.toString(first), LocalDateTime.parse("2026-01-18T09:30:15"),
+                Integer.toString(first + 1), LocalDateTime.parse("2026-01-18T09:30")));
+        assertThat(stored.messages(Set.of())).isEmpty();
+        assertThat(stored.messages(Set.of("FAKE"))).isEmpty();
+        if (isOntario()) return;
+
+        sql.update("INSERT INTO hl7_msh (message_id, date_time_of_message) VALUES (987001, '2026-01-18 09:30:15'), (987002, NULL), (987003, '2026-01-17 08:00:00')");
+        assertThat(stored.reports(Set.of("987001", "987002", "987004"))).containsExactlyEntriesOf(Map.of("987001", LocalDateTime.parse("2026-01-18T09:30:15")));
     }
 
     @Test

@@ -100,7 +100,7 @@ export async function showFile(file, title) {
     const link = el('a', {href: address, download: file.name, class: 'btn btn-sm btn-outline-secondary', text: say('print.download')});
     const other = el('a', {href: address, target: '_blank', rel: 'opener', class: 'btn btn-sm btn-outline-secondary', text: say('print.newWindow')});
     await showDialog({title, wide: true, body: [el('iframe', {class: 'nf-document', src: address, title}), el('p', {class: 'nf-document-links'}, link, ' ', other)],
-        buttons: [{label: say('dialog.close'), value: true, primary: true, focus: true}]});
+        buttons: [{label: say('dialog.close'), value: true, primary: true}]});
     // A window or a download that was just started still reads the address.
     setTimeout(() => URL.revokeObjectURL(address), 60000);
 }
