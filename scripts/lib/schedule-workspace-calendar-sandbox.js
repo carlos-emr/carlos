@@ -260,6 +260,14 @@ function startCalendar(options = {}) {
       await settle();
       return request;
     },
+    /** Fails the oldest unanswered range request. */
+    async refuse(failure) {
+      const request = requests.find((entry) => !entry.done);
+      request.done = true;
+      request.reject(failure);
+      await settle();
+      return request;
+    },
     unanswered: () => requests.filter((entry) => !entry.done),
     all
   };

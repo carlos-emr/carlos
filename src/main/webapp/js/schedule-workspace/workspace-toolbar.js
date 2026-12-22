@@ -538,8 +538,8 @@
    * otherwise undo the last A while the server goes on to accept it.
    *
    * A choice whose answer was lost (no connection, a server error, an answer that cannot be read) may
-   * have been applied all the same. The selector keeps the choice and the caller is told the outcome
-   * is unknown, since the old value may no longer be the server's. It is not sent again: by then a
+   * have been applied all the same. The selector keeps the choice for now and the caller is told the
+   * outcome is unknown, since the old value may no longer be the server's. It is not sent again: by then a
    * newer choice, made in another tab, may stand. Nor is any choice after it sent from this page: the
    * lost one may still be on its way, and would undo a later one it overtook. Each is answered with the
    * same unknown outcome, until the page is loaded again.
@@ -609,6 +609,7 @@
     queryTail: queryTail,
     calendarPopupUrl: calendarPopupUrl,
     contextQueue: contextQueue,
+    paintSite: paintSite,
     installClinicMessages: installClinicMessages,
     install: install
   };

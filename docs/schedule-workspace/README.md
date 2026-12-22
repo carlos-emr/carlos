@@ -145,7 +145,9 @@ free, and it is not shown at all.
   Without `_pref` write it applies to this session only, and the page says so. Picking a site opens
   the page again, because the site decides which groups, providers and clinic messages you see.
   A group or site you choose in another tab applies to this one too: its lists follow at the next
-  refresh.
+  refresh, and a week whose provider is not in the new group or site gives way to the day.
+  When CARLOS does not confirm a choice, the page says so, shows the schedule and the choice the
+  server is using, and keeps both selectors closed until you press **Reload page**.
 - **Provider list** (week view): the week of another provider of the group.
 - **View all**: show providers who are not scheduled that day.
 - **Quick search**: find a patient, then book their next available slot. The arrow keys and Enter

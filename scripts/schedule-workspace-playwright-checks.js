@@ -76,6 +76,7 @@ const STEP = {
   select: 'dragging over free time opens the booking form for the minutes selected',
   template: 'the template strip names the code of every slot, and its booking rule holds from the first slot to the last',
   reason: 'the * button and the * key hide and show the reasons',
+  lostChoice: 'a group choice the server does not confirm leaves the selector on the group shown, and Reload page opens the schedule',
   views: 'the week, month and timeline views load, and Alt+N opens the month',
   month: 'the month is the legacy sheet, with last and next month below it whose weeks open the week view',
   print: 'printing leaves the toolbar off and prints the whole day under its date',
@@ -490,6 +491,36 @@ async function workflow(s) {
         const node = document.querySelector(`[data-sw-appointment="${id}"] .sw-appt-reason`);
         return node && (node.offsetParent !== null) === shown;
       }, [seeded.first, before]);
+    });
+
+    await s.step(STEP.lostChoice, async () => {
+      const group = page.locator('#mygroup_no');
+      const shown = await group.inputValue();
+      const other = await group.locator('option').evaluateAll((options, value) => options.map(option => option.value)
+        .find(candidate => candidate !== value), shown);
+      h.assert(other, 'The group selector offers no other group to choose');
+      const mark = { responses: recorder.badResponses.length, console: recorder.consoleIssues.length };
+      const address = '**/schedule/workspace/context';
+      // A server error may come after the choice was stored, so the page may not say either way.
+      await context.route(address, route => route.fulfill({ status: 500, contentType: 'text/plain', body: 'FAKE failure' }));
+      const refused = page.waitForResponse(r => isApi(r, '/schedule/workspace/context', 'POST'));
+      const reread = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      await group.selectOption(other);
+      const response = await refused;
+      h.assert((await reread).status() === 200, 'The schedule was not read again after the lost choice');
+      await context.unroute(address);
+      await settled(page);
+      excuse(recorder, response, 500, mark);
+      h.assert(await group.inputValue() === shown, 'The selector names a group that is not the one on the screen');
+      h.assert(await group.isDisabled(), 'Another group can be chosen while the last choice is in doubt');
+      const notice = page.locator('[data-sw-notice="contextUnknown"]');
+      await notice.waitFor({ state: 'visible' });
+      await h.screenshot(page, config.screenshotDir, 'schedule-workspace-lost-choice');
+      await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), notice.locator('.sw-notice-action').click()]);
+      await settled(page);
+      h.assert(new URL(page.url()).pathname.endsWith('/schedule/workspace') && await group.isEnabled(),
+        `Reload page opened ${h.pathOnly(page.url())} with the selector still closed`);
+      await cell(seeded.first).waitFor({ state: 'visible' });
     });
 
     await s.step(STEP.views, async () => {

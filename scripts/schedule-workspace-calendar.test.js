@@ -1123,6 +1123,65 @@ test('a group chosen in the month forgets the week\'s provider of the old view',
   assert.equal(page.byId('sw-week-provider').textContent, 'FAKE-SELF', 'the toolbar names the week\'s provider');
 });
 
+test('the way back from a lost choice asks for no site and no other provider\'s week', async () => {
+  const page = await shown({config: {mode: 'week', weekProvider: '999997'}});
+  page.sandbox.location.href = 'https://clinic.invalid/carlos/schedule/workspace?mode=week&provider_no=999997&site=FAKE+North';
+  page.controller.setSite('FAKE South');
+  await page.settle();
+  page.posts[0].reject({kind: 'network', status: 0});
+  await page.settle();
+  assert.deepEqual(noticesShown(page), ['contextUnknown']);
+  page.byId('sw-notices').childNodes[0].childNodes.find((node) => node.className === 'sw-notice-action').fire('click');
+  const opened = new URL(page.sandbox.location.href, 'https://clinic.invalid');
+  assert.equal(opened.pathname, '/carlos/schedule/workspace');
+  assert.equal(opened.searchParams.get('site'), null, 'the page\'s own address would put the old site back');
+  assert.equal(opened.searchParams.get('provider_no'), null, 'and ask for a week the new site may refuse');
+  assert.equal(opened.searchParams.get('mode'), 'day');
+  assert.equal(opened.searchParams.get('day'), '21', 'the date stays');
+});
+
+test('after a lost choice the schedule is read again and the selectors name the view it was read for', async () => {
+  const page = startCalendar({groups: ['_grp_FAKE', '_grp_Other']});
+  await page.answer(rangeAnswer({selection: {group: '_grp_FAKE', site: 'none'}}));
+  const group = page.byId('mygroup_no');
+  group.value = '_grp_Other';
+  page.controller.setGroup('_grp_Other');
+  await page.settle();
+  page.posts[0].reject({kind: 'network', status: 0});
+  await page.settle();
+  assert.equal(page.unanswered().length, 1, 'the columns on screen may be either group\'s');
+  await page.answer(rangeAnswer({selection: {group: '_grp_FAKE', site: 'none'}}));
+  assert.equal(group.value, '_grp_FAKE', 'the columns are the old group\'s');
+  assert.equal(group.disabled, true, 'the lost choice may still arrive');
+
+  const sites = startCalendar({groups: ['.default'], config: {multisites: true, site: 'none'}});
+  await sites.answer(rangeAnswer({selection: {group: '.default', site: 'none'}}));
+  sites.byId('site').value = 'FAKE North';
+  sites.controller.setSite('FAKE North');
+  await sites.settle();
+  sites.posts[0].reject({kind: 'network', status: 0});
+  await sites.settle();
+  await sites.answer(rangeAnswer({selection: {group: '.default', site: 'none'}}));
+  assert.equal(sites.byId('site').value, 'none');
+});
+
+test('a week or a provider the server no longer offers gives way to the day, and a refused day stays', async () => {
+  for (const config of [{mode: 'week', weekProvider: '999997'}, {zoomProvider: '999997', zoomProviderName: 'FAKE-GONE'}]) {
+    const page = await shown({config});
+    page.controller.refresh();
+    await page.refuse({kind: 'forbidden', status: 403});
+    assert.equal(page.controller.state().mode, 'day');
+    assert.equal(page.controller.state().weekProvider, null);
+    assert.equal(page.controller.state().zoomProvider, null);
+    assert.deepEqual(noticesShown(page), ['forbidden']);
+    assert.equal(page.unanswered().length, 1, 'the day is read');
+    const asked = new URL(page.unanswered()[0].url, 'https://clinic.invalid').searchParams;
+    assert.deepEqual(['mode', 'view', 'curProvider', 'provider_no'].map((name) => asked.get(name)), ['day', '0', null, null]);
+    await page.refuse({kind: 'forbidden', status: 403});
+    assert.equal(page.unanswered().length, 0, 'it is not asked for again without end');
+  }
+});
+
 test('a view choice whose answer is lost says the outcome is unknown and offers a reload', async () => {
   const page = await shown();
   page.controller.setGroup('_grp_FAKE');

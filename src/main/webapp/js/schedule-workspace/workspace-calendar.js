@@ -298,6 +298,20 @@
       root.location.href = toolbarModule.workspaceUrl(ctx, state);
     }
 
+    /**
+     * The way back from a group or site choice that was never answered: every provider of the view the
+     * server has now. This page's own address may name the site from before the choice, which would
+     * undo it, or a provider the new view does not offer, which would be refused.
+     */
+    function openServerView() {
+      state.zoomProvider = null;
+      state.weekProvider = null;
+      if (state.mode === 'week') {
+        state.mode = 'day';
+      }
+      reopenPage();
+    }
+
     // ----------------------------------------------------------- popups, sync
 
     var sync = syncModule.install({
@@ -1238,7 +1252,7 @@
         if (todayCheck && todayCheck.sequence === mine) {
           todayCheck = null;
         }
-        if (mine === sequence) {
+        if (mine === sequence && !(failure.kind === 'forbidden' && leaveRefusedProvider())) {
           report(failure, 'load');
         }
       }).then(function () {
@@ -1462,6 +1476,32 @@
       }
     }
 
+    /**
+     * A week and a zoomed view name their provider, and the server refuses one that the group or site
+     * now in use does not offer: another tab chose it, or an access rule changed. What is on the screen
+     * is then a view that is no longer this login's, so every provider's day (or month) takes its
+     * place. Returns false when the refused view named nobody: there is nothing else to show.
+     */
+    function leaveRefusedProvider() {
+      if (state.mode !== 'week' && !state.zoomProvider) {
+        return false;
+      }
+      if (interacting()) {
+        // Not under a drag or an unanswered move: this is read, and refused, again after it.
+        pendingReload = true;
+        beginWait();
+        return true;
+      }
+      state.weekProvider = null;
+      var before = sequence;
+      unzoomTo(state.date, state.mode === 'week' ? 'day' : state.mode);
+      if (sequence === before) {
+        load();
+      }
+      notice('forbidden');
+      return true;
+    }
+
     function step(sign) {
       var unit = state.mode === 'week' ? 'week' : state.mode === 'month' ? 'month' : 'day';
       navigateTo(toolbarModule.jump(state.date, unit, sign));
@@ -1581,23 +1621,30 @@
     // Choices not answered yet, and whether the page is to be opened again once there are none.
     var contextPending = 0;
     var reopenDue = false;
-    // A choice was never answered: the selectors keep it, closed, until the page is loaded again.
-    var contextLost = false;
 
     /**
      * Keeps the selectors in step with the view a range was read for: another tab of this session may
      * have chosen another group or site, and the schedule read since is that one's. A site decides
      * what the page itself shows, so for it, and for a group this page does not list, the page is
-     * opened again, as after a choice made here. Returns whether it is.
+     * opened again, as after a choice made here. Returns whether it is. After a choice that was never
+     * answered this tells which one the schedule shown was read for.
      */
     function followSelection(selection) {
-      if (!selection || contextPending || contextLost) {
+      if (!selection || contextPending) {
         return false;
       }
       var group = doc.getElementById('mygroup_no');
-      if (config.multisites && selection.site !== config.site) {
-        reopenPage();
-        return true;
+      if (config.multisites) {
+        if (selection.site !== config.site) {
+          reopenPage();
+          return true;
+        }
+        var site = doc.getElementById('site');
+        if (site && site.value !== selection.site) {
+          site.value = selection.site;
+          site.setAttribute('data-sw-value', selection.site);
+          toolbarModule.paintSite(site);
+        }
       }
       if (group && group.value !== selection.group) {
         var listed = Array.prototype.some.call(group.options, function (option) {
@@ -1650,15 +1697,16 @@
       }, function (failure, unknown) {
         if (unknown) {
           // Never answered: the server may be using the new choice or the old one, and the choice may
-          // still be on its way. Close the selectors until the page has been loaded again.
-          contextLost = true;
+          // still be on its way. Close the selectors until the page has been loaded again, and read
+          // the schedule, which says which of the two it is.
           ['mygroup_no', 'site'].forEach(function (id) {
             var selector = doc.getElementById(id);
             if (selector) {
               selector.disabled = true;
             }
           });
-          notice('contextUnknown', {actions: [{label: label('reload', 'Reload page'), run: reloadPage}]});
+          notice('contextUnknown', {actions: [{label: label('reload', 'Reload page'), run: openServerView}]});
+          load();
           return;
         }
         report(failure, 'context');
