@@ -347,6 +347,14 @@ test('a difference that came with the record of an earlier case is told apart fr
     assert.deepEqual([idOf({control: 'p1_sleepNo', carried: true}), idOf({control: 'p1_sleepOk'})], ['COR-166', undefined]);
 });
 
+test('a text that breaks off at the right edge of the paper is told apart from one that is cut elsewhere', () => {
+    const {parseWords, compareWords} = require('./native-forms/acceptance/outputs'), word = (x, end, text) => `<word xMin="${x}" yMin="50.0" xMax="${end}" yMax="58.0">${text}</word>`;
+    const sheet = (...words) => ({words: parseWords(`<page width="612.000000" height="792.000000">${words.join('')}</page>`)});
+    const {cut} = compareWords(sheet(word(595, 615, 'delEs'), word(100, 140, 'insulin')), sheet(word(597, 614, 'delE'), word(100, 130, 'insul')));
+    const marked = applyIntended([{check: 'print', kind: 'words-cut', actual: {count: 2, words: cut}}], {workflow: 'F01', programs: ['old']}, [{id: 'COR-1', programs: ['old'], atEdge: true}]);
+    assert.deepEqual(marked.map(f => [f.differenceId, f.actual.words.map(w => w.text)]), [['COR-1', ['delEs']], [undefined, ['insulin']]]);
+});
+
 test('a rule for captions takes only its own words of a page, and all of them', () => {
     const page = (first, second) => ({check: 'page', control: 'words', kind: 'different', expected: {only: first.length, of: 9, first}, actual: {only: second.length, of: 9, first: second}});
     const rules = [{id: 'A01', programs: ['old'], checks: ['page'], texts: [['<'], ['BELOW']]}], mark = found => applyIntended(found, {workflow: 'F01', programs: ['old']}, rules);

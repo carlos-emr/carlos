@@ -26,11 +26,13 @@ const {execFileSync, spawnSync} = require('node:child_process');
 
 const entities = text => text.replace(/&(amp|lt|gt|quot|apos|#39);/g, (all, n) => ({amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'"})[n]);
 
-/** Words of a pdftotext -bbox document: [{page, x, y, text}], points from the top left corner. */
+/** Words of a pdftotext -bbox document: [{page, x, y, text}], points from the top left corner; `atEdge` if the word reaches the right edge of the paper. */
 function parseWords(html) {
-    return html.split('<page ').slice(1).flatMap((page, index) =>
-        [...page.matchAll(/<word xMin="([\d.-]+)" yMin="([\d.-]+)"[^>]*>([\s\S]*?)<\/word>/g)]
-            .map(([, x, y, text]) => ({page: index + 1, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text: entities(text)})));
+    return html.split('<page ').slice(1).flatMap((page, index) => {
+        const width = Number(/width="([\d.]+)"/.exec(page)?.[1]);
+        return [...page.matchAll(/<word xMin="([\d.-]+)" yMin="([\d.-]+)"(?: xMax="([\d.-]+)")?[^>]*>([\s\S]*?)<\/word>/g)]
+            .map(([, x, y, end, text]) => ({page: index + 1, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, text: entities(text), ...end >= width - 1 && {atEdge: true}}));
+    });
 }
 
 /** Pages and words of a PDF. A browser writes the words in the order of the page, which `inSequence` keeps; otherwise they come line by line. */
@@ -64,7 +66,7 @@ function compareWords(a, b, tolerance = 3, near = 20) {
     rest = pair(rest, d => d <= near, (word, other) => result.shifted.push(to(word, other)));
     rest = rest.filter(word => {
         const other = [...waiting.values()].flat().find(e => distance(word, e) <= (Math.min(word.text.length, e.text.length) > 2 ? near : 2 * tolerance) && (word.text.startsWith(e.text) || e.text.startsWith(word.text)));
-        if (other) { take(other); result.cut.push({...word, toText: other.text}); }
+        if (other) { take(other); result.cut.push({...word, toText: other.text, atEdge: other.atEdge}); }
         return !other;
     });
     result.missing = pair(rest, () => true, (word, other) => result.moved.push(to(word, other)));
