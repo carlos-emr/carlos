@@ -121,6 +121,9 @@ class PackageRulesUnitTest {
             /controls/patientName          | {'date': {'accept': 'partial', 'writes': 'MMM yyyy'}} | TYPE | /layout/controls/patientName/date/writes | does not fit "accept": "partial"
             /controls/patientName          | {'date': {'accept': 'text', 'writes': 'dd'}} | SCHEMA | /layout/controls/patientName/date/writes | must be one of
             /controls/medicineDose         | {'suggestions': ['FAKE once', {'label': 'FAKE long', 'value': 'FAKE once a day, in the morning, with a glass of water and food'}]} | TYPE | /layout/controls/medicineDose/suggestions/1/value | is longer than the answer
+            /controls/medicineDose         | {'suggestions': ['FAKE once', 'FAKE once a day, in the morning, with a glass of water and food']} | TYPE | /layout/controls/medicineDose/suggestions/1 | is longer than the answer
+            /pages/0/items/1/items/0/for   | 'gone'                           | REFERENCE | | Unknown question
+            /pages/0/items/1/items/0/for   | 'comments'                       | REFERENCE | | is a question of page "followUp"
             /controls/patientName          | {'default': 'x'}                 | TYPE      | /layout/controls/patientName/default | belongs to a question whose control is hidden
             /controls/birthDate            | {'control': 'hidden', 'default': '2026-01-01'} | TYPE | /layout/controls/birthDate/default | does not fit a question of type date
             /controls/tobaccoNever         | {'control': 'hidden', 'default': 'false'} | TYPE | /layout/controls/tobaccoNever/default | does not fit a question of type boolean

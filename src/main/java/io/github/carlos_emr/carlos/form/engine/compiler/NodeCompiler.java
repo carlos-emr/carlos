@@ -97,7 +97,11 @@ final class NodeCompiler {
         switch (node.text("kind", "")) {
             case "element" -> {
                 if (node.at("region").exists()) regions.add(node.text("region", null));
-                if (node.at("for").exists()) check.question(node.at("for"));
+                if (node.at("for").exists()) {
+                    var named = check.question(node.at("for"));
+                    // A click on these words would lead to a field that is not on the screen.
+                    if (place.use == Use.PAGE) requirePage(node.at("for"), named, place);
+                }
                 command(node.at("command"), place);
                 nodes(node.at("items"), place);
             }
@@ -169,9 +173,13 @@ final class NodeCompiler {
         for (var key : used.at("key").entries()) command(key, place);
     }
 
+    private static void requirePage(Cursor at, Question question, Place place) throws SpecException {
+        if (!question.page().equals(place.page)) throw at.error(Code.REFERENCE, "\"" + question.linkId() + "\" is a question of page \"" + question.page() + '"');
+    }
+
     private void own(Cursor at, Question question, String option, Place place) throws SpecException {
         String name = '"' + question.linkId() + '"';
-        if (!question.page().equals(place.page)) throw at.error(Code.REFERENCE, name + " is a question of page \"" + question.page() + '"');
+        requirePage(at, question, place);
         if (question.group() == null && (place.rows || place.scope.group() != null)) throw at.error(Code.REFERENCE, name + " is not repeated and cannot stand inside rows");
         var options = placed.computeIfAbsent(question.linkId(), _ -> new HashSet<>());
         if (options.contains("") || option.isEmpty() && !options.isEmpty() || !options.add(option)) {

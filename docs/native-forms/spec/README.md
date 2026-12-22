@@ -227,6 +227,8 @@ The step `help` shows its content in a dialog. With `window` it opens in a windo
 
 A button whose command writes is not offered in a record that is only read, nor to a user who lacks a privilege of that operation.
 
+A command can change answers of every page, also of one that is not open. Nobody sees such a change, so let the command open that page with a step `page`, or say it with `alert`.
+
 **Printing a part.** `selection` of a step `print` names one of the `selections` of the report. With `"pages": "choose"` the user ticks them instead:
 
 ```json
