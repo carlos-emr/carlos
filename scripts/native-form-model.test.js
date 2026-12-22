@@ -35,8 +35,8 @@ describe('answers in the browser and on the server', () => {
     const {cases, saves, suggestions} = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/answer-cases.json'), 'utf8'));
     const texts = values => Object.fromEntries(Object.entries(values ?? {}).map(([id, text]) => [id, Array.isArray(text) ? text : VALUE(text)]));
     const put = (form, edits) => form.edit(Object.entries(edits).map(([id, text]) => [form.cell(id), model.answer(text)]));
-    for (const {name, items, behaviour, stored, edits, sent, answers, locked = [], refused = [], asks = []} of cases) it(name, () => {
-        const form = open({questions: Object.fromEntries(items.map(({id, ...question}) => [id, question])), behaviour, record: {isNew: !stored}, values: texts(stored)});
+    for (const {name, items, controls, behaviour, stored, edits, sent, answers, locked = [], refused = [], asks = []} of cases) it(name, () => {
+        const form = open({questions: Object.fromEntries(items.map(({id, ...question}) => [id, question])), controls, behaviour, record: {isNew: !stored}, values: texts(stored)});
         for (const edit of edits) put(form, edit);
         const found = form.findings(['save']);
         const of = wanted => found.filter(({severity}) => severity === wanted);

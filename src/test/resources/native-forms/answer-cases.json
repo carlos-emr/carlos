@@ -240,6 +240,76 @@
       "edits": [{"note": "FAKE"}],
       "sent": {"note": "FAKE"},
       "answers": {"one": "7", "a": "FAKE a", "note": "FAKE"}
+    },
+    {
+      "name": "a result behind a derived value follows its answers also while that value stays the same",
+      "items": [{"id": "packs", "type": "decimal"}, {"id": "age", "type": "decimal"}, {"id": "total", "type": "decimal"}],
+      "behaviour": {"derived": {"smoker": {"type": "decimal", "value": {"if": [{"gt": [{"item": "packs"}, 0]}, 1, 0]}}}, "calculations": [{"item": "total", "value": {"add": [{"derived": "smoker"}, {"item": "age"}]}}]},
+      "stored": {"packs": "1", "age": "2", "total": "9"},
+      "edits": [{"packs": "2"}],
+      "sent": {"packs": "2", "total": "3"},
+      "answers": {"packs": "2", "age": "2", "total": "3"},
+      "locked": ["total"]
+    },
+    {
+      "name": "a result behind another result follows its answers also while that result stays the same",
+      "items": [{"id": "packs", "type": "decimal"}, {"id": "smoker", "type": "decimal"}, {"id": "total", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "smoker", "value": {"if": [{"gt": [{"item": "packs"}, 0]}, 1, 0]}}, {"item": "total", "value": {"mul": [{"item": "smoker"}, 5]}}]},
+      "stored": {"packs": "1", "smoker": "1", "total": "9"},
+      "edits": [{"packs": "2"}],
+      "sent": {"packs": "2", "total": "5"},
+      "answers": {"packs": "2", "smoker": "1", "total": "5"},
+      "locked": ["smoker", "total"]
+    },
+    {
+      "name": "a stored mean goes when one of its measurements is entered and there is still no mean",
+      "items": [{"id": "dom1", "type": "string"}, {"id": "dom2", "type": "string"}, {"id": "dom3", "type": "string"}, {"id": "average", "type": "string", "maxLength": 5}],
+      "behaviour": {"derived": {"mean": {"type": "decimal", "value": {"if": [{"ge": [{"count": {"items": ["dom1", "dom2", "dom3"]}}, 3]}, {"mean": {"items": ["dom1", "dom2", "dom3"]}}, null]}}}, "calculations": [{"item": "average", "value": {"text": {"round": [{"derived": "mean"}, 2]}}, "missing": "blank"}]},
+      "stored": {"dom1": "20", "average": "25"},
+      "edits": [{"dom2": "22"}],
+      "sent": {"dom2": "22", "average": ""},
+      "answers": {"dom1": "20", "dom2": "22"},
+      "locked": ["average"]
+    },
+    {
+      "name": "a copy whose condition is made of a derived value follows its answers also while that value stays the same",
+      "items": [{"id": "packs", "type": "decimal"}, {"id": "from", "type": "string"}, {"id": "to", "type": "string"}],
+      "behaviour": {"derived": {"smoker": {"type": "boolean", "value": {"gt": [{"item": "packs"}, 0]}}}, "copies": [{"from": "from", "to": "to", "when": {"derived": "smoker"}}]},
+      "stored": {"packs": "1", "from": "FAKE new", "to": "FAKE old"},
+      "edits": [{"packs": "2"}],
+      "sent": {"packs": "2", "to": "FAKE new"},
+      "answers": {"packs": "2", "from": "FAKE new", "to": "FAKE new"},
+      "locked": ["to"]
+    },
+    {
+      "name": "a copy takes along a text that is no value for its control",
+      "items": [{"id": "from", "type": "string"}, {"id": "to", "type": "string"}],
+      "controls": {"from": {"number": {"accept": "text"}}, "to": {"number": {"accept": "text"}}},
+      "behaviour": {"copies": [{"from": "from", "to": "to"}]},
+      "edits": [{"from": "FAKE many"}],
+      "sent": {"from": "FAKE many", "to": "FAKE many"},
+      "answers": {"from": "FAKE many", "to": "FAKE many"},
+      "locked": ["to"]
+    },
+    {
+      "name": "a copy has the text of its answer, also when the value stays the same",
+      "items": [{"id": "from", "type": "decimal"}, {"id": "to", "type": "decimal"}],
+      "behaviour": {"copies": [{"from": "from", "to": "to"}]},
+      "stored": {"from": "5", "to": "7"},
+      "edits": [{"from": "5.0"}],
+      "sent": {"from": "5.0", "to": "5.0"},
+      "answers": {"from": "5.0", "to": "5.0"},
+      "locked": ["to"]
+    },
+    {
+      "name": "a copy of a result follows what the result is made of also while the result stays the same",
+      "items": [{"id": "packs", "type": "decimal"}, {"id": "smoker", "type": "decimal"}, {"id": "to", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "smoker", "value": {"if": [{"gt": [{"item": "packs"}, 0]}, 1, 0]}}], "copies": [{"from": "smoker", "to": "to"}]},
+      "stored": {"packs": "1", "smoker": "1", "to": "7"},
+      "edits": [{"packs": "2"}],
+      "sent": {"packs": "2", "to": "1"},
+      "answers": {"packs": "2", "smoker": "1", "to": "1"},
+      "locked": ["smoker", "to"]
     }
   ],
   "saves": [
@@ -507,6 +577,27 @@
       "waiting": {"date": "second"},
       "page": "first",
       "edits": [{"visits": [{"count": "2"}]}],
+      "left": []
+    },
+    {
+      "name": "a copy of a suggestion waits with it",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "copy", "type": "string"}, {"id": "next", "type": "string"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}], "copies": [{"from": "date", "to": "copy"}, {"from": "copy", "to": "next"}]},
+      "initial": {"date": "FAKE day", "copy": "FAKE day", "next": "FAKE day"},
+      "waiting": {"date": "second"},
+      "page": "first",
+      "edits": [{"name": "FAKE"}],
+      "left": ["copy", "date", "next"]
+    },
+    {
+      "name": "a copy of a suggestion is saved with it once it is accepted",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "copy", "type": "string"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}], "copies": [{"from": "date", "to": "copy"}]},
+      "initial": {"date": "FAKE day", "copy": "FAKE day"},
+      "waiting": {"date": "second"},
+      "page": "first",
+      "accepted": ["date"],
+      "edits": [],
       "left": []
     }
   ]

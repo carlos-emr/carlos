@@ -815,8 +815,11 @@ export class FormModel {
     /** Follows the changes once in dependency order; returns what the dependent answers changed in turn. */
     #settle(seen) {
         const concerns = keys => { for (const key of keys) if (seen.has(key)) return true; return false; };
+        // A stored result or copy also follows an answer behind a derived value or another result that stays the same. A copy
+        // takes the text of its answer, which can change without its value.
+        const isConcerned = node => concerns(node.keys) || node.kind !== 'derived' && concerns(node.sources) || node.kind === 'copy' && seen.has('written:' + node.from);
         for (const node of this.order) {
-            if (!concerns(node.keys)) continue;
+            if (!isConcerned(node)) continue;
             if (node.kind === 'derived') {
                 const value = this.value(node.value);
                 const [lack, lackOfResult] = [this.#lackOf(node.keys), this.#lackOf(node.keys, null, true)];
@@ -871,7 +874,7 @@ export class FormModel {
         const source = this.cell(node.from, row);
         // Under a condition that nobody knows nothing is copied: the answer that is there may be the right one.
         if (!this.holds(node.when, {row}) || node.earlier.some(({when}) => this.holds(when, {row}))) return;
-        const untouched = !row?.isNew && this.#isUntouched(node, row);
+        const untouched = !row?.isNew && writtenOf(source.answer) === writtenOf(source.base) && this.#isUntouched(node, row);
         this.#write(target, untouched ? target.base : source.answer.state === 'ABSENT' ? NULL : source.answer, seen);
     }
 
@@ -1069,17 +1072,21 @@ export class FormModel {
             if (this.#rowsChanged(id) || this.rows(id).some(row => [...row.cells.values()].some(cell => cell.isEdited))) yield group.page;
     }
 
+    /** Questions that a result or a copy is made of. */
+    #madeOf(id) {
+        return [...itemsIn(list(this.calculations.get(id)?.sources)), ...list(this.copies.get(id)).flatMap(({from}) => [from, ...this.#madeOf(from)])];
+    }
+
     /**
-     * Whether a prefilled answer, or a result that is made of one, is not in the record and not sent by itself. The server
-     * decides in the same way what it leaves out (PlanEvaluator.waitingResults).
+     * Whether a prefilled answer, or a result or copy that is made of one, is not in the record and not sent by itself. The
+     * server decides in the same way what it leaves out (PlanEvaluator.waitingResults).
      */
     #waits(cell, counts) {
         if (cell.isEdited || cell.row) return false;
         if (cell.waiting !== null) return counts(cell.waiting);
-        const node = this.calculations.get(cell.id);
-        // A result that is in the record stays there as it is.
-        if (!node || same(cell.base, cell.opened)) return false;
-        return itemsIn(node.sources).map(id => this.single.get(id))
+        // What is in the record stays there as it is.
+        if (same(cell.base, cell.opened)) return false;
+        return this.#madeOf(cell.id).map(id => this.single.get(id))
             .some(source => source && source.waiting !== null && !source.isEdited && counts(source.waiting));
     }
 
@@ -1316,7 +1323,7 @@ export class FormModel {
         }
         if (!waiting && snapshot.suggested.size) throw new Error('Suggestions that are left are not known');
         const isLeftOut = cell => snapshot.suggested.has(cell) && (cell.waiting !== null ? Object.hasOwn(waiting, cell.id)
-            : itemsIn(this.calculations.get(cell.id).sources).some(id => Object.hasOwn(waiting, id)));
+            : this.#madeOf(cell.id).some(id => Object.hasOwn(waiting, id)));
         const leftOut = new Set([...snapshot.answers.keys()].filter(isLeftOut));
         for (const [cell, sent] of snapshot.answers) {
             if (leftOut.has(cell)) continue;
