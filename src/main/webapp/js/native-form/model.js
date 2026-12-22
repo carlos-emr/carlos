@@ -211,6 +211,8 @@ class Context {
 
 const KEYS = {item: 'item:', column: 'item:', derived: 'derived:', result: 'result:', group: 'group:', stored: 'stored', record: 'record',
     fact: null, parameter: null, var: null, submission: null};
+/** Compares the release of the first revision, which never changes in a window but may be one that nobody could read. */
+const SAVED_BEFORE = 'record:savedBefore';
 const compiled = new WeakMap();
 const literals = new Map();
 
@@ -222,6 +224,7 @@ export function expression(json) {
         const code = compile(json);
         const keys = references(code).map(({kind, name}) => {
             if (!Object.hasOwn(KEYS, kind)) throw new Error('Unknown reference ' + kind);
+            if (kind === 'record' && name === 'savedBefore') return SAVED_BEFORE;
             return KEYS[kind]?.endsWith(':') ? KEYS[kind] + name : KEYS[kind];
         });
         known.set(json, result = {code, keys: new Set(keys.filter(Boolean))});
@@ -261,6 +264,8 @@ export class FormModel {
             return [id, {...question, id, control: data.layout?.controls?.[id] ?? {}}];
         }));
         this.groups = new Map(Object.entries(groups ?? {}).map(([id, group]) => [id, {...group, id, items: group.items.map(item => this.question(item))}]));
+        /** Questions without a place to store an answer at this site. An answer may exist, so they are not unanswered. */
+        this.unavailable = new Set(list(data.unavailable).map(id => this.question(id).id));
         this.facts = typedMap(data.facts, data.types?.facts);
         this.parameters = typedMap(data.parameters, data.types?.parameters);
         this.results = new Map(Object.entries(data.results ?? {}).map(([name, result]) => [name, this.typedResult(name, result)]));
@@ -276,6 +281,8 @@ export class FormModel {
             const rows = list(answers?.rows?.[group.id]).map(({key, values}) => new Row(key, group, values, false));
             return [group.id, {atOpening: rows, base: rows, now: rows}];
         }));
+        // Results that the clinician accepted at an earlier save although they did not belong to the answers beside them.
+        for (const {item, row} of list(data.outdated)) for (const cell of this.cells(item)) if (!cell.row || cell.row.key === String(row)) cell.isStale = cell.isAccepted = true;
         this.derived = new Map();
         this.#readRules(behaviour ?? {});
         for (const node of this.derivedNodes.values()) {
@@ -347,6 +354,20 @@ export class FormModel {
         return json === undefined ? null : this.#lackOf(expression(json).keys, scope?.row);
     }
 
+    /** What the operations in an expression say about their rows, such as that some of them may not be read. */
+    remarksOf(json) {
+        const found = new Set();
+        const collect = keys => {
+            for (const key of keys) {
+                const {state, message} = key.startsWith('result:') ? this.results.get(key.slice(7)) ?? {} : {};
+                if (state === 'ok' && message) found.add(message);
+                if (key.startsWith('derived:')) collect(list(this.derivedNodes.get(key.slice(8))?.keys));
+            }
+        };
+        collect(expression(json).keys);
+        return [...found];
+    }
+
     /** Whether a condition is true and somebody knows it. */
     holds(json, scope) {
         return this.isTrue(json, scope) && !this.lack(json, scope);
@@ -363,7 +384,9 @@ export class FormModel {
         this.data.record = record;
         const day = value => value ? parseValue('date', String(value).slice(0, 10)) : null;
         this.record = new Map(Object.entries({...record, id: record.id === null || record.id === undefined ? null : String(record.id),
-            created: day(record.created), edited: day(record.edited), page: this.page ?? record.page ?? null}));
+            created: day(record.created), edited: day(record.edited), page: this.page ?? record.page ?? null,
+            // The page data has null for a record of the earlier program, and nothing when the release could not be read.
+            firstRelease: record.firstRelease === null ? '' : record.firstRelease ?? null}));
     }
 
     // ---- rules
@@ -476,13 +499,14 @@ export class FormModel {
             else if (rule.effect === 'require') gate.required ||= active;
             else gate.locked ||= active;
         }
-        if (list(this.copies.get(cell.id)).some(({when}) => this.isTrue(when, {row: cell.row})) || this.calculations.get(cell.id)?.locked) gate.locked = true;
+        if (list(this.copies.get(cell.id)).some(({when}) => this.holds(when, {row: cell.row})) || this.calculations.get(cell.id)?.locked) gate.locked = true;
+        if (this.unavailable.has(cell.id)) Object.assign(gate, {enabled: false, required: false, isUnavailable: true});
         return gate;
     }
 
     /** Whether a rule of the form locks a question now. A command cannot change it either. */
     isLockedByRule(cell) {
-        return list(this.rulesOf.get(cell.id)).some(rule => rule.effect === 'lock' && rule.active.get(cell.row ?? undefined) === true);
+        return this.unavailable.has(cell.id) || list(this.rulesOf.get(cell.id)).some(rule => rule.effect === 'lock' && rule.active.get(cell.row ?? undefined) === true);
     }
 
     // ---- editing
@@ -556,6 +580,7 @@ export class FormModel {
     }
 
     #write(cell, given, seen) {
+        if (this.unavailable.has(cell.id)) return;
         // Taking an edit back restores the untouched answer exactly, also an unusual empty one.
         const {base} = cell;
         let next = given;
@@ -609,7 +634,8 @@ export class FormModel {
     #copy(node, row, seen) {
         const target = this.cell(node.id, row);
         const source = this.cell(node.from, row);
-        if (!this.isTrue(node.when, {row}) || node.earlier.some(({when}) => this.isTrue(when, {row}))) return;
+        // Under a condition that nobody knows nothing is copied: the answer that is there may be the right one.
+        if (!this.holds(node.when, {row}) || node.earlier.some(({when}) => this.holds(when, {row}))) return;
         const untouched = !row?.isNew && this.#isUntouched(node, row);
         this.#write(target, untouched ? target.base : source.answer.state === 'ABSENT' ? NULL : source.answer, seen);
     }
@@ -661,6 +687,8 @@ export class FormModel {
             const id = key.slice(at + 1);
             const kind = key.slice(0, at);
             if (kind === 'result' && UNAVAILABLE.has(this.results.get(id)?.state) || kind === 'derived' && this.derivedNodes.get(id)?.isBlocked) return 'unavailable';
+            if (key === SAVED_BEFORE && this.record.get('firstRelease') === null) return 'unavailable';
+            if (kind === 'item' && this.unavailable.has(id) || kind === 'group' && !this.isGroupAvailable(id)) return 'unavailable';
             if (kind === 'item' && this.calculations.has(id)) {
                 const own = row && this.question(id).group === row.group;
                 if ((own ? [row.cells.get(id)] : this.cells(id)).some(cell => cell.isStale)) found = 'stale';
@@ -728,7 +756,7 @@ export class FormModel {
         return blocked;
     }
 
-    /** New rows of an operation. A failed attempt is not a result: the earlier state stays. */
+    /** What a read gave: new rows, or that there are none that answer what was asked. */
     setResult(operation, result) {
         // Reading at the second attempt what should have been there at opening is no reason to replace a recorded result.
         if (this.data.record.isNew || !UNAVAILABLE.has(this.results.get(operation)?.state)) this.#renewed.add(operation);
@@ -781,9 +809,12 @@ export class FormModel {
     /** Whether the open page has suggested answers that its save turns into recorded ones. */
     get hasPageToSave() { return this.suggested.some(cell => !this.isHeld(cell)); }
 
+    /** A suggested answer about which the clinician has not decided. */
+    isAwaiting(cell) { return !this.readOnly && cell.waiting !== null && !cell.isEdited; }
+
     /** The clinician takes over a suggested answer as it is. */
     confirm(cell) {
-        if (this.readOnly || cell.waiting === null || cell.isEdited) return;
+        if (!this.isAwaiting(cell)) return;
         this.#during(() => {
             cell.isConfirmed = true;
             this.#turn.cells.add(cell);
@@ -817,10 +848,13 @@ export class FormModel {
     }
 
     /** Adds an empty row at the end; null when the group is full. */
+    /** Whether a row of the group could be stored at this site. */
+    isGroupAvailable(id) { return this.group(id).items.some(question => !this.unavailable.has(question.id)); }
+
     addRow(id) {
         const group = this.group(id);
         const rows = this.rows(id);
-        if (this.readOnly || group.max && rows.length >= group.max) return null;
+        if (this.readOnly || !this.isGroupAvailable(id) || group.max && rows.length >= group.max) return null;
         const row = new Row(NEW_ROW + ++this.#newRows, group, null, true);
         this.#during(seen => this.#setRows(group, [...rows, row], seen));
         return row;

@@ -47,15 +47,16 @@ const addDays = (date, days) => utc(date.getUTCFullYear(), date.getUTCMonth(), d
  * a year, Home and End within the week; Enter chooses and Escape closes without a change.
  *
  * @param value selected day as yyyy-MM-dd, or null
+ * @param near day whose month is shown at first when no day is selected, as yyyy-MM-dd or null
  * @param today clinic day as yyyy-MM-dd
  * @return chosen day as yyyy-MM-dd, an empty text for Clear, null when nothing was chosen
  */
-export function pickDate({value, today, minYear = 1000, maxYear = 9999, at, canClear = true}) {
+export function pickDate({value, near, today, minYear = 1000, maxYear = 9999, at, canClear = true}) {
     const language = currentLanguage();
     const names = (options, dates) => dates.map(date => new Intl.DateTimeFormat(language, {timeZone: 'UTC', ...options}).format(date));
     const inRange = date => date.getUTCFullYear() >= minYear && date.getUTCFullYear() <= maxYear;
     const clamp = date => date.getUTCFullYear() < minYear ? utc(minYear, 0, 1) : date.getUTCFullYear() > maxYear ? utc(maxYear, 11, 31) : date;
-    let current = clamp(fromIso(value || today));
+    let current = clamp(fromIso(value || near || today));
     let finish;
 
     const month = el('select', {class: 'form-select form-select-sm', 'aria-label': say('date.month')},
@@ -108,7 +109,7 @@ export function pickDate({value, today, minYear = 1000, maxYear = 9999, at, canC
     });
     draw();
     const buttons = [{label: say('dialog.cancel'), value: null}];
-    if (canClear && value) buttons.push({label: say('date.clear'), value: ''});
+    if (canClear && (value || near)) buttons.push({label: say('date.clear'), value: ''});
     if (inRange(fromIso(today))) buttons.push({label: say('date.today'), value: today});
     return showDialog({
         title: say('date.title'), at, buttons,

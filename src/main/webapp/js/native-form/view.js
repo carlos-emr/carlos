@@ -48,10 +48,10 @@ export function known(value, names, what) {
     return value ?? {};
 }
 
-/** "Not available" in an element that may stand where the given one would. */
-function lackWords(tag = 'span', key = 'value.unavailable') {
-    const words = text => el(text, {class: 'nf-own nf-lack', text: say(key)});
-    if (/^t(head|body|foot)$/.test(tag)) return el(tag, {}, lackWords('tr', key));
+/** Words of the engine, normally "Not available", in an element that may stand where the given one would. */
+function lackWords(tag = 'span', text = say('value.unavailable')) {
+    const words = name => el(name, {class: 'nf-own nf-lack', text});
+    if (/^t(head|body|foot)$/.test(tag)) return el(tag, {}, lackWords('tr', text));
     if (tag === 'tr') return el('tr', {}, el('td', {colspan: 100}, words('span')));
     return ['td', 'th', 'li', 'dt', 'dd'].includes(tag) ? el(tag === 'th' ? 'td' : tag, {}, words('span')) : words('span');
 }
@@ -454,9 +454,10 @@ export class FormView {
             block.owner.end();
             block.nodes.slice(1, -1).forEach(node => node.remove());
             const inside = {...place, owner: block.owner};
-            if (this.model.lack(from, place)) block.last.before(lackWords((items ?? []).concat(empty ?? []).find(({tag}) => tag)?.tag));
+            const tag = (items ?? []).concat(empty ?? []).find(node => node.tag)?.tag;
+            if (this.model.lack(from, place)) block.last.before(lackWords(tag));
             else block.last.before(...rows.length ? rows.flatMap(row => this.render(items, {...inside, variables: {...place.variables, [as]: row}}))
-                : this.render(empty, inside));
+                : this.render(empty, inside), ...this.model.remarksOf(from).map(remark => lackWords(tag, remark)));
         }, place.owner);
         place.owner.add(() => block.owner.end());
         return fragment;
@@ -516,14 +517,14 @@ export class FormView {
     #lackMark({kind, tag, when, styleWhen}, place) {
         const mark = this.#lackWords([when], place, () => lackWords(tag));
         // An element has these words inside, where they do not disturb a table.
-        const style = kind === 'field' || kind === 'mirror' ? this.#lackWords((styleWhen ?? []).map(rule => rule.when), place, () => lackWords('span', 'value.unmarked')) : null;
+        const style = kind === 'field' || kind === 'mirror' ? this.#lackWords((styleWhen ?? []).map(rule => rule.when), place, () => lackWords('span', say('value.unmarked'))) : null;
         return [style, mark];
     }
 
     #styleMark(element, {styleWhen}, place) {
         let inside = element;
         while (/^(table|thead|tbody|tfoot|tr|ul|ol|dl)$/.test(inside.localName) && inside.lastElementChild) inside = inside.lastElementChild;
-        const mark = this.#lackWords((styleWhen ?? []).map(rule => rule.when), place, () => lackWords('span', 'value.unmarked'));
+        const mark = this.#lackWords((styleWhen ?? []).map(rule => rule.when), place, () => lackWords('span', say('value.unmarked')));
         if (mark) inside.append(' ', mark);
     }
 
@@ -985,8 +986,13 @@ export class FormView {
             input.after(el('span', {class: 'nf-print-copy', 'aria-hidden': 'true', text: input.value}));
         }
         const lists = Object.entries({'print.unshown': lines.answers, 'undisplayed.details': lines.details}).filter(([, texts]) => texts.length);
-        sheet.after(...lists.map(([title, texts]) => el('div', {class: 'nf-print-list'}, el('p', {text: say(title, {count: texts.length})}), listOf(texts))));
+        const note = (title, values, ...more) => el('div', {class: 'nf-print-list'}, el('p', {text: say(title, values)}), ...more);
+        // Without a word one page would look like the whole form.
+        const page = this.#isPart && this.layout.pages.length > 1 ? this.layout.pages.find(({id}) => id === this.pages.current) : null;
+        sheet.after(...page ? [note('print.part', {page: this.wording(page.label, {}) || page.id})] : [], ...lists.map(([title, texts]) => note(title, {count: texts.length}, listOf(texts))));
     }
+
+    get #isPart() { return this.sheet.classList.contains('nf-print-current') && !this.pages.isCombined && this.pages.arrangement === 'one'; }
 
     #endPrint() {
         this.main.querySelectorAll('.nf-print-copy, .nf-print-list').forEach(part => part.remove());
@@ -995,8 +1001,7 @@ export class FormView {
 
     /** In words, every recorded answer that belongs to the printed pages and has no visible place on them. */
     #unprinted() {
-        const {sheet} = this;
-        const isPart = sheet.classList.contains('nf-print-current') && !this.pages.isCombined && this.pages.arrangement === 'one';
+        const isPart = this.#isPart;
         const isPrinted = cell => !isPart || cell.question.page === this.pages.current;
         const isOnPaper = ({root}) => root.getClientRects().length > 0 && !this.#paperless.some(selector => root.closest(selector));
         const lists = this.withoutControl(isPrinted);
