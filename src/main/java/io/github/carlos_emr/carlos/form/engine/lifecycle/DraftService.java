@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -153,17 +152,20 @@ public class DraftService {
         return null;
     }
 
+    /** The page does not show what is left out, and the save of the rest removes it. So the sentence names each question of it. */
     private String notice(FormPlan plan, String language, Draft draft, AnswerPatch usable) {
-        LocalDate day = draft.kept().toLocalDate();
-        AnswerPatch all = draft.patch();
-        if (!usable.isEmpty()) {
-            boolean complete = usable.values().size() == all.values().size() && usable.rows().size() == all.rows().size();
-            return messages.engine(language, complete ? "notice.draftOlder" : "notice.draftPartly", day);
+        List<String> leftOut = Stream.concat(draft.patch().values().keySet().stream().filter(item -> !usable.values().containsKey(item)),
+                draft.patch().rows().keySet().stream().filter(group -> !usable.rows().containsKey(group))).toList();
+        List<String> named = leftOut.stream().filter(item -> plan.questions().containsKey(item) || plan.groups().containsKey(item)).toList();
+        boolean isUnusable = usable.isEmpty();
+        String fits = isUnusable ? "notice.draftUnusable" : leftOut.isEmpty() ? "notice.draftOlder" : "notice.draftPartly";
+        var sentences = new ArrayList<String>();
+        sentences.add(messages.engine(language, fits, draft.kept().toLocalDate()));
+        if (!named.isEmpty()) {
+            sentences.add(messages.engine(language, isUnusable ? "notice.draftHolds" : "notice.draftLeftOut", messages.eachQuestion(plan, language, named)));
         }
-        String text = messages.engine(language, "notice.draftUnusable", day);
-        List<String> named = Stream.concat(all.values().keySet().stream(), all.rows().keySet().stream())
-                .filter(item -> plan.questions().containsKey(item) || plan.groups().containsKey(item)).toList();
-        return named.isEmpty() ? text : text + ' ' + messages.engine(language, "notice.draftHolds", messages.questions(plan, language, named));
+        if (named.size() < leftOut.size()) sentences.add(messages.engine(language, "notice.draftGone"));
+        return String.join(" ", sentences);
     }
 
     /** Page of its first change in the order of the form, null when the form has no pages. */

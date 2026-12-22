@@ -43,8 +43,11 @@ import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -56,7 +59,14 @@ import org.springframework.mock.web.MockHttpSession;
 @Tag("unit")
 class RecordOpenerUnitTest {
     private static final String FORM = "fake-order";
-    private static final String UNUSABLE = "You have unsaved work from 2026-03-10 that was started from another version of this record or form. None of it fits this version, so it cannot be used here.";
+    private static final String OLDER = "You have unsaved work from 2026-03-10 that was started from another version of this record or form.";
+    private static final String PARTLY = OLDER + " Part of it no longer fits and is left out. Compare the rest with the record before you use it.";
+    private static final String GONE = " Your unsaved work has answers to questions that this version of the form does not have.";
+    private static final String WITH_ROWS = """
+            {"id": "fake-order", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"},
+               {"id": "drugs", "type": "group", "text": "FAKE drugs", "items": [{"id": "drug", "type": "string", "text": "FAKE drug"}]}]}]}
+            """;
+    private static final String UNUSABLE = OLDER + " None of it fits this version, so it cannot be used here.";
     private static final String TEMPLATE = """
             {"id": "fake-order", "pages": [
                {"items": [{"id": "name", "type": "string", "text": "FAKE name", "readOnly": true}, {"id": "clinician", "type": "string", "text": "FAKE clinician"},
@@ -702,7 +712,7 @@ class RecordOpenerUnitTest {
         OpenedForm opened = site.open(FORM, "2");
 
         assertThat(opened.draft().patch().values()).isEqualTo(values("note", "FAKE unsaved"));
-        assertThat(opened.draft().notice()).startsWith("You have unsaved work from 2026-03-10").contains("Part of it no longer fits");
+        assertThat(opened.draft().notice()).isEqualTo(PARTLY + " The part left out has answers to: FAKE phone. Enter them again if you still need them.");
         assertThat(texts(opened)).as("the sentence goes with the offer").isEmpty();
         site.save(edit(opened.token()).set("note", "FAKE merged"));
         assertThat(site.drafts()).isEmpty();
@@ -726,10 +736,7 @@ class RecordOpenerUnitTest {
     /** Rows of another revision are never carried over. They are the work of the clinician all the same, and only the clinician throws it away. */
     @Test
     void shouldLeaveADraftOfRowsAlone_untilTheClinicianDiscardsIt() throws FormRefusal {
-        site.install("""
-                {"id": "fake-order", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"},
-                   {"id": "drugs", "type": "group", "text": "FAKE drugs", "items": [{"id": "drug", "type": "string", "text": "FAKE drug"}]}]}]}
-                """);
+        site.install(WITH_ROWS);
         site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
         String slow = site.open(FORM, "1").token();
         site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));
@@ -745,6 +752,46 @@ class RecordOpenerUnitTest {
         assertThat(site.drafts()).isEmpty();
     }
 
+    /** The next save removes the draft with what was left out, so the clinician has to know before what that was. */
+    @Test
+    void shouldNameEverythingThatIsLeftOut_whenTheRestCanBeUsed() throws FormRefusal {
+        site.install(WITH_ROWS);
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
+        String slow = site.open(FORM, "1").token();
+        site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two"));
+        site.lifecycle.draft(site.user, site.session, slow, new AnswerPatch(values("note", "FAKE unsaved"), Map.of("drugs", List.of(row("new-1", "drug", "FAKE one")))));
+
+        OpenedForm opened = site.open(FORM, "2");
+
+        assertThat(opened.draft().patch()).isEqualTo(new AnswerPatch(values("note", "FAKE unsaved"), Map.of()));
+        assertThat(opened.draft().notice()).isEqualTo(PARTLY + " The part left out has answers to: FAKE drugs. Enter them again if you still need them.");
+    }
+
+    /** An "and 3 more" would hide what is thrown away. */
+    @Test
+    void shouldNameEachQuestion_howeverManyAreLeftOut() throws FormRefusal {
+        List<String> many = IntStream.rangeClosed(1, 20).mapToObj(number -> "many" + number).toList();
+        String form = "{\"id\": \"fake-order\", \"pages\": [{\"items\": [{\"id\": \"note\", \"type\": \"text\", \"text\": \"FAKE note\"}, "
+                + many.stream().map(id -> "{\"id\": \"%s\", \"type\": \"string\", \"text\": \"FAKE %s\", \"maxLength\": 9}".formatted(id, id)).collect(Collectors.joining(", ")) + "]}]}";
+        site.install(form);
+        var typed = new LinkedHashMap<>(values("note", "FAKE unsaved"));
+        many.forEach(id -> typed.put(id, Answer.of("FAKE long")));
+        site.lifecycle.draft(site.user, site.session, site.open(FORM, "new").token(), new AnswerPatch(typed, Map.of()));
+        site.install(form.replace("\"maxLength\": 9", "\"maxLength\": 5"));
+
+        assertThat(site.open(FORM, "new").draft().notice()).contains(many.stream().map(id -> "FAKE " + id).toList());
+    }
+
+    @Test
+    void shouldSayThatQuestionsAreMissing_whenTheRestCanBeUsed() throws FormRefusal {
+        draft(site.open(FORM, "new").token(), "note", "FAKE unsaved", "remark", "FAKE gone");
+        site.install("""
+                {"id": "fake-order", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}]}
+                """);
+
+        assertThat(site.open(FORM, "new").draft().notice()).isEqualTo(PARTLY + GONE);
+    }
+
     @Test
     void shouldNameNoQuestion_whenTheFormHasNoneOfThemAnyMore() throws FormRefusal {
         draft(site.open(FORM, "new").token(), "note", "FAKE unsaved");
@@ -752,7 +799,7 @@ class RecordOpenerUnitTest {
                 {"id": "fake-order", "pages": [{"items": [{"id": "other", "type": "text", "text": "FAKE other"}]}]}
                 """);
 
-        assertThat(site.open(FORM, "new").draft().notice()).isEqualTo(UNUSABLE);
+        assertThat(site.open(FORM, "new").draft().notice()).isEqualTo(UNUSABLE + GONE);
     }
 
     /** A form that was only read, or whose changes were all taken back, leaves nothing that would be offered at the next opening. */
