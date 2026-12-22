@@ -230,12 +230,19 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Source: The form contradicts itself: it shows the box from another name than the one it sends.
 * How it was checked: Lines opened in the three programs, so it happens in all three. The save was not run in the original programs.
 
+### COR-121 · Immunizations and allergies: “Print”
+
+* The button is a submit button with `onclick="javascript:window.print();"` and returns nothing, so the browser sends the page after printing: OSCAR 19 `formimmunallergy.jsp` 324–325, OSCAR Pro 320–321. The hidden `submit` stands on “exit” (312 and 308), and the program saves a new record before it looks at this word (OSCAR 19 `FrmAction.java` 193–207). Original CARLOS made it a plain button, 330–332.
+* No other form of OSCAR 19 or OSCAR Pro has this button; their pages were searched for it.
+* Source: The button says “Print”. Original CARLOS corrected it.
+* How it was checked: Lines opened in all three; the programs were not run. In the new form the button was tried in a browser by its builder: it prints, sends nothing and leaves the page open.
+
 ### COR-95 · A calendar that changes the typed date
 
 * The cause: in original CARLOS `share/calendar/calendar-setup.js` starts a ready-made calendar (flatpickr 4.6.13) on the date box and lets people type into it (`allowInput: true`, 161). When one leaves the box, the calendar reads the text again and writes its own result into the box. It reads leniently: it takes the parts that fit its pattern and counts on for a day such as 30 February. For the parts that it does not find it takes this year, January and the first day. When nothing fits, it empties the box.
 * In OSCAR 19 the calendar writes into the box only when somebody chooses a date in it, `share/calendar/calendar-setup.js` 106–112. So the change came with the new calendar of CARLOS. A note in `calendar.js` (12) gives 8 April 2026 as its date.
 * Source: The program contradicts itself. The date in the box is not the date that was typed, and nobody is told. OSCAR 19 keeps the typed text.
-* How it was checked, original CARLOS: only the consultation date of the letterhead was run, in a browser, Ontario, with a made-up patient. Nine texts were typed, and the box was read after leaving it:
+* How it was checked, original CARLOS, a box where the year comes first: the consultation date of the letterhead was run in a browser, Ontario, with a made-up patient. Nine texts were typed, and the box was read after leaving it:
 
 | Typed | In the box after leaving it |
 | --- | --- |
@@ -252,7 +259,23 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Two of these were also saved, and the stored row was read. 2026/02/14 was stored correctly, and 14/02/2026 was stored as 2026-01-01. There was no message, only the usual question before saving.
 * The calendar code of original CARLOS was also run outside a browser, with a stand-in page. It gave the same nine results. It also changed a text that was already in the box when somebody only entered and left it. That was not seen in a browser yet.
 * How it was checked, OSCAR 19 Stable 2026 build 5040, in a browser: letterhead, consultation date, and BC antenatal record 2012, last menstrual period and due date by ultrasound. Nine texts were typed into each box. In every case the typed text was still there when “Save” was pressed. The two boxes of the antenatal record have a check: 14/02/2026 and 4/2/2026 were stored correctly, and 02/14/2026, 30/02/2026, 2026/02/14, 2026-02-14, 05/2026, 2026 and “unknown” were refused with a message, with nothing stored. For the letterhead see COR-91.
-* Not stated here: what original CARLOS does in a box where the day comes first. This is being run now.
+* A box where the day comes first, original CARLOS and OSCAR 19 Stable 2026 build 5040, both in a browser, BC, with a made-up patient, on 22 December 2026: BC antenatal record 2012, last menstrual period and due date by ultrasound. Each text was typed into an empty box, the box was left, and the page was saved and opened again. Both boxes gave the same results, and the reopened page shows the stored date:
+
+| Typed | Stored by original CARLOS | OSCAR 19 |
+| --- | --- | --- |
+| 14/02/2026 | 14 February 2026 | 14 February 2026 |
+| 4/2/2026 | 4 February 2026 | 4 February 2026 |
+| 02/14/2026 | **2 February 2027** | refused with a message |
+| 30/02/2026 | **2 March 2026** | refused with a message |
+| 2026/02/14 | **20 June 2026** | refused with a message |
+| 2026-02-14 | **20 June 2026** | refused with a message |
+| 05/2026 | **5 August 2027** | refused with a message |
+| 2026 | **20 June 2026** | refused with a message |
+| unknown | the box is emptied | refused with a message |
+
+* Original CARLOS has a check for these two boxes as well. It does not help, because the calendar has already replaced the text, so the check finds a valid date.
+* The box for the month and year of the first earlier pregnancy, same record, original CARLOS, in a browser: “May 2019” was kept and “5 May 2019” became “May 2019”. “05/2019”, “2019”, “2019/05” and “unknown” were removed from the box.
+* More boxes with the day first, original CARLOS, in a browser, BC, 22 December 2026, stored rows read: `bc-inr` date started, `bc-birth-sum-2008` form date, `bc-newborn` form date and note date, `bc-newborn-2008` date of a note, `bc-ar-2012` first and second ultrasound. Between two and seven texts were typed into each. All results agree with the table above.
 * Which forms: only a first reading of the source, not a test. It found typed date boxes with this calendar in the letterhead and in `bc-ar`, `bc-ar-2007`, `bc-ar-2012`, `bc-birth-sum-2008`, `bc-labourbirth`, `bc-newborn`, `bc-newborn-2008`, `bc-inr`, `chart-checklist`, `chf`, `growth-0-36m`, `health-passport` and `rh-immune-globulin`. A reading can miss boxes that the page writes in a loop. A list of the boxes is being made from the running pages.
 * The new form: its page code was run outside a browser with the same nine texts for a date with the year first. The first three were accepted as 14 and 4 February 2026. The other six were refused with “Enter a valid date as YYYY/MM/DD.”, and the typed text stayed.
 
@@ -280,6 +303,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Source: The stored date is not the date that was typed.
 * How it was checked: Typed in a browser into OSCAR 19 Stable 2026 build 5040 (BC, made-up patient), then the stored row was read. “Date Started”: 14/02/2026 was stored correctly, 30/02/2026 as 2026-03-02, 2026/02/14 as 0019-08-19, 02/14/2026 as 2027-02-02, 05/2026 as empty, with no message. Second ultrasound date: the same first four results, with only the usual question before saving. OSCAR Pro was not run.
 * Later runs in a browser, Ontario, with made-up patients. Letterhead, OSCAR 19, nine texts: 2026/02/14, 2026-02-14 and 2026/2/4 were stored correctly, 14/02/2026 as 0019-08-19, 02/14/2026 as 0008-08-18, 2026/02/30 as 2026-03-02, and 05/2026, 2026 and “unknown” as empty, all without a message. Original CARLOS: referral date of the mental health form, 14/02/2026 as 0019-08-19; date of the counselling note, where the day comes first, 14/02/2026 correctly and 2026/02/14 as 0019-08-19. These two boxes have no calendar. In the letterhead of original CARLOS 14/02/2026 was stored as 2026-01-01, because the calendar had already changed the text, see COR-95. The other boxes of the table were read in original CARLOS, not run.
+* Printing in the new form: the page asks first, “You can print the form as it is.”, and lists the answers that have to be corrected. The paper shows what was typed and says that it is not saved. A PDF that the server makes cannot show an impossible date; the page then offers to print the saved record or the pages as they are. This is by the report of the author of this change, with three automated tests. It is not checked by us.
 
 ### COR-93 · BC newborn record 2008, page 3
 
@@ -473,11 +497,32 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Source: OSCAR Pro, original CARLOS and the OSCAR 19 update script of 2021-10-20 use the full name.
 * How it was checked: Lines opened in all three, names counted by script. The effect was seen by the comparison run only.
 
+### COR-113 · BC newborn record 2008: “Yes” and “No” on paper
+
+* `bcNB2008PrintCfgPg1.txt` 126–137 puts each `…Yes` at 197 and each `…No` at 214. On the paper `bcNewBorn2008pg1.pdf` 197 is the box under “No” and 214 the box under “Yes”. The print list and the paper are the same files in all three programs (compared by checksum).
+* On the screen “Yes” stands before “No”, and the names of the boxes agree with it: OSCAR 19 `formBCNewBorn2008pg1.jsp` 999–1031, OSCAR Pro 1001–1033, original CARLOS 1421 and following.
+* Source: The headings of the paper itself. The differences register has this as N01. By its note the Stable 2026 server printed two sets of answers in the wrong columns.
+* How it was checked: Lines opened. The places were laid over the paper and looked at. The print was also made again outside the program, with made-up answers: the drawing lines of `FrmPDFServlet.java` with the original print list, the original paper and the PDF library of build 5040. The program itself was not run for this. “Macerated: Yes” came out under “No”, and “IUGR: No” under “Yes”. Later, on 22 December 2026, original CARLOS was run in a browser, BC, with a made-up patient: all six answers were entered on the screen and printed. All six came out in the other box on the paper. OSCAR 19 was not run for this print yet.
+
+### COR-114 · BC newborn record, edition before 2008: printed page 3
+
+* Page 3 prints with `bcnb2PrintCfgPg2.txt` (OSCAR 19 `formbcnewbornpg3.jsp` 84–93). That list names 28 boxes of page 2: `pg2_formDate` (25), `pg2_11Date1` to `pg2_11List13` (35–60) and `pg2_Signature` (127). It is the same file as the list of page 2, `bcnb2PrintCfgPg1.txt`. The page itself stores `pg3_formDate`, `pg3_11…` and `pg3_Signature`.
+* The print program first reads the whole saved record and then adds what is on the page (OSCAR 19 `FrmPDFServlet.java` 299–323). So the saved date, notes and signature of page 2 appear. The print list and the paper are the same files in all three programs (compared by checksum).
+* Source: The boxes of the page. The differences register has this as N05.
+* How it was checked: Lines opened. The print was also made again outside the program, with made-up answers: the drawing lines of `FrmPDFServlet.java` with the original print list, the original paper and the PDF library of build 5040. The program itself was not run for this. With different texts for the two pages, only those of page 2 were on the paper. Later, on 22 December 2026, original CARLOS was run in a browser, BC, with a made-up patient: “Print” on page 3 printed the date, the date of the note and the notes of page 2. OSCAR 19 was not run for this print yet.
+
 ### COR-45 · Lab requisition, oldest edition (`lab-req`): “Other” tests of haematology and immunology
 
 * `labReqPrint.txt` has no place for h_other and i_other in any of the three. Screen: OSCAR 19 `formlabreq.jsp` 693–696 and 756–759, OSCAR Pro 695–698 and 758–761, original CARLOS 710–714 and 775–779. HTML print: original CARLOS `formlabreqprint.jsp` 467–469 and 529–531.
 * Source: The paper newReqLab.pdf has the area “Other test, one per line”; the form's own HTML print shows both rows.
 * How it was checked: Lines opened; the print map searched in all three.
+
+### COR-118 · Lab requisition, oldest edition (`lab-req`), PDF: hepatitis A and B
+
+* `v_hepA` and `v_hepB` are text boxes of up to 20 characters: OSCAR 19 `formlabreq.jsp` 610 and 617, `oscarinit.sql` 6627–6628. `labReqPrint.txt` 47–48 puts a cross in their place. The print list and the paper are the same files in all three programs (compared by checksum).
+* The page for the browser prints the words, OSCAR 19 `formlabreqprint.jsp` 369 and 377, original CARLOS 386 and 394.
+* Source: The form's own other print. This was question Q-46.
+* How it was checked: Lines opened. The print was also made again outside the program, with made-up answers: the drawing lines of `FrmPDFServlet.java` with the original print list, the original paper and the PDF library of build 5040. The program itself was not run. The typed words were not on the paper.
 
 ### COR-46 · BC antenatal record 2012, risk sheet: “BMI over 30 (Obesity)”
 
@@ -485,6 +530,13 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * The 2007 paper has a box of its own (`bcar1PrintCfgPg2_2007.txt` 31).
 * Source: The paper bcarRisk_2012.pdf and the caption of the screen.
 * How it was checked: Position of the mark compared with the position of the words in the PDF.
+
+### COR-112 · Medication history (`bpmh`): cross before “Patient was asked …”
+
+* The cross is part of the drawing of the paper, not an answer: `bpmh_template_marked.pdf`, page 1, the same file in OSCAR 19 and OSCAR Pro (compared by checksum), used by `BpmhFormRetrieve.java` 55. The box on the page: `formBPMH.jsp` 324 in both. The table has no column for it, `oscarinit_bc.sql` 10–23 in both. In OSCAR 19 a check that asks for the tick is switched off as a comment, `BpmhFormBean.java` 86–94.
+* Original CARLOS has a column for the answer (`otc_reviewed`, migration V1.0.59.58) and a real box on the paper, `PDFController.java` 306–321.
+* Source: The paper states something that the program does not know.
+* How it was checked: The paper of both programs was drawn as a picture and looked at; lines opened. The programs were not run.
 
 ### COR-47 · BC antenatal record 2007 and 2012: print of all pages together
 
@@ -500,11 +552,24 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Source: The paper of the form itself, BCAR2020_pg1, section 9: “# Cigarettes per day”, “# Times used per (circle to specify) day week month”.
 * How it was checked: Lines opened in all three; paper viewed as a picture and measured in the PDF.
 
+### COR-120 · Counseling note, PDF: long notes
+
+* `CounselingNotePrint.txt` 13 gives the note a field from 180 to 800, with 9 points for each line. The sheet is 792 high, and the lower frame of the paper `CounselingNoteForm.pdf` is at about 750. The program fills the field once and drops the rest: OSCAR 19 `FrmPDFServlet.java` 536–557, original CARLOS 652–680, OSCAR Pro 561–585. The print list and the paper are the same files in all three programs (compared by checksum).
+* The column `comments` is of the type `text`, so a note can be much longer.
+* Source: The saved note is longer than the printed one.
+* How it was checked: Lines opened. The print was also made again outside the program, with made-up answers: the drawing lines of `FrmPDFServlet.java` with the original print list, the original paper and the PDF library of build 5040. The program itself was not run. Of 75 short lines, 63 stood above the frame, 5 on it or below it, and 7 were missing.
+
 ### COR-48 · BC antenatal record 2012, page 2: follow-up of the Edinburgh depression scale
 
 * Screen: OSCAR 19 `formbcar2012pg2.jsp` 1486–1493. Print: `bcar2PrintCfgPg1_2012.txt` 75 and `bcar2PrintCfgPg2_2012.txt` 75 have only ar2_labEdinY, the same in all three. Paper: box at 312,217–224 “Yes”, box at 338,217–224 “No”. 2007: `bcar2PrintCfgPg1_2007.txt` 62–63.
 * Source: The paper bcar2_2012.pdf; the 2007 edition prints both answers.
 * How it was checked: Print maps searched in all three; boxes measured in the PDF.
+
+### COR-119 · BC labour and birth summary 2008: number of prostaglandin inserts
+
+* The list of the print has a blank behind the last comma, `bclb2008PrintCfgPg1.txt` 44 (`labNumInserted … 8 , `). So the program takes the blank as the text to print instead of the answer: OSCAR 19 `FrmPDFServlet.java` 603–608, original CARLOS 736, OSCAR Pro 636. The box of the page: OSCAR 19 `formbcbirthsummo2008.jsp` 753. The print list and the paper are the same files in all three programs (compared by checksum).
+* Source: The paper has a line “Inserted ____” for it.
+* How it was checked: Lines opened. The print was also made again outside the program, with made-up answers: the drawing lines of `FrmPDFServlet.java` with the original print list, the original paper and the PDF library of build 5040. The program itself was not run. The 2 was not on the paper, and the cross for prostaglandin was.
 
 ### COR-49 · BC labour and birth summary 2008: induction, “Other” and “Primary indication”
 
@@ -524,11 +589,30 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Source: The paper bcar1_2012.pdf and the caption of the screen.
 * How it was checked: Position of the mark compared with the position of the words in the PDF.
 
-### COR-52 · Growth charts, both: two measurements at the same age or the same length
+### COR-52 · Growth charts and fundal height: two measurements at the same place
 
 * `prop.setProperty(xy[0], xy[1])` keeps one value for each horizontal position: original CARLOS `FrmPdfGraphicGrowthChart.java` 72, OSCAR 19 and OSCAR Pro 49.
+* The fundal height of the antenatal records has the same fault: `FrmPdfGraphicAR.java`, original CARLOS 106, OSCAR 19 and OSCAR Pro 82. The position is counted in days, so two heights of one day have the same one.
 * Source: The table on the same page.
 * How it was checked: Lines opened in all three; not run.
+
+### COR-117 · BC antenatal record 2003, 2007 and 2012: fundal height outside the chart
+
+* `if (xNum < fStartX || xNum > fEndX || yNum < fStartY || yNum > fEndY) return;`: OSCAR 19 and OSCAR Pro `FrmPdfGraphicAR.java` 74, original CARLOS 98. The range is weeks 16 to 40 and 11 to 40 cm in `bcar2PrintGraphCfgPg1.txt`, `…Pg2.txt`, `…Pg1_2007.txt` and `…Pg1_2012.txt`.
+* Source: The table of the visits on the same paper has the height.
+* How it was checked: Lines opened in all three; not run.
+
+### COR-116 · BC newborn record 2008: city
+
+* `c_city` is a box on all three pages (OSCAR 19 `formBCNewBorn2008pg1.jsp` 572, page 2 532, page 3 536), but no print list names it: `bcNB2008PrintCfgPg1.txt` 246–248, `…Pg2.txt` 183–185, `…Pg3.txt` 158–160 have the address, the province and the postal code. The print list and the paper are the same files in all three programs (compared by checksum).
+* Source: The page asks for it. The print of the earlier edition has the city (`bcnb1PrintCfgPg1.txt` 23). The differences register has this as N06.
+* How it was checked: Lines opened. The print was also made again outside the program, with made-up answers: the drawing lines of `FrmPDFServlet.java` with the original print list, the original paper and the PDF library of build 5040. The program itself was not run. The city was not on the paper.
+
+### COR-115 · BC newborn record, edition before 2008: “Deferred”
+
+* `ar2_9Test1a` stands twice in the list, first with a cross and then with the word DEFERRED (`bcnb2PrintCfgPg1.txt` and `…Pg2.txt` 10–11). The second entry replaces the first. The box and its caption are only notes attached to the paper `bcnewborn2.pdf`, and the program does not copy such notes. The print list and the paper are the same files in all three programs (compared by checksum).
+* Source: The paper as it was drawn has a box. The differences register has this as N07.
+* How it was checked: Lines opened. The print was also made again outside the program, with made-up answers: the drawing lines of `FrmPDFServlet.java` with the original print list, the original paper and the PDF library of build 5040. The program itself was not run. The paper had the word and no box.
 
 ### COR-53 · Growth chart 0 to 36 months, boys, head circumference: gestational age at birth
 
@@ -627,6 +711,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * OSCAR 19 `formhomefalls.jsp` 241 and 281–283; OSCAR Pro 242 and 282–284; original CARLOS `oscarResources_en.properties` 3808 and 3810.
 * Source: [HOME FAST, revised 2012](https://stopfallsathome.com.au/wp-content/uploads/2019/06/HOME-FALLS-AND-ACCIDENTS-SCREENING-TOOL-revised-2012.pdf), items 1 and 3.
 * How it was checked: Lines opened; the published tool downloaded and read.
+* Languages: French, Spanish, Polish and Portuguese have a shorter sentence of their own in original CARLOS, without this mistake (`oscarResources_fr.properties` 13027, es 9521, pl 12293, pt_BR 12558). It stays as it is; it leaves out the floors of the other rooms. Only the English sentence is corrected.
 
 ### COR-66 · Antenatal psychosocial assessment (`alpha`): two repeated captions
 
@@ -788,6 +873,12 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Source: The sentence itself.
 * How it was checked: Lines opened.
 
+### COR-122 · Immunizations and allergies, spelling
+
+* OSCAR 19 `formimmunallergy.jsp` 373, OSCAR Pro 369, original CARLOS `oscarResources_en.properties` 12032 (`form.immunAllergy.expiryDate`). The other languages of CARLOS have a correct caption.
+* Source: The word itself; the box is the expiry date of the vaccine (`expiDate`).
+* How it was checked: Lines opened.
+
 ## Open questions
 
 **Q-05.** OSCAR 19 `WorkFlowInfo.java` 135 and `WorkFlowList.jsp` 159 call `calculateGestationAge`, which is one too high. The rules file `Rh_workflow.drl` tests <24, ≥24, ≥27, ≤28, >28 and >42.
@@ -876,7 +967,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 
 **Q-45.** Lines opened in OSCAR 19 `formannualfemaleprint.jsp` 400–453; in `formannualfemale.jsp` 677–712 the boxes are switched off.
 
-**Q-46.** Lines opened in OSCAR 19 `formlabreq.jsp` 608–619 (text boxes), `labReqPrint.txt` 47–48 (cross). `NativeOrderPdf.java` 47 and 92.
+**Q-46.** Answered: see COR-118.
 
 **Q-47.** Print map `sex : left, 438, 165`; the check of the paper is from an earlier search. Two smaller points of the same finding need no decision: the caption WCB (the paper says WSIB) and an unused place for the stool blood test.
 
@@ -901,9 +992,27 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * `bc-birth-sum-2008`: due date `pg1_EDD` and date of the decision `delDecisionDate`.
 * `bc-newborn-2008`: due date `EDD`, form date `pg1_formDate`, birth date `Section4Birthdate`, and the dates of examinations, screenings and progress notes on the three pages, 30 in all.
 * `growth-0-36m`: due date `edc`, OSCAR 19 `formGrowth0_36.jsp` 361–362, original CARLOS 382–383. The original page calculates the age from this text without a check. So the new form already asks for a date, a month or a year here.
-* In original CARLOS these boxes have the calendar of COR-95. By the source it can change or empty the text there, so there a year alone may not survive. That was not seen in a browser. OSCAR 19 keeps the text.
+* In original CARLOS these boxes have the calendar of COR-95. It changes or empties the text there. In the 2012 record this was seen in a browser: a year alone is removed, see COR-95. By the source OSCAR 19 keeps the text.
 
-**Q-57.** The files of original CARLOS that load `calendar-setup.js` were counted: 85 JSP files, 41 of them in the folder of the forms. Some eForms load it too, for example the Ontario laboratory form in `release/ontarioLab.sql`. Only the letterhead was run, see COR-95.
+**Q-57.** The files of original CARLOS that load `calendar-setup.js` were counted: 85 JSP files, 41 of them in the folder of the forms. Some eForms load it too, for example the Ontario laboratory form in `release/ontarioLab.sql`. The forms that were run are named in COR-95.
+
+Of the 44 page files outside the forms, 7 load the file but attach no calendar, among them `AddPreventionData.jsp` and the pages to add and edit a patient. In 7 more the program names the box only while it runs, so the reading could not decide whether it matters. The other 30 name their date box. A few of these are read-only, such as the service date of BC billing and the dates of the WCB report. By the source, the boxes that can be typed into include: admission date (`billingON.jsp`, `billingShortcutPg1.jsp`, `billingONDisplay.jsp`), payment date (`billingON3rdPayments.jsp`), service date of a claim correction in BC (`adjustBill.jsp`), observation and received date of a document (`editDocument.jsp`, `addedithtmldocument.jsp`), dates of measurements (`Measurements.jsp`, `AddMeasurementData.jsp`), request date and date of birth at laboratory entry (`CreateLab.jsp`) and the date on the waiting list (`DisplayWaitingList.jsp`). These were read, not run.
+
+The start date of a custom allergy (`AddReaction2.jsp`) was run in original CARLOS, in a browser, on 22 December 2026, with a made-up patient:
+
+| Typed | In the box when “Add Allergy” is pressed | Message |
+| --- | --- | --- |
+| 2019-05-17 | 2019-05-17 | none |
+| 2019-05 | **2019-05-01** | none |
+| 2019 | **2019-01-01** | none |
+| 2026-02-30 | **2026-03-02** | none |
+| 2026/02/14 | 2026-02-14 | “Invalid Start Date” |
+| 14/02/2026 | **2026-01-01** | “Invalid Start Date” |
+| 02/14/2026 | **2026-01-01** | “Invalid Start Date” |
+| 05/2019 | **2019-01-01** | “Invalid Start Date” |
+| unknown | empty | “Invalid Start Date” |
+
+Where the message came, the changed date already stood in the box. By the report of the test run the next click stored it, and the first four rows were stored as shown. CARLOS can mark a date as “year only” or “year and month”. By the same report no such mark was written, because the page already sent a whole date.
 
 ## Additions to earlier rows
 
@@ -920,7 +1029,7 @@ From the two searches that this list is based on. A form that is not named here 
 * The searches did not run the forms: no server, no database, no automated test.
 * Scripts that compared field names do not see names that program code builds.
 * BC antenatal record 2020: the attachments page and the lower visit rows of the print of page 2.
-* BC newborn records: the page 3 sheets. BC antenatal record 2003: the combined print of page 3. BC antenatal record 2007: the overlay of the score page.
+* BC newborn record 2008: the sheet of page 3. BC antenatal record 2003: the combined print of page 3. BC antenatal record 2007: the overlay of the score page.
 * Newborn record 2008: “Save” does not check dates in the original, because the check is switched off; “Save and exit” does check them. It looks deliberate. This was read by one search only.
 * Annual exam, first version: searched for numbers, not read line by line.
 * Growth percentile curves were not compared with the WHO tables.
