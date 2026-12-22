@@ -59,6 +59,12 @@ export class Session {
     #told = new Set();
     /** What the last save has to say and the clinician cannot have read yet: {severity, text} by the id of the notice. */
     #unread = new Map();
+    /** The record was saved for the first time, and what its opening would read now has not been looked at. */
+    #isFirst = false;
+    /** Operations of the opening whose rows the page still has to read. */
+    #late = new Set();
+    /** The window was to be closed and stays only because something has to be read first. */
+    #isHeld = false;
     /** Requests to write in the chart whose answer nobody has, by operation and values, as text. */
     #unconfirmed = new Map();
 
@@ -140,17 +146,67 @@ export class Session {
 
     /** Says that an operation gave nothing. Only a failed read is worth another attempt. */
     #tellMissing(operation, state, message, reason) {
-        const {load, unavailable} = this.data.behaviour?.operations?.[operation] ?? {};
+        const {load} = this.data.behaviour?.operations?.[operation] ?? {};
         const canRepeat = state === 'failed' && reason !== 'save.session' && load !== undefined && (this.token ?? this.data.editor?.readingToken);
         this.view.notice('operation-' + operation, {severity: 'warning', canClose: !canRepeat || load === 'demand',
-            text: [unavailable === undefined ? message : this.view.wording(unavailable, {}), say(reason)].filter(Boolean).join(' '),
+            text: [message, say(reason)].filter(Boolean).join(' '),
             actions: canRepeat ? [{label: say('invoke.retry'), run: () => this.#retry(operation)}] : []});
     }
 
     async #retry(operation) {
-        const result = await this.invoke(operation, this.commands.inputOf(operation, {}, {}));
-        if (result) this.view.announce(say('invoke.loaded'));
-        return result !== null;
+        if (this.data.behaviour.operations[operation].load === 'demand') {
+            const result = await this.invoke(operation, this.#inputOf(operation));
+            if (result) this.view.announce(say('invoke.loaded'));
+            return result !== null;
+        }
+        this.#late.add(operation);
+        await this.commands.start(null, () => this.#readLate());
+        // The notice says by now whatever is to be said.
+        return false;
+    }
+
+    #inputOf(operation) { return this.commands.inputOf(operation, {}, {moment: this.model.moment}); }
+
+    /** The opening of a saved record can read more than that of a new one. A save that ends the work reads nothing. */
+    #readAfterSave() {
+        if (this.#isFirst || this.#late.size) this.commands.start(null, () => this.#readLate());
+    }
+
+    /**
+     * Reads what an opening reads and this window does not have, and then does with it what the opening does. It waits
+     * while that would touch an answer that is not saved, because the commands of an opening know only recorded ones.
+     */
+    async #readLate() {
+        const {commands, view} = this;
+        if (this.#isLeaving || this.#isHeld || this.#isStopped || !(this.token ?? this.data.editor?.readingToken)) return;
+        if (this.#isFirst) commands.notRead().forEach(name => this.#late.add(name));
+        this.#isFirst = false;
+        view.notice('late');
+        const names = [...this.#late];
+        if (!names.length || this.#mustWait(names)) return;
+        const answers = [];
+        for (const name of names) {
+            const input = this.#inputOf(name);
+            answers.push([name, input, await this.#ask(name, input)]);
+        }
+        // The clinician can type while the server is being asked. After the save the question can be another one, so nothing is kept.
+        if (this.#mustWait(names)) return;
+        this.#late.clear();
+        const arrived = answers.filter(([name, input, answer]) => this.#take(name, input, answer)).map(([name]) => name);
+        if (!arrived.length) return;
+        view.announce(say('invoke.loaded'));
+        await commands.arrived(arrived);
+    }
+
+    #mustWait(names) {
+        const {commands, view} = this;
+        if (!commands.wouldReplace(names)) return false;
+        view.notice('late', {severity: 'warning', canClose: false, text: say('invoke.waiting'),
+            actions: [{label: say('action.save'), run: async () => {
+                await commands.press('save', {}, this);
+                return false;
+            }}]});
+        return true;
     }
 
     // ---- checking
@@ -252,12 +308,16 @@ export class Session {
         if (!isNeeded) {
             if (isExit) return await this.#mayLeave() && this.#leave();
             if (!isStep && !isRepeated) view.setState(say('state.unchanged'));
+            this.#readAfterSave();
             return true;
         }
         const question = this.lifecycle.confirmSave?.[submission];
         if (question !== undefined && !isStep && !await confirm(view.wording(question, {}), {accept: say('action.save')})) return false;
         if (!await this.#send(this.#prepare(submission, accepted))) return false;
-        if (!isExit) return true;
+        if (!isExit) {
+            this.#readAfterSave();
+            return true;
+        }
         if (model.isDirty) {
             view.notice('save', {severity: 'warning', text: say('save.later')});
             return false;
@@ -353,6 +413,7 @@ export class Session {
         const {model, view} = this;
         const wasNew = this.record.isNew;
         this.token = reply.token;
+        if (wasNew) this.#isFirst = true;
         this.#tellSaved(reply, attempt.body.timed);
         attempt.refresh.forEach(item => this.#refreshed.delete(item));
         model.setRecord({...this.record, ...reply.record});
@@ -388,6 +449,7 @@ export class Session {
         const unread = this.#unread;
         // A save that nobody asked for must not take away the words of the one before.
         if (!isTimed) {
+            this.#isHeld = false;
             view.notice('unread');
             for (const {dataset: {notice: id}} of view.notices.querySelectorAll('[data-notice^="saved-"]')) if (!unread.has(id)) view.notice(id);
         }
@@ -496,6 +558,7 @@ export class Session {
     /** Shows first of all what has to be read. The form is saved, so the button only closes the window. */
     #hold() {
         const {view} = this;
+        this.#isHeld = true;
         const texts = [...this.#unread.values()];
         for (const id of this.#unread.keys()) view.notice(id);
         const notice = view.notice('unread', {severity: texts.some(({severity}) => severity === 'error') ? 'error' : 'warning', text: say('exit.unread'),
@@ -612,8 +675,10 @@ export class Session {
         this.#isSending = true;
         const result = await this.server.sendSafely(this.data.urls.save, attempt.body);
         this.#isSending = false;
-        if (result.state === 'ok') this.#accept(attempt, result.data);
-        else if (result.state === 'refused' && ['check', 'invalid'].includes(result.error?.code)) await this.#keepDraft(false, true);
+        if (result.state === 'ok') {
+            this.#accept(attempt, result.data);
+            this.#readAfterSave();
+        } else if (result.state === 'refused' && ['check', 'invalid'].includes(result.error?.code)) await this.#keepDraft(false, true);
         else {
             if (result.state !== 'refused') this.#attempt = attempt;
             if (result.state === 'signedOut') this.#tellEnded();
@@ -765,9 +830,16 @@ export class Session {
         return null;
     }
 
-    async #read(operation, input) {
-        const {data, model, view} = this;
-        const result = await this.server.sendSafely(data.urls.invoke, {token: this.token ?? data.editor?.readingToken, receipt: uuid(), operation, input});
+    async #read(operation, input) { return this.#take(operation, input, await this.#ask(operation, input)); }
+
+    #ask(operation, input) {
+        const {data} = this;
+        return this.server.sendSafely(data.urls.invoke, {token: this.token ?? data.editor?.readingToken, receipt: uuid(), operation, input});
+    }
+
+    /** Puts what the server answered in the place of what the operation gave before. @return the rows, or null after telling why there are none */
+    #take(operation, input, result) {
+        const {model} = this;
         const state = result.state === 'ok' ? result.data.state : result.error?.code === 'denied' ? 'denied' : 'failed';
         if (state === 'ok') {
             const rows = model.typedResult(operation, result.data);

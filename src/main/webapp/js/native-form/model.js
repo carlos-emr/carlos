@@ -413,6 +413,25 @@ export class FormModel {
         return [...found];
     }
 
+    /** The operations whose rows an expression uses, also through derived and calculated values. */
+    operationsOf(json) {
+        const sources = [...expression(json).keys].flatMap(key => {
+            const id = key.slice(key.indexOf(':') + 1);
+            if (key.startsWith('derived:')) return [...this.derivedNodes.get(id)?.sources ?? []];
+            return key.startsWith('item:') ? [...this.calculations.get(id)?.sources ?? []] : [key];
+        });
+        return new Set(sources.filter(source => source.startsWith('result:')).map(source => source.slice(7)));
+    }
+
+    /**
+     * What the unavailable operations in an expression say themselves about it, such as the wording of the package. Null when
+     * one of them says nothing, or when something else is missing: then the page has to find the words.
+     */
+    ownWords(json) {
+        const missing = [...this.operationsOf(json)].map(name => this.results.get(name)).filter(result => UNAVAILABLE.has(result?.state));
+        return missing.length && missing.every(({message}) => message) ? [...new Set(missing.map(({message}) => message))] : null;
+    }
+
     /** Whether a condition is true and somebody knows it. */
     holds(json, scope) {
         return this.isTrue(json, scope) && !this.lack(json, scope);

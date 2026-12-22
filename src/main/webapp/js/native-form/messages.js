@@ -210,6 +210,7 @@ export const ENGLISH = Object.freeze({
     'open.unsaved': 'Your latest changes are not saved. The other window will not show them.',
     'invoke.denied': 'This information is not available to you.',
     'invoke.failed': 'The chart information could not be read. Nothing was changed.',
+    'invoke.waiting': 'More information from the chart is waiting to be filled in. Save the form first, so that it does not replace anything that you entered.',
     'invoke.retry': 'Try again',
     'invoke.loaded': 'The chart information is available now.',
     'invoke.unknown': 'CARLOS did not confirm this step, so it may have been carried out. Try again here: it is never carried out twice.',
