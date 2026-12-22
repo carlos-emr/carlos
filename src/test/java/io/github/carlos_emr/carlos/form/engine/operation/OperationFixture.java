@@ -1,0 +1,88 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.operation;
+
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.Map;
+import java.util.concurrent.Callable;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+/** FAKE user and patient for the operation tests. */
+final class OperationFixture {
+    static final int PATIENT = 4711;
+    static final String USER = "101";
+    static final LocalDate TODAY = LocalDate.of(2026, 3, 9);
+    static final String RECEIPT = "7d3c5f0e-6a0b-4d55-9f43-0c8f0f1f2a11";
+
+    final SecurityInfoManager security = mock(SecurityInfoManager.class);
+    final LoggedInInfo user = new LoggedInInfo();
+
+    OperationFixture() {
+        user.setLoggedInProvider(provider(USER, "FAKE-Userson", "Una", null));
+        when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
+    }
+
+    void deny(String object, String right) {
+        when(security.hasPrivilege(user, object, right, PATIENT)).thenReturn(false);
+    }
+
+    OperationContext reading() {
+        return new OperationContext(user, "example", PATIENT, null, TODAY, ZoneId.systemDefault(), null, null);
+    }
+
+    OperationContext saved() {
+        return new OperationContext(user, "example", PATIENT, 55, TODAY, ZoneId.systemDefault(), new RecordRef("example", 9), RECEIPT);
+    }
+
+    /** Runs a write the way a save does: inside a read-write transaction and with a receipt. */
+    OperationResult write(FormOperation operation, Map<String, Object> input) throws Exception {
+        return inTransaction(() -> operation.execute(saved(), input));
+    }
+
+    static <T> T inTransaction(Callable<T> work) throws Exception {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            return work.call();
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
+    }
+
+    static Provider provider(String number, String last, String first, String ohip) {
+        var provider = new Provider();
+        provider.setProviderNo(number);
+        provider.setLastName(last);
+        provider.setFirstName(first);
+        provider.setOhipNo(ohip);
+        return provider;
+    }
+}
