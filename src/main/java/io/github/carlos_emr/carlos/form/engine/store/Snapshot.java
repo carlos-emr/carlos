@@ -65,6 +65,7 @@ record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows,
         for (KeptValue value : retained) {
             ObjectNode node = kept.addObject().put("column", value.column()).put("label", value.label()).put("text", value.text());
             if (value.binary()) node.put("binary", true);
+            if (value.noDate()) node.put("noDate", true);
             if (!value.disclosed()) node.put("hidden", true);
             if (value.group() != null) node.put("group", value.group()).put("row", value.row());
         }
@@ -81,7 +82,7 @@ record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows,
         });
         var retained = new ArrayList<KeptValue>();
         json.get("retained").forEach(value -> retained.add(new KeptValue(value.get("column").textValue(), value.get("label").textValue(), value.get("text").textValue(),
-                value.has("binary"), !value.has("hidden"), value.path("group").textValue(), value.path("row").textValue())));
+                value.has("binary"), value.has("noDate"), !value.has("hidden"), value.path("group").textValue(), value.path("row").textValue())));
         return new Snapshot(AnswerJson.read(json.get("answers")), rows, next, retained);
     }
 

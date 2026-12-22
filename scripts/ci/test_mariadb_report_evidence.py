@@ -291,7 +291,7 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
                 with self.subTest(lane=lane, entry_point=entry_point):
                     self.assertIn('DrugDaoIntegrationTest', selectors)
                     if lane == 'java-native-flyway':
-                        self.assertIn('ProviderLabRoutingJpaDaoIntegrationTest', selectors)
+                        self.assertIn('ProviderLabRoutingDaoIntegrationTest', selectors)
                     # A method filter in these multi-class runs causes Surefire to omit nested JUnit tests.
                     self.assertFalse(any('#' in selector for selector in selectors))
 
@@ -299,7 +299,7 @@ class MariaDbReportEvidenceTest(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         plan = json.loads((root / 'docs/testing/release-2026.08-verification.json').read_text())
         checks = {check['id']: check for check in plan['checks']}
-        family = 'ProviderLabRoutingJpaDaoIntegrationTest'
+        family = 'ProviderLabRoutingDaoIntegrationTest'
         for mode in ('generated', 'flyway'):
             with self.subTest(mode=mode):
                 self.assertEqual(MODULE.REQUIRED[mode][family], 3)

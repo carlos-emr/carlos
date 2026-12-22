@@ -145,7 +145,10 @@ class MappedStoreIntegrationTest {
 
         assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_note", "FAKE note", "FAKE kept note"), new StoredRecord.Undisplayed("x_year", null, "1999"),
                 new StoredRecord.Undisplayed("x_blob", null, "[2 bytes]"), new StoredRecord.Undisplayed("x_bits", null, "21"));
-        assertThat(undisplayed).extracting(StoredRecord.Undisplayed::column).doesNotContain("x_hidden", "x_zero", "x_required", "w_int", "provider_no", "ID");
+        assertThat(undisplayed).extracting(StoredRecord.Undisplayed::column).doesNotContain("x_required", "w_int", "provider_no", "ID");
+        // A package cannot hide what is stored.
+        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_hidden", "FAKE hidden", "FAKE hidden"));
+        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_zero", null, "0000-00-00 00:00:00", true));
     }
 
     @Test
@@ -354,7 +357,7 @@ class MappedStoreIntegrationTest {
         var base = read(plan, id);
         assertThat(base.answers().values()).containsEntry("circleSeen", kept("2")).containsEntry("squareSeen", Answer.NULL).containsEntry("edgeTop", Answer.of("top \u4E2D "))
                 .containsEntry("edgeLeft", Answer.BLANK).containsEntry("shapeSize", kept("9")).containsEntry("area", kept("about 4")).containsEntry("measuredOn", kept("0000-00-00"));
-        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "1", "FAKE far");
+        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "1", "0", "FAKE far");
         var original = database.only(SHAPES, "ID = " + id);
 
         var saved = save(plan, base, Map.of("remark", Answer.of("new")), Map.of());
@@ -437,6 +440,98 @@ class MappedStoreIntegrationTest {
         var gone = save(plan, smaller, Map.of("edgeTop", Answer.NULL), Map.of("layout_version", "2"));
         assertThat(database.one(places, gone.ref().id())).isEqualTo("00");
         assertThat(refusal(plan, small, Map.of("edgeTop", Answer.of("l".repeat(101)))).items()).containsExactly(new Item("edgeTop", null, Reason.TOO_LONG));
+    }
+
+    @Test
+    void shouldShowZero_unlessPackageDeclaresItEmpty() {
+        shapes();
+        database.sql("ALTER TABLE formFakeShapes ADD x_score tinyint(4), ADD x_box tinyint(1), ADD x_declared tinyint(1)");
+        database.tables.forget();
+        int id = legacyShape(PATIENT);
+        database.sql("UPDATE formFakeShapes SET formEdited = formEdited, x_score = 0, x_box = 0, x_declared = 0 WHERE ID = ?", id);
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/retained/-", "{'column':'x_declared','label':'Box','disclose':true,'default':'0'}"), directory);
+
+        assertThat(read(plan, id).undisplayed()).filteredOn(value -> value.column().startsWith("x_"))
+                .containsExactly(new StoredRecord.Undisplayed("x_score", null, "0"), new StoredRecord.Undisplayed("x_box", null, "0"));
+        database.sql("UPDATE formFakeShapes SET formEdited = formEdited, x_declared = 1 WHERE ID = ?", id);
+        assertThat(read(plan, id).undisplayed()).contains(new StoredRecord.Undisplayed("x_declared", "Box", "1"));
+    }
+
+    @Test
+    void shouldShowDateThatIsNone_unlessPackageDeclaresItEmpty() {
+        shapes();
+        database.sql("SET STATEMENT sql_mode='' FOR ALTER TABLE formFakeShapes ADD x_seen date, ADD x_moment datetime, ADD x_odd date, ADD x_fine date, ADD x_day date NOT NULL DEFAULT '0000-00-00', "
+                + "ADD x_time datetime NOT NULL DEFAULT '0000-00-00 00:00:00'");
+        database.tables.forget();
+        int id = legacyShape(PATIENT);
+        database.sql("SET STATEMENT sql_mode='ALLOW_INVALID_DATES' FOR UPDATE formFakeShapes SET formEdited = formEdited, x_seen = '0000-00-00', x_moment = '0000-00-00 00:00:00', "
+                + "x_odd = '2020-02-31', x_fine = '2020-02-29' WHERE ID = ?", id);
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/retained/-", "{'column':'x_day','label':'Day','disclose':true,'default':'0000-00-00'}")
+                .set("storage", "/retained/-", "{'column':'x_time','label':'Time','disclose':true,'default':'0000-00-00 00:00:00'}"), directory);
+
+        assertThat(read(plan, id).undisplayed()).filteredOn(value -> value.column().startsWith("x_")).containsExactly(new StoredRecord.Undisplayed("x_seen", null, "0000-00-00", true),
+                new StoredRecord.Undisplayed("x_moment", null, "0000-00-00 00:00:00", true), new StoredRecord.Undisplayed("x_odd", null, "2020-02-31", true),
+                new StoredRecord.Undisplayed("x_fine", null, "2020-02-29"));
+        // The same columns without a declaration.
+        assertThat(read(SamplePackage.plan("shape-map"), id).undisplayed()).contains(new StoredRecord.Undisplayed("x_day", null, "0000-00-00", true),
+                new StoredRecord.Undisplayed("x_time", null, "0000-00-00 00:00:00", true));
+    }
+
+    @Test
+    void shouldShowAndCopyExtraColumn_besideCellAnswer() {
+        FormPlan plan = shapes();
+        database.sql("ALTER TABLE formFakeShapeCells ADD x_note varchar(20)");
+        database.tables.forget();
+        int id = legacyShape(PATIENT);
+        database.sql("UPDATE formFakeShapeCells SET x_note = 'FAKE beside ' WHERE shape_id = ? AND page_no = 1 AND col_no = 1", id);
+        var expected = new StoredRecord.Undisplayed("cells[1, 1, 1].x_note", null, "FAKE beside ");
+        assertThat(read(plan, id).undisplayed()).contains(expected);
+
+        assertThat(save(plan, read(plan, id), Map.of("edgeTop", Answer.of("other")), Map.of()).undisplayed()).contains(expected);
+    }
+
+    @Test
+    void shouldNotReopenFinishedRecord_whenSubmissionMakesItReadOnly() throws Exception {
+        shapes();
+        database.sql("ALTER TABLE formFakeShapes ADD x_state varchar(10)");
+        database.tables.forget();
+        String finish = "{'submissions':{'finalise':{'complete':true,'readOnlyAfter':true}}}";
+        FormPlan open = FakePlans.compile(SamplePackage.of("shape-map").set("behaviour", "/lifecycle", finish), directory.resolve("open"));
+        assertThatThrownBy(() -> database.mapped.verify(open)).isInstanceOfSatisfying(StorageMismatch.class, mismatch -> assertThat(mismatch.reason()).isEqualTo(StorageMismatch.Reason.COLUMN_MISSING));
+
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("behaviour", "/lifecycle", finish).set("storage", "/record/readOnlyWhen", "{'column':'x_state','not':['draft']}")
+                .set("storage", "/columns/x_state", "{'set':'revision','value':'draft'}"), directory.resolve("closed"));
+        database.mapped.verify(plan);
+        var draft = database.save(database.mapped, plan, finished(null, "draft", "save"));
+        assertThat(draft.readOnly()).isFalse();
+        // The column would say that it can still be edited.
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> database.save(database.mapped, plan, finished(draft, "draft", "finalise"))).code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeShapes")).isEqualTo("1");
+
+        var saved = database.save(database.mapped, plan, finished(draft, "final", "finalise"));
+
+        assertThat(saved.readOnly()).isTrue();
+        assertThat(read(plan, saved.ref().id()).readOnly()).isTrue();
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> database.save(database.mapped, plan, finished(saved, "draft", "save"))).code()).isEqualTo(Code.READ_ONLY);
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeShapes")).isEqualTo("2");
+    }
+
+    private static Revision finished(StoredRecord base, String state, String submission) {
+        return new Revision(PATIENT, base, base == null ? new Answers(Map.of("remark", Answer.of("r")), Map.of()) : base.answers(), AnswerPatch.NONE, Map.of("layout_version", "2", "x_state", state),
+                PROVIDER, 128, null, NOW, submission, submission.equals("finalise"), "en");
+    }
+
+    @Test
+    void shouldTellOriginalWriter_whenEngineHasRowsOrSourceIsFrozen() {
+        FormPlan plan = shapes();
+        legacyShape(PATIENT);
+        assertThat(database.directory.isWrittenByEngine(SHAPES)).isFalse();
+        assertThat(database.directory.isWrittenByEngine("formFakeNowhere")).isFalse();
+
+        save(plan, null, Map.of("remark", Answer.of("r")), Map.of("layout_version", "2"));
+
+        assertThat(database.directory.isWrittenByEngine(SHAPES)).isTrue();
+        assertThat(database.directory.isWrittenByEngine(SHAPES.toLowerCase(java.util.Locale.ROOT))).isTrue();
     }
 
     private FormPlan shapesWithOptionalCells() {
@@ -538,7 +633,7 @@ class MappedStoreIntegrationTest {
         assertThat(database.mapped.newest(plan, PATIENT, first.ref())).isEqualTo(second.ref());
         assertThat(database.mapped.newest(plan, PATIENT, second.ref())).isEqualTo(second.ref());
         assertThat(read(plan, first.ref().id()).latest()).isFalse();
-        assertThat(second.manifest()).isNull();
+        assertThat(second).isEqualTo(read(plan, second.ref().id()));
         assertThat(read(plan, second.ref().id())).satisfies(record -> {
             assertThat(record.manifest()).isEqualTo(plan.manifest());
             assertThat(record.origin()).isEqualTo("carlos");
@@ -619,11 +714,12 @@ class MappedStoreIntegrationTest {
             assertThat(keys(second)).hasSize(3).doesNotHaveDuplicates().doesNotContainAnyElementsOf(keys(first));
 
             // A window that still has the keys of the first revision cannot reach any row.
-            for (String old : keys(first)) {
-                assertThatThrownBy(() -> save(plan, second, new Answers(second.answers().values(), Map.of("medicines", List.of(medicine(old, "FAKE A", "9")))))).isInstanceOf(IllegalArgumentException.class);
+            for (var old : rows) {
+                assertThatThrownBy(() -> save(plan, second, new Answers(second.answers().values(), Map.of("medicines", List.of(old))))).isInstanceOf(IllegalArgumentException.class)
+                        .hasMessage("Unknown or repeated row in medicines");
             }
             var edited = second.answers().rows().get("medicines");
-            var third = save(plan, second, new Answers(second.answers().values(), Map.of("medicines", List.of(edited.get(0), edited.get(1), medicine(keys(second).get(2), "FAKE A", "1.5")))));
+            var third = save(plan, second, new Answers(second.answers().values(), Map.of("medicines", List.of(edited.get(0), edited.get(1), dose(edited.get(2), "1.5")))));
             var fourth = save(plan, third, Map.of("comments", Answer.of("only this")), Map.of());
 
             assertThat(lines(third)).containsExactly("FAKE C|3", "FAKE D|4", "FAKE A|1.5");
@@ -631,6 +727,12 @@ class MappedStoreIntegrationTest {
             assertThat(keys(fourth)).doesNotContainAnyElementsOf(keys(third));
             assertThat(lines(first)).containsExactly("FAKE A|1", "FAKE B|2", "FAKE C|3");
         }
+    }
+
+    private static Answers.Row dose(Answers.Row row, String dose) {
+        var values = new HashMap<>(row.values());
+        values.put("medicineDose", Answer.of(dose));
+        return new Answers.Row(row.key(), values);
     }
 
     private List<String> lines(StoredRecord record) {

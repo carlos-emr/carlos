@@ -55,10 +55,10 @@ class CdsExportSourceCatalogueUnitTest {
     @Test
     void shouldBindEveryRuling_toTheExactShippedOntarioAndBcPhysicalContracts() throws Exception {
         var catalogue = CdsExportSourceCatalogue.current();
-        assertThat(catalogue.tables()).hasSize(572);
+        assertThat(catalogue.tables()).hasSize(579);
         assertThat(catalogue.profiles())
                 .extracting(profile -> profile.tables().size())
-                .containsExactly(522, 508);
+                .containsExactly(529, 515);
         for (String table : List.of("mobile_authorization", "mobile_client", "mobile_device", "mobile_proof",
                 "mobile_revocation", "oneid_profile_config", "oneid_browser_grant",
                 "dhdr_config", "dhdr_transaction_log", "cms_context_session",
@@ -76,6 +76,18 @@ class CdsExportSourceCatalogueUnitTest {
             assertThat(catalogue.required(Set.of(CdsCategory.REPORTS))).contains(table);
         }
         assertThat(catalogue.patientScopes().get("ereferral_request")).containsExactly("demographic_no");
+        // A saved revision holds the clinical content of a form; the other tables of the store only serve it.
+        for (String table : List.of("native_form_revision", "native_form_answer")) {
+            assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.DOCUMENT);
+            assertThat(catalogue.required(Set.of(CdsCategory.REPORTS))).contains(table);
+            assertThat(catalogue.patientScopes().get(table)).containsExactly("demographic_no");
+        }
+        for (String table : List.of("native_form_instance", "native_form_draft", "native_form_delivery")) {
+            assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.OPERATIONAL);
+        }
+        for (String table : List.of("native_form_source", "native_form_release")) {
+            assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.REFERENCE);
+        }
         for (String table : List.of("olis_request_nomenclature", "olis_result_nomenclature")) {
             assertThat(catalogue.tables().get(table)).isEqualTo(CdsExportSourceCatalogue.Disposition.REFERENCE);
         }
