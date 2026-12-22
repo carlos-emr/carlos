@@ -491,12 +491,17 @@ export class Commands {
             await inform(say('open.unavailable'));
             return false;
         }
-        if (saved && !this.session.record.id) {
+        const {id} = this.session.record;
+        const address = new URL(target.url, location.href);
+        // An address that already has a formId is also good for a form that was never saved.
+        if (!id && (saved || target.record && !address.searchParams.has('formId'))) {
             await inform(say('open.needsSave'));
             return false;
         }
         if (saved && this.model.isDirty && !await confirm(say('open.unsaved'))) return false;
-        const popup = openWindow(target);
+        // Every save gives the record another number. The one in the address is that of the opening.
+        if (target.record && id) address.searchParams.set('formId', id);
+        const popup = openWindow({...target, url: address.href});
         if (!popup) {
             await inform(say('open.blocked'));
             return false;

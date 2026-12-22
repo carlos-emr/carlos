@@ -655,6 +655,39 @@ describe('commands of a package', () => {
         }
     });
 
+    it('opens the window of a record with the number of its last save, and not before there is one', async () => {
+        const url = '/carlos/lookup?name=FAKE%20a%26b';
+        const links = {ofRecord: {url, record: true}, alsoWithout: {url: url + '&formId=0', record: true}, plain: {url: url + '&formId=0'}};
+        const data = pageData(directory('kite-club'), {...KITE, links});
+        for (const command of Object.keys(links)) {
+            data.behaviour.links[command] = {to: 'specialist.lookup'};
+            data.behaviour.commands[command] = {steps: [{do: 'open', link: command}]};
+            data.layout.pages[0].items.push({kind: 'button', command, label: command});
+        }
+        const page = await openData(data, {assets: directory('kite-club')});
+        const opened = async name => {
+            const popup = page.waitForEvent('popup');
+            await button(page, name).click();
+            const other = await popup;
+            await other.waitForLoadState();
+            const {searchParams} = new URL(other.url());
+            await other.close();
+            return [searchParams.get('formId'), searchParams.get('name')];
+        };
+        await button(page, 'ofRecord').click();
+        await dialog(page).getByText('Save the form first.').waitFor();
+        await answer(page, 'OK');
+        assert.deepEqual(await opened('alsoWithout'), ['0', 'FAKE a&b'], 'its address says what stands for a form without a record');
+        for (const number of ['501', '502']) {
+            await fill(page, {line1: 'FAKE ' + number});
+            await button(page, 'Save').click();
+            await eventually(() => assert.equal(backend.bodies('nativeSave').length, Number(number) - 500));
+            await saved(page);
+            for (const name of ['ofRecord', 'alsoWithout']) assert.deepEqual(await opened(name), [number, 'FAKE a&b']);
+            assert.deepEqual(await opened('plain'), ['0', 'FAKE a&b'], 'any other address stays as it is');
+        }
+    });
+
     it('takes a value from another window', async () => {
         const data = pageData(directory('kite-club'), {...KITE, links: {clubList: {url: '/carlos/lookup', width: 500, height: 400}}});
         const page = await openData(data, {assets: directory('kite-club')});
