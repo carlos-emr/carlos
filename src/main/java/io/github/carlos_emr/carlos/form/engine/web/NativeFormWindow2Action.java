@@ -44,8 +44,10 @@ public class NativeFormWindow2Action extends FormRouteAction {
     @Override
     void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
         JsonBody body = JsonBody.read(call.request(), FIELDS);
-        boolean open = body.flag("open");
-        forms.window(call.user(), call.session(), editor(forms, call, body), open);
+        boolean open = body.requiredFlag("open");
+        String token = token(body);
+        requireSame(forms, call, token);
+        forms.window(call.user(), call.session(), token, open);
         JsonReply.send(response, JsonNodeFactory.instance.objectNode().put("open", open));
     }
 }

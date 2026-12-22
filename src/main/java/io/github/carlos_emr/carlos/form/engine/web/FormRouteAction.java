@@ -95,11 +95,14 @@ public abstract class FormRouteAction extends ActionSupport {
         return NONE;
     }
 
-    /** Token of the editor that a request is about. The log names the form and patient of the address, so they have to be those of the editor. */
-    static String editor(FormLifecycle forms, Call call, JsonBody body) throws FormRefusal, RequestRefused {
-        String token = body.requiredText("token", 200);
+    /** Token of the editor that a request is about. An action reads its whole request, then calls {@link #requireSame}, and only then changes something. */
+    static String token(JsonBody body) throws RequestRefused {
+        return body.requiredText("token", 200);
+    }
+
+    /** The log names the form and patient of the address, so they have to be those of the editor. */
+    static void requireSame(FormLifecycle forms, Call call, String token) throws FormRefusal {
         forms.requireSame(call.user(), call.session(), token, call.address().form(), call.address().patient());
-        return token;
     }
 
     static boolean reads(HttpServletRequest request) {

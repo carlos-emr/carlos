@@ -104,6 +104,8 @@ public class NativeForm2Action extends ActionSupport {
             if (address.patient() == 0) throw new RequestRefused("The address does not name a patient.");
             if (address.form() == null) return openBySource(address, user, request, response);
             String view = view(request);
+            // Without a number this would be a new form or another record than the one that was meant.
+            if (view.equals("history") && address.record() == null) throw new RequestRefused("The address does not name a saved record.");
             OpenedForm opened = forms.open(user, request.getSession(false), new OpenRequest(address.form(), address.patient(), address.record(),
                     address.source(), text(request, "entry"), text(request, "page"), FormAddress.positive(request, "appointmentNo"),
                     parameters(request), !view.equals("edit")));

@@ -183,9 +183,9 @@ class NativeFormPageUnitTest {
     void shouldOpenReadOnly_exceptForAnEditor(String view, boolean readOnly) throws Exception {
         when(forms.open(any(), any(), any())).thenReturn(WebFixture.opened(plan, null));
 
-        open("form", "fake-visit", "demographic_no", "7", "view", view);
+        open("form", "fake-visit", "demographic_no", "7", "formId", "41", "view", view);
 
-        verify(forms).open(any(), any(), eq(new OpenRequest("fake-visit", 7, null, null, null, null, null, Map.of(), readOnly)));
+        verify(forms).open(any(), any(), eq(new OpenRequest("fake-visit", 7, "41", null, null, null, null, Map.of(), readOnly)));
     }
 
     @Test
@@ -291,6 +291,7 @@ class NativeFormPageUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"form=fake-visit", "form=fake-visit&demographic_no=0", "demographic_no=7", "demographic_no=7&source=fakeSource",
             "demographic_no=7&source=fakeSource&formId=latest", "form=fake-visit&demographic_no=7&demographic_no=8", "form=fake-visit&demographic_no=7&view=raw",
+            "form=fake-visit&demographic_no=7&view=history",
             "form=fake-visit&demographic_no=7&appointmentNo=x", "form=../fake&demographic_no=7", "form=fake-visit&demographic_no=7&formId=41%20or%201"})
     void shouldRefuseAnAddress_thatIsIncompleteOrAmbiguous(String query) throws Exception {
         String[] parts = query.split("[=&]");
