@@ -61,6 +61,12 @@ copyright CARLOS Contributors, unless the file or its directory names someone
 else. [`scripts/REUSE.toml`](scripts/REUSE.toml) records this for files that
 cannot hold a notice of their own.
 
+## Images
+
+[`src/REUSE.toml`](src/REUSE.toml) records the images made for CARLOS in 2026,
+such as the logo and the prescription symbol, as GPL-3.0-or-later. Images it does
+not list are older or come from other projects, and keep their original terms.
+
 ## Documentation
 
 Pages, screenshots and result tables added to `docs/` since February 2026 are
