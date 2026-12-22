@@ -194,7 +194,7 @@ public final class StoreDatabase implements AutoCloseable {
         }
     }
 
-    void grant(JsonNode inventoryFile) {
+    public void grant(JsonNode inventoryFile) {
         var problems = inventory.apply(inventoryFile, "ON");
         if (!problems.isEmpty()) throw new IllegalStateException(problems.toString());
     }

@@ -267,6 +267,12 @@ final class FakeClinic {
     FormPlan install(FormPlan plan) {
         forms.active.put(plan.id(), plan);
         forms.releases.put(plan.manifest(), plan);
+        String source = plan.numbering();
+        // No store writes a record of a source that the site does not describe and grant.
+        if (!source.equals(plan.id()) && forms.source(source).isEmpty()) {
+            forms.describe(source);
+            forms.granted.put(plan.manifest(), Set.of(source));
+        }
         return plan;
     }
 
@@ -420,8 +426,11 @@ final class FakeClinic {
 
     // Stores
 
+    /** Like the stores, which refuse a transaction that cannot write. */
     static void requireTransaction() {
-        if (!TransactionSynchronizationManager.isActualTransactionActive()) throw new IllegalStateException("No transaction");
+        if (!TransactionSynchronizationManager.isActualTransactionActive() || TransactionSynchronizationManager.isCurrentTransactionReadOnly()) {
+            throw new IllegalStateException("No write transaction");
+        }
     }
 
     private final class Backend implements FormBackend {
@@ -497,7 +506,8 @@ final class FakeClinic {
             tables.records.put(ref, record);
             if (base != null) tables.successors.put(base.ref(), ref);
             // Only the list of the chart, which is read outside of a transaction.
-            forms.saved(ref, plan.id(), manifest, now.toString(), author);
+            if (ref.source().equals(plan.id())) forms.saved(ref, plan.id(), manifest, now.toString(), author);
+            else forms.savedInSource(ref, plan.id(), manifest, now.toString(), author);
             return record;
         }
     }
