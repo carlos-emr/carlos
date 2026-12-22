@@ -329,6 +329,22 @@ class AnswerColumnUnitTest {
         assertThat(emptied.makes(Answer.YES, emptied.read(""), false)).isFalse();
     }
 
+    /** Another program or an import has written other words for the same tick. An edit writes the word of this form. */
+    @Test
+    void shouldReadOtherWordsAsChosen_onlyWhereThePackageNamesThem() throws Exception {
+        var words = new java.util.LinkedHashSet<>(List.of("on", "true", "1"));
+        var question = FakePlans.question("q", Type.BOOLEAN);
+        var loose = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "X", "0", null, null, null, true, Set.of(), false, words), LATIN, false, 0, 0);
+        var strict = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "X", "0", null, null, null, false, Set.of(), false, words), LATIN, false, 0, 0);
+
+        for (String word : List.of("X", "on", "true", "1")) assertThat(List.of(loose.read(word), strict.read(word))).as(word).containsOnly(Answer.YES);
+        for (String word : List.of("x", "ON", "True")) assertThat(List.of(loose.read(word), strict.read(word))).as(word).containsExactly(Answer.YES, kept(word));
+        for (String word : List.of("on ", "yes", "2")) assertThat(List.of(loose.read(word), strict.read(word))).as(word).containsOnly(kept(word));
+        assertThat(List.of(strict.read("0"), strict.read(""), strict.read(null))).containsExactly(Answer.NO, Answer.BLANK, Answer.NULL);
+        assertThat(List.of(strict.write(Answer.YES), strict.write(Answer.NO))).containsExactly(Cell.of("X"), Cell.of("0"));
+        assertThat(mark(LATIN, false, null, "blank", "null").read("on")).isEqualTo(kept("on"));
+    }
+
     @Test
     void shouldReadCodeInAnyCase_onlyWhereThePackageSaysSo() throws Exception {
         var question = FakePlans.question("q", Type.CHOICE, "High", "Low");

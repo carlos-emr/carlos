@@ -139,7 +139,7 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         if (stored.isEmpty() && !(codec == Codec.FLAG_TEXT && stored.equals(field.no()))) return Answer.BLANK;
         String text = switch (codec) {
             case FLAG -> stored.equals("1") ? "true" : stored.equals("0") ? "false" : null;
-            case FLAG_TEXT -> same(stored, field.yes()) ? "true" : same(stored, field.no()) ? "false" : null;
+            case FLAG_TEXT -> same(stored, field.yes()) || field.readAsYes().stream().anyMatch(word -> same(stored, word)) ? "true" : same(stored, field.no()) ? "false" : null;
             case CODE -> question.options().stream().map(Question.Option::code).filter(code -> same(stored, code)).findFirst().orElse(stored);
             case TIMESTAMP -> question.type() == Question.Type.DATE && stored.endsWith(MIDNIGHT)
                     ? stored.substring(0, stored.length() - MIDNIGHT.length()) : withoutFraction(stored);
