@@ -3673,6 +3673,7 @@ describe('printing and reports', () => {
         await fill(page, {summary: Array.from({length: 12}, (_, index) => 'line ' + index).join('\n')});
         await page.evaluate(() => { window.print = () => { dispatchEvent(new Event('beforeprint')); document.body.dataset.printed = 'yes'; }; });
         await button(page, 'Print').click();
+        await answer(page, 'Print without saving');
         await page.waitForSelector('body[data-printed]');
         await page.emulateMedia({media: 'print'});
         const shown = async selector => page.locator(selector).evaluateAll(elements => elements.filter(element => element.offsetParent).length);
@@ -3763,7 +3764,7 @@ describe('printing and reports', () => {
     it('says on paper that a form was never saved, or that it holds something that is not saved', async () => {
         const fresh = await openWalk({initial: {guide: ['VALUE', 'FAKE Moss']}});
         await print(fresh);
-        assert.match(await note(fresh), /^Not saved/);
+        assert.equal(await note(fresh), '', 'an empty form, to be filled in by hand');
         await fresh.emulateMedia({media: 'screen'});
         await fill(fresh, {distance: '2'});
         await fresh.emulateMedia({media: 'print'});
@@ -3784,6 +3785,100 @@ describe('printing and reports', () => {
         const recorded = await openWalk({record, answers: {values: {guide: ['VALUE', 'FAKE Moss']}, rows: {}}});
         await print(recorded);
         assert.equal(await note(recorded), '');
+    });
+
+    describe('of something that is not in the chart', () => {
+        const NEW = 'This form is not saved yet. Without a save the paper says so.';
+        const CHANGED = 'Your latest changes are not saved. Without a save the paper says so.';
+        const printed = page => page.evaluate(() => {
+            const {printed} = document.body.dataset;
+            delete document.body.dataset.printed;
+            return printed ?? null;
+        });
+        /** A form that asks before every save, with the two ways to print what the window shows. */
+        const openAsking = async more => {
+            const data = pageData(directory('kite-club'), {...KITE, ...more});
+            data.behaviour.lifecycle = {...data.behaviour.lifecycle, confirmSave: {save: 'FAKE save now?'}};
+            data.behaviour.commands.report.steps = [{do: 'print', report: 'sheet', selection: 'calm', save: 'never'}];
+            const page = await openData(data, {assets: directory('kite-club')});
+            await page.evaluate(() => { window.print = () => { document.body.dataset.printed = document.querySelector('.nf-print-note').textContent || 'clean'; }; });
+            return page;
+        };
+        const buttons = page => dialog(page).getByRole('button').allTextContents();
+
+        it('asks nothing while nothing was entered, and prints without a mark', async () => {
+            for (const more of [{initial: {remark: ['VALUE', 'FAKE prefilled']}}, {record, answers: {values: {wind: ['VALUE', '3']}, rows: {}}}]) {
+                const page = await openAsking(more);
+                await button(page, 'Print').click();
+                await eventually(async () => assert.equal(await printed(page), 'clean'));
+                await button(page, 'PDF').click();
+                await dialog(page).locator('iframe').waitFor();
+                assert.deepEqual([backend.bodies('nativeSave'), backend.bodies('nativeReport').at(-1).set], [[], {}]);
+            }
+        });
+
+        for (const [kind, more, words] of [['a new form', {}, NEW], ['a changed record', {record, answers: {values: {wind: ['VALUE', '3'], gust: ['VALUE', '4']}, rows: {}}}, CHANGED]]) {
+            it('asks first, and saves like the button does, for the pages of ' + kind, async () => {
+                const page = await openAsking(more);
+                await fill(page, {wind: '5', gust: '6'});
+                await button(page, 'Print').click();
+                await dialog(page).getByText(words, {exact: true}).waitFor();
+                assert.deepEqual(await buttons(page), ['Cancel', 'Print without saving', 'Save and print']);
+                await answer(page, 'Cancel');
+                assert.equal(await printed(page), null);
+                await button(page, 'Print').click();
+                await answer(page, 'Print without saving');
+                await eventually(async () => assert.match(await printed(page) ?? '', /not (in the chart|saved)\.$/));
+                assert.deepEqual(backend.bodies('nativeSave'), []);
+                await button(page, 'Print').click();
+                await answer(page, 'Save and print');
+                await dialog(page).getByText('FAKE save now?').waitFor();
+                await answer(page, 'Cancel');
+                assert.deepEqual([await printed(page), backend.bodies('nativeSave')], [null, []]);
+                await button(page, 'Print').click();
+                await answer(page, 'Save and print');
+                await answer(page, 'Save');
+                await eventually(async () => assert.equal(await printed(page), 'clean'));
+                assert.deepEqual(backend.bodies('nativeSave').map(({submission, timed}) => [submission, timed]), [['save', false]]);
+            });
+
+            it('asks first, and saves like the button does, for a report of ' + kind, async () => {
+                const page = await openAsking(more);
+                await fill(page, {wind: '5', gust: '6'});
+                await button(page, 'PDF').click();
+                await dialog(page).getByText(words, {exact: true}).waitFor();
+                assert.deepEqual(await buttons(page), ['Cancel', 'Print without saving', 'Save and print']);
+                await answer(page, 'Cancel');
+                assert.deepEqual(backend.bodies('nativeReport'), []);
+                await button(page, 'PDF').click();
+                await answer(page, 'Print without saving');
+                await dialog(page).locator('iframe').waitFor();
+                await answer(page, 'Close');
+                await button(page, 'PDF').click();
+                await answer(page, 'Save and print');
+                await answer(page, 'Save');
+                await dialog(page).locator('iframe').waitFor();
+                const id = await page.evaluate(() => new URL(location.href).searchParams.get('formId'));
+                assert.deepEqual(backend.bodies('nativeReport').map(({token, record: named, set}) => [token, named, set.wind]), [['token-0', null, '5'], [null, id, undefined]]);
+            });
+        }
+
+        it('asks nothing where the package saves before it prints, and prints nothing when a check refuses the save', async () => {
+            const data = pageData(directory('kite-club'), KITE);
+            data.behaviour.commands.report.steps = [{do: 'print', report: 'sheet', selection: 'calm', save: 'changed'}];
+            data.behaviour.checks = [...data.behaviour.checks, {id: 'crewed', severity: 'error', on: ['save'], items: ['line1'], valid: {answered: {item: 'line1'}}, message: 'FAKE who flies?', scope: 'always'}];
+            const page = await openData(data, {assets: directory('kite-club')});
+            await page.evaluate(() => { window.print = () => { document.body.dataset.printed = 'yes'; }; });
+            await fill(page, {wind: '5', gust: '6'});
+            await button(page, 'Print').click();
+            await answer(page, 'Save and print');
+            await page.getByText('FAKE who flies?').first().waitFor();
+            assert.deepEqual([await printed(page), backend.bodies('nativeSave')], [null, []]);
+            await fill(page, {line1: 'FAKE Ash'});
+            await button(page, 'PDF').click();
+            await dialog(page).locator('iframe').waitFor();
+            assert.deepEqual([backend.bodies('nativeSave').length, backend.bodies('nativeReport').at(-1).set], [1, {}]);
+        });
     });
 
     it('prints a long answer in full, also on a page that is not open and in a field that is narrower on paper', async () => {
@@ -3905,6 +4000,7 @@ describe('printing and reports', () => {
         const page = await openKite();
         await fill(page, {wind: '3', gust: '4'});
         await button(page, 'PDF').click();
+        await answer(page, 'Print without saving');
         await dialog(page).getByText('Which pages?').waitFor();
         await answer(page, 'Calm days');
         await dialog(page).locator('iframe').waitFor();
@@ -3915,6 +4011,8 @@ describe('printing and reports', () => {
         assert.equal(await state(page).textContent(), 'Unsaved changes');
         await fill(page, {wind: '30', gust: '31'});
         await button(page, 'PDF').click();
+        await answer(page, 'Print without saving');
+        await dialog(page).getByText('Which pages?').waitFor();
         assert.deepEqual(await dialog(page).getByRole('button').allTextContents(), ['Cancel', 'Front only', 'All pages'], 'a selection without its condition is not offered');
     });
 
@@ -3989,19 +4087,20 @@ describe('printing and reports', () => {
 
     it('names either the open editor or the saved record for a report, never both', async () => {
         const saved = {values: {wind: ['VALUE', '3'], gust: ['VALUE', '4']}, rows: {}};
-        const report = async (page, more) => {
+        const report = async (page, isChanged) => {
             await button(page, 'PDF').click();
+            if (isChanged) await answer(page, 'Print without saving');
             await answer(page, 'Calm days');
             await dialog(page).locator('iframe').waitFor();
             const {token, record: named, set} = backend.bodies('nativeReport').at(-1);
             await answer(page, 'Close');
-            return [token, named, set, ...more ?? []];
+            return [token, named, set];
         };
         const kite = more => openData(pageData(directory('kite-club'), {...KITE, record, answers: saved, ...more}), {assets: directory('kite-club')});
         const page = await kite({});
         assert.deepEqual(await report(page), [null, '7', {}]);
         await fill(page, {wind: '2'});
-        const changed = await report(page);
+        const changed = await report(page, true);
         assert.deepEqual([changed[0], changed[1], changed[2].wind], ['token-0', null, '2']);
         assert.deepEqual(await report(await kite({initial: {remark: ['VALUE', 'FAKE suggested']}, waiting: {remark: ''}})), ['token-0', null, {}], 'the paper shows what the window shows');
     });
@@ -4025,14 +4124,16 @@ describe('printing and reports', () => {
         data.layout.actions.items.push({kind: 'button', command: 'savedReport', label: 'Kept'});
         const page = await openData(data, {assets: directory('kite-club')});
         await fill(page, {wind: '3', gust: '2'});
-        const offered = async name => {
+        const offered = async (name, wanted) => {
             await button(page, name).click();
+            if (wanted) await answer(page, wanted);
             await dialog(page).getByText('The gust is lower than the wind.').waitFor();
             const labels = await dialog(page).getByRole('button').allTextContents();
             await answer(page, 'Cancel');
             return labels;
         };
-        assert.deepEqual(await offered('PDF'), ['Cancel', 'Print anyway']);
+        assert.deepEqual(await offered('PDF', 'Print without saving'), ['Cancel', 'Print anyway']);
+        assert.deepEqual(await offered('PDF', 'Save and print'), ['Cancel', 'Save anyway']);
         assert.deepEqual(await offered('Kept'), ['Cancel', 'Save anyway']);
         assert.deepEqual(await offered('Save'), ['Cancel', 'Save anyway']);
         // A draft may be kept meanwhile, on a slow machine even in this test.
