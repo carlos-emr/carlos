@@ -77,7 +77,7 @@ export async function lookUp(popup) {
     addEventListener('message', onMessage);
     const watch = setInterval(() => { if (popup.closed) finish?.(null); }, 400);
     try {
-        await showDialog({title: say('dialog.choose'), body: [say('open.waiting')], buttons: [{label: say('dialog.cancel'), value: null, focus: true}],
+        await showDialog({title: say('dialog.choose'), body: [say('open.waiting')], buttons: [{label: say('dialog.cancel'), value: null}],
             opened: (dialog, close) => {
                 finish = close;
                 popup.focus();

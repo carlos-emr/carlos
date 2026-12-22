@@ -102,11 +102,11 @@ These facts and results are the number of a person, a practice, a claim or a tel
 ### `measurement.latest@1` (read, `_measurement` r)
 
 In: `types: texts`, `instructions: texts`, `onOrBefore?: date`, `=units?: texts`, `=by?: text`, `=wordings?: rows`.
-Rows: text `type` `value` `otherUnit` `reading` `unit` `instruction` `comments` `id` `time`; date `date` `entered`.
+Rows: text `type` `value` `otherUnit` `reading` `unit` `instruction` `status` `remark` `comments` `id` `time`; date `date` `entered`.
 
 The latest reading of each type, in the order of `types`. `by` is `observed` (default) or `entered`.
 
-`date` and `time` say when it was measured, `entered` on which day it was entered. `time` is `HH:MM:SS`, and `00:00:00` when only the day is known: `measurement.append@1` files a reading so.
+`date` and `time` say when it was measured, `entered` on which day it was entered. `time` is `HH:MM:SS`, and `00:00:00` when only the day is known: `measurement.append@1` files a reading so. Both are missing when the chart does not record them. A zero date counts as none.
 
 Small and capital letters, accents and blanks at the end make no other type, as in the tables of measurements: `"WT"` also reads what an earlier program filed as `Wt`. `type` is always written as in the package.
 
@@ -132,9 +132,11 @@ A type can be named several times, with a different instruction each time. A val
 So a list, a button, a suggestion, a calculation or a point of a plot cannot use the number, and the clinician types the value. A reading whose instruction names no unit, such as `without shoes`, is given as before. `measurement.latest@1` also says it itself: `WT: This reading is in lbs. This box is in kg.` The compiler asks for the other field: a package that reads `value` also has to read `otherUnit`, or `reading` for a type with an empty unit. The same is true of each command by itself, because a step that assigns a missing `value` empties the answer:
 
 ```json
-[{"do": "choose", "from": {"result": "weights"}, "label": {"join": [": ", {"text": {"var": "row", "field": "date"}}, {"var": "row", "field": "reading"}]}, "as": "chosen"},
+[{"do": "choose", "from": {"result": "weights"}, "as": "chosen",
+  "label": {"join": [": ", {"first": [{"text": {"var": "row", "field": "date"}}, "date not recorded"]}, {"var": "row", "field": "reading"}, {"var": "row", "field": "remark"}]}},
  {"do": "alert", "when": {"answered": {"var": "chosen", "field": "otherUnit"}}, "stop": true,
   "message": {"value": {"concat": ["This reading is in ", {"var": "chosen", "field": "otherUnit"}, ". This box is in kg."]}}},
+ {"do": "alert", "when": {"missing": {"var": "chosen", "field": "value"}}, "stop": true, "message": {"value": {"var": "chosen", "field": "remark"}}},
  {"do": "assign", "assign": [{"item": "weight", "value": {"number": {"var": "chosen", "field": "value"}}}]}]
 ```
 
@@ -144,12 +146,42 @@ CARLOS knows the units of weight (`kg`, `g`, `mg`, `µg`, pounds, ounces, stone)
 
 **A reading in another unit is not left out silently.** When the chart has a type only with other instructions, the form opens and the clinician reads both: `The chart has WT only "in lbs", but this form reads it "in kg". It is not shown.` When the operation reads several types, the others are given and this stands beside them. When it reads only this type, the result is `failed` with that text, so that nothing is calculated as if there were no reading.
 
+**The last word of the laboratory counts.** CARLOS files the results of a laboratory with the status that the laboratory gave them. A reading of the clinic has no `status`, and neither has a result of a laboratory that sends none.
+
+| `status` | Codes of the laboratory | What the operation gives |
+|---|---|---|
+| `final` | `F` `U` | The value |
+| `corrected` | `C` | The value, and a `remark`: `This is a corrected result.` |
+| `unfinished` | `P` `I` `R` `S` `O` | The value, and a `remark`: `This laboratory result is not final ("preliminary").` |
+| `withdrawn` | `D` deleted, `W` wrong, `X` not obtainable | No `value`. The `remark` says it: `This result is not offered, because the laboratory marked it as "wrong".` |
+| `unknown` | Any other | The value, and the code as it is stored: `The laboratory gave this result the status "A".` |
+
+When CARLOS recognises a second report as a version of the first, the chart only has the last version. When it does not, both results stay in the chart, and the first one still says `final`. So results of one type and one time are compared, with their units, as soon as one of them is corrected or withdrawn:
+
+| Reports, in the order in which the laboratory sent them | Result that has a `value` | `remark` of the other |
+|---|---|---|
+| final `4.1`, then corrected `3.1` | `3.1` | `This result is not offered, because the laboratory has corrected it to "3.1".` |
+| final `4.1`, then wrong | none | `This result is not offered, because the laboratory later marked it as "wrong".` |
+| final `4.1`, then wrong, then final `2.9` | `2.9` | `This result is not offered, because a later report has "2.9" for the same time.` |
+| corrected `3.1`, then final `2.9` | none | `This result is not offered, because a report has "3.1" for the same time, marked as "corrected", and it is not clear which one counts.` |
+| the order is not known | none | The same |
+
+The order is the date and time in the messages of the laboratory, never the order in which they arrived. It is not known when a message has no such time, or two have the same. A result that is sent again counts from its first time, so a late copy never replaces a correction. Within one report, a corrected result counts instead of a final one, and nothing else is compared: a laboratory that calls one of its results not obtainable stands by the other. A reading of the clinic itself is never held back.
+
+Whether a result of another time is the same one is for the clinician to decide. `measurement.latest@1` gives the latest result that nothing speaks against, and names the others of that day and of later days: `Not offered: 4.1 of 2026-02-03 (the laboratory later marked it as "wrong").`
+
+`remark` has everything that the clinician has to know beside a reading, in whole sentences. The page also shows it as a notice, with the type, the value and the day. The number of a withdrawn result is not in the notice, because it can be the one of another patient. Not everything can be told: CARLOS does not file a result without a value, so a wrong one that has none never reaches the chart.
+
 ### `measurement.history@1` (read, `_measurement` r)
 
 In: `types: texts`, `instructions: texts`, `since?: date`, `until?: date`, `=units?: texts`, `=limit?: decimal`, `=order?: text`, `=wordings?: rows`.
-Rows: text `type` `value` `otherUnit` `reading` `unit` `instruction` `comments` `id` `time`; date `date` `entered`; boolean `more`.
+Rows: text `type` `value` `otherUnit` `reading` `unit` `instruction` `status` `remark` `comments` `id` `time`; date `date` `entered`; boolean `more`.
 
-Dated readings. `types`, `instructions`, `units` and `wordings` are the same as for `measurement.latest@1`, also the fields of a row and what is said about readings that are not shown. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000, by default 200, and always keeps the newest.
+The readings of these types. `types`, `instructions`, `units` and `wordings` are the same as for `measurement.latest@1`, also the fields of a row and what is said about readings that are not shown. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000, by default 200, and always keeps the newest.
+
+**Readings without a date** stand at the end in either order, without `date` and `time`. A list says so in their place, as the example above does. A curve cannot use them, because the age at the reading is not known: `entered` is only the day on which somebody typed it. With `since` or `until` they are left out, and the clinician reads how many: `2 readings without a date are not listed.`
+
+**Results that a laboratory has corrected or taken back** are in the list without a `value`. A package that reads `reading` also has to read `remark`, so that the line of a list says it.
 
 **Readings that belong together**, such as the height and the weight of one visit, have the same `date` and the same `time`. The same day alone is not enough: a child can be weighed twice on it.
 
@@ -158,9 +190,19 @@ Dated readings. `types`, `instructions`, `units` and `wordings` are the same as 
 ### `lab.results@1` (read, `_lab` r)
 
 In: `=codes: texts`, `since?: date`, `until?: date`, `=origin?: text`, `=numeric?: boolean`, `=onePerDay?: boolean`, `=limit?: decimal`.
-Rows: text `id` `code` `value` `unit` `range` `abnormal` `status` `statusText` `labId` `origin` `issue`; date `date`; boolean `more`.
+Rows: text `id` `code` `value` `unit` `range` `abnormal` `status` `statusText` `labId` `origin` `issue` `reason` `reported`; date `date`; boolean `more`.
 
-Finished results of the named tests, oldest first. `status` is `final`, `corrected` or `unknown`. Results that are pending, preliminary, not verified, partial, cancelled or wrong are left out. Several laboratories file no status: the value is then given with `unknown`. `origin` restricts to `reports` or `measurements`. `limit` is 1 to 1000, by default 200. A result that somebody has to look up in the report has an `issue` and no value: `unverified` (the report is also in another chart), `blocked`, `status` (its status is not known, `statusText` has the stored text), `date`, `value` (not a number although `numeric` is asked for) or `several` (one day has different results).
+Finished results of the named tests, oldest first. `status` is `final`, `corrected`, `unknown` or `withdrawn`. Results that are pending, preliminary, not verified or partial are left out. Several laboratories file no status: the value is then given with `unknown`. `origin` restricts to `reports` or `measurements`. `limit` is 1 to 1000, by default 200. A result that somebody has to look up in the report has an `issue` and no value: `unverified` (the report is also in another chart), `blocked`, `status` (its status is not known, `statusText` has the stored text), `date`, `value` (not a number although `numeric` is asked for) or `several` (one day has different results).
+
+A laboratory can correct a result or take it back in another report. Then the last word of the laboratory counts, by the same rules as for `measurement.latest@1`, among the results of one code and one time. The others have no value, but an `issue`:
+
+| `issue` | Meaning | `reason`, a part of a sentence |
+|---|---|---|
+| `replaced` | A corrected or a new result counts instead. It has a row of its own | `the laboratory has corrected it to "3.1"` |
+| `withdrawn` | The laboratory took it back, and there is no other | `the laboratory later marked it as "wrong"`, or `the laboratory marked it as "wrong"` when no result was sent before it |
+| `unclear` | Nobody can tell which one counts. Every one of them has this issue | `a report has "3.1" for the same time, marked as "corrected", and it is not clear which one counts` |
+
+These rows have the number as it was `reported`, only to be shown: `The INR of 2026-02-03 (2.4) is not on the sheet, because the laboratory has corrected it to "3.1".` Only a result that is itself marked as deleted, wrong or not obtainable has none, because its number can be the one of another patient. A package that reads `reported` also has to read `reason`. With `onePerDay`, a replaced result gives way to the one that replaced it.
 
 ### `medication.list@1` (read, `_rx` r)
 
@@ -202,11 +244,13 @@ Immunizations and screenings. `category` is `immunization` or `screening`; `stat
 ### `form.earlier@1` (read, `_form` r)
 
 In: `=form: text`, `=fields: texts`, `=group?: text`, `=distinctBy?: text`, `=changes?: boolean`, `=limit?: decimal`.
-Rows: text `id` `row` `author` `origin` `answer.*`; date `created` `edited`.
+Rows: text `id` `row` `author` `origin` `answer.*`; date `created` `edited`; boolean `withheld`.
 
 Answers of records that the patient already has, of this form or of another installed one, newest first. In a saved record, only those before it. With `group`, one row for each entry of this repeating group. `distinctBy` keeps the newest record of each value. `limit` is 1 to 50 records, by default 1.
 
 `changes` tells how these answers came about. It gives the open version first, or the newest one when none is open; then every earlier version in which one of `fields` differs from the version before it; and the first version of each record. An empty answer and none are the same. Versions with the same day of creation are one record. `limit` counts these rows, and the newest 1000 versions are looked at. It does not go together with `group` or `distinctBy`.
+
+When the patient has other records of this form that the user may not see, every row says `withheld` and the result has a message. When no other row is left, the result is `denied`. A plot that shows values of this operation then says itself, on the page and on paper, that measurements are missing, in the words of the engine: they name no form, and `unavailable` of the package is not used. A form that holds nothing for this patient is never mentioned. A plot shows the message of every other result behind it as well, such as the one about a reading in another unit.
 
 `origin` is that of the revision itself: `carlos` when it was saved here with a native form, the name of a verified import such as `oscar19`, or `unknown`, also for the earlier pages of CARLOS.
 

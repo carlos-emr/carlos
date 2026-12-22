@@ -56,7 +56,7 @@ A record is identified by `RecordRef(source, id)`: `source` is the inventory key
 
    A `date`, `datetime` or `time` column without NULL has no value for "not answered". Without a rule an empty answer is refused there ("cannot be left empty"), also in a new record. A stored `0000-00-00` stays as it is until somebody enters a date.
 
-   A yes or no question that nobody has answered is never stored as No on its own. Without a rule the column gets NULL. A column that cannot be NULL needs both `unset` and `cleared` in the package, for example `"zero"`, and the form is not available before.
+   A yes or no question that nobody has answered is never stored as No on its own. Without a rule the column gets NULL. A column that cannot be NULL needs both `unset` and `cleared` in the package, for example `"zero"`, and the form is not available before. `"zero"` belongs to a yes or no question only, and the compiler refuses it everywhere else: a 0 in a box for a number would look like an answer that somebody gave. So a number needs a column that can be NULL.
 
    A text that is too long is refused with its length and the limit. Some columns, for example `text`, have their limit in bytes, and there an accented letter counts more than once.
 
@@ -103,7 +103,19 @@ A calculation has more rules:
 | New record | The answer stays missing, never zero, with the same question |
 | An input of the calculation is missing | This is not a failure. The declared empty result applies |
 
-**A stored answer that its question cannot express** (`UNREPRESENTED`, a 7 in a tick box for example) has no value in an expression. For a calculation or a check that is not the same as an empty answer: a score without it would be too low, and would change by itself with the next edit. So a calculation that reads one, directly, through a derived value or through another result, follows the table above, and a check that reads one asks with `unchecked:<check id>`. Removing or replacing the answer counts as a change of the input. Conditions of questions, pages, copies and requirements read it as an empty answer, so what is visible stays as it was.
+**A stored answer that its question cannot express** (`UNREPRESENTED`, a 7 in a tick box for example) has no value in an expression. For a calculation or a check that is not the same as an empty answer: a score without it would be too low, and would change by itself with the next edit. So a calculation that reads one, directly, through a derived value or through another result, follows the table above, and a check that reads one asks with `unchecked:<check id>`. Removing or replacing the answer counts as a change of the input.
+
+A condition that reads such an answer is not known either, so nothing is hidden, demanded, locked or copied because of it:
+
+| Condition of | What happens while the answer cannot be read |
+|---|---|
+| A page, or a question (`show`, `enable`) | It is shown and can be answered. Nothing is cleared |
+| A requirement (`require`) | The save asks with `required:<linkId>`, and does not demand the answer |
+| `lock` | The question is open |
+| An element of the layout with `when` | It is shown if there is a question in it. Words without a question follow the condition as if the answer were empty, so that no sentence claims what nobody knows |
+| A copy | Nothing is copied, not by a later copy to the same question either, and the question can be answered |
+
+The opening of a saved record says so in a notice that names the questions and the targets of the copies. As soon as the clinician answers the deciding question the condition is known: then a copy begins, and an answer whose question does not belong to the form is cleared if the rule clears, as after a change from Yes to No. A question with `required` on such a page has to be answered before the form is completed, as on every page that is shown. A rule that reads the text of the answer (`written`) is certain. Prefills, commands and operations still read such an answer as an empty one, except where an operation or an effect needs it.
 
 An entry in the chart that is made of such an answer, or whose `when` reads it, is asked about with `effect:<id>`, and the question is named. Confirmed, the answers are saved without the entry. Only where the operation can do without that input, and the input would be empty, the entry is made, and `notices` says which answer is missing in it. A write that a command starts is refused instead, because nothing can be confirmed there.
 
@@ -140,7 +152,7 @@ A `page` or `offered` prefill is shown but is not part of a save until the clini
 
 A `live` question shows the value of the chart at every opening for editing, in a new record as well as in a saved one, and the save stores it. It needs no prefill beside it.
 
-What an opening shows on top of a saved record never reaches the rows of a repeating group, and a `live` value is no edit. So the compiler refuses a `live` question that an automatic calculation or a copy reads, and a `page` prefill that a calculation or copy in a repeating group reads. Otherwise the record would hold a new value beside the result of the old one, and nobody would be told. A calculation with `"mode": "command"` can read both.
+What an opening shows on top of a saved record never reaches the rows of a repeating group, and a `live` value is no edit. So the compiler refuses a `live` question that an automatic calculation or a copy reads, and a `page` prefill that a calculation or copy in a repeating group reads. Otherwise the record would hold a new value beside the result of the old one, and nobody would be told. A calculation with `"mode": "command"` can read both, and what reads only its result can follow it, because that result stays as it is until somebody asks for a new one.
 
 A chart value that is longer than its question allows is shortened only if the package says so (`overflow`), or when nobody can edit the question. The page then names the question, also when the value was left out. **A number that stands for a person, a practice or a telephone is never shortened**, because a part of it is the number of somebody else, and neither is a code of a list: [operations.md](operations.md#numbers-and-codes) lists them. The compiler follows such a number through expressions, derived values, questions, rows and variables. It refuses `cut` and `ellipsis` for a prefill that reads one, and a `slice` of it wherever the result is shown, assigned or stored; `part` is for a part that is meant, such as an area code ([expressions](expressions.md)). With `blank` the answer stays empty, the page names the question whose number has to be written by hand, and the paper has no part of it. The same happens to such a number of a `live` question that does not fit, also when the record holds an older one: the older number would stand beside the name of today. A record that holds the shortened text does not differ from the chart. In a copy that nobody can edit, a character that the column cannot hold becomes `?`, and the page names the question; what the clinician types is refused instead.
 
@@ -275,6 +287,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "initial": {"linkId": ["VALUE", "prefilled, not yet saved"]},
  "waiting": {"linkId": "page-1, or empty when it has to be confirmed"},
  "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"], "unreadable": ["linkId whose stored text is damaged"],
+ "storedTexts": {"linkId of a date": "1/6/2026, as the record holds it with a month or day of one digit"},
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
  "links": {"name": {"url": "", "width": 800, "height": 600}}, "denied": ["name of an operation"],
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],

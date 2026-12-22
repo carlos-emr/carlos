@@ -18,7 +18,7 @@
  * https://github.com/carlos-emr/carlos
  */
 import {Commands} from './commands.js';
-import {el} from './dom.js';
+import {el, isHeldPress} from './dom.js';
 import {say, useMessages} from './messages.js';
 import {FormModel} from './model.js';
 import {Session} from './session.js';
@@ -38,6 +38,11 @@ export function openForm(data, main) {
     const view = new FormView(data, model, main);
     const session = new Session(data, model, view);
     const commands = session.commands = new Commands(data, model, view, session);
+    addEventListener('keydown', event => {
+        if (!isHeldPress(event)) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+    }, true);
     view.open(commands);
     session.start();
     const {initialFocus} = data.behaviour?.lifecycle ?? {};

@@ -155,10 +155,12 @@ Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2
        src/test/java/io/github/carlos_emr/carlos/form/model/Rourke2017ChoicesUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletLabCoverageUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/FrmPDFServletNewbornUnitTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/pdfservlet/GrowthChartWithheldUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/structured/*.java
        src/test/java/io/github/carlos_emr/carlos/form/util/JasperTextGuardUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/Rourke2017PdfReportIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/RourkeJasperChoicesIntegrationTest.java
+       src/test/java/io/github/carlos_emr/carlos/form/util/RourkeTextSizeUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/form/util/RourkeVisitNotesIntegrationTest.java
        src/test/java/io/github/carlos_emr/carlos/hospitalReportManager/view/HrmReportDisplay2ActionUnitTest.java
        src/test/java/io/github/carlos_emr/carlos/integration/hrm/dao/HrmPollingDaoUnitTest.java

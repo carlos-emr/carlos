@@ -39,7 +39,8 @@ public record FiledReadings(FormOperation latest, FormOperation history) {
         when(chart.getMeasurementByType(any(), anyInt(), anyList())).thenAnswer(call ->
                 List.of(readings).stream().filter(reading -> call.<List<String>>getArgument(2).contains(reading.getType())).toList());
         var details = mock(MeasurementsExtDao.class);
-        return new FiledReadings(new MeasurementLatestOperation(security, chart, details), new MeasurementHistoryOperation(security, chart, details));
+        return new FiledReadings(new MeasurementLatestOperation(security, chart, details, mock(ReportedLabResults.class)),
+                new MeasurementHistoryOperation(security, chart, details, mock(ReportedLabResults.class)));
     }
 
     public static Measurement reading(int id, String type, String value, String instruction, String day) {

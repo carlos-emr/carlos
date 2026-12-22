@@ -19,18 +19,31 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import java.nio.charset.StandardCharsets;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
+import java.util.Base64;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.regex.Pattern;
 import javax.sql.DataSource;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
 
 /**
- * Results that a British Columbia laboratory reported straight into the {@code hl7_*} tables, whatever their status.
- * Installations of other provinces do not have these tables.
+ * What laboratories reported. The results of a British Columbia laboratory stand in the {@code hl7_*} tables, whatever their status, and
+ * installations of other provinces do not have these tables. Other laboratories send messages, from which CARLOS files measurements.
  */
 @Component
 class ReportedLabResults {
@@ -43,6 +56,12 @@ class ReportedLabResults {
         }
     }
 
+    /** The beginning of a message is enough, because a report can be large. */
+    private static final String MESSAGES = "SELECT lab_id, LEFT(message, 2000) FROM hl7TextMessage WHERE lab_id IN (:reports)";
+    /** A day alone does not tell which of two reports is the later one. */
+    private static final Pattern MINUTE = Pattern.compile("(\\d{12})(\\d{2})?.*");
+    private static final DateTimeFormatter SECOND = DateTimeFormatter.ofPattern("uuuuMMddHHmmss", Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
+    private static final String REPORTS = "SELECT message_id, MAX(date_time_of_message) FROM hl7_msh WHERE message_id IN (:reports) GROUP BY message_id";
     private static final String QUERY = """
             SELECT x.obx_id, p.message_id, x.observation_identifier, x.observation_date_time, x.observation_results, x.units,
                    x.reference_range, x.abnormal_flags, x.observation_result_status,
@@ -71,6 +90,48 @@ class ReportedLabResults {
                 row.getObject("observation_date_time", LocalDateTime.class), row.getString("observation_results"), row.getString("units"),
                 row.getString("reference_range"), row.getString("abnormal_flags"), row.getString("observation_result_status"),
                 row.getString("message_id"), row.getBoolean("shared")));
+    }
+
+    /** When the reports that {@link #read} names were sent. One without a readable time is missing. */
+    Map<String, LocalDateTime> reports(Set<String> reports) {
+        return times(REPORTS, reports, row -> row.getObject(2, LocalDateTime.class));
+    }
+
+    /** When the messages were sent from which CARLOS filed measurements. One without a readable time is missing. */
+    Map<String, LocalDateTime> messages(Set<String> reports) {
+        return times(MESSAGES, reports, row -> sent(row.getString(2)));
+    }
+
+    private interface Time {
+        LocalDateTime of(ResultSet row) throws SQLException;
+    }
+
+    private Map<String, LocalDateTime> times(String query, Set<String> reports, Time time) {
+        var numbers = reports.stream().filter(report -> report.matches("\\d{1,9}")).map(Integer::valueOf).toList();
+        var times = new HashMap<String, LocalDateTime>();
+        if (numbers.isEmpty()) return times;
+        database.query(query, new MapSqlParameterSource("reports", numbers), row -> {
+            var sent = time.of(row);
+            if (sent != null && sent.getYear() > 1) times.put(row.getString(1), sent);
+        });
+        return times;
+    }
+
+    /** The seventh field of the first segment, which also names the character between the fields. */
+    private static LocalDateTime sent(String stored) {
+        if (stored == null) return null;
+        // Some are stored in lines, and four letters belong together.
+        var letters = StringUtils.deleteWhitespace(stored);
+        try {
+            var message = new String(Base64.getDecoder().decode(letters.substring(0, letters.length() - letters.length() % 4)), StandardCharsets.ISO_8859_1);
+            int start = message.indexOf("MSH") + 3;
+            if (start < 3 || start == message.length()) return null;
+            var fields = message.substring(start).split(Pattern.quote(message.substring(start, start + 1)), 8);
+            var time = MINUTE.matcher(fields.length > 6 ? fields[6] : "");
+            return time.matches() ? LocalDateTime.parse(time.group(1) + Objects.requireNonNullElse(time.group(2), "00"), SECOND) : null;
+        } catch (IllegalArgumentException | DateTimeParseException _) {
+            return null;
+        }
     }
 
     private boolean exists() {

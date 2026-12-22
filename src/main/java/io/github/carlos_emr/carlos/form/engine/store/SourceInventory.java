@@ -298,7 +298,7 @@ public class SourceInventory {
                 Write.valueOf(row.getString("write_mode").toUpperCase(Locale.ROOT)), frozen ? row.getInt("high_water_id") + 1 : 0);
     }
 
-    private static Relation relation(JsonNode relation) {
+    static Relation relation(JsonNode relation) {
         return new Relation(text(relation, "table"), text(relation, "id"), text(relation, "patient"), text(relation, "owner"), text(relation, "created"),
                 text(relation, "edited"), text(relation, "author"), texts(relation.path("match")));
     }

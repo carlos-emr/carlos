@@ -106,9 +106,14 @@ public class PlanEvaluator {
         }
     }
 
-    /** The first copy into this place that applies decides its answer. */
+    /** The first copy into this place that applies decides its answer. While nobody can tell whether one applies, no later one takes its place. */
     private static Behaviour.Copy active(Evaluation work, FormContext context, List<Behaviour.Copy> copies, Place target) {
-        return copies.stream().filter(copy -> new Condition(work, context, copy.when(), false).holds(target)).findFirst().orElse(null);
+        for (Behaviour.Copy copy : copies) {
+            var condition = new Condition(work, context, copy.when(), false);
+            if (condition.unknown(target) != null) return null;
+            if (condition.holds(target)) return copy;
+        }
+        return null;
     }
 
     private static void clearWhatNoLongerApplies(Evaluation work) {
@@ -491,6 +496,36 @@ public class PlanEvaluator {
                 .filter(place -> !work.question(place).isUnrecorded(work.now(place).text())).map(Place::item).distinct().toList();
     }
 
+    /** Questions and lists that are in the form only because a stored answer that decides about them cannot be read. */
+    Set<String> undecided(FormContext context) {
+        var work = Evaluation.of(context);
+        Set<Place> outside = notApplicable(context, true);
+        var found = new LinkedHashSet<String>();
+        for (FormPlan.Page page : work.plan().pages()) {
+            if (work.unknown(page.when(), null) != Missing.UNREADABLE) continue;
+            work.plan().questions().values().stream().filter(question -> page.id().equals(question.page()) && !question.isHidden())
+                    .map(question -> question.group() == null ? question.linkId() : question.group()).filter(item -> !outside.contains(Place.of(item))).forEach(found::add);
+        }
+        for (Behaviour.Dependency dependency : work.plan().behaviour().dependencies()) {
+            if (dependency.effect() != Effects.SHOW && dependency.effect() != Effects.ENABLE) continue;
+            dependency.items().stream().filter(item -> isUndecided(work, dependency.when(), item, outside)).forEach(found::add);
+        }
+        return found;
+    }
+
+    /** Questions that a copy may have to fill, when a stored answer that decides about it cannot be read. */
+    Set<String> undecidedCopies(FormContext context) {
+        var work = Evaluation.of(context);
+        Set<Place> outside = notApplicable(context, true);
+        return work.plan().behaviour().copies().stream().filter(copy -> isUndecided(work, copy.when(), copy.to(), outside))
+                .map(Behaviour.Copy::to).collect(Collectors.toCollection(LinkedHashSet::new));
+    }
+
+    private static boolean isUndecided(Evaluation work, Expression when, String item, Set<Place> outside) {
+        List<Place> places = work.plan().groups().containsKey(item) ? List.of(Place.of(item)) : work.places(item);
+        return places.stream().anyMatch(place -> !outside.contains(place) && work.unknown(work.current(), when, place.row()) == Missing.UNREADABLE);
+    }
+
     /** Questions outside the form as it is answered now. {@code disabled}: include those that are shown but not enabled. */
     private static Set<Place> notApplicable(FormContext context, boolean disabled) {
         var work = Evaluation.of(context);
@@ -621,7 +656,7 @@ public class PlanEvaluator {
         private final boolean otherwise;
         private final Map<String, Boolean> known = new HashMap<>();
 
-        /** @param otherwise what counts when chart information that the condition needs could not be read */
+        /** @param otherwise what counts when chart information or a stored answer that the condition needs could not be read */
         private Condition(Evaluation work, FormContext context, Expression when, boolean otherwise) {
             this.work = work;
             this.context = context;
@@ -630,7 +665,7 @@ public class PlanEvaluator {
         }
 
         private Missing unknown(Place place) {
-            return work.unavailable(context, when, place.row());
+            return work.unknown(context, when, place.row());
         }
 
         private boolean holds(Place place) {

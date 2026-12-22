@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.AppointmentManager;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -194,10 +195,21 @@ class ChartFactsTest {
         assertThat(facts.read(fixture.saved(), names)).isEmpty();
     }
 
+    /** Whoever wants imported notes with their lines would otherwise get them on one line, and nothing would say why. */
+    @Test
+    void shouldFail_whenASettingOfTheUserCannotBeRead() {
+        assertThat(read("user.setting.consultation_req_paste_fmt")).isNull();
+        when(preferences.getProp(OperationFixture.USER, "consultation_req_paste_fmt")).thenThrow(new IllegalStateException("FAKE failure"));
+
+        assertThatThrownBy(() -> read("user.setting.consultation_req_paste_fmt")).isInstanceOf(IllegalStateException.class);
+    }
+
     @Test
     void shouldReadNamedSettings_exceptCredentials() {
         site.putAll(Map.of("clinic_code", " 77 ", "FAKE-new.setting", "x", "db_password", "secret"));
-        when(preferences.getStringValue(OperationFixture.USER, "consultation_req_paste_fmt")).thenReturn("multi");
+        var paste = new UserProperty();
+        paste.setValue("multi");
+        when(preferences.getProp(OperationFixture.USER, "consultation_req_paste_fmt")).thenReturn(paste);
 
         assertThat(facts.type("site.setting.clinic_code")).isEqualTo(ValueType.TEXT);
         assertThat(read("site.setting.clinic_code")).isEqualTo("77");
