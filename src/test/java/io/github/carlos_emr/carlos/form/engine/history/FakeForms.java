@@ -126,7 +126,12 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     }
 
     public ChartHistory history() {
-        return new ChartHistory(this, availability(), this, access(), registry, merges, () -> province);
+        return history(availability(), this);
+    }
+
+    /** The history of a site whose records are somewhere else, for example in a database. */
+    public ChartHistory history(FormAvailability available, RecordDirectory directory) {
+        return new ChartHistory(this, available, directory, access(), registry, merges, () -> province);
     }
 
     public ChartForms chart() {

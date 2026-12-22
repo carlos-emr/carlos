@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.store.DraftStore;
 import io.github.carlos_emr.carlos.form.engine.store.DraftStore.Draft;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -68,7 +69,7 @@ public class DraftService {
 
     /** Keeps the changes of an open editor, or removes them when the patch is empty. */
     @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
-    public void keep(Editor editor, AnswerPatch patch) throws FormRefusal {
+    public void keep(LoggedInInfo user, Editor editor, AnswerPatch patch) throws FormRefusal {
         Opening opening = editor.opening();
         FormPlan plan = opening.plan();
         RecordRef base = opening.record() == null ? null : opening.record().ref();
@@ -78,6 +79,7 @@ public class DraftService {
             return;
         }
         if ("off".equals(plan.behaviour().lifecycle().autosave())) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
+        records.requireUsable(plan, user, opening.language());
         // A late draft must not come back after its answers were saved.
         if (editor.superseded()) throw new FormRefusal(Code.STALE, messages.engine(opening.language(), "refusal.stale"));
         boolean known = patch.values().keySet().stream().allMatch(item -> plan.questions().containsKey(item) && plan.questions().get(item).group() == null)

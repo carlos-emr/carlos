@@ -136,6 +136,12 @@ public class RecordLoader {
         return catalog.releaseProblem(plan.manifest()).map(problem -> problem.in(user.getLocale(), plan.title()).clinical());
     }
 
+    /** @throws FormRefusal when an editor that is still open belongs to a release with which nothing can be saved */
+    void requireUsable(FormPlan plan, LoggedInInfo user, String language) throws FormRefusal {
+        Optional<String> problem = onlyReadable(plan, user);
+        if (problem.isPresent()) throw new FormRefusal(Code.UNAVAILABLE, messages.engine(language, "refusal.release") + " " + problem.get());
+    }
+
     /** Checked again inside the transaction of a save, with the author of the locked record. */
     boolean mayWrite(LoggedInInfo user, int demographicNo, FormPlan plan, StoredRecord base) {
         FormAccess.Chart rights = access.chart(user, demographicNo);

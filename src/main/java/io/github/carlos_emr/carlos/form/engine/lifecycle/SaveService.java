@@ -117,10 +117,7 @@ public class SaveService {
         var known = ledger.receipt(receipt);
         if (known.isPresent()) return replay(editor, known.get(), command, submission, request);
         if (editor.superseded()) throw refusal(opening, Code.STALE, "refusal.stale");
-        var problem = records.onlyReadable(plan, user);
-        if (problem.isPresent()) {
-            throw new FormRefusal(Code.UNAVAILABLE, messages.engine(opening.language(), "refusal.release") + " " + problem.get());
-        }
+        records.requireUsable(plan, user, opening.language());
         StoredRecord base = lock(user, opening);
         return append(user, editor, request, submission, receipt, command, base);
     }

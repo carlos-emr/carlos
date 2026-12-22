@@ -19,9 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.edit;
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.one;
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.values;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.one;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -73,8 +73,8 @@ class RecordOpenerUnitTest {
                "lifecycle": {"autosave": {"mode": "draft"}}},
              "reports": {"reports": {"print": {}}}}
             """;
-    private final MemorySite site = new MemorySite();
-    private MemorySite.FakeOperation orderer;
+    private final FakeClinic site = new FakeClinic();
+    private FakeClinic.FakeOperation orderer;
 
     private FormPlan install(String capture, String extra) {
         return site.install(PlanReader.of(TEMPLATE.replace("CAPTURE", capture).replace("EXTRA", extra), "c".repeat(64)));
@@ -98,7 +98,7 @@ class RecordOpenerUnitTest {
     }
 
     private OpenRequest request(String record, String entry, String page, Integer appointment, Map<String, String> parameters) {
-        return new OpenRequest(FORM, MemorySite.PATIENT, record, null, entry, page, appointment, parameters, false);
+        return new OpenRequest(FORM, FakeClinic.PATIENT, record, null, entry, page, appointment, parameters, false);
     }
 
     private static List<String> texts(OpenedForm opened) {
@@ -175,13 +175,13 @@ class RecordOpenerUnitTest {
     void shouldKeepTheStoredClinician_whenAnotherUserEditsTheOrder() throws FormRefusal {
         site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE").page("page-1"));
         site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE second").page("page-1"));
-        site.user = MemorySite.user("202", 22);
+        site.user = FakeClinic.user("202", 22);
         orderer.calls.clear();
 
         OpenedForm two = site.open(FORM, "2");
         OpenedForm stale = site.open(FORM, "1");
-        open(new OpenRequest(FORM, MemorySite.PATIENT, "2", null, null, null, null, Map.of(), true));
-        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, MemorySite.PATIENT, "2", null, null, null, "print", null));
+        open(new OpenRequest(FORM, FakeClinic.PATIENT, "2", null, null, null, null, Map.of(), true));
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, "2", null, null, null, "print", null));
         site.lifecycle.invoke(site.user, site.session, two.token(), "orderer", Map.of(), null);
 
         // Every call named the record, so the operation for a new order refused each time.
@@ -224,7 +224,7 @@ class RecordOpenerUnitTest {
         site.save(edit(site.open(FORM, null).token()).set("note", "FAKE one"));
 
         assertThat(site.open(FORM, null).record()).isNull();
-        assertThatThrownBy(() -> site.lifecycle.open(site.user, site.session, new OpenRequest(FORM, MemorySite.OTHER_PATIENT, "latest", null, null, null, null, Map.of(), false)))
+        assertThatThrownBy(() -> site.lifecycle.open(site.user, site.session, new OpenRequest(FORM, FakeClinic.OTHER_PATIENT, "latest", null, null, null, null, Map.of(), false)))
                 .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.NOT_FOUND));
     }
 
@@ -247,8 +247,8 @@ class RecordOpenerUnitTest {
 
     @Test
     void shouldUseAnAppointment_onlyOfThisPatient() throws FormRefusal {
-        site.appointment(5, MemorySite.PATIENT);
-        site.appointment(6, MemorySite.OTHER_PATIENT);
+        site.appointment(5, FakeClinic.PATIENT);
+        site.appointment(6, FakeClinic.OTHER_PATIENT);
         open(request("new", null, null, 5, Map.of()));
         open(request("new", null, null, 6, Map.of()));
 
@@ -275,7 +275,7 @@ class RecordOpenerUnitTest {
 
         site.facts.remove("patient.name");
         assertThat(site.open(FORM, "1").initial()).containsEntry("name", Answer.NULL);
-        assertThat(open(new OpenRequest(FORM, MemorySite.PATIENT, "1", null, null, null, null, Map.of(), true)).initial()).isEmpty();
+        assertThat(open(new OpenRequest(FORM, FakeClinic.PATIENT, "1", null, null, null, null, Map.of(), true)).initial()).isEmpty();
     }
 
     @Test
@@ -333,6 +333,11 @@ class RecordOpenerUnitTest {
         assertThat(opened.record()).isNotNull();
         assertThat(texts(opened)).singleElement().asString().contains("was withdrawn");
         assertThat(site.refused(edit(before).set("note", "FAKE more")).code()).isEqualTo(Code.UNAVAILABLE);
+        assertThatThrownBy(() -> draft(before, "note", "FAKE more")).isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE));
+        assertThatThrownBy(() -> site.lifecycle.invoke(site.user, site.session, before, "orderer", Map.of(), null))
+                .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE));
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, "1", null, null, null, "print", null));
+        assertThat(site.printed).hasSize(1);
     }
 
     @Test
@@ -357,7 +362,7 @@ class RecordOpenerUnitTest {
         site.session.invalidate();
 
         OpenedForm mine = site.lifecycle.open(site.user, new MockHttpSession(), request("new", null, null, null, Map.of()));
-        OpenedForm other = site.lifecycle.open(MemorySite.user("202", 22), new MockHttpSession(), request("new", null, null, null, Map.of()));
+        OpenedForm other = site.lifecycle.open(FakeClinic.user("202", 22), new MockHttpSession(), request("new", null, null, null, Map.of()));
 
         assertThat(mine.draft().values()).isEqualTo(values("note", "FAKE unsaved"));
         assertThat(mine.initial()).doesNotContainKey("note");
