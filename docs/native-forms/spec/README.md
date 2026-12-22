@@ -31,6 +31,7 @@ Three version numbers are independent: the specification (`1.0.0`), the clinical
 * `choice` options are `valueCoding` with system, code and display. The code is what is stored.
 * `string`/`text` with `controls.<linkId>.date` or `.number` is an original free-text column that normally holds a date or number. Any stored text is kept and shown. Such a date is typed, shown and stored with `order` (default `year-first`) and the separator `/` (default) or `-`. A `date` question can be typed and shown in the same ways, with `-` as the default, and is always stored as `yyyy-MM-dd`. `accept` of a text is `date`, `partial` (also a year, or a year and a month) or `text` (anything). For the last two `writes` is what the calendar enters instead of a full date, for example `MMM yyyy`.
 * `text` is the name of the question in messages, on generated pages and on paper. A question without it is called by the `label` of its control, which can have a translation, and otherwise by its `linkId`.
+* A column for whole numbers, decimal numbers or dates needs a question of type `decimal` or `date`: it would refuse other typed text only at the save. The compiler sees this when the field states its `codec`. It does not know the live columns, so an author compares the others with the table.
 * `maxLength` belongs to the question, not to its control. `counter` only shows how much room the paper has.
 
 ### Layout
@@ -103,7 +104,7 @@ A launch parameter is `text`, `integer`, `boolean` or `date`; the value in an en
 
 ## Compilation
 
-The compiler refuses a package before it is served, with the file, JSON pointer and rule that failed and no clinical content. Besides the schemas it checks: digests and the complete file list; one owner per answer; every reference (question, command, operation, message, asset, page, plot, report); expression types; argument types at each use of a command; dependency cycles among calculations, derived values and copies; that the operations and the site and user settings in use equal `requires.operations` and `requires.settings`; that every question has a storage field, or none does for the generic backend; that every question is printed, listed as `unplaced`, or the report is a document sheet that contains it; bounded work.
+The compiler refuses a package before it is served, with the file, JSON pointer and rule that failed and no clinical content. Besides the schemas it checks: digests and the complete file list; one owner per answer; every reference (question, command, operation, message, asset, page, plot, report); expression types; argument types at each use of a command; dependency cycles among calculations, derived values and copies; that the operations and the site and user settings in use equal `requires.operations` and `requires.settings`; that every question has a storage field, or none does for the generic backend; that a prefilled text with a `maxLength` says with `overflow` what happens to a longer value when the clinician cannot edit it; that every question is printed, listed as `unplaced`, or the report is a document sheet that contains it; bounded work.
 
 A locale file cannot use a name below `form.engine.`: those messages belong to CARLOS.
 
@@ -113,7 +114,7 @@ A locale file cannot use a name below `form.engine.`: those messages belong to C
 |---|---|---|
 | Package | 64 MiB, 256 files besides the manifest | `LIMIT` |
 | File | 16 MiB, JSON 60 levels deep, a number with 400 decimals | `LIMIT` |
-| Image | 50 million pixels | `LIMIT` |
+| Image | 34 million pixels, a Letter page at 600 dpi | `LIMIT` |
 | Pages | 64 | `SCHEMA` |
 | Questions | 10,000 | `LIMIT` |
 | Rows of a repeating group | 50, or up to 1,000 as the group states | an edit by the server, `SCHEMA` above 1,000 |
