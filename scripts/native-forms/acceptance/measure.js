@@ -81,8 +81,8 @@ function without(list, other, key = word => word) {
     return list.filter(word => { const n = left.get(key(word)) || 0; left.set(key(word), n - 1); return n <= 0; });
 }
 
-/** Whether a comma stands in the same piece of markup as its neighbours is not visible. */
-const atCommas = words => words.flatMap(word => word.split(/(,)/).filter(Boolean));
+/** Parts of a word: "Part1" and "Part 1", "Abn./Delayed" and "Abn./ Delayed" or a comma in its own piece of markup are the same words. */
+const parts = words => words.flatMap(word => word.match(/[,<>≥≤]|\d+[.):]*|[^\d,<>≥≤/]+\/?|\//gu) || []);
 
 /** Misspelled words of the pages of OSCAR 19 that original CARLOS had corrected. Only other spellings of one word belong here. */
 const CORRECTED = {abormalities: 'abnormalities', childern: 'children', developemnt: 'development', dialated: 'dilated', erthromycin: 'erythromycin', evalution: 'evaluation',
@@ -100,7 +100,12 @@ const LISTED = 400;
  * wrong page can look plausible. isOther: too little is shared for these to be two versions of one page.
  */
 function comparePages(one, other) {
-    const [before, after] = [one, other].map(side => ({questions: side.questions, words: joined(atCommas(side.words))}));
+    // An answer with a double quote ends the original markup early; what follows it stands on the page as text.
+    const isMarkup = word => /^(?:\/>|@oscar\.formDB|[^\s"]*")$/.test(word);
+    const [before, after] = [one, other].map(({questions, words}) => {
+        const broken = words.some(word => word.startsWith('/>')), text = broken ? words.filter(word => !isMarkup(word)).map(word => word.replace(/^\/>/, '')) : words;
+        return {questions, words: joined(parts(text)), markup: broken ? words.filter(isMarkup) : []};
+    });
     const findings = [], add = (kind, expected, actual) => findings.push({check: 'page', control: kind, kind: 'different', expected, actual});
     const heading = side => side.words.slice(0, 4).join(' ');
     if (heading(before) !== heading(after)) add('heading', heading(before), heading(after));
@@ -113,11 +118,9 @@ function comparePages(one, other) {
         if (kind === 'words') {
             // Another spelling of the same word is listed apart, so that it cannot hide a word with another meaning.
             const [other, others] = [without(lost, added, sameWord), without(added, lost, sameWord)].map(words => words.filter(sameWord));
-            // An answer with a double quote ends the original markup early; what follows it stands on the page as text.
-            const isMarkup = word => /^(?:\/>|@oscar\.formDB|[^\s"]*")$/.test(word), behind = other.includes('/>') ? other.filter(isMarkup) : [];
             list('spelling', without(lost, other), without(added, others));
-            list('markup', behind, []);
-            list('words', without(other, behind), others);
+            list('markup', before.markup, after.markup);
+            list('words', other, others);
         } else list(kind, lost, added);
         const smaller = Math.min(before[kind].length, after[kind].length), larger = Math.max(before[kind].length, after[kind].length);
         isOther ||= larger > 0 && (before[kind].length - lost.length) * 2 < (smaller || larger);

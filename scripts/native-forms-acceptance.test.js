@@ -340,6 +340,16 @@ test('a rule for a place on paper takes only the words that stand there', () => 
     assert.deepEqual(marked.map(f => [f.differenceId, f.actual.words.map(w => w.text)]), [['COR-1', ['second', 'line']], [undefined, ['dose']]]);
 });
 
+test('a rule for captions takes only its own words of a page, and all of them', () => {
+    const page = (first, second) => ({check: 'page', control: 'words', kind: 'different', expected: {only: first.length, of: 9, first}, actual: {only: second.length, of: 9, first: second}});
+    const rules = [{id: 'A01', programs: ['old'], checks: ['page'], texts: [['<'], ['BELOW']]}], mark = found => applyIntended(found, {workflow: 'F01', programs: ['old']}, rules);
+    const marked = mark([page(['Yes', '<'], ['BELOW', 'No'])]), seen = list => list.map(f => [f.differenceId, f.expected.first, f.actual.first]);
+    assert.deepEqual(seen(marked), [['A01', ['<'], ['BELOW']], [undefined, ['Yes'], ['No']]]);
+    assert.deepEqual(seen(mark(marked.map(({differenceId, ...finding}) => finding))), seen(marked), 'the same result when the stored findings are judged again');
+    assert.deepEqual(seen(mark([page(['<'], ['ABOVE'])])), [[undefined, ['<'], ['ABOVE']]], 'half of a caption is no caption');
+    assert.deepEqual(seen(mark([page(['<'], ['BELOW'])])), [['A01', ['<'], ['BELOW']]]);
+});
+
 test('an answer counts as kept on a page that nobody opened, if the page shows what is stored', () => {
     const page = {pages: {two: {reopened: {day: '22/12/2026'}}}, record: {row: {day: '2026-12-22'}}}, other = {...page, record: {row: {day: '2026-07-15'}}};
     assert.equal(checks.heldAsTyped(page, 'reopened', 'day'), true);

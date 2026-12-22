@@ -70,7 +70,8 @@ function listedWords({expected, actual}) {
  * In a comparison, `becomes: "typed"` asks that the second program holds exactly the answer that was given; other expected values stand in `actual`.
  * `was: "typed"` asks it of the first program, for a mistake that only the second of two originals makes. Such a rule names the pair as its program.
  * `at` names places on paper as [page, x from, x to, y from, y to] in points. The words that stand there become a finding of their own, so that the
- * rest of the paper is judged without them.
+ * rest of the paper is judged without them. `texts` does the same for the words of a page: [words of the first, words of the second program]. All of
+ * them must be among the differing words.
  */
 function applyIntended(findings, {workflow, programs, kind}, rules = [...require('./intended.json'), ...kept.rules]) {
     const matches = (pattern, value) => !pattern || new RegExp(`^(?:${pattern})$`).test(value && typeof value === 'object' ? JSON.stringify(value) : String(value));
@@ -78,11 +79,22 @@ function applyIntended(findings, {workflow, programs, kind}, rules = [...require
             matches(r.expected, finding.expected) && matches(r.actual, finding.actual) &&
             (!r.words || words.length > 0 && words.every(word => matches(r.words, word))) && (!r.pins || r.pins.includes(fingerprint(finding))) && (!r.checks || r.checks.includes(finding.check)) && (!r.kinds || r.kinds.includes(finding.kind)) &&
             matches(r.controls, finding.control || finding.column) && matches(r.pages, finding.page) && (!r.box || r.box === finding.box) && (!r.printedWith || r.printedWith === finding.printedWith) && (r.becomes !== 'typed' || finding.asTyped === true) && (r.was !== 'typed' || finding.wasTyped === true);
-    const placed = rules.filter(r => r.at), others = rules.filter(r => !r.at), inside = (r, w) => r.at.some(([page, left, right, top, bottom]) => w.page === page && w.x >= left && w.x <= right && w.y >= top && w.y <= bottom);
+    const placed = rules.filter(r => r.at), captions = rules.filter(r => r.texts), others = rules.filter(r => !r.at && !r.texts), inside = (r, w) => r.at.some(([page, left, right, top, bottom]) => w.page === page && w.x >= left && w.x <= right && w.y >= top && w.y <= bottom);
     return findings.flatMap(finding => {
         const list = finding.actual?.words, near = list && list.length === finding.actual.count ? placed.filter(r => applies(r, finding, [])) : [], parts = new Map();
         if (near.length) for (const word of list) { const rule = near.find(r => inside(r, word)); parts.set(rule, [...parts.get(rule) || [], word]); }
         return parts.size ? [...parts].map(([rule, words]) => ({...finding, actual: {count: words.length, words}, ...rule && {differenceId: rule.id}})) : [finding];
+    }).flatMap(finding => {
+        const sides = [finding.expected, finding.actual], found = [];
+        if (finding.check !== 'page' || !sides.every(s => s?.first && s.first.length === s.only)) return [finding];
+        const side = (words, i) => ({...sides[i], only: words.length, first: words});
+        let left = sides.map(s => s.first);
+        for (const rule of captions.filter(r => applies(r, finding, []))) {
+            const rest = left.map((words, i) => { const some = [...words]; return rule.texts[i].every(w => { const at = some.indexOf(w); if (at >= 0) some.splice(at, 1); return at >= 0; }) && some; });
+            if (rest.every(Boolean)) { left = rest; found.push({...finding, expected: side(rule.texts[0], 0), actual: side(rule.texts[1], 1), differenceId: rule.id}); }
+        }
+        const [first, second] = left.map(side);
+        return !found.length ? [finding] : first.only || second.only ? [...found, {...finding, expected: first, actual: second}] : found;
     }).map(finding => {
         const words = listedWords(finding), rule = !finding.differenceId && others.find(r => applies(r, finding, words));
         return rule ? {...finding, differenceId: rule.id} : finding;
