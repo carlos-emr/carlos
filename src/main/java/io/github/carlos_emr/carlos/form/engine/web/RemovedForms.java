@@ -64,9 +64,9 @@ public class RemovedForms {
      * @return false when this never was a form and nothing was sent
      */
     public boolean explainPage(HttpServletRequest request, HttpServletResponse response, String path, boolean original) throws ServletException, IOException {
-        String address = FormUrls.withoutExtension(path);
+        String address = SiteForms.withoutExtension(path);
         Optional<SiteForms.Row> registered = new SiteForms(registry.findAll()).rows().stream()
-                .filter(row -> address.equals(FormUrls.withoutExtension(FormUrls.withoutQuery(row.address())))).findFirst();
+                .filter(row -> row.path().equals(address)).findFirst();
         if (registered.isEmpty() && !original) return false;
         String table = registered.map(SiteForms.Row::table).orElse(null);
         show(request, response, registered.map(SiteForms.Row::name).orElse(null), source(table, null));

@@ -1,0 +1,184 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/** The engine serves every form by the same rules: what is special about a form belongs in its package. */
+@Tag("unit")
+@DisplayName("Architecture of the form engine")
+class FormEngineArchitectureUnitTest {
+    private static final Path JAVA = Path.of("src/main/java/io/github/carlos_emr/carlos/form/engine");
+    private static final Path SCRIPTS = Path.of("src/main/webapp/js/native-form");
+    private static final Path STYLES = Path.of("src/main/webapp/css/native-form");
+    private static final Path SPECIFICATION = Path.of("src/main/resources/native-forms/spec");
+    private static final Path SAMPLES = Path.of("src/test/resources/native-forms/samples/authoring");
+    private static final Path OLD_CATALOG = Path.of("src/main/resources/native-forms/catalog.json");
+    private static final Path MIGRATIONS = Path.of("database/mysql/migration");
+
+    /** Names of forms that are also words of the engine. A new entry needs a reason: "annual" is the planner of the yearly examination, a page of CARLOS. */
+    private static final Set<String> WORDS = Set.of("annual");
+
+    /**
+     * Exact text that a single class may contain although a form has the same name. Everything else in these classes is checked. The entity of the
+     * billing module for a claim after an injury at work is called WCB, and a letterhead is the sender at the top of any letter.
+     */
+    private static final Map<String, List<String>> ALLOWED = Map.of(
+            "operation/ClaimReportOperation.java", List.of("import io.github.carlos_emr.carlos.entities.WCB;", "var report = new WCB();"),
+            "operation/LetterheadOperation.java", List.of("\"directory.letterhead@1\"", "\"consultation_program_letterhead_enabled\""));
+
+    private static final Pattern SEED = Pattern.compile("\\('((?:[^']|'')+)','([^']*)','([^']*)',\\d+\\)");
+
+    @TempDir
+    private Path directory;
+
+    @Test
+    @DisplayName("should not name any form, address or table of a form")
+    void shouldNotNameForms_inEngineSources() throws IOException {
+        assertThat(findings(formNames(), JAVA, SCRIPTS, STYLES, SPECIFICATION)).isEmpty();
+        for (var entry : ALLOWED.entrySet()) {
+            assertThat(Files.readString(JAVA.resolve(entry.getKey()))).as("Every allowed text is still in use").contains(entry.getValue());
+        }
+    }
+
+    @Test
+    @DisplayName("should find the name of a form everywhere but in the text that one class may contain")
+    void shouldFindName_outsideOfAllowedText() throws IOException {
+        Files.createDirectory(directory.resolve("operation"));
+        for (String file : List.of("operation/ClaimReportOperation.java", "operation/LetterheadOperation.java", "operation/OtherOperation.java", "ClaimReportOperation.java")) {
+            Files.write(directory.resolve(file), List.of("import io.github.carlos_emr.carlos.entities.WCB;", "var report = new WCB();", "\"directory.letterhead@1\"",
+                    "\"consultation_program_letterhead_enabled\"", "case \"wcb\", \"letterhead\" -> new WCB();", "\"formalpha\""));
+        }
+        assertThat(findings(formNames(), directory)).containsOnlyKeys(Stream.of(
+                Stream.of(3, 4, 5, 6).map(line -> "operation/ClaimReportOperation.java:" + line),
+                Stream.of(1, 2, 5, 6).map(line -> "operation/LetterheadOperation.java:" + line),
+                Stream.of(1, 2, 3, 4, 5, 6).map(line -> "operation/OtherOperation.java:" + line),
+                Stream.of(1, 2, 3, 4, 5, 6).map(line -> "ClaimReportOperation.java:" + line))
+                .flatMap(lines -> lines).map(place -> directory.resolve(place).toString()).toList());
+    }
+
+    /** Any name of a form as a word of its own. */
+    private static Pattern formNames() throws IOException {
+        var names = names();
+        assertThat(names).as("The lists that name the forms were found").hasSizeGreaterThan(100).contains("visit-check", "form2minwalk", "formalpha", "vtform")
+                .doesNotContain("setupform");
+        return Pattern.compile("(?<![\\p{Alnum}])(?:" + names.stream().map(Pattern::quote).collect(Collectors.joining("|")) + ")(?![\\p{Alnum}])", Pattern.CASE_INSENSITIVE);
+    }
+
+    @Test
+    @DisplayName("should not use the earlier engine")
+    void shouldNotReferToOldEngine_inEngineSources() throws IOException {
+        assertThat(findings(Pattern.compile("form\\.structured|(?:js|css)/native-forms/"), JAVA, SCRIPTS, STYLES)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should not find classes, beans or code by a name")
+    void shouldNotLoadCode_byName() throws IOException {
+        assertThat(findings(Pattern.compile("Class\\.forName|\\.loadClass\\(|ClassLoader|java\\.lang\\.reflect|\\.newInstance\\(|MethodHandles|\\bServiceLoader\\b"
+                + "|ScriptEngine|ExpressionParser|SpringUtils|\\.getBean\\(|ProcessBuilder|Runtime\\.getRuntime"), JAVA)).isEmpty();
+        assertThat(findings(Pattern.compile("\\beval\\s*\\(|new\\s+Function\\b|\\bimport\\s*\\(|document\\.write|(?:inner|outer)HTML|insertAdjacentHTML|srcdoc"), SCRIPTS)).isEmpty();
+    }
+
+    /** Lower-case names from the seeds of the form list, the catalogue of the earlier engine and the test packages. */
+    private static Set<String> names() throws IOException {
+        var result = new TreeSet<String>();
+        for (var release : json(OLD_CATALOG).get("releases")) {
+            add(result, release, "id", "formClass", "table");
+            release.path("views").forEach(view -> result.add(view.textValue()));
+        }
+        try (var files = Files.walk(MIGRATIONS)) {
+            for (var file : files.filter(path -> path.toString().endsWith(".sql")).toList()) {
+                String text = Files.readString(file);
+                int start = text.indexOf("INSERT INTO `encounterForm` VALUES");
+                if (start < 0) continue;
+                var seed = SEED.matcher(text).region(start, text.indexOf(";\n", start));
+                while (seed.find()) {
+                    result.add(seed.group(1).replace("''", "'"));
+                    // A page for several forms gets the name of the form as a parameter.
+                    String[] address = seed.group(2).split("[?&]formName=");
+                    result.add(address.length > 1 ? address[1].replaceAll("&.*$", "") : address[0].replaceAll("^.*/|[.?].*$", ""));
+                    result.add(seed.group(3));
+                }
+            }
+        }
+        try (var samples = Files.list(SAMPLES)) {
+            for (var sample : samples.toList()) {
+                add(result, json(sample.resolve("form.json")), "id", "title");
+                add(result, json(sample.resolve("storage.json")).path("record"), "table");
+                var aliases = json(sample.resolve("registration.json")).path("aliases");
+                for (String kind : List.of("names", "classes")) aliases.path(kind).forEach(name -> result.add(name.textValue()));
+            }
+        }
+        var names = result.stream().map(name -> name.strip().toLowerCase(Locale.ROOT)).filter(name -> name.length() > 2).collect(Collectors.toCollection(TreeSet::new));
+        assertThat(names).as("Every allowed word is still the name of a form").containsAll(WORDS);
+        names.removeAll(WORDS);
+        return names;
+    }
+
+    private static void add(Set<String> names, JsonNode node, String... fields) {
+        for (String field : fields) if (node.path(field).isTextual()) names.add(node.get(field).textValue());
+    }
+
+    private static JsonNode json(Path file) throws IOException {
+        return new ObjectMapper().readTree(file.toFile());
+    }
+
+    /** Matching text by file and line, without the text that is allowed in the file. */
+    private static Map<String, String> findings(Pattern pattern, Path... directories) throws IOException {
+        var result = new LinkedHashMap<String, String>();
+        for (var root : directories) {
+            List<Path> files;
+            try (var found = Files.walk(root)) {
+                files = found.filter(Files::isRegularFile).toList();
+            }
+            assertThat(files).as("Files in " + root).isNotEmpty();
+            for (var file : files) {
+                var allowed = ALLOWED.getOrDefault(root.relativize(file).toString(), List.of());
+                var lines = Files.readAllLines(file);
+                for (int i = 0; i < lines.size(); i++) {
+                    String line = lines.get(i);
+                    for (String text : allowed) line = line.replace(text, " ");
+                    var match = pattern.matcher(line);
+                    while (match.find()) result.merge(file + ":" + (i + 1), match.group(), (one, other) -> one + ", " + other);
+                }
+            }
+        }
+        return result;
+    }
+}

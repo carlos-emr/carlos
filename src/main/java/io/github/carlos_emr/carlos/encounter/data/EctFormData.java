@@ -71,6 +71,10 @@ public class EctFormData {
     public static final String DATE_FORMAT = "dd-MM-yyyy";
     public static final String DATETIME_FORMAT = "dd-MM-yyyy HH:mm:ss";
 
+    /** Form names in the order that the chart's form lists have always had: the ones that start with BC first. */
+    public static final Comparator<String> CHART_ORDER =
+            Comparator.comparing((String name) -> !name.startsWith("BC")).thenComparing(Comparator.naturalOrder());
+
     private static final List<String> REMOVED_CAISI_FORM_NAMES = Arrays.asList(
             "Counsellor Assessment",
             "Discharge Summary",

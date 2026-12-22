@@ -107,7 +107,7 @@ class NativeFormViewsUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"form.jsp", "unavailable.jsp"})
+    @ValueSource(strings = {"form.jsp", "unavailable.jsp", "history.jsp", "handlers.jsp"})
     void shouldHaveNoInlineScriptOrStyle_inAnyView(String name) throws Exception {
         String page = Files.readString(VIEWS.resolve(name));
 

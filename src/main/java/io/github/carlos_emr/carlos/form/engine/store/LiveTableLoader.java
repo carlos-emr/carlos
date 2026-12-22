@@ -83,14 +83,14 @@ class LiveTableLoader {
         if (transactional.isEmpty()) return Optional.empty();
         var columns = new LinkedHashMap<String, Column>();
         jdbc.sql("""
-                SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE LIKE '%unsigned%', IS_NULLABLE = 'YES', COLUMN_DEFAULT IS NOT NULL AND COLUMN_DEFAULT <> 'NULL',
+                SELECT COLUMN_NAME, DATA_TYPE, COLUMN_TYPE LIKE '%unsigned%', IS_NULLABLE = 'YES', COLUMN_DEFAULT,
                        EXTRA LIKE '%auto_increment%', COALESCE(GENERATION_EXPRESSION, '') <> '', CHARACTER_SET_NAME, COALESCE(CHARACTER_MAXIMUM_LENGTH, 0),
                        COALESCE(CHARACTER_OCTET_LENGTH, 0), COALESCE(NUMERIC_PRECISION, DATETIME_PRECISION, 0), COALESCE(NUMERIC_SCALE, -1)
                   FROM information_schema.COLUMNS
                  WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :name
                  ORDER BY ORDINAL_POSITION""").param("name", name)
                 .query((row, index) -> new Column(row.getString(1), row.getString(2).toLowerCase(Locale.ROOT), row.getBoolean(3), row.getBoolean(4),
-                        row.getBoolean(5), row.getBoolean(6), row.getBoolean(7), row.getString(8), row.getLong(9), row.getLong(10), row.getInt(11), row.getInt(12)))
+                        row.getString(5), row.getBoolean(6), row.getBoolean(7), row.getString(8), row.getLong(9), row.getLong(10), row.getInt(11), row.getInt(12)))
                 .list().forEach(column -> columns.put(column.name(), column));
         return Optional.of(new LiveTable(name, transactional.get().getValue(), columns));
     }

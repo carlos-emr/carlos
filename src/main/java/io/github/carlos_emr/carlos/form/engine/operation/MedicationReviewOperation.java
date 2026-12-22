@@ -33,7 +33,7 @@ import org.springframework.stereotype.Component;
 @Component
 class MedicationReviewOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "medication.review@1").needs("_rx", "r")
-            .optional(ValueType.TEXT, "listVersion", "allergyVersion").optional(ValueType.TEXTS, "versions", "products", "directions", "reasons")
+            .detail(ValueType.TEXT, "listVersion", "allergyVersion").detail(ValueType.TEXTS, "versions", "products", "directions", "reasons")
             .option(ValueType.BOOLEAN, "withAllergies").gives(ValueType.TEXT, "id").gives(ValueType.DECIMAL, "medications").single();
 
     private final MedicationReader medications;

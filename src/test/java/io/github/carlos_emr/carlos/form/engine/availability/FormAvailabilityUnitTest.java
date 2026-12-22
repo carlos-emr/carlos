@@ -101,6 +101,19 @@ class FormAvailabilityUnitTest {
         assertThat(handler.problem().detail()).isEqualTo("release m-old");
     }
 
+    /** The compiler refuses such a package. A release from elsewhere must not lead to "this patient has no such record". */
+    @Test
+    void shouldBeFaulty_whenNoPresentationReadsAClaimedSource() {
+        FormPlan plan = site.install("map", "a", FREE, entry("map", "FAKE map", true, 1));
+        site.readers.put("old", plan);
+
+        assertThat(availability.toRead(new RecordRef("a", 1), null, null).state()).isEqualTo(HandlerState.AVAILABLE);
+        assertThat(availability.toRead(new RecordRef("old", 1), null, null).problem()).extracting(HandlerProblem::state, HandlerProblem::formId)
+                .containsExactly(HandlerState.INVALID, "map");
+        assertThat(availability.toRead(new RecordRef("old", 1), "map", plan.manifest()).state()).isEqualTo(HandlerState.INVALID);
+        assertThat(availability.toRead(new RecordRef("map", 1), "map", plan.manifest()).state()).isEqualTo(HandlerState.AVAILABLE);
+    }
+
     @Test
     void shouldNoticeARepair_withinHalfAMinute() {
         site.install("note");

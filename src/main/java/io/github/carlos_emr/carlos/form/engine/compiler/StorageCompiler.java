@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Storage.FixedColumn;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Moment;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.RecordColumns;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Retained;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.SavedPage;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.util.ArrayList;
@@ -49,23 +50,26 @@ final class StorageCompiler {
     private final Checker check;
     private final Cursor storage;
     private final Set<String> otherQuestions;
+    private final Set<String> pages;
     private final Map<String, Child> children = new LinkedHashMap<>();
     /** Fields by the place where they are stored. */
     private final Map<String, List<Field>> owners = new HashMap<>();
 
     /** @param otherQuestions link ids of the other presentations of this package, which can share the file */
-    StorageCompiler(Checker check, Cursor storage, Set<String> otherQuestions) {
+    StorageCompiler(Checker check, Cursor storage, Set<String> otherQuestions, Set<String> pages) {
         this.check = check;
         this.storage = storage;
         this.otherQuestions = otherQuestions;
+        this.pages = pages;
     }
 
     Storage compile() throws SpecException {
         var backend = Backend.valueOf(storage.text("backend", "").toUpperCase(Locale.ROOT));
         if (backend == Backend.GENERIC) {
-            return new Storage(backend, storage.text("continues", null), null, Map.of(), Map.of(), Map.of(), List.of(), false);
+            return new Storage(backend, null, null, Map.of(), Map.of(), Map.of(), List.of(), false);
         }
         var record = record(storage.at("record"));
+        if (record.page() != null && backend == Backend.CONTINUED) throw storage.at("record").at("page").error(Code.UNSUPPORTED, "needs the backend \"mapped\"");
         for (var child : storage.at("children").entries()) children.put(child.key(), child(child));
         for (var child : storage.at("children").entries()) {
             if (child.at("longer").exists() && !children.containsKey(child.text("longer", null))) throw child.at("longer").unknown("child");
@@ -93,7 +97,18 @@ final class StorageCompiler {
         }
         return new RecordColumns(record.text("id", null), record.text("patient", null), record.at("author").text("column", null),
                 !"create".equals(record.at("author").text("set", "revision")), moment(record.at("created"), false), moment(record.at("edited"), true),
-                readOnly.text("column", null), editable);
+                readOnly.text("column", null), editable, page(record.at("page")));
+    }
+
+    private SavedPage page(Cursor page) throws SpecException {
+        if (!page.exists()) return null;
+        var codes = new LinkedHashMap<String, String>();
+        for (var code : page.at("codes").entries()) {
+            if (!pages.contains(code.key())) throw code.error(Code.REFERENCE, "Unknown page \"" + code.key() + '"');
+            if (codes.containsValue(code.text())) throw code.error(Code.REFERENCE, "is the code of another page already");
+            codes.put(code.key(), code.text());
+        }
+        return new SavedPage(page.text("column", null), Collections.unmodifiableMap(codes));
     }
 
     private Moment moment(Cursor moment, boolean perRevision) throws SpecException {
@@ -111,6 +126,7 @@ final class StorageCompiler {
         if (record.author() != null) result.add(record.author());
         if (record.created() != null) result.add(record.created().column());
         if (record.edited() != null) result.add(record.edited().column());
+        if (record.page() != null) result.add(record.page().column());
         return result;
     }
 

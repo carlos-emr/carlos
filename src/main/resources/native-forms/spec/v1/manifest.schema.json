@@ -28,7 +28,9 @@
       "type": "object", "additionalProperties": false, "required": ["operations"],
       "properties": {
         "operations": {"type": "array", "uniqueItems": true, "maxItems": 64,
-                       "items": {"type": "string", "pattern": "^[a-z][A-Za-z]*([.][a-z][A-Za-z]*)*@[1-9][0-9]*$"}}
+                       "items": {"type": "string", "pattern": "^[a-z][A-Za-z]*([.][a-z][A-Za-z]*)*@[1-9][0-9]*$"}},
+        "settings": {"$comment": "Facts of the site and the user that the package reads.", "type": "array", "uniqueItems": true, "minItems": 1, "maxItems": 64,
+                     "items": {"type": "string", "pattern": "^(site[.]setting|site[.]settingList|user[.]setting)[.][A-Za-z][A-Za-z0-9_.-]{0,63}$"}}
       }
     },
     "sha256": {

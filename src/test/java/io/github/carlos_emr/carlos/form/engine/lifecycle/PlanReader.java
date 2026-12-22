@@ -166,7 +166,7 @@ final class PlanReader {
         if (file.has("chartRefresh")) {
             var items = new ArrayList<Behaviour.RefreshItem>();
             for (JsonNode each : file.path("chartRefresh").path("items")) {
-                items.add(new Behaviour.RefreshItem(each.path("item").asText(), expression(each.path("value"), scope), message(each.path("label"), scope), true));
+                items.add(new Behaviour.RefreshItem(each.path("item").asText(), expression(each.path("value"), scope), message(each.path("label"), scope)));
             }
             refresh = new Behaviour.ChartRefresh(file.path("chartRefresh").path("mode").asText("offer"), null, items);
         }
@@ -253,9 +253,9 @@ final class PlanReader {
         JsonNode access = file.path("access");
         var require = new ArrayList<Registration.Privilege>();
         for (JsonNode each : access.path("require")) require.add(new Registration.Privilege(each.path("object").asText(), true, each.path("write").asBoolean()));
-        return new Registration(Map.of(), entries, Set.of(), Set.of(), List.of(), parameters, 0, 0,
+        return new Registration(Map.of(), entries, Set.of(), Set.of(), List.of(), parameters,
                 new Registration.Access(require, Set.copyOf(texts(access.path("denyWhenExcluded"))), access.path("authorOnly").asBoolean()),
-                "longitudinal".equals(file.path("capture").asText()), List.of(), Set.of(), null, null, null);
+                "longitudinal".equals(file.path("capture").asText()), List.of(), Set.of(), null, null);
     }
 
     private Storage storage(JsonNode file) throws SpecException {
@@ -264,7 +264,7 @@ final class PlanReader {
             columns.put(entry.getKey(), new Storage.FixedColumn(entry.getKey(), entry.getValue().path("perRevision").asBoolean(true),
                     expression(entry.getValue().path("value"), scope), Storage.Codec.TEXT));
         }
-        return new Storage(Storage.Backend.GENERIC, null, null, Map.of(), Map.of(), columns, List.of(), false);
+        return new Storage(Storage.Backend.valueOf(file.path("backend").asText("GENERIC")), file.path("source").textValue(), null, Map.of(), Map.of(), columns, List.of(), false);
     }
 
     private static Reports reports(JsonNode file) {

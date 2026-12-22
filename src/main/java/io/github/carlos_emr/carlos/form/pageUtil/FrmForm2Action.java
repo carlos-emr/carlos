@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.commn.model.Demographic;
 import org.apache.commons.validator.GenericValidator;
 import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.form.structured.controller.SpecializedForms;
+import io.github.carlos_emr.carlos.form.structured.controller.NativeFormController;
 import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
 import io.github.carlos_emr.carlos.form.structured.specialized.ObservationForms;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
@@ -413,6 +414,9 @@ public class FrmForm2Action extends ActionSupport {
         try {
             savedFormId = saveFormAndMeasurements(trustedFormName, props, demographicNo, providerNo,
                     measurementWrites);
+        } catch (RehabSubmission.Stale stale) {
+            NativeFormController.reject(request, response, stale);
+            return NONE;
         } catch (SQLException | RuntimeException e) {
             logger.error("Form save rolled back ({})", e.getClass().getSimpleName());
             response.sendError(HttpServletResponse.SC_INTERNAL_SERVER_ERROR,

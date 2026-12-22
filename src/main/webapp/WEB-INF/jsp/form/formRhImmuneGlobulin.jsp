@@ -142,6 +142,7 @@
 <%@ page import="io.github.carlos_emr.carlos.util.UtilDateUtilities" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRecordFactory" %>
+<%@ page import="io.github.carlos_emr.carlos.form.structured.row.PregnancyRecord" %>
 <%@ page import="io.github.carlos_emr.carlos.util.StringUtils" %>
 <html>
     <head>
@@ -262,10 +263,11 @@
                 }
 
                 if (h != null) {
-                    String gestAge = "";
-                    try {
-                        gestAge = "" + UtilDateUtilities.calculateGestationAge(new Date(), (Date) h.get("completion_date"));
-                    } catch (Exception gestAgeEx) {
+                    // Completed weeks: calculateGestationAge() counts the week that is still running.
+                    String gestAge = PregnancyRecord.weeks(UtilDateUtilities.getToday("yyyy-MM-dd"),
+                            UtilDateUtilities.DateToString((Date) h.get("completion_date")));
+                    if (gestAge.isEmpty()) {
+                        gestAge = "Unknown";
                     }
             %> <span style="margin-right: 20px;">EDD: <carlos:encode value='<%= String.valueOf(h.get("completion_date")) %>' context="html"/></span>
             <!-- span style="margin-right:20px;">Start date: <carlos:encode value='<%= String.valueOf(h.get("create_date_time")) %>' context="html"/> </span -->

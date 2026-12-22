@@ -41,7 +41,7 @@ public record Behaviour(List<Prefill> prefill, Map<String, Expression> live, Cha
 
     public record ChartRefresh(String mode, Message message, List<RefreshItem> items) { }
 
-    public record RefreshItem(String item, Expression value, Message label, boolean keepEdited) { }
+    public record RefreshItem(String item, Expression value, Message label) { }
 
     /** {@code locked}: the server recomputes and refuses another value. */
     public record Calculation(String item, Expression value, boolean automatic, boolean locked, String missing) { }

@@ -27,7 +27,8 @@ right    greatest x of the text
 """
 import json
 import re
-import xml.etree.ElementTree as ET
+
+import defusedxml.ElementTree as ET
 
 # Height of a line of the bundled sans face from ascent to descent, for a font of size 1.
 LINE = 1.164
@@ -290,7 +291,7 @@ def choice(test, yes, no):
 
 def template(path, _page):
     """Elements of the page header and of the bands lie below each other; a box that would grow keeps its height."""
-    root = ET.parse(path).getroot()
+    root = ET.parse(path, forbid_dtd=True).getroot()
     stamps, drawn, top = [], [], 0
     for section in root:
         name = section.tag.split('}')[-1]
@@ -315,7 +316,8 @@ def shape(element, top, drawn, stamps, shown):
     if kind == 'image':
         return
     if kind == 'line':
-        drawn.append({'kind': 'line', **({'when': shown} if shown else {}), 'x': x, 'y': y, 'x2': x + width, 'y2': y, 'weight': number((element.find('pen') or ET.Element('pen')).get('lineWidth', '1'))})
+        pen = element.find('pen')
+        drawn.append({'kind': 'line', **({'when': shown} if shown else {}), 'x': x, 'y': y, 'x2': x + width, 'y2': y, 'weight': number(pen.get('lineWidth', '1') if pen is not None else '1')})
         return
     paragraph = element.find('paragraph')
     left, right = (int(paragraph.get(name, '0')) if paragraph is not None else 0 for name in ('leftIndent', 'rightIndent'))

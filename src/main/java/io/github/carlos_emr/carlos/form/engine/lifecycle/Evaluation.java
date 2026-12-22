@@ -49,32 +49,51 @@ final class Evaluation {
     /** Results that cannot be calculated because an operation behind them was refused or failed, with its state. */
     private final Map<Place, OperationResult.State> unresolved = new LinkedHashMap<>();
     private final Set<String> renewed;
+    /** Results that did not belong to the answers beside them when the record was opened. */
+    private final Map<Place, OperationResult.State> outdated;
     private final boolean fresh;
 
     /**
      * @param submitted answers that the browser sent; they are already part of {@code current}
      * @param renewed operations that were read again while the editor was open and gave another result
+     * @param outdated results of the saved record that were not calculated from the answers beside them
      */
-    Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed) {
-        this(opened, current, submitted, renewed, false);
+    Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, Map<Place, OperationResult.State> outdated) {
+        this(opened, current, submitted, renewed, outdated, false);
     }
 
-    private Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, boolean fresh) {
+    private Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, Map<Place, OperationResult.State> outdated,
+                       boolean fresh) {
         this.opened = opened;
         this.current = current;
         this.submitted = submitted;
         this.renewed = renewed;
+        this.outdated = outdated;
         this.fresh = fresh;
     }
 
     /** A new record is being filled: every automatic result is calculated, also one without any answer behind it. */
     static Evaluation ofNewRecord(FormContext empty, FormContext prefilled) {
-        return new Evaluation(empty, prefilled, Map.of(), Set.of(), true);
+        return new Evaluation(empty, prefilled, Map.of(), Set.of(), Map.of(), true);
     }
 
     /** Nothing was edited: for reading conditions only. */
     static Evaluation of(FormContext context) {
-        return new Evaluation(context, context, Map.of(), Set.of(), false);
+        return new Evaluation(context, context, Map.of(), Set.of(), Map.of(), false);
+    }
+
+    /** The same answers compared with earlier ones, for rules about what was edited since then. */
+    Evaluation since(Answers earlier) {
+        return new Evaluation(new FormContext(opened.known(), new AnswerState(earlier)), current, submitted, renewed, Map.of(), false);
+    }
+
+    /** Other contents for the same edits, with everything that was found out about the results. */
+    Evaluation with(FormContext otherOpened, FormContext otherCurrent) {
+        var other = new Evaluation(otherOpened, otherCurrent, submitted, renewed, outdated, false);
+        other.decided.putAll(decided);
+        other.calculated.addAll(calculated);
+        other.unresolved.putAll(unresolved);
+        return other;
     }
 
     FormPlan plan() {
@@ -107,6 +126,47 @@ final class Evaluation {
 
     Map<Place, OperationResult.State> unresolved() {
         return unresolved;
+    }
+
+    /** Why the result at this place does not belong to the answers beside it, null when it does or when it is no result. */
+    OperationResult.State outdated(Place place) {
+        OperationResult.State now = unresolved.get(place);
+        return now != null ? now : isRenewed(place) ? null : outdated.get(place);
+    }
+
+    /** Every place for which {@link #outdated(Place)} has an answer. */
+    Map<Place, OperationResult.State> outdated() {
+        var all = new LinkedHashMap<>(unresolved);
+        outdated.forEach((place, state) -> {
+            if (places(place.item()).contains(place) && !isRenewed(place)) all.putIfAbsent(place, state);
+        });
+        return all;
+    }
+
+    /** The clinician or the form has decided this answer in this editor. */
+    private boolean isRenewed(Place place) {
+        return submitted.containsKey(place) || calculated.contains(place) || isChanged(place);
+    }
+
+    /**
+     * Whether an expression can be evaluated at all. Otherwise the state of the operation that is missing, also when it is
+     * missing behind an answer that the form could not calculate.
+     *
+     * @param row key of the row for which it is evaluated, null for none
+     */
+    OperationResult.State unavailable(FormContext context, Expression expression, String row) {
+        return context.unavailable(expression, reference -> {
+            Question question = plan().questions().get(reference.name());
+            return switch (reference.kind()) {
+                case ITEM -> question == null ? null : outdated(new Place(reference.name(), question.group() == null ? null : row));
+                case COLUMN -> places(reference.name()).stream().map(this::outdated).filter(Objects::nonNull).findFirst().orElse(null);
+                default -> {
+                    FormPlan.Group group = plan().groups().get(reference.name());
+                    yield group == null ? null : group.items().stream().flatMap(item -> places(item).stream()).map(this::outdated).filter(Objects::nonNull)
+                            .findFirst().orElse(null);
+                }
+            };
+        });
     }
 
     boolean isNewRecord() {
@@ -197,6 +257,12 @@ final class Evaluation {
             }
         }
         return false;
+    }
+
+    /** Whether anything at all is different. */
+    boolean isChanged() {
+        return plan().questions().values().stream().filter(question -> question.group() == null).anyMatch(question -> isChanged(question.linkId()))
+                || plan().groups().keySet().stream().anyMatch(this::isChanged);
     }
 
     /** Number of a row for the clinician, 0 outside a repeating group. */

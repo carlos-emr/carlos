@@ -107,6 +107,15 @@ public record AvailabilityPage(String language, AvailabilityReport report, Choic
         return report.lines().stream().filter(Line::needsAttention).count();
     }
 
+    /** Saved records that a setting leaves out of the chart. The page always says so, because nobody else sees it. */
+    public long notListed() {
+        return report.lines().stream().filter(line -> line.state().equals(AvailabilityReport.NOT_LISTED)).mapToLong(Line::records).sum();
+    }
+
+    public String notListedUrl() {
+        return ROUTE + "?show=all&state=" + AvailabilityReport.NOT_LISTED;
+    }
+
     public List<Kind> kinds() {
         return List.of(Kind.values());
     }

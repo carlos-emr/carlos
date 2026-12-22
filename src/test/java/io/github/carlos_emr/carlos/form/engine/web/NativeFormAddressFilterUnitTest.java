@@ -28,6 +28,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
@@ -58,7 +60,7 @@ class NativeFormAddressFilterUnitTest {
     }
 
     private void claimed() throws RequestRefused {
-        when(router.claim(any(), any())).thenReturn(Optional.of(new NativeFormRouter.Claim(WebFixture.plan(), URL)));
+        when(router.claim(any(), any())).thenReturn(Optional.of(new NativeFormRouter.Claim("fake-visit", WebFixture.plan(), URL, null)));
     }
 
     private void filter(HttpServletRequest request, MockHttpServletResponse response) throws Exception {
@@ -88,6 +90,25 @@ class NativeFormAddressFilterUnitTest {
         assertThat(exchange.response.getRedirectedUrl()).isEqualTo("/carlos" + URL);
         assertThat(exchange.response.getHeader("Cache-Control")).isEqualTo("no-store");
         assertThat(chain.getRequest()).isNull();
+    }
+
+    /** What was typed in the old window can only be saved again by hand, so the page has to say that it was not saved. */
+    @Test
+    void shouldRefuseAWrite_whileThePackageOfTheFormHasAFault() throws Exception {
+        HandlerProblem problem = HandlerProblem.of(HandlerState.UNREADABLE, "fake-broken", "FAKE broken", "FAKE digest");
+        when(router.claim(any(), any())).thenReturn(Optional.of(new NativeFormRouter.Claim("fake-broken", null, URL, problem)));
+        Exchange exchange = Exchange.get("/form/formname", "form_class", "FakeBroken");
+        exchange.request.setMethod("POST");
+
+        filter(exchange.request, exchange.response);
+
+        assertThat(chain.getRequest()).isNull();
+        assertThat(exchange.response.getStatus()).isEqualTo(503);
+        FormExplanation page = (FormExplanation) exchange.request.getAttribute("formExplanation");
+        assertThat(page.form()).isEqualTo("FAKE broken");
+        assertThat(page.text()).startsWith("What you did last was not saved.").contains("The files of this form are damaged").doesNotContain("digest");
+        assertThat(page.links()).isEmpty();
+        verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.REFUSED), eq("fake-broken"), eq(null), eq(null), eq(0), eq("unavailable"));
     }
 
     /** The old writer and the engine must never both write the records of one form. */

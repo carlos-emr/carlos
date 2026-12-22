@@ -28,6 +28,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Security;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.Command;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.Conflict;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger.ImportSource;
@@ -80,6 +81,7 @@ class NativeFormLedgerIntegrationTest {
     private final JdbcTemplate jdbc = new JdbcTemplate(dataSource);
     private AnnotationConfigApplicationContext context;
     private NativeFormLedger ledger;
+    private RecordDirectory records;
 
     @EnableTransactionManagement
     static class Transactions {}
@@ -110,6 +112,8 @@ class NativeFormLedgerIntegrationTest {
         context = new AnnotationConfigApplicationContext();
         context.register(Transactions.class, NativeFormLedger.class, NativeFormLedgerDao.class);
         context.registerBean(SecurityInfoManager.class, () -> privileges);
+        records = mock(RecordDirectory.class);
+        context.registerBean(RecordDirectory.class, () -> records);
         context.registerBean("entityManagerFactory", LocalContainerEntityManagerFactoryBean.class, () -> {
             var factory = new LocalContainerEntityManagerFactoryBean();
             factory.setDataSource(dataSource);
@@ -174,6 +178,19 @@ class NativeFormLedgerIntegrationTest {
         assertThat(ledger.provenance(actor, "formOther", 11, 51)).isEmpty();
         assertThat(formCount()).isOne();
         assertThat(command.toString()).doesNotContain(POST.get("answer"), command.editor().toString());
+    }
+
+    @Test
+    void shouldAppendNothing_whenTheFormsEngineKeepsTheTable() {
+        ledger.save(actor, command, () -> append(51));
+        when(records.isWrittenByEngine(TABLE)).thenReturn(true);
+        var next = new Command(UUID.randomUUID(), TABLE, 11, 51, RELEASE, POST);
+
+        assertThatThrownBy(() -> ledger.save(actor, next, () -> append(52)))
+                .isInstanceOf(io.github.carlos_emr.carlos.form.structured.service.RehabSubmission.Stale.class);
+
+        assertThat(formCount()).isOne();
+        assertThat(ledger.save(actor, command, () -> append(53))).as("the answer to a repeated request of an earlier save").isEqualTo(51);
     }
 
     @Test

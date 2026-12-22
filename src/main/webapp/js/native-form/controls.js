@@ -17,7 +17,7 @@
  * CARLOS EMR Project
  * https://github.com/carlos-emr/carlos
  */
-import {compareDecimals, formatDecimal, formatValue, parseDate, parseDecimal, parseValue} from './expression.js';
+import {compareDecimals, Day, formatDate, formatDecimal, formatValue, parseDate, parseDecimal, parseValue} from './expression.js';
 import {el, freeId, icon} from './dom.js';
 import {pickDate} from './date-picker.js';
 import {answer, datePattern, invalid, isRecorded, NULL, showDate} from './model.js';
@@ -26,7 +26,10 @@ import {say} from './messages.js';
 /** Control of a question for which the package names none. */
 const DEFAULTS = {boolean: 'yesno', string: 'text', text: 'textarea', date: 'date', decimal: 'number', choice: 'select'};
 const ENTRY = new Set(['text', 'textarea', 'date', 'number']);
-const PARTIAL = /^(?:(\d{4})(?:[-/.](?:0?[1-9]|1[0-2]))?|(?:0?[1-9]|1[0-2])[-/.](\d{4}))$/;
+/** A year, or a year and a month, as the server and the date expressions read them: the year is first in every date order. */
+const PARTIAL = /^(\d{4})(?:[-/.](?:0?[1-9]|1[0-2]))?$/;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const PLAIN_NUMBER = /^[+-]?\d+(?:\.\d+)?$/;
 const lines = text => text.replace(/\r\n?/g, '\n');
 
 function controlKind({id, type, control}, option) {
@@ -48,13 +51,21 @@ function dateHint(question) {
 function dateAnswer(question, text) {
     const {order = 'year-first', accept = 'date', minYear = 1000, maxYear = 9999} = question.control.date ?? {};
     const given = text.trim();
-    const day = parseDate(given, order);
+    // Year, month and day with dashes cannot mean another day in any order, and the original pages read it everywhere.
+    const day = ISO_DATE.test(given) ? parseValue('date', given) : parseDate(given, order);
     const partial = accept === 'partial' ? PARTIAL.exec(given) : null;
     if (!day && !partial) return accept === 'text' ? answer(text)
         : invalid(text, say(accept === 'partial' ? 'problem.partialDate' : 'problem.date', {pattern: dateHint(question)}));
-    const year = day?.year ?? Number(partial[1] ?? partial[2]);
+    const year = day?.year ?? Number(partial[1]);
     if (year < minYear || year > maxYear) return invalid(text, say('problem.dateRange', {min: minYear, max: maxYear}));
     return answer(!day ? given : question.type === 'date' ? formatValue(day) : showDate(question, day));
+}
+
+/** First day of the month that a text such as "2001/03" or "Mar 2001" names, or null. The calendar opens there. */
+export function monthNamed(text, writes, language) {
+    const year = Number(/\d{4}/.exec(text)?.[0] ?? 0);
+    const isNamed = day => day && [writes ?? 'yyyy', 'yyyy', 'yyyy/MM', 'yyyy-MM'].some(pattern => formatDate(day, pattern, language).toLowerCase() === text.trim().toLowerCase());
+    return Array.from({length: 12}, (none, index) => Day.of(year, index + 1, 1)).find(isNamed) ?? null;
 }
 
 function numberAnswer(question, text) {
@@ -71,7 +82,7 @@ function numberAnswer(question, text) {
         : min !== undefined && exclusiveMin && against(min) <= 0 ? say('problem.above', {min})
         : min !== undefined && against(min) < 0 ? say('problem.minimum', {min})
         : max !== undefined && against(max) > 0 ? say('problem.maximum', {max}) : null;
-    return problem ? invalid(text, problem) : answer(question.type === 'decimal' ? formatDecimal(number) : given);
+    return problem ? invalid(text, problem) : answer(question.type === 'decimal' || !PLAIN_NUMBER.test(given) ? formatDecimal(number) : given);
 }
 
 function timeAnswer({seconds, compact}, text) {
@@ -222,7 +233,12 @@ export class Control {
     #radio(value) {
         const input = this.#choice(el('input', {type: 'radio', name: this.view.radioName(this.cell, this.isMirror), value}), () => answer(value));
         // The second click of a double click must not take back what the first one chose.
-        input.addEventListener('click', event => { if (this.#checked === input && event.detail < 2) this.#clear(); });
+        input.addEventListener('click', event => {
+            if (this.#checked !== input || event.detail > 1) return;
+            // Choosing what is only suggested confirms it. It is not yet a choice that a click could take back.
+            if (this.view.model.isAwaiting(this.cell)) this.#confirm();
+            else this.#clear();
+        });
         input.addEventListener('keydown', event => { if (event.key === 'Delete' || event.key === 'Backspace') this.#clear(); });
         return input;
     }
@@ -233,6 +249,13 @@ export class Control {
         view.edit(cell, this.kind === 'radio' && cell.question.type === 'boolean' ? view.model.unset(cell) : NULL);
         view.settled(cell);
         view.announce(say('answer.option', {question: view.nameOf(cell), option: say('answer.none')}));
+    }
+
+    /** Takes over a suggested answer as it is. */
+    #confirm() {
+        if (this.isLocked || !this.gate.enabled) return;
+        this.view.model.confirm(this.cell);
+        this.view.settled(this.cell);
     }
 
     #radios(options) {
@@ -262,9 +285,13 @@ export class Control {
         const {type, control} = cell.question;
         const day = cell.answer.state !== 'VALUE' ? null
             : type === 'date' ? cell.value : parseDate(cell.answer.text, control.date?.order ?? 'year-first');
-        const chosen = await pickDate({value: formatValue(day), today: view.today, minYear, maxYear, at});
+        const {writes} = control.date ?? {};
+        const {language} = view.model.data.form;
+        const near = day || !isRecorded(cell.answer) ? null : monthNamed(cell.answer.text, writes, language);
+        const chosen = await pickDate({value: formatValue(day), near: formatValue(near), today: view.today, minYear, maxYear, at});
         if (chosen === null) return;
-        this.enter(chosen === '' ? '' : showDate(cell.question, parseValue('date', chosen)));
+        const picked = parseValue('date', chosen);
+        this.enter(chosen === '' ? '' : writes ? formatDate(picked, writes, language) : showDate(cell.question, picked));
         this.main.focus();
     }
 
@@ -313,23 +340,33 @@ export class Control {
         const {cell, view} = this;
         const state = view.model.resultState(cell);
         const isKept = !isForeign && cell.base.state === 'UNREPRESENTED';
-        const isFirst = !this.isMirror && view.controlsOf(cell).find(control => !control.isMirror) === this;
-        if (!isFirst || !(isForeign || isKept || state)) {
+        const isSuggested = view.model.isSuggested(cell);
+        const {isUnavailable} = this.gate;
+        const isFirst = isUnavailable || !this.isMirror && view.controlsOf(cell).find(control => !control.isMirror) === this;
+        if (!isFirst || !(isForeign || isKept || state || isSuggested || isUnavailable)) {
             this.#note?.remove();
             this.#note = null;
             return;
         }
         const canEdit = !this.isLocked && this.gate.enabled;
         // The same remark is not drawn again: its button may have the focus, or be pressed right now.
-        const content = [isForeign && text, isKept, state, isRecorded(cell.answer), canEdit].join('|');
+        const content = [(isForeign || this.kind === 'hidden') && text, isKept, state, isSuggested, isRecorded(cell.answer), canEdit].join('|');
         if (this.#note?.dataset.content === content) return;
         this.#note ??= el('span', {class: 'nf-own nf-remark', id: freeId('nf-remark')});
         this.#note.dataset.content = content;
-        const act = (label, action) => canEdit ? [' ', el('button', {type: 'button', class: 'nf-link', text: label, on: {click: action}})] : [];
-        this.#note.classList.toggle('nf-warning', state === 'stale');
-        this.#note.replaceChildren(...isForeign ? [el('span', {text: say('answer.stored', {value: text}), title: say('answer.storedHint')})]
+        const act = (label, action, name) => canEdit ? [' ', el('button', {type: 'button', class: 'nf-link', text: label, 'aria-label': name, on: {click: action}})] : [];
+        this.#note.classList.toggle('nf-warning', state === 'stale' || !state && isSuggested);
+        // Where the answer itself has no visible place, the words need one.
+        const what = this.kind === 'hidden' ? [view.nameOf(cell) + ': ' + answerText(cell, cell.answer) + '. '] : [];
+        this.#note.replaceChildren(...what, ...isUnavailable ? [el('span', {class: 'nf-lack', text: say('value.unavailable'), title: say('unavailable.hint')})]
+            : isForeign ? [el('span', {text: say('answer.stored', {value: text}), title: say('answer.storedHint')})]
             : isKept ? act(say('answer.keepStored'), () => { view.edit(cell, cell.base); view.settled(cell); })
             : state === 'stale' ? this.#staleWords()
+            : isSuggested && cell.waiting === null ? [say('answer.suggestedResult')]
+            : isSuggested ? [say('answer.suggested'), ...act(say('answer.confirm'), () => {
+                this.#confirm();
+                this.main.focus();
+            }, say('answer.option', {question: view.nameOf(cell), option: say('answer.confirm')}))]
             : [say('answer.manual'), ...act(say('answer.recalculate'), () => view.model.calculate([cell.id]))]);
         if (!this.#note.isConnected && this.root.parentNode) (this.root.closest('label') ?? this.root).after(this.#note);
     }

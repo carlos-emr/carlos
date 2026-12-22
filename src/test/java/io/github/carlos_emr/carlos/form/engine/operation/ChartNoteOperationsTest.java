@@ -20,10 +20,12 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -125,7 +127,7 @@ class ChartNoteOperationsTest {
     void shouldLeaveOutIssues_withoutSectionAccess() throws Exception {
         when(chart.getIssues(OperationFixture.PATIENT, null)).thenReturn(List.of(found(1, "FamHistory", false, 9), found(2, "401", false, 1)));
         access.when(() -> ChartIssueAccess.canReadIssueCode(any(), any(), anyString(), org.mockito.ArgumentMatchers.eq("FamHistory"))).thenReturn(false);
-        assertThat(issues.execute(fixture.reading(), Map.of()).rows()).extracting(row -> row.get("code")).containsExactly("401");
+        assertThat(issues.execute(fixture.reading(), Map.of()).rows()).extracting(row -> row.get("code"), row -> row.get("withheld")).containsExactly(tuple("401", true));
     }
 
     @Test
@@ -138,8 +140,8 @@ class ChartNoteOperationsTest {
         when(chart.getActiveNotes(fixture.user, PATIENT, new String[] {"12"})).thenReturn(concerns);
 
         assertThat(notes.execute(fixture.reading(), Map.of("issues", List.of("RiskFactors", "Concerns", "Unknown"))).rows()).containsExactly(
-                Map.of("issue", "RiskFactors", "text", "FAKE smoker\nsince 1999", "provider", "FAKE, Doctor", "date", LocalDate.of(2026, 1, 5)),
-                Map.of("issue", "Concerns", "text", "FAKE sleep", "provider", "FAKE, Doctor", "date", LocalDate.of(2026, 1, 5)));
+                Map.of("issue", "RiskFactors", "text", "FAKE smoker\nsince 1999", "provider", "FAKE, Doctor", "date", LocalDate.of(2026, 1, 5), "withheld", true),
+                Map.of("issue", "Concerns", "text", "FAKE sleep", "provider", "FAKE, Doctor", "date", LocalDate.of(2026, 1, 5), "withheld", true));
         verify(chart).filterNotes(fixture.user, OperationFixture.USER, risks, "7");
     }
 
@@ -158,5 +160,41 @@ class ChartNoteOperationsTest {
         assertThat(notes.execute(fixture.reading(), input).state()).isEqualTo(OperationResult.State.DENIED);
         verify(chart, never()).getActiveNotes(any(), anyString(), any());
         verify(chart, never()).getIssues(anyInt(), any());
+    }
+
+    @Test
+    void shouldSayThatIssuesAreWithheld_withoutNamingThem() throws Exception {
+        when(chart.getIssues(OperationFixture.PATIENT, null)).thenReturn(List.of(found(1, "250", false, 9), found(2, "401", false, 1)));
+        access.when(() -> ChartIssueAccess.canReadIssueCode(any(), any(), anyString(), org.mockito.ArgumentMatchers.eq("250"))).thenReturn(false);
+
+        var some = issues.execute(fixture.reading(), Map.of("codes", List.of("250", "401")));
+        assertThat(some.rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("code", "401").containsEntry("withheld", true));
+        assertThat(some.message()).isNotBlank().doesNotContain("250");
+        assertThat(issues.execute(fixture.reading(), Map.of("codes", List.of("250")))).isEqualTo(new OperationResult(OperationResult.State.DENIED, List.of(), null));
+        var others = issues.execute(fixture.reading(), Map.of("codes", List.of("401")));
+        assertThat(others.rows()).noneMatch(row -> row.containsKey("withheld"));
+        assertThat(others.message()).isNull();
+    }
+
+    @Test
+    void shouldSayThatIssuesAreWithheld_whenTheProgramHidesThem() throws Exception {
+        when(chart.getIssues(OperationFixture.PATIENT, null)).thenReturn(List.of(found(1, "250", false, 9)));
+        when(chart.filterIssues(any(), anyString(), anyList(), anyString())).thenReturn(List.of());
+
+        assertThat(issues.execute(fixture.reading(), Map.of("codes", List.of("250"))).state()).isEqualTo(OperationResult.State.DENIED);
+        assertThat(issues.execute(fixture.reading(), Map.of("codes", List.of("401"))).state()).isEqualTo(OperationResult.State.OK);
+    }
+
+    @Test
+    void shouldSayThatNotesAreWithheld_whenLockedOrHiddenByTheProgram() throws Exception {
+        when(chart.getIssueByCode("RiskFactors")).thenReturn(issue(11, "RiskFactors"));
+        var open = note("FAKE smoker", false);
+        var locked = note("FAKE secret", true);
+        var input = Map.<String, Object>of("issues", List.of("RiskFactors"));
+        when(chart.getActiveNotes(fixture.user, PATIENT, new String[] {"11"})).thenReturn(List.of(open, locked));
+        assertThat(notes.execute(fixture.reading(), input).rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("withheld", true));
+
+        doReturn(List.of()).when(chart).filterNotes(any(), anyString(), any(), anyString());
+        assertThat(notes.execute(fixture.reading(), input).state()).isEqualTo(OperationResult.State.DENIED);
     }
 }

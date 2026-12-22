@@ -7,8 +7,7 @@
   "type": "object",
   "required": ["format", "backend"],
   "oneOf": [
-    {"additionalProperties": false, "properties": {"format": {"const": 1}, "backend": {"const": "generic"},
-      "continues": {"$comment": "Granted source whose frozen records are the earlier history of this form.", "$ref": "common.schema.json#/$defs/id"}}},
+    {"additionalProperties": false, "properties": {"format": {"const": 1}, "backend": {"const": "generic"}}},
     {"$ref": "#/$defs/mapped"}
   ],
   "$defs": {
@@ -28,6 +27,9 @@
               "properties": {"column": {"$ref": "common.schema.json#/$defs/column"}, "set": {"enum": ["revision", "create"]}}},
             "created": {"$ref": "#/$defs/moment"},
             "edited": {"$ref": "#/$defs/moment"},
+            "page": {"$comment": "Column that keeps the page of the last save, with its code for each page. The record opens there again.", "type": "object", "additionalProperties": false, "required": ["column", "codes"],
+              "properties": {"column": {"$ref": "common.schema.json#/$defs/column"},
+                             "codes": {"type": "object", "minProperties": 1, "maxProperties": 200, "propertyNames": {"$ref": "common.schema.json#/$defs/id"}, "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 255}}}},
             "readOnlyWhen": {"$comment": "Stored values that make a record read-only.", "type": "object", "additionalProperties": false, "required": ["column", "not"],
               "properties": {"column": {"$ref": "common.schema.json#/$defs/column"}, "not": {"type": "array", "items": {"type": ["string", "null"]}}}}
           }
