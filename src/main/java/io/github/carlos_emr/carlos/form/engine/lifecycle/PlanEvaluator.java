@@ -529,7 +529,7 @@ public class PlanEvaluator {
             size = found.size();
             sourcesOfResults(work.plan()).forEach((item, sources) -> {
                 Place place = Place.of(item);
-                boolean own = work.submitted().containsKey(place) || work.calculated().contains(place) || work.isChanged(item);
+                boolean own = work.submitted().containsKey(place) || work.calculated().contains(place) || work.isChanged(item) || !PlanIndex.isFollowing(work.plan(), item);
                 if (!own && work.question(place).group() == null && sources.stream().anyMatch(source -> waiting.contains(source) || found.contains(source))) found.add(item);
             });
         } while (found.size() > size);
@@ -548,10 +548,10 @@ public class PlanEvaluator {
         var behind = new HashSet<>(confirmed);
         var sources = sourcesOfResults(work.plan());
         for (String item : work.plan().behaviour().order()) {
-            if (held.contains(item) || Collections.disjoint(sources.getOrDefault(item, Set.of()), behind)) continue;
+            if (held.contains(item) || !PlanIndex.isFollowing(work.plan(), item) || Collections.disjoint(sources.getOrDefault(item, Set.of()), behind)) continue;
             behind.add(item);
             Behaviour.Calculation calculation = work.plan().behaviour().calculations().get(item);
-            if (calculation == null || !calculation.automatic()) continue;
+            if (calculation == null) continue;
             for (Place place : work.places(item)) {
                 boolean settled = work.submitted().containsKey(place) || work.calculated().contains(place) || !work.hasInput(PlanIndex.of(work.plan()).sources().get(item), place);
                 Missing missing = settled ? null : work.unknown(calculation.value(), place.row());

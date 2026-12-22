@@ -1189,9 +1189,10 @@ export class FormModel {
             if (this.#rowsChanged(id) || this.rows(id).some(row => [...row.cells.values()].some(cell => cell.isEdited))) yield group.page;
     }
 
-    /** Questions that a result or a copy is made of. */
+    /** Questions that a result or a copy is made of. One that waits for a command does not follow its own. */
     #madeOf(id) {
-        return [...itemsIn(list(this.calculations.get(id)?.sources)), ...list(this.copies.get(id)).flatMap(({from}) => [from, ...this.#madeOf(from)])];
+        const node = this.calculations.get(id);
+        return [...node?.automatic ? itemsIn(node.sources) : [], ...list(this.copies.get(id)).flatMap(({from}) => [from, ...this.#madeOf(from)])];
     }
 
     /**
@@ -1620,6 +1621,8 @@ function inOrder(nodes) {
             if (/^(item|written|column|group|result):/.test(key)) node.sources.add(key);
             for (const maker of list(makers.get(key.replace(/^(written|column):/, 'item:')))) {
                 visit(maker);
+                // One that waits for a command stays as it is when its own answers change, and so does what is made of it.
+                if (maker.kind === 'calculation' && !maker.automatic) continue;
                 // Behind the results of all rows are the answers of all rows.
                 maker.sources.forEach(source => node.sources.add(key.startsWith('column:') ? source.replace(/^item:/, 'column:') : source));
             }
