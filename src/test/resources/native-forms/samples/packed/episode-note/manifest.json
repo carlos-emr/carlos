@@ -12,8 +12,8 @@
   "requires": {"operations": ["directory.provider@1", "episode.advance@1", "episode.list@1", "prevention.append@1", "prevention.list@1"]},
   "sha256": {
     "LICENSE.md": "6db5a5439ef86c681b3e64d4d28a0d5c43754633b791c68ece77aff5e7088c1b",
-    "assets/behaviour.json": "cf28ac447a1720af314122ede692ba806144602cc82e487b99385a4a05045fd1",
-    "assets/questionnaire.json": "5a96a545e9fe1ad533dc42d65cde9d7ab38d39b49c5dce12ee308fc63964527c",
+    "assets/behaviour.json": "e878e862824154be33e58818c53aa929e0803b646eb7ffebaad337cf98bb88af",
+    "assets/questionnaire.json": "5f9402b79adce5499ab5069af19ed7c59c4a262da855cb042d9067c57d15c967",
     "assets/registration.json": "21b0710fbdd6dcf0d767e83fbac5c6a40566126058c93e353658084afdd4766e",
     "assets/storage.json": "e5bb91303ce5443ae4323331e294e512258a9f75614b5100345dbf93a1607810"
   }
