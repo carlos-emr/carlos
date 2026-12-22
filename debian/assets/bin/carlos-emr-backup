@@ -749,9 +749,7 @@ missing_forms() {
             has_earlier_release "${digest}" "$2" && continue
         else
             # The directory of a release ends in the first 12 digits of its digest.
-            case "$2" in
-                *"/packages/${form}/"*"-${digest:0:12}/manifest.json"*) continue ;;
-            esac
+            [[ "$2" == *"/packages/${form}/"*"-${digest:0:12}/manifest.json"* ]] && continue
         fi
         printf '%s %s\n' "${form}" "${digest}"
     done <<< "$1"
