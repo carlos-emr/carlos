@@ -1,0 +1,195 @@
+{
+  "comment": "What an edit does to the answers, in the browser (scripts/native-form-model.test.js) and on the server (AnswerCasesUnitTest). 'stored' is the record that is opened, none for a new one. 'edits' are the entries of the clinician in their order. 'sent' is what the browser saves, 'answers' is what is stored, 'locked' are the questions that a rule closes, 'refused' are the questions that prevent the save. 'saves' are forms that are saved several times in one window: each step has its entries, the submission ('save' without a name), the questions that refuse it and the ids that the clinician is asked to confirm; a step that nothing refuses is saved. 'unavailable' names operations whose read failed.",
+  "cases": [
+    {
+      "name": "a length counts characters, also those outside the basic plane",
+      "items": [{"id": "a", "type": "string", "maxLength": 3}],
+      "edits": [{"a": "ab😀"}],
+      "sent": {"a": "ab😀"},
+      "answers": {"a": "ab😀"}
+    },
+    {"name": "one character more than the length is refused", "items": [{"id": "a", "type": "string", "maxLength": 3}], "edits": [{"a": "abc😀"}], "refused": ["a"]},
+    {
+      "name": "a stored text that is longer than its limit does not prevent another edit",
+      "items": [{"id": "a", "type": "string", "maxLength": 3}, {"id": "b", "type": "string"}],
+      "stored": {"a": "abcdef"},
+      "edits": [{"b": "FAKE"}],
+      "sent": {"b": "FAKE"},
+      "answers": {"a": "abcdef", "b": "FAKE"}
+    },
+    {
+      "name": "when the first copy ends, the next active one takes over",
+      "items": [{"id": "a", "type": "string"}, {"id": "b", "type": "string"}, {"id": "useA", "type": "boolean"}, {"id": "useB", "type": "boolean"}, {"id": "t", "type": "string"}],
+      "behaviour": {"copies": [{"from": "a", "to": "t", "when": {"item": "useA"}}, {"from": "b", "to": "t", "when": {"item": "useB"}}]},
+      "stored": {"a": "FAKE a", "b": "FAKE b", "useA": "true", "useB": "true", "t": "FAKE a"},
+      "edits": [{"useA": "false"}],
+      "sent": {"useA": false, "t": "FAKE b"},
+      "answers": {"a": "FAKE a", "b": "FAKE b", "useA": "false", "useB": "true", "t": "FAKE b"},
+      "locked": ["t"]
+    },
+    {
+      "name": "a stored difference of a copy stays while nothing that it depends on changes",
+      "items": [{"id": "a", "type": "string"}, {"id": "use", "type": "boolean"}, {"id": "t", "type": "string"}, {"id": "other", "type": "string"}],
+      "behaviour": {"copies": [{"from": "a", "to": "t", "when": {"item": "use"}}]},
+      "stored": {"a": "FAKE a", "use": "true", "t": "FAKE old"},
+      "edits": [{"other": "FAKE"}],
+      "sent": {"other": "FAKE"},
+      "answers": {"a": "FAKE a", "use": "true", "t": "FAKE old", "other": "FAKE"},
+      "locked": ["t"]
+    },
+    {
+      "name": "a stored result stays while its inputs are the opened ones",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "sum", "type": "decimal"}, {"id": "other", "type": "string"}],
+      "behaviour": {"calculations": [{"item": "sum", "value": {"add": [{"item": "a"}, 1]}}]},
+      "stored": {"a": "1", "sum": "9"},
+      "edits": [{"a": "5"}, {"a": "1", "other": "FAKE"}],
+      "sent": {"other": "FAKE"},
+      "answers": {"a": "1", "sum": "9", "other": "FAKE"},
+      "locked": ["sum"]
+    },
+    {
+      "name": "an answer that no longer applies is cleared, and what is copied from it follows",
+      "items": [{"id": "use", "type": "boolean"}, {"id": "a", "type": "string"}, {"id": "t", "type": "string"}],
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "use"}, "effect": "show", "otherwise": "clear"}], "copies": [{"from": "a", "to": "t"}]},
+      "stored": {"use": "true", "a": "FAKE a", "t": "FAKE a"},
+      "edits": [{"use": "false"}],
+      "sent": {"use": false, "a": null, "t": null},
+      "answers": {"use": "false"},
+      "locked": ["t"]
+    }
+  ],
+  "saves": [
+    {
+      "name": "an error that an earlier save allowed still prevents the completion",
+      "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
+      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "on": ["complete"], "message": "FAKE too high"}]},
+      "steps": [{"edits": {"x": "12"}}, {"edits": {"y": "FAKE"}}, {"submission": "saveExit", "refused": ["x"]}, {"edits": {"x": "9"}, "submission": "saveExit"}]
+    },
+    {
+      "name": "an old answer never prevents a save",
+      "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
+      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "on": ["complete"], "message": "FAKE too high"}]},
+      "stored": {"x": "12"},
+      "steps": [{"edits": {"y": "FAKE"}, "submission": "saveExit"}]
+    },
+    {
+      "name": "an answer that is again the one of the opening is an old one, also after a save",
+      "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
+      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "on": ["complete"], "message": "FAKE too high"}]},
+      "stored": {"x": "12"},
+      "steps": [{"edits": {"x": "9"}}, {"edits": {"x": "12"}, "submission": "saveExit"}]
+    },
+    {
+      "name": "a check that asks finds the same answer again at the next save",
+      "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
+      "behaviour": {"checks": [{"id": "sure", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "on": ["save"], "message": "FAKE really so high", "severity": "confirm"}]},
+      "steps": [{"edits": {"x": "12"}, "asks": ["sure"]}, {"edits": {"y": "FAKE"}, "asks": ["sure"]}, {"edits": {"x": "9"}}]
+    },
+    {
+      "name": "nothing on a closed page is required",
+      "pages": [
+        {"id": "first", "items": [{"id": "expecting", "type": "boolean"}, {"id": "y", "type": "string"}]},
+        {
+          "id": "second",
+          "when": {"item": "expecting"},
+          "items": [{"id": "due", "type": "date", "required": true}, {"id": "one", "type": "boolean"}, {"id": "two", "type": "boolean"}, {"id": "note", "type": "string"}]
+        }
+      ],
+      "behaviour": {
+        "choices": [{"members": ["one", "two"], "required": true}],
+        "dependencies": [{"items": ["note"], "when": {"answered": {"item": "expecting"}}, "effect": "require", "on": ["save"], "message": "FAKE note is needed"}]
+      },
+      "steps": [{"edits": {"expecting": "false", "y": "FAKE"}}, {"submission": "saveExit"}]
+    },
+    {
+      "name": "everything on a page that is open is required",
+      "pages": [
+        {"id": "first", "items": [{"id": "expecting", "type": "boolean"}, {"id": "y", "type": "string"}]},
+        {
+          "id": "second",
+          "when": {"item": "expecting"},
+          "items": [{"id": "due", "type": "date", "required": true}, {"id": "one", "type": "boolean"}, {"id": "two", "type": "boolean"}, {"id": "note", "type": "string"}]
+        }
+      ],
+      "behaviour": {
+        "choices": [{"members": ["one", "two"], "required": true}],
+        "dependencies": [{"items": ["note"], "when": {"answered": {"item": "expecting"}}, "effect": "require", "on": ["save"], "message": "FAKE note is needed"}]
+      },
+      "steps": [
+        {"edits": {"expecting": "true"}, "refused": ["note"]},
+        {"edits": {"note": "FAKE"}, "submission": "saveExit", "refused": ["due", "one"]},
+        {"edits": {"due": "2026-01-05", "two": "true"}, "submission": "saveExit"}
+      ]
+    },
+    {
+      "name": "a check that needs a failed read asks instead of passing or refusing",
+      "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
+      "behaviour": {
+        "operations": {"allergies": {"operation": "fake.allergies@1", "load": "open"}},
+        "derived": {"noAllergy": {"type": "boolean", "value": {"eq": [{"countRows": {"result": "allergies"}}, 0]}}},
+        "checks": [{"id": "known", "items": ["x"], "valid": {"derived": "noAllergy"}, "on": ["save"], "message": "FAKE known allergy"}]
+      },
+      "unavailable": ["allergies"],
+      "steps": [{"edits": {"y": "FAKE"}}, {"edits": {"x": "5"}, "asks": ["unchecked:known"]}]
+    },
+    {
+      "name": "a check that has its read passes",
+      "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
+      "behaviour": {
+        "operations": {"allergies": {"operation": "fake.allergies@1", "load": "open"}},
+        "derived": {"noAllergy": {"type": "boolean", "value": {"eq": [{"countRows": {"result": "allergies"}}, 0]}}},
+        "checks": [{"id": "known", "items": ["x"], "valid": {"derived": "noAllergy"}, "on": ["save"], "message": "FAKE known allergy"}]
+      },
+      "steps": [{"edits": {"x": "5"}}]
+    },
+    {
+      "name": "a question whose condition is unknown stays open and is not cleared",
+      "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}, {"id": "reason", "type": "string"}]}],
+      "stored": {"reason": "FAKE rash"},
+      "unavailable": ["allergies"],
+      "behaviour": {
+        "operations": {"allergies": {"operation": "fake.allergies@1", "load": "open"}},
+        "derived": {"noAllergy": {"type": "boolean", "value": {"eq": [{"countRows": {"result": "allergies"}}, 0]}}},
+        "dependencies": [
+          {"items": ["reason"], "when": {"not": {"derived": "noAllergy"}}, "effect": "show", "otherwise": "clear"},
+          {"items": ["reason"], "when": {"answered": {"item": "x"}}, "effect": "require", "on": ["save"], "message": "FAKE reason is needed"}
+        ]
+      },
+      "steps": [{"edits": {"y": "FAKE"}}, {"edits": {"reason": null, "x": "5"}, "refused": ["reason"]}, {"edits": {"reason": "FAKE hives"}}]
+    },
+    {
+      "name": "nobody can say whether an answer is required when the condition is unknown",
+      "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
+      "unavailable": ["allergies"],
+      "behaviour": {
+        "operations": {"allergies": {"operation": "fake.allergies@1", "load": "open"}},
+        "derived": {"noAllergy": {"type": "boolean", "value": {"eq": [{"countRows": {"result": "allergies"}}, 0]}}},
+        "dependencies": [{"items": ["x"], "when": {"derived": "noAllergy"}, "effect": "require", "on": ["save"], "message": "FAKE x is needed"}]
+      },
+      "steps": [{"edits": {"y": "FAKE"}, "asks": ["required:x"]}, {"edits": {"x": "5"}}]
+    },
+    {
+      "name": "a page whose condition is unknown stays open",
+      "pages": [
+        {"id": "first", "items": [{"id": "y", "type": "string"}]},
+        {"id": "second", "when": {"gt": [{"countRows": {"result": "allergies"}}, 0]}, "items": [{"id": "x", "type": "decimal", "required": true}]}
+      ],
+      "behaviour": {
+        "operations": {"allergies": {"operation": "fake.allergies@1", "load": "open"}},
+        "derived": {"noAllergy": {"type": "boolean", "value": {"eq": [{"countRows": {"result": "allergies"}}, 0]}}}
+      },
+      "unavailable": ["allergies"],
+      "steps": [{"edits": {"y": "FAKE"}, "submission": "saveExit", "refused": ["x"]}, {"edits": {"x": "5"}, "submission": "saveExit"}]
+    },
+    {
+      "name": "nothing is copied, and nothing locked, under a condition that is unknown",
+      "pages": [{"items": [{"id": "from", "type": "string"}, {"id": "to", "type": "string", "required": true}]}],
+      "behaviour": {
+        "operations": {"allergies": {"operation": "fake.allergies@1", "load": "open"}},
+        "copies": [{"from": "from", "to": "to", "when": {"eq": [{"countRows": {"result": "allergies"}}, 0]}}]
+      },
+      "unavailable": ["allergies"],
+      "steps": [{"edits": {"from": "FAKE a"}, "submission": "saveExit", "refused": ["to"]}, {"edits": {"from": "FAKE a", "to": "FAKE b"}, "submission": "saveExit"}]
+    }
+  ]
+}

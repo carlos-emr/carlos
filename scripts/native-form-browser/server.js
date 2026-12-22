@@ -50,15 +50,20 @@ class Backend {
         this.queue = {};
         this.isSignedOut = false;
         this.invoked = {};
+        this.isRenumbering = false;
+        /** Refuses every message that a window is still open. */
+        this.isForgetful = false;
     }
 
     /** Address of a page with this data. */
     add(data, {assets} = {}) {
         const key = 'f' + (this.forms.size + 1);
-        const urls = Object.fromEntries(['save', 'draft', 'invoke', 'report'].map(name =>
+        // Only a test of the address that says "still open" has it, so that the others can count what the page sends.
+        const urls = Object.fromEntries(['save', 'draft', 'invoke', 'report', ...data.isWatched ? ['window'] : []].map(name =>
             [name, `${CONTEXT}/form/native${name[0].toUpperCase()}${name.slice(1)}?form=${key}&demographic_no=1`]));
         const form = {key, assets, data: {...data, urls: {...urls, asset: `${CONTEXT}/form/nativeAsset?form=${key}&path=`, history: '', form: `${CONTEXT}/form/native?form=${key}`,
-            latest: `${CONTEXT}/form/native?form=${key}&formId=latest`}}, revision: 0, receipts: new Map(), nextKey: 100, record: null, draft: null};
+            latest: `${CONTEXT}/form/native?form=${key}&formId=latest`}}, revision: 0, receipts: new Map(), nextKey: 100, record: null, draft: null, waiting: {...data.waiting},
+            rowKeys: Object.fromEntries(Object.keys(data.groups).map(group => [group, (data.answers.rows[group] ?? []).map(({key}) => key)]))};
         this.forms.set(key, form);
         return `${CONTEXT}/form/native?form=${key}&formId=${data.record.id ?? 'new'}`;
     }
@@ -75,6 +80,7 @@ class Backend {
                 form.draft = body.action === 'keep' ? body : null;
                 return [200, {saved: body.action === 'keep' ? '2026-06-15T10:20:30' : null}];
             case 'nativeInvoke': return [200, this.invoked[body.operation] ?? {state: 'ok', rows: [], message: null}];
+            case 'nativeWindow': return this.isForgetful && body.open ? [422, {error: {code: 'invalid', message: ''}}] : [200, {open: body.open}];
             case 'nativeReport': return [200, PDF];
             default: return [404, {error: {code: 'notFound', message: ''}}];
         }
@@ -86,15 +92,14 @@ class Backend {
         if (known) return known.content === content ? known.reply : [409, {error: {code: 'conflict', message: ''}}];
         if (body.token !== 'token-' + form.revision) return [409, {error: {code: 'stale', message: ''}}];
         form.revision++;
-        const keys = {};
-        for (const [group, rows] of Object.entries(body.rows)) {
-            const added = rows.filter(({key}) => key.startsWith('new-')).map(({key}) => [key, String(form.nextKey++)]);
-            if (added.length) keys[group] = Object.fromEntries(added);
-        }
+        for (const [group, rows] of Object.entries(body.rows)) form.rowKeys[group] = rows.map(({key}) => key.startsWith('new-') ? String(form.nextKey++) : key);
+        // A store can give every row of a new revision a new key, as the mapped tables of older forms do.
+        if (this.isRenumbering) for (const group in form.rowKeys) form.rowKeys[group] = form.rowKeys[group].map(() => String(form.nextKey++));
+        for (const [item, page] of Object.entries(form.waiting)) if (item in body.set || page && (!body.page || page === body.page)) delete form.waiting[item];
         const {then = body.submission === 'saveExit' ? 'exit' : 'stay', readOnlyAfter} = form.data.behaviour.lifecycle?.submissions?.[body.submission] ?? {};
         form.record = {id: String(500 + form.revision), isNew: false, isReadOnly: readOnlyAfter === true, isLatest: true, created: '2026-06-15T09:00:00', edited: '2026-06-15T10:00:00',
             author: 'FAKE Author', origin: 'carlos', complete: body.submission !== 'save', page: body.page};
-        const reply = [200, {record: form.record, token: readOnlyAfter ? null : 'token-' + form.revision, then, effects: [], notices: [], keys}];
+        const reply = [200, {record: form.record, token: readOnlyAfter ? null : 'token-' + form.revision, then, effects: [], notices: [], rowKeys: structuredClone(form.rowKeys), waiting: {...form.waiting}}];
         form.receipts.set(body.receipt, {content, reply});
         return reply;
     }
@@ -114,7 +119,7 @@ class Backend {
         if (route === 'form/native' && form) {
             const record = form.record && url.searchParams.get('formId') !== 'new' ? form.record : form.data.record;
             const token = form.record?.isReadOnly ? null : 'token-' + form.revision;
-            return send(200, 'text/html; charset=utf-8', page({...form.data, record, editor: {token: form.data.editor.token && token}}));
+            return send(200, 'text/html; charset=utf-8', page({...form.data, record, editor: {...form.data.editor, token: form.data.editor.token && token}}));
         }
         if (route === 'form/nativeAsset' && form?.assets) {
             const file = path.join(form.assets, path.normalize('/' + url.searchParams.get('path')));

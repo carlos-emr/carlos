@@ -19,8 +19,8 @@
  */
 import {el, freeId} from './dom.js';
 import {Day, formatValue} from './expression.js';
-import {say, show} from './messages.js';
-import {expression} from './model.js';
+import {say} from './messages.js';
+import {expression, isRecorded, rowOf} from './model.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const DAY = 86400000;
@@ -32,14 +32,14 @@ function svg(tag, attributes, ...children) {
     return element;
 }
 
-/** Position of a value as a plain number, for drawing only; null when it is missing. */
-function number(value) {
-    if (value === null || value === undefined) return null;
-    if (value instanceof Day) return Date.UTC(value.year, value.month - 1, value.day) / DAY;
-    const result = Number(formatValue(value));
+/** Position of a value as a plain number, for drawing only; null when it is missing or has no place on this axis. */
+function number(axis, value) {
+    if (value === null || value === undefined || value instanceof Day !== (axis.type === 'date')) return null;
+    const result = value instanceof Day ? Date.UTC(value.year, value.month - 1, value.day) / DAY : Number(formatValue(value));
     return Number.isFinite(result) ? result : null;
 }
 
+/** A place that the definition of the plot names on an axis: a day of a date axis is written as text. */
 const limit = (axis, value) => axis.type === 'date' ? Date.parse(value + 'T00:00:00Z') / DAY : value;
 
 /** Whether a point is inside a polygon or on its edge. */
@@ -57,7 +57,10 @@ export function inside([x, y], area) {
 /** Place of a number on an axis in points from the top left corner of the background; null outside its range. */
 export function position(axis, value) {
     const [min, max] = [limit(axis, axis.min), limit(axis, axis.max)];
-    return value < min || value > max ? null : axis.from + (value - min) * (axis.to - axis.from) / (max - min);
+    if (value < Math.min(min, max) || value > Math.max(min, max)) return null;
+    const place = axis.from + (value - min) * (axis.to - axis.from) / (max - min);
+    // A place that nobody can calculate is none. The drawing would leave it out without a word.
+    return Number.isFinite(place) ? place : null;
 }
 
 /** Expressions of a plot that can change while the form is open. */
@@ -76,20 +79,34 @@ function sources({title, series}) {
     return found;
 }
 
-/** Every point with a value: {series, name, x, y} and its place, which is null when the chart does not cover the point. */
+/** What is recorded in the questions of a coordinate, though it may give no value, such as a word in a question for a weight. */
+function recordedText(model, json, place) {
+    const items = [...expression(json).keys].filter(key => key.startsWith('item:')).map(key => model.cell(key.slice(5), place.row));
+    return items.length && items.every(cell => cell && (isRecorded(cell.answer) || cell.answer.state === 'INVALID')) ? items.map(cell => cell.answer.text).join(', ') : '';
+}
+
+/**
+ * Every point of a plot: {series, at, words}, both null when it has no value. Without a place the chart does not cover it,
+ * and the words are all that is left of it.
+ */
 export function pointsOf(view, plot, place) {
     const {model} = view;
+    const areas = (plot.outside ?? []).map(({area}) => area.map(([x, y]) => [limit(plot.x, x), limit(plot.y, y)]));
     return plot.series.flatMap((series, index) => {
         const {points} = series;
         const places = Array.isArray(points) ? points.map(point => [point, place])
-            : (model.value(points.from, place) ?? []).map(row => [points, {...place, variables: {...place.variables, row}}]);
+            : (model.value(points.from, place) ?? []).map(row => [points, {...place, row: rowOf(row) ?? place.row, variables: {...place.variables, row}}]);
         return places.map(([point, where]) => {
-            const [x, y] = [model.value(point.x, where), model.value(point.y, where)];
-            const values = [number(x), number(y)];
-            const isCovered = !values.includes(null) && !(plot.outside ?? []).some(({area}) => inside(values, area));
+            const isLacking = [point.x, point.y].some(source => model.lack(source, where));
+            const y = model.value(point.y, where);
+            if (y === null && !recordedText(model, point.y, where)) return {series: index, isLacking, at: null, words: null};
+            const values = [number(plot.x, model.value(point.x, where)), number(plot.y, y)];
+            const isCovered = !values.includes(null) && !areas.some(area => inside(values, area));
             const at = isCovered ? [position(plot.x, values[0]), position(plot.y, values[1])] : [null];
-            return {series: index, x, y, name: [view.wording(series.label, where), view.wording(point.label, where)].filter(Boolean).join(', '),
-                at: at.includes(null) ? null : at};
+            const name = [series.label, point.label].map(label => view.wording(label, where)).filter(Boolean).join(', ');
+            const [across, up] = ['x', 'y'].map(axis => [view.wording(plot[axis].label, where),
+                view.textAt(point[axis], where) || recordedText(model, point[axis], where) || say('answer.none')].filter(Boolean).join(' '));
+            return {series: index, isLacking, at: at.includes(null) ? null : at, words: (name ? name + ': ' : '') + across + ', ' + up};
         });
     });
 }
@@ -107,8 +124,6 @@ function symbol(kind, [x, y], size, colour) {
         default: throw new Error('Unknown symbol ' + kind);
     }
 }
-
-const words = ({name, x, y}) => (name ? name + ': ' : '') + show(x) + ', ' + show(y);
 
 /**
  * Screen view of a plot of the reports file. The picture is a drawing; the same points are listed as text for everyone who
@@ -146,10 +161,11 @@ export function drawPlot(view, plot, place) {
         figure.classList.add('nf-plot-plain');
     }
     drawing.append(marks);
-    const keys = new Set(sources(plot).flatMap(source => [...expression(source).keys]));
+    const expressions = sources(plot);
+    const keys = new Set(expressions.flatMap(source => [...expression(source).keys]));
     view.watch(keys, () => {
         const points = pointsOf(view, plot, place);
-        const withValue = points.filter(point => point.y !== null);
+        const withValue = points.filter(point => point.words !== null);
         caption.textContent = view.wording(plot.title, place);
         const drawn = series.flatMap(({symbol: kind = 'dot', size = 3, colour = '#000000', join}, index) => {
             const own = points.filter(point => point.series === index);
@@ -157,15 +173,17 @@ export function drawPlot(view, plot, place) {
             const path = join ? own.map((point, at) => point.at ? (own[at - 1]?.at ? 'L' : 'M') + point.at.join(' ') : '').join('') : '';
             return [...path ? [svg('path', {d: path, fill: 'none', stroke: colour, 'stroke-width': 1.5})] : [], ...own.filter(point => point.at).map(point => {
                 const title = svg('title', {});
-                title.textContent = words(point);
+                title.textContent = point.words;
                 return svg('g', {class: 'nf-plot-point'}, title,
                     svg('circle', {cx: point.at[0], cy: point.at[1], r: Math.max(6, size), fill: 'transparent'}), symbol(kind, point.at, size, colour));
             })];
         });
         marks.replaceChildren(...drawn);
-        list.replaceChildren(...withValue.filter(point => point.at).map(point => el('li', {text: words(point)})));
+        list.replaceChildren(...withValue.filter(point => point.at).map(point => el('li', {text: point.words})));
         const missing = withValue.filter(point => !point.at);
-        outside.textContent = missing.length ? say('plot.outside', {list: missing.map(words).join('; ')}) : withValue.length ? '' : say('plot.empty');
+        const isLacking = points.some(point => point.isLacking) || expressions.some(source => view.model.lack(source, place));
+        outside.textContent = [isLacking ? say('plot.unavailable') : withValue.length ? '' : say('plot.empty'),
+            missing.length ? say('plot.outside', {list: missing.map(point => point.words).join('; ')}) : ''].filter(Boolean).join(' ');
         outside.hidden = outside.textContent === '';
     }, place.owner);
     return figure;

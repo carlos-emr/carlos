@@ -74,7 +74,7 @@ function pageData(directory, {facts = {}, results = {}, answers, record = {}, ty
         editor: {token: 'token-0'}, questions, groups, layout, behaviour, plots,
         reports: Object.fromEntries(Object.entries(reports).map(([id, {title, shows = 'saved', selections = {}}]) =>
             [id, {title, shows, selections: Object.entries(selections).map(([key, {label, when}]) => ({id: key, label, ...when ? {when} : {}}))}])),
-        answers: answers ?? {values: {}, rows: {}}, initial: {}, facts: {today: '2026-06-15', ...facts}, results, parameters: {},
+        answers: answers ?? {values: {}, rows: {}}, initial: {}, waiting: {}, facts: {today: '2026-06-15', ...facts}, results, parameters: {},
         types: {facts: {today: 'date'}, results: {}, parameters: {}, ...types}, links: {}, chartRefresh: [], undisplayed: [], notices: [], draft: null,
         messages: {...read(directory, 'locale/' + form.language + '.json')?.messages}, clinic: {today: '2026-06-15', timeZone: 'America/Toronto'}, ...more
     };

@@ -39,6 +39,8 @@ export function icon(name) {
 export const button = (label, listener, classes = 'btn btn-sm btn-secondary', attributes) =>
     el('button', {type: 'button', class: classes, text: label, on: {click: listener}, ...attributes});
 
+export const listOf = texts => el('ul', {}, ...texts.map(text => el('li', {text})));
+
 const ids = new Map();
 /** Id that this page has not used yet: the wanted one, or the same with a number. */
 export function freeId(wanted) {
