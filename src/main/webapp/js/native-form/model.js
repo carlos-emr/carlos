@@ -96,10 +96,13 @@ const IS_ITEM = /^(item|written|column):/;
 const nameIn = key => key.slice(key.indexOf(':') + 1);
 const itemsIn = sources => [...sources].filter(source => IS_ITEM.test(source)).map(nameIn);
 
-/** Whether two answers are one result. No result can be recorded in several ways. */
-/** An answer of one line has a blank for every line break. */
-export const oneLine = text => text.replace(/\r\n?|\n/g, ' ');
+/** A text as a text box holds it: a box knows one kind of line break, and a record can have others. */
+export const lineFeeds = text => text.replace(/\r\n?/g, '\n');
 
+/** An answer of one line has a blank for every line break. */
+export const oneLine = text => lineFeeds(text).replaceAll('\n', ' ');
+
+/** Whether two answers are one result. No result can be recorded in several ways. */
 const sameResult = (one, other) => same(one, other) || !isRecorded(one) && !isRecorded(other);
 
 /** Whether a dependency that ends takes the answers away. */
@@ -795,8 +798,12 @@ export class FormModel {
         if (this.unavailable.has(cell.id)) return;
         // Taking an edit back restores the untouched answer exactly, also an unusual empty one.
         const {base} = cell;
-        let next = given.state === 'VALUE' && cell.question.control.newline === 'blank' ? answer(oneLine(given.text)) : given;
-        if (given === NULL && !isRecorded(base) || same(given, base) || same(next, base)) next = base;
+        let next = given;
+        if (given.state === 'VALUE' && cell.question.control.newline === 'blank') {
+            // The recorded lines are no new answer, whichever kind of line break they come back with.
+            next = isRecorded(base) && lineFeeds(base.text) === lineFeeds(given.text) ? base : answer(oneLine(given.text));
+        }
+        if (given === NULL && !isRecorded(base) || same(next, base)) next = base;
         if (same(cell.answer, next) && cell.answer.problem === next.problem) return;
         const {value: before, answer: old} = cell;
         cell.set(next);
