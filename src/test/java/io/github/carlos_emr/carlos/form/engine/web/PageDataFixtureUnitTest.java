@@ -118,7 +118,7 @@ class PageDataFixtureUnitTest {
         var draft = new OpenedForm.OfferedDraft(new AnswerPatch(Map.of("note", Answer.NULL), Map.of()), LocalDateTime.of(2026, 1, 30, 9, 5), "second", true);
         return assemble(new OpenedForm(plan, "visit", "second", WebFixture.PATIENT, record, Map.of("note", Answer.BLANK), Map.of("note", "second"),
                 List.of(new OpenedForm.Outdated("size", null), new OpenedForm.Outdated("itemName", "2")), Set.of("size"), "token", null, Map.of("fake.name", "FAKE-Patient"), results, Set.of("task"),
-                Map.of("reason", "a"), Map.of("chart", "/casemgmt/forward?x=1"), List.of(new OpenedForm.ChartChange("note", "Note", "old", "new", Answer.of("new"))),
+                Map.of("reason", "a"), Map.of("chart", "/casemgmt/forward?x=1", "site", "https://example.org/a?b=1"), List.of(new OpenedForm.ChartChange("note", "Note", "old", "new", Answer.of("new"))),
                 List.of(new OpenedForm.Notice("warning", "FAKE notice", "/form/native?form=fake-visit")), draft, LocalDate.of(2026, 1, 31), WebFixture.NOW, WebFixture.ZONE, "en"));
     }
 
