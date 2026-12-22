@@ -143,6 +143,23 @@ class SourceIndexIntegrationTest {
         assertThat(database.rows(definitions)).isEqualTo(first);
     }
 
+    /** The server takes the first characters of such a column with a note. A clinic with a form table of its own can still upgrade. */
+    @Test
+    void shouldNotStopTheUpgrade_forPatientColumnWithText() throws Exception {
+        table("formFakeText", "demographic_no text", "InnoDB");
+        table("formFakeOldText", "demographic_no longtext", "MyISAM");
+        table("formFakeWideText", "demographic_no varchar(4000) CHARACTER SET utf8mb4", "InnoDB");
+        for (String table : List.of("formFakeText", "formFakeOldText", "formFakeWideText")) database.sql("INSERT INTO " + table + " (demographic_no) VALUES ('12')");
+
+        // Repeated on a database that has it already.
+        for (int i = 0; i < 2; i++) {
+            migrate();
+            assertThat(database.rows("SELECT TABLE_NAME AS name FROM information_schema.STATISTICS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME LIKE 'formFake%Text' AND INDEX_NAME = ? AND SUB_PART > 100 ORDER BY 1", OURS))
+                    .extracting(row -> row.get("name")).containsExactlyInAnyOrder("formFakeText", "formFakeOldText", "formFakeWideText");
+        }
+        assertThat(database.rows("SELECT demographic_no AS id FROM formFakeText UNION ALL SELECT demographic_no FROM formFakeOldText")).extracting(row -> row.get("id")).containsExactly("12", "12");
+    }
+
     private void table(String name, String columns, String engine) {
         database.table("CREATE TABLE " + name + " (ID int AUTO_INCREMENT PRIMARY KEY, " + columns + ") ENGINE=" + engine);
     }
