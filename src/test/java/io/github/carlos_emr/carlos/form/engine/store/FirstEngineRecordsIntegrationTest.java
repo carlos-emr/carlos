@@ -194,6 +194,7 @@ class FirstEngineRecordsIntegrationTest {
         assertThat(database.commit(() -> database.mapped.newest(plan, PATIENT, new RecordRef(KEY, first)))).isEqualTo(saved.ref());
         // No release is missing because of them.
         assertThat(database.directory.releaseUsage()).containsKey(plan.manifest()).doesNotContainKey(UNKNOWN);
+        assertThat(database.directory.earlierUsage()).doesNotContainKey(plan.manifest()).hasEntrySatisfying(UNKNOWN, usage -> assertThat(usage.records()).isEqualTo(2));
     }
 
     private TreeSet<String> changed(int before, int after) {
