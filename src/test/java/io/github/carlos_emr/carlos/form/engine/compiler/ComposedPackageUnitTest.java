@@ -298,12 +298,12 @@ class ComposedPackageUnitTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             /controls/contactMethod/choices/fax            | 'Fax'                        | REFERENCE | is not an option of "contactMethod"
-            /controls/comments/choices                     | {'phone': 'Telephone'}       | REFERENCE | is not an option of "comments"
+            /controls/comments                             | {'choices': {'phone': 'Telephone'}} | REFERENCE | is not an option of "comments"
             /controls/contactMethod/choices/phone          | {'text': 'nowhere'}          | REFERENCE | The wording "nowhere" is missing in the locale file for en
             /controls/contactMethod/choices/phone          | {'text': 'ageAtVisit'}       | REFERENCE | needs a value for {years}
             /controls/contactMethod/choices/phone          | {'value': {'item': 'comments'}} | SCHEMA | text
             /controls/contactMethod/blank                  | {'text': 'nowhere'}          | REFERENCE | The wording "nowhere" is missing in the locale file for en
-            /controls/medicineDose/suggestions             | [{'label': {'text': 'nowhere'}, 'value': 'FAKE'}] | REFERENCE | The wording "nowhere" is missing
+            /controls/medicineDose                         | {'suggestions': [{'label': {'text': 'nowhere'}, 'value': 'FAKE'}]} | REFERENCE | The wording "nowhere" is missing
             /pages/0/items/0/attributes                    | {'title': {'text': 'nowhere'}} | REFERENCE | The wording "nowhere" is missing in the locale file for en
             /pages/0/items/0/attributes                    | {'width': {'text': 'notChosen'}} | SCHEMA | must be
             """)
