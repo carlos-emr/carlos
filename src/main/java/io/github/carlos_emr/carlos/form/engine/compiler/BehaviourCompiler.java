@@ -114,7 +114,7 @@ final class BehaviourCompiler {
         var order = EvaluationOrder.of(inputs);
         for (var name : inputs.keySet()) if (!order.contains(name)) throw behaviour.error(Code.CYCLE, "\"" + name + "\" depends on its own result");
         return new Behaviour(prefill(), live(), chartRefresh(), derived, calculations, choices(), dependencies(), copies, checks(submissions.keySet()),
-                operations(derived), effects(submissions.keySet()), submissions, lifecycle(), links(), List.copyOf(order), browser());
+                operations(derived), effects(submissions.keySet()), submissions, lifecycle(submissions.keySet()), links(), List.copyOf(order), browser());
     }
 
     // ---- values from the chart
@@ -149,7 +149,7 @@ final class BehaviourCompiler {
         for (var entry : refresh.at("items").entries()) {
             var question = single(entry.at("item"));
             items.add(new RefreshItem(question.linkId(), loaded(entry.at("value"), check.answer(entry.at("value"), scope, question)),
-                    check.message(entry.at("label"), scope), entry.flag("keepEdited", false)));
+                    check.message(entry.at("label"), scope)));
         }
         return new ChartRefresh(refresh.text("mode", "offer"), check.message(refresh.at("message"), scope), List.copyOf(items));
     }
@@ -207,8 +207,7 @@ final class BehaviourCompiler {
         for (var entry : behaviour.at("copies").entries()) {
             var from = check.question(entry.at("from"));
             var to = check.question(entry.at("to"));
-            boolean text = to.type() == Type.STRING || to.type() == Type.TEXT;
-            if (from.valueType() != to.valueType() && !(text && from.valueType() == ValueType.TEXT)) throw entry.error(Code.TYPE, "The two questions have different types");
+            requireSameNotation(entry, from, to);
             if (from.group() != null && !from.group().equals(to.group())) throw entry.at("from").error(Code.REFERENCE, "is in a repeating group and the target is not in the same row");
             if (calculations.containsKey(to.linkId()) || always.contains(to.linkId()) || !entry.at("when").exists() && targets.contains(to.linkId())) {
                 throw entry.at("to").error(Code.REFERENCE, "\"" + to.linkId() + "\" already follows something else");
@@ -221,6 +220,36 @@ final class BehaviourCompiler {
             inputs.get(to.linkId()).add(from.linkId());
         }
         return List.copyOf(result);
+    }
+
+    /** A copy moves the text of an answer, and nobody can correct a locked target. So the target must read every text that the source accepts, and read it as the source does. */
+    private static void requireSameNotation(Cursor copy, Question from, Question to) throws SpecException {
+        if (from.valueType() != to.valueType()) throw copy.error(Code.TYPE, "The two questions have different types");
+        if (from.valueType() == ValueType.DATE && !notation(from).equals(notation(to))) {
+            throw copy.error(Code.TYPE, "The two questions write a date differently, " + notation(from) + " and " + notation(to) + ": use a calculation, which converts it");
+        }
+        if (accepts(from) > accepts(to)) throw copy.error(Code.TYPE, "The source accepts texts that the target refuses");
+        if (to.type() != Type.CHOICE) return;
+        var codes = new HashSet<String>();
+        from.options().forEach(option -> codes.add(option.code()));
+        to.options().forEach(option -> codes.remove(option.code()));
+        if (from.type() != Type.CHOICE || !codes.isEmpty()) throw copy.error(Code.TYPE, "The target has no option for each answer of the source");
+    }
+
+    private static String notation(Question question) {
+        var date = question.control().source().path("date");
+        return question.type() == Type.DATE ? "year-first with -" : date.path("order").asText("year-first") + " with " + date.path("separator").asText("/");
+    }
+
+    /** From 0, a full date or a number only, to 2, any text. */
+    private static int accepts(Question question) {
+        if (question.type() != Type.STRING && question.type() != Type.TEXT) return 0;
+        var control = question.control().source();
+        return switch (control.path(control.has("date") ? "date" : "number").path("accept").asText(control.has("date") || control.has("number") ? "date" : "text")) {
+            case "text" -> 2;
+            case "partial" -> 1;
+            default -> 0;
+        };
     }
 
     // ---- rules
@@ -364,11 +393,18 @@ final class BehaviourCompiler {
         return Collections.unmodifiableMap(result);
     }
 
-    private Lifecycle lifecycle() throws SpecException {
+    private Lifecycle lifecycle(Set<String> submissions) throws SpecException {
         var lifecycle = behaviour.at("lifecycle");
         if (lifecycle.at("initialFocus").exists()) single(lifecycle.at("initialFocus"));
-        check.message(lifecycle.at("confirmSave"), scope);
+        for (var question : lifecycle.at("confirmSave").entries()) {
+            if (!submissions.contains(question.key())) throw question.unknown("submission");
+            check.message(question, scope);
+        }
         var autosave = lifecycle.at("autosave");
+        // The clock cannot say that a form is complete, so the server would refuse every timed save.
+        if ("revision".equals(autosave.text("mode", "off")) && lifecycle.texts("completeOn").contains("save")) {
+            throw autosave.at("mode").error(Code.REFERENCE, "A timed save is a \"save\", which completes this form. Use \"draft\" or leave \"save\" out of completeOn");
+        }
         return new Lifecycle(autosave.text("mode", "off"), autosave.number("seconds", DRAFT_SECONDS), "always".equals(lifecycle.text("saveWhen", "changed")),
                 lifecycle.flag("readOnlyAfterSave", false), check.message(lifecycle.at("encounterText"), scope));
     }

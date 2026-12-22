@@ -182,6 +182,7 @@ class SuppressedSourcesIntegrationTest {
 
         assertThat(listing(REGISTERED)).isEqualTo(Listing.LISTED);
         assertThat(listing(RELATION)).isEqualTo(Listing.SUPPRESSED);
+        assertThat(database.inventory.siteKeys()).contains(REGISTERED).doesNotContain(RELATION);
     }
 
     @Test

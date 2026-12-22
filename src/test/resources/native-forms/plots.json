@@ -1,0 +1,62 @@
+{
+  "$comment": "One definition of a plot gives the same picture on paper (ChartPlotUnitTest) and on screen. For every series: the place of each point in points from the upper left corner of the art, null where a joined line is interrupted. notDrawn counts the points that are named beside the chart instead. The places are calculated by hand: x runs from 100 to 300 for 0 to 10, y from 400 up to 200 for 0 to 50.",
+  "questions": {
+    "first": {"type": "decimal", "text": "First"}, "second": {"type": "decimal", "text": "Second"}, "third": {"type": "decimal", "text": "Third"},
+    "day": {"type": "date", "text": "Day"},
+    "age": {"type": "decimal", "text": "Age", "group": "visits"}, "weight": {"type": "decimal", "text": "Weight", "group": "visits"}
+  },
+  "x": {"min": 0, "max": 10, "from": 100, "to": 300},
+  "y": {"min": 0, "max": 50, "from": 400, "to": 200},
+  "cases": [
+    {
+      "name": "a missing value in the middle interrupts the line",
+      "series": [{"join": true, "points": [{"x": 0, "y": {"item": "first"}}, {"x": 5, "y": {"item": "second"}}, {"x": 10, "y": {"item": "third"}}]}],
+      "answers": {"first": "50", "third": "25"},
+      "places": [[[100, 200], null, [300, 300]]], "notDrawn": 0
+    },
+    {
+      "name": "missing values at both ends draw nothing",
+      "series": [{"join": true, "points": [{"x": 0, "y": {"item": "first"}}, {"x": 5, "y": {"item": "second"}}, {"x": 10, "y": {"item": "third"}}]}],
+      "answers": {"second": "10"},
+      "places": [[null, [200, 360], null]], "notDrawn": 0
+    },
+    {
+      "name": "a value beyond the axis interrupts the line and is named",
+      "series": [{"join": true, "points": [{"x": 0, "y": {"item": "first"}}, {"x": 5, "y": {"item": "second"}}, {"x": 10, "y": {"item": "third"}}]}],
+      "answers": {"first": "0", "second": "50.1", "third": "50"},
+      "places": [[[100, 400], null, [300, 200]]], "notDrawn": 1
+    },
+    {
+      "name": "two values at the same position are both drawn",
+      "series": [{"points": [{"x": 7, "y": {"item": "first"}}, {"x": 7, "y": {"item": "second"}}]}],
+      "answers": {"first": "8", "second": "8.5"},
+      "places": [[[240, 368], [240, 366]]], "notDrawn": 0
+    },
+    {
+      "name": "rows of a repeating group, read as answers of the row",
+      "series": [{"join": true, "points": {"from": {"rows": "visits"}, "x": {"item": "age"}, "y": {"item": "weight"}}}],
+      "answers": {"visits": [{"age": "2", "weight": "5"}, {"age": "4"}, {"age": "4", "weight": "10"}, {"age": "4", "weight": "15"}, {"weight": "20"}]},
+      "places": [[[140, 380], null, [180, 360], [180, 340], null]], "notDrawn": 1
+    },
+    {
+      "name": "rows of a repeating group, read as fields of the row",
+      "series": [{"points": {"from": {"where": [{"rows": "visits"}, {"answered": {"var": "row", "field": "weight"}}]}, "x": {"var": "row", "field": "age"}, "y": {"var": "row", "field": "weight"}}}],
+      "answers": {"visits": [{"age": "2", "weight": "5"}, {"age": "4"}]},
+      "places": [[[140, 380]]], "notDrawn": 0
+    },
+    {
+      "name": "days on a date axis",
+      "x": {"type": "date", "min": "2026-01-01", "max": "2026-04-11", "from": 100, "to": 300},
+      "series": [{"points": [{"x": {"item": "day"}, "y": 25}, {"x": {"item": "day"}, "y": {"item": "first"}}]}],
+      "answers": {"day": "2026-03-02"},
+      "places": [[[220, 300], null]], "notDrawn": 0
+    },
+    {
+      "name": "a point in a part of the axes that the chart does not cover",
+      "outside": [{"area": [[0, 25], [4, 25], [4, 50], [0, 50]]}],
+      "series": [{"points": [{"x": 4, "y": {"item": "first"}}, {"x": 5, "y": {"item": "first"}}]}],
+      "answers": {"first": "30"},
+      "places": [[null, [200, 280]]], "notDrawn": 1
+    }
+  ]
+}

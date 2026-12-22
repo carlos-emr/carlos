@@ -113,6 +113,11 @@ public class SourceInventory {
         return jdbc.read(() -> jdbc.sql(SELECT + " WHERE source_key = ?").param(key).query((row, index) -> source(row)).optional());
     }
 
+    /** Sources that {@link #apply} took from the inventory of the site. */
+    Set<String> siteKeys() {
+        return jdbc.read(() -> Set.copyOf(jdbc.sql("SELECT source_key FROM native_form_source WHERE lastUpdateUser = 'inventory'").query(String.class).list()));
+    }
+
     /** Source that owns this row of a record relation. Several sources can share a relation with different fixed columns. */
     Optional<String> keyOf(String table, int demographicNo, int record) {
         var candidates = all().stream().filter(source -> source.relations().get("record").table().equals(table)).toList();

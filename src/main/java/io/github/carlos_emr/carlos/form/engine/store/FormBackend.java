@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.store;
 
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -66,4 +67,28 @@ public interface FormBackend {
 
     /** Writes a new revision and returns it as read back from the database. */
     StoredRecord append(FormPlan plan, Revision revision);
+
+    /**
+     * The text with a question mark for every character that the column of this question cannot hold. Only for a copy from the
+     * chart that nobody can edit: an answer that somebody can correct is refused instead.
+     */
+    default String supported(FormPlan plan, String linkId, String text) {
+        return text;
+    }
+
+    /**
+     * An answer that was read back with another text than the one that was written.
+     *
+     * @param sent null for a question that was never answered
+     * @param isNew it is in a new record, or in a row that this revision has added
+     */
+    record Difference(String linkId, Answer sent, Answer stored, boolean isNew) { }
+
+    /**
+     * Those differences that no rule of the package explains. A package can declare a value for "not answered", such as 0 in a
+     * column that has to have one, and a column can have its own spelling, such as 14:30:00 for 14:30.
+     */
+    default List<Difference> unexplained(FormPlan plan, Revision revision, List<Difference> differences) {
+        return differences;
+    }
 }

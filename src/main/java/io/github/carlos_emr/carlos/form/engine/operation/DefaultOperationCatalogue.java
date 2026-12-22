@@ -34,10 +34,10 @@ import org.springframework.stereotype.Component;
 public class DefaultOperationCatalogue implements OperationCatalogue {
     private final Map<String, FormOperation> operations = new TreeMap<>();
     private final SecurityInfoManager security;
-    private final PublishedSettings settings;
+    private final SiteSettings settings;
 
     /** @throws IllegalStateException when the application does not have exactly the declared operations */
-    public DefaultOperationCatalogue(List<FormOperation> operations, SecurityInfoManager security, PublishedSettings settings) {
+    public DefaultOperationCatalogue(List<FormOperation> operations, SecurityInfoManager security, SiteSettings settings) {
         this.security = security;
         this.settings = settings;
         for (var operation : operations) {
@@ -81,9 +81,10 @@ public class DefaultOperationCatalogue implements OperationCatalogue {
                 throw new IllegalArgumentException("Parameter " + parameter.getKey() + " does not fit the link " + target);
             }
         }
+        // A parameter that is bound to an empty answer is not an absent one: no page is opened with a value that nobody chose.
+        boolean incomplete = parameters.values().stream().anyMatch(value -> value == null || value instanceof String text && text.isBlank())
+                || link.parameters().entrySet().stream().anyMatch(port -> port.getValue().required() && !parameters.containsKey(port.getKey()));
         var input = new Input(parameters);
-        boolean incomplete = link.parameters().entrySet().stream()
-                .anyMatch(port -> port.getValue().required() && input.text(port.getKey()) == null);
         if (incomplete || link.object() != null && !security.hasPrivilege(context.user(), link.object(), "r", context.demographicNo())) {
             return Optional.empty();
         }

@@ -25,7 +25,8 @@ import java.util.List;
 /** The one place that lists saved forms, for the chart, the forms page, consultations, exports and the API. */
 public interface FormHistory {
     /**
-     * Forms that can be started and saved records, newest edit first.
+     * Forms that can be started and saved records, newest edit first. The first record of a form with a chart number is its
+     * {@link HistoryEntry#latest latest} one, also when a clock was wrong.
      *
      * @throws SecurityException when the user may not see forms of this patient
      */
@@ -38,7 +39,7 @@ public interface FormHistory {
     ChartForms form(LoggedInInfo user, int demographicNo, String formOrSource);
 
     /**
-     * Records of one form or source, newest first.
+     * Records of one form or source in the same order. Those of merged charts are among them, under their own number.
      *
      * @throws HistoryUnavailable when a part of them could not be read
      */

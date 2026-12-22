@@ -1,0 +1,118 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.transaction.TransactionSystemException;
+
+/** The connection breaks while the database commits. Nobody knows then what it did, so nobody may say that nothing was saved. */
+@Tag("unit")
+class UncertainSaveUnitTest {
+    private static final String FORM = "fake-uncertain";
+    private final FakeClinic site = new FakeClinic();
+
+    @BeforeEach
+    void install() {
+        site.install(PlanReader.of("""
+                {"id": "fake-uncertain", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}],
+                 "behaviour": {"operations": {"tell": {"operation": "fake.tell@1", "load": "demand", "input": {}}},
+                   "effects": [{"id": "told", "operation": "fake.tell@1", "on": ["saveExit"], "input": {}}]}}
+                """, "7".repeat(64)));
+        site.writes("fake.tell@1", Map.of());
+    }
+
+    private FormRefusal lost(Edit edit, boolean committed) {
+        site.commitFailure = new TransactionSystemException("FAKE connection lost");
+        site.committedAnyway = committed;
+        FormRefusal refusal = catchThrowableOfType(FormRefusal.class, () -> site.save(edit));
+        assertThat(refusal).isNotNull();
+        return refusal;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldSaveOnce_whenTheBrowserRepeatsTheReceipt(boolean committed) throws FormRefusal {
+        Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE").complete();
+
+        FormRefusal refusal = lost(edit, committed);
+        assertThat(refusal.code()).isEqualTo(Code.UNCERTAIN);
+        assertThat(refusal.code().status()).isEqualTo(500);
+        assertThat(refusal.getMessage()).startsWith("CARLOS lost the connection to its database while it was saving. It is not certain");
+        SaveOutcome repeated = site.save(edit);
+
+        assertThat(repeated.replayed()).isEqualTo(committed);
+        assertThat(repeated.effects()).containsExactly(new SaveOutcome.EffectState("told", "done"));
+        assertThat(site.records()).hasSize(1);
+        assertThat(site.chart()).hasSize(1);
+        // The window goes on as after any other save.
+        assertThat(site.save(edit(repeated.token()).set("note", "FAKE two")).record().ref().id()).isEqualTo(2);
+    }
+
+    @Test
+    void shouldNotClaimUncertainty_whenTheFailureWasBeforeTheCommit() throws FormRefusal {
+        Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
+        site.failAfterAppend = new DataAccessResourceFailureException("FAKE connection lost");
+        assertThat(site.refused(edit).code()).isEqualTo(Code.UNAVAILABLE);
+    }
+
+    @Test
+    void shouldTellThatTheRecordExists_whenTheEditorIsGone() throws FormRefusal {
+        Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
+        lost(edit, true);
+        // The clinician signed in again, and the page that is still open repeats its request.
+        var again = new MockHttpSession();
+
+        FormRefusal refusal = catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(site.user, again, edit.request()));
+        assertThat(refusal.code()).isEqualTo(Code.CONFLICT);
+        assertThat(refusal.getMessage()).startsWith("An earlier attempt of this save was carried out.");
+        // Somebody else learns nothing, and neither does a request that was never saved.
+        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(FakeClinic.user("202", 22), again, edit.request())).code()).isEqualTo(Code.INVALID);
+        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(site.user, again, edit(edit.request().token()).set("note", "FAKE").request())).code())
+                .isEqualTo(Code.INVALID);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldMakeAConfirmedEntryOnce_whenItsCommitIsUncertain(boolean committed) throws FormRefusal {
+        String token = site.open(FORM, "new").token();
+        String receipt = "7b0f8f3e-2f0e-4c61-9f3a-0d3c1f0a9b11";
+        site.commitFailure = new TransactionSystemException("FAKE connection lost");
+        site.committedAnyway = committed;
+        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.invoke(site.user, site.session, token, "tell", Map.of(), receipt)).code())
+                .isEqualTo(Code.UNCERTAIN);
+
+        site.lifecycle.invoke(site.user, site.session, token, "tell", Map.of(), receipt);
+
+        assertThat(site.chart()).hasSize(1);
+    }
+}

@@ -55,6 +55,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Stream;
+import org.apache.commons.io.function.IOConsumer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -91,8 +92,9 @@ class InstalledFormsUnitTest {
         return forms();
     }
 
+    /** A second form. Only one form of a site can be attachable. */
     private static SamplePackage named(String sample, String id) {
-        return SamplePackage.of(sample).edit("manifest.json", manifest -> manifest.put("id", id))
+        return SamplePackage.of(sample).edit("assets/registration.json", registration -> registration.remove("attachable")).edit("manifest.json", manifest -> manifest.put("id", id))
                 .edit(SamplePackage.QUESTIONNAIRE, form -> form.put("url", "https://carlos-emr.github.io/native-forms/Questionnaire/" + id));
     }
 
@@ -186,7 +188,7 @@ class InstalledFormsUnitTest {
     }
 
     @Test
-    @DisplayName("should refuse a package whose digest, operations or sources the site has not approved")
+    @DisplayName("should refuse a package whose digest, operations, sources, addresses or names the site has not approved")
     void shouldRefusePackage_withoutApproval() {
         var generation = new SampleGeneration(root, 1);
         generation.add(SamplePackage.of("visit-check"), "active", line -> line.put("manifest", "0".repeat(64)));
@@ -198,6 +200,110 @@ class InstalledFormsUnitTest {
         generation.line(1).putArray("operations").add("measurement.append@1").add("measurement.history@1");
         generation.write();
         assertThat(later(3601).problem("shape-map").orElseThrow().detail()).contains("not granted the sources fakeShapes");
+        generation.line(1).putArray("sources").add("fakeShapes");
+        generation.line(1).putArray("addresses").add("/form/fakeshapes");
+        generation.write();
+        // The address could be one of CARLOS itself, so the message names it.
+        assertThat(later(3601).problem("shape-map").orElseThrow().detail()).isEqualTo("NOT_APPROVED policy.json#/packages/1: The site has not granted the addresses /form/fakeshapesprint");
+        assertThat(forms().route("/form/fakeshapes", Map.of())).isEmpty();
+        generation.line(1).withArray("addresses").add("/form/fakeshapesprint");
+        generation.write();
+        assertThat(later(3601).problem("shape-map").orElseThrow().detail()).endsWith("The site has not granted the names FakeShapes");
+        generation.line(1).putArray("names").add("FakeShapes");
+        generation.write();
+        assertThat(later(3601).problem("shape-map")).isEmpty();
+        assertThat(forms().route("/form/fakeshapes", Map.of())).isPresent();
+    }
+
+    @Test
+    @DisplayName("should not need the grant of an address for a release that is only kept for its records")
+    void shouldOpenRelease_withoutAddressGrant() {
+        var generation = new SampleGeneration(root, 1);
+        String manifest = generation.add(SamplePackage.of("shape-map"), "history", line -> {
+            SampleGeneration.grantShapes(line);
+            line.remove(List.of("addresses", "names"));
+        });
+        generation.use();
+        assertThat(forms().release(manifest)).isPresent();
+        assertThat(forms().route("/form/fakeshapes", Map.of())).isEmpty();
+    }
+
+    /** The original page would save beside the engine, and one such record makes the whole source unusable. */
+    @Test
+    @DisplayName("should keep the addresses and names of a package that is damaged, missing or not approved")
+    void shouldKeepClaims_withFault() throws IOException {
+        var damages = List.<IOConsumer<SampleGeneration>>of(
+                generation -> Files.writeString(generation.directory(1).resolve("assets/registration.json"), "{}"),
+                generation -> Files.move(generation.directory(1), root.resolve("elsewhere")),
+                generation -> {
+                    generation.line(1).putArray("operations");
+                    generation.write();
+                });
+        for (int i = 0; i < damages.size(); i++) {
+            var generation = new SampleGeneration(root, i + 1);
+            generation.add(SamplePackage.of("visit-check"), "active", _ -> { });
+            generation.add(SamplePackage.of("shape-map"), "active", SampleGeneration::grantShapes);
+            damages.get(i).accept(generation.use());
+            var forms = later(10);
+            var problem = forms.problem("shape-map").orElseThrow();
+            assertThat(forms.route("/form/fakeshapes", Map.of())).isEmpty();
+            assertThat(forms.routeProblem("/form/fakeshapes")).contains(problem);
+            assertThat(forms.byName("FakeShapes")).isEmpty();
+            assertThat(forms.nameProblem("FakeShapes")).contains(problem);
+            assertThat(forms.nameProblem("formFakeShapes")).contains(problem);
+            assertThat(forms.routeProblem("/form/unknown")).isEmpty();
+            assertThat(forms.nameProblem("FAKE visit check")).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("should keep an address that several packages claim from the page of the earlier program")
+    void shouldKeepAddress_whenContested() {
+        contested();
+        assertThat(forms().route("/form/fakeshapes", Map.of())).isEmpty();
+        assertThat(forms().routeProblem("/form/fakeshapes")).get().extracting(HandlerProblem::formId).isEqualTo("shape-map");
+    }
+
+    /** A policy from before names were granted still names the sources, and the site knows these by name and table. */
+    @Test
+    @DisplayName("should keep the names of the granted sources when the policy grants no names")
+    void shouldKeepNames_ofGrantedSources() {
+        var generation = new SampleGeneration(root, 1);
+        generation.add(SamplePackage.of("shape-map"), "active", line -> {
+            SampleGeneration.grantShapes(line);
+            line.remove("names");
+        });
+        generation.use();
+        assertThat(forms().problem("shape-map").orElseThrow().detail()).endsWith("The site has not granted the names FakeShapes");
+        assertThat(forms().nameProblem("FakeShapes")).isPresent();
+        assertThat(forms().nameProblem("formFakeShapes")).isPresent();
+        assertThat(forms().nameProblem("formFakeShapeMarks")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should not keep an address that the site has not granted")
+    void shouldNotKeepAddress_withoutGrant() {
+        var generation = new SampleGeneration(root, 1);
+        generation.add(named("visit-check", "visit-copy").set("registration", "/aliases", "{'names': ['Sign out'], 'paths': [{'path': '/logout'}]}"), "active", _ -> { });
+        generation.use();
+        assertThat(forms().problem("visit-copy").orElseThrow().detail()).contains("not granted the addresses /logout");
+        assertThat(forms().routeProblem("/logout")).isEmpty();
+        assertThat(forms().nameProblem("Sign out")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should refuse a package that reads a site setting without approval")
+    void shouldRefusePackage_withUnapprovedSetting() {
+        var generation = new SampleGeneration(root, 1);
+        generation.add(SamplePackage.of("visit-check").set("behaviour", "/prefill/0/value", "{'fact': 'site.setting.FAKE_ward'}")
+                .set("manifest.json", "/requires/settings", "['site.setting.FAKE_ward']"), "active", _ -> { });
+        generation.use();
+        var refused = forms().problem("visit-check").orElseThrow();
+        assertThat(refused.state()).isEqualTo(HandlerState.NOT_APPROVED);
+        assertThat(refused.detail()).contains("has not approved the settings site.setting.FAKE_ward");
+        generation.line(0).putArray("settings").add("site.setting.FAKE_ward");
+        generation.write();
+        assertThat(later(3601).active()).containsOnlyKeys("visit-check");
     }
 
     /** A generation that the installer would refuse: a copy of the first form claims a name, an address and nothing else of the second. */
@@ -205,7 +311,11 @@ class InstalledFormsUnitTest {
         var generation = new SampleGeneration(root, 1);
         generation.add(SamplePackage.of("visit-check"), "active", _ -> { });
         generation.add(SamplePackage.of("shape-map"), "active", SampleGeneration::grantShapes);
-        generation.add(named("visit-check", "visit-copy").set("registration", "/aliases", "{'names': ['FakeShapes'], 'paths': [{'path': '/form/fakeshapes'}]}"), "active", _ -> { });
+        generation.add(named("visit-check", "visit-copy").set("registration", "/aliases", "{'names': ['FakeShapes'], 'paths': [{'path': '/form/fakeshapes'}]}"), "active",
+                line -> {
+                    line.putArray("addresses").add("/form/fakeshapes");
+                    line.putArray("names").add("FakeShapes");
+                });
         return generation.use();
     }
 
@@ -223,6 +333,17 @@ class InstalledFormsUnitTest {
         }
         assertThat(forms().problem("shape-map")).isPresent();
         assertThat(forms().problem("visit-check")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should refuse a second form whose records can be attached")
+    void shouldRefuseSecondForm_withAttachableRecords() {
+        var generation = new SampleGeneration(root, 1);
+        generation.add(SamplePackage.of("visit-check"), "active", _ -> { });
+        generation.add(named("visit-check", "visit-copy").set("registration", "/attachable", "'summary'"), "active", _ -> { });
+        generation.use();
+        assertThat(forms().problems()).extracting(HandlerProblem::detail).hasSize(2)
+                .allMatch(detail -> detail.endsWith("The right to attach records belongs to several packages: visit-check 1.0.0, visit-copy 1.0.0"));
     }
 
     @Test
@@ -255,13 +376,12 @@ class InstalledFormsUnitTest {
     void shouldRefuseSource_whenContested() {
         var generation = new SampleGeneration(root, 1);
         String first = generation.add(SamplePackage.of("shape-map"), "active", SampleGeneration::grantShapes);
-        String second = generation.add(named("visit-check", "visit-copy").set("registration", "/history", "{'sources': ['fakeShapes']}"), "active",
-                line -> line.putArray("sources").add("fakeShapes"));
+        String second = generation.add(named("shape-map", "shape-copy").set("registration", "/aliases", "{}"), "active", SampleGeneration::grantShapes);
         generation.use();
         assertThat(forms().active()).isEmpty();
         assertThat(forms().reader("fakeShapes")).isEmpty();
         assertThat(forms().sourceProblem("fakeShapes")).get().extracting(HandlerProblem::detail).asString()
-                .contains("The source fakeShapes belongs to several packages: shape-map 2.1.0, visit-copy 1.0.0");
+                .contains("The source fakeShapes belongs to several packages: shape-map 2.1.0, shape-copy 2.1.0");
         assertThat(forms().release(first)).isPresent();
         assertThat(forms().release(second)).isPresent();
     }
@@ -271,10 +391,13 @@ class InstalledFormsUnitTest {
     void shouldKeepSource_fromUnapprovedClaim() {
         var generation = new SampleGeneration(root, 1);
         generation.add(SamplePackage.of("shape-map"), "active", SampleGeneration::grantShapes);
-        generation.add(named("visit-check", "visit-copy").set("registration", "/history", "{'sources': ['fakeShapes']}"), "active", _ -> { });
+        generation.add(named("shape-map", "shape-copy").set("registration", "/aliases", "{}"), "active", line -> {
+            SampleGeneration.grantShapes(line);
+            line.remove("sources");
+        });
         generation.use();
         assertThat(forms().active()).containsOnlyKeys("shape-map");
-        assertThat(forms().problem("visit-copy")).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.NOT_APPROVED);
+        assertThat(forms().problem("shape-copy")).get().extracting(HandlerProblem::state).isEqualTo(HandlerState.NOT_APPROVED);
         assertThat(forms().reader("fakeShapes")).get().extracting(FormPlan::id).isEqualTo("shape-map");
     }
 

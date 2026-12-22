@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -218,7 +219,7 @@ class HostilePackageUnitTest {
         assertThat(refusal().toString()).startsWith("SCHEMA assets/storage.json#/backend").contains("Duplicate field");
         shapes().file("assets/storage.json", "{\"format\": 1, \"backend\": \"sql\"}".getBytes(StandardCharsets.UTF_8)).write(directory);
         assertThat(refusal().toString()).startsWith("SCHEMA assets/storage.json#/backend: must be one of");
-        shapes().file("assets/storage.json", "{\"format\": 1, \"backend\": \"generic\", \"continues\": \"\u00e9\"}".getBytes(StandardCharsets.ISO_8859_1)).write(directory);
+        shapes().file("assets/storage.json", "{\"format\": 1, \"backend\": \"generic\", \"\u00e9\": 1}".getBytes(StandardCharsets.ISO_8859_1)).write(directory);
         assertThat(refusal().toString()).isEqualTo("SCHEMA assets/storage.json: is not UTF-8 text");
     }
 
@@ -276,6 +277,26 @@ class HostilePackageUnitTest {
             assertThat(refusal().toString()).as(operations)
                     .isEqualTo("REFERENCE manifest.json#/requires/operations: must list exactly the operations that the package uses: measurement.append@1, measurement.history@1");
         }
+    }
+
+    @Test
+    @DisplayName("should refuse a manifest that does not list exactly the site settings in use")
+    void shouldRefuse_forUndeclaredSetting() {
+        var reads = SamplePackage.of("visit-check").set("behaviour", "/prefill/0/value", "{'fact': 'site.setting.FAKE_ward'}");
+        reads.write(directory);
+        assertThat(refusal().toString()).isEqualTo("REFERENCE manifest.json#/requires/settings: must list exactly the settings that the package uses: site.setting.FAKE_ward");
+        reads.set("manifest.json", "/requires/settings", "['site.setting.FAKE_ward', 'user.setting.FAKE_unused']").write(directory);
+        assertThat(refusal().toString()).startsWith("REFERENCE manifest.json#/requires/settings");
+        reads.set("manifest.json", "/requires/settings", "['site.setting.FAKE_ward']").write(directory);
+        assertThatCode(() -> assertThat(compile().settings()).containsExactly("site.setting.FAKE_ward")).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("should refuse a setting that looks like a credential, also when the manifest lists it")
+    void shouldRefuse_forCredential() {
+        SamplePackage.of("visit-check").set("behaviour", "/prefill/0/value", "{'fact': 'site.setting.db_password'}")
+                .set("manifest.json", "/requires/settings", "['site.setting.db_password']").write(directory);
+        assertThat(refusal().toString()).startsWith("REFERENCE assets/behaviour.json#/prefill/0/value");
     }
 
     @Test

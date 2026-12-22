@@ -33,10 +33,10 @@ import org.openpdf.text.pdf.BaseFont;
 /** One face, size and colour of a report. Always a bundled face; a character it lacks is measured in the fallback that draws it. */
 final class ReportFont {
     private final String face;
-    private final Color colour;
     private final Font unit;
     private final Map<Integer, Float> widths = new HashMap<>();
     final float size;
+    final Color colour;
 
     private ReportFont(String face, float size, Color colour) {
         this.face = face;
@@ -56,6 +56,15 @@ final class ReportFont {
             default -> bold ? italic ? BaseFont.HELVETICA_BOLDOBLIQUE : BaseFont.HELVETICA_BOLD : italic ? BaseFont.HELVETICA_OBLIQUE : BaseFont.HELVETICA;
         };
         return new ReportFont(face, (float) setting(report, mark, "size").asDouble(10) * scale, colour(setting(report, mark, "colour").asText("#000000")));
+    }
+
+    /** For what the engine itself adds to a page. */
+    static ReportFont plain(float size, Color colour) {
+        return new ReportFont(BaseFont.HELVETICA, size, colour);
+    }
+
+    static ReportFont plain(float size) {
+        return plain(size, Color.BLACK);
     }
 
     private static JsonNode setting(JsonNode report, JsonNode mark, String name) {

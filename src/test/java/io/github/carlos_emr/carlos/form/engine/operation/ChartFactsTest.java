@@ -37,7 +37,6 @@ import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.PropertyDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderExtDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -48,7 +47,6 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -69,11 +67,11 @@ class ChartFactsTest {
     private final UserPropertyDAO preferences = mock(UserPropertyDAO.class);
     private final ClinicDAO clinics = mock(ClinicDAO.class);
     private final AppointmentManager appointments = mock(AppointmentManager.class);
-    private final RehabStudyFormDao enrolments = mock(RehabStudyFormDao.class);
+    private final PropertyDao table = mock(PropertyDao.class);
     private final Map<String, String> site = new HashMap<>();
     private final Demographic chart = new Demographic();
     private final ChartFacts facts = new ChartFacts(fixture.security, charts, extensions, providers, signatures, preferences, clinics,
-            appointments, enrolments, new PublishedSettings(site::get, mock(PropertyDao.class), preferences));
+            appointments, new SiteSettings(site::get, table, preferences));
 
     ChartFactsTest() {
         chart.setDemographicNo(PATIENT);
@@ -197,16 +195,17 @@ class ChartFactsTest {
     }
 
     @Test
-    void shouldOfferOnlyPublishedSettings_toPackages() {
-        site.putAll(Map.of("clinic_code", " 77 ", "db_password", "secret"));
+    void shouldReadNamedSettings_exceptCredentials() {
+        site.putAll(Map.of("clinic_code", " 77 ", "FAKE-new.setting", "x", "db_password", "secret"));
         when(preferences.getStringValue(OperationFixture.USER, "consultation_req_paste_fmt")).thenReturn("multi");
 
         assertThat(facts.type("site.setting.clinic_code")).isEqualTo(ValueType.TEXT);
         assertThat(read("site.setting.clinic_code")).isEqualTo("77");
         assertThat(read("site.setting.clinic_no")).isNull();
+        assertThat(read("site.setting.FAKE-new.setting")).isEqualTo("x");
         assertThat(read("user.setting.consultation_req_paste_fmt")).isEqualTo("multi");
-        for (var hidden : List.of("site.setting.db_password", "site.setting.", "user.setting.clinic_code", "site.setting.lab_req_provider",
-                "patient.password", "patient.extension.", "mrp")) {
+        for (var hidden : List.of("site.setting.db_password", "site.setting.", "site.settingList.api_token", "user.setting.signingKey",
+                "site.setting.a b", "patient.password", "patient.extension.", "mrp")) {
             assertThat(facts.type(hidden)).as(hidden).isNull();
             assertThatThrownBy(() -> read(hidden)).isInstanceOf(IllegalArgumentException.class);
         }
@@ -237,11 +236,9 @@ class ChartFactsTest {
 
     @Test
     void shouldReadEachSourceOnce_andOnlyWhenRequested() {
-        when(enrolments.findStudyId(PATIENT)).thenReturn(Optional.of("12"));
+        var values = facts.read(fixture.reading(), Set.of("patient.lastName", "patient.firstName", "today", "now.time"));
 
-        var values = facts.read(fixture.reading(), Set.of("patient.lastName", "patient.firstName", "enrolment.studyId", "today", "now.time"));
-
-        assertThat(values).containsEntry("enrolment.studyId", "12").containsEntry("today", OperationFixture.TODAY);
+        assertThat(values).containsEntry("today", OperationFixture.TODAY);
         assertThat(values.get("now.time")).asString().matches("[0-2][0-9]:[0-5][0-9]");
         verify(charts, times(1)).getDemographic(any(), anyInt());
         verifyNoInteractions(clinics, providers, extensions, preferences, signatures, appointments);

@@ -58,7 +58,12 @@ final class ReportFixture {
     final FormPlan plan;
     final Map<String, Object> facts = new HashMap<>();
     final Map<String, List<Map<String, Object>>> results = new HashMap<>();
+    /** Reasons by operation. Its rows are missing, as the engine gives them to an expression. */
+    final Map<String, String> unavailable = new HashMap<>();
+    final Map<ReportRequest.Cell, String> remarks = new HashMap<>();
     LocalDate edited = LocalDate.of(2026, 12, 3);
+    /** Release that saved the first revision; null when it could not be read. */
+    String firstRelease = "1.0.0";
 
     /**
      * @param questions {@code {id: {type, text, page, group, options: {code: display}, control, source}}}
@@ -79,8 +84,17 @@ final class ReportFixture {
                 node.path("options").properties().forEach(option -> options.add(new Question.Option("", option.getKey(), option.getValue().asText())));
                 String group = node.path("group").asText(null);
                 String page = node.path("page").asText("one");
-                JsonControl control = new JsonControl(node.path("control").asText(null), node.has("source") ? node.get("source") : JSON.createObjectNode());
-                known.put(entry.getKey(), new Question(entry.getKey(), Question.Type.valueOf(node.path("type").asText("string").toUpperCase(Locale.ROOT)),
+                var type = Question.Type.valueOf(node.path("type").asText("string").toUpperCase(Locale.ROOT));
+                String usual = switch (type) {
+                    case BOOLEAN -> "checkbox";
+                    case TEXT -> "textarea";
+                    case CHOICE -> "select";
+                    case DATE -> "date";
+                    case DECIMAL -> "number";
+                    case STRING -> "text";
+                };
+                JsonControl control = new JsonControl(node.path("control").asText(usual), node.has("source") ? node.get("source") : JSON.createObjectNode());
+                known.put(entry.getKey(), new Question(entry.getKey(), type,
                         node.path("text").asText(null), page, group, options, false, false, 0, control));
                 if (group != null) groups.putIfAbsent(group, new FormPlan.Group(group, "Group " + group, page, List.of(), 0));
                 pages.putIfAbsent(page, new FormPlan.Page(page, Message.of("Page " + page), null));
@@ -144,9 +158,9 @@ final class ReportFixture {
         return request(report, selection, answers, List.of(), false, "en");
     }
 
-    ReportRequest request(String report, String selection, Map<String, Object> answers, List<String> undisplayed, boolean unsaved, String language) {
+    ReportRequest request(String report, String selection, Map<String, Object> answers, List<ReportRequest.Kept> undisplayed, boolean unsaved, String language) {
         Answers stored = answers(answers);
-        return new ReportRequest(plan, report, selection, stored, new Context(stored, null), undisplayed, unsaved, language);
+        return new ReportRequest(plan, report, selection, stored, new Context(stored, null), undisplayed, unavailable, remarks, unsaved, language);
     }
 
     /** Reads the answers as the engine does: a blank, null or unrepresented answer is missing. */
@@ -196,7 +210,7 @@ final class ReportFixture {
 
         @Override
         public Object result(String operation, String field) {
-            return results.get(operation);
+            return unavailable.containsKey(operation) ? null : results.get(operation);
         }
 
         @Override
@@ -211,7 +225,12 @@ final class ReportFixture {
 
         @Override
         public Object record(String name) {
-            return "edited".equals(name) ? edited : "id".equals(name) ? "7" : null;
+            return switch (name) {
+                case "edited" -> edited;
+                case "id" -> "7";
+                case "firstRelease" -> firstRelease;
+                default -> null;
+            };
         }
 
         @Override

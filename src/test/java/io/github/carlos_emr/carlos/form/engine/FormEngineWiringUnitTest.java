@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -39,6 +40,7 @@ import org.springframework.beans.factory.xml.XmlBeanDefinitionReader;
 import org.springframework.context.annotation.ConfigurationClassPostProcessor;
 import org.springframework.core.DefaultParameterNameDiscoverer;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 
 /**
@@ -77,9 +79,37 @@ class FormEngineWiringUnitTest {
     private static DefaultListableBeanFactory configuration() throws Exception {
         var beans = new DefaultListableBeanFactory();
         // The files of the application, not the ones of the test classpath. They declare annotation support themselves, so qualifiers and @Value are understood as at a real start.
-        new XmlBeanDefinitionReader(beans).loadBeanDefinitions(new PathMatchingResourcePatternResolver().getResources("file:src/main/resources/applicationContext*.xml"));
-        new ConfigurationClassPostProcessor().postProcessBeanDefinitionRegistry(beans);
+        var application = new ApplicationResources();
+        var reader = new XmlBeanDefinitionReader(beans);
+        reader.setResourceLoader(application);
+        reader.loadBeanDefinitions(application.getResources("file:src/main/resources/applicationContext*.xml"));
+        var annotations = new ConfigurationClassPostProcessor();
+        annotations.setResourceLoader(application);
+        annotations.postProcessBeanDefinitionRegistry(beans);
         return beans;
+    }
+
+    /** The application scans its whole package, which contains the {@code @Configuration} classes of other tests when tests run. */
+    private static final class ApplicationResources extends PathMatchingResourcePatternResolver {
+        /** Where compiled tests are. The engine's tests can be compiled to a place of their own. */
+        private final List<String> tests = new ArrayList<>();
+
+        ApplicationResources() throws IOException {
+            for (String test : List.of(FormEngineWiringUnitTest.class.getName(), "io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase")) {
+                String file = test.replace('.', '/') + ".class";
+                for (var found : super.getResources("classpath*:" + file)) tests.add(found.getURL().toString().replace(file, ""));
+            }
+        }
+
+        @Override
+        public Resource[] getResources(String pattern) throws IOException {
+            var result = new ArrayList<Resource>();
+            for (var resource : super.getResources(pattern)) {
+                String place = resource.getURL().toString();
+                if (tests.stream().noneMatch(place::startsWith)) result.add(resource);
+            }
+            return result.toArray(Resource[]::new);
+        }
     }
 
     private static Constructor<?> constructor(Class<?> type) {

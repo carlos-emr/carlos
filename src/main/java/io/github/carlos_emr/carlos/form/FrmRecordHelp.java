@@ -221,6 +221,7 @@ public class FrmRecordHelp {
             int insertedId;
             try (PreparedStatement ps = prepareResultSetStatement(connection, saveSql, true, params);
                  ResultSet rs = ps.executeQuery()) {
+                OriginalFormTable.requireWritable(rs.getMetaData().getTableName(1));
                 rs.moveToInsertRow();
                 updateResultSet(props, rs, true);
                 retained.copyTo(rs);

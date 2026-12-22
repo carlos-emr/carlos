@@ -25,12 +25,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Lists saved records of a patient without any package. A failure is an exception, never an empty list. */
 public interface RecordDirectory {
     List<HistorySource> sources();
 
     Optional<HistorySource> source(String key);
+
+    /** Keys of the sources that the site itself has described, in contrast to those that only CARLOS has registered. */
+    default Set<String> siteSources() {
+        return Set.of();
+    }
 
     /**
      * Whether the engine alone may add rows to this record relation: its source is frozen, or the engine has written a row. Rows of the
@@ -51,6 +57,15 @@ public interface RecordDirectory {
      * @throws StorageMismatch when the relation is missing or cannot be read
      */
     List<RecordSummary> sourceRecords(HistorySource source, int demographicNo) throws StorageMismatch;
+
+    /**
+     * Stored values of named columns of one row of a source, as text. A column without a value has no entry.
+     *
+     * @throws StorageMismatch when the row or a column does not exist or cannot be read
+     */
+    default Map<String, String> columns(HistorySource source, int id, int demographicNo, List<String> names) throws StorageMismatch {
+        throw new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "columns are not readable");
+    }
 
     /** Label of a form that has records although nothing is installed. */
     Optional<String> releaseLabel(String formKey);

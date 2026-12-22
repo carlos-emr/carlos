@@ -32,6 +32,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
 import io.github.carlos_emr.carlos.form.structured.assembler.NativeFormPageAssembler;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
@@ -77,7 +78,7 @@ class NativeInstalledPackageIntegrationTest {
         var dao = mock(RehabStudyFormDao.class);
         var security = mock(SecurityInfoManager.class);
         var patients = mock(DemographicManager.class);
-        var service = new RehabStudyFormService(dao, patients, security);
+        var service = new RehabStudyFormService(dao, patients, security, mock(RecordDirectory.class));
         var patient = new Demographic();
         patient.setDemographicNo(12);
         patient.setYearOfBirth("1950");
