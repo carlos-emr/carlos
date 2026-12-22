@@ -1120,7 +1120,7 @@ export class FormView {
     /** Lists what has to be looked at, as {@link entryOf} gives it, with a way to each question, and moves the focus there. */
     showProblems(title, entries, actions = []) {
         const list = entries.map(({name, text, cells = [], beside = text}) => {
-            const cell = cells.find(other => this.controlsOf(other).length);
+            const cell = cells.find(other => this.controlsOf(other).some(({kind}) => kind !== 'hidden'));
             if (cell) this.setIssue(cell, beside);
             const words = name ?? text;
             return el('li', {}, cell ? el('button', {type: 'button', class: 'nf-link', text: words, on: {click: () => this.focus(cell)}}) : words, name === undefined ? '' : ': ' + text);

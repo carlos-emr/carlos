@@ -2227,6 +2227,21 @@ describe('saving', () => {
         assert.equal([...backend.forms.values()].at(-1).revision, 1, 'saved once');
     });
 
+    it('says what the server refuses in a question that has no visible field, and offers no way to a field that is not there', async () => {
+        const page = await openKite();
+        const refuse = (...items) => () => [422, {error: {code: 'check', message: '', items: items.map(item => ({item, message: 'FAKE Choose the entry again.'}))}}];
+        backend.next('nativeSave', refuse('legacy'), refuse('legacy', 'line1'));
+        await fill(page, {line1: 'FAKE'});
+        const listed = () => page.locator('.nf-problems li', {hasText: 'FAKE Choose the entry again.'});
+        await button(page, 'Save').click();
+        await listed().waitFor();
+        assert.deepEqual([await listed().count(), await listed().getByRole('button').count(), await page.getByText('FAKE Choose the entry again.').count()], [1, 0, 1]);
+        await button(page, 'Save').click();
+        await listed().getByRole('button').click();
+        assert.equal(await field(page, 'line1').evaluate(input => input === document.activeElement), true, 'the other question of the sentence can be reached');
+        assert.equal(await listed().count(), 1);
+    });
+
     it('stops waiting for a server that never answers, keeps the answers, and repeats the same request', async () => {
         const page = await openWalk();
         await page.evaluate(() => {
