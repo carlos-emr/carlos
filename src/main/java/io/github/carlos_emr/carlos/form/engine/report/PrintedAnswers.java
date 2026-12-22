@@ -30,6 +30,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -45,12 +46,14 @@ final class PrintedAnswers {
     /** One stored answer. */
     record Place(Question question, Row row, Answer answer) { }
 
+    private final ReportValues values;
     private final FormPlan plan;
     private final Answers answers;
     private final Set<String> drawn = new HashSet<>();
 
-    PrintedAnswers(FormPlan plan, Answers answers) {
-        this.plan = plan;
+    PrintedAnswers(ReportValues values, Answers answers) {
+        this.values = values;
+        this.plan = values.plan();
         this.answers = answers;
     }
 
@@ -71,6 +74,18 @@ final class PrintedAnswers {
     List<Row> rows(String group) {
         var rows = new ArrayList<Row>();
         for (Answers.Row row : answers.rows().getOrDefault(group, List.of())) rows.add(new Row(group, row.key(), rows.size() + 1));
+        return rows;
+    }
+
+    /** The occurrences behind the rows that an expression selected. A selection keeps the order of the group. */
+    List<Row> rows(String group, List<Map<String, Object>> every, List<Map<String, Object>> selected) {
+        List<Row> known = rows(group);
+        var rows = new ArrayList<Row>();
+        int next = 0;
+        for (var row : selected) {
+            while (!every.get(next).equals(row)) next++;
+            rows.add(known.get(next++));
+        }
         return rows;
     }
 
@@ -96,7 +111,7 @@ final class PrintedAnswers {
     }
 
     List<Place> read(Expression expression, Row row) {
-        return expression.references().stream().filter(reference -> reference.kind() == Kind.ITEM).map(reference -> plan.questions().get(reference.name()))
+        return expression.references().stream().filter(reference -> reference.kind() == Kind.ITEM || reference.kind() == Kind.COLUMN).map(reference -> plan.questions().get(reference.name()))
                 .filter(Objects::nonNull).flatMap(question -> places(question, row).stream()).toList();
     }
 
@@ -104,17 +119,29 @@ final class PrintedAnswers {
         drawn.add(key(place));
     }
 
-    /** Text was drawn. It proves a free text or a number only if it contains the complete answer. */
+    /**
+     * Text was drawn. It proves an answer only if it contains the answer as it is stored, as a reader sees it, or as the
+     * expression words exactly this answer. A total proves nothing about the answers it was calculated from.
+     */
     void text(Located mark, Expression expression, String text, Row row) {
         declared(mark, row).forEach(this::add);
-        String compact = compact(text);
+        String drawnText = compact(text);
         for (Place place : read(expression, row)) {
-            boolean proven = place.answer().state() != Answer.State.UNREPRESENTED && switch (place.question().type()) {
-                case BOOLEAN, CHOICE, DATE -> true;
-                case STRING, TEXT, DECIMAL -> false;
-            };
-            if (proven || place.answer().isRecorded() && compact.contains(compact(place.answer().text()))) add(place);
+            if (place.answer().isRecorded() && shows(drawnText, mark.node().path("value"), expression, place)) add(place);
         }
+    }
+
+    private boolean shows(String text, JsonNode source, Expression expression, Place place) {
+        String stored = place.answer().text();
+        if (text.contains(compact(stored)) || text.contains(compact(values.shown(place.question(), place.answer())))) return true;
+        if (place.answer().state() == Answer.State.UNREPRESENTED) return false;
+        return switch (place.question().type()) {
+            case BOOLEAN -> expression.references().size() == 1;
+            case DATE -> text.contains(stored.substring(2, 4)) && text.contains(String.valueOf(Integer.parseInt(stored.substring(8))));
+            case CHOICE -> source.findValue(stored) instanceof JsonNode wording && wording.isTextual() && !wording.asText().isBlank()
+                    && text.contains(compact(wording.asText()));
+            case STRING, TEXT, DECIMAL -> false;
+        };
     }
 
     /** A tick was drawn. It proves a flag, or the exact code or text that its condition compares with. */

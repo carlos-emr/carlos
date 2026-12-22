@@ -26,9 +26,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.openpdf.text.Chunk;
 import org.openpdf.text.Font;
 import org.openpdf.text.pdf.BaseFont;
-import org.openpdf.text.pdf.ColumnText;
 
 /** One face, size and colour of a report. Always a bundled face; a character it lacks is measured in the fallback that draws it. */
 final class ReportFont {
@@ -86,7 +86,8 @@ final class ReportFont {
     }
 
     private float width(int point) {
-        return widths.computeIfAbsent(point, key -> ColumnText.getWidth(PdfFonts.phrase(Character.toString(key), unit)) / 1000);
+        return widths.computeIfAbsent(point, key -> (float) PdfFonts.phrase(Character.toString(key), unit).getChunks().stream()
+                .map(Chunk.class::cast).mapToDouble(chunk -> chunk.getFont().getBaseFont().getWidthPoint(chunk.getContent(), 1)).sum());
     }
 
     /** Breaks at spaces and, where a word is wider than the line, inside the word. */

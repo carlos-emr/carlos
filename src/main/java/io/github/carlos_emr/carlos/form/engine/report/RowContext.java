@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.report;
 
 import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
@@ -95,5 +96,10 @@ record RowContext(EvaluationContext outer, String name, Map<String, Object> row)
     @Override
     public Locale locale() {
         return outer.locale();
+    }
+
+    @Override
+    public WorkLimit work() {
+        return outer.work();
     }
 }

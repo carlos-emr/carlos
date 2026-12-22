@@ -29,6 +29,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.openpdf.text.Document;
+import org.openpdf.text.DocumentException;
 import org.openpdf.text.Element;
 import org.openpdf.text.Font;
 import org.openpdf.text.Rectangle;
@@ -113,7 +114,12 @@ final class Paper extends PdfPageEventHelper {
     }
 
     void add(Element element) {
-        document.add(element);
+        try {
+            document.add(element);
+        } catch (DocumentException error) {
+            // OpenPDF wraps what a page event throws.
+            throw error.getCause() instanceof TooLong tooLong ? tooLong : error;
+        }
     }
 
     PdfContentByte canvas() {

@@ -122,11 +122,11 @@ final class MarkSheet {
     }
 
     private void text(Located mark, EvaluationContext scope, Row row, float x, float y) {
-        String text = values.text(mark.at("value"), scope).replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ');
-        if (text.isBlank()) return;
+        String complete = values.text(mark.at("value"), scope).replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ');
+        if (complete.isBlank()) return;
         ReportFont font = font(mark, scaleY);
         boolean wrap = mark.flag("wrap", mark.has("height"));
-        if (!wrap) text = text.strip().replace('\n', ' ');
+        String text = wrap ? complete : complete.strip().replace('\n', ' ');
         float rotate = mark.number("rotate", 0);
         float room = mark.has("width") ? mark.number("width", 0) * scaleX : rotate == 0 ? toEdge(mark, x) : UNLIMITED;
         float leading = mark.has("leading") ? mark.number("leading", 0) * scaleY : font.size * 1.2f;
@@ -149,7 +149,7 @@ final class MarkSheet {
         }
         String label = answers.stream().map(place -> values.label(place.question())).distinct().collect(Collectors.joining(" / "));
         if (row != null) label += " (" + values.word("row", row.number()) + ")";
-        String reference = continuation.keep(label, text);
+        String reference = continuation.keep(label, complete);
         float size = Math.min(font.size, REFERENCE_SIZE);
         place(new FittedText(List.of(reference), size, size, font.width(reference) * size, font.ascent(size) + font.descent(size), true), font, mark, x, y, anchor);
         printed.text(mark, expression, text, row);
@@ -279,7 +279,7 @@ final class MarkSheet {
         Object found = values.evaluate(mark.at("from"), scope);
         var rows = found == null ? List.<Map<String, Object>>of() : (List<Map<String, Object>>) found;
         String group = group(values.expression(mark.at("from")));
-        List<Row> keys = group == null ? List.of() : printed.rows(group);
+        List<Row> keys = group == null ? List.of() : printed.rows(group, scope.rows(group), rows);
         int most = mark.node().path("max").asInt(Integer.MAX_VALUE);
         for (int i = 0; i < rows.size(); i++) {
             EvaluationContext inside = group == null ? new RowContext(scope, "row", rows.get(i)) : scope.at(rows.get(i));

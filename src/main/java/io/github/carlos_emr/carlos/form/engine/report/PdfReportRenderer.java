@@ -69,7 +69,7 @@ public class PdfReportRenderer implements ReportRenderer {
         }
         List<Located> all = source.at("sheets").items();
         List<Located> chosen = chosen(report, request.selection(), all, values);
-        var printed = new PrintedAnswers(plan, request.answers());
+        var printed = new PrintedAnswers(values, request.answers());
         var watermarks = new ArrayList<String>();
         if (request.unsaved()) watermarks.add(values.word("unsaved"));
         if (source.flag("sampleMark", false)) watermarks.add(values.word("sample"));
@@ -155,7 +155,8 @@ public class PdfReportRenderer implements ReportRenderer {
         if (continuation.overflowing.isEmpty() && continuation.notOnChart.isEmpty() && missing.isEmpty() && undisplayed.isEmpty()) return;
         var tables = new AnswerTables(values, printed, paper);
         Located title = source.at("continuation").at("title");
-        paper.continuation(paper.width(), paper.height(), tables.heading(title.present() ? values.message(title, values.context())
+        boolean small = paper.width() < 300 || paper.height() < 400;
+        paper.continuation(small ? 612 : paper.width(), small ? 792 : paper.height(), tables.heading(title.present() ? values.message(title, values.context())
                 : values.word("continuation", values.message(source.at("title"), values.context())), source));
         tables.entries(values.word("overflowing"), continuation.overflowing);
         tables.entries(values.word("withoutPlace"), missing);
@@ -180,7 +181,7 @@ public class PdfReportRenderer implements ReportRenderer {
     private static List<String> items(ReportValues values, String pointer) {
         var items = new LinkedHashSet<String>();
         values.plan().reports().expressions().forEach((key, expression) -> {
-            if (key.startsWith(pointer + "/")) expression.references().stream().filter(reference -> reference.kind() == Kind.ITEM).map(reference -> reference.name()).sorted().forEach(items::add);
+            if (key.startsWith(pointer + "/")) expression.references().stream().filter(reference -> reference.kind() == Kind.ITEM || reference.kind() == Kind.COLUMN).map(reference -> reference.name()).sorted().forEach(items::add);
         });
         return List.copyOf(items);
     }

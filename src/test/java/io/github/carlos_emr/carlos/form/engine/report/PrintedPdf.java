@@ -1,0 +1,85 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.report;
+
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.List;
+import org.apache.pdfbox.Loader;
+import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.text.PDFTextStripper;
+import org.apache.pdfbox.text.TextPosition;
+
+/** What a reader sees in a finished PDF, read back with a library that did not write it. */
+final class PrintedPdf {
+    /** One run of text with the start of its baseline, measured in points from the bottom left corner. */
+    record Run(int page, String text, float x, float y, float size, float width) { }
+
+    private PrintedPdf() { }
+
+    static List<String> pages(byte[] pdf) {
+        try (var document = Loader.loadPDF(pdf)) {
+            var pages = new ArrayList<String>();
+            for (int page = 1; page <= document.getNumberOfPages(); page++) {
+                var stripper = new PDFTextStripper();
+                stripper.setStartPage(page);
+                stripper.setEndPage(page);
+                pages.add(stripper.getText(document));
+            }
+            return pages;
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
+    static List<Run> runs(byte[] pdf) {
+        try (var document = Loader.loadPDF(pdf)) {
+            var runs = new ArrayList<Run>();
+            var stripper = new PDFTextStripper() {
+                @Override
+                protected void writeString(String text, List<TextPosition> places) {
+                    TextPosition first = places.getFirst();
+                    TextPosition last = places.getLast();
+                    runs.add(new Run(getCurrentPageNo(), text, first.getTextMatrix().getTranslateX(), first.getTextMatrix().getTranslateY(),
+                            first.getFontSizeInPt(), last.getTextMatrix().getTranslateX() + last.getWidth() - first.getTextMatrix().getTranslateX()));
+                }
+            };
+            stripper.getText(document);
+            return runs;
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
+    static Run run(byte[] pdf, String text) {
+        return runs(pdf).stream().filter(run -> run.text().equals(text)).findFirst().orElseThrow(() -> new AssertionError("Not printed: " + text));
+    }
+
+    /** One pixel per point. */
+    static BufferedImage image(byte[] pdf, int page) {
+        try (var document = Loader.loadPDF(pdf)) {
+            return new PDFRenderer(document).renderImage(page - 1, 1);
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+}

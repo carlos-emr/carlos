@@ -42,8 +42,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import org.apache.pdfbox.Loader;
-import org.apache.pdfbox.text.PDFTextStripper;
 
 /**
  * A sheet written in the layout vocabulary, printed as a document. The page tree becomes escaped markup without script or
@@ -262,8 +260,8 @@ final class DocumentSheet {
     /** Follows the document: every expected text must stand behind the one before it. */
     private void prove(byte[] pdf) {
         String text;
-        try (var document = Loader.loadPDF(pdf)) {
-            text = PrintedAnswers.compact(new PDFTextStripper().getText(document));
+        try {
+            text = VisibleText.of(pdf);
         } catch (IOException error) {
             throw new java.io.UncheckedIOException(error);
         }
