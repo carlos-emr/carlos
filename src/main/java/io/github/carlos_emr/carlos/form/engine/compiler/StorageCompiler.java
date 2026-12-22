@@ -92,8 +92,10 @@ final class StorageCompiler {
         var columns = new LinkedHashMap<String, FixedColumn>();
         for (var column : storage.at("columns").entries()) {
             if (!reserved.add(column.key()) || owners.containsKey(column.key())) throw column.error(Code.REFERENCE, "\"" + column.key() + "\" has another purpose already");
-            columns.put(column.key(), new FixedColumn(column.key(), "revision".equals(column.text("set", null)),
-                    check.shown(column.at("value"), check.scope()), codec(column)));
+            boolean perRevision = "revision".equals(column.text("set", null));
+            if (column.at("edited").exists() && !perRevision) throw column.at("edited").error(Code.REFERENCE, "needs \"set\": \"revision\"");
+            columns.put(column.key(), new FixedColumn(column.key(), perRevision, check.shown(column.at("value"), check.scope()), codec(column),
+                    Collections.unmodifiableSet(new LinkedHashSet<>(check.questions(column.at("edited"))))));
         }
         return new Storage(backend, storage.text("source", null), record, Collections.unmodifiableMap(children), Collections.unmodifiableMap(fields),
                 Collections.unmodifiableMap(columns), retained(reserved), storage.flag("xmlArchive", false));

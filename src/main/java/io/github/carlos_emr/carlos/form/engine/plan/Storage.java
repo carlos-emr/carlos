@@ -83,7 +83,17 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
     /** Conversion between a column and an answer. */
     public enum Codec { TEXT, FLAG, INTEGER, DECIMAL, DATE, TIMESTAMP, TIME, DATE_TEXT, CODE, FLAG_TEXT, OPAQUE }
 
-    public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec) { }
+    /**
+     * Column whose value the server sets.
+     *
+     * @param edited the column is written only by a save that changes one of these answers and keeps its value otherwise; empty for every save
+     */
+    public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec, Set<String> edited) {
+        /** Written by every save, or once. */
+        public FixedColumn(String column, boolean perRevision, Expression value, Codec codec) {
+            this(column, perRevision, value, codec, Set.of());
+        }
+    }
 
     /**
      * Column without a question. A recorded value that differs from {@code defaultValue} is always shown to the clinician.
