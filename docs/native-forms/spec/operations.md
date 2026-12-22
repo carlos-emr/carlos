@@ -312,6 +312,7 @@ Hands an injury report to the billing module. `kind` is `workSafeBc`. `field.*` 
 | `careTeam` | | `_demographic` | Care team |
 | `form` | `=name: text`, `record?: text` | `_form` | Another form by its name in the form list |
 | `form.history` | | `_form` | Saved records of this form |
+| `form.view` | `page?: text` | `_form` | This saved record only to read, at this page, in a window beside the one in which it is edited. The window says that it is a view and of which save. Before the first save there is nothing to show, so the command that opens it has `"saved": true` |
 | `billing.new` | `date?: date`, `claimReport?: text` | `_billing` | New bill, of the given day or of today |
 | `asset` | `=path: text` | | PDF or image of the package |
 | `reference` | `=name: text`, `=topic?: text` | | Page of the site's own references: the one row of the property table with this name, which has to be a plain web address (`https`, or `http` on older sites), and a topic below it. Without such a row there is no link, and nothing but the topic is sent |

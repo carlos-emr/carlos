@@ -44,11 +44,15 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.Set;
 import org.springframework.stereotype.Component;
 
 /** Turns an opened form into the page data of the specification (runtime.md, "Page data"). It decides nothing. */
@@ -56,6 +60,9 @@ import org.springframework.stereotype.Component;
 public class FormPageAssembler {
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
     private static final DateTimeFormatter MOMENT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
+    private static final DateTimeFormatter MINUTE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+    /** Link targets of the host whose address names the open record in {@code formId}. */
+    private static final Set<String> RECORD_LINKS = Set.of("form.view", "prevention.planner");
     private static final ObjectMapper SCRIPT = new ObjectMapper(new JsonFactory().setCharacterEscapes(new ScriptEscapes()));
 
     private final FactSource facts;
@@ -79,6 +86,7 @@ public class FormPageAssembler {
 
     ObjectNode data(OpenedForm opened, String context, String view) {
         FormPlan plan = opened.plan();
+        ResourceBundle texts = PageTexts.bundle(Locale.forLanguageTag(opened.language()));
         ObjectNode data = JSON.objectNode().put("contract", 1).put("view", view);
         data.putObject("form").put("id", plan.id()).put("edition", plan.edition()).put("release", plan.release())
                 .put("title", title(plan, opened.language())).put("language", opened.language()).put("manifest", plan.manifest())
@@ -113,18 +121,30 @@ public class FormPageAssembler {
                 .put("stored", change.stored()).put("chart", change.chart()).set("answer", AnswerCodec.values(Map.of(change.item(), change.answer())).get(change.item())));
         ArrayNode undisplayed = data.putArray("undisplayed");
         if (opened.record() != null) {
-            String noDate = PageTexts.bundle(Locale.forLanguageTag(opened.language())).getString("form.engine.value.noDate");
+            String noDate = texts.getString("form.engine.value.noDate");
             opened.record().undisplayed().forEach(kept -> undisplayed.addObject().put("label", kept.label())
                     .put("text", kept.noDate() ? noDate.replace("{0}", kept.text()) : kept.text()).put("group", kept.group().name().toLowerCase(Locale.ROOT)));
         }
-        data.set("notices", FormRouteAction.notices(opened.notices()));
+        var notices = new ArrayList<OpenedForm.Notice>();
+        if (view.equals("history") && opened.record() != null) notices.add(new OpenedForm.Notice("info", viewed(opened.record().edited(), texts)));
+        notices.addAll(opened.notices());
+        data.set("notices", FormRouteAction.notices(notices));
         OpenedForm.OfferedDraft draft = opened.draft();
         if (draft == null) data.putNull("draft");
         else data.set("draft", AnswerCodec.changes(draft.patch()).put("saved", moment(draft.saved())).put("page", draft.page()).put("isOlder", draft.isOlder()));
         ObjectNode messages = data.putObject("messages");
         messages(plan, opened.language(), messages);
-        data.putObject("clinic").put("today", opened.today().toString()).put("timeZone", opened.zone().getId());
+        data.putObject("clinic").put("today", opened.today().toString())
+                .put("now", opened.now().truncatedTo(ChronoUnit.SECONDS).toString()).put("timeZone", opened.zone().getId());
         return data;
+    }
+
+    /** The window looks like the one in which the form is edited, and both can be open. So it says what it is and which save it shows. */
+    private static String viewed(LocalDateTime saved, ResourceBundle texts) {
+        if (saved == null) return texts.getString("form.engine.notice.viewUndated");
+        // Many original tables keep only the day of a save.
+        String when = saved.toLocalTime().equals(LocalTime.MIDNIGHT) ? saved.toLocalDate().toString() : MINUTE.format(saved);
+        return texts.getString("form.engine.notice.view").replace("{0}", when);
     }
 
     static ObjectNode texts(Map<String, String> texts) {
@@ -250,6 +270,8 @@ public class FormPageAssembler {
             if (address == null) return;
             ObjectNode node = links.putObject(name).put("url", address);
             Behaviour.Link link = opened.plan().behaviour().links().get(name);
+            // After a save the record has another number, and only the page knows it then.
+            if (link != null && RECORD_LINKS.contains(link.to())) node.put("record", true);
             if (link != null && link.width() > 0) node.put("width", link.width());
             if (link != null && link.height() > 0) node.put("height", link.height());
         });

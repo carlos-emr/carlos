@@ -45,7 +45,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.time.Clock;
-import java.time.LocalDate;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -98,8 +98,11 @@ public class RecordOpener {
         this.clock = clock;
     }
 
-    /** @param editable the user can save this record now */
-    record Opened(Opening opening, boolean editable, List<ChartChange> changes, List<Notice> notices, OfferedDraft draft, Map<String, String> links) { }
+    /**
+     * @param now the moment from which the day of the opening was taken
+     * @param editable the user can save this record now
+     */
+    record Opened(Opening opening, Instant now, boolean editable, List<ChartChange> changes, List<Notice> notices, OfferedDraft draft, Map<String, String> links) { }
 
     Opened open(LoggedInInfo user, OpenRequest request) throws FormRefusal {
         records.requireAccess(user, request.demographicNo(), "r");
@@ -125,8 +128,9 @@ public class RecordOpener {
         DraftService.Offer draft = editable ? drafts.offer(Editors.account(user), plan, language, request.demographicNo(), record) : null;
         if (draft != null && draft.notice() != null) notices.add(new Notice("warning", draft.notice()));
 
+        Instant now = clock.instant();
         var base = new Opening(plan, entry == null ? null : entry.id(), page(plan, entry, request.page()), request.demographicNo(), appointment(request),
-                LocalDate.now(clock), clock.getZone(), language, parameters.values(), !editable, record, newest, outdated(plan, record),
+                now.atZone(clock.getZone()).toLocalDate(), clock.getZone(), language, parameters.values(), !editable, record, newest, outdated(plan, record),
                 records.backend(plan).unavailable(plan), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(),
                 draft == null ? null : new Opening.OfferedDraft(draft.base()), null);
         // Operations and facts know the record, so one that is meant for a new record cannot replace what this one holds.
@@ -141,7 +145,7 @@ public class RecordOpener {
         }
         var offered = draft == null || draft.patch().isEmpty() ? null
                 : new OfferedDraft(draft.patch(), draft.saved(), DraftService.page(plan, draft.patch()), draft.notice() != null);
-        return new Opened(opening, editable, filling.changes, List.copyOf(notices), offered, links(opening, call));
+        return new Opened(opening, now, editable, filling.changes, List.copyOf(notices), offered, links(opening, call));
     }
 
     /** Results that the clinician accepted at the last save although they do not belong to the answers beside them. */

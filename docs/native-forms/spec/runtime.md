@@ -186,7 +186,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "waiting": {"linkId": "page-1, or empty when it has to be confirmed"},
  "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"],
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
- "links": {"name": {"url": "", "width": 800, "height": 600}},
+ "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}},
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],
  "undisplayed": [{"label": "", "text": "", "group": "answers"}],
  "notices": [{"severity": "info", "text": "", "url": null}],
@@ -194,6 +194,8 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
 ```
 
 `behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
+
+A link with `"record": true` names the open record in the parameter `formId`. A save gives the record another number, so the page puts `record.id` of the last save into the address each time it opens the link, and asks for a save while there is none. A read-only view (`view=history`) without `formId` is refused.
 
 ### Save
 
