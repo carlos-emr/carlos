@@ -45,6 +45,7 @@ const evidence = require('./evidence');
 const {SCENARIOS} = require('./inputs');
 const ALWAYS = [...SCENARIOS, 'untouched', 'history'];
 const {entriesFor} = require('./typed');
+const {visitsFor} = require('./visits');
 const {workflows, addRegister, differenceIds, applyIntended} = require('./worklist');
 
 function configuration() {
@@ -75,7 +76,7 @@ function expectedCases(chosen, programs, region, known) {
         if (known.has(evidence.caseKey({...base, scenario: 'source'}))) { cases.push({...base, scenario: 'source'}); continue; }
         cases.push({...base, scenario: 'inventory'});
         if (inventory && (inventory.status === 'absent' || inventory.status === 'blocked')) continue;
-        for (const scenario of [...ALWAYS, ...entriesFor(workflow, r).map(e => `typed-${e.name}`)]) cases.push({...base, scenario});
+        for (const scenario of [...ALWAYS, ...entriesFor(workflow, r).map(e => `typed-${e.name}`), ...visitsFor(workflow, r).map(v => `visit-${v.name}`)]) cases.push({...base, scenario});
     }
     return cases;
 }

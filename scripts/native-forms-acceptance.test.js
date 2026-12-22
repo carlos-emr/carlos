@@ -543,12 +543,12 @@ test('a pass needs a row, settings and a build; an absent form needs its reason 
 });
 
 test('the expected cases come from the worklist, not from the evidence', () => {
-    const cases = expectedCases(select('F06,F04'), ['a', 'b'], undefined, new Map());
+    const cases = expectedCases(select('F15,F04'), ['a', 'b'], undefined, new Map());
     const of = (workflow, region) => cases.filter(c => c.workflow === workflow && c.region === region).length;
     const each = inputs.SCENARIOS.length + 3;
-    assert.deepEqual([of('F06', 'ON'), of('F06', 'BC'), of('F04', 'ON'), of('F04', 'BC')], [0, 2 * each, 4 * each, 4 * each]);
-    const absent = new Map([['F06/BC/female/a/inventory', {status: 'absent'}]]);
-    assert.equal(expectedCases(select('F06'), ['a', 'b'], 'BC', absent).length, 1 + each);
+    assert.deepEqual([of('F15', 'ON'), of('F15', 'BC'), of('F04', 'ON'), of('F04', 'BC')], [0, 2 * each, 4 * each, 4 * each]);
+    const absent = new Map([['F15/BC/female/a/inventory', {status: 'absent'}]]);
+    assert.equal(expectedCases(select('F15'), ['a', 'b'], 'BC', absent).length, 1 + each);
 });
 
 test('a control has the same name in every program', () => {
@@ -599,4 +599,41 @@ test('a rule about words holds for every listed word and only for a whole list',
     assert.equal(idOf({count: 3, words}), undefined);
     assert.equal(idOf({count: 3, words: [...words, {text: 'FAKE'}]}), undefined);
     assert.equal(idOf('another finding'), undefined);
+});
+
+test('a visit is right only when the last record, the opened page and the paper all hold what was entered', () => {
+    const {judge, judgeAgain} = require('./native-forms/acceptance/visits'), kinds = (visit, seen) => judge(visit, seen).map(f => `${f.kind} ${f.control}`);
+    const visit = {stored: {'2/name': 'FAKE C', status: true, reserve: false, weight: ''}, shown: {p2: {name: 'FAKE C'}}, paper: ['FAKE C'], notOnPaper: ['FAKE A']};
+    const right = {saves: [{id: 1}], stored: {'2/name': 'FAKE C', status: 'X', reserve: null, weight: null}, shown: {p2: {name: 'FAKE C'}}, paper: {'FAKE C': true, 'FAKE A': false}};
+    assert.deepEqual(judge(visit, right), []);
+    assert.deepEqual(kinds(visit, {...right, stored: {'2/name': 'FAKE A', status: null, reserve: '1', weight: '0'}}), ['stored 2/name', 'stored status', 'stored reserve', 'stored weight']);
+    assert.deepEqual(kinds(visit, {...right, shown: {p2: {name: ''}}, paper: {'FAKE C': false, 'FAKE A': true}}), ['shown name', 'missing-on-paper form', 'still-on-paper form']);
+    assert.deepEqual(kinds(visit, {saves: [{id: null}], refusal: 'nothing was stored'}), ['not-saved form'], 'a refused save is never a pass');
+    const all = [{...visit, workflow: 'F01', name: 'x'}], kept = {workflow: 'F01', scenario: 'visit-x', visit: right};
+    assert.deepEqual(judgeAgain(kept, all), []);
+    assert.equal(judgeAgain({...kept, visit: {...right, paper: {}}}, all), null, 'words that nobody looked for cannot be judged');
+});
+
+test('every fixed visit has steps, an expectation and a number of the documents or a review', () => {
+    const VISITS = require('./native-forms/acceptance/visits.json'), ids = differenceIds(), forms = new Set(workflows().map(w => w.id));
+    for (const v of VISITS) {
+        assert.ok(forms.has(v.workflow) && v.steps.length && (v.stored || v.shown || v.paper), v.name);
+        assert.ok(ids.has(v.about) || /^round \d/.test(v.about) || ['COR-190', 'COR-191'].includes(v.about), `${v.name}: ${v.about}`);
+    }
+    assert.equal(new Set(VISITS.map(v => `${v.workflow}/${v.name}`)).size, VISITS.length);
+});
+
+test('a visit goes on with the record that the step before stored and stops at a refused save', async () => {
+    const {run} = require('./native-forms/acceptance/visits'), done = [], rows = [];
+    const program = {
+        open: async (workflow, patient, {record, page}) => ({
+            fill: async values => done.push(['set', record, page, values]), type: async (control, text) => done.push(['type', record, page, control, text]), close: async () => {},
+            state: async () => ({name: 'FAKE B'}), save: async () => rows.length < 2 ? {id: rows.push({name: 'FAKE B'})} : {id: null, dialogs: ['alert: no']}}),
+        savedRow: (workflow, id) => ({row: rows[id - 1]})};
+    const print = async () => ({prints: [{page: 'p1'}], documents: [[{text: 'FAKE'}, {text: 'B'}]]});
+    const visit = {name: 'x', steps: [{page: 'p1', type: {name: 'FAKE A'}, set: {tick: true}}, {page: 'p1', type: {name: 'FAKE B'}}], stored: {name: 'FAKE B'}, shown: {p1: {name: 'FAKE B'}}, paper: ['FAKE B'], notOnPaper: ['FAKE A']};
+    const result = await run(program, {}, 1, visit, print);
+    assert.deepEqual(result.findings, []);
+    assert.deepEqual(done, [['set', 0, 'p1', {tick: true}], ['type', 0, 'p1', 'name', 'FAKE A'], ['type', 1, 'p1', 'name', 'FAKE B']]);
+    assert.deepEqual((await run(program, {}, 1, visit, print)).findings.map(f => [f.kind, f.actual]), [['not-saved', 'alert: no']]);
 });

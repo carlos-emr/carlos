@@ -27,6 +27,7 @@ const checks = require('./checks');
 const outputs = require('./outputs');
 const evidence = require('./evidence');
 const typed = require('./typed');
+const visits = require('./visits');
 const {applyIntended} = require('./worklist');
 const {comparePages} = require('./measure');
 
@@ -105,12 +106,15 @@ class Runner {
             this.keepPlans();
         }
         if (!this.only || this.only.includes('history')) results.push(await this.older(observed));
-        for (const entry of typed.entriesFor(workflow, this.program.region)) {
-            const scenario = `typed-${entry.name}`, at = now();
+        for (const [scenario, page, work] of [...typed.entriesFor(workflow, this.program.region).map(e => [`typed-${e.name}`, e.page, print => typed.run(this.program, workflow, patient, e, print)]),
+            ...visits.visitsFor(workflow, this.program.region).map(v => [`visit-${v.name}`, null, print => visits.run(this.program, workflow, patient, v, print)])]) {
             if (this.only && !this.only.includes(scenario)) continue;
-            const files = [], print = async (view, name) => { const prints = await this.printed(view, entry.page || 'form', name, files); return {prints, documents: prints.filter(p => p.wordFile).map(p => JSON.parse(fs.readFileSync(path.join(this.folder, p.wordFile), 'utf8')))}; };
-            try { results.push(this.write(scenario, {started: at, ...await typed.run(this.program, workflow, patient, entry, print), browser: this.program.noise()}, files)); }
-            catch (error) { results.push(this.write(scenario, {started: at, status: 'blocked', reason: `harness or program stopped: ${error.message.split('\n')[0]}`, findings: [], browser: this.program.noise()})); }
+            const at = now(), files = [], print = async (view, name) => {
+                const prints = await this.printed(view, page || 'form', name, files);
+                return {prints, documents: prints.filter(p => p.wordFile).map(p => JSON.parse(fs.readFileSync(path.join(this.folder, p.wordFile), 'utf8')))};
+            };
+            const result = await work(print).catch(error => ({status: 'blocked', reason: `harness or program stopped: ${error.message.split('\n')[0]}`, findings: []}));
+            results.push(this.write(scenario, {started: at, ...result, browser: this.program.noise()}, files));
         }
         return results;
     }

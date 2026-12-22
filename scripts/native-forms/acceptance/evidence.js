@@ -29,7 +29,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {createHash} = require('node:crypto');
 const {spacesKind} = require('./checks');
-const {judgeAgain} = require('./typed');
+const typed = require('./typed');
+const visits = require('./visits');
 
 const SCHEMA = 'carlos-native-forms-acceptance/1';
 const STATUSES = ['pending', 'pass', 'fail', 'blocked', 'absent'];
@@ -86,7 +87,7 @@ function classify(root, identify) {
     for (const {at, evidence: e} of readAll(root)) {
         if (!e || e.schema !== SCHEMA || !['pass', 'fail'].includes(e.status)) continue;
         // Evidence written before "spaces", "pushed-off" and "empty-text" were kinds of their own.
-        const seen = (judgeAgain(e) || e.findings).filter(f => f.check !== 'carried' || f.expected || f.actual)
+        const seen = (typed.judgeAgain(e) || visits.judgeAgain(e) || e.findings).filter(f => f.check !== 'carried' || f.expected || f.actual)
             .map(f => f.kind !== 'spaces' && ['reopened', 'resaved', 'carried', 'row'].includes(f.check) && spacesKind(f.expected, f.actual) ? {...f, kind: spacesKind(f.expected, f.actual)} : f);
         if (!seen.length && !e.findings.length) continue;
         const findings = identify(seen.map(({differenceId, ...finding}) => finding), {workflow: e.workflow, programs: [...e.program.split('-vs-'), e.program], kind: e.kind});
@@ -118,8 +119,8 @@ function problemsOf({at, evidence: e, error}, {differenceIds, verifyFiles = true
         if (e.kind === 'run') {
             need(e.build && e.build.version, 'pass without the program build');
             need(e.settings && Object.keys(e.settings).length, 'pass without the settings of the installation');
-            need(e.typed ? e.typed.length : e.pages && Object.keys(e.pages).length, 'pass without an observation');
-            need(e.scenario === 'inventory' || e.typed || e.refusal || e.record && e.record.row, 'pass without the saved row');
+            need(e.visit ? e.visit.saves?.length : e.typed ? e.typed.length : e.pages && Object.keys(e.pages).length, 'pass without an observation');
+            need(e.scenario === 'inventory' || e.typed || e.visit?.stored || e.refusal || e.record && e.record.row, 'pass without the saved row');
         } else need(e.compared > 0, 'pass without anything compared');
     }
     if (e.status === 'fail') need(open.length, 'status is fail without a finding');
