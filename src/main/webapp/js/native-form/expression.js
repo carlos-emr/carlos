@@ -559,7 +559,7 @@ export const operators = () => Object.fromEntries([...TABLE].map(([name, {signat
 const MISSING = 'null';
 const RECORD = {
     isNew: 'boolean', isReadOnly: 'boolean', isLatest: 'boolean', created: 'date', edited: 'date',
-    author: 'text', id: 'text', origin: 'text', page: 'text'
+    author: 'text', id: 'text', origin: 'text', revisionOrigin: 'text', page: 'text'
 };
 const COMPARISONS = new Set(['eq', 'ne', 'lt', 'le', 'gt', 'ge']);
 const NAMED = {item: 'item', column: 'column', stored: 'item', fact: 'fact', derived: 'derived', parameter: 'parameter'};

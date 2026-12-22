@@ -20,7 +20,7 @@ An expression is a literal (`"text"`, `12.5`, `true`, `null`) or an object with 
 | `{"parameter": "name"}` | Declared launch parameter |
 | `{"var": "name"}` | Command argument or step result. `{"var": "found", "field": "date"}` reads one field |
 | `{"var": "row", "field": "date"}` | Inside `where`, `each` and `countRows`: one field of the current row |
-| `{"record": "…"}` | `isNew`, `isReadOnly`, `isLatest` (boolean), `created`, `edited` (date), `author`, `id`, `origin` (of the first revision: `carlos`, `oscar19`, `unknown`), `page` (text) |
+| `{"record": "…"}` | `isNew`, `isReadOnly`, `isLatest` (boolean), `created`, `edited` (date), `author`, `id`, `origin` (of the first revision: `carlos`, `oscar19`, `unknown`), `revisionOrigin` (the same for the open revision itself), `page` (text) |
 | `{"record": "savedBefore", "release": "1.2.0"}` | Whether the record began before this release of the package (boolean), see below |
 | `{"submission": true}` | Name of the submission that is being checked, otherwise missing |
 

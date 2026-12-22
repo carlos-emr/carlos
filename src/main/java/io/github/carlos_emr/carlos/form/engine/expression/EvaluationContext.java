@@ -45,8 +45,8 @@ public interface EvaluationContext {
     Object variable(String name);
 
     /**
-     * {@code isNew}, {@code isReadOnly}, {@code created}, {@code edited}, {@code author}, {@code id}, {@code origin}, {@code isLatest}, {@code page}, and
-     * {@code firstRelease}: the release that saved the first revision, which for a new record is the release of the package itself.
+     * {@code isNew}, {@code isReadOnly}, {@code created}, {@code edited}, {@code author}, {@code id}, {@code isLatest}, {@code page},
+     * {@code origin} of the first revision and {@code revisionOrigin} of the open one, and {@code firstRelease}: the release that saved the first revision, which for a new record is the release of the package itself.
      * It is an empty text for the earlier program, and null when it could not be read.
      */
     Object record(String name);
