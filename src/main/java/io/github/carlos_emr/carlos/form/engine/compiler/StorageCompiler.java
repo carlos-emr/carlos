@@ -201,6 +201,10 @@ final class StorageCompiler {
         if (target != null && target.kind() == Child.Kind.FLAGS && question.type() != Type.BOOLEAN) throw field.error(Code.TYPE, "is not a yes or no question");
         var codec = codec(field);
         if ((codec == Codec.FLAG || codec == Codec.FLAG_TEXT) && question.type() != Type.BOOLEAN) throw field.at("codec").error(Code.TYPE, "belongs to a yes or no question");
+        var own = codec == Codec.INTEGER || codec == Codec.DECIMAL ? Type.DECIMAL : codec == Codec.DATE ? Type.DATE : null;
+        if (own != null && !question.readOnly() && (question.type() == Type.STRING || question.type() == Type.TEXT)) {
+            throw field.at("codec").error(Code.TYPE, "belongs to a question of type " + own.name().toLowerCase(Locale.ROOT) + ", because such a column refuses other typed text");
+        }
         if (codec == Codec.FLAG_TEXT && !field.at("yes").exists()) throw field.error(Code.SCHEMA, "needs \"yes\", the stored text of a chosen answer");
         return new Field(question.linkId(), field.text("column", null), child.text(), List.copyOf(key), codec, field.text("yes", null), field.text("no", null),
                 field.text("cleared", null), field.text("unset", null), field.text("format", null), field.flag("ignoreCase", false),

@@ -353,4 +353,20 @@ class ComposedPackageUnitTest {
         assertThat(questions.get("comments").isUnrecorded("")).isFalse();
         assertThat(questions.get("tobaccoFormer").isUnrecorded("false")).isFalse();
     }
+
+    /** Nobody could shorten such a text, and the form could never be saved for a patient with a long name. */
+    @Test
+    @DisplayName("should ask what happens to a long prefilled text that the clinician cannot edit, and only then")
+    void shouldAskForOverflow_whenPrefillCannotBeShortened() throws SpecException {
+        String prefill = "{'item': 'comments', 'value': {'fact': 'patient.formattedName'}}";
+        assertThat(compile(SamplePackage.of("visit-check").set("behaviour", "/prefill/-", prefill)).behaviour().prefill()).last().matches(entry -> entry.overflow().equals("refuse"));
+        for (String control : new String[] {"readout", "hidden"}) {
+            var locked = SamplePackage.of("visit-check").set("layout", "/controls/comments/control", "'" + control + "'");
+            assertThat(refusal(locked.set("behaviour", "/prefill/-", prefill))).as(control).startsWith("COVERAGE").contains("/prefill/3: needs");
+            assertThat(compile(locked.set("behaviour", "/prefill/3/overflow", "'ellipsis'")).behaviour().prefill()).last().matches(entry -> entry.overflow().equals("ellipsis"));
+        }
+        var fixed = SamplePackage.of("visit-check").set("layout", "/controls/comments/control", "'hidden'");
+        assertThat(compile(fixed.set("behaviour", "/prefill/-", "{'item': 'comments', 'value': 'none'}")).behaviour().prefill()).hasSize(4);
+        assertThat(refusal(fixed.set("behaviour", "/prefill/3/value", "'" + "x".repeat(2001) + "'"))).startsWith("COVERAGE");
+    }
 }

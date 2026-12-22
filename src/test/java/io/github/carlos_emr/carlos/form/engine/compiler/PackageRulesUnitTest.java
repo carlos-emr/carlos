@@ -172,6 +172,8 @@ class PackageRulesUnitTest {
             /prefill/0/value               | {'exec': ['x']}                  | SCHEMA      | /prefill/0/value/exec | Unknown operator "exec"
             /prefill/1/value               | {'fact': 'patient.formattedName'} | TYPE       | | gives text, but "birthDate" takes date
             /prefill/2/overflow            | 'cut'                            | TYPE        | | belongs to a text
+            /prefill/0                     | {'item': 'patientName', 'value': {'fact': 'patient.formattedName'}} | COVERAGE | | nobody can shorten the text of "patientName"
+            /prefill/0/overflow            | 'refuse'                         | COVERAGE    | /prefill/0 | needs "overflow" with "cut", "ellipsis" or "blank"
             /calculations/0/item           | 'gone'                           | REFERENCE   | | Unknown question
             /calculations/0/value          | {'item': 'medicineDose'}         | REFERENCE   | /calculations/0/value/item | medicineDose
             /calculations/0/value          | {'item': 'totalScore'}           | CYCLE       | `` | "totalScore" depends on its own result
@@ -255,6 +257,9 @@ class PackageRulesUnitTest {
             /fields/edgeLeft/child         | 'gone'                           | REFERENCE | | Unknown child
             /fields/remark                 | {'child': 'marks', 'key': ['remark']} | TYPE | | not a yes or no question
             /fields/remark/codec           | 'flag'                           | TYPE      | | belongs to a yes or no question
+            /fields/remark/codec           | 'integer'                        | TYPE      | | belongs to a question of type decimal
+            /fields/remark/codec           | 'decimal'                        | TYPE      | | belongs to a question of type decimal
+            /fields/remark/codec           | 'date'                           | TYPE      | | belongs to a question of type date
             /fields/outline/codec          | 'flagText'                       | SCHEMA    | /fields/outline | needs "yes"
             /columns/layout_version2       | {'set': 'create', 'value': {'fact': 'gone'}} | REFERENCE | /columns/layout_version2/value/fact | gone
             /columns/remark                | {'set': 'create', 'value': 'x'}  | REFERENCE | | has another purpose already

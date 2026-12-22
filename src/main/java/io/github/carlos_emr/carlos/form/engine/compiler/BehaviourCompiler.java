@@ -124,12 +124,22 @@ final class BehaviourCompiler {
         for (var entry : behaviour.at("prefill").entries()) {
             var question = single(entry.at("item"));
             var overflow = entry.at("overflow");
-            if (overflow.exists() && question.type() != Type.STRING && question.type() != Type.TEXT) throw overflow.error(Code.TYPE, "belongs to a text");
+            boolean isText = question.type() == Type.STRING || question.type() == Type.TEXT;
+            if (overflow.exists() && !isText) throw overflow.error(Code.TYPE, "belongs to a text");
+            if (isText && entry.text("overflow", "refuse").equals("refuse") && !question.isEditable() && !isWithin(entry.at("value"), question.maxLength())) {
+                // The clinician could neither save the form nor shorten the text, so a long name in the chart would block the form for that patient.
+                throw entry.error(Code.COVERAGE, "needs \"overflow\" with \"cut\", \"ellipsis\" or \"blank\", because nobody can shorten the text of \"" + question.linkId() + '"');
+            }
             result.add(new Prefill(question.linkId(), loaded(entry.at("value"), check.answer(entry.at("value"), scope, question)),
                     loaded(entry.at("when"), check.condition(entry.at("when"), scope)), entry.text("record", "always"), entry.text("overflow", "refuse"),
                     check.message(entry.at("missing"), scope)));
         }
         return List.copyOf(result);
+    }
+
+    /** @param limit greatest number of characters, 0 for none */
+    private static boolean isWithin(Cursor value, int limit) {
+        return limit == 0 || value.node().isTextual() && value.node().textValue().codePointCount(0, value.node().textValue().length()) <= limit;
     }
 
     private Map<String, Expression> live() throws SpecException {
