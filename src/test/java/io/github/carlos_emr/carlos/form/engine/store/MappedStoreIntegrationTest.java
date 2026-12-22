@@ -69,6 +69,8 @@ class MappedStoreIntegrationTest {
     private static final String MARKS = "formFakeShapeMarks";
     private static final String CELLS = "formFakeShapeCells";
     private static final String WIDE = "formFakeWide";
+    /** The declared column that every new record of the sample gets a value for. */
+    private static final Map<String, String> VERSION = Map.of("layout_version", "2");
 
     @Parameter
     String mode;
@@ -541,7 +543,7 @@ class MappedStoreIntegrationTest {
     void shouldWriteNoChildRow_forUnansweredQuestions() {
         FormPlan plan = shapes();
 
-        var saved = save(plan, null, Map.of("circleSeen", Answer.YES), Map.of("layout_version", "2"));
+        var saved = save(plan, null, Map.of("circleSeen", Answer.YES), VERSION);
 
         assertThat(database.rows("SELECT form_class, field_name, val FROM formFakeShapeMarks WHERE shape_id = ?", saved.ref().id()))
                 .containsExactly(row("form_class", "FakeShapes", "field_name", "circle", "val", "1"));
@@ -578,14 +580,14 @@ class MappedStoreIntegrationTest {
                 .set("storage", "/children/notes", "{'kind':'cells','owner':'shape_id','key':['page_no','row_no','col_no'],'value':'content'}"), directory);
         String places = "SELECT CONCAT((SELECT COUNT(*) FROM formFakeShapeCells WHERE shape_id = r.ID), (SELECT COUNT(*) FROM formFakeShapeNotes WHERE shape_id = r.ID)) FROM formFakeShapes r WHERE ID = ?";
 
-        var small = save(plan, null, Map.of("edgeTop", Answer.of("s".repeat(60))), Map.of("layout_version", "2"));
+        var small = save(plan, null, Map.of("edgeTop", Answer.of("s".repeat(60))), VERSION);
         assertThat(database.one(places, small.ref().id())).isEqualTo("10");
-        var large = save(plan, small, Map.of("edgeTop", Answer.of("l".repeat(61))), Map.of("layout_version", "2"));
+        var large = save(plan, small, Map.of("edgeTop", Answer.of("l".repeat(61))), VERSION);
         assertThat(database.one(places, large.ref().id())).isEqualTo("01");
         assertThat(large.answers().values()).containsEntry("edgeTop", Answer.of("l".repeat(61)));
-        var smaller = save(plan, large, Map.of("edgeTop", Answer.of("s")), Map.of("layout_version", "2"));
+        var smaller = save(plan, large, Map.of("edgeTop", Answer.of("s")), VERSION);
         assertThat(database.one(places, smaller.ref().id())).isEqualTo("01");
-        var gone = save(plan, smaller, Map.of("edgeTop", Answer.NULL), Map.of("layout_version", "2"));
+        var gone = save(plan, smaller, Map.of("edgeTop", Answer.NULL), VERSION);
         assertThat(database.one(places, gone.ref().id())).isEqualTo("00");
         assertThat(refusal(plan, small, Map.of("edgeTop", Answer.of("l".repeat(101)))).items()).containsExactly(new Item("edgeTop", null, Reason.TOO_LONG));
     }
@@ -621,8 +623,8 @@ class MappedStoreIntegrationTest {
         var base = read(plan, id);
         assertThat(base.answers().values()).containsEntry("remark", Answer.of("line 1\r\nline 2 \u00E9 "));
         assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).contains("FAKE other box").doesNotContain("FAKE other form", "FAKE other patient");
-        var unchanged = save(plan, base, Map.of("edgeTop", Answer.of("x")), Map.of("layout_version", "2"));
-        var edited = save(plan, unchanged, Map.of("remark", Answer.of("typed in the new form")), Map.of("layout_version", "2"));
+        var unchanged = save(plan, base, Map.of("edgeTop", Answer.of("x")), VERSION);
+        var edited = save(plan, unchanged, Map.of("remark", Answer.of("typed in the new form")), VERSION);
 
         assertThat(originalNotes(id)).isEqualTo(Map.of("p3_immunization", "line 1\r\nline 2 \u00E9 ", "p4_immunization", "FAKE other box"));
         assertThat(originalNotes(unchanged.ref().id())).isEqualTo(originalNotes(id));
@@ -639,10 +641,10 @@ class MappedStoreIntegrationTest {
         int empty = legacyShape(PATIENT);
         note("Rourke2017", PATIENT, empty, "p3_immunization", "");
 
-        assertThat(read(plan, without).answers().values()).containsEntry("remark", Answer.NULL);
+        assertThat(read(plan, without).answers().values()).doesNotContainKey("remark");
         assertThat(read(plan, empty).answers().values()).containsEntry("remark", Answer.BLANK);
-        var stillWithout = save(plan, read(plan, without), Map.of("edgeTop", Answer.of("x")), Map.of("layout_version", "2"));
-        var stillEmpty = save(plan, read(plan, empty), Map.of("edgeTop", Answer.of("x")), Map.of("layout_version", "2"));
+        var stillWithout = save(plan, read(plan, without), Map.of("edgeTop", Answer.of("x")), VERSION);
+        var stillEmpty = save(plan, read(plan, empty), Map.of("edgeTop", Answer.of("x")), VERSION);
         assertThat(originalNotes(stillWithout.ref().id())).isEmpty();
         assertThat(originalNotes(stillEmpty.ref().id())).isEqualTo(Map.of("p3_immunization", ""));
     }
@@ -748,17 +750,17 @@ class MappedStoreIntegrationTest {
         for (boolean copies : new boolean[] {false, true}) {
             database.sql("DELETE FROM formFakeShapes");
             withCopies(copies, java.nio.file.Files.createDirectory(directory.resolve("copies " + copies)), () -> {
-                var first = save(plan, null, Map.of("remark", Answer.of("one")), Map.of());
-                var second = save(plan, first, Map.of("remark", Answer.of("two")), Map.of());
-                var other = database.save(database.mapped, plan, new Revision(OTHER_PATIENT, null, new Answers(Map.of("remark", Answer.of("FAKE other")), Map.of()), AnswerPatch.NONE, Map.of(), PROVIDER, 128, null, NOW, "save", false, "en"));
+                var first = save(plan, null, Map.of("remark", Answer.of("one")), VERSION);
+                var second = save(plan, first, Map.of("remark", Answer.of("two")), VERSION);
+                var other = database.save(database.mapped, plan, new Revision(OTHER_PATIENT, null, new Answers(Map.of("remark", Answer.of("FAKE other")), Map.of()), AnswerPatch.NONE, VERSION, PROVIDER, 128, null, NOW, "save", false, "en"));
                 assertThat(List.of(first, second, other)).extracting(this::editedOf).containsExactly("2026-03-04 10:20:30", "2026-03-04 10:20:31", "2026-03-04 10:20:30");
                 assertThat(second.edited()).isEqualTo(LocalDateTime.of(2026, 3, 4, 10, 20, 31));
 
                 // The clock was set back by 20 seconds after the base was saved. The next revision must still come after it.
-                var afterClock = save(plan, editedAt(plan, second, "2026-03-04 10:20:50"), Map.of("remark", Answer.of("three")), Map.of());
+                var afterClock = save(plan, editedAt(plan, second, "2026-03-04 10:20:50"), Map.of("remark", Answer.of("three")), VERSION);
                 assertThat(editedOf(afterClock)).isEqualTo("2026-03-04 10:20:51");
                 // A wrong date is not followed, and it does not hide the newer revision.
-                var afterWrongDate = save(plan, editedAt(plan, afterClock, "2031-01-01 00:00:00"), Map.of("remark", Answer.of("four")), Map.of());
+                var afterWrongDate = save(plan, editedAt(plan, afterClock, "2031-01-01 00:00:00"), Map.of("remark", Answer.of("four")), VERSION);
                 assertThat(editedOf(afterWrongDate)).isEqualTo("2026-03-04 10:20:51");
                 assertThat(database.mapped.latest(plan, PATIENT).orElseThrow().ref()).isEqualTo(afterWrongDate.ref());
                 assertThat(editedOf(afterClock)).isEqualTo("2031-01-01 00:00:00");
@@ -780,15 +782,15 @@ class MappedStoreIntegrationTest {
         shapes();
         FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/xmlArchive", "true"), directory.resolve("package"));
         Path copies = java.nio.file.Files.createDirectory(directory.resolve("copies"));
-        withCopies(false, copies, () -> save(plan, null, Map.of("remark", Answer.of("no copy")), Map.of()));
+        withCopies(false, copies, () -> save(plan, null, Map.of("remark", Answer.of("no copy")), VERSION));
         assertThat(copies).isEmptyDirectory();
 
         withCopies(true, copies, () -> {
-            var first = save(plan, null, Map.of("remark", Answer.of("one < two & \u00E9")), Map.of());
-            var second = save(plan, first, Map.of("remark", Answer.of("changed")), Map.of());
+            var first = save(plan, null, Map.of("remark", Answer.of("one < two & \u00E9")), VERSION);
+            var second = save(plan, first, Map.of("remark", Answer.of("changed")), VERSION);
             database.transaction.executeWithoutResult(status -> {
                 database.ledger.lockPatient(PATIENT);
-                database.mapped.append(plan, StoreDatabase.revision(second, changed(second, Map.of("remark", Answer.of("rolled back"))), Map.of(), NOW));
+                database.mapped.append(plan, StoreDatabase.revision(second, changed(second, Map.of("remark", Answer.of("rolled back"))), VERSION, NOW));
                 status.setRollbackOnly();
             });
 
@@ -810,7 +812,7 @@ class MappedStoreIntegrationTest {
 
         try (var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(io.github.carlos_emr.carlos.form.NativeFormArchive.class)) {
             withCopies(true, missing, () -> {
-                var saved = save(plan, null, Map.of("remark", Answer.of("FAKE kept")), Map.of());
+                var saved = save(plan, null, Map.of("remark", Answer.of("FAKE kept")), VERSION);
                 assertThat(database.one("SELECT remark FROM formFakeShapes WHERE ID = ?", saved.ref().id())).isEqualTo("FAKE kept");
                 assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE native_table = ? AND record_id = ?", SHAPES, saved.ref().id())).isEqualTo("1");
             });
@@ -870,7 +872,7 @@ class MappedStoreIntegrationTest {
             assertThat(database.directory.isWrittenByEngine(SHAPES)).as(mode).isFalse();
         }
 
-        save(plan, null, Map.of("remark", Answer.of("r")), Map.of("layout_version", "2"));
+        save(plan, null, Map.of("remark", Answer.of("r")), VERSION);
 
         assertThat(database.directory.isWrittenByEngine(SHAPES)).isTrue();
         assertThat(database.directory.isWrittenByEngine(SHAPES.toLowerCase(java.util.Locale.ROOT))).isTrue();
@@ -919,7 +921,7 @@ class MappedStoreIntegrationTest {
 
         database.mapped.verify(plan);
         assertThat(database.mapped.unavailable(plan)).containsExactlyInAnyOrder("edgeTop", "edgeLeft");
-        var saved = save(plan, null, Map.of("remark", Answer.of("r")), Map.of("layout_version", "2"));
+        var saved = save(plan, null, Map.of("remark", Answer.of("r")), VERSION);
 
         assertThat(saved.answers().values()).containsEntry("remark", Answer.of("r")).doesNotContainKey("edgeTop");
         assertThat(refusal(plan, saved, Map.of("edgeTop", Answer.of("x"))).items()).containsExactly(new Item("edgeTop", null, Reason.NOT_AVAILABLE));
@@ -972,7 +974,7 @@ class MappedStoreIntegrationTest {
         var first = read(plan, legacyShape(PATIENT));
         assertThat(first.latest()).isTrue();
         // The clock of this save is behind the one of the base record.
-        var second = database.save(database.mapped, plan, StoreDatabase.revision(first, first.answers(), Map.of("layout_version", "2"), LocalDateTime.of(2010, 1, 1, 0, 0)));
+        var second = database.save(database.mapped, plan, StoreDatabase.revision(first, first.answers(), VERSION, LocalDateTime.of(2010, 1, 1, 0, 0)));
 
         assertThat(database.mapped.latest(plan, PATIENT).orElseThrow().ref()).isEqualTo(second.ref());
         assertThat(database.mapped.newest(plan, PATIENT, first.ref())).isEqualTo(second.ref());
@@ -992,12 +994,11 @@ class MappedStoreIntegrationTest {
     void shouldNameFirstRelease_throughChainOfThree() {
         FormPlan plan = shapes();
         FormPlan next = FakePlans.release("shape-map", "2.2.0", directory);
-        var columns = Map.of("layout_version", "2");
 
-        var first = save(plan, null, Map.of("remark", Answer.of("one")), columns);
-        var second = save(next, first, Map.of("remark", Answer.of("two")), columns);
-        var third = save(next, second, Map.of("remark", Answer.of("three")), columns);
-        var separate = save(next, null, Map.of("remark", Answer.of("other visit")), columns);
+        var first = save(plan, null, Map.of("remark", Answer.of("one")), VERSION);
+        var second = save(next, first, Map.of("remark", Answer.of("two")), VERSION);
+        var third = save(next, second, Map.of("remark", Answer.of("three")), VERSION);
+        var separate = save(next, null, Map.of("remark", Answer.of("other visit")), VERSION);
 
         assertThat(next.manifest()).isNotEqualTo(plan.manifest());
         var expected = new Beginning(plan.manifest(), "2.1.0");
@@ -1015,11 +1016,10 @@ class MappedStoreIntegrationTest {
     void shouldNameEarlierProgram_whenItsRecordIsEditedTwice() {
         FormPlan plan = shapes();
         int id = legacyShape(PATIENT);
-        var columns = Map.of("layout_version", "2");
 
         var old = read(plan, id);
-        var first = save(plan, old, Map.of("remark", Answer.of("one")), columns);
-        var second = save(plan, first, Map.of("remark", Answer.of("two")), columns);
+        var first = save(plan, old, Map.of("remark", Answer.of("one")), VERSION);
+        var second = save(plan, first, Map.of("remark", Answer.of("two")), VERSION);
 
         assertThat(List.of(old, first, second, read(plan, first.ref().id()), read(plan, second.ref().id()))).extracting(StoredRecord::beginning).containsOnly(Beginning.EARLIER_PROGRAM);
         assertThat(second.manifest()).isEqualTo(plan.manifest());
@@ -1034,10 +1034,9 @@ class MappedStoreIntegrationTest {
     void shouldFollowOwnChart_whenChartsAreMerged() {
         FormPlan plan = shapes();
         FormPlan next = FakePlans.release("shape-map", "2.2.0", directory);
-        var columns = Map.of("layout_version", "2");
-        var first = save(plan, null, Map.of("remark", Answer.of("one")), columns);
-        var second = save(next, first, Map.of("remark", Answer.of("two")), columns);
-        var third = save(next, second, Map.of("remark", Answer.of("three")), columns);
+        var first = save(plan, null, Map.of("remark", Answer.of("one")), VERSION);
+        var second = save(next, first, Map.of("remark", Answer.of("two")), VERSION);
+        var third = save(next, second, Map.of("remark", Answer.of("three")), VERSION);
         // Rows of the other chart with the same numbers, as an import can bring them, and one that this chart does not have.
         ledgerRow(OTHER_PATIENT, first.ref().id(), "MOUNTED", 0, next.manifest());
         ledgerRow(OTHER_PATIENT, second.ref().id(), "MOUNTED", 0, next.manifest());
@@ -1046,7 +1045,7 @@ class MappedStoreIntegrationTest {
             // Records of a merged chart keep their own patient number and are read under it.
             assertThat(read(plan, third.ref().id()).beginning()).isEqualTo(new Beginning(plan.manifest(), "2.1.0"));
             assertThat(database.mapped.read(plan, OTHER_PATIENT, third.ref())).isEmpty();
-            var other = database.save(database.mapped, next, new Revision(OTHER_PATIENT, null, new Answers(Map.of("remark", Answer.of("FAKE other")), Map.of()), AnswerPatch.NONE, columns,
+            var other = database.save(database.mapped, next, new Revision(OTHER_PATIENT, null, new Answers(Map.of("remark", Answer.of("FAKE other")), Map.of()), AnswerPatch.NONE, VERSION,
                     PROVIDER, 128, null, NOW, "save", false, "en"));
             assertThat(other.beginning()).isEqualTo(new Beginning(next.manifest(), "2.2.0"));
         } finally {
@@ -1061,7 +1060,7 @@ class MappedStoreIntegrationTest {
         FormPlan plan = shapes();
         FormPlan longitudinal = FakePlans.compile(SamplePackage.of("shape-map").set("registration", "/capture", "'longitudinal'"), directory.resolve("longitudinal"));
         for (int revisions : new int[] {1001, 5000}) {
-            var first = save(plan, null, Map.of("remark", Answer.of("one")), Map.of("layout_version", "2"));
+            var first = save(plan, null, Map.of("remark", Answer.of("one")), VERSION);
             int start = first.ref().id();
             int last = revisions(start, revisions);
             assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE demographic_no = ? AND record_id BETWEEN ? AND ?", PATIENT, start, last)).isEqualTo(Integer.toString(revisions));
@@ -1079,7 +1078,7 @@ class MappedStoreIntegrationTest {
             assertThat(newest.latest()).isTrue();
             assertThat(read(plan, start).latest()).isFalse();
             assertThat(read(plan, last - 1).latest()).isFalse();
-            var saved = save(plan, newest, Map.of("remark", Answer.of("after all")), Map.of("layout_version", "2"));
+            var saved = save(plan, newest, Map.of("remark", Answer.of("after all")), VERSION);
             assertThat(saved.beginning()).isEqualTo(newest.beginning());
             assertThat(database.mapped.newest(plan, PATIENT, first.ref())).isEqualTo(saved.ref());
         }
@@ -1088,8 +1087,8 @@ class MappedStoreIntegrationTest {
     @Test
     void shouldNameNoRevision_whenLedgerHasCircle() throws Exception {
         FormPlan plan = shapes();
-        var first = save(plan, null, Map.of("remark", Answer.of("one")), Map.of("layout_version", "2"));
-        var separate = save(plan, null, Map.of("remark", Answer.of("other")), Map.of("layout_version", "2"));
+        var first = save(plan, null, Map.of("remark", Answer.of("one")), VERSION);
+        var separate = save(plan, null, Map.of("remark", Answer.of("other")), VERSION);
         int start = first.ref().id() + 10;
         database.sql("INSERT INTO formFakeShapes (ID, demographic_no, remark) VALUES (?, ?, 'first')", start, PATIENT);
         ledgerRow(PATIENT, start, "MOUNTED", first.ref().id(), plan.manifest());
@@ -1328,7 +1327,7 @@ class MappedStoreIntegrationTest {
     }
 
     private StoreRefusal refusal(FormPlan plan, StoredRecord base, Map<String, Answer> changes) {
-        var refusal = catchThrowableOfType(StoreRefusal.class, () -> save(plan, base, changes, Map.of("layout_version", "2")));
+        var refusal = catchThrowableOfType(StoreRefusal.class, () -> save(plan, base, changes, VERSION));
         assertThat(refusal).as(changes.keySet().toString()).isNotNull();
         return refusal;
     }

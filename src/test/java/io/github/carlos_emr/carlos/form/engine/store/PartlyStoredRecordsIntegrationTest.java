@@ -86,7 +86,7 @@ class PartlyStoredRecordsIntegrationTest {
         database.grant(SamplePackage.parse("""
                 {'format':1,'sources':[{'key':'formBCAR2020','label':'BC-AR 2020','names':['BC-AR 2020'],'write':'append','relations':{
                  'record':{'table':'formBCAR2020','id':'id','patient':'demographic_no','created':'formCreated','edited':'formEdited','author':'provider_no'},
-                 'short':{'table':'formBCAR2020Data'},'long':{'table':'formBCAR2020Text'}}}]}"""));
+                 'short':{'table':'formBCAR2020Data','owner':'form_id'},'long':{'table':'formBCAR2020Text','owner':'form_id'}}}]}"""));
         fill();
     }
 
