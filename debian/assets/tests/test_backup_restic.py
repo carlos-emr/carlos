@@ -27,6 +27,7 @@ class ResticBackupContractTest(unittest.TestCase):
         self.conf = self.root / "config"
         self.imports = self.root / "o19-import"
         self.docs = self.root / "documents"
+        self.forms = self.root / "native-forms"
         self.environment = {**os.environ, "RESTIC_REPOSITORY": str(self.root / "repository"),
                             "RESTIC_PASSWORD": "synthetic-disposable-restic-test-only",
                             "RESTIC_CACHE_DIR": str(self.root / "cache")}
@@ -40,6 +41,8 @@ class ResticBackupContractTest(unittest.TestCase):
             self.imports / "ledger.ndjson": b'{"syntheticMigration": "complete"}\n',
             self.imports / "snapshots/deep/source.sql": b"synthetic immutable SQL snapshot\n",
             self.imports / "snapshots/deep/db-baseline.json": b'{"synthetic":true}\n',
+            self.forms / "CURRENT": b"20260102030405-abcdefabcdef\n",
+            self.forms / "generations/20260102030405-abcdefabcdef/inventory.json": b"{}\n",
         }
         self.secrets = [self.conf / "tls/private-key.pem", self.conf / "initial-admin.txt"]
         for parent in (self.imports, self.imports / "copies/older/nested"):
@@ -49,6 +52,8 @@ class ResticBackupContractTest(unittest.TestCase):
         for bundle in ("bundle", "bundle-assess", "bundle-sources", "bundle-assess-sources"):
             self.secrets.append(self.imports / bundle / "nested/password.properties")
         self.secrets.append(self.imports / ".lock")
+        # A generation of forms that is still being copied. No record can need it.
+        self.secrets.append(self.forms / "generations/.20260203040506-fedcbafedcba/inventory.json")
         for path, content in self.allowed.items():
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
@@ -68,10 +73,10 @@ class ResticBackupContractTest(unittest.TestCase):
         patterns = backup_excludes() if patterns is None else patterns
         arguments = ["backup", "--tag", "files", "--host", "synthetic-carlos"]
         for pattern in patterns:
-            expanded = pattern.replace("${CONF_DIR}", str(self.conf)).replace("${O19_DIR}", str(self.imports))
+            expanded = pattern.replace("${CONF_DIR}", str(self.conf)).replace("${O19_DIR}", str(self.imports)).replace("${FORMS_DIR}", str(self.forms))
             self.assertNotIn("${", expanded)
             arguments += ["--exclude", expanded]
-        return self.restic(*arguments, self.conf, self.imports, self.docs)
+        return self.restic(*arguments, self.conf, self.imports, self.docs, self.forms)
 
     def snapshot_files(self):
         records = [json.loads(line) for line in self.restic("ls", "latest", "--json").stdout.splitlines()]
