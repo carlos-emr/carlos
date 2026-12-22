@@ -91,7 +91,7 @@ public class RecordLoader {
     record Newer(RecordRef ref, LocalDate date, String author, String url) {
         String sentence(MessageComposer messages, String language, String key) {
             if (date == null) return messages.engine(language, key + "Hidden");
-            return messages.engine(language, key, date, author == null ? messages.engine(language, "value.none") : author);
+            return messages.engine(language, key, date, author == null ? messages.engine(language, "value.unknownPerson") : author);
         }
     }
 
