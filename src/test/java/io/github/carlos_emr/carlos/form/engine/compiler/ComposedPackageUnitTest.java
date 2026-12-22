@@ -283,6 +283,51 @@ class ComposedPackageUnitTest {
         assertThat(page.toString()).contains("\"for\":\"comments\",\"classes\":[\"nf-label\"],\"items\":[\"comments\"]");
     }
 
+    /** The original pages took both from the message files of CARLOS. The stored code and the display of the option stay as they are. */
+    @Test
+    @DisplayName("should take the words of a choice and of a tooltip from the locale files")
+    void shouldTranslateWords_ofChoicesAndTooltips() throws SpecException {
+        var plan = compile(SamplePackage.of("visit-check").set("layout", "/controls/contactMethod/control", "'radio'")
+                .set("layout", "/controls/medicineDose", "{'suggestions': [{'label': {'text': 'byLetter'}, 'value': 'FAKE once'}]}")
+                .set("layout", "/pages/0/items/0/attributes", "{'title': {'text': 'visitDateHint'}, 'aria-label': 'FAKE heading'}"));
+        assertThat(plan.questions().get("contactMethod").options()).extracting(Question.Option::display).containsExactly("Telephone", "Letter", "At the next visit");
+        // The generated buttons take the words too, and the display where the package has none.
+        assertThat(plan.layout().at("/pages/1/items").toString()).contains("\"option\":\"mail\"},\" \",{\"kind\":\"text\",\"text\":{\"text\":\"byLetter\"}}]", "\"option\":\"visit\"},\" At the next visit\"]");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /controls/contactMethod/choices/fax            | 'Fax'                        | REFERENCE | is not an option of "contactMethod"
+            /controls/comments/choices                     | {'phone': 'Telephone'}       | REFERENCE | is not an option of "comments"
+            /controls/contactMethod/choices/phone          | {'text': 'nowhere'}          | REFERENCE | The wording "nowhere" is missing in the locale file for en
+            /controls/contactMethod/choices/phone          | {'text': 'ageAtVisit'}       | REFERENCE | needs a value for {years}
+            /controls/contactMethod/choices/phone          | {'value': {'item': 'comments'}} | SCHEMA | text
+            /controls/contactMethod/blank                  | {'text': 'nowhere'}          | REFERENCE | The wording "nowhere" is missing in the locale file for en
+            /controls/medicineDose/suggestions             | [{'label': {'text': 'nowhere'}, 'value': 'FAKE'}] | REFERENCE | The wording "nowhere" is missing
+            /pages/0/items/0/attributes                    | {'title': {'text': 'nowhere'}} | REFERENCE | The wording "nowhere" is missing in the locale file for en
+            /pages/0/items/0/attributes                    | {'width': {'text': 'notChosen'}} | SCHEMA | must be
+            """)
+    @DisplayName("should refuse words for a choice or a tooltip that nobody could show")
+    void shouldRefuseWords_thatNobodyCanShow(String place, String words, String code, String message) {
+        assertThat(refusal(SamplePackage.of("visit-check").set("layout", place, words))).startsWith(code).contains(message);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', nullValues = "ok", textBlock = """
+            'report': 'map', 'pages': 'choose'                         | {'one': {'label': 'One', 'sheets': ['front']}, 'two': {'label': 'Two', 'sheets': ['front']}} | ok
+            'report': 'map', 'pages': 'choose'                         | {'one': {'label': 'One', 'sheets': ['front']}} | needs a report with at least two selections
+            'report': 'map', 'pages': 'choose', 'selection': 'one'     | {'one': {'label': 'One', 'sheets': ['front']}, 'two': {'label': 'Two', 'sheets': ['front']}} | leaves nothing to choose
+            'report': 'map', 'pages': 'ask'                            | {'one': {'label': 'One', 'sheets': ['front']}, 'two': {'label': 'Two', 'sheets': ['front']}} | belongs to a report, the other ways to the screen
+            'pages': 'choose'                                          | {'one': {'label': 'One', 'sheets': ['front']}} | belongs to a report, the other ways to the screen
+            'pages': 'ask'                                             | {'one': {'label': 'One', 'sheets': ['front']}} | ok
+            """)
+    @DisplayName("should let the user choose only where a report has several selections")
+    void shouldOfferSelections_ofAReport(String step, String selections, String message) throws SpecException {
+        var content = SamplePackage.of("shape-map").set("reports", "/reports/map/selections", selections).set("behaviour", "/commands/printMap/steps/0", "{'do': 'print', " + step + "}");
+        if (message == null) assertThat(compile(content).behaviour()).isNotNull();
+        else assertThat(refusal(content)).startsWith("REFERENCE").contains("/commands/printMap/steps/0/pages: ", message);
+    }
+
     /** The browser and the compiler each have a list. This compares them with each other and with the specification. */
     @Test
     @DisplayName("should know the same built-in commands as the browser and the specification")

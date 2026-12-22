@@ -229,7 +229,10 @@ public final class DefaultPackageCompiler implements PackageCompiler {
                 for (var suggestion : control.at("suggestions").entries()) {
                     var value = suggestion.at("value").exists() ? suggestion.at("value") : suggestion;
                     if (limit > 0 && value.text().codePointCount(0, value.text().length()) > limit) throw value.error(Code.TYPE, "is longer than the answer can be");
+                    check.message(suggestion.at("label"), scope);
                 }
+                check.message(control.at("blank"), scope);
+                for (var words : control.at("choices").entries()) check.message(words, scope);
                 check.message(control.at("placeholder"), scope);
                 check.message(control.at("label"), scope);
                 check.message(control.at("counter").at("message"), scope);

@@ -28,7 +28,7 @@ Three version numbers are independent: the specification (`1.0.0`), the clinical
 `item[]` is one group per page (`page-1`, `page-2`, …). Its children are questions of type `boolean`, `string`, `text`, `date`, `decimal`, `choice`, or a **repeating group**: `type: group`, `repeats: true`, whose children are questions. Repeating groups do not nest. An information page is a `display` item. This repeating group is an addition to profile 1.0.0: every Questionnaire that was valid before is still valid and means the same. A clinician can add 50 rows. The standard extension `http://hl7.org/fhir/StructureDefinition/questionnaire-maxOccurs` with a `valueInteger` from 1 to 1000 on the group states another number (`"max"` in `form.json` of the [author tools](#author-tools)).
 
 * `boolean` has three states: yes, no, not answered. A radio button of an original form that owns its own column is a boolean; `behaviour.choices` says which ones exclude each other. A radio group that owns one column is a `choice`; the layout places each option with `{"kind":"field","item":…,"option":code}`.
-* `choice` options are `valueCoding` with system, code and display. The code is what is stored.
+* `choice` options are `valueCoding` with system, code and display. The code is what is stored. `controls.<linkId>.choices` gives an option other words by its code, for example `{"phone": {"text": "byTelephone"}}`; an option without an entry shows its `display`. The page uses these words wherever it shows the answer, also for a screen reader, and so does a report sheet that repeats the page. Marks on a paper, exports, the history and the stored copy keep `display`, so that they read the same in every language.
 * `string`/`text` with `controls.<linkId>.date` or `.number` is an original free-text column that normally holds a date or number. Any stored text is kept and shown. Such a date is typed, shown and stored with `order` (default `year-first`) and the separator `/` (default) or `-`. A `date` question can be typed and shown in the same ways, with `-` as the default, and is always stored as `yyyy-MM-dd`. `accept` of a text is `date`, `partial` (also a year, or a year and a month) or `text` (anything). For the last two `writes` is what the calendar enters instead of a full date, for example `MMM yyyy`.
 * `text` is the name of the question in messages, on generated pages and on paper. A question without it is called by the `label` of its control, which can have a translation, and otherwise by its `linkId`.
 * A column for whole numbers, decimal numbers or dates needs a question of type `decimal` or `date`: it would refuse other typed text only at the save. The compiler sees this when the field states its `codec`. It does not know the live columns, so an author compares the others with the table.
@@ -44,6 +44,8 @@ Three version numbers are independent: the specification (`1.0.0`), the clinical
 `sheet.look` is `carlos` or `plain`. `carlos`, the default, draws controls, tables and tabs like the rest of CARLOS. `plain` starts from the browser's own defaults, for a form whose `styles` describe its complete appearance.
 
 A style value can use the functions `rgb`, `rgba`, `hsl`, `hsla`, `calc`, `min`, `max`, `clamp`, `round`, `minmax`, `repeat`, `fit-content`, the linear and radial gradients, and `translate`, `scale`, `rotate`, `skew` and `matrix`. No other function is accepted, because several others load a file. The list is the pattern of `$defs.style` in the layout schema; the browser checks the same one. `position` can be `static`, `relative` or `absolute`. `display: none` and a `visibility` other than `visible` are only for `"media": "print"`: something that is not always shown needs `when`, so that a recorded answer is never hidden without a notice. For the same reason `opacity` and the arguments of `scale` cannot be zero, and neither can the width, height or font size of a `field` or `mirror`, whose `type` attribute belongs to the engine. `src/test/resources/native-forms/style-cases.json` has the shared cases.
+
+**Words in the language of the reader.** A text of the page is literal or `{"text": key}` with a key of the package locale files. That holds as well for the attributes `title`, `placeholder` and `aria-label`, for `blank` of a select, for the entries of `choices` and for the `label` of a suggestion; these five take no values to fill in. A key has to exist in the language of the package. Where the file of another language lacks it, the page shows the words of the package's language.
 
 `navigation` and `actions` are declarations. `style: custom` means that the page tree contains its own page buttons.
 
@@ -97,7 +99,15 @@ The step `help` shows its content in a dialog. With `window` it opens in a windo
 
 A button whose command writes is not offered in a record that is only read, nor to a user who lacks a privilege of that operation.
 
-A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask` or `enter` ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
+**Printing a part.** `selection` of a step `print` names one of the `selections` of the report. With `"pages": "choose"` the user ticks them instead:
+
+```json
+{"do": "print", "report": "record", "pages": "choose", "save": "changed"}
+```
+
+The window lists every selection whose `when` is true. The one that has the id of the page on the screen is ticked at first; if none has it, all are. Without a tick nothing can be printed. The paper has the sheets of all ticked selections, each once and in the order of the report. The compiler refuses `choose` for a report with fewer than two selections. The other values of `pages` are for a print without a `report`, which prints the screen.
+
+A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask`, `enter` or a choice of pages ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
 
 ### Copies
 

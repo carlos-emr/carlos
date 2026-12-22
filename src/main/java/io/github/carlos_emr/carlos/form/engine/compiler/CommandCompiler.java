@@ -373,6 +373,12 @@ final class CommandCompiler {
         if (report.exists() && !definition.exists()) throw report.unknown("report");
         var selection = step.at("selection");
         if (selection.exists() && !definition.at("selections").at(selection.text()).exists()) throw selection.unknown("selection of the report:");
+        var pages = step.at("pages");
+        if (!pages.exists()) return;
+        if (report.exists() != "choose".equals(pages.text())) throw pages.error(Code.REFERENCE, "\"choose\" belongs to a report, the other ways to the screen");
+        if (!report.exists()) return;
+        if (selection.exists()) throw pages.error(Code.REFERENCE, "leaves nothing to choose together with \"selection\"");
+        if (definition.at("selections").entries().size() < 2) throw pages.error(Code.REFERENCE, "needs a report with at least two selections");
     }
 
     private void page(Cursor page, PackageScope scope, Checker place) throws SpecException {
