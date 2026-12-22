@@ -28,7 +28,11 @@ function installAgent(saveWording) {
     // onePage: the engine keeps all pages of a form in one document, where an original has an address for each.
     const own = {prints: 0, onePage: false};
     window.nfAgent = own;
-    window.print = () => { own.prints++; };
+    window.print = () => {
+        own.prints++;
+        // Some print buttons also send the form. The paper shows the page as it was, so the page stays, and what would have been sent is noted.
+        window.addEventListener('submit', event => { event.preventDefault(); own.sentAfterPrint = event.target.elements.namedItem('submit')?.value || event.submitter?.value || 'form'; }, {once: true});
+    };
     // The chart opens a form in a window of this name, and several forms send their answers to it.
     if (window === window.top && !window.opener && !window.name) window.name = 'apptProviderSearch';
 
