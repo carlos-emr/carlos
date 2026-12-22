@@ -33,6 +33,7 @@ import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntPredicate;
@@ -185,6 +186,16 @@ class MappedStore implements FormBackend {
     @Override
     public RecordRef newest(FormPlan plan, int demographicNo, RecordRef ref) {
         return jdbc.read(() -> new RecordRef(ref.source(), newestId(plan, readable(plan), demographicNo, ref.id())));
+    }
+
+    @Override
+    public Map<RecordRef, Excerpt> excerpts(FormPlan plan, int demographicNo, List<RecordRef> refs, Set<String> linkIds) {
+        return jdbc.read(() -> {
+            var layout = readable(plan);
+            boolean inRecord = linkIds.stream().allMatch(linkId -> layout.answers().containsKey(linkId) || layout.unavailable().contains(linkId));
+            // An answer in a child relation needs the rules of a complete record.
+            return inRecord ? loader.excerpts(layout, demographicNo, Set.copyOf(refs), linkIds) : FormBackend.super.excerpts(plan, demographicNo, refs, linkIds);
+        });
     }
 
     private int newestId(FormPlan plan, MappedLayout layout, int demographicNo, int id) {

@@ -60,8 +60,13 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
     /** Rows of one relation that belong to one owner and patient. {@code owner} is the identifier for the record itself. */
     record Scope(LiveTable table, Column owner, Column patient, Map<Column, String> match) {
         String where() {
-            var conditions = new ArrayList<String>(List.of(owner.quoted() + " = ?"));
-            if (patient != null) conditions.add(patient.quoted() + " = ?");
+            return where(owner);
+        }
+
+        /** Condition for the rows that have one value in this column, usually the owner or the patient. */
+        String where(Column of) {
+            var conditions = new ArrayList<String>(List.of(of.quoted() + " = ?"));
+            if (patient != null && of != patient) conditions.add(patient.quoted() + " = ?");
             for (Column column : match.keySet()) conditions.add(column.is());
             return " WHERE " + String.join(" AND ", conditions);
         }
@@ -69,6 +74,13 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
         List<Object> values(int ownerId, int demographicNo) {
             var values = new ArrayList<Object>(List.of(ownerId));
             if (patient != null) values.add(demographicNo);
+            values.addAll(matched());
+            return values;
+        }
+
+        /** Values for the fixed columns in every condition. */
+        List<Object> matched() {
+            var values = new ArrayList<Object>();
             match.forEach((column, value) -> values.addAll(column.isValues(value)));
             return values;
         }
