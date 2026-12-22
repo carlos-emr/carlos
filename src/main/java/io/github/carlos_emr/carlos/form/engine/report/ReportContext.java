@@ -33,6 +33,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 /**
@@ -86,8 +87,9 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
             return behind(drawn).stream().anyMatch(name -> reasons.containsKey(name) && !reasons.containsKey(ReportRequest.unshown(name)));
         }
 
+        /** In one order for every plot, so that a plot inside another one says the same words and they are printed once. */
         private Set<String> behind(Collection<Expression> expressions) {
-            var found = new LinkedHashSet<String>();
+            var found = new TreeSet<String>();
             expressions.forEach(expression -> collect(expression, found));
             return found;
         }
