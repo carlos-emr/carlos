@@ -91,7 +91,7 @@ function comparePrints(a, b, folders) {
         host.push({page: x.page, control: x.button, text: [p.host, q.host]});
         if (p.host !== q.host) add('host-text', p.host, q.host);
         // The words of a program's PDF have their fixed place, which `moved` compares; a browser lays the page out anew.
-        const words = outputs.compareWords(p, q), order = x.kind === 'browser print' && outputs.otherOrder(p.words, q.words, answers);
+        const words = outputs.compareWords(p, q, {flows: x.kind === 'browser print'}), order = x.kind === 'browser print' && outputs.otherOrder(p.words, q.words, answers);
         if (order) add('words-order', order.first, order.second);
         for (const kind of Object.keys(words)) {
             if (words[kind].length) add(`words-${kind}`, `${p.words.length} words`, {count: words[kind].length, words: words[kind].slice(0, LISTED)});

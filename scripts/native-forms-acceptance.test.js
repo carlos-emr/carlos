@@ -365,6 +365,14 @@ test('a text that breaks off at the right edge of the paper is told apart from o
     assert.deepEqual(marked.map(f => [f.differenceId, f.actual.words.map(w => w.text)]), [['COR-1', ['delEs']], [undefined, ['insulin']]]);
 });
 
+test('in the print of a browser a word is found anywhere before a similar one beside it counts as cut', () => {
+    const {compareWords} = require('./native-forms/acceptance/outputs'), sheet = (...words) => ({words: words.map(([text, x, y]) => ({page: 1, x, y, text}))});
+    const [one, other] = [sheet(['your', 100, 100], ['you', 100, 300]), sheet(['you', 105, 100], ['your', 300, 500])];
+    const found = result => ['missing', 'extra', 'cut', 'moved'].map(kind => result[kind].length);
+    assert.deepEqual(found(compareWords(one, other, {flows: true})), [0, 0, 0, 2]);
+    assert.deepEqual(found(compareWords(one, other)), [1, 1, 1, 0]);
+});
+
 test('a rule for captions takes only its own words of a page, and all of them', () => {
     const page = (first, second) => ({check: 'page', control: 'words', kind: 'different', expected: {only: first.length, of: 9, first}, actual: {only: second.length, of: 9, first: second}});
     const rules = [{id: 'A01', programs: ['old'], checks: ['page'], texts: [['<'], ['BELOW']]}], mark = found => applyIntended(found, {workflow: 'F01', programs: ['old']}, rules);

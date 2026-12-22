@@ -51,8 +51,9 @@ function pictures(pdf, resolution = 70) {
 /**
  * What became of the words of the first document. `shifted` words stand up to 20 points beside their place, as another typeface causes it, and `moved`
  * ones farther away or on another page. A word is `cut` if the other document has only its beginning there, or more of it. The rest is `missing` or `extra`.
+ * `flows`: a browser lays its page out anew, so the same word anywhere counts before a similar word that happens to stand near.
  */
-function compareWords(a, b, tolerance = 3, near = 20) {
+function compareWords(a, b, {tolerance = 3, near = 20, flows = false} = {}) {
     const waiting = new Map();
     for (const word of b.words) waiting.set(word.text, [...waiting.get(word.text) || [], word]);
     const result = {missing: [], extra: [], cut: [], shifted: [], moved: []};
@@ -64,12 +65,14 @@ function compareWords(a, b, tolerance = 3, near = 20) {
     // Words in their own place are paired first, so that one moved word does not displace every equal word after it; words from far away come last.
     let rest = pair(a.words, d => d <= tolerance, () => {});
     rest = pair(rest, d => d <= near, (word, other) => result.shifted.push(to(word, other)));
+    const far = words => pair(words, () => true, (word, other) => result.moved.push(to(word, other)));
+    if (flows) rest = far(rest);
     rest = rest.filter(word => {
         const other = [...waiting.values()].flat().find(e => distance(word, e) <= (Math.min(word.text.length, e.text.length) > 2 ? near : 2 * tolerance) && (word.text.startsWith(e.text) || e.text.startsWith(word.text)));
         if (other) { take(other); result.cut.push({...word, toText: other.text, atEdge: other.atEdge}); }
         return !other;
     });
-    result.missing = pair(rest, () => true, (word, other) => result.moved.push(to(word, other)));
+    result.missing = far(rest);
     result.extra = [...waiting.values()].flat();
     return result;
 }
