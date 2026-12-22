@@ -1,5 +1,14 @@
 # CARLOS 2026.08 release notes
 
+## Installing or upgrading to Beta 11
+
+Beta 11 has two more package files than Beta 10: `libmodsecurity3t64` and
+`libmodsecurity-dev`. They carry web application firewall security fixes that
+Ubuntu 26.04 does not have yet. Put all five `.deb` files from the release page
+in the same `apt install` command. With only the three files Beta 10 used, apt
+stops with `Depends: libmodsecurity3t64 (>= 3.0.17)` and changes nothing.
+[Upgrade command](install-deb.md#upgrades)
+
 ## Beta 11 for clinics moving from OSCAR 19
 
 - When editing a saved encounter note, CARLOS retrieves the complete text for that patient. A failed read leaves the current editor open. Cutting an appointment validates and keeps its patient and chart details before removing the source appointment.

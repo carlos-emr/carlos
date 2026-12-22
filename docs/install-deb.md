@@ -103,10 +103,19 @@ and the explicit MariaDB metadata default in `jdbc-defaults.properties`;
 the `carlos-ctl` package is the release of
 [carlos-emr/carlos-ctl](https://github.com/carlos-emr/carlos-ctl) the CARLOS
 release pins, re-attached as is). Download the release's packages and their
-checksums into one empty directory. Releases carrying the ModSecurity backport
-include `libmodsecurity3t64` and `libmodsecurity-dev` for amd64. Keep those
-two packages together in the install transaction. The nginx connector depends
-on the development package, which requires the matching library version.
+checksums into one empty directory. From 2026.08.0-beta11 there are **five**
+`.deb` files. Install them in the same command:
+
+- `carlos-emr_<version>_amd64.deb`
+- `carlos-emr-drugref_<version>_all.deb`
+- `carlos-ctl_<ctl-version>_all.deb`
+- `libmodsecurity3t64_<modsecurity-version>_amd64.deb`
+- `libmodsecurity-dev_<modsecurity-version>_amd64.deb`
+
+The last two are the firewall engine with two security fixes that Ubuntu 26.04
+does not have yet, so apt cannot download them itself. Take both: the nginx
+connector depends on the development package, which requires the matching
+library version.
 If a newer fixed Ubuntu pair is already installed, move both backport `.deb`
 files and their checksums out of the directory before running the command.
 
@@ -168,6 +177,7 @@ What each package is for:
 | `carlos-emr` | The EMR itself: application, database schema, nginx front door, WAF, TLS, backups, and the browser that turns saved eForms into PDFs (eForm print, fax and archive have no other path). | No. |
 | `carlos-ctl` | The administration command; `carlos-emr` depends on it (its installer runs `carlos-ctl` verbs). | No — apt refuses to install `carlos-emr` without it. |
 | `carlos-emr-drugref` | Drug and interaction lookups when prescribing. | Only if you never prescribe — searches return nothing without it. |
+| `libmodsecurity3t64` and `libmodsecurity-dev` | The web application firewall engine, 3.0.17 or newer (from 2026.08.0-beta11). | No — apt refuses to install `carlos-emr` without them, unless a newer fixed Ubuntu pair is already installed. |
 
 apt may print this while installing local files. It is harmless:
 
@@ -489,6 +499,30 @@ Offering only a newer main package
 can cause apt to propose removing a companion. Keep `--no-remove` so that
 proposal fails instead of removing prescription lookup.
 
+**Upgrading from 2026.08.0-beta10 or earlier**: the three files that were
+enough before are not enough now. Add `libmodsecurity3t64` and
+`libmodsecurity-dev` from the same release page to the command. Without them
+apt stops with
+
+```
+Unsatisfied dependencies:
+ carlos-emr : Depends: libmodsecurity3t64 (>= 3.0.17) but 3.0.14-1build2 is to be installed
+```
+
+Nothing is changed by that refusal, and the old version keeps running.
+`apt update` and `apt --fix-broken install` cannot help, because Ubuntu 26.04
+has only 3.0.14. If the download directory also holds packages from an older
+release, name the five files instead of using `./*.deb`. For 2026.08.0-beta11:
+
+```bash
+sudo apt install --no-remove \
+  ./carlos-emr_2026.08.0.beta11_amd64.deb \
+  ./carlos-emr-drugref_2026.08.0.beta11_all.deb \
+  ./carlos-ctl_1.5.3_all.deb \
+  ./libmodsecurity3t64_3.0.17-1.carlos26.04.1_amd64.deb \
+  ./libmodsecurity-dev_3.0.17-1.carlos26.04.1_amd64.deb
+```
+
 **Upgrading from 2026.08.0-alpha15 or earlier** (when `carlos-ctl` was
 part of `carlos-emr`): the `carlos-ctl_<ctl-version>_all.deb` file must be in
 the same command. The new `carlos-emr` depends on it, so without the file apt
@@ -601,6 +635,8 @@ sudo carlos-ctl check
 
 | Symptom | Where to look | Usual cause |
 |---|---|---|
+| apt refuses with `carlos-emr : Depends: libmodsecurity3t64 (>= 3.0.17) but 3.0.14-1build2 is to be installed` | The `.deb` files named in the command | `libmodsecurity3t64` or `libmodsecurity-dev` from the release page is missing from the command. Nothing was changed; add both files and run it again (see [Upgrades](#upgrades)) |
+| apt ends with `Errors were encountered while processing: carlos-emr-drugref` | The `carlos-emr-drugref:` and `carlos-ctl:` lines above that message, or later in `/var/log/apt/term.log` | DrugRef could not finish its database setup, and those lines say why. Correct the cause, then run `sudo dpkg --configure -a`; `dpkg-reconfigure` refuses a package in this state. An upgrade to a newer release also retries the setup |
 | Install reported no error, but `carlos-ctl check` says the installation never finished, or that the database has **no tables** | `sudo carlos-ctl finish-install`, then `journalctl -u mariadb` | One or more provisioning steps failed or did not run; read the recorded reason and installation output. Those steps are deliberately non-fatal (a database problem must not leave dpkg half-configured), so apt still reports success. `finish-install` completes the install — schema, accounts, administrator credential, demo data if you asked for it — and returns nonzero while any requested step is unfinished. Boot retries require the marker and never migrate a populated invalid schema. If the DrugRef database is empty, also run `sudo dpkg-reconfigure carlos-emr-drugref`, then `sudo carlos-ctl check`. Existing DrugRef tables without a completion marker need a backup and administrator review before any reload |
 | Install ends with "NOT ready to use", and nginx logged `bind() to 0.0.0.0:80 failed (98: Address already in use)` | The "What failed" line of that dialog; `sudo /usr/lib/carlos-emr/carlos-emr-host-conflicts front-door --report 0.0.0.0` | Another program held port 80 or 443. The installer asks to stop another system service there, and unattended installs use the saved/preseeded debconf answer (fresh default false). A retained true is announced before stopping services. `journalctl -t carlos-emr` lists the result. Containers and programs started by hand are left running. Free the ports, then run `sudo carlos-ctl finish-install` |
 | The install says MariaDB "refuses the system root user", or that it could not reach MariaDB as root | `sudo /usr/lib/carlos-emr/carlos-emr-host-conflicts mariadb` | MariaDB is stopped or failed (the helper names what holds port 3306, or quotes its last error), or a MariaDB set up before CARLOS gave root a password. For the password case follow "MariaDB root access" in `README.Debian` section 6, then `sudo carlos-ctl finish-install` |
