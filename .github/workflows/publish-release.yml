@@ -76,6 +76,14 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Install pinned CI Python dependencies
+        # defusedxml, for reading pom.xml below; hash-pinned like the ci-validation job's.
+        run: |
+          python3 -m venv "$RUNNER_TEMP/release-validate-venv"
+          "$RUNNER_TEMP/release-validate-venv/bin/python" -m pip install \
+            --disable-pip-version-check --require-hashes -r scripts/ci/requirements.txt
+          echo "$RUNNER_TEMP/release-validate-venv/bin" >> "$GITHUB_PATH"
+
       - name: Validate CalVer, annotation, source branch, and Maven metadata
         if: steps.release-state.outputs.skip != 'true'
         id: metadata

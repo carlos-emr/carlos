@@ -100,7 +100,13 @@ class BuildsEnforceTest(unittest.TestCase):
         step = workflow_step("maven-project.yml", "Build project (no tests)")
         # No pipe: the container shell has no pipefail, so a failing script must fail the assignment.
         self.assertIn("pinned=$(python3 scripts/maven_trusted_checksums.py args carlos)\n", step)
-        self.assertRegex(step, r"bin/mvn [^\n]*\$pinned [^\n]*clean package")
+        runs = re.findall(r"^\s*mvn [^\n]*", step, re.M)
+        self.assertEqual(len(runs), 2, runs)
+        for run in runs:
+            with self.subTest(run=run):
+                self.assertIn(" $pinned ", run)
+        self.assertIn("dependency-lock-maven-plugin:check", runs[0])
+        self.assertIn("package war:exploded", runs[1])
 
     def test_debian_rules_enforces_the_carlos_build_and_the_pinned_drugref(self):
         rules = (ROOT / "debian/rules").read_text()
@@ -124,7 +130,8 @@ class AuditTest(unittest.TestCase):
             path = repository / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
-            sidecar = (sidecars or {}).get(name, hashlib.sha1(data).hexdigest() + "  " + path.name)
+            published = hashlib.sha1(data, usedforsecurity=False).hexdigest()
+            sidecar = (sidecars or {}).get(name, published + "  " + path.name)
             if sidecar is not None:
                 Path(str(path) + ".sha1").write_text(sidecar)
         (repository / "g/a/1/_remote.repositories").write_text("a-1.jar>central=\n")
@@ -132,7 +139,8 @@ class AuditTest(unittest.TestCase):
                              sha512 if sha512 is not None else
                              {n: hashlib.sha512(d).hexdigest() for n, d in files.items()})
         checksums.write_list(recording / "checksums.sha1",
-                             sha1 if sha1 is not None else {n: hashlib.sha1(d).hexdigest() for n, d in files.items()})
+                             sha1 if sha1 is not None
+                             else {n: hashlib.sha1(d, usedforsecurity=False).hexdigest() for n, d in files.items()})
         return repository, recording / "checksums.sha512", recording / "checksums.sha1"
 
     FILES = {"g/a/1/a-1.jar": b"jar", "g/a/1/a-1.pom": b"<project/>"}
@@ -145,7 +153,7 @@ class AuditTest(unittest.TestCase):
         files = self.FILES
         cases = {
             "unrecorded download": dict(sha512={"g/a/1/a-1.jar": hashlib.sha512(b"jar").hexdigest()},
-                                        sha1={"g/a/1/a-1.jar": hashlib.sha1(b"jar").hexdigest()}),
+                                        sha1={"g/a/1/a-1.jar": hashlib.sha1(b"jar", usedforsecurity=False).hexdigest()}),
             "wrong sha512": dict(sha512={n: "0" * 128 for n in files}),
             "published sha1 differs": dict(sidecars={"g/a/1/a-1.jar": "0" * 40}),
             "nothing published": dict(sidecars={"g/a/1/a-1.pom": None}),

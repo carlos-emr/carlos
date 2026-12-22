@@ -135,7 +135,8 @@ def audit(repository, sha512, sha1):
             problems.append(f"its repository published no .sha1: {artifact}")
             continue
         words = published.read_text().split()
-        actual = hashlib.sha1(data).hexdigest()  # nosec: compared with the repository's own .sha1
+        # SHA-1 only cross-checks the .sha1 the repository published; trust rests on SHA-512.
+        actual = hashlib.sha1(data, usedforsecurity=False).hexdigest()
         if not words or words[0].lower() != actual or recorded_sha1.get(artifact) != actual:
             problems.append(f"SHA-1 differs from the .sha1 its repository published: {artifact}")
     if problems:

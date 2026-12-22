@@ -47,6 +47,9 @@ class ReleasePomMetadataTest(unittest.TestCase):
             "blank": pom('  <version>1</version><scm><tag> </tag></scm>\n'),
             "namespace": '<project><version>1</version><scm><tag>1</tag></scm></project>\n',
             "malformed": '<project',
+            "doctype": '<!DOCTYPE project>\n' + pom('  <version>1</version><scm><tag>1</tag></scm>\n'),
+            "entity": '<!DOCTYPE project [<!ENTITY fake "1">]>\n'
+                      + pom('  <version>&fake;</version><scm><tag>&fake;</tag></scm>\n'),
         }
         for name, text in cases.items():
             with self.subTest(case=name):
@@ -65,6 +68,9 @@ class ReleasePomMetadataTest(unittest.TestCase):
         job = source[start:re.compile(r"(?m)^  [^\s#]").search(source, start + 2).start()]
         self.assertIsNone(re.search(r"(?<![\w.-])mvn(?![\w.-])|setup-java", job),
                           "the release tag validation must not wait on Maven Central")
+        # defusedxml comes from the hash-pinned CI requirements, installed before validation runs.
+        install = job.index("--require-hashes -r scripts/ci/requirements.txt")
+        self.assertLess(install, job.index(VALIDATE_STEP))
         step = job[job.index(VALIDATE_STEP):]
         for field in ("version", "scm-tag"):
             with self.subTest(field=field):
