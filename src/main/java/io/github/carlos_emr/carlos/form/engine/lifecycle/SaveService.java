@@ -352,6 +352,7 @@ public class SaveService {
                 if (unknown != null) questions.add(new Issue(null, COLUMN + name, messages.engine(opening.language(), "rule.column." + PlanEvaluator.name(unknown), name), true));
             });
         }
+        backend.withheld(plan, columns(plan, base, now)).forEach(name -> questions.add(new Issue(null, COLUMN + name, messages.engine(opening.language(), "rule.column.withheld", name), true)));
         Set<String> confirmed = confirm(opening, questions, request.acceptedChecks());
 
         // From here on something is written. Every refusal undoes it.

@@ -75,6 +75,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -210,6 +211,8 @@ final class FakeClinic {
     UnaryOperator<StoredRecord> readBack = UnaryOperator.identity();
     /** What the table holds for a question without an answer, such as 0 in the column of a flag. */
     final Map<String, String> storedAs = new LinkedHashMap<>();
+    /** Room in the columns that the save fills by itself and that hold a number whole or not at all. */
+    final Map<String, Integer> room = new HashMap<>();
     /** Thrown when the receipt is written. */
     RuntimeException failOnReceipt;
     /** What the table of the record makes of a text. Like most tables of the earlier program, it holds Western European letters only. */
@@ -474,6 +477,12 @@ final class FakeClinic {
 
         @Override
         public void verify(FormPlan plan) { }
+
+        @Override
+        public Set<String> withheld(FormPlan plan, Map<String, String> values) {
+            return room.entrySet().stream().filter(column -> values.get(column.getKey()) != null && values.get(column.getKey()).length() > column.getValue())
+                    .map(Map.Entry::getKey).collect(Collectors.toSet());
+        }
 
         @Override
         public Optional<StoredRecord> latest(FormPlan plan, int demographicNo) {
