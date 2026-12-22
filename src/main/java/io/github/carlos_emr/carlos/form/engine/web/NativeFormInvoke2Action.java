@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.Map;
 import java.util.Set;
 
 /** {@code form/nativeInvoke}: runs one operation that the behaviour file of the open form names. */
@@ -40,9 +41,12 @@ public class NativeFormInvoke2Action extends FormRouteAction {
     @Override
     void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
         JsonBody body = JsonBody.read(call.request(), FIELDS);
+        String token = token(body);
         String operation = body.requiredText("operation", 128);
-        OperationResult result = forms.invoke(call.user(), call.session(), editor(forms, call, body), operation,
-                AnswerCodec.arguments(body.object("input")), NativeFormSave2Action.receipt(body));
+        Map<String, Object> input = AnswerCodec.arguments(body.object("input"));
+        String receipt = NativeFormSave2Action.receipt(body);
+        requireSame(forms, call, token);
+        OperationResult result = forms.invoke(call.user(), call.session(), token, operation, input, receipt);
         if (result.state() == OperationResult.State.DENIED) audit.write(call.user(), FormAudit.Event.REFUSED, call.address(), "operation");
         JsonReply.send(response, FormPageAssembler.result(result));
     }

@@ -59,6 +59,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -189,6 +190,26 @@ class NativeFormRoutesUnitTest {
             "{'token':'t','token':'u','receipt':'" + WebFixture.RECEIPT + "','submission':'save'}"})
     void shouldRefuseAnIncompleteOrUnknownBody_beforeTheLifecycle(String body) throws Exception {
         assertRefused(save(body), 400, "invalid");
+
+        verifyNoInteractions(forms);
+    }
+
+    /** Even the question whether the editor belongs to this chart is asked only for a request that is whole. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "draft|{'action':'discard'}", "draft|{'token':'t'}", "draft|{'token':'t','action':'delete'}", "draft|{'token':'t','action':'keep','set':{'note':1.5}}",
+            "draft|{'token':'t','action':'keep','rows':[]}", "draft|{'token':'t','action':'discard','demographicNo':'13'}",
+            "invoke|{'receipt':'RECEIPT','operation':'recent'}", "invoke|{'token':'t','receipt':'RECEIPT'}", "invoke|{'token':'t','operation':'recent'}",
+            "invoke|{'token':'t','receipt':'1','operation':'recent'}", "invoke|{'token':'t','receipt':'RECEIPT','operation':'recent','input':{'n':1e999999}}",
+            "window|{'open':true}", "window|{'token':'t'}", "window|{'token':'t','open':'true'}", "window|{'token':'t','open':null}"})
+    void shouldRefuseAnIncompleteBodyOfEveryRoute_beforeTheLifecycle(String route, String text) throws Exception {
+        String body = text.replace("RECEIPT", WebFixture.RECEIPT);
+
+        assertRefused(switch (route) {
+            case "draft" -> draft(body);
+            case "invoke" -> invoke(body);
+            default -> window(body);
+        }, 400, "invalid");
 
         verifyNoInteractions(forms);
     }
