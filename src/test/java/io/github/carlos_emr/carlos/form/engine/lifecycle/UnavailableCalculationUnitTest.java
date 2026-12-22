@@ -187,9 +187,9 @@ class UnavailableCalculationUnitTest {
     void shouldCalculateAgain_afterARetrySucceeds() throws FormRefusal {
         fails();
         OpenedForm opened = site.open(FORM, "new");
-        assertThat(site.lifecycle.invoke(site.user, site.session, opened.token(), "weight", Map.of(), null).state()).isEqualTo(State.FAILED);
+        assertThat(site.lifecycle.invoke(site.user, site.session, opened.token(), "weight", Map.of(), null).result().state()).isEqualTo(State.FAILED);
         weight.behaviour = (_, _) -> one("kilo", new BigDecimal("40"));
-        assertThat(site.lifecycle.invoke(site.user, site.session, opened.token(), "weight", Map.of(), null).state()).isEqualTo(State.OK);
+        assertThat(site.lifecycle.invoke(site.user, site.session, opened.token(), "weight", Map.of(), null).result().state()).isEqualTo(State.OK);
 
         assertThat(save(edit(opened.token()).set("perKilo", "3"))).containsEntry("dose", Answer.of("120")).containsEntry("twice", Answer.of("240"));
     }

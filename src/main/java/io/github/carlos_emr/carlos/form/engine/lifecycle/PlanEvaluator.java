@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Dependency.Effects;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
@@ -346,7 +347,7 @@ public class PlanEvaluator {
                     }
                     if (!condition.holds(place)) continue;
                     String message = dependency.message() == null ? sentence(work, place, "rule.required")
-                            : messages.text(work.plan(), work.language(), dependency.message(), work.scope(work.current(), place));
+                            : ownWords(work, place, dependency.message());
                     issues.putIfAbsent(place, new Issue(item, place.row(), null, message, false));
                 }
             }
@@ -368,7 +369,7 @@ public class PlanEvaluator {
                         .filter(member -> !outside.contains(member) && !unavailable.contains(member.item())).toList();
                 if (members.isEmpty() || members.stream().anyMatch(member -> Answer.YES.equals(work.now(member)))) continue;
                 String label = choice.label() == null ? messages.questions(work.plan(), work.language(), choice.members())
-                        : messages.text(work.plan(), work.language(), choice.label(), work.scope(work.current(), first));
+                        : ownWords(work, first, choice.label());
                 Place shown = members.getFirst();
                 issues.putIfAbsent(shown, new Issue(shown.item(), shown.row(), null, messages.engine(work.language(), "rule.requiredChoice", label), false));
             }
@@ -572,6 +573,12 @@ public class PlanEvaluator {
         all.add(messages.question(work.plan(), work.language(), place.item(), work.question(place) == null ? 0 : work.number(place)));
         Collections.addAll(all, arguments);
         return messages.engine(work.language(), key, all.toArray());
+    }
+
+    /** Words of the package stand as its author wrote them. He cannot know which row it will be. */
+    private String ownWords(Evaluation work, Place place, Message message) {
+        String text = messages.text(work.plan(), work.language(), message, work.scope(work.current(), place));
+        return place.row() == null ? text : messages.engine(work.language(), "question.row", text, work.number(place));
     }
 
     /** One condition for many questions: evaluated once, or once for each row. A condition without a value counts as false. */

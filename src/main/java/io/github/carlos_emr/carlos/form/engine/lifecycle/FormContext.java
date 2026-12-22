@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -167,8 +168,26 @@ final class FormContext implements EvaluationContext {
         return unavailable(expression, _ -> null);
     }
 
+    /**
+     * Questions behind an expression whose stored answers nobody can read. In the expression they look like empty ones. A rule
+     * that reads the written text can read it all the same.
+     */
+    Set<String> unreadable(Expression expression) {
+        var found = new LinkedHashSet<String>();
+        unavailable(expression, reference -> {
+            Question question = known.plan.questions().get(reference.name());
+            if (question == null || reference.kind() != Expression.Reference.Kind.ITEM && reference.kind() != Expression.Reference.Kind.COLUMN) return null;
+            boolean isOne = question.group() == null ? AnswerValues.isUnreadable(answers.get(reference.name()))
+                    : answers.rows(question.group()).stream().filter(each -> reference.kind() == Expression.Reference.Kind.COLUMN || each.key().equals(rowKey))
+                    .anyMatch(each -> AnswerValues.isUnreadable(each.values().get(reference.name())));
+            if (isOne) found.add(reference.name());
+            return null;
+        });
+        return found;
+    }
+
     /** The answers of one row in front; the context itself when the row does not exist. */
-    EvaluationContext inRow(String group, String key) {
+    FormContext inRow(String group, String key) {
         Answers.Row found = key == null ? null : answers.row(group, key);
         return new FormContext(known, answers, typed(group, found == null ? new Answers.Row("", Map.of()) : found), key, derived);
     }

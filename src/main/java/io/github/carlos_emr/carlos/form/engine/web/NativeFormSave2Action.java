@@ -61,7 +61,7 @@ public class NativeFormSave2Action extends FormRouteAction {
         reply.put("token", saved.token()).put("then", saved.then());
         ArrayNode effects = reply.putArray("effects");
         saved.effects().forEach(effect -> {
-            ObjectNode node = effects.addObject().put("id", effect.id()).put("state", effect.state());
+            ObjectNode node = effects.addObject().put("id", effect.id()).put("state", effect.state()).put("message", effect.text());
             if (!"waiting".equals(effect.state())) return;
             effect.on().stream().sorted().forEach(node.putArray("on")::add);
             effect.items().forEach(node.putArray("items")::add);
@@ -71,6 +71,7 @@ public class NativeFormSave2Action extends FormRouteAction {
         ObjectNode keys = reply.putObject("rowKeys");
         saved.rowKeys().forEach((group, list) -> list.forEach(keys.putArray(group)::add));
         reply.set("assigned", AnswerCodec.values(saved.assigned()));
+        reply.set("stored", AnswerCodec.answers(saved.stored()));
         reply.set("links", FormPageAssembler.links(saved.plan(), saved.links(), call.request().getContextPath()));
         JsonReply.send(response, reply);
     }

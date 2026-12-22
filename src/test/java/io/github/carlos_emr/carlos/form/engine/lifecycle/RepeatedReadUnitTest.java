@@ -63,7 +63,7 @@ class RepeatedReadUnitTest {
     }
 
     private State look(OpenedForm opened, String drug) throws FormRefusal {
-        return site.lifecycle.invoke(site.user, site.session, opened.token(), "highest", drug == null ? Map.of() : Map.of("drug", drug), null).state();
+        return site.lifecycle.invoke(site.user, site.session, opened.token(), "highest", drug == null ? Map.of() : Map.of("drug", drug), null).result().state();
     }
 
     private Map<String, Answer> save(Edit edit) throws FormRefusal {

@@ -49,17 +49,49 @@ describe('answers in the browser and on the server', () => {
         assert.deepEqual(items.map(({id}) => id).filter(id => form.gate(form.cell(id)).locked), locked);
     });
 
-    for (const {name, pages, behaviour, stored, unavailable = [], steps} of saves) it(name, () => {
+    /** The part of a save response that concerns the answers: what the record holds for the questions without one. */
+    const reply = (form, stores) => {
+        const texts = cells => Object.fromEntries([...cells].filter(({id, answer}) => id in stores && !model.isRecorded(answer)).map(({id}) => [id, VALUE(stores[id])]));
+        const rows = [...form.groups.keys()].map(id => [id, form.rows(id)]);
+        const changed = rows.map(([id, list]) => [id, list.map(row => ({key: row.key, values: texts(row.cells.values())})).filter(({values}) => Object.keys(values).length)]);
+        return {rowKeys: Object.fromEntries(rows.map(([id, list]) => [id, list.map(({key}) => key)])), waiting: {},
+            stored: {values: texts(form.single.values()), rows: Object.fromEntries(changed.filter(([, list]) => list.length))}};
+    };
+
+    /** Adds, removes and moves rows until these are there in this order. */
+    const arrange = (form, id, keys) => {
+        for (const row of form.rows(id).filter(({key}) => !keys.includes(key))) form.removeRow(row);
+        for (let more = keys.length - form.rows(id).length; more > 0; more--) form.addRow(id);
+        keys.forEach((key, place) => {
+            while (form.rows(id)[place].key !== key) form.moveRow(form.rows(id).find(row => row.key === key), -1);
+        });
+    };
+
+    for (const {name, pages, behaviour, stored, storedRows = {}, stores = {}, unavailable = [], steps} of saves) it(name, () => {
         const results = Object.fromEntries(Object.keys(behaviour.operations ?? {}).map(id => [id, {state: unavailable.includes(id) ? 'failed' : 'ok', rows: []}]));
-        const form = open({questions: Object.fromEntries(pages.flatMap(({id: page = 'p', items}) => items.map(({id, ...question}) => [id, {page, ...question}]))),
-            pages: pages.map(({id = 'p', when}) => ({id, when})), behaviour, results, record: {isNew: !stored}, values: texts(stored)});
-        steps.forEach(({edits = {}, submission = 'save', refused = [], asks = []}, index) => {
-            put(form, edits);
+        const all = pages.flatMap(({id: page = 'p', items}) => items.map(({id, ...question}) => [id, {page, ...question}]));
+        const groups = Object.fromEntries(all.filter(([, {type}]) => type === 'group').map(([id, {items, page}]) => [id, {page, items: Object.fromEntries(items.map(({id: item, ...question}) => [item, question]))}]));
+        const rows = Object.fromEntries(Object.entries(storedRows).map(([id, list]) => [id, list.map((values, index) => ({key: String(index + 1), values: texts(values)}))]));
+        const form = open({questions: Object.fromEntries(all.filter(([, {type}]) => type !== 'group')), groups, rows,
+            pages: pages.map(({id = 'p', when}) => ({id, when})), behaviour, results, types: {results: Object.fromEntries(Object.keys(results).map(id => [id, {dose: 'decimal'}]))}, record: {isNew: !stored}, values: texts(stored)});
+        steps.forEach(({edits = {}, rows: order = {}, lookups = [], submission = 'save', refused = [], asks = [], shown: expected = {}}, index) => {
+            for (const {operation, gives, renewed} of lookups)
+                form.setResult(operation, form.typedResult(operation, gives ? {state: 'ok', rows: [{dose: gives}]} : {state: 'failed', rows: [], message: null}), renewed);
+            for (const [id, keys] of Object.entries(order)) arrange(form, id, keys);
+            for (const [id, given] of Object.entries(edits)) {
+                if (!groups[id]) enter(form, id, given);
+                else for (const [key, values] of Object.entries(given)) for (const [item, text] of Object.entries(values)) enter(form, item, text, form.rows(id).find(row => row.key === key));
+            }
             const found = form.findings(submission === 'save' ? ['save'] : ['save', 'complete'], {submission});
             const of = severity => found.filter(finding => finding.severity === severity);
             assert.deepEqual(of('error').map(({cells}) => cells[0].id), refused, 'refused in step ' + index);
             assert.deepEqual(of('confirm').map(({id}) => id), refused.length ? [] : asks, 'asked in step ' + index);
-            if (!refused.length) form.saved(form.snapshot(), SAVED);
+            if (refused.length) return;
+            form.saved(form.snapshot(), reply(form, stores));
+            for (const [id, value] of Object.entries(expected)) {
+                if (!groups[id]) assert.equal(shown(form, id) ?? null, value, id + ' after step ' + index);
+                else for (const [number, values] of Object.entries(value)) for (const [item, text] of Object.entries(values)) assert.equal(shown(form, item, form.rows(id)[number - 1]), text, item + ' of row ' + number);
+            }
         });
     });
 

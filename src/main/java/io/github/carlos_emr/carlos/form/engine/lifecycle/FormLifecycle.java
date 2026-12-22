@@ -50,8 +50,14 @@ public interface FormLifecycle {
      */
     void window(LoggedInInfo user, HttpSession session, String token, boolean open) throws FormRefusal;
 
+    /**
+     * @param isRenewed whether the result counts as new for what is calculated from it. It does not when the same question had failed
+     *        at the opening: what is recorded then stays until one of its answers changes
+     */
+    record Invoked(OperationResult result, boolean isRenewed) { }
+
     /** Runs an operation that the behaviour file names. */
-    OperationResult invoke(LoggedInInfo user, HttpSession session, String token, String operation, Map<String, Object> arguments, String receipt) throws FormRefusal;
+    Invoked invoke(LoggedInInfo user, HttpSession session, String token, String operation, Map<String, Object> arguments, String receipt) throws FormRefusal;
 
     byte[] report(LoggedInInfo user, HttpSession session, ReportCommand command) throws FormRefusal;
 }

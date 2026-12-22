@@ -157,8 +157,8 @@ class WriteRemarkUnitTest {
         String token = recorded();
         String receipt = UUID.randomUUID().toString();
 
-        OperationResult first = site.lifecycle.invoke(site.user, site.session, token, "fileNow", Map.of(), receipt);
-        OperationResult again = site.lifecycle.invoke(site.user, site.session, token, "fileNow", Map.of(), receipt);
+        OperationResult first = site.lifecycle.invoke(site.user, site.session, token, "fileNow", Map.of(), receipt).result();
+        OperationResult again = site.lifecycle.invoke(site.user, site.session, token, "fileNow", Map.of(), receipt).result();
 
         assertThat(first.message()).isEqualTo(TOLD);
         assertThat(again.message()).isEqualTo(TOLD);

@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -68,10 +69,39 @@ record Window(Answers opened, Map<Step, Answers> handled) {
         var next = new HashMap<Step, Answers>();
         handled.forEach((step, answers) -> {
             Step now = rename(step, keys);
-            if (now != null) next.put(now, known.computeIfAbsent(answers, each -> rename(each, keys)));
+            if (now != null) next.put(now, known.computeIfAbsent(answers, each -> rename(stored(each, sent, saved), keys)));
         });
         for (Step step : done) next.put(rename(step, keys), shown);
-        return new Window(rename(opened, keys), next);
+        return new Window(rename(stored(opened, sent, saved), keys), next);
+    }
+
+    /**
+     * What a column holds in the place of an answer that nobody has changed was there from the beginning: a flag without an
+     * answer that is stored as 0 must not count as a No that the clinician entered.
+     */
+    private static Answers stored(Answers base, Answers sent, Answers saved) {
+        var rows = new LinkedHashMap<String, List<Answers.Row>>();
+        base.rows().forEach((group, list) -> {
+            List<Answers.Row> before = sent.rows().getOrDefault(group, List.of());
+            List<Answers.Row> now = saved.rows().getOrDefault(group, List.of());
+            var next = new ArrayList<>(list);
+            for (int i = 0; i < before.size() && i < now.size(); i++) {
+                Answers.Row was = before.get(i);
+                Map<String, Answer> held = now.get(i).values();
+                next.replaceAll(row -> row.key().equals(was.key()) ? new Answers.Row(row.key(), stored(row.values(), was.values(), held)) : row);
+            }
+            rows.put(group, next);
+        });
+        return new Answers(stored(base.values(), sent.values(), saved.values()), rows);
+    }
+
+    private static Map<String, Answer> stored(Map<String, Answer> base, Map<String, Answer> sent, Map<String, Answer> saved) {
+        var next = new LinkedHashMap<>(base);
+        saved.forEach((item, now) -> {
+            Answer was = sent.get(item);
+            if (!AnswerValues.unchanged(was, now) && AnswerValues.unchanged(base.get(item), was)) next.put(item, now);
+        });
+        return next;
     }
 
     /** Permanent key of every row by the key that the browser used, for each group. */
