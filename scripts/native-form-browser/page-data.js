@@ -14,6 +14,10 @@ const read = (directory, name) => {
 };
 const element = (tag, style, items) => ({kind: 'element', tag, ...style ? {classes: [style]} : {}, items});
 
+/** Names of the operations that write, as the server knows them. */
+const OPERATIONS = path.join(__dirname, '../../src/main/java/io/github/carlos_emr/carlos/form/engine/operation');
+const WRITES = new Set(fs.readdirSync(OPERATIONS).flatMap(file => [...fs.readFileSync(path.join(OPERATIONS, file), 'utf8').matchAll(/\(Kind\.WRITE, "([^"]+)"/g)].map(([, name]) => name)));
+
 /** The page that the server generates for a page without items. */
 function defaultPage(items, controls) {
     const buttons = question => question.type === 'boolean' ? [{kind: 'field', item: question.id}]
@@ -64,6 +68,7 @@ function pageData(directory, {facts = {}, results = {}, answers, record = {}, ty
     });
     // Only the inputs that read answers reach the browser.
     for (const operation of Object.values(behaviour.operations ?? {})) {
+        if (WRITES.has(operation.operation)) operation.writes = true;
         operation.input = Object.fromEntries(Object.entries(operation.input ?? {}).filter(([, value]) => /"(item|items|column|rows|derived)"/.test(JSON.stringify(value))));
     }
     return {

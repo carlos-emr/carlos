@@ -1,0 +1,51 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.web;
+
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.Set;
+
+/**
+ * {@code form/nativeWindow}: tells whether the page of an editor is still open. An open page says so from time to time, and
+ * a page that is left says it with a beacon. It changes nothing in the chart. A refusal tells an open page that its editor
+ * is gone, before more is typed into it.
+ */
+public class NativeFormWindow2Action extends FormRouteAction {
+    private static final Set<String> FIELDS = Set.of("token", "open");
+
+    private final transient FormLifecycle forms;
+
+    public NativeFormWindow2Action(FormLifecycle forms, FormAudit audit) {
+        super(audit, true);
+        this.forms = forms;
+    }
+
+    @Override
+    void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
+        JsonBody body = JsonBody.read(call.request(), FIELDS);
+        boolean open = body.flag("open");
+        forms.window(call.user(), call.session(), editor(forms, call, body), open);
+        JsonReply.send(response, JsonNodeFactory.instance.objectNode().put("open", open));
+    }
+}

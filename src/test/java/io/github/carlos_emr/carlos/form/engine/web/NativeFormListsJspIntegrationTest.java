@@ -110,6 +110,20 @@ class NativeFormListsJspIntegrationTest {
     }
 
     @Test
+    void shouldEndThePaperWithTheStatementOfTheClinic_whenItHasOne() throws Exception {
+        var page = history("en", List.of(), List.of(), 1, 1);
+
+        Document html = server.render(HISTORY, request -> {
+            LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), WebFixture.USER);
+            request.setAttribute("formHistory", page);
+            request.setAttribute("confidentiality", "FAKE statement");
+        }).assertOk().document();
+
+        assertThat(html.select("main + #printed-end.d-none.d-print-block").eachText()).containsExactly("FAKE statement END OF PRINTED DOCUMENT");
+        assertThat(render(HISTORY, "formHistory", page).text()).doesNotContain("END OF PRINTED DOCUMENT");
+    }
+
+    @Test
     void shouldNotSayThatNothingIsSaved_whenItCouldNotBeRead() throws Exception {
         Document failed = render(HISTORY, "formHistory", history("fr", List.of(), List.of(new HistoryPage.Problem(null, "FAKE sentence")), 1, 1));
         assertThat(failed.select("[role=alert]").eachText()).containsExactly("FAKE sentence");

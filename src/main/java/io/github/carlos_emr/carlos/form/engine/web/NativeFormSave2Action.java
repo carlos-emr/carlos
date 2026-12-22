@@ -48,7 +48,7 @@ public class NativeFormSave2Action extends FormRouteAction {
     void answer(Call call, HttpServletResponse response) throws FormRefusal, RequestRefused, IOException {
         JsonBody body = JsonBody.read(call.request(), FIELDS);
         AnswerPatch patch = AnswerCodec.patch(body.object("set"), body.object("rows"));
-        SaveOutcome saved = forms.save(call.user(), call.session(), new SaveRequest(body.requiredText("token", 200), receipt(body),
+        SaveOutcome saved = forms.save(call.user(), call.session(), new SaveRequest(editor(forms, call, body), receipt(body),
                 body.requiredText("submission", 128), body.text("page", 128), patch, body.names("accepted", 5_000), body.names("refresh", 200),
                 body.flag("timed"), body.flag("keepDraft")));
         StoredRecord record = saved.record();

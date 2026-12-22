@@ -35,7 +35,6 @@ import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Data;
 import io.github.carlos_emr.carlos.form.model.FormBCAR2020Text;
 import io.github.carlos_emr.carlos.form.structured.bcar.BcarPdf;
@@ -115,7 +114,7 @@ class FrmBCAR20202ActionPatientAccessUnitTest extends CarlosUnitTestBase {
         registerMock(FormBCAR2020DataDao.class, dataDao);
         registerMock(FormBCAR2020TextDao.class, textDao);
         registerMock(BCAR2020FormSaveService.class,
-                new BCAR2020FormSaveService(formDao, dataDao, textDao, securityInfoManager, mock(RecordDirectory.class)));
+                new BCAR2020FormSaveService(formDao, dataDao, textDao, securityInfoManager, mock(OriginalFormTable.class)));
         registerMock(PrintResourceLogDao.class, printLogDao);
         // FrmBCAR2020Record's constructor (through FrmRecordFactory) looks these up.
         registerMock(DemographicManager.class, demographics);

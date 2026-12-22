@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.web;
 
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm;
 import io.github.carlos_emr.carlos.utility.LogSafe;
@@ -80,7 +81,7 @@ public abstract class FormRouteAction extends ActionSupport {
             audit.write(user, FormAudit.Event.REFUSED, address, "invalid");
             JsonReply.refuse(response, refusal);
         } catch (FormRefusal refusal) {
-            audit.write(user, FormAudit.Event.of(refusal), address, JsonReply.code(refusal.code()));
+            audit.write(user, FormAudit.Event.of(refusal), address, FormAudit.detail(refusal));
             JsonReply.refuse(response, refusal);
         } catch (SecurityException denied) {
             audit.write(user, FormAudit.Event.REFUSED, address, "denied");
@@ -92,6 +93,13 @@ public abstract class FormRouteAction extends ActionSupport {
             JsonReply.fail(response);
         }
         return NONE;
+    }
+
+    /** Token of the editor that a request is about. The log names the form and patient of the address, so they have to be those of the editor. */
+    static String editor(FormLifecycle forms, Call call, JsonBody body) throws FormRefusal, RequestRefused {
+        String token = body.requiredText("token", 200);
+        forms.requireSame(call.user(), call.session(), token, call.address().form(), call.address().patient());
+        return token;
     }
 
     static boolean reads(HttpServletRequest request) {

@@ -38,7 +38,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.form.RehabStudyFormService;
-import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
 import io.github.carlos_emr.carlos.form.model.rehab.Form2MinWalk;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
 import io.github.carlos_emr.carlos.form.structured.assembler.NativeFormPageAssembler;
@@ -70,7 +70,7 @@ class NativeRehabFormUnitTest {
     private final RehabStudyFormDao dao = mock(RehabStudyFormDao.class);
     private final SecurityInfoManager security = mock(SecurityInfoManager.class);
     private final DemographicManager demographics = mock(DemographicManager.class);
-    private final RehabStudyFormService service = new RehabStudyFormService(dao, demographics, security, mock(RecordDirectory.class));
+    private final RehabStudyFormService service = new RehabStudyFormService(dao, demographics, security, mock(OriginalFormTable.class));
     private final Form2MinWalk history = new Form2MinWalk();
 
     @BeforeEach

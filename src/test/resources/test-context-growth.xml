@@ -4,7 +4,7 @@
        xsi:schemaLocation="http://www.springframework.org/schema/beans https://www.springframework.org/schema/beans/spring-beans.xsd">
     <!-- No record of these tests is kept by the forms engine. -->
     <bean id="recordDirectory" class="io.github.carlos_emr.carlos.test.mocks.MockBeanFactory">
-        <property name="mockType" value="io.github.carlos_emr.carlos.form.engine.store.RecordDirectory"/>
+        <property name="mockType" value="io.github.carlos_emr.carlos.form.OriginalFormTable"/>
     </bean>
     <bean id="formGrowth0To36Dao" class="io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao"/>
     <bean id="growth0To36FormService" class="io.github.carlos_emr.carlos.form.Growth0To36FormService">
