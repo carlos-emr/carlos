@@ -100,11 +100,13 @@ const LISTED = 400;
  * wrong page can look plausible. isOther: too little is shared for these to be two versions of one page.
  */
 function comparePages(one, other) {
-    // An answer with a double quote ends the original markup early; what follows it stands on the page as text.
+    // An answer with a double quote ends the original markup early; what follows it stands on the page as text. A word that the other page has too,
+    // for example the ">" of "HR > 100", belongs to the page.
     const isMarkup = word => /^(?:\/?>|@oscar\.formDB|[^\s"]*")$/.test(word);
-    const [before, after] = [one, other].map(({questions, words}) => {
-        const broken = words.some(word => word.startsWith('/>')), text = broken ? words.filter(word => !isMarkup(word)).map(word => word.replace(/^\/>/, '')) : words;
-        return {questions, words: joined(parts(text)), markup: broken ? words.filter(isMarkup) : []};
+    const [before, after] = [[one, other], [other, one]].map(([{questions, words}, {words: theirs}]) => {
+        const broken = words.some(word => word.startsWith('/>')), markup = broken ? without(words.filter(isMarkup), theirs) : [];
+        const text = broken ? without(words, markup).map(word => word.replace(/^\/>/, '')).filter(Boolean) : words;
+        return {questions, words: joined(parts(text)), markup};
     });
     const findings = [], add = (kind, expected, actual) => findings.push({check: 'page', control: kind, kind: 'different', expected, actual});
     const heading = side => side.words.slice(0, 4).join(' ');

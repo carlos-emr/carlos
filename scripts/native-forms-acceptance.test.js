@@ -283,6 +283,9 @@ test('another heading, question or word is reported and another page is recognis
     const labels = (...words) => ({...page, words: [...page.words, ...words]}), listed = (a, b) => comparePages(labels(...a), labels(...b)).findings.map(f => [f.control, f.expected.first, f.actual.first]);
     assert.deepEqual(listed(['Trail', 'of', 'Musculo-', 'skeletal', 'LABOUR'], ['Trial', 'of', 'Musculo-skeletal', 'Labour:']), [['spelling', ['Trail', 'LABOUR'], ['Trial', 'Labour:']]]);
     assert.deepEqual(listed(['wks.', 'Weak', 'Cry'], ['WKS.', 'Slow']), [['spelling', ['wks.'], ['WKS.']], ['words', ['Weak', 'Cry'], ['Slow']]], 'another spelling does not hide another word');
+    const broken = ['AGE', '%"', '@oscar.formDB', '/>', 'HR', '>', '100'];
+    assert.deepEqual(listed(broken, ['AGE', 'HR', '>', '100']), [['markup', ['%"', '@oscar.formDB', '/>'], []]], 'a word that both pages have is no markup');
+    assert.deepEqual(listed([...broken, 'HR'], broken), [['words', ['HR'], []]], 'two pages broken in the same way are compared by their other words');
 });
 
 test('two programs that showed different pages are not compared', t => {
