@@ -41,7 +41,7 @@ const FORBIDDEN = new RegExp('(^|[^a-z-])(?!(rgba?|hsla?|calc|min|max|clamp|roun
     '(translate|scale|rotate|skew)[xyz]?|matrix)[(])[a-z-]+ *[(]|javascript|/[*]', 'i');
 // The id only raises every package rule above the rules of CARLOS and Bootstrap by the same amount.
 const SHEET = '#native-form .nf-sheet ';
-const TOKEN = /\s*([>+~,])\s*|(\s+)|\.([a-z][a-z0-9-]{0,63})|\[type="?([a-z]+)"?\]|:nth-child\(([0-9n+ -]{1,20}|odd|even)\)|:([a-z-]+)(\()?|([a-z][a-z0-9]*)|(\))/gy;
+const TOKEN = /\s*([>+~,])\s*|(\s+)|\.([a-z][a-z0-9-]{0,63})|\[type="?([a-z]+)"?\]|:nth-child\(([0-9n+ -]{1,20}|odd|even)\)|:([a-z-]+)(\()?|([a-z][a-z0-9]*)|(\))/y;
 
 /** A package class never meets a class of CARLOS or Bootstrap with the same name. */
 export const className = name => GENERATED.has(name) ? name : 'pk-' + name;

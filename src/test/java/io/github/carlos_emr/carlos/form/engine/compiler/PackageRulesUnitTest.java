@@ -270,6 +270,7 @@ class PackageRulesUnitTest {
             /effects/0/assign | {'gone': 1} | REFERENCE | /effects/0/assign/gone | Unknown question
             /effects/0/assign | {'expectedOn': {'var': 'row', 'field': 'id'}} | REFERENCE | /effects/0/assign/expectedOn | can be entered by the clinician
             /effects/0/assign | {} | SCHEMA |  | at least 1
+            /calculations/- | {'item': 'note', 'value': {'text': {'item': 'episode'}}} | REFERENCE | /effects/0/assign/episode | is read by the calculation or copy of "note"
             /effects/0/assign/episode | {'var': 'row', 'field': 'id'} | TYPE |  | decimal
             /effects/0/assign/episode | {'number': {'var': 'row', 'field': 'gone'}} | REFERENCE | /effects/0/assign/episode/number/field | gone
             /effects/- | {'id': 'again', 'operation': 'episode.advance@1', 'on': ['save'], 'input': {'type': 'B', 'states': ['1'], 'state': '1'}, 'assign': {'episode': 1}} | REFERENCE | /effects/1/assign/episode | is assigned by another effect already

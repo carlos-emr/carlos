@@ -98,8 +98,47 @@ class ComposedPackageUnitTest {
         var content = SamplePackage.of("shape-map").alternate("first", _ -> { }).alternate("second", _ -> { });
         String entries = "[{'alternate': 'first', 'origins': ['unknown', 'oscar19']%s}, {'alternate': 'second', 'origins': ['unknown']}]";
         assertThat(refusal(content.set("registration", "/presentations", entries.formatted("")))).startsWith("REFERENCE assets/registration.json#/presentations/1: is never used");
-        content.set("registration", "/presentations", entries.formatted(", 'when': {'answered': {'item': 'remark'}}"));
+        content.set("registration", "/presentations", entries.formatted(", 'when': {'record': 'savedBefore', 'release': '1.0.0'}"));
         assertThat(compile(content).registration().presentations()).extracting(Registration.Presentation::alternate).containsExactly("first", "second");
+    }
+
+    /** An edit must not put other words over answers that were given to the old ones. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            {'answered': {'item': 'remark'}}                      | "remark"
+            {'answered': {'written': 'edgeSum'}}                  | "edgeSum"
+            {'derived': 'isLarge'}                                | "area"
+            {'record': 'isLatest'}                                | "isLatest"
+            {'eq': [{'fact': 'patient.sex'}, 'F']}                | "patient.sex"
+            """)
+    @DisplayName("should refuse a presentation that something changeable selects")
+    void shouldRefusePresentation_thatAnEditCanChange(String when, String name) {
+        var content = SamplePackage.of("shape-map").alternate("earlier", _ -> { }).set("behaviour", "/derived", "{'isLarge': {'value': {'gt': [{'item': 'area'}, 9]}}}")
+                .set("registration", "/presentations", "[{'alternate': 'earlier', 'origins': ['unknown'], 'when': " + when + "}]");
+        assertThat(refusal(content)).startsWith("REFERENCE assets/registration.json#/presentations/0/when: reads " + name + ", which can change");
+    }
+
+    @Test
+    @DisplayName("should let the stored page of the last save select a presentation, unless the clinician can edit it there")
+    void shouldSelectPresentation_byCodeOfThePage() throws SpecException {
+        String quiet = "[{'alternate': 'earlier', 'origins': ['unknown'], 'when': {'eq': [{'item': 'remark'}, '1']}}]";
+        var content = SamplePackage.of("shape-map").set("layout", "/controls/remark", "{'control': 'readout'}").alternate("earlier", _ -> { }).set("registration", "/presentations", quiet);
+        assertThat(compile(content).registration().presentations()).hasSize(1);
+        content.attachment("assets/questionnaire-earlier.json", root -> root.withObject("/layout/controls").remove("remark"));
+        assertThat(refusal(content)).contains("/presentations/0/when: reads \"remark\"");
+    }
+
+    /** Calculations have run before the write, a derived value is read again after it. */
+    @Test
+    @DisplayName("should refuse a calculation behind an assigned answer, and an assignment for each row of a table")
+    void shouldRefuseAssignment_thatLeavesOldResults() throws SpecException {
+        var content = SamplePackage.of("episode-note").set("behaviour", "/derived/label", "{'value': {'text': {'item': 'episode'}}}");
+        assertThat(compile(content).behaviour().effects().getFirst().assign()).containsOnlyKeys("episode");
+        assertThat(refusal(content.set("behaviour", "/calculations/-", "{'item': 'note', 'value': {'derived': 'label'}}")))
+                .startsWith("REFERENCE assets/behaviour.json#/effects/0/assign/episode: is read by the calculation or copy of \"note\"");
+        assertThat(refusal(SamplePackage.of("visit-check").set("behaviour", "/effects", "[{'id': 'open', 'operation': 'episode.advance@1', 'on': ['save'], "
+                + "'edited': ['medicineName'], 'input': {'type': 'FAKE', 'states': ['1'], 'state': '1'}, 'assign': {'totalScore': 1}}]")))
+                .startsWith("REFERENCE assets/behaviour.json#/effects/0/assign: ").contains("once for each edited row");
     }
 
     /** The primary presentation writes one source, the alternate reads an older one. */

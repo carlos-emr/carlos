@@ -24,6 +24,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
@@ -48,7 +49,7 @@ class VisitCheckJourneyUnitTest {
 
     @BeforeEach
     void install() {
-        site.install(PlanReader.sample(FORM));
+        site.install(SamplePackage.plan(FORM));
         site.facts.put("patient.formattedName", "FAKE-Smith, Anna");
         site.facts.put("patient.birthDate", FakeClinic.date("1980-05-17"));
     }
@@ -254,7 +255,8 @@ class VisitCheckJourneyUnitTest {
 
         assertThat(one.record().answers()).isEqualTo(first.record().answers());
         assertThat(one.initial()).isEmpty();
-        assertThat(one.notices()).extracting(OpenedForm.Notice::text).containsExactly("This is an earlier version of the record. A newer one exists.");
+        assertThat(one.notices()).extracting(OpenedForm.Notice::text)
+                .containsExactly("This is an earlier version of the record and can only be read. The newest version is from 2026-03-10 by FAKE Dr 101.");
         assertThat(latest.record().ref().id()).isEqualTo(2);
         assertThat(latest.initial()).isEmpty();
         assertThat(latest.notices()).isEmpty();

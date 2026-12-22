@@ -67,6 +67,7 @@ final class Links {
                     "appointmentNo", context.appointmentNo()))),
             Map.entry("form.history", chart("_form", (context, _) -> address("/form/nativeHistory",
                     "form", context.formId(), "demographic_no", context.demographicNo()))),
+            Map.entry("form.view", new Target(Map.of("page", TEXT), "_form", Links::view)),
             Map.entry("billing.new", new Target(Map.of("date", new Port(ValueType.DATE, false, false), "claimReport", TEXT), "_billing", Links::newBill)),
             Map.entry(ASSET, new Target(Map.of("path", NAME), null, null)),
             Map.entry(REFERENCE, new Target(Map.of("name", NAME, "topic", new Port(ValueType.TEXT, false, true)), null, null)));
@@ -75,6 +76,16 @@ final class Links {
 
     private static Target chart(String object, BiFunction<OperationContext, Input, String> address) {
         return new Target(Map.of(), object, address);
+    }
+
+    /**
+     * The saved record only to read, in a window beside the one in which it is edited. Before the first save there is no number yet. The page
+     * adds it, and without it this address is refused, so it never shows another record or an empty form.
+     */
+    private static String view(OperationContext context, Input input) {
+        var record = context.record();
+        return address("/form/native", "form", context.formId(), "source", record == null ? null : record.source(), "demographic_no", context.demographicNo(),
+                "formId", record == null ? null : record.id(), "page", input.text("page"), "view", "history");
     }
 
     /** New bill of the province. The bill screen takes the codes of a saved claim report from that report. */

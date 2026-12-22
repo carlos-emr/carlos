@@ -120,6 +120,7 @@ class DefaultOperationCatalogueTest {
             "lab.results|/lab/ViewCumulativeLabValues?demographic_no=4711",
             "careTeam|/demographic/ViewManageHealthCareTeam?demographicNo=4711&view=detached",
             "prevention.planner|/decision/annualreview/annualreviewplanner?demographic_no=4711&formId=9&provNo=101",
+            "form.view|/form/native?form=example&source=example&demographic_no=4711&formId=9&view=history",
             "form.history|/form/nativeHistory?form=example&demographic_no=4711"})
     void shouldBuildAddress_forPatientOfTheForm(String target, String address) {
         assertThat(catalogue.link(target)).isNotNull();
@@ -134,6 +135,14 @@ class DefaultOperationCatalogueTest {
         assertThat(catalogue.url("measurement.history", Map.of("type", "A/B C"), fixture.reading()))
                 .contains("/encounter/oscarMeasurements/SetupDisplayHistory?demographicNo=4711&type=A%2FB+C");
         assertThat(catalogue.url("form", Map.of(), fixture.reading())).isEmpty();
+    }
+
+    /** Only the page knows the number after the first save. The route refuses this address without it. */
+    @Test
+    void shouldNameThePageAndNoRecord_inTheViewOfANewForm() {
+        assertThat(catalogue.link("form.view")).isEqualTo(Map.of("page", new FormOperation.Port(ValueType.TEXT, false, false)));
+        assertThat(catalogue.url("form.view", Map.of("page", "ar2-page-1"), fixture.reading()))
+                .contains("/form/native?form=example&demographic_no=4711&page=ar2-page-1&view=history");
     }
 
     @Test

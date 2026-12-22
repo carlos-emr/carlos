@@ -36,7 +36,7 @@ class CopyCasesUnitTest {
     private static JsonNode file;
 
     static Stream<Arguments> cases() throws Exception {
-        file = PlanReader.JSON.readTree(CopyCasesUnitTest.class.getResource("/native-forms/copy-cases.json"));
+        file = AuthoredForm.JSON.readTree(CopyCasesUnitTest.class.getResource("/native-forms/copy-cases.json"));
         return StreamSupport.stream(file.get("cases").spliterator(), false).map(one -> Arguments.of(one.get("name").textValue(), one));
     }
 
@@ -44,11 +44,11 @@ class CopyCasesUnitTest {
     @MethodSource("cases")
     void shouldTakeTheFirstActiveCopy_forEachSharedCase(String name, JsonNode expected) throws Exception {
         var site = new FakeClinic();
-        var form = PlanReader.JSON.createObjectNode().put("id", "fake-copies");
+        var form = AuthoredForm.JSON.createObjectNode().put("id", "fake-copies");
         var items = form.putArray("pages").addObject().putArray("items");
         file.get("questions").properties().forEach(entry -> items.addObject().put("id", entry.getKey()).put("type", entry.getValue().textValue()).put("text", "FAKE " + entry.getKey()));
         form.putObject("behaviour").set("copies", file.get("copies"));
-        site.install(PlanReader.of(form.toString(), "c".repeat(64)));
+        site.install(form.toString());
 
         var edit = edit(site.open("fake-copies", "new").token());
         expected.get("answers").properties().forEach(entry -> edit.set(entry.getKey(), entry.getValue().textValue()));

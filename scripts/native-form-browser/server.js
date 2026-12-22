@@ -50,6 +50,8 @@ class Backend {
         this.queue = {};
         this.isSignedOut = false;
         this.invoked = {};
+        /** What operations that write have entered in the chart: once for each receipt. */
+        this.chart = new Map();
         this.isRenumbering = false;
         /** Refuses every message that a window is still open. */
         this.isForgetful = false;
@@ -79,7 +81,11 @@ class Backend {
             case 'nativeDraft':
                 form.draft = body.action === 'keep' ? body : null;
                 return [200, {saved: body.action === 'keep' ? '2026-06-15T10:20:30' : null}];
-            case 'nativeInvoke': return [200, this.invoked[body.operation] ?? {state: 'ok', rows: [], message: null}];
+            case 'nativeInvoke': {
+                const reply = this.invoked[body.operation] ?? {state: 'ok', rows: [], message: null};
+                if (reply.state === 'ok' && form.data.behaviour.operations[body.operation].writes) this.chart.set(body.receipt, body.input);
+                return [200, reply];
+            }
             case 'nativeWindow': return this.isForgetful && body.open ? [422, {error: {code: 'invalid', message: ''}}] : [200, {open: body.open}];
             case 'nativeReport': return [200, PDF];
             default: return [404, {error: {code: 'notFound', message: ''}}];

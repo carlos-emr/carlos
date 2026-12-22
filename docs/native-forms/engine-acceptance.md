@@ -57,6 +57,12 @@ Run both before and after import and after a clean restart. Test the sidebar, fu
 - **A05.** Validate non-clickable notices, keyboard navigation, screen-reader text, date and count localization, no broken window, correct tab refresh and scaling with history. Measure query counts and timings for empty, typical and large charts. Inspect response bodies for restricted metadata. Test report permission and incomplete coverage.
 - **A06.** Extend [latest-item](../../scripts/echart-forms-latest-item-playwright-checks.js), [list paging](../../scripts/echart-forms-list-paging-playwright-checks.js) and [popup](../../scripts/popup-opener-echart-forms-playwright-checks.js) tests with real browser and disposable database evidence. Exercise both storage backends and a mixed chart with colliding numeric IDs.
 
+### Speed of a large form
+
+A generated form of 2,000 questions opens in less than one second, and the page follows an edit in less than 50 ms (median). This is about the wait of a person, so the clock counts. The test "opens 2,000 questions ..." of [browser.test.js](../../scripts/native-form-browser/browser.test.js) **checks processor time only**, with the same two limits, so that other work on the machine cannot fail it. It prints the clock time and the load of the machine beside them. Processor time does not show waiting for a frame, a timer or a request.
+
+The clock limits are **not shown yet**. That needs one run on a quiet machine, with a load well below the number of processors. No workflow runs the browser suite so far.
+
 ## Reference evidence and clinical decisions
 
 Use all three references. Determine per workflow, page and action what actually exists and what was tested. Run direct comparisons on synthetic data. Retain a separate original record snapshot before any known destructive source behaviour. An absent implementation, a broken comparator, a blocked test and a deliberately approved difference are four distinct outcomes.

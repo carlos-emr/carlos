@@ -1604,12 +1604,7 @@
                 for (EncounterForm ef : encounterFormDao.findByFormTable(formTblName)) {
                     String formName = ef.getFormName();
                     pageContext.setAttribute("formName", formName);
-                    boolean formComplete = false;
-                    EctFormData.PatientForm[] ptForms = EctFormData.getPatientFormsFromLocalAndRemote(loggedInInfo, demono, formTblName);
-
-                    if (ptForms.length > 0) {
-                        formComplete = true;
-                    }
+                    pageContext.setAttribute("formCompletion", EctFormData.completion(loggedInInfo, demono, formTblName).messageKey());
                     numForms++;
                     if (numForms == 1) {
 
@@ -1624,11 +1619,7 @@
 
         <tr style="background-color:#c0c0c0; text-align:left">
             <th style="padding-right: 20px">${carlos:forHtml(formName)}:</th>
-            <% if (formComplete) { %>
-            <td><fmt:message key="appointment.addappointment.msgFormCompleted"/></td>
-            <% } else { %>
-            <td><fmt:message key="appointment.addappointment.msgFormNotCompleted"/></td>
-            <% } %>
+            <td><fmt:message key="${formCompletion}"/></td>
         </tr>
         <%
                     }

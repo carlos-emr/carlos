@@ -233,7 +233,7 @@ public class PlanEvaluator {
             var now = new Condition(work, work.current(), dependency.when(), false);
             var before = new Condition(work, work.opened(), dependency.when(), false);
             for (Place place : work.submitted().keySet()) {
-                if (!dependency.items().contains(place.item()) && !dependency.items().contains(work.question(place).group())) continue;
+                if (!names(dependency, work, place)) continue;
                 // An answer that was typed before the clinician locked it is a valid edit.
                 if (work.isChanged(place) && !work.isNewRow(place) && now.holds(place) && before.holds(place) && !work.decided().containsKey(place)) {
                     issues.putIfAbsent(place, issue(work, place, "rule.locked"));
@@ -241,6 +241,12 @@ public class PlanEvaluator {
             }
         }
         return List.copyOf(issues.values());
+    }
+
+    /** Whether a rule is about this question, by its own name or by that of its group. */
+    private static boolean names(Behaviour.Dependency dependency, Evaluation work, Place place) {
+        String group = work.question(place).group();
+        return dependency.items().contains(place.item()) || group != null && dependency.items().contains(group);
     }
 
     /** At most one yes among exclusive answers. A conflict in an old record is refused only when one of them is edited. */
@@ -363,7 +369,7 @@ public class PlanEvaluator {
         var findings = new Findings(new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
         for (Behaviour.Check check : work.plan().behaviour().checks()) {
             if (Collections.disjoint(check.on(), stages)) continue;
-            String group = rowGroup(work.plan(), check.items(), check.valid());
+            String group = rowGroup(work.plan(), check.items());
             List<String> rows = group == null ? Collections.singletonList(null)
                     : work.current().answers().rows(group).stream().map(Answers.Row::key).toList();
             for (String row : rows) {
@@ -504,22 +510,14 @@ public class PlanEvaluator {
         return all;
     }
 
-    /** Repeating group for whose rows a rule is evaluated one by one, null when it is evaluated once. */
-    static String rowGroup(FormPlan plan, List<String> items, Expression... expressions) {
+    /**
+     * Repeating group for whose rows a rule about these questions is evaluated one by one. Null when it is evaluated once, because a question
+     * outside of the group is among them or none is named: such a rule cannot read the answers of a row.
+     */
+    static String rowGroup(FormPlan plan, Collection<String> items) {
         var groups = new HashSet<String>();
-        items.forEach(item -> addGroup(plan, item, groups));
-        if (groups.isEmpty()) {
-            for (Expression expression : expressions) {
-                if (expression == null) continue;
-                expression.references().stream().filter(reference -> reference.kind() == Kind.ITEM).forEach(reference -> addGroup(plan, reference.name(), groups));
-            }
-        }
+        items.forEach(item -> groups.add(plan.questions().get(item).group()));
         return groups.size() == 1 ? groups.iterator().next() : null;
-    }
-
-    private static void addGroup(FormPlan plan, String item, Set<String> groups) {
-        Question question = plan.questions().get(item);
-        if (question != null && question.group() != null) groups.add(question.group());
     }
 
     private Issue issue(Evaluation work, Place place, String rule) {

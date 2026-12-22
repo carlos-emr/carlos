@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.K
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRenderer;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -43,7 +44,7 @@ import java.util.function.Consumer;
 /**
  * What a plan refers to, found once for each plan.
  *
- * @param facts every chart fact that the package mentions
+ * @param facts every chart fact that the package mentions or that its reports always print
  * @param browserFacts those that the browser needs
  * @param results names of operations whose output an expression reads
  * @param commandTargets questions that a command of the package can change
@@ -77,6 +78,7 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
         targets.retainAll(plan.questions().keySet());
 
         var facts = new HashSet<>(browserFacts);
+        if (plan.reports() != null) facts.addAll(ReportRenderer.IDENTITY);
         var results = new HashSet<String>();
         for (Expression expression : expressions(plan)) {
             for (Reference reference : expression.references()) {

@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.log.LogConst;
@@ -33,13 +34,15 @@ import org.springframework.stereotype.Component;
 
 /**
  * Adds an immunization or screening to the chart, or that it was refused. The type must be in the clinic's prevention list;
- * {@code unlisted} is for a package whose type has its own screens instead.
+ * {@code unlisted} is for a package whose type has its own screens instead. The package fixes the type, and it can demand
+ * the detail that names the open episode to which the prevention belongs.
  */
 @Component
 class PreventionAppendOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "prevention.append@1").needs("_prevention", "w")
-            .required(ValueType.TEXT, "type", "status", "provider").required(ValueType.DATE, "date").detail(ValueType.TEXT, "extension.*")
+            .fixed(ValueType.TEXT, "type").required(ValueType.TEXT, "status", "provider").required(ValueType.DATE, "date").detail(ValueType.TEXT, "extension.*")
             .detail(ValueType.DATE, "nextDate").detail(ValueType.BOOLEAN, "never").option(ValueType.BOOLEAN, "unlisted")
+            .option(ValueType.TEXT, "withExtension", "episodeType")
             .gives(ValueType.TEXT, "id").single();
     /** Length of the column that names a detail. */
     private static final int LONGEST_KEY = 20;
@@ -47,14 +50,16 @@ class PreventionAppendOperation extends ClinicalOperation {
     private final PreventionManager preventions;
     private final PreventionCatalogue catalogue;
     private final ProviderDao providers;
+    private final WorkFlowDao episodes;
     private final io.github.carlos_emr.carlos.provider.model.PreventionManager warnings;
 
-    PreventionAppendOperation(SecurityInfoManager security, PreventionManager preventions, PreventionCatalogue catalogue, ProviderDao providers,
+    PreventionAppendOperation(SecurityInfoManager security, PreventionManager preventions, PreventionCatalogue catalogue, ProviderDao providers, WorkFlowDao episodes,
                               io.github.carlos_emr.carlos.provider.model.PreventionManager warnings) {
         super(CONTRACT, security);
         this.preventions = preventions;
         this.catalogue = catalogue;
         this.providers = providers;
+        this.episodes = episodes;
         this.warnings = warnings;
     }
 
@@ -64,6 +69,9 @@ class PreventionAppendOperation extends ClinicalOperation {
         if (!input.flag("unlisted", false) && catalogue.find(type) == null) throw new OperationFailure("This prevention is not in the clinic's list.");
         var details = new HashMap<>(input.group("extension"));
         if (details.keySet().stream().anyMatch(key -> key.length() > LONGEST_KEY)) throw new IllegalArgumentException("Name of a prevention detail is too long");
+        var carried = input.text("withExtension");
+        if (carried != null && !details.containsKey(carried)) throw OperationFailure.unanswered("extension." + carried);
+        EpisodeCurrentOperation.requireOpen(episodes, context, input, details);
         var provider = input.text("provider");
         if (PreventionListOperation.OTHER_PROVIDER.equals(provider)) {
             if (!details.containsKey("providerName")) throw new OperationFailure("The name of the person who gave this prevention is missing.");

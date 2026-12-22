@@ -24,6 +24,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.one;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperation;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Outdated;
@@ -49,7 +50,8 @@ class UnfinishedAnswersUnitTest {
 
     @BeforeEach
     void install() {
-        plan = site.install(PlanReader.of("""
+        weight = site.reads("fake.weight@1", (_, _) -> one("kilo", new BigDecimal("50")), Map.of()).gives(Map.of("kilo", ValueType.DECIMAL));
+        plan = site.install("""
                 {"id": "fake-unfinished", "reports": {"reports": {"current": {"shows": "current"}}}, "pages": [
                   {"items": [{"id": "perKilo", "type": "decimal", "text": "FAKE dose per kilogram"}, {"id": "dose", "type": "decimal", "text": "FAKE dose"},
                     {"id": "twice", "type": "decimal", "text": "FAKE double dose"}, {"id": "note", "type": "text", "text": "FAKE note"}]},
@@ -63,8 +65,7 @@ class UnfinishedAnswersUnitTest {
                     {"item": "twice", "value": {"mul": [{"item": "dose"}, 2]}},
                     {"item": "total", "value": {"mul": [{"item": "packs"}, {"item": "years"}]}}],
                   "operations": {"weight": {"operation": "fake.weight@1", "load": "open"}}}}
-                """, "6".repeat(64)));
-        weight = site.reads("fake.weight@1", (_, _) -> one("kilo", new BigDecimal("50")), Map.of());
+                """);
     }
 
     // Suggestions
@@ -102,7 +103,7 @@ class UnfinishedAnswersUnitTest {
                     + " Confirm or change FAKE packs before you save.");
         });
         assertThat(site.save(edit(opened.token()).set("years", "10").set("packs", "2")).record().answers().values()).containsEntry("total", Answer.of("20"));
-        assertThat(site.save(edit(opened.token()).set("years", "10").set("packs", null)).record().answers().values().get("total")).isIn(null, Answer.NULL);
+        assertThat(site.save(edit(site.open(FORM, "new").token()).set("years", "10").set("packs", null)).record().answers().values().get("total")).isIn(null, Answer.NULL);
     }
 
     private Map<Cell, String> remarks(String record, String token, AnswerPatch patch) throws FormRefusal {

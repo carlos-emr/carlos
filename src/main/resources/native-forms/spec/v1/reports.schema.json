@@ -73,11 +73,11 @@
           "x": {"$ref": "#/$defs/axis"}, "y": {"$ref": "#/$defs/axis"},
           "series": {"type": "array", "minItems": 1, "maxItems": 32, "items": {"type": "object", "additionalProperties": false, "required": ["points"],
             "properties": {"label": {"$ref": "common.schema.json#/$defs/message"},
-              "points": {"oneOf": [
+              "points": {"$comment": "A point without its condition belongs to another chart: it is neither drawn nor named.", "oneOf": [
                 {"type": "array", "maxItems": 500, "items": {"type": "object", "additionalProperties": false, "required": ["x", "y"],
-                  "properties": {"x": {"$ref": "common.schema.json#/$defs/expression"}, "y": {"$ref": "common.schema.json#/$defs/expression"}, "label": {"$ref": "common.schema.json#/$defs/message"}}}},
+                  "properties": {"x": {"$ref": "common.schema.json#/$defs/expression"}, "y": {"$ref": "common.schema.json#/$defs/expression"}, "label": {"$ref": "common.schema.json#/$defs/message"}, "when": {"$ref": "common.schema.json#/$defs/expression"}}}},
                 {"type": "object", "additionalProperties": false, "required": ["from", "x", "y"],
-                  "properties": {"from": {"$ref": "common.schema.json#/$defs/expression"}, "x": {"$ref": "common.schema.json#/$defs/expression"}, "y": {"$ref": "common.schema.json#/$defs/expression"}, "label": {"$ref": "common.schema.json#/$defs/message"}}}]},
+                  "properties": {"from": {"$ref": "common.schema.json#/$defs/expression"}, "x": {"$ref": "common.schema.json#/$defs/expression"}, "y": {"$ref": "common.schema.json#/$defs/expression"}, "label": {"$ref": "common.schema.json#/$defs/message"}, "when": {"$ref": "common.schema.json#/$defs/expression"}}}]},
               "symbol": {"enum": ["dot", "cross", "plus", "circle", "square"]}, "size": {"type": "number", "minimum": 0.5, "maximum": 30},
               "join": {"type": "boolean"}, "colour": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}}}},
           "outside": {"$comment": "Parts of the axis range that the printed chart does not cover.", "type": "array", "maxItems": 32,

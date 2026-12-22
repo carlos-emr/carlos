@@ -13,7 +13,7 @@ An expression is a literal (`"text"`, `12.5`, `true`, `null`) or an object with 
 | `{"item": "linkId"}` | Current answer. Boolean: yes, no or missing. A choice gives its code as text. An empty text is missing. Inside a repeating group: the answer of the same row |
 | `{"items": ["a","b"]}` | List of current answers of one type, missing ones included |
 | `{"column": "linkId"}` | List of one question over all rows of its repeating group, in order |
-| `{"written": "linkId"}` | Text of the current answer exactly as it was written or stored, also when it is no value of its type, such as `2020-00-15` for a date. Missing when nothing is there. Only for a question outside repeating groups |
+| `{"written": "linkId"}` | Text of the current answer exactly as it was written or stored, also when it is no value of its type, such as `2020-00-15` for a date. Missing when nothing is there, and for `0000-00-00`, with which a database marks an empty date. Only for a question outside repeating groups |
 | `{"stored": "linkId"}` | Answer in the revision that was opened, missing for a new record |
 | `{"fact": "patient.birthDate"}` | [Chart fact](operations.md#facts) |
 | `{"derived": "name"}` | Value of `behaviour.derived` |
