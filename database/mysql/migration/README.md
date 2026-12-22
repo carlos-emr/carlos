@@ -247,6 +247,10 @@ existing table. A table or view of the same name that is not from this migration
 stops it before anything is created. Back up and restore these tables together with
 `native_form_ledger`, `demographic` and the original form tables.
 
+Where an import from OSCAR has registered the reception or counsellor assessment before this
+migration runs, the log shows up to two warnings `1062` (duplicate entry) for
+`native_form_source`. The entry that was there first is kept, and nothing is lost.
+
 `common/V1.0.59.105` adds the index `idx_native_form_patient` on the patient column of each
 original form table that has no index starting with it, because the history of a chart
 asks all of them. It names no table: it reads `native_form_source` and the form tables of

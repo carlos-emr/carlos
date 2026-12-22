@@ -2771,6 +2771,15 @@ NATIVE_FORM_TABLES = frozenset({"formRourke2017", "form_boolean_value", "formInv
                                 "formBCAR2020", "formBCAR2020Data", "formBCAR2020Text"})
 
 
+def native_form_schema() -> Schema:
+    """The declarations of the optional clinical histories that OSCAR's own scripts do not create."""
+    fixtures = Path(__file__).resolve().parent / "fixtures"
+    schema = load_schema([fixtures / "galaxy-native-tables.sql", fixtures / "legacy-invoice.sql"])
+    if set(schema.tables) != NATIVE_FORM_TABLES:
+        raise SystemExit("Unexpected optional native form schema")
+    return schema
+
+
 def add_native_form_tables(source: Schema, target: Schema, province: str) -> None:
     """Preserve optional clinical histories outside the pinned upstream schema.
 
@@ -2778,10 +2787,7 @@ def add_native_form_tables(source: Schema, target: Schema, province: str) -> Non
     separately added the Rourke and antenatal tables. Ontario installations
     can contain all six. Keep the upstream patch fingerprint unchanged.
     """
-    fixtures = Path(__file__).resolve().parent / "fixtures"
-    patch = load_schema([fixtures / "galaxy-native-tables.sql", fixtures / "legacy-invoice.sql"])
-    if set(patch.tables) != NATIVE_FORM_TABLES:
-        raise SystemExit("Unexpected optional native form schema")
+    patch = native_form_schema()
     for name in sorted(NATIVE_FORM_TABLES):
         columns = patch.tables[name]
         if name in source.tables and source.tables[name] != columns:
