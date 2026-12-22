@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ExpressionScope;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.JsonControl;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
@@ -123,8 +124,11 @@ final class ReportFixture {
                 found.put(entry.getKey(), new Reports.Report(entry.getKey(), message(entry.getValue().path("title")), "file",
                         "current".equals(entry.getValue().path("shows").asText()), entry.getValue(), selections));
             });
+            var choices = new ArrayList<Behaviour.Choice>();
+            for (JsonNode choice : source.path("choices")) choices.add(new Behaviour.Choice(choice.path("members").valueStream().map(JsonNode::asText).toList(), choice.path("mirror").asBoolean(), false, null));
+            var behaviour = choices.isEmpty() ? null : new Behaviour(List.of(), Map.of(), null, Map.of(), Map.of(), choices, List.of(), List.of(), List.of(), Map.of(), List.of(), Map.of(), null, Map.of(), List.of(), null);
             plan = new FormPlan("fake", "1", "1.0.0", "1", "FAKE form", "en", "CA", "0".repeat(64), known, groups, List.copyOf(pages.values()), JSON.createObjectNode(),
-                    Map.of(), null, null, null, new Reports(found, source.path("plots"), expressions), locales, Map.of(), Set.of(), assets);
+                    Map.of(), null, behaviour, null, new Reports(found, source.path("plots"), expressions), locales, Map.of(), Set.of(), assets);
         } catch (IOException | java.security.NoSuchAlgorithmException | SpecException error) {
             throw new IllegalStateException(error);
         }
