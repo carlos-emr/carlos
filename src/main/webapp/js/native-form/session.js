@@ -256,7 +256,8 @@ export class Session {
      */
     async examine(events, {submission, counts, title, isSaving = events.includes('save'), already = NOTHING}) {
         const {model, view} = this;
-        // Another page is no reason to take away what the last save asked for, nor to insist on an entry that is not finished.
+        // Another page is no reason to take away what the last save asked for, nor to insist on an entry that is not finished,
+        // unless a check of the package looks at it before the next page.
         // Paper takes such an entry as it is: askToPrint speaks about it.
         const isPaging = events.includes('leavePage');
         const isFree = isPaging || events.includes('print');

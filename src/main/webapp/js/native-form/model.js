@@ -1234,6 +1234,12 @@ export class FormModel {
                 if (!check.always && !check.items.some(item => this.#isChangedHere(item, row))) continue;
                 const cells = check.items.flatMap(item => this.#isBeside(item, row) ? [this.cell(item, row)] : this.cells(item));
                 const {id, severity, message} = check;
+                // To go on, an entry that cannot be read is as wrong as a number that is out of range.
+                const unread = severity === 'error' && events.includes('nextPage') ? cells.filter(({answer}) => answer.state === 'INVALID') : [];
+                if (unread.length) {
+                    add({kind: 'check', id, severity, message, row, cells: unread, moment});
+                    continue;
+                }
                 // A count of a list that could not be read is zero. That would answer the check, and nobody has looked.
                 if (this.lackOfResult(check.valid, {row}) !== null)
                     add({kind: 'unchecked', id: 'unchecked:' + id, severity: severity === 'warning' ? severity : 'confirm', reason: this.#reasonIn(expression(check.valid).keys, row), row, cells});

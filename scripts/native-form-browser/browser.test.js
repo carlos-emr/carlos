@@ -2617,6 +2617,31 @@ describe('what a later save of the same window still knows', () => {
         });
     });
 
+    it('holds the clinician at the next button for an entry that cannot be read, with the words of the check for that button', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.layout.navigation = {style: 'tabs', saveOnLeave: 'never'};
+        data.layout.pages.forEach(page => { delete page.when; });
+        data.behaviour.events = [];
+        data.layout.actions = {items: ['nextPage', 'previousPage'].map(command => ({kind: 'button', command}))};
+        const range = item => ({id: item + '-range', items: [item], valid: {or: [{missing: {item}}, {le: [{item}, 10]}]}, on: ['nextPage', 'save'], severity: 'error', message: 'FAKE between 0 and 10'});
+        data.behaviour.checks = [range('wind')];
+        const page = await openData(data, {assets: directory('kite-club')});
+        const isAt = id => eventually(async () => assert.deepEqual(await visible(page), [id]));
+        for (const entry of ['11', 'a', '-']) {
+            await fill(page, {wind: entry});
+            await button(page, 'Next').click();
+            await page.locator('.nf-problems li', {hasText: 'FAKE between 0 and 10'}).waitFor();
+            assert.deepEqual([await visible(page), await page.locator('.nf-problems li').count()], [['flight'], 1], entry);
+            await page.getByRole('tab', {name: 'Crew'}).click();
+            await isAt('crew');
+            await page.getByRole('tab', {name: 'Flight'}).click();
+            await isAt('flight');
+        }
+        await fill(page, {wind: '3', gust: 'a'});
+        await button(page, 'Next').click();
+        await isAt('crew');
+    });
+
     it('requires nothing on a page that is closed, and everything on it once it is open', async () => {
         const data = pageData(directory('river-walk'));
         data.layout.pages[2].when = {item: 'wet'};
