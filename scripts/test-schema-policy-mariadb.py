@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Real MariaDB regression tests for schema forward migrations.
 
 Uses unique disposable databases only. MYSQL_HOST/USER/PWD select the test

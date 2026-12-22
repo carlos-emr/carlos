@@ -54,6 +54,13 @@ and copyright holder for each of them, and marks data that came from other
 organizations. A file's own notice still applies where it has one. The licence
 texts are in [`LICENSES/`](LICENSES/).
 
+## Scripts
+
+Files added to `scripts/` since February 2026 are under AGPL-3.0-or-later,
+copyright CARLOS Contributors, unless the file or its directory names someone
+else. [`scripts/REUSE.toml`](scripts/REUSE.toml) records this for files that
+cannot hold a notice of their own.
+
 ## Trademark Notice
 
 "OSCAR" is an official mark of McMaster University. Any references to

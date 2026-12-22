@@ -1,3 +1,4 @@
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Shared helpers for the SRFax outbound end-to-end tests. All configuration
 // comes from the environment (see README.md); nothing about any SRFax account
 // is hardcoded here.

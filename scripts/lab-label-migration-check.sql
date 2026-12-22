@@ -1,3 +1,4 @@
+-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 -- Run with the MariaDB client from the repository root, selecting a NEW DISPOSABLE
 -- database. This fixture owns hl7TextInfo and must never run in a clinic database.
 -- Example: mariadb disposable_migration_check < scripts/lab-label-migration-check.sql
