@@ -369,6 +369,29 @@ class PdfReportRendererUnitTest {
         }
 
         @Test
+        void shouldCountAnswer_insideWordsThatNeedIt() throws Exception {
+            var form = sheet("{kind: 'text', value: {join: [' ', {if: [{answered: {item: 'name'}}, {concat: ['Name: ', {item: 'name'}]}, null]}, {if: [{gt: [{item: 'weight'}, 50]}, {concat: ['Weight: ', {text: {item: 'weight'}}]}, null]}]}, x: 50, y: 700}");
+            assertThat(PrintedPdf.pages(print(form, Map.of("name", "FAKE-Doe")))).hasSize(1).first().asString().contains("Name: FAKE-Doe").doesNotContain("Weight");
+            // Nothing tells here which branch was printed, so the answer is listed as well.
+            assertThat(PrintedPdf.pages(print(form, Map.of("weight", "70")))).hasSize(2).last().asString().contains("Weight 70");
+        }
+
+        @Test
+        void shouldLeaveOutAnswer_onlyWhileItsConditionHolds() throws Exception {
+            var form = report("sheets: [{id: 'a', marks: [{kind: 'text', value: {item: 'name'}, x: 50, y: 700}]}], "
+                    + "unplaced: [{item: 'note', print: 'omit', reason: 'Repeats the name.', when: {eq: [{item: 'note'}, {item: 'name'}]}}]");
+            assertThat(PrintedPdf.pages(print(form, Map.of("name", "FAKE-Doe", "note", "FAKE-Doe")))).hasSize(1);
+            assertThat(PrintedPdf.pages(print(form, Map.of("name", "FAKE-Doe", "note", "FAKE-Roe")))).hasSize(2).last().asString().contains("Note FAKE-Roe");
+        }
+
+        @Test
+        void shouldCountWords_thatStandForOneAnswer() throws Exception {
+            var form = sheet("{kind: 'text', value: 'Obesity', when: {item: 'well'}, x: 50, y: 700}, {kind: 'caption', text: 'High risk', when: {eq: [{item: 'level'}, '2']}, x: 50, y: 600}, {kind: 'text', value: 'Recorded', when: {answered: {item: 'level'}}, x: 50, y: 500}");
+            assertThat(PrintedPdf.pages(print(form, Map.of("well", "true", "level", "2")))).hasSize(1).first().asString().contains("Obesity", "High risk");
+            assertThat(PrintedPdf.pages(print(form, Map.of("level", "1")))).hasSize(2).last().asString().contains("Level Low");
+        }
+
+        @Test
         void shouldNotCountText_inTheColourOfThePaper() throws Exception {
             var form = sheet("{kind: 'text', value: {item: 'name'}, x: 50, y: 700, font: {colour: '#ffffff'}}, {kind: 'mark', when: {item: 'well'}, x: 50, y: 600, colour: '#FFFFFF'}");
             assertThat(PrintedPdf.pages(print(form, Map.of("name", "FAKE-Doe", "well", "true")))).hasSize(2).last().asString().contains("Name FAKE-Doe", "Well Yes");
@@ -538,6 +561,19 @@ class PdfReportRendererUnitTest {
                 "sheets: [{id: 'a', marks: []}, {id: 'b', marks: [], when: {gt: [{countRows: [{result: 'list'}]}, 0]}}]"})
         void shouldRefuse_whenThePaperDependsOnIt(String report) {
             assertThatThrownBy(() -> failed(report(report), Map.of())).isInstanceOf(ReportRefused.class).hasMessageContaining("could not be read").hasMessageContaining(REASON);
+        }
+    }
+
+    @Nested
+    class Notes {
+        @Test
+        void shouldSignMark_withWordsOnTheLastPage() throws Exception {
+            var form = sheet("{kind: 'mark', when: {item: 'well'}, x: 50, y: 700}, {kind: 'note', text: 'Well \u2013 answered as: FAKE', when: {item: 'well'}, x: 58, y: 700, size: 6}, "
+                    + "{kind: 'note', text: 'Well \u2013 answered as: FAKE', when: {item: 'well'}, x: 58, y: 600}");
+            byte[] pdf = print(form, Map.of("well", "true"));
+            assertThat(PrintedPdf.run(pdf, "\u2020")).extracting(Run::x, Run::y).containsExactly(58f, 700f);
+            assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Notes about answers").containsOnlyOnce("Well \u2013 answered as: FAKE");
+            assertThat(PrintedPdf.pages(print(form, Map.of("well", "false")))).hasSize(2).last().asString().contains("Well No").doesNotContain("answered as");
         }
     }
 

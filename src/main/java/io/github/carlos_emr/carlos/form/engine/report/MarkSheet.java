@@ -108,7 +108,11 @@ final class MarkSheet {
                 case "caption" -> {
                     ReportFont font = font(mark, scaleY);
                     var caption = FittedText.of(values.message(mark.at("text"), scope), font, font.size, font.size, UNLIMITED, UNLIMITED, false);
-                    place(caption, font, mark, x, y, "baseline");
+                    if (place(caption, font, mark, x, y, "baseline") && !PAPER.equals(font.colour)) wording(mark, row);
+                }
+                case "note" -> {
+                    sign(mark, x, y);
+                    continuation.notes.add(values.message(mark.at("text"), scope));
                 }
                 case "line" -> stroke(mark, 1, () -> {
                     canvas.moveTo(x, y);
@@ -170,7 +174,10 @@ final class MarkSheet {
         String anchor = mark.text("anchor", "baseline");
         if (fitted.fits() || "allow".equals(overflow)) {
             // Text beyond the edge of the paper or in its colour is not printed, so it proves nothing and the answer stays missing.
-            if (place(fitted, font, mark, x, y, anchor) && !PAPER.equals(font.colour)) printed.text(source.node(), scope, row);
+            if (place(fitted, font, mark, x, y, anchor) && !PAPER.equals(font.colour)) {
+                printed.text(source.node(), scope, row);
+                if (source.node().isTextual()) wording(mark, row);
+            }
             return;
         }
         List<PrintedAnswers.Place> answers = printed.about(mark, expression, row);
@@ -185,6 +192,11 @@ final class MarkSheet {
         float size = Math.min(font.size, REFERENCE_SIZE);
         place(new FittedText(List.of(reference), size, size, font.width(reference) * size, font.ascent(size) + font.descent(size), true), font, mark, x, y, anchor);
         printed.text(source.node(), scope, row);
+    }
+
+    /** Fixed words that stand on the paper only for one answer are a mark for it. */
+    private void wording(Located mark, Row row) {
+        if (mark.has("when")) printed.tick(mark.at("when").node(), values.expression(mark.at("when")), row);
     }
 
     /** Says it at the place of a mark, or of the first one inside it. */

@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports.Report;
@@ -75,14 +76,15 @@ final class ReportCompiler {
         }
         check.message(report.at("continuation").at("title"), scope);
         for (var name : report.at("requires").entries()) if (!scope.names().operations().containsKey(name.text())) throw name.unknown("operation");
-        var paper = new OnPaper(new HashSet<>(), new HashSet<>(), new ArrayList<>());
+        var paper = new OnPaper(new HashSet<>(), new HashSet<>(), new HashSet<>(), new ArrayList<>());
         var sheets = new HashSet<String>();
         for (var sheet : report.at("sheets").entries()) {
             if (!sheets.add(sheet.text("id", null))) throw sheet.at("id").error(Code.REFERENCE, "is used by two sheets");
             sheet(sheet, paper);
         }
         paper.printed.addAll(RepeatedAnswers.ofValues(paper.values));
-        var listed = unplaced(report.at("unplaced"), paper.printed, sheets);
+        paper.printed.addAll(paper.plain);
+        var listed = unplaced(report.at("unplaced"), paper.plain, sheets);
         for (var question : scope.names().questions().keySet()) {
             if (!paper.printed.contains(question) && !paper.named.contains(question) && !listed.contains(question)) {
                 throw report.error(Code.COVERAGE, "\"" + question + "\" is not repeated on the paper and not listed in \"unplaced\"");
@@ -92,12 +94,13 @@ final class ReportCompiler {
                 selections(report.at("selections"), sheets));
     }
 
-    private Set<String> unplaced(Cursor list, Set<String> printed, Set<String> sheets) throws SpecException {
+    private Set<String> unplaced(Cursor list, Set<String> plain, Set<String> sheets) throws SpecException {
         var listed = new HashSet<String>();
         for (var entry : list.entries()) {
             String item = check.question(entry.at("item")).linkId();
-            if (printed.contains(item) || !listed.add(item)) throw entry.error(Code.COVERAGE, "\"" + item + "\" has a place on the paper or is listed twice");
+            if (plain.contains(item) || !listed.add(item)) throw entry.error(Code.COVERAGE, "\"" + item + "\" has a place on the paper or is listed twice");
             check.message(entry.at("label"), check.scope());
+            check.condition(entry.at("when"), check.scope());
             if ("omit".equals(entry.text("print", "list")) && entry.text("reason", "").isBlank()) throw entry.error(Code.COVERAGE, "needs the reason why a recorded answer is left out");
             known(entry.at("sheets"), sheets);
         }
@@ -121,11 +124,19 @@ final class ReportCompiler {
     /**
      * What the sheets of a report do with the questions.
      *
-     * @param printed repeated as they are
+     * @param printed repeated as they are, at least in some records
+     * @param plain printed whenever they are recorded: the value of a text is this question and nothing else
      * @param named a text is about them; the renderer lists their answers when it does not repeat them
      * @param values shown values, which repeat a question alone or together, like the three parts of a date
      */
-    private record OnPaper(Set<String> printed, Set<String> named, List<JsonNode> values) { }
+    private record OnPaper(Set<String> printed, Set<String> plain, Set<String> named, List<JsonNode> values) {
+        /** A sign or fixed words that stand there only for one answer. */
+        void sign(Cursor mark, Expression condition, PackageScope scope) {
+            var read = new HashSet<String>();
+            Checker.questions(condition, scope, read);
+            if (read.size() == 1) printed.addAll(RepeatedAnswers.ofCondition(mark.at("when").node()));
+        }
+    }
 
     private void sheet(Cursor sheet, OnPaper paper) throws SpecException {
         var scope = check.scope();
@@ -140,9 +151,9 @@ final class ReportCompiler {
         } else if (body) {
             var nodes = new NodeCompiler(check, commands, plots);
             nodes.nodes(sheet.at("body"), new NodeCompiler.Place(scope, NodeCompiler.Use.PAPER, null, false));
-            paper.printed.addAll(nodes.shown());
+            paper.plain.addAll(nodes.shown());
         } else {
-            paper.printed.addAll(scope.names().questions().keySet());
+            paper.plain.addAll(scope.names().questions().keySet());
         }
     }
 
@@ -159,14 +170,17 @@ final class ReportCompiler {
             switch (mark.text("kind", "")) {
                 case "text" -> {
                     check.shown(mark.at("value"), scope);
-                    paper.values.add(mark.at("value").node());
+                    var value = mark.at("value").node();
+                    paper.values.add(value);
+                    if (value.path("item").isTextual() && condition == null) paper.plain.add(value.get("item").asText());
+                    if (value.isTextual()) paper.sign(mark, condition, scope);
                 }
-                case "mark", "box" -> {
-                    var read = new HashSet<String>();
-                    Checker.questions(condition, scope, read);
-                    if (read.size() == 1) paper.printed.addAll(RepeatedAnswers.ofCondition(mark.at("when").node()));
+                case "mark", "box" -> paper.sign(mark, condition, scope);
+                case "caption" -> {
+                    check.message(mark.at("text"), scope);
+                    paper.sign(mark, condition, scope);
                 }
-                case "caption" -> check.message(mark.at("text"), scope);
+                case "note" -> check.message(mark.at("text"), scope);
                 case "plot" -> {
                     if (!plots.contains(mark.text("plot", null))) throw mark.at("plot").unknown("plot");
                 }

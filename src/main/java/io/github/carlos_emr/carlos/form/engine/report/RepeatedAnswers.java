@@ -89,6 +89,7 @@ public final class RepeatedAnswers {
             case "items" -> arguments.forEach(id -> item(id.asText(), WHOLE));
             case "concat", "join", "text", "trim" -> arguments.forEach(this::value);
             case "first" -> first(arguments);
+            case "if" -> chosen(arguments);
             case "format" -> format(arguments);
             case "fixed", "round" -> rounded(arguments);
             case "map" -> wording(arguments);
@@ -116,6 +117,13 @@ public final class RepeatedAnswers {
                 return;
             }
         }
+    }
+
+    /** Words around an answer that is not always there: only a condition that asks for one answer can be decided here. */
+    private void chosen(List<JsonNode> arguments) {
+        JsonNode item = arguments.getFirst().path("answered").path("item");
+        if (scope == null) arguments.stream().skip(1).forEach(this::value);
+        else if (item.isTextual()) value(arguments.get(scope.item(item.asText()) != null ? 1 : 2));
     }
 
     /** Two digits of a year do not tell the century. */

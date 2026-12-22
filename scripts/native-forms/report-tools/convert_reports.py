@@ -284,7 +284,9 @@ class Conversion:
                     if text:
                         entry['label'] = re.sub(r'\$(\d)', lambda group: found[int(group[1])], text)
             listed[question] = entry
-        for question in placed & set(listed):
+        always = {mark['value']['item'] for sheet in report['sheets'] for mark in sheet['marks']
+                  if isinstance(mark.get('value'), dict) and isinstance(mark['value'].get('item'), str) and 'when' not in mark}
+        for question in always & set(listed):
             self.finding(f'{name}: {question} has a place and is listed as unplaced')
         if listed:
             report['unplaced'] = list(listed.values())

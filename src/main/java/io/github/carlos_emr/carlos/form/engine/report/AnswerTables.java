@@ -127,8 +127,8 @@ final class AnswerTables {
     }
 
     private String shown(Question member, Row row) {
-        return printed.places(member, row).stream().map(place -> values.shown(member, place.answer())).findFirst().orElse("")
-                + printed.remark(member, row);
+        String value = printed.places(member, row).stream().map(place -> values.shown(member, place.answer())).findFirst().orElse("");
+        return (value + printed.remark(member, row)).strip();
     }
 
     void section(String text) {

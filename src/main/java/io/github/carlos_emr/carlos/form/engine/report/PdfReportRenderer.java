@@ -162,7 +162,7 @@ public class PdfReportRenderer implements ReportRenderer {
         for (Place place : printed.missing()) {
             Question question = place.question();
             Located rule = unplaced.get(question.linkId());
-            String print = rule == null ? "list" : rule.text("print", "list");
+            String print = rule == null || values.holds(rule, "when", values.context()) != Holds.YES ? "list" : rule.text("print", "list");
             boolean hidden = "hidden".equals(ReportValues.control(question));
             // A package can leave out an answer that the page shows, but not one that nobody would know of.
             if ("omit".equals(print) && !hidden || elsewhere.contains(question.linkId())) continue;
@@ -178,7 +178,7 @@ public class PdfReportRenderer implements ReportRenderer {
         for (ReportRequest.Kept value : request.undisplayed()) {
             (value.details() ? details : kept).add(new Continuation.Entry("", Objects.requireNonNullElse(value.label(), ""), NO_DATE.matcher(value.text()).matches() ? values.word("noDate") : value.text()));
         }
-        var remarks = new ArrayList<Continuation.Entry>();
+        var remarks = new ArrayList<>(continuation.notes.stream().map(note -> new Continuation.Entry("", "", note)).toList());
         printed.openRemarks().forEach((cell, words) -> {
             Question question = values.plan().questions().get(cell.item());
             if (elsewhere.contains(cell.item())) return;
