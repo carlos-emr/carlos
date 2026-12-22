@@ -1758,24 +1758,26 @@ describe('words in the language of the reader', () => {
         assert.deepEqual(names, names.map(([name]) => [name, 1]));
     });
 
-    /** The words that begin on another line than the circle or box before them, at every width of the element. */
-    const apart = line => line.evaluate(element => {
+    /** The words that begin on another line than the circle or box before them, or end on another one than the box after them, at every width of the element. */
+    const apart = (line, isBefore = false) => line.evaluate((element, isBefore) => {
         const found = [];
         for (let width = 60; width < 700; width += 3) {
             element.style.width = width + 'px';
             for (const box of element.querySelectorAll('input')) {
                 const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, text => /\S/.test(text.data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
                 texts.currentNode = box;
-                const text = texts.nextNode();
-                const word = new Range();
-                word.setStart(text, text.data.search(/\S/));
-                word.setEnd(text, text.data.search(/\S/) + 1);
-                if (word.getBoundingClientRect().top >= box.getBoundingClientRect().bottom - 1) found.push(`${width}: ${text.data}`);
+                const text = isBefore ? texts.previousNode() : texts.nextNode();
+                const at = text.data.search(isBefore ? /\S\s*$/ : /\S/);
+                const letter = new Range();
+                letter.setStart(text, at);
+                letter.setEnd(text, at + 1);
+                const [one, other] = [letter.getBoundingClientRect(), box.getBoundingClientRect()];
+                if (one.top >= other.bottom - 1 || one.bottom <= other.top + 1) found.push(`${width}: ${text.data}`);
             }
         }
         element.style.width = '';
         return found;
-    });
+    }, isBefore);
 
     for (const look of ['carlos', 'plain']) it('begin on the line of their circle, however narrow the column is: look ' + look, async () => {
         const data = pageData(directory('river-walk'), {answers: {values: {wet: ['VALUE', 'true'], path: ['VALUE', 'B']}, rows: {}}, record: {id: '7', isNew: false}});
@@ -1797,15 +1799,15 @@ describe('words in the language of the reader', () => {
     for (const look of ['carlos', 'plain']) it('stay with a box in a package that asks for it, and a message about the answer still breaks its lines: look ' + look, async () => {
         const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}});
         const span = (space, ...items) => ({kind: 'element', tag: 'span', style: {'white-space': space}, items});
-        const together = (item, words) => span('nowrap', {kind: 'field', item}, ' ', span('normal', words));
-        data.layout.pages = [{id: 'walk', label: 'FAKE', items: [{kind: 'element', tag: 'p', items: [together('marked', 'FAKE marked by the river'), ' ', together('birdsSeen', 'FAKE birds')]}]}];
+        const line = together => ({kind: 'element', tag: 'p', items: [together({kind: 'field', item: 'marked'}, span('normal', 'FAKE marked by the river')), ' ', together({kind: 'field', item: 'birdsSeen'}, span('normal', 'FAKE birds'))]});
+        data.layout.pages = [{id: 'walk', label: 'FAKE', items: [line((box, words) => span('nowrap', box, '\u00a0', words)), line((box, words) => span('nowrap', words, '\u00a0', box))]}];
         data.questions.birdsSeen = {...data.questions.marked, text: 'FAKE birds'};
         for (const item of ['marked', 'birdsSeen']) data.layout.controls[item] = {control: 'checkbox'};
         data.layout.sheet = {...data.layout.sheet, look};
         const LONG = 'FAKE The river is only marked where the walk was led by somebody who knows the way and has said so before the first day of the walk.';
         data.behaviour.checks = [{id: 'river', items: ['marked'], valid: {ne: [{item: 'marked'}, true]}, on: ['change'], scope: 'edited', severity: 'error', message: LONG}];
         const page = await openData(data);
-        assert.deepEqual(await apart(page.locator('.nf-page p')), []);
+        assert.deepEqual([await apart(page.locator('.nf-page p').first()), await apart(page.locator('.nf-page p').last(), true)], [[], []]);
         await field(page, 'marked').click();
         const message = page.locator('.nf-error', {hasText: LONG});
         await field(page, 'marked').hover();
