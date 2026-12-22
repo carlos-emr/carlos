@@ -80,7 +80,7 @@ public class ReportService {
         records.requireAccess(user, opening.demographicNo(), "r");
         if (!records.mayRead(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
         Reports.Report report = report(opening, command);
-        var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), List.of(), null);
+        var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), command.refresh(), null);
         var answers = resolved.work().current().answers().answers();
         boolean unsaved = opening.record() == null || !answers.equals(opening.stored());
         if (unsaved && !report.showsUnsaved()) throw refusal(opening, "refusal.reportUnsaved", List.of());
