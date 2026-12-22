@@ -47,8 +47,8 @@ class EpisodeListOperation extends ClinicalOperation {
     }
 
     @Override
-    List<Map<String, Object>> run(OperationContext context, Input input) {
-        return episodes.findActiveByWorkflowTypeAndDemographicNo(input.text("type"), Integer.toString(context.demographicNo())).stream().sorted(OLDEST_FIRST)
+    List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
+        return episodes.findActiveByWorkflowTypeAndDemographicNo(input.needed("type"), Integer.toString(context.demographicNo())).stream().sorted(OLDEST_FIRST)
                 .map(episode -> EpisodeCurrentOperation.describe(episode).map()).toList();
     }
 }

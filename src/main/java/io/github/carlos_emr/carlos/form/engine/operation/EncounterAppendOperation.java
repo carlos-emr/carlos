@@ -40,7 +40,7 @@ class EncounterAppendOperation extends ClinicalOperation {
     }
 
     @Override
-    List<Map<String, Object>> run(OperationContext context, Input input) {
-        return List.of(new Row().text("text", input.text("text")).map());
+    List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
+        return List.of(new Row().text("text", input.needed("text")).map());
     }
 }

@@ -101,6 +101,7 @@ class MedicationOperationsTest {
         assertThat(column(read(Map.of("scope", "current")), "id")).containsExactly("2", "3", "1");
         assertThat(column(read(Map.of("scope", "current", "order", "positionDescending")), "id")).containsExactly("1", "3", "2");
         assertThat(column(read(Map.of("scope", "current", "order", "newest")), "id")).containsExactly("1", "2", "3");
+        assertThatThrownBy(() -> read(Map.of("scope", " "))).isInstanceOf(OperationFailure.class).hasMessageContaining("scope has no value");
     }
 
     @Test

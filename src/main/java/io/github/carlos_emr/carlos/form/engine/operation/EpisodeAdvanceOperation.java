@@ -54,8 +54,8 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
-        var type = input.text("type");
-        var state = input.text("state");
+        var type = input.needed("type");
+        var state = input.needed("state");
         if (!input.texts("states").contains(state)) throw new OperationFailure("The episode cannot be brought to this state.");
         var due = Row.stored(EpisodeCurrentOperation.usable(input.date("dueDate")));
         boolean sets = input.flag("setsDueDate", false) && !hasUnusableDate(input);
@@ -99,6 +99,6 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
     OperationResult.Remark remark(Input input, List<Map<String, Object>> rows) {
         boolean stores = input.text("id") == null || input.flag("setsDueDate", false);
         if (stores && hasUnusableDate(input)) return new OperationResult.Remark("dueDateUnusable", input.date("dueDate"));
-        return input.text("state").equals(rows.getFirst().get("state")) ? null : new OperationResult.Remark("episodeStateKept");
+        return Objects.equals(input.text("state"), rows.getFirst().get("state")) ? null : new OperationResult.Remark("episodeStateKept");
     }
 }
