@@ -74,7 +74,30 @@ A command of `open` runs once, at the opening. When an operation of the opening 
 
 The step `help` shows its content in a dialog. With `window` it opens in a window of its own, which stays beside the form and follows the answers.
 
-A step whose `when` is false is skipped. Cancelling `confirm`, `choose` or `ask` ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
+**A window for entries.** The step `enter` opens a window with fields of its own, for something that belongs elsewhere in the chart and has no place in the record, such as one injection:
+
+```json
+{"do": "enter", "title": "Injection", "as": "entry", "accept": "Save injection", "operation": "addInjection",
+ "sections": [{"title": "Result", "fields": [
+   {"id": "status", "label": "Status", "type": "choice", "control": "radio", "value": "given", "required": true,
+    "options": [{"label": "Completed", "value": "given"}, {"label": "Refused", "value": "refused"}]},
+   {"id": "provider", "label": "Provider", "type": "choice", "required": true, "value": {"fact": "provider.number"},
+    "from": {"rows": {"result": "colleagues"}, "label": {"var": "row", "field": "formattedName"}, "value": {"var": "row", "field": "number"}},
+    "options": [{"label": "Other", "value": "-1"}]},
+   {"id": "name", "label": "Name", "type": "text", "maxLength": 60, "required": true, "when": {"eq": [{"var": "entry", "field": "provider"}, "-1"]}}]}],
+ "input": {"status": {"var": "entry", "field": "status"}, "provider": {"var": "entry", "field": "provider"}, "extension.providerName": {"var": "entry", "field": "name"}}}
+```
+
+* The entries are never part of the record: not in an answer, a draft, the history or a report. They are gone when the window closes, and a window with changed entries asks before it closes.
+* A field whose `when` is false is not offered and has no value. An input that reads nothing but such fields is not sent. `when` can read the fields before its own. `value` is what the field holds when the window opens. Rows of `from` stand before the `options`; when they cannot be read, the window says so and still offers the others.
+* With `operation`, a write of `behaviour.operations`, the button of the window carries it out and is the confirmation, so no step `confirm` is needed. The window stays open with all entries until the write has succeeded. After a refusal it shows the reason. After a lost answer the entries are locked, and only the same request can be repeated, with the same receipt.
+* `required`, `maxLength` and the types help the clinician. What decides is the operation: it checks every value again, and what the package fixes there cannot be sent by a window.
+* Steps after the window read the entries in the same way, for example to read a list again. If that reading fails, the page says that the entry was saved and that the list is the earlier one.
+* Without `operation` the button only closes the window, and the entries are values for the next steps.
+
+A button whose command writes is not offered in a record that is only read, nor to a user who lacks a privilege of that operation.
+
+A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask` or `enter` ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
 
 ### Copies
 
