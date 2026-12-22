@@ -845,6 +845,16 @@ export class FormModel {
         }
     }
 
+    /**
+     * Whether the answer is the one with which the package begins every new record, for example "not discussed". It says nothing
+     * about the patient until somebody chooses another one, and nobody can tell later who gave it.
+     */
+    isDefault(cell) {
+        if (cell.row || cell.value === null) return false;
+        const mirrors = this.#others(cell).filter(({relation}) => relation === 'mirror').flatMap(({others}) => others);
+        return list(this.data.behaviour?.prefill).some(({item, value}) => [cell, ...mirrors].some(({id}) => id === item) && sameValue(cell.value, cell.valueOf(answer(textOf(cell.question, this.value(value))))));
+    }
+
     /** The other answers of every choice of a question, in the same row. */
     #others(cell) {
         return list(this.choices.get(cell.id)).map(({relation, members}) =>

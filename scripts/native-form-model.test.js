@@ -157,6 +157,20 @@ describe('answers in the browser and on the server', () => {
         assert.deepEqual(mixed.effectOf(mixed.cell('a1'), model.answer('true')).replaced.map(({id}) => id), ['a2', 'a3'], 'to choose one of several stored answers takes the others away');
     });
 
+    it('knows an answer with which every new record begins, whoever has given it, and its copy in a mirrored choice', () => {
+        const form = open({questions: {a: 'boolean', b: 'boolean', aAgain: 'boolean', unit: 'string', size: 'decimal', free: 'string'}, groups: {lines: {items: {word: 'string'}}},
+            values: {a: VALUE('true'), aAgain: VALUE('true'), unit: VALUE('kg'), size: VALUE('2.0'), free: VALUE('kg')}, rows: {lines: [{key: '1', values: {word: VALUE('kg')}}]},
+            behaviour: {prefill: [{item: 'a', value: true}, {item: 'unit', value: 'kg'}, {item: 'size', value: 2}, {item: 'b', value: true}], choices: [{members: ['a', 'aAgain'], relation: 'mirror'}, {members: ['a', 'b']}]}});
+        const defaults = () => [...form.everyCell()].filter(cell => form.isDefault(cell)).map(({id}) => id);
+        assert.deepEqual(defaults(), ['a', 'aAgain', 'unit', 'size']);
+        enter(form, 'b', 'true');
+        enter(form, 'unit', 'lb');
+        enter(form, 'size', '2.5');
+        assert.deepEqual(defaults(), ['b']);
+        enter(form, 'unit', null);
+        assert.deepEqual(defaults(), ['b'], 'an empty box is no answer of anybody');
+    });
+
     it('still checks a row that was added in this window after a save gave it another key', () => {
         const checks = [{id: 'high', items: ['weight'], valid: {le: [{item: 'weight'}, 10]}, on: ['complete'], scope: 'edited', message: 'm'},
             {id: 'few', items: ['weight', 'size'], valid: {gt: [{countRows: ['visits']}, 5]}, on: ['complete'], scope: 'edited', message: 'm'}];

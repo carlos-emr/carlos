@@ -370,7 +370,7 @@ export class Commands {
             await inform([say('replace.locked'), names(locked, cell => view.nameOf(cell))]);
             return false;
         }
-        const isAnswer = cell => cell.value !== false || !model.isOption(cell) && !view.isUnticked(cell);
+        const isAnswer = cell => !model.isDefault(cell) && (cell.value !== false || !model.isOption(cell) && !view.isUnticked(cell));
         const replaced = new Set(effects.flatMap(effect => effect.replaced).filter(isAnswer));
         return !replaced.size || await confirm([view.wording(message, scope), say('replace.answers', {count: replaced.size}), names(replaced, cell => view.sentenceOf(cell))],
             {accept: say('answer.yes'), refuse: say('answer.no')});

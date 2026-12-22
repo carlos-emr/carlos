@@ -919,6 +919,17 @@ describe('commands of a package', () => {
             assert.deepEqual([await ticked(page), await values(page, 'guide', 'homeTown'), await dialog(page).count()], [['bootsLow', 'marked', 'markedAgain'], ['FAKE Ash', 'FAKE town'], 0]);
         });
 
+        it('does not count an answer with which the package begins every new record, in a saved record either', async () => {
+            const begins = data => { data.behaviour.prefill = [{item: 'bootsNone', value: true}, {item: 'homeTown', value: 'FAKE town'}]; };
+            const page = await opened({bootsLow: true, guide: 'FAKE Ash', homeTown: 'FAKE village'}, {bootsNone: 'true', homeTown: 'FAKE town'}, {change: begins});
+            await button(page, 'FAKE column').click();
+            await eventualValue(page, 'startTime', '10:00');
+            assert.deepEqual([await ticked(page), await values(page, 'guide', 'homeTown'), await dialog(page).count()], [['bootsLow'], ['FAKE Ash', 'FAKE village'], 0]);
+            const other = await opened({bootsLow: true, homeTown: 'FAKE village'}, {bootsHigh: 'true', homeTown: 'FAKE town'}, {change: begins});
+            await button(other, 'FAKE column').click();
+            assert.deepEqual(await listed(other), ['High boots: ticked'], 'what somebody has recorded instead counts');
+        });
+
         it('changes nothing when one of its questions is locked, and names it', async () => {
             const page = await opened({guide: 'FAKE Ash', summary: 'FAKE sum', homeTown: 'FAKE town'}, {sealed: 'true', summary: 'FAKE old', homeTown: 'FAKE other'});
             await button(page, 'FAKE column').click();
