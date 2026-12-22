@@ -24,6 +24,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.one;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
@@ -123,8 +124,9 @@ class RecordOpenerUnitTest {
         assertThat(texts(opened)).containsExactly("The chart value for FAKE phone has 16 characters, and the form can save 12. Shorten it before you save.",
                 "The chart has more text than this form can save. The text was shortened for the record: FAKE clinic.");
         assertThat(opened.links()).containsOnlyKeys("orders");
-        assertThat(site.refused(edit(opened.token())).issues()).extracting(FormRefusal.Issue::message)
-                .containsExactly("FAKE phone can have at most 12 characters and has 16 now.");
+        // Nobody has touched the box, and the refusal still names it. After it was shortened the form is saved.
+        assertThat(site.refused(edit(opened.token())).issues()).extracting(FormRefusal.Issue::item, FormRefusal.Issue::message)
+                .containsExactly(tuple("phone", "FAKE phone can have at most 12 characters and has 16 now."));
         assertThat(site.save(edit(opened.token()).set("phone", "555-123-4567")).record().answers().values()).containsEntry("phone", Answer.of("555-123-4567"));
     }
 
