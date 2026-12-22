@@ -64,7 +64,7 @@ class HostileNamesUnitTest {
     /** One place for each {@code column} of the schema. {@code H} is the hostile name. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '"', value = {"/source|'H'", "/record/id|'H'", "/record/patient|'H'", "/record/author/column|'H'", "/record/created/column|'H'",
-            "/record/edited/column|'H'", "/record/page|{'column':'H','codes':{'page-1':'1'}}", "/record/readOnlyWhen|{'column':'H','not':[]}", "/children/marks/owner|'H'",
+            "/record/edited/column|'H'", "/record/page|{'column':'H','codes':{'map':'1'}}", "/record/readOnlyWhen|{'column':'H','not':[]}", "/children/marks/owner|'H'",
             "/children/marks/patient|'H'", "/children/marks/match|{'H':1}", "/children/cells/key/0|'H'", "/children/cells/value|'H'", "/children/cells/id|'H'", "/children/cells/order|'H'",
             "/children/cells/author|'H'", "/children/cells/edited|'H'", "/fields/area/column|'H'", "/columns|{'H':{'set':'create','value':'2'}}", "/retained/0/column|'H'"})
     void shouldRefusePackage_forHostileName(String place, String value) {
@@ -121,7 +121,7 @@ class HostileNamesUnitTest {
     /** Every cited name is looked up, so that a statement can only have names that the database itself has given. */
     @Test
     void shouldRefuseLayout_forEachCitedColumnThatIsMissing() throws Exception {
-        SamplePackage.of("shape-map").set("storage", "/record/readOnlyWhen", "{'column':'locked','not':[]}").set("storage", "/record/page", "{'column':'page_name','codes':{'page-1':'1'}}")
+        SamplePackage.of("shape-map").set("storage", "/record/readOnlyWhen", "{'column':'locked','not':[]}").set("storage", "/record/page", "{'column':'page_name','codes':{'map':'1'}}")
                 .set("storage", "/children/cells/id", "'cell_id'").set("storage", "/children/cells/order", "'cell_order'").set("storage", "/children/cells/author", "'cell_author'")
                 .set("storage", "/children/cells/edited", "'cell_edited'").write(directory);
         FormPlan plan = SamplePackage.compiler().compile(directory);

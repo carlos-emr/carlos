@@ -214,7 +214,7 @@ class AnswerColumnUnitTest {
 
         for (String text : new String[] {" 90", "90\t", "90\n", "90\u00A0", "9 0"}) {
             assertThat(fixed.write(Answer.of(text))).isEqualTo(Cell.of(text));
-            assertThat(fixed.makes(Answer.of(text), Answer.of(text.strip()), true)).as(text).isFalse();
+            assertThat(fixed.makes(Answer.of(text), Answer.of("90"), true)).as(text).isFalse();
         }
         assertThat(fault(fixed, "9 0 1")).isEqualTo(Reason.TOO_LONG);
         assertThat(variable.write(Answer.of("90 "))).isEqualTo(Cell.of("90 "));
