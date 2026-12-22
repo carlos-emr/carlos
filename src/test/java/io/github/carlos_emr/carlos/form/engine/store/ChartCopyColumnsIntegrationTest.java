@@ -177,7 +177,7 @@ class ChartCopyColumnsIntegrationTest {
                 if (!format.rows().equals("DYNAMIC")) database.sql("ALTER TABLE " + FAKE + " CONVERT TO CHARACTER SET " + format.characters() + ", ENGINE=" + format.engine() + " ROW_FORMAT=" + format.rows());
                 database.sql("SET SESSION innodb_strict_mode = " + (format.isStrict() ? "ON" : "OFF"));
                 try {
-                    int before = fullRow(format.text());
+                    int before = fullRow(table, format.text());
                     var kept = columns(FAKE, "CONCAT_WS('|', " + KEPT + ")");
                     var types = columns(FAKE, "COLUMN_TYPE");
                     var row = database.bytes(FAKE, "ID = " + before);
@@ -190,7 +190,7 @@ class ChartCopyColumnsIntegrationTest {
                     assertThat(columns(FAKE, "CONCAT_WS('|', " + KEPT + ")")).isEqualTo(kept);
                     assertThat(database.bytes(FAKE, "ID = " + before)).isEqualTo(row);
                     assertThat(database.one("SELECT CONCAT(ENGINE, ' ', ROW_FORMAT) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?", FAKE)).isEqualToIgnoringCase(format.engine() + " " + format.rows());
-                    int after = fullRow(format.text());
+                    int after = fullRow(table, format.text());
                     for (var column : COPIES.get(table).entrySet()) {
                         assertThat(database.one("SELECT CHAR_LENGTH(" + column.getKey() + ") FROM " + FAKE + " WHERE ID = ?", after)).isEqualTo("" + length(column.getValue()));
                     }
@@ -207,10 +207,10 @@ class ChartCopyColumnsIntegrationTest {
         database.tables.forget();
     }
 
-    private int fullRow(String character) {
+    private int fullRow(String table, String character) {
         var lengths = columns(FAKE, "IF(DATA_TYPE IN ('char', 'varchar'), CHARACTER_MAXIMUM_LENGTH, 0)");
         var texts = lengths.keySet().stream().filter(column -> !lengths.get(column).equals("0")).toList();
-        assertThat(texts).hasSizeGreaterThan(10);
+        assertThat(texts).as(table).containsAll(COPIES.get(table).keySet());
         return database.sql("INSERT INTO " + FAKE + " (demographic_no, `" + String.join("`, `", texts) + "`) SELECT ?, "
                 + String.join(", ", texts.stream().map(column -> "REPEAT('" + character + "', " + lengths.get(column) + ")").toList()), PATIENT);
     }
@@ -221,6 +221,9 @@ class ChartCopyColumnsIntegrationTest {
         int first = 1;
         for (String table : tables()) {
             old(table);
+            // Two of the forms spell the number in another way and do not say who saved them. The plan of this test is the same for all.
+            if (columns(FAKE, "COLUMN_TYPE").containsKey("id")) database.sql("ALTER TABLE " + FAKE + " RENAME COLUMN id TO ID, ADD COLUMN provider_no varchar(10) DEFAULT NULL");
+            database.tables.forget();
             database.sql("ALTER TABLE " + FAKE + " AUTO_INCREMENT = " + first);
             first += 100;
             var ordinary = new LinkedHashMap<>(ORDINARY);
