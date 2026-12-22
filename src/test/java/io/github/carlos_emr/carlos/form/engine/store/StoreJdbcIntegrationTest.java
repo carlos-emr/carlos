@@ -21,6 +21,9 @@ package io.github.carlos_emr.carlos.form.engine.store;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.spy;
 
 import java.util.Arrays;
 import java.util.List;
@@ -62,6 +65,21 @@ class StoreJdbcIntegrationTest {
 
     private String rows() {
         return database.one("SELECT COUNT(*) FROM formFakeNarrow");
+    }
+
+    /** Another request forgets the lists of columns when its save has failed. That can happen at any moment, also between the reading of a list and its use. */
+    @Test
+    void shouldFindTable_whenListIsForgottenMeanwhile() {
+        var jdbc = spy(database.jdbc);
+        var tables = new LiveTableLoader(jdbc);
+        doAnswer(call -> {
+            var read = call.callRealMethod();
+            tables.forget();
+            return read;
+        }).when(jdbc).read(any());
+
+        assertThat(tables.find("formFakeNarrow")).hasValueSatisfying(table -> assertThat(table.columns()).containsOnlyKeys("id", "short_text", "small", "exact", "day", "kind", "required"));
+        assertThat(tables.find("formFakeNowhere")).isEmpty();
     }
 
     @Test

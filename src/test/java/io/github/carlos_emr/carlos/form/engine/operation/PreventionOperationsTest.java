@@ -36,6 +36,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
@@ -75,10 +76,11 @@ class PreventionOperationsTest {
     private final PreventionCatalogue catalogue = mock(PreventionCatalogue.class);
     private final ProviderDao providers = mock(ProviderDao.class);
     private final WorkFlowDao episodes = mock(WorkFlowDao.class);
+    private final PartialDateDao partialDates = mock(PartialDateDao.class);
     private final ChartDetailLoader details = mock(ChartDetailLoader.class);
     private final io.github.carlos_emr.carlos.provider.model.PreventionManager warnings = mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class);
     private final FormOperation list = new PreventionListOperation(fixture.security, stored, catalogue, providers, details);
-    private final FormOperation append = new PreventionAppendOperation(fixture.security, manager, catalogue, providers, episodes, warnings);
+    private final FormOperation append = new PreventionAppendOperation(fixture.security, manager, catalogue, providers, episodes, partialDates, warnings);
     private final FormOperation retire = new PreventionRetireOperation(fixture.security, stored, episodes, warnings);
     private MockedStatic<LogAction> audit;
 
@@ -260,6 +262,43 @@ class PreventionOperationsTest {
         assertThat(added.isNever()).isTrue();
         assertThat(added.getProviderNo()).isEqualTo("202");
         assertThat(Row.day(added.getNextDate())).isEqualTo(LocalDate.of(2027, 3, 1));
+    }
+
+    private void addWith(String name, Object date) throws Exception {
+        fixture.write(append, Map.of("type", "PAP", "status", "external", "provider", "101", name, date));
+    }
+
+    /** The rows of AddPreventionData for the same texts. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"2015, 2015-01-01, YYYY", "2015-03, 2015-03-01, YYYY-MM", "' 2015-12 ', 2015-12-01, YYYY-MM", "1900, 1900-01-01, YYYY",
+        "2015-03-01, 2015-03-01, none", "2016-02-29, 2016-02-29, none"})
+    void shouldStoreWhatIsKnown_ofTheDate(String text, LocalDate day, String format) throws Exception {
+        addWith("dateText", text);
+
+        assertThat(Row.day(added().getPreventionDate())).isEqualTo(day);
+        if (format == null) {
+            verifyNoInteractions(partialDates);
+        } else {
+            var stored = ArgumentCaptor.forClass(PartialDate.class);
+            verify(partialDates).persist(stored.capture());
+            assertThat(stored.getValue()).extracting(PartialDate::getTableName, PartialDate::getTableId, PartialDate::getFieldName, PartialDate::getFormat)
+                    .containsExactly(4, 77, 7, format);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2015-3", "2015/03", "2015-13", "2015-00", "2015-02-29", "2015-03-1", "2015-03-01 10:00", "15-03", "03/2015", "1899", "0015", "+201", "-015-03", "soon", "2015-"})
+    void shouldRefuseDate_whichTheOriginalRefuses(String text) {
+        assertThatThrownBy(() -> addWith("dateText", text)).isInstanceOf(OperationFailure.class).hasMessageContaining("date of a prevention").hasMessageNotContaining(text);
+        verifyNoInteractions(manager, partialDates);
+    }
+
+    @Test
+    void shouldTakeOneDate_neverTwoOrAnEmptyOne() {
+        assertThatThrownBy(() -> addWith("dateText", " ")).isInstanceOf(OperationFailure.class).hasMessageContaining("dateText has no value");
+        assertThatThrownBy(() -> fixture.write(append, Map.of("type", "PAP", "status", "given", "provider", "101", "date", LocalDate.of(2015, 3, 1), "dateText", "2015")))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(manager, partialDates);
     }
 
     @Test

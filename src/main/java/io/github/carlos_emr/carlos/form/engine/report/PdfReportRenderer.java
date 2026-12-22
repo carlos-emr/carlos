@@ -101,7 +101,7 @@ public class PdfReportRenderer implements ReportRenderer {
         }
         List<Located> all = source.at("sheets").items();
         List<Located> chosen = chosen(report, request, all, values);
-        var printed = new PrintedAnswers(plan, request.answers(), request.remarks());
+        var printed = new PrintedAnswers(plan, request.answers(), Contradictions.remarks(values, request));
         var watermarks = new ArrayList<String>();
         if (request.unsaved()) watermarks.add(values.word("unsaved"));
         if (source.flag("sampleMark", false)) watermarks.add(values.word("sample"));
@@ -207,7 +207,8 @@ public class PdfReportRenderer implements ReportRenderer {
             throw new ReportRefused(values.word("noRoom", named), List.copyOf(continuation.refused));
         }
         for (ReportRequest.Kept value : request.undisplayed()) {
-            if (!value.details()) kept.add(new Continuation.Entry("", Objects.requireNonNullElse(value.label(), ""), NO_DATE.matcher(value.text()).matches() ? values.word("noDate") : value.text()));
+            String text = ReportValues.trimmed(value.text());
+            if (!value.details() && !text.isEmpty()) kept.add(new Continuation.Entry("", Objects.requireNonNullElse(value.label(), ""), NO_DATE.matcher(text).matches() ? values.word("noDate") : text));
         }
         var remarks = new ArrayList<>(continuation.notes.stream().map(note -> new Continuation.Entry("", "", note)).toList());
         printed.openRemarks().forEach((cell, words) -> {

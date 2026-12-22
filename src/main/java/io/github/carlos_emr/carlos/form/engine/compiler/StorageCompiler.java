@@ -100,13 +100,13 @@ final class StorageCompiler {
             boolean isText = value.type() == ValueType.TEXT && (codec == null || Set.of(Codec.TEXT, Codec.CODE, Codec.OPAQUE).contains(codec));
             int longest = isText ? longest(column.at("value").node()) : 0;
             if (longest == UNLIMITED) {
-                // Nobody sees this value, so the clinician could neither save the form for a patient with a long name nor shorten it.
+                // Nobody can edit this value, so the clinician could neither save the form for a patient with a long name nor shorten it.
                 throw column.at("value").error(Code.COVERAGE, "needs \"slice\" with the length of the column, because a longer text stops every save");
             }
             columns.put(column.key(), new FixedColumn(column.key(), "revision".equals(column.text("set", null)), value, codec, longest));
         }
         return new Storage(backend, storage.text("source", null), record, Collections.unmodifiableMap(children), Collections.unmodifiableMap(fields),
-                Collections.unmodifiableMap(columns), retained(reserved), storage.flag("xmlArchive", false));
+                Collections.unmodifiableMap(columns), retained(reserved, columns.keySet()), storage.flag("xmlArchive", false));
     }
 
     /**
@@ -315,17 +315,28 @@ final class StorageCompiler {
         };
     }
 
-    private List<Retained> retained(Set<String> reserved) throws SpecException {
+    /** @param set columns that a save sets by itself. The package can name them too, for a label, a default or another list */
+    private List<Retained> retained(Set<String> reserved, Set<String> set) throws SpecException {
         var result = new ArrayList<Retained>();
+        // The entry of the package comes later and replaces this one for its sources.
+        for (var column : storage.at("columns").entries()) {
+            result.add(new Retained(column.key(), null, KeptGroup.DETAILS, Set.of(), constant(column.at("value").node())));
+        }
         for (var column : storage.at("retained").entries()) {
             String name = column.text("column", null);
             var sources = Collections.unmodifiableSet(column.texts("sources"));
             // A column can have a question in one shape of the source and none in another.
             boolean owned = owners.getOrDefault(name, List.of()).stream()
                     .anyMatch(field -> field.sources().isEmpty() || sources.isEmpty() || !Collections.disjoint(field.sources(), sources));
-            if (reserved.contains(name) || owned) throw column.at("column").error(Code.REFERENCE, "\"" + name + "\" has another purpose already");
+            if (reserved.contains(name) && !set.contains(name) || owned) throw column.at("column").error(Code.REFERENCE, "\"" + name + "\" has another purpose already");
             result.add(new Retained(name, check.message(column.at("label"), check.scope()), KeptGroup.of(column.node()), sources, column.text("default", null)));
         }
         return List.copyOf(result);
+    }
+
+    /** Stored text of a value that is the same in every record and therefore says nothing about one, null for every other value. */
+    private static String constant(JsonNode value) {
+        if (value.isBoolean()) return value.booleanValue() ? "1" : "0";
+        return value.isValueNode() && !value.isNull() ? value.asText() : null;
     }
 }

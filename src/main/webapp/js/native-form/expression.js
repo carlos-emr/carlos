@@ -326,14 +326,14 @@ function addMonths(date, months) {
     return Day.of(year, month, Math.min(date.day, monthLength(year, month)));
 }
 
-/** Completed units. An anniversary that a shorter month lacks falls on its last day. */
+/** Completed units. A birthday that a month lacks falls on the first day of the next one: born on 29 February, a year older on 1 March. */
 function age(birth, on, unit) {
     const days = epochDay(on) - epochDay(birth);
     if (days < 0) return null;
     if (unit === 'days') return whole(days);
     if (unit === 'weeks') return whole(Math.floor(days / 7));
     let months = (on.year - birth.year) * 12 + on.month - birth.month;
-    if (on.day < Math.min(birth.day, monthLength(on.year, on.month))) months--;
+    if (on.day < birth.day) months--;
     return whole(unit === 'months' ? months : Math.floor(months / 12));
 }
 

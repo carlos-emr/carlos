@@ -125,8 +125,10 @@ final class ChartPlot {
         return (label.isBlank() ? name : label) + " " + text;
     }
 
+    /** The value counts and not its zeros: 0.1250 that somebody wrote comes out of a calculation as 0.125 and is still not rounded. */
     private boolean isRecorded(BigDecimal number, Located coordinate, ReportContext scope) {
-        return answers(coordinate).stream().anyMatch(item -> number.equals(scope.item(item)));
+        return answers(coordinate).stream().map(scope::item)
+                .anyMatch(answer -> answer instanceof BigDecimal recorded && recorded.compareTo(number) == 0);
     }
 
     /** Whether every answer that a coordinate needs is recorded, though it may give no place on the chart, like the word "unknown" for a weight. */

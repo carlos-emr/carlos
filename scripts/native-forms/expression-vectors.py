@@ -290,8 +290,16 @@ VECTORS = [
     (op.addYears(day("2024-02-29"), -4), "2020-02-29"), (op.addYears(item("d"), 2147483647), MISSING), (op.addDays(item("d"), 2147483648), MISSING),
     (op.days(day("2024-02-28"), day("2024-03-01")), "2"), (op.days(item("d"), day("2026-01-01")), "-30"),
     (op.days(day("0001-01-01"), day("1970-01-01")), "719162"),
-    (op.age({"fact": "patient.birthDate"}, day("2026-02-28"), "years"), "46"), (op.age({"fact": "patient.birthDate"}, day("2026-02-27"), "years"), "45"),
-    (op.age(day("2026-01-31"), day("2026-02-28"), "months"), "1"), (op.age(day("2026-01-31"), day("2026-03-30"), "months"), "1"),
+    (op.age({"fact": "patient.birthDate"}, day("2026-02-28"), "years"), "45"), (op.age({"fact": "patient.birthDate"}, day("2026-03-01"), "years"), "46"),
+    # Somebody born on 29 February is a year older on 1 March when the year has no such day, as on the original pages. Months follow the same rule.
+    *((op.age(day(birth), day(on), unit), count) for birth, on, years, months in [
+        ("1964-02-29", "2026-02-28", "61", "743"), ("1964-02-29", "2026-03-01", "62", "744"),
+        ("1964-02-29", "2024-02-28", "59", "719"), ("1964-02-29", "2024-02-29", "60", "720"), ("1964-02-29", "2024-03-01", "60", "720"),
+        ("2024-02-29", "2025-02-28", "0", "11"), ("2024-02-29", "2025-03-01", "1", "12"), ("2024-02-29", "2026-02-28", "1", "23"),
+        ("2024-02-29", "2024-03-28", "0", "0"), ("2024-02-29", "2024-03-29", "0", "1"), ("2025-02-28", "2028-02-28", "3", "36"),
+    ] for unit, count in (("years", years), ("months", months))),
+    (op.age(day("2026-01-31"), day("2026-02-28"), "months"), "0"), (op.age(day("2026-01-31"), day("2026-03-01"), "months"), "1"),
+    (op.age(day("2026-01-31"), day("2026-03-30"), "months"), "1"), (op.age(day("2026-01-31"), day("2026-03-31"), "months"), "2"),
     (op.age(day("2026-01-31"), day("2026-02-27"), "months"), "0"), (op.age(day("2026-01-01"), day("2026-01-14"), "weeks"), "1"),
     (op.age(day("2026-01-01"), day("2026-01-01"), "days"), "0"), (op.age(day("2026-01-02"), day("2026-01-01"), "days"), MISSING),
     (op.format(item("d"), "yyyy/MM/dd"), "2026/01/31"), (op.format(day("2006-03-04"), "d-M-yy"), "4-3-06"),
@@ -686,19 +694,17 @@ calculation("age by month and day", {"birth": DATE, "today": DATE}, op.if_(op.le
 
 
 def completed_months(birth, today):
-    """Text of years and months. A birthday on a day that the month lacks falls on its last day."""
+    """Text of years and months. A birthday on a day that the month lacks falls on the first day of the next one."""
     if None in (birth, today) or birth > today:
         return None
-    first_of_next = date(today.year + today.month // 12, today.month % 12 + 1, 1)
-    last_day = (first_of_next - timedelta(1)).day
-    months = (today.year - birth.year) * 12 + today.month - birth.month - (today.day < min(birth.day, last_day))
+    months = (today.year - birth.year) * 12 + today.month - birth.month - (today.day < birth.day)
     return "{} years {} months".format(*divmod(months, 12))
 
 
 months = op.age(item("birth"), item("today"), "months")
 calculation("age in completed years and months", {"birth": DATE, "today": DATE},
             op.if_(op.answered(months), op.concat(op.text(op.idiv(months, 12)), " years ", op.text(op.mod(months, 12)), " months"), None), completed_months,
-            AGES + [(on("2026-01-31"), on("2026-02-28")), (on("2026-01-31"), on("2026-03-30"))])
+            AGES + [(on("2026-01-31"), on("2026-02-28")), (on("2026-01-31"), on("2026-03-01")), (on("2026-01-31"), on("2026-03-30"))])
 
 
 def chart_age(birth, today):

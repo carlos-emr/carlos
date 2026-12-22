@@ -577,6 +577,17 @@ class PdfReportRendererUnitTest {
             }
         }
 
+        /** A column without a question can hold the same indentation. */
+        @Test
+        void shouldNotListAStoredValue_ofWhiteSpaceOnly() throws Exception {
+            var form = sheet("{kind: 'text', value: {item: 'name'}, x: 50, y: 700}");
+            var blank = new ReportRequest.Kept("Other test", "\t\t\t\t\t\r\n\t\t\t\t\t", false);
+            var text = new ReportRequest.Kept("Last test", " FAKE-Iron \n", false);
+            assertThat(PrintedPdf.pages(renderer.render(form.request("r", null, Map.of("name", "FAKE-Doe"), List.of(blank), false, "en")))).hasSize(1);
+            assertThat(PrintedPdf.pages(renderer.render(form.request("r", null, Map.of("name", "FAKE-Doe"), List.of(blank, text), false, "en")))).hasSize(2).last().asString()
+                    .contains("Last test FAKE-Iron").doesNotContain("Other test");
+        }
+
         /** Four lines fit at the smallest size, a fifth empty one would not. */
         @Test
         void shouldTakeNoRoom_forWhiteSpaceAroundAText() throws Exception {
@@ -1082,6 +1093,24 @@ class PdfReportRendererUnitTest {
             assertThat(pages(report("sheets: [{id: 'a'}]"), Map.of("drugs", List.of(Map.of("drug", "FAKE-A"))), cell)).hasSize(1).first().asString().contains("(" + WORDS + ")");
         }
 
+        /** The earlier program let a record keep both. Each one is marked, and the paper says that they contradict each other. */
+        @Test
+        void shouldPrintBothMarks_ofAChoiceThatExcludesOne() throws Exception {
+            String choices = "{format: 1, choices: [{members: ['well', 'smokes']}, {members: ['well', 'spare'], mirror: true}], reports: {r: {title: 'FAKE report', sheets: [{id: 'a', %s}]}}}";
+            String questions = "{well: {type: 'boolean', text: 'Yes box'}, smokes: {type: 'boolean', text: 'No box'}, spare: {type: 'boolean', text: 'Copy'}}";
+            var marks = new ReportFixture(questions, choices.formatted("size: [600, 800], marks: [{kind: 'mark', when: {item: 'well'}, x: 50, y: 700}, {kind: 'mark', when: {item: 'smokes'}, x: 90, y: 700}, {kind: 'mark', when: {item: 'spare'}, x: 50, y: 600}]"), Map.of(), folder);
+            byte[] both = print(marks, Map.of("well", "true", "smokes", "true", "spare", "true"));
+            assertThat(PrintedPdf.pages(both).getFirst().split("\u2020", -1)).as("a sign at both marks and not at the copy").hasSize(3);
+            assertThat(PrintedPdf.pages(both)).hasSize(2).last().asString().contains("Yes box Yes \u2013 Contradicts: No box. Printed as recorded.", "No box Yes \u2013 Contradicts: Yes box. Printed as recorded.")
+                    .doesNotContain("Copy", "itself does not show");
+            for (var one : List.of(Map.<String, Object>of("well", "true", "smokes", "false", "spare", "true"), Map.<String, Object>of("smokes", "true"), Map.<String, Object>of())) {
+                assertThat(PrintedPdf.pages(print(marks, one))).hasSize(1).first().asString().doesNotContain("\u2020");
+            }
+            var body = new ReportFixture(questions, choices.formatted("body: [{kind: 'field', item: 'well'}, ' yes, ', {kind: 'field', item: 'smokes'}, ' no']"), Map.of(), folder);
+            assertThat(PrintedPdf.pages(print(body, Map.of("well", "true", "smokes", "true")))).singleElement().asString()
+                    .contains("\u2612 (Contradicts: No box. Printed as recorded.) yes", "\u2612 (Contradicts: Yes box. Printed as recorded.) no");
+        }
+
         @Test
         void shouldSignOnlyTheRow_thatIsMeant() throws Exception {
             var form = sheet("{kind: 'rows', from: {rows: 'drugs'}, step: -20, marks: [{kind: 'text', value: {item: 'dose'}, x: 50, y: 700}]}");
@@ -1519,6 +1548,11 @@ class PdfReportRendererUnitTest {
             // 50.1255 × 2.54 = 127.31877
             assertThat(PrintedPdf.pages(print(plot(AXES + series.formatted("{mul: [{item: 'weight'}, 2.54]}")), Map.of("weight", "50.1255")))).last().asString()
                     .contains("Height 127.32").doesNotContain("Height 127.31877");
+            // The zeros that somebody wrote stay. A calculation drops them, and its result is still the recorded number.
+            for (String recorded : List.of("50.500", "50.1250")) {
+                assertThat(PrintedPdf.pages(print(plot(AXES + series.formatted("{item: 'weight'}")), Map.of("weight", recorded)))).last().asString().contains("Height " + recorded + "\n");
+            }
+            assertThat(PrintedPdf.pages(print(plot(AXES + series.formatted("{mul: [{item: 'weight'}, 1]}")), Map.of("weight", "50.1250")))).last().asString().contains("Height 50.125\n");
         }
 
         @Test

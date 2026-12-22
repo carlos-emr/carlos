@@ -81,7 +81,7 @@ final class ReportValues {
         return context.unread().asked();
     }
 
-    /** One of the engine's own phrases in the language of the form. */
+    /** One of the engine's own phrases in the language of the form. A key without a phrase is a mistake of the engine and stops the print. */
     String word(String key, Object... arguments) {
         return new MessageFormat(words.getString(key), locale).format(arguments);
     }

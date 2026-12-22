@@ -381,6 +381,21 @@ class RecordOpenerUnitTest {
         assertThat(site.open(FORM, "2").initial()).isEmpty();
     }
 
+    /** A package need not say it twice. The names of the chart stand on a new form as well, and are saved with it. */
+    @Test
+    void shouldFillALiveAnswer_ofANewRecordToo() throws FormRefusal {
+        site.install("""
+                {"id": "fake-order", "pages": [{"items": [{"id": "name", "type": "string", "text": "FAKE name", "readOnly": true}, {"id": "note", "type": "text", "text": "FAKE note"}]}],
+                 "behaviour": {"live": [{"item": "name", "value": {"fact": "patient.name"}}]}}
+                """);
+
+        OpenedForm opened = site.open(FORM, "new");
+
+        assertThat(opened.initial()).isEqualTo(values("name", "FAKE-Smith"));
+        assertThat(opened.waiting()).isEmpty();
+        assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).containsEntry("name", Answer.of("FAKE-Smith"));
+    }
+
     /** A part of a health number is the number of somebody else, and so is the one that the patient had before. */
     @Test
     void shouldLeaveANumberOut_whenTheBoxCannotHoldAllOfIt() throws FormRefusal {

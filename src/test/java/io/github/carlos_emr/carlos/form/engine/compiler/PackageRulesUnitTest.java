@@ -265,6 +265,9 @@ class PackageRulesUnitTest {
             /commands/addEntry/steps/0/sections/0/fields/0/value | {'var': 'entry', 'field': 'provider'} | REFERENCE | /commands/addEntry/steps/0/sections/0/fields/0/value/var | entry
             /commands/addEntry/steps/0/sections/0/fields/1/value | 'soon' | TYPE |  | date
             /commands/addEntry/steps/0/sections/0/fields/1/maxLength | 5 | SCHEMA |  | has no meaning for a field of the type date
+            /commands/addEntry/steps/0/sections/0/fields/1/type | 'partialDate' | TYPE | /commands/addEntry/steps/0/sections/0/fields/1/value | text
+            /commands/addEntry/steps/0/sections/0/fields/1 | {'id': 'date', 'label': 'x', 'type': 'partialDate', 'value': {'text': {'fact': 'today'}}} | TYPE | /commands/addEntry/steps/0/input/date | date
+            /commands/addEntry/steps/0/sections/0/fields/1 | {'id': 'date', 'label': 'x', 'type': 'partialDate', 'maxLength': 10} | SCHEMA | /commands/addEntry/steps/0/sections/0/fields/1/maxLength | has no meaning for a field of the type partialDate
             /commands/addEntry/steps/0/sections/0/fields/1/options | [{'label': 'x', 'value': 'x'}] | SCHEMA |  | has no meaning for a field of the type date
             /commands/addEntry/steps/0/sections/1/fields/1/required | true | SCHEMA |  | has no meaning for a field of the type boolean
             /commands/addEntry/steps/0/sections/0/fields/3 | {'id': 'x', 'label': 'x', 'type': 'choice'} | SCHEMA |  | needs "options" or "from"
