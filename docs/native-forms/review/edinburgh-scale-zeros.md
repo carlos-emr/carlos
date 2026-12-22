@@ -26,7 +26,9 @@ one had no answer at question 10, the newer one said “Never”.
 | CARLOS, original forms | Run in both editions: it became 0, “Never” | Run in both editions: it became 0, “Never” | Run in both editions: ten times 0 |
 | OSCAR Pro | Read only, the same code | Read only, the same code | Read only, the same code |
 
-The runs were made with a made-up patient. The database was not set to strict checking.
+The runs were made with a made-up patient. The database was not set to strict checking. With strict checking, OSCAR 19
+stopped with an error page instead: a record with an open question could not be saved a second time. So if your records with
+open questions were saved more than once, your database was not set to strict checking, and this notice concerns you.
 
 ## How to find the records
 
