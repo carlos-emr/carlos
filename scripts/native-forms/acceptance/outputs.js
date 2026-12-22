@@ -57,19 +57,18 @@ function compareWords(a, b, tolerance = 3, near = 20) {
     const distance = (p, q) => p.page !== q.page ? 1e4 * Math.abs(p.page - q.page) : Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y));
     const nearest = word => (waiting.get(word.text) || []).reduce((best, c) => !best || distance(word, c) < distance(word, best) ? c : best, null);
     const take = word => { const list = waiting.get(word.text); return list.splice(list.indexOf(word), 1)[0]; };
-    // Words in their own place are paired first, so that one moved word does not displace every equal word after it.
-    const rest = a.words.filter(word => { const same = nearest(word); if (!same || distance(word, same) > tolerance) return true; take(same); return false; });
-    for (const word of rest) {
-        const other = nearest(word);
-        if (other) { take(other); result[distance(word, other) <= near ? 'shifted' : 'moved'].push({...word, toPage: other.page, toX: other.x, toY: other.y}); }
-        else result.missing.push(word);
-    }
-    result.extra = [...waiting.values()].flat();
-    result.missing = result.missing.filter(word => {
-        const other = result.extra.find(e => distance(word, e) <= (Math.min(word.text.length, e.text.length) > 2 ? near : 2 * tolerance) && (word.text.startsWith(e.text) || e.text.startsWith(word.text)));
-        if (other) { result.extra.splice(result.extra.indexOf(other), 1); result.cut.push({...word, toText: other.text}); }
+    const pair = (words, isPair, found) => words.filter(word => { const other = nearest(word); if (!other || !isPair(distance(word, other))) return true; take(other); found(word, other); return false; });
+    const to = (word, other) => ({...word, toPage: other.page, toX: other.x, toY: other.y});
+    // Words in their own place are paired first, so that one moved word does not displace every equal word after it; words from far away come last.
+    let rest = pair(a.words, d => d <= tolerance, () => {});
+    rest = pair(rest, d => d <= near, (word, other) => result.shifted.push(to(word, other)));
+    rest = rest.filter(word => {
+        const other = [...waiting.values()].flat().find(e => distance(word, e) <= (Math.min(word.text.length, e.text.length) > 2 ? near : 2 * tolerance) && (word.text.startsWith(e.text) || e.text.startsWith(word.text)));
+        if (other) { take(other); result.cut.push({...word, toText: other.text}); }
         return !other;
     });
+    result.missing = pair(rest, () => true, (word, other) => result.moved.push(to(word, other)));
+    result.extra = [...waiting.values()].flat();
     return result;
 }
 

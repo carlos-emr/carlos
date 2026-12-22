@@ -334,6 +334,12 @@ test('a numbered correction counts only if the new form holds exactly the answer
     assert.deepEqual([result().status, result().findings.map(f => f.differenceId)], ['fail', [undefined]]);
 });
 
+test('a rule for a place on paper takes only the words that stand there', () => {
+    const word = (text, y) => ({page: 1, x: 100, y, text}), rules = [{id: 'COR-1', programs: ['old'], checks: ['print'], at: [[1, 90, 200, 50, 60]]}];
+    const marked = applyIntended([{check: 'print', kind: 'words-missing', actual: {count: 3, words: [word('second', 55), word('line', 55), word('dose', 300)]}}], {workflow: 'F01', programs: ['old']}, rules);
+    assert.deepEqual(marked.map(f => [f.differenceId, f.actual.words.map(w => w.text)]), [['COR-1', ['second', 'line']], [undefined, ['dose']]]);
+});
+
 test('an answer counts as kept on a page that nobody opened, if the page shows what is stored', () => {
     const page = {pages: {two: {reopened: {day: '22/12/2026'}}}, record: {row: {day: '2026-12-22'}}}, other = {...page, record: {row: {day: '2026-07-15'}}};
     assert.equal(checks.heldAsTyped(page, 'reopened', 'day'), true);

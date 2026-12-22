@@ -113,8 +113,11 @@ function comparePages(one, other) {
         if (kind === 'words') {
             // Another spelling of the same word is listed apart, so that it cannot hide a word with another meaning.
             const [other, others] = [without(lost, added, sameWord), without(added, lost, sameWord)].map(words => words.filter(sameWord));
+            // An answer with a double quote ends the original markup early; what follows it stands on the page as text.
+            const isMarkup = word => /^(?:\/>|@oscar\.formDB|[^\s"]*")$/.test(word), behind = other.includes('/>') ? other.filter(isMarkup) : [];
             list('spelling', without(lost, other), without(added, others));
-            list('words', other, others);
+            list('markup', behind, []);
+            list('words', without(other, behind), others);
         } else list(kind, lost, added);
         const smaller = Math.min(before[kind].length, after[kind].length), larger = Math.max(before[kind].length, after[kind].length);
         isOther ||= larger > 0 && (before[kind].length - lost.length) * 2 < (smaller || larger);
