@@ -196,7 +196,7 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"", " "})
-    void shouldReopenFromThePostedStatus_whenTheStoredOneIsBlank(String stored) {
+    void shouldLeaveNoStatus_whenTheStoredOneIsBlank(String stored) {
         Appointment appointment = new Appointment();
         appointment.setStatus(stored);
         mockRequest.setParameter("status", "BS");
@@ -206,8 +206,8 @@ class BillingDeleteWithoutNo2ActionUnitTest extends CarlosUnitTestBase {
 
         assertThat(newAction().execute()).isEqualTo(ActionSupport.SUCCESS);
 
-        // As the BC unbill does: a blank status says no more than a missing one.
-        assertThat(appointment.getStatus()).isEqualTo("PS");
+        // The posted status is what a page showed earlier: it may not mark the visit signed or verified.
+        assertThat(appointment.getStatus()).isEmpty();
         assertThat(transactions.commits).isEqualTo(1);
     }
 
