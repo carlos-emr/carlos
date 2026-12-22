@@ -57,7 +57,7 @@
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/plot.js" integrity="sha384-KkW5k1Ik5Nk4+um+2qGQa/JL6YhC3lTfeA4zJmUZnE3ps6JP1+D/pBpO8WvlB0In">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/server.js" integrity="sha384-krvdVXwSE0TVnUYVYR/99fIscEOJukfEfx65HA9PiD6zcdWlFHEdfwRxENsFaCzO">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/session.js" integrity="sha384-RETqSdn8onVdduxr83b3NsBA6STXZeavSjX5GdptzBdhGJVo1iA8WHFlzNE4YSsQ">
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/view.js" integrity="sha384-v966AFIoYa2sacJCa6ykKuq0RXyqGvEckdI5MU87xRa/39P0F4IzlgxS2A2LyWsp">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/view.js" integrity="sha384-0lUfVi9693WKUKRihdrRGJC/aHcIHcDGdvtnG1eVH/ncSh8SwDdWS8X+ai6t5sox">
     <script type="module" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/runtime.js" integrity="sha384-aaZcjPzYe21WBXGQVK7YngzrUuAvXtQqMn1O0xzFtwmYiQilz6s1xNEWSy1YkOD5"></script>
 </head>
 <body class="native-form-page">

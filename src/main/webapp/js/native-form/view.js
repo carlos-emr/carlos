@@ -874,7 +874,7 @@ export class FormView {
             else if (!label.contains(main) && inputs[0] && !control.isMirror) label.htmlFor ||= inputs[0].id;
         }
         const target = kind === 'yesno' && option === undefined || inputs.length > 1 ? control.root : main;
-        const outside = labels.filter(label => !label.contains(main));
+        const outside = labels.filter(label => !label.contains(main) && hasWords(label));
         target.removeAttribute('aria-label');
         target.removeAttribute('aria-labelledby');
         if (own !== undefined) target.setAttribute('aria-label', this.wording(own, control.place));
@@ -885,7 +885,7 @@ export class FormView {
             if (!around?.closest('fieldset')?.querySelector('legend')) target.setAttribute('aria-label', say('answer.option', {question: this.nameOf(cell), option: words}));
         } else if (outside.length && (target !== inputs[0] || control.isMirror || outside.some(label => label.localName !== 'label')))
             target.setAttribute('aria-labelledby', outside.map(label => label.id ||= freeId('nf-label')).join(' '));
-        else if (cell.row || !around && !labels.length) target.setAttribute('aria-label', this.nameOf(cell));
+        else if (cell.row || ![...labels, around].some(label => label && hasWords(label))) target.setAttribute('aria-label', this.nameOf(cell));
         control.labels = [...labels, around].filter(Boolean);
     }
 
@@ -1389,3 +1389,10 @@ function hasNeighbours(element) {
 
 /** Whether a field shows only a part of its text. */
 const isCut = input => input.scrollHeight > input.clientHeight + 2 || input.scrollWidth > input.clientWidth + 2;
+
+/** Whether a label says something. Some only make the place beside a box react to a click, and what the control in it shows is no name. */
+function hasWords(label) {
+    const texts = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) if (texts.currentNode.data.trim() && !texts.currentNode.parentElement.closest('select, textarea, button, output, [role=radiogroup], .nf-own')) return true;
+    return label.querySelector('img[alt]:not([alt=""])') !== null;
+}

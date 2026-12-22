@@ -130,6 +130,17 @@ describe('questions and controls', () => {
         assert.deepEqual(names, [], 'every control has a name');
     });
 
+    it('calls a control by its question when its label has no words, whatever else is in it', async () => {
+        const data = pageData(directory('river-walk'));
+        const label = (item, ...items) => ({kind: 'element', tag: 'label', for: item, items});
+        data.layout.pages[0].items = [label('marked', ' ', {kind: 'field', item: 'marked'}, ' '), label('path', {kind: 'field', item: 'path'}), {kind: 'element', tag: 'p', items: [label('guide'), {kind: 'field', item: 'guide'}]},
+            label('hours', 'FAKE time ', {kind: 'field', item: 'hours'}), {kind: 'element', tag: 'p', items: [label('distance', 'FAKE way'), {kind: 'field', item: 'distance'}]}];
+        const page = await openData(data);
+        const {marked, path: way, guide} = data.questions;
+        for (const [role, name] of [['checkbox', marked.text], ['combobox', way.text], ['combobox', guide.text], ['textbox', 'FAKE time'], ['textbox', 'FAKE way']])
+            assert.equal(await page.getByRole(role, {name, exact: true}).count(), 1, name);
+    });
+
     it('shows markup in labels, wordings, mirrors and answers as the plain text that it is', async () => {
         const marked = place => `FAKE ${place} <b>bold</b><img src="nowhere" onerror="document.body.dataset.ran = 'yes'">`;
         const data = pageData(directory('kite-club'), {...KITE, record: {id: '7', isNew: false, page: 'crew'},
@@ -1726,6 +1737,27 @@ describe('words in the language of the reader', () => {
         return openData(data);
     };
 
+    it('name a button of a table with its question and its answer, because the word beside it says only the answer', async () => {
+        const data = pageData(directory('river-walk'));
+        // The words of the engine as CARLOS sends them.
+        const bundle = Object.fromEntries(fs.readFileSync(path.join(__dirname, '../../src/main/resources/oscarResources_fr.properties'), 'utf8').split('\n')
+            .filter(line => line.startsWith('form.engine.')).map(line => [line.slice(0, line.indexOf('=')), JSON.parse('"' + line.slice(line.indexOf('=') + 1).replaceAll('"', '\\"') + '"')]));
+        Object.assign(data.messages, bundle);
+        data.form.language = 'fr';
+        Object.assign(data.questions.wet, {text: 'FAKE Pluie ?'});
+        Object.assign(data.questions.path, {text: 'FAKE Chemin', options: [{code: 'G', display: 'Gravier'}, {code: 'B', display: 'Bois'}]});
+        const cell = (item, option) => ({kind: 'element', tag: 'td', items: [{kind: 'field', item, option}]});
+        const row = (...items) => ({kind: 'element', tag: 'tr', items});
+        const own = [{kind: 'element', tag: 'table', items: [{kind: 'element', tag: 'tbody', items: [
+            row({kind: 'element', tag: 'td', items: ['FAKE Pluie ?']}, cell('wet', 'yes'), cell('wet', 'no')), row({kind: 'element', tag: 'td', items: ['FAKE Chemin']}, cell('path', 'G'), cell('path', 'B'))]}]}];
+        data.layout.pages = [{id: 'walk', label: 'FAKE', items: own}];
+        for (const item of ['wet', 'path']) data.layout.controls[item] = {control: 'radio'};
+        const page = await openData(data);
+        const names = [];
+        for (const name of ['FAKE Pluie ? : Oui', 'FAKE Pluie ? : Non', 'FAKE Chemin : Gravier', 'FAKE Chemin : Bois']) names.push([name, await page.getByRole('radio', {name, exact: true}).count()]);
+        assert.deepEqual(names, names.map(([name]) => [name, 1]));
+    });
+
     it('come from the messages for options, the empty choice, a tooltip and a suggestion, and the answer stays its code', async () => {
         const page = await openFrench(({layout}) => {
             layout.navigation = {...layout.navigation, show: 'all'};
@@ -2193,6 +2225,50 @@ describe('saving', () => {
         assert.equal(bodies.length, 2);
         assert.deepEqual(bodies[0], bodies[1]);
         assert.equal([...backend.forms.values()].at(-1).revision, 1, 'saved once');
+    });
+
+    it('stops waiting for a server that never answers, keeps the answers, and repeats the same request', async () => {
+        const page = await openWalk();
+        await page.evaluate(() => {
+            const original = AbortSignal.timeout.bind(AbortSignal);
+            window.limits = [];
+            AbortSignal.timeout = limit => {
+                window.limits.push(limit);
+                return original(300);
+            };
+        });
+        await fill(page, {guide: 'FAKE guide'});
+        const ends = [];
+        const silent = () => new Promise(resolve => { ends.push(resolve); });
+        backend.next('nativeSave', silent, silent);
+        await button(page, 'Save').click();
+        await notice(page, 'did not confirm').waitFor();
+        assert.equal(await state(page).textContent(), 'Unsaved changes');
+        assert.equal(await field(page, 'guide').inputValue(), 'FAKE guide');
+        assert.deepEqual(await page.evaluate(() => window.limits), [60000, 60000]);
+        await notice(page, 'did not confirm').getByRole('button', {name: 'Try again'}).click();
+        await saved(page);
+        const bodies = backend.bodies('nativeSave');
+        assert.deepEqual([bodies.length, bodies[1], bodies[2]], [3, bodies[0], bodies[0]]);
+        for (const end of ends) end([503, {}]);
+    });
+
+    it('names the saved record in the address, and leaves the rest of it and the history of the window as they are', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data, {assets: directory('kite-club')});
+        // As the chart opens a form: with more than the page itself needs.
+        await page.goto(page.url() + '&appointmentNo=21&provNo=FAKE%201');
+        await page.waitForSelector('#native-form[data-state]');
+        const query = () => page.evaluate(() => Object.fromEntries(new URL(location.href).searchParams));
+        const [first, length] = [await query(), await page.evaluate(() => history.length)];
+        assert.deepEqual([first.appointmentNo, first.provNo, first.formId], ['21', 'FAKE 1', 'new']);
+        for (const [text, id] of [['FAKE one', '501'], ['FAKE two', '502']]) {
+            await fill(page, {line1: text});
+            await eventually(async () => assert.deepEqual(await query(), {...first, formId: id}));
+            assert.equal(await page.evaluate(() => history.length), length);
+        }
+        assert.deepEqual(backend.bodies('nativeSave').map(({timed}) => timed), [true, true]);
     });
 
     const record = {id: '501', isNew: false};
@@ -2786,6 +2862,42 @@ describe('a save that ends the work', () => {
         await held(late).waitFor();
         assert.equal(await late.locator('#encounterFormRecovery').isVisible(), true, 'the note could not take it, and the warning is there as well');
         assert.equal(late.isClosed(), false);
+    });
+
+    // Another note of the same patient is another visit. The shared script of the forms compares it with the one that the page saw at the beginning.
+    for (const [name, change] of [
+        ['shows another note', () => { document.querySelector('[name=noteId]').value = '2'; }],
+        ['belongs to another appointment', () => { document.querySelector('[name=appointmentNo]').value = '22'; }],
+        ['has drawn its note again', () => { const editor = document.querySelector('[name=caseNote_note]'); editor.replaceWith(editor.cloneNode()); }]
+    ]) for (const moment of ['before the save', 'while the save is on its way']) it(`offers the text for copying when the chart ${name} ${moment}`, async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.lifecycle.encounterText = {text: 'noteText', with: {km: {item: 'distance'}}};
+        data.messages.noteText = 'FAKE walk of {km} km';
+        const chart = await openData(data, {assets: directory('river-walk')});
+        await chart.evaluate(() => {
+            window.demographicNo = '1';
+            const inputs = Object.entries({noteId: '1', appointmentNo: '21'}).map(([key, value]) => Object.assign(document.createElement('input'), {type: 'hidden', name: key, value}));
+            document.body.append(...inputs, Object.assign(document.createElement('textarea'), {name: 'caseNote_note'}));
+        });
+        const popup = chart.waitForEvent('popup');
+        await chart.evaluate(() => { window.open(location.href, '_blank'); });
+        const page = await popup;
+        await page.waitForSelector('#native-form[data-state]');
+        await completeWalk(page);
+        const isLate = moment !== 'before the save';
+        if (!isLate) await chart.evaluate(change);
+        backend.next('nativeSave', async carryOut => {
+            if (isLate) await chart.evaluate(change);
+            return carryOut();
+        });
+        await saveExit(page);
+        const recovery = page.locator('#encounterFormRecovery');
+        await recovery.waitFor();
+        assert.equal(await recovery.locator('textarea').inputValue(), 'FAKE walk of 10 km');
+        assert.equal(await chart.locator('[name=caseNote_note]').inputValue(), '');
+        await page.waitForTimeout(600);
+        assert.equal(page.isClosed(), false);
+        assert.equal(backend.bodies('nativeSave').length, 1);
     });
 
     it('does not lose what is entered while it stays open', async () => {
@@ -3612,6 +3724,26 @@ describe('drafts and timed saves', () => {
         await waitForState(page, 'Not saved in the record');
         assert.deepEqual(backend.bodies('nativeDraft').map(({set}) => set), [{line1: 'FAKE'}]);
         assert.equal(await dialog(page).count(), 0, 'nobody is interrupted');
+    });
+
+    it('says that a timed save was not confirmed, sends nothing more by itself, and repeats that save before the newer answers', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data, {assets: directory('kite-club')});
+        backend.next('nativeSave', lost, lost);
+        await fill(page, {line1: 'FAKE one'});
+        await waitForState(page, 'The timed save did not work. Save the form.');
+        await fill(page, {line1: 'FAKE two'});
+        await page.waitForTimeout(2500);
+        assert.deepEqual([backend.bodies('nativeSave').length, backend.bodies('nativeDraft').length], [2, 0], 'only the repeat after the lost answer');
+        assert.equal(await field(page, 'line1').inputValue(), 'FAKE two');
+        await button(page, 'Save').click();
+        await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 4));
+        await saved(page);
+        const bodies = backend.bodies('nativeSave');
+        assert.deepEqual([bodies[0].timed, bodies[1], bodies[2]], [true, bodies[0], bodies[0]]);
+        assert.deepEqual([bodies[3].token, bodies[3].timed, bodies[3].set], ['token-1', false, {line1: 'FAKE two'}]);
+        assert.equal([...backend.forms.values()].at(-1).revision, 2, 'each of the two edits once');
     });
 
     it('tells once that another window keeps unsaved work of its own, and tries again', async () => {
@@ -5264,6 +5396,28 @@ describe('printing and reports', () => {
         await answer(page, 'Print anyway');
         assert.deepEqual(await page.locator('.nf-notice', {hasText: 'It does not fit.'}).locator('li').allTextContents(), ['Wind']);
     });
+
+    for (const [name, words, ...replies] of [['was not confirmed', 'did not confirm', lost, lost], ['met a newer record', 'This record was changed in another window', () => [409, {error: {code: 'stale', message: 'FAKE stale'}}]],
+        ['was refused', 'FAKE refused', () => [422, {error: {code: 'check', message: 'FAKE refused', items: []}}]]])
+        it(`prints nothing when the save before the report ${name}, and afterwards what was saved`, async () => {
+            const data = pageData(directory('kite-club'), KITE);
+            data.layout.actions.items.push({kind: 'button', command: 'savedReport', label: 'Kept'});
+            const page = await openData(data, {assets: directory('kite-club')});
+            await fill(page, {line1: 'FAKE'});
+            backend.next('nativeSave', ...replies);
+            await button(page, 'Kept').click();
+            await waitForState(page, 'Unsaved changes');
+            await eventually(async () => assert.match(await page.locator('#native-form').textContent(), new RegExp(words)));
+            await page.waitForTimeout(300);
+            assert.deepEqual([backend.bodies('nativeReport'), await page.locator('iframe').count()], [[], 0]);
+            const asked = page.waitForEvent('dialog');
+            await page.close({runBeforeUnload: true});
+            await (await asked).dismiss();
+            await button(page, 'Kept').click();
+            await dialog(page).locator('iframe').waitFor();
+            assert.deepEqual(backend.bodies('nativeReport').map(({record, report, set}) => [record, report, set]), [['501', 'kept', {}]]);
+            assert.equal([...backend.forms.values()].at(-1).revision, 1);
+        });
 });
 
 describe('the chart around the form', () => {
@@ -5337,6 +5491,35 @@ describe('the chart around the form', () => {
             await page.waitForSelector('#native-form[data-state]');
             assert.deepEqual([await field(page, 'homeTown').inputValue(), await field(page, 'guide').inputValue()], ['FAKE New', '']);
         });
+
+        it('is sent again after a save that was refused and after one that was lost, until one is confirmed', async () => {
+            const page = await openData(opened({mode: 'off'}), {assets: directory('river-walk')});
+            await take(page);
+            backend.next('nativeSave', () => [422, {error: {code: 'check', message: 'FAKE refused', items: []}}], lost, lost);
+            await button(page, 'Save').click();
+            await page.getByText('FAKE refused').first().waitFor();
+            await button(page, 'Save').click();
+            await notice(page, 'did not confirm').waitFor();
+            await notice(page, 'did not confirm').getByRole('button', {name: 'Try again'}).click();
+            await saved(page);
+            assert.deepEqual(backend.bodies('nativeSave').map(({set, refresh}) => [set, refresh]), Array(4).fill([{}, ['homeTown', 'guide']]));
+            await fill(page, {startTime: '08:30'});
+            await button(page, 'Save').click();
+            await eventually(() => assert.equal(backend.bodies('nativeSave').length, 5));
+            assert.deepEqual(backend.bodies('nativeSave')[4].refresh, []);
+        });
+
+        for (const [name, end] of [['took over the others', 'Use the selected details'], ['wanted none of them', 'Cancel']])
+            it(`does not take away the word about a value that has no room here, also when the clinician ${name}`, async () => {
+                const data = opened({mode: 'off'});
+                data.notices = [{severity: 'warning', text: 'FAKE The telephone number has no room here.'}];
+                const page = await openData(data, {assets: directory('river-walk')});
+                await page.locator('.nf-notice', {hasText: 'differ from this record'}).getByRole('button', {name: 'Review'}).click();
+                for (const box of await dialog(page).getByRole('checkbox').all()) await box.check();
+                await answer(page, end);
+                await eventualValue(page, 'homeTown', end === 'Cancel' ? 'FAKE Old' : 'FAKE New');
+                assert.equal(await notice(page, 'FAKE The telephone number has no room here.').isVisible(), true);
+            });
 
         it('is saved by the timer as well, but is no part of a draft, which offers it again', async () => {
             const timed = await openData(opened({mode: 'revision', seconds: 1}), {assets: directory('river-walk')});
