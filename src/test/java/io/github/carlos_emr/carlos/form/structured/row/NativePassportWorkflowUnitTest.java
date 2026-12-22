@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.structured.row;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Drug;
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.prevention.PreventionDisplayConfig;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
@@ -34,6 +35,7 @@ import java.time.Month;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.IntStream;
 
 import static io.github.carlos_emr.carlos.form.structured.row.NativeRowStorageIntegrationTest.bindings;
@@ -71,6 +73,9 @@ class NativePassportWorkflowUnitTest {
             case "unknown" -> null;
             case "ambiguous" -> Map.of("headingName", "Screenings", "layout", "injection", "healthCanadaType", "X");
             case "generic" -> Map.of("layout", "injection");
+            // As PreventionDisplayConfig describes a recorded name for which the vaccine catalogue has no unique code.
+            case "uncertain" -> Map.of("name", code, "desc", PreventionDisplayConfig.CATALOGUE_WARNING, "layout", "injection",
+                    "resultDesc", "", "showIfMinRecordNum", "1", "catalogueUncertain", "true");
             case "H1N1" -> Map.of("healthCanadaType", "Inf", "layout", "h1n1");
             default -> Map.of("healthCanadaType", code, "layout", "injection");
         };
@@ -181,6 +186,19 @@ class NativePassportWorkflowUnitTest {
         assertTrue(NativePassportWorkflow.populate(oldCodes, 12, true, true, List::of,
                 () -> List.of(event("Flu", "0", 18)), code -> "Flu".equals(code) ? catalogue(code) : null).isEmpty());
         assertEquals("2024-01-18", oldCodes.get("pg1_fluDate1"));
+    }
+
+    @Test
+    void shouldListDoseUnderItsRecordedName_whenTheCatalogueMatchIsUncertain() {
+        var draft = fresh();
+        var notices = NativePassportWorkflow.populate(draft, 12, true, true, List::of,
+                () -> List.of(event("uncertain", "1", 13), event("uncertain", "0", 14), event("uncertain", "3", 15)),
+                NativePassportWorkflowUnitTest::catalogue);
+        assertEquals(Set.of("unclassified"), notices.keySet());
+        assertEquals("uncertain", draft.get("pg1_otherVac"));
+        assertEquals("2024-01-14", draft.get("pg1_otherDate1"));
+        assertEquals("2024-01-15", draft.get("pg1_otherDate2"));
+        assertNull(draft.get("pg1_otherDate3"));
     }
 
     @Test

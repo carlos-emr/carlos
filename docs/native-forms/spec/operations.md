@@ -265,6 +265,8 @@ Rows: text `id` `type` `name` `category` `dateText` `status` `statusText` `provi
 
 Immunizations and screenings. `category` is `immunization` or `screening`; `status` is `given`, `refused`, `ineligible`, `external` (completed elsewhere) or `unknown`; `statusText` then has the stored text. The clinic's list has entries that ask for a history, such as smoking. Their `status` is `yes`, `no`, `previous` or `unknown`. As an input, `status` keeps one of these. `order` is `oldest` (default) or `newest`. `withExtension` and `extensionValue` keep only those that carry this detail, for example those of one episode.
 
+`types` finds the same preventions as the reminders and flowsheets of CARLOS: those recorded under one of these types, under a former name of it, or under a general name of the vaccine catalogue that stands for it. In the last case the SNOMED code of the record must agree too. With another code, or without one, the vaccine is not in the rows. Its `type` stays the recorded name.
+
 The vaccine catalogue can have no unique code for the name under which a vaccine was recorded. Such a vaccine is an `immunization`, `name` is the recorded name, and `uncertain` is true. The result then has a message with these names, which the page shows: "Catalogue match uncertain. Check the original record." A paper that lists vaccines says it with `uncertain`.
 
 `dateText` is what is known of the date: `yyyy-MM-dd`, `yyyy-MM` or `yyyy`. `date` has a value only when the whole day is known, so a calculation says nothing instead of something wrong. In the order, a month or a year stands where it begins.
@@ -477,7 +479,7 @@ In: `id: text`, `=types: texts`, `=withExtension?: text`, `extensionValue?: text
 One row: text `id`.
 Changes: `prevention.list@1`.
 
-Marks one prevention of the named types as deleted. With `withExtension` it must carry `extensionValue` in this detail. With `episodeType` this value is the `id` of an episode of that type and of this patient. It can be closed, so that a mistake can still be corrected. A form whose preventions belong to an episode gives all three.
+Marks one prevention of the named types as deleted; `types` means the same as in `prevention.list@1`. With `withExtension` it must carry `extensionValue` in this detail. With `episodeType` this value is the `id` of an episode of that type and of this patient. It can be closed, so that a mistake can still be corrected. A form whose preventions belong to an episode gives all three.
 
 ### `episode.advance@1` (write, `_form` w)
 

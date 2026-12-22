@@ -85,7 +85,7 @@ class PreventionOperationsTest {
     private final io.github.carlos_emr.carlos.provider.model.PreventionManager warnings = mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class);
     private final FormOperation list = new PreventionListOperation(fixture.security, stored, catalogue, providers, details);
     private final FormOperation append = new PreventionAppendOperation(fixture.security, manager, catalogue, providers, episodes, partialDates, warnings);
-    private final FormOperation retire = new PreventionRetireOperation(fixture.security, stored, episodes, warnings);
+    private final FormOperation retire = new PreventionRetireOperation(fixture.security, stored, catalogue, episodes, warnings);
     private MockedStatic<LogAction> audit;
 
     @BeforeEach
