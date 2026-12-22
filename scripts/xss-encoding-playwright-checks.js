@@ -34,7 +34,19 @@ async function workflow(session) {
     await session.step('the close window script preserves quotes, backslashes and newlines', async () => {
         const page = await context.newPage();
         try {
-            await page.addInitScript(() => { window.close = () => {}; });
+            // Since #7276 parentAjaxId is local to a DOMContentLoaded handler that hands it to
+            // opener.reloadNav, so a stub opener records the value the page decoded.
+            await page.addInitScript(() => {
+                window.close = () => {};
+                window.__reloadNavCalls = [];
+                const opener = {
+                    closed: false,
+                    reloadNav: (id) => { window.__reloadNavCalls.push(id); },
+                    location: { reload: () => { window.__reloadNavCalls.push(null); } },
+                    focus: () => {},
+                };
+                Object.defineProperty(window, 'opener', { configurable: true, get: () => opener, set: () => {} });
+            });
             await h.gotoApp(page, config.baseUrl, '/tickler/ViewTicklerSuggestedText');
             const action = h.appUrl(config.baseUrl, '/tickler/EditTicklerTextSuggest');
             const fields = {
@@ -60,7 +72,8 @@ async function workflow(session) {
             ]);
             assert.equal(response.status(), 200);
             await page.waitForURL(action, { waitUntil: 'domcontentloaded' });
-            assert.equal(await page.evaluate(() => parentAjaxId), scriptText);
+            await page.waitForFunction(() => window.__reloadNavCalls.length > 0, null, { timeout: 10000 });
+            assert.deepEqual(await page.evaluate(() => window.__reloadNavCalls), [scriptText]);
         } finally {
             await page.close();
         }

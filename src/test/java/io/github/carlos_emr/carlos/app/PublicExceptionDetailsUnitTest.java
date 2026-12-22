@@ -97,6 +97,18 @@ class PublicExceptionDetailsUnitTest {
         assertThat(expected).contains("disease registry").doesNotContain("401");
     }
 
+    @ParameterizedTest
+    @EnumSource(BillingValidationException.PublicReason.class)
+    @DisplayName("should keep each refusal's own sentence in the message and in the view copy")
+    void shouldShowTheReasonSentence_forEveryPublicReason(BillingValidationException.PublicReason reason) {
+        var original = new BillingValidationException(reason);
+
+        assertThat(PublicExceptionDetails.message(original)).isEqualTo(reason.publicMessage());
+        var visible = (BillingValidationException) PublicExceptionDetails.forView(original);
+        assertThat(visible.publicReason()).isEqualTo(reason);
+        assertThat(visible.getMessage()).isEqualTo(reason.publicMessage());
+    }
+
     @Test
     @DisplayName("should keep the generic text for a validation failure without a reason")
     void shouldShowGenericText_whenValidationFailureHasNoReason() {

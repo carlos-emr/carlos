@@ -97,7 +97,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <title>CARLOS Billing - Correction</title>
 
         <link rel="stylesheet" type="text/css" media="all" href="<%= request.getContextPath() %>/share/css/extractedFromPages.css"/>
@@ -457,7 +457,7 @@
                             </select></td>
                         </tr>
                         <tr>
-                            <td class="FormLabel">Report Type:</td>
+                            <td class="FormLabel"><label for="w_reporttype">Report Type:</label></td>
                             <td><input type="text" name="w_reporttype" id="w_reporttype" maxlength="1"
                                            value="<carlos:encode value='<%= StringUtils.noNull(form.getW_reporttype()) %>' context="htmlAttribute"/>"/></td>
                         </tr>

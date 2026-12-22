@@ -14,10 +14,14 @@
  *
  * Asserts the `scheduleholiday`, `scheduletemplatecode`, `scheduledate`, `appointment_status` and
  * `appointmentType` rows after each save/delete, the validation alerts, the preview and calendar
- * rendering of the owned code and holiday, and that GET cannot reach any of the mutators.
+ * rendering of the owned code and holiday, that Template Code Setting's Save adds the second case of
+ * a letter beside the first and its Edit, Save and Delete act on the code in the case they name
+ * (#6920, #7346), and that GET
+ * cannot reach any of the mutators.
  * Fixtures: a throwaway login (doctor + an owned role holding _admin.schedule; the seeded admin
  * role carries _site_access_privacy; #4528 stopped that hiding Holiday/Template Code Setting) with one seeded day
- * template, an unused template code character, a holiday on a free far-future date, and a marker
+ * template, an unused template code character, a lower- and upper-case pair of a letter unused in
+ * both cases (added through the form, removed by the step and in cleanup), a holiday on a free far-future date, and a marker
  * appointment type. One editable appointment
  * status is snapshotted, changed through the UI and restored (run with EXCLUSIVE=1: the status
  * label/colour is clinic-wide). Cleanup deletes only rows carrying the marker or owned keys.
@@ -33,6 +37,8 @@ const {runWorkflow, expectValue} = require('./lib/workflow-session');
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
 // Never a code already present in either case: the column compares case-insensitively.
 const CODE_CANDIDATES = ['Q', 'Z', 'X', 'Y', 'J', 'K', '7', '8', '9', '0', '4', '5'];
+// Letters for the lower- and upper-case pair the case step owns: free in both cases.
+const TWIN_CANDIDATES = ['W', 'V', 'U', 'G', 'F', 'N', 'M', 'L', 'H', 'R', 'T', 'P'];
 const LABEL = {
   save: bundleMessage('schedule.scheduleholidaysetting.btnSave', 'Save'),
   delete: bundleMessage('schedule.scheduleholidaysetting.btnDelete', 'Delete'),
@@ -45,6 +51,8 @@ const LABEL = {
   disable: bundleMessage('admin.appt.status.mgr.label.disable', 'Disable'),
   enable: bundleMessage('admin.appt.status.mgr.label.enableAction', 'Enable'),
 };
+// The date popup's label from the moment its Save is pressed: its save answer closes it at once.
+const CLOSING_DATE_POPUP = 'schedule-date-popup-closing';
 
 /** Open a left-nav admin section through its .xlink into the shell's iframe. */
 async function openAdminSection(admin, relSuffix, readySelector) {
@@ -309,9 +317,14 @@ async function workflow(s) {
     await popup.locator('input[name="available"][value="0"]').check();
     const reloaded = admin.waitForEvent('framenavigated', {predicate: candidate => candidate === f, timeout: 20000});
     reloaded.catch(() => {});
+    // DateSave's answer closes the popup at once, which can abandon its logout broadcast script load. The popup
+    // is labelled apart for the save, so only its own proven-abandoned script loads are excused.
+    h.relabelStrictPage(popup, CLOSING_DATE_POPUP);
+    const since = recorder.requestFailures.length;
     await popup.locator(`input[type="button"][value="${LABEL.dateSave}"]`).click();
     await popup.waitForEvent('close', {timeout: 20000}).catch(() => {});
     h.assert(popup.isClosed(), 'The date popup did not close after saving');
+    h.excuseAbandonedScriptLoads(recorder, since, CLOSING_DATE_POPUP);
     await reloaded;
     h.assert(JSON.stringify(dateRows()) === JSON.stringify([['1', templateName, 'D'], ['0', templateName, 'A']]),
       'DateSave did not supersede the day with an unavailable entry');
@@ -365,6 +378,68 @@ async function workflow(s) {
     h.assert(codeRow().length === 0, 'Delete did not remove the template code row');
     h.assert(await popup.locator(`form[name="deletetemplatecode"] select[name="code"] option[value="${code}"]`).count() === 0,
       'The deleted code is still offered');
+    await popup.close();
+  });
+
+  await s.step('Template Code Setting keeps the two cases of a letter apart: Save adds the second, Edit, Save and Delete act on the one named (#6920, #7346)', async () => {
+    // Clinics give the two cases of a letter different meanings (the seed has s for 15 minutes and
+    // S for 30), but the column compares case-insensitively, so the database answers both rows.
+    // A lookup that took the first row found the lower case for both: saving the upper case
+    // overwrote the lower one, and Edit and Delete of the upper case reached the lower one.
+    // Both codes are added through the form: the code list is a 30-minute application cache that
+    // only the application's own writes evict, so rows seeded by SQL would not be offered.
+    const letter = TWIN_CANDIDATES.find(candidate => candidate !== code.toUpperCase()
+      && sql.value(`SELECT COUNT(*) FROM scheduletemplatecode WHERE code=${q(candidate)}`) === '0');
+    if (!letter) throw new h.SkipCheck('Every candidate letter is already a template code in one of its cases');
+    const lower = letter.toLowerCase();
+    const twinRows = () => sql.rows(`SELECT code,description,duration FROM scheduletemplatecode
+      WHERE code=${q(letter)} AND description LIKE ${q(`${marker}%`)} ORDER BY id`);
+    s.cleanup(() => {
+      sql.execute(`DELETE FROM scheduletemplatecode WHERE code=${q(letter)} AND description LIKE ${q(`${marker}%`)}`);
+      h.assert(twinRows().length === 0, 'The owned template code twins were not removed');
+    });
+
+    const popup = await codePopup();
+    const form = popup.locator('form[name="addtemplatecode"]');
+    async function addCode(value, description, duration) {
+      await form.locator('#code').fill(value);
+      await form.locator('#description').fill(description);
+      await form.locator('#duration').fill(duration);
+      await form.locator('#color').fill(codeColor);
+      await form.locator('#bookinglimit').fill('1');
+      await form.locator('input[name="confirm"][value="No"]').check();
+      await navigates(popup, () => saveCode(popup).click());
+    }
+    await addCode(lower, `${marker} lower`, '15');
+    h.assert(JSON.stringify(twinRows()) === JSON.stringify([[lower, `${marker} lower`, '15']]),
+      `Save did not add the owned ${lower} code: ${JSON.stringify(twinRows())}`);
+    await addCode(letter, `${marker} upper`, '30');
+    h.assert(JSON.stringify(twinRows()) === JSON.stringify([[lower, `${marker} lower`, '15'], [letter, `${marker} upper`, '30']]),
+      `Saving ${letter} beside ${lower} did not add a second code: ${JSON.stringify(twinRows())}`);
+
+    await editCode(popup, letter);
+    h.assert(await form.locator('#code').inputValue() === letter
+      && await form.locator('#description').inputValue() === `${marker} upper`
+      && await form.locator('#duration').inputValue() === '30',
+    `Edit of ${letter} loaded ${JSON.stringify([await form.locator('#code').inputValue(),
+      await form.locator('#description').inputValue(), await form.locator('#duration').inputValue()])}, not the ${letter} row`);
+
+    await form.locator('#description').fill(`${marker} upper edited`);
+    await navigates(popup, () => saveCode(popup).click());
+    h.assert(JSON.stringify(twinRows()) === JSON.stringify([[lower, `${marker} lower`, '15'], [letter, `${marker} upper edited`, '30']]),
+      `Saving ${letter} did not change only the ${letter} row: ${JSON.stringify(twinRows())}`);
+
+    await editCode(popup, letter);
+    await navigates(popup, () => popup.locator(`form[name="addtemplatecode"] input[type="button"][value="${LABEL.codeDelete}"]`).click());
+    h.assert(JSON.stringify(twinRows()) === JSON.stringify([[lower, `${marker} lower`, '15']]),
+      `Deleting ${letter} did not remove only the ${letter} row: ${JSON.stringify(twinRows())}`);
+
+    await editCode(popup, lower);
+    h.assert(await form.locator('#code').inputValue() === lower
+      && await form.locator('#description').inputValue() === `${marker} lower`
+      && await form.locator('#duration').inputValue() === '15', `Edit of ${lower} did not load the ${lower} row`);
+    await navigates(popup, () => popup.locator(`form[name="addtemplatecode"] input[type="button"][value="${LABEL.codeDelete}"]`).click());
+    h.assert(twinRows().length === 0, `Deleting ${lower} did not remove its row`);
     await popup.close();
   });
 

@@ -14,7 +14,9 @@
  * 'unlock'/'adminUnlock' audit row; the throwaway then logs in to the schedule (audited 'log in').
  * The shared test account is never submitted on the login form: all probes use a second browser
  * context and owned throwaway usernames only. This check requires username-based locking
- * (login_lock=true) and the test administrator's site-access privacy permission. Any failure
+ * (login_lock=true), multisites=on and the test administrator's site-access privacy permission:
+ * UnLock2Action scopes the list only with all three, so the manifest runs it in the multisite
+ * profile. Any failure
  * after probing releases only these owned usernames before the browser closes. Cleanup never
  * unlocks a client address or clears the global login registry.
  * Site coverage: two out-of-site tracked accounts remain hidden, tampered POSTs return the
@@ -242,7 +244,8 @@ async function workflow(s) {
       frame = await openUnlock();
       const listed = await lockList(frame);
       h.assert(listed.includes(username), 'The shared-site locked account is missing');
-      h.assert(deniedFixtures.every(item => !listed.includes(item.username)), 'The scoped list exposed an out-of-site account');
+      h.assert(deniedFixtures.every(item => !listed.includes(item.username)), 'The scoped list exposed an out-of-site account'
+        + ' (the list is site-scoped only with multisites=on, login_lock=true and _site_access_privacy: the multisite profile)');
     });
 
     await s.step('Administration ▸ Unlock Account lists the locked login, unlocks it by name and audits the unlock', async () => {

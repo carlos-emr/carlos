@@ -896,12 +896,12 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             visit.setEndTime(java.sql.Time.valueOf("10:10:00"));
             when(mockOscarAppointmentDao.findDayForAvailability(TEST_PROVIDER, date)).thenReturn(List.of(visit));
             template.setTimecode("_".repeat(39) + "11" + "_".repeat(55));
-            for (String status : List.of("C", "CS", "CV", "N")) {
+            for (String status : List.of("C", "CS", "CV", "N", "D")) {
                 visit.setStatus(status);
                 assertThat(quickVisits("20")).as(status).containsExactly(
                         new QuickBookingService.Offer("09:45", "10:04", "1", 20));
             }
-            for (String status : Arrays.asList("D", "c", "n", "B", null)) {
+            for (String status : Arrays.asList("d", "DX", "c", "n", "B", null)) {
                 visit.setStatus(status);
                 assertThat(quickVisits("20")).as(status).isEmpty();
                 assertThat(quickVisits("19")).as(status).containsExactly(
@@ -1223,7 +1223,7 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             booked.setEndTime(java.sql.Time.valueOf("09:00:00"));
             when(mockOscarAppointmentDao.findDayForAvailability(TEST_PROVIDER, date)).thenReturn(List.of(booked));
 
-            for (String status : List.of("C", "CS", "CV", "N", "NS", "NV")) {
+            for (String status : List.of("C", "CS", "CV", "N", "NS", "NV", "D")) {
                 booked.setStatus(status);
                 assertThat(filter.filterAvailableTimeSlots(null, TEST_PROVIDER, TEST_PROVIDER, 1L, null,
                         List.of(slot), midnight, Map.of())).as(status).containsExactly(slot);
@@ -1355,11 +1355,11 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             booked.setStartTime(java.sql.Time.valueOf("09:30:00"));
             assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).isTrue();
             booked.setStartTime(java.sql.Time.valueOf("09:05:00"));
-            for (String status : List.of("C", "CS", "CV", "N", "NS", "NV")) {
+            for (String status : List.of("C", "CS", "CV", "N", "NS", "NV", "D")) {
                 booked.setStatus(status);
                 assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).as(status).isTrue();
             }
-            for (String status : List.of("", "tV", "HS", "B")) {
+            for (String status : List.of("", "tV", "HS", "B", "d", "DX")) {
                 booked.setStatus(status);
                 assertThat(scheduleManager.bookIfUnoccupied(mockLoggedInInfo, security, request, '1')).as(status).isFalse();
             }
@@ -1713,12 +1713,12 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
         }
 
         @Test
-        @DisplayName("should parse comma-separated provider numbers")
-        void shouldParseCommaSeparatedProviderNumbers() {
+        @DisplayName("should parse comma-separated provider numbers as Strings")
+        void shouldParseCommaSeparatedProviderNumbers_whenValidProvidersGiven() {
             // Given
             Date sDate = createTime(8, 0);
             Date eDate = createTime(17, 0);
-            String providers = "100,200,300";
+            String providers = "100,00047,DR01";
 
             when(mockOscarAppointmentDao.listAppointmentsByPeriodProvider(
                 any(Date.class), any(Date.class), anyList()))
@@ -1728,9 +1728,22 @@ public class ScheduleManagerUnitTest extends ScheduleUnitTestBase {
             scheduleManager.listAppointmentsByPeriodProvider(
                 mockLoggedInInfo, sDate, eDate, providers);
 
-            // Then - verify the parsed provider list was passed
+            // Then - verify provider IDs are preserved as Strings without numeric coercion
             verify(mockOscarAppointmentDao).listAppointmentsByPeriodProvider(
-                eq(sDate), eq(eDate), eq(Arrays.asList(100, 200, 300)));
+                eq(sDate), eq(eDate), eq(Arrays.asList("100", "00047", "DR01")));
+        }
+
+        @Test
+        @DisplayName("should return empty list without querying DAO when providers list is empty commas")
+        void shouldReturnEmptyList_whenProvidersContainsOnlyCommas() {
+            Date sDate = createTime(8, 0);
+            Date eDate = createTime(17, 0);
+
+            List<Object[]> result = scheduleManager.listAppointmentsByPeriodProvider(
+                mockLoggedInInfo, sDate, eDate, " , ");
+
+            assertThat(result).isEmpty();
+            verify(mockOscarAppointmentDao, never()).listAppointmentsByPeriodProvider(any(), any(), anyList());
         }
     }
 

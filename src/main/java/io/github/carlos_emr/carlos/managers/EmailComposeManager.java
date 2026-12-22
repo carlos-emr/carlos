@@ -52,6 +52,8 @@ import io.github.carlos_emr.carlos.commn.model.UserProperty;
 import io.github.carlos_emr.carlos.commn.model.enumerator.DocumentType;
 import io.github.carlos_emr.carlos.documentManager.AttachmentOwnershipService;
 import io.github.carlos_emr.carlos.documentManager.DocumentAttachmentManager;
+import io.github.carlos_emr.carlos.documentManager.data.LabAttachmentReference;
+import io.github.carlos_emr.carlos.lab.ca.on.LabResultData;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -337,7 +339,10 @@ public class EmailComposeManager {
             throw new SecurityException("missing required sec object (_lab)");
         }
 
-        List<String> attachedLabIds = convertToList(attachedLabs);
+        List<String> attachedLabIds = new ArrayList<>();
+        for (String selected : convertToList(attachedLabs)) {
+            attachedLabIds.add(hl7LabId(selected));
+        }
 
         List<EmailAttachment> emailAttachments = new ArrayList<>();
         renderOrDiscard(emailAttachments, () -> {
@@ -646,6 +651,35 @@ public class EmailComposeManager {
     private boolean isValidEmail(String email) {
         EmailValidator emailValidator = EmailValidator.getInstance();
         return emailValidator.isValid(email);
+    }
+
+    /**
+     * The id the lab renderer takes for one selected lab.
+     *
+     * <p>An eForm names each attached lab with its source ({@code HL7:123}), because HL7, MDS, CML
+     * and BCP labs are numbered independently. Reading that as a number failed every eForm email
+     * with a lab attached (#6934, {@code W2B-D15-01}). The renderer, like the eForm PDF packet,
+     * renders HL7 labs only: an HL7 reference gives its id, and any other source is refused the way
+     * a lab that cannot be found is. A bare number is still read as an HL7 id, as before.</p>
+     *
+     * @param selected one selected lab, {@code HL7:123} or a bare id
+     * @return the HL7 lab id to render, as text
+     * @throws PDFGenerationException when the selection names another source or is malformed
+     */
+    static String hl7LabId(String selected) throws PDFGenerationException {
+        if (selected == null || selected.indexOf(':') < 0) {
+            return selected;
+        }
+        LabAttachmentReference reference;
+        try {
+            reference = LabAttachmentReference.parse(selected.trim());
+        } catch (IllegalArgumentException malformed) {
+            throw new PDFGenerationException(ATTACHMENT_NOT_RENDERED);
+        }
+        if (!LabResultData.HL7TEXT.equals(reference.source())) {
+            throw new PDFGenerationException(ATTACHMENT_NOT_RENDERED);
+        }
+        return Integer.toString(reference.id());
     }
 
     /**

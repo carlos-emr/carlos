@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "113ef2cea9337cfbfed0f973b62ff1365520bbae",
+  "comparisonSha256": "3ec0546f88e6def1bbe54962ae19a74f1c8c9f51825b971c091ae564a209f349",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/dao/ProviderDaoImpl.java": {
+      "lines": 91.17647058823529,
+      "instructions": 87.34939759036145,
+      "branches": 90.0,
+      "sourceBlob": "615d6df4207db15394e07ee0fbf99ba53088a936"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProgramManager.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0b47b31cf0173962f9e5192616752146c496f7c4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/PMmodule/service/ProgramManagerImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "eb031755c7a9139478d663dcbca51e301e35aa31"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AdmissionDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "4426071db6693c80675151deafb2161f5ea6fbc5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/AdmissionDaoImpl.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "19b2c2f45afeb08260bc0fba8f2336d417bebe27"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/DemographicDaoImpl.java": {
+      "lines": 60.36363636363637,
+      "instructions": 60.111317254174395,
+      "branches": 51.20967741935484,
+      "sourceBlob": "ddb786ce356b0be68d5a82cfd3513483682df71f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 70.1923076923077,
+      "instructions": 67.4373795761079,
+      "branches": 75.80645161290323,
+      "sourceBlob": "e4e1c0ba27656f9446de93d30d760bc15b8f1774"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/ProviderDataDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "0f00f9c69fdc9e4dc772f93dafc9a3e8da7ced98"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/lab/ca/on/CommonLabTestValues.java": {
+      "lines": 100.0,
+      "instructions": 97.8468899521531,
+      "branches": 85.29411764705883,
+      "sourceBlob": "0fbf6617d8e44683e8cdcdbf2383a371273da7ca"
+    }
+  },
+  "baselineCommit": "6d58a7eefa7694e52baa929681925e1be0b624c3",
+  "baselineSourceTree": "113ef2cea9337cfbfed0f973b62ff1365520bbae",
+  "baselineReportSha256": "357e34679f638279a3b7df82537b34d23cfbcafe3ee26e2359d8bd9ecac688cd",
+  "baselineLane": "targeted-java25-6912-merge-and-regressions"
+}

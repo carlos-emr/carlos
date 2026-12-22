@@ -64,7 +64,7 @@
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
 
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <link rel="stylesheet" type="text/css"
               href="<%= request.getContextPath() %>/encounter/encounterStyles.css">
 
@@ -74,7 +74,7 @@
 
     <body class="BodyStyle" vlink="#0000FF">
     <!-- add by caisi -->
-    
+
     <!-- add by caisi end-->
     <table class="MainTable" id="scrollNumber1" name="encounterTable">
         <tr class="MainTableTopRow">
@@ -101,7 +101,7 @@
                 <br>
 
                 <!-- add by caisi -->
-                
+
                 <!-- add by caisi end-->
 
                 <input type="submit"
@@ -112,7 +112,7 @@
                 <input type="text" name="signature" id="signature" size="40" />
                 <br>
                 <!-- add by caisi -->
-                
+
                 <!-- add by caisi end-->
                 <input type="submit"
                        value="<fmt:message key="provider.editSignature.btnSubmit"/>"/>

@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/report/data/OscarReportProjection.java",
+  "kind": "floor",
+  "floor": {
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 100.0,
+    "missedLines": [],
+    "missedBranchLines": [],
+    "executableLines": 126,
+    "sourceBlob": "e99acdf9548495e7e06f9794a4d36b66b70a7286"
+  },
+  "evidenceSha256": "3513f72ce2aef069043185fc7a95619999d048f844259eb68f35ab3f9aad6881"
+}

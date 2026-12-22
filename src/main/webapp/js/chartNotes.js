@@ -62,6 +62,10 @@ document.addEventListener('click', function (event) {
     const form = document.forms.caseManagementEntryForm;
     if (control.matches('a, input[type=image]')) event.preventDefault();
     event.stopPropagation();
+    if (data.noteAction !== 'calculators' && data.noteAction !== 'calculator'
+            && typeof setChartCalculatorsOpen === 'function') {
+        setChartCalculatorsOpen(false);
+    }
     switch (data.noteAction) {
         case 'quick': return viewFullChart(fullChart !== 'true');
         case 'showFilter': return showFilter();

@@ -57,6 +57,7 @@
   "io.github.carlos_emr.carlos.commn.dao.CdsExportHospitalReportPlanScopeUnitTest",
   "io.github.carlos_emr.carlos.commn.dao.CdsExportIndirectPatientScopeMariaDbIntegrationTest",
   "io.github.carlos_emr.carlos.commn.dao.CdsExportIndirectPatientScopeReadSupportUnitTest",
+  "io.github.carlos_emr.carlos.commn.dao.CdsExportNativeMetadataReadSupportUnitTest",
   "io.github.carlos_emr.carlos.commn.dao.CdsExportSchemaPassMariaDbIntegrationTest",
   "io.github.carlos_emr.carlos.commn.dao.CdsExportSelectedPreventionBatchMariaDbIntegrationTest",
   "io.github.carlos_emr.carlos.commn.dao.CdsExportStatementWaitMariaDbIntegrationTest",
