@@ -145,7 +145,10 @@ class MappedStoreIntegrationTest {
 
         assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_note", "FAKE note", "FAKE kept note"), new StoredRecord.Undisplayed("x_year", null, "1999"),
                 new StoredRecord.Undisplayed("x_blob", null, "[2 bytes]"), new StoredRecord.Undisplayed("x_bits", null, "21"));
-        assertThat(undisplayed).extracting(StoredRecord.Undisplayed::column).doesNotContain("x_hidden", "x_zero", "x_required", "w_int", "provider_no", "ID");
+        assertThat(undisplayed).extracting(StoredRecord.Undisplayed::column).doesNotContain("x_required", "w_int", "provider_no", "ID");
+        // A package cannot hide what is stored.
+        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_hidden", "FAKE hidden", "FAKE hidden"));
+        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_zero", null, "0000-00-00 00:00:00", true));
     }
 
     @Test
@@ -354,7 +357,7 @@ class MappedStoreIntegrationTest {
         var base = read(plan, id);
         assertThat(base.answers().values()).containsEntry("circleSeen", kept("2")).containsEntry("squareSeen", Answer.NULL).containsEntry("edgeTop", Answer.of("top \u4E2D "))
                 .containsEntry("edgeLeft", Answer.BLANK).containsEntry("shapeSize", kept("9")).containsEntry("area", kept("about 4")).containsEntry("measuredOn", kept("0000-00-00"));
-        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "1", "FAKE far");
+        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "1", "0", "FAKE far");
         var original = database.only(SHAPES, "ID = " + id);
 
         var saved = save(plan, base, Map.of("remark", Answer.of("new")), Map.of());
@@ -437,6 +440,54 @@ class MappedStoreIntegrationTest {
         var gone = save(plan, smaller, Map.of("edgeTop", Answer.NULL), Map.of("layout_version", "2"));
         assertThat(database.one(places, gone.ref().id())).isEqualTo("00");
         assertThat(refusal(plan, small, Map.of("edgeTop", Answer.of("l".repeat(101)))).items()).containsExactly(new Item("edgeTop", null, Reason.TOO_LONG));
+    }
+
+    @Test
+    void shouldShowZero_unlessPackageDeclaresItEmpty() {
+        shapes();
+        database.sql("ALTER TABLE formFakeShapes ADD x_score tinyint(4), ADD x_box tinyint(1), ADD x_declared tinyint(1)");
+        database.tables.forget();
+        int id = legacyShape(PATIENT);
+        database.sql("UPDATE formFakeShapes SET formEdited = formEdited, x_score = 0, x_box = 0, x_declared = 0 WHERE ID = ?", id);
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/retained/1", "{'column':'x_declared','label':'Box','disclose':true,'default':'0'}"), directory);
+
+        assertThat(read(plan, id).undisplayed()).filteredOn(value -> value.column().startsWith("x_"))
+                .containsExactly(new StoredRecord.Undisplayed("x_score", null, "0"), new StoredRecord.Undisplayed("x_box", null, "0"));
+        database.sql("UPDATE formFakeShapes SET formEdited = formEdited, x_declared = 1 WHERE ID = ?", id);
+        assertThat(read(plan, id).undisplayed()).contains(new StoredRecord.Undisplayed("x_declared", "Box", "1"));
+    }
+
+    @Test
+    void shouldShowDateThatIsNone_unlessPackageDeclaresItEmpty() {
+        shapes();
+        database.sql("SET STATEMENT sql_mode='' FOR ALTER TABLE formFakeShapes ADD x_seen date, ADD x_moment datetime, ADD x_odd date, ADD x_fine date, ADD x_day date NOT NULL DEFAULT '0000-00-00', "
+                + "ADD x_time datetime NOT NULL DEFAULT '0000-00-00 00:00:00'");
+        database.tables.forget();
+        int id = legacyShape(PATIENT);
+        database.sql("SET STATEMENT sql_mode='ALLOW_INVALID_DATES' FOR UPDATE formFakeShapes SET formEdited = formEdited, x_seen = '0000-00-00', x_moment = '0000-00-00 00:00:00', "
+                + "x_odd = '2020-02-31', x_fine = '2020-02-29' WHERE ID = ?", id);
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/retained/1", "{'column':'x_day','label':'Day','disclose':true,'default':'0000-00-00'}")
+                .set("storage", "/retained/2", "{'column':'x_time','label':'Time','disclose':true,'default':'0000-00-00 00:00:00'}"), directory);
+
+        assertThat(read(plan, id).undisplayed()).filteredOn(value -> value.column().startsWith("x_")).containsExactly(new StoredRecord.Undisplayed("x_seen", null, "0000-00-00", true),
+                new StoredRecord.Undisplayed("x_moment", null, "0000-00-00 00:00:00", true), new StoredRecord.Undisplayed("x_odd", null, "2020-02-31", true),
+                new StoredRecord.Undisplayed("x_fine", null, "2020-02-29"));
+        // The same columns without a declaration.
+        assertThat(read(SamplePackage.plan("shape-map"), id).undisplayed()).contains(new StoredRecord.Undisplayed("x_day", null, "0000-00-00", true),
+                new StoredRecord.Undisplayed("x_time", null, "0000-00-00 00:00:00", true));
+    }
+
+    @Test
+    void shouldShowAndCopyExtraColumn_besideCellAnswer() {
+        FormPlan plan = shapes();
+        database.sql("ALTER TABLE formFakeShapeCells ADD x_note varchar(20)");
+        database.tables.forget();
+        int id = legacyShape(PATIENT);
+        database.sql("UPDATE formFakeShapeCells SET x_note = 'FAKE beside ' WHERE shape_id = ? AND page_no = 1 AND col_no = 1", id);
+        var expected = new StoredRecord.Undisplayed("cells[1, 1, 1].x_note", null, "FAKE beside ");
+        assertThat(read(plan, id).undisplayed()).contains(expected);
+
+        assertThat(save(plan, read(plan, id), Map.of("edgeTop", Answer.of("other")), Map.of()).undisplayed()).contains(expected);
     }
 
     private FormPlan shapesWithOptionalCells() {

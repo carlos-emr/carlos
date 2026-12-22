@@ -28,12 +28,13 @@ import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Undisplayed;
  * @param label wording of the package for it, or null
  * @param text exact stored text, null for SQL NULL
  * @param binary {@code text} is the content as hexadecimal digits
+ * @param noDate a date column holds something that is no date, for example 0000-00-00
  * @param disclosed whether it says something that the clinician has to see
  * @param group repeating group and {@code row} key it belongs to, null for the record itself
  */
-record KeptValue(String column, String label, String text, boolean binary, boolean disclosed, String group, String row) {
+record KeptValue(String column, String label, String text, boolean binary, boolean noDate, boolean disclosed, String group, String row) {
     Undisplayed shown() {
-        return new Undisplayed(column, label, binary ? "[" + text.length() / 2 + " bytes]" : text);
+        return new Undisplayed(column, label, binary ? "[" + text.length() / 2 + " bytes]" : text, noDate);
     }
 
     @Override

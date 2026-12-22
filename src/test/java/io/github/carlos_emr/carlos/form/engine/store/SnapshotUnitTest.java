@@ -63,11 +63,11 @@ class SnapshotUnitTest {
         var values = Map.of("comments", Answer.of(HOSTILE), "comfortScore", Answer.NULL, "patientName", Answer.BLANK, "visitDate", new Answer(State.UNREPRESENTED, "0000-00-00"),
                 "changeNote", new Answer(State.UNREPRESENTED, ""));
         var snapshot = new Snapshot(values, Map.of("medicines", List.of(row("r4", "a"), row("r2", HOSTILE))), Map.of("medicines", 5), 
-                List.of(kept("c", "x", false, true, null), new KeptValue("d", "D", " ", false, true, null, null), kept("e", null, false, false, null), kept("f", "", false, false, null),
+                List.of(kept("c", "x", false, true, null), new KeptValue("d", "D", " ", false, false, true, null, null), new KeptValue("z", null, "0000-00-00", false, true, true, null, null), kept("e", null, false, false, null), kept("f", "", false, false, null),
                         kept("g", "00FF", true, true, null), kept("medicines[r4].note", "n", false, true, "r4")));
 
         assertThat(Snapshot.parse(snapshot.json(plan))).isEqualTo(snapshot);
-        assertThat(snapshot.view(plan).undisplayed()).containsExactly(new Undisplayed("c", null, "x"), new Undisplayed("d", "D", " "), new Undisplayed("g", null, "[2 bytes]"),
+        assertThat(snapshot.view(plan).undisplayed()).containsExactly(new Undisplayed("c", null, "x"), new Undisplayed("d", "D", " "), new Undisplayed("z", null, "0000-00-00", true), new Undisplayed("g", null, "[2 bytes]"),
                 new Undisplayed("medicines[r4].note", null, "n"));
     }
 
@@ -84,7 +84,7 @@ class SnapshotUnitTest {
     }
 
     private static KeptValue kept(String column, String text, boolean binary, boolean disclosed, String row) {
-        return new KeptValue(column, null, text, binary, disclosed, row == null ? null : "medicines", row);
+        return new KeptValue(column, null, text, binary, false, disclosed, row == null ? null : "medicines", row);
     }
 
     @Test
