@@ -116,6 +116,50 @@ class SourceInventoryIntegrationTest {
     }
 
     @Test
+    void shouldNameTheKey_whenRelationIsRegisteredAsWhole() {
+        // As the migration does it for every form table of the site.
+        assertThat(apply("ON", source("formFakeOne", "formFakeOne", "none", ""))).isEmpty();
+        String part = source("fakePart", "formFakeOne", "append", "").replace("'table':'formFakeOne'", "'table':'formFakeOne','match':{'kind':'a'}");
+        String whole = source("fakeWhole", "formFakeOne", "append", "");
+
+        assertThat(apply("ON", whole, part, source("fakeTwo", "formFakeTwo", "append", "")))
+                .containsExactly(new SourceInventory.Problem("fakeWhole", "The relation formFakeOne is registered as formFakeOne; use that key"),
+                        new SourceInventory.Problem("fakePart", "The relation formFakeOne is registered as formFakeOne; use that key"));
+
+        assertThat(count("fakeWhole") + count("fakePart") + count("fakeTwo")).isEqualTo("001");
+        assertThat(apply("ON", source("formFakeOne", "formFakeOne", "append", ""))).isEmpty();
+        assertThat(row("formFakeOne")).containsEntry("write_mode", "append");
+    }
+
+    @Test
+    void shouldRefusePartOfPart_whenOneRowWouldBelongToBoth() {
+        String shared = source("fakeA", "formFakeOne", "append", "").replace("'table':'formFakeOne'", "'table':'formFakeOne','match':{%s}");
+
+        assertThat(apply("ON", shared.formatted("'kind':'a'"), shared.replace("fakeA", "fakeB").formatted("'kind':'a','demographic_no':'5'"),
+                shared.replace("fakeA", "fakeC").formatted("'demographic_no':'5'"), shared.replace("fakeA", "fakeD").formatted("'kind':'b','demographic_no':'5'")))
+                .extracting(SourceInventory.Problem::source).containsExactly("fakeB", "fakeC");
+    }
+
+    @Test
+    void shouldNotTakeRecordsOutOfTheChart_whenSourceIsLimitedLater() {
+        assertThat(apply("ON", source("formFakeOne", "formFakeOne", "append", ""))).isEmpty();
+        var first = row("formFakeOne");
+        String part = source("formFakeOne", "formFakeOne", "append", "").replace("'table':'formFakeOne'", "'table':'formFakeOne','match':{'kind':'a'}");
+        database.sql("INSERT INTO formFakeOne (demographic_no, kind) VALUES (?, 'a')", PATIENT);
+        // The value is not known, so the record would not match any more.
+        int unknown = database.sql("INSERT INTO formFakeOne (demographic_no, kind) VALUES (?, NULL)", PATIENT);
+
+        assertThat(apply("ON", part)).containsExactly(new SourceInventory.Problem("formFakeOne", "The source has saved records that do not match"));
+        assertThat(row("formFakeOne")).isEqualTo(first);
+
+        database.sql("UPDATE formFakeOne SET kind = 'A' WHERE ID = ?", unknown);
+        assertThat(apply("ON", part)).hasSize(1);
+        database.sql("DELETE FROM formFakeOne WHERE ID = ?", unknown);
+        assertThat(apply("ON", part)).isEmpty();
+        assertThat(row("formFakeOne").get("relations")).contains("\"match\":{\"kind\":\"a\"}");
+    }
+
+    @Test
     void shouldNeverThawOrLowerMark_ofFrozenSource() {
         for (int i = 0; i < 3; i++) database.sql("INSERT INTO formFakeOne (demographic_no) VALUES (?)", PATIENT);
         assertThat(apply("ON", source("fakeOne", "formFakeOne", "frozen", ""))).isEmpty();

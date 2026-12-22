@@ -28,10 +28,12 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Item;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Reason;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -46,6 +48,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestReporter;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.Parameter;
@@ -147,8 +150,8 @@ class MappedStoreIntegrationTest {
                 new StoredRecord.Undisplayed("x_blob", null, "[2 bytes]"), new StoredRecord.Undisplayed("x_bits", null, "21"));
         assertThat(undisplayed).extracting(StoredRecord.Undisplayed::column).doesNotContain("x_required", "w_int", "provider_no", "ID");
         // A package cannot hide what is stored.
-        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_hidden", "FAKE hidden", "FAKE hidden"));
-        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_zero", null, "0000-00-00 00:00:00", true));
+        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_hidden", "FAKE hidden", "FAKE hidden", false, KeptGroup.DETAILS));
+        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_zero", null, "0000-00-00 00:00:00", true, KeptGroup.ANSWERS));
     }
 
     @Test
@@ -449,7 +452,7 @@ class MappedStoreIntegrationTest {
         database.tables.forget();
         int id = legacyShape(PATIENT);
         database.sql("UPDATE formFakeShapes SET formEdited = formEdited, x_score = 0, x_box = 0, x_declared = 0 WHERE ID = ?", id);
-        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/retained/-", "{'column':'x_declared','label':'Box','disclose':true,'default':'0'}"), directory);
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/retained/-", "{'column':'x_declared','label':'Box','default':'0'}"), directory);
 
         assertThat(read(plan, id).undisplayed()).filteredOn(value -> value.column().startsWith("x_"))
                 .containsExactly(new StoredRecord.Undisplayed("x_score", null, "0"), new StoredRecord.Undisplayed("x_box", null, "0"));
@@ -466,15 +469,15 @@ class MappedStoreIntegrationTest {
         int id = legacyShape(PATIENT);
         database.sql("SET STATEMENT sql_mode='ALLOW_INVALID_DATES' FOR UPDATE formFakeShapes SET formEdited = formEdited, x_seen = '0000-00-00', x_moment = '0000-00-00 00:00:00', "
                 + "x_odd = '2020-02-31', x_fine = '2020-02-29' WHERE ID = ?", id);
-        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/retained/-", "{'column':'x_day','label':'Day','disclose':true,'default':'0000-00-00'}")
-                .set("storage", "/retained/-", "{'column':'x_time','label':'Time','disclose':true,'default':'0000-00-00 00:00:00'}"), directory);
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/retained/-", "{'column':'x_day','label':'Day','default':'0000-00-00'}")
+                .set("storage", "/retained/-", "{'column':'x_time','label':'Time','default':'0000-00-00 00:00:00'}"), directory);
 
-        assertThat(read(plan, id).undisplayed()).filteredOn(value -> value.column().startsWith("x_")).containsExactly(new StoredRecord.Undisplayed("x_seen", null, "0000-00-00", true),
-                new StoredRecord.Undisplayed("x_moment", null, "0000-00-00 00:00:00", true), new StoredRecord.Undisplayed("x_odd", null, "2020-02-31", true),
+        assertThat(read(plan, id).undisplayed()).filteredOn(value -> value.column().startsWith("x_")).containsExactly(new StoredRecord.Undisplayed("x_seen", null, "0000-00-00", true, KeptGroup.ANSWERS),
+                new StoredRecord.Undisplayed("x_moment", null, "0000-00-00 00:00:00", true, KeptGroup.ANSWERS), new StoredRecord.Undisplayed("x_odd", null, "2020-02-31", true, KeptGroup.ANSWERS),
                 new StoredRecord.Undisplayed("x_fine", null, "2020-02-29"));
         // The same columns without a declaration.
-        assertThat(read(SamplePackage.plan("shape-map"), id).undisplayed()).contains(new StoredRecord.Undisplayed("x_day", null, "0000-00-00", true),
-                new StoredRecord.Undisplayed("x_time", null, "0000-00-00 00:00:00", true));
+        assertThat(read(SamplePackage.plan("shape-map"), id).undisplayed()).contains(new StoredRecord.Undisplayed("x_day", null, "0000-00-00", true, KeptGroup.ANSWERS),
+                new StoredRecord.Undisplayed("x_time", null, "0000-00-00 00:00:00", true, KeptGroup.ANSWERS));
     }
 
     @Test
@@ -516,22 +519,143 @@ class MappedStoreIntegrationTest {
         assertThat(database.one("SELECT COUNT(*) FROM formFakeShapes")).isEqualTo("2");
     }
 
+    /** The original forms sort by this moment and name the XML copy after it. A site records the same moments with and without copies. */
+    @Test
+    void shouldGiveEachRevisionItsOwnSecond_forOnePatient() throws Exception {
+        shapes();
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/record/edited/oncePerSecond", "true").set("storage", "/xmlArchive", "true"), directory.resolve("package"));
+        for (boolean copies : new boolean[] {false, true}) {
+            database.sql("DELETE FROM formFakeShapes");
+            withCopies(copies, java.nio.file.Files.createDirectory(directory.resolve("copies " + copies)), () -> {
+                var first = save(plan, null, Map.of("remark", Answer.of("one")), Map.of());
+                var second = save(plan, first, Map.of("remark", Answer.of("two")), Map.of());
+                var other = database.save(database.mapped, plan, new Revision(OTHER_PATIENT, null, new Answers(Map.of("remark", Answer.of("FAKE other")), Map.of()), AnswerPatch.NONE, Map.of(), PROVIDER, 128, null, NOW, "save", false, "en"));
+                assertThat(List.of(first, second, other)).extracting(this::editedOf).containsExactly("2026-03-04 10:20:30", "2026-03-04 10:20:31", "2026-03-04 10:20:30");
+                assertThat(second.edited()).isEqualTo(LocalDateTime.of(2026, 3, 4, 10, 20, 31));
+
+                // The clock was set back by 20 seconds after the base was saved. The next revision must still come after it.
+                var afterClock = save(plan, editedAt(plan, second, "2026-03-04 10:20:50"), Map.of("remark", Answer.of("three")), Map.of());
+                assertThat(editedOf(afterClock)).isEqualTo("2026-03-04 10:20:51");
+                // A wrong date is not followed, and it does not hide the newer revision.
+                var afterWrongDate = save(plan, editedAt(plan, afterClock, "2031-01-01 00:00:00"), Map.of("remark", Answer.of("four")), Map.of());
+                assertThat(editedOf(afterWrongDate)).isEqualTo("2026-03-04 10:20:51");
+                assertThat(database.mapped.latest(plan, PATIENT)).contains(afterWrongDate.ref());
+                assertThat(editedOf(afterClock)).isEqualTo("2031-01-01 00:00:00");
+            });
+        }
+    }
+
+    private String editedOf(StoredRecord record) {
+        return database.one("SELECT CAST(formEdited AS CHAR) FROM formFakeShapes WHERE ID = ?", record.ref().id());
+    }
+
+    private StoredRecord editedAt(FormPlan plan, StoredRecord record, String moment) {
+        database.sql("UPDATE formFakeShapes SET formEdited = ? WHERE ID = ?", moment, record.ref().id());
+        return read(plan, record.ref().id());
+    }
+
+    @Test
+    void shouldWriteOneXmlCopyPerRevision_whenSiteKeepsCopies() throws Exception {
+        shapes();
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/xmlArchive", "true"), directory.resolve("package"));
+        Path copies = java.nio.file.Files.createDirectory(directory.resolve("copies"));
+        withCopies(false, copies, () -> save(plan, null, Map.of("remark", Answer.of("no copy")), Map.of()));
+        assertThat(copies).isEmptyDirectory();
+
+        withCopies(true, copies, () -> {
+            var first = save(plan, null, Map.of("remark", Answer.of("one < two & \u00E9")), Map.of());
+            var second = save(plan, first, Map.of("remark", Answer.of("changed")), Map.of());
+            database.transaction.executeWithoutResult(status -> {
+                database.ledger.lockPatient(PATIENT);
+                database.mapped.append(plan, StoreDatabase.revision(second, changed(second, Map.of("remark", Answer.of("rolled back"))), Map.of(), NOW));
+                status.setRollbackOnly();
+            });
+
+            // The row without a copy has the second 30.
+            String name = SHAPES + "_" + PATIENT + "_202603041020";
+            assertThat(copies.toFile().list()).containsExactlyInAnyOrder(name + "31.xml", name + "32.xml");
+            assertThat(xml(copies.resolve(name + "31.xml"))).containsEntry("ID", "" + first.ref().id()).containsEntry("remark", "one < two & \u00E9").containsEntry("demographic_no", "" + PATIENT);
+            assertThat(xml(copies.resolve(name + "32.xml"))).containsEntry("ID", "" + second.ref().id()).containsEntry("remark", "changed");
+            assertThat(List.of(first, second)).extracting(this::editedOf).containsExactly("2026-03-04 10:20:31", "2026-03-04 10:20:32");
+        });
+    }
+
+    /** The copy is written after the commit, as the original forms do it: a full disk must not cost the clinician the record. */
+    @Test
+    void shouldKeepRecord_whenXmlCopyCannotBeWritten() throws Exception {
+        shapes();
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/xmlArchive", "true"), directory.resolve("package"));
+        Path missing = directory.resolve("missing");
+
+        try (var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(io.github.carlos_emr.carlos.form.NativeFormArchive.class)) {
+            withCopies(true, missing, () -> {
+                var saved = save(plan, null, Map.of("remark", Answer.of("FAKE kept")), Map.of());
+                assertThat(database.one("SELECT remark FROM formFakeShapes WHERE ID = ?", saved.ref().id())).isEqualTo("FAKE kept");
+                assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE native_table = ? AND record_id = ?", SHAPES, saved.ref().id())).isEqualTo("1");
+            });
+            assertThat(log.messages()).singleElement().asString().startsWith("Unable to archive committed native form XML").doesNotContain("" + PATIENT).doesNotContain("FAKE");
+        }
+        assertThat(missing).doesNotExist();
+    }
+
+    private interface Steps {
+        void run() throws Exception;
+    }
+
+    private static void withCopies(boolean enabled, Path target, Steps steps) throws Exception {
+        var properties = io.github.carlos_emr.CarlosProperties.getInstance();
+        var before = new LinkedHashMap<String, String>();
+        for (String name : List.of("save_as_xml", "form_record_path")) before.put(name, properties.getProperty(name));
+        try {
+            properties.setProperty("save_as_xml", "" + enabled);
+            properties.setProperty("form_record_path", target.toString());
+            steps.run();
+        } finally {
+            before.forEach((name, value) -> {
+                if (value == null) properties.remove(name);
+                else properties.setProperty(name, value);
+            });
+        }
+    }
+
+    /** Text of each column in a copy. */
+    private static Map<String, String> xml(Path copy) throws Exception {
+        var factory = javax.xml.parsers.DocumentBuilderFactory.newInstance();
+        factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        var fields = factory.newDocumentBuilder().parse(copy.toFile()).getElementsByTagName("Row").item(0).getChildNodes();
+        var row = new LinkedHashMap<String, String>();
+        for (int i = 0; i < fields.getLength(); i++) if (fields.item(i) instanceof org.w3c.dom.Element field) row.put(field.getTagName(), field.getTextContent());
+        return row;
+    }
+
     private static Revision finished(StoredRecord base, String state, String submission) {
         return new Revision(PATIENT, base, base == null ? new Answers(Map.of("remark", Answer.of("r")), Map.of()) : base.answers(), AnswerPatch.NONE, Map.of("layout_version", "2", "x_state", state),
                 PROVIDER, 128, null, NOW, submission, submission.equals("finalise"), "en");
     }
 
     @Test
-    void shouldTellOriginalWriter_whenEngineHasRowsOrSourceIsFrozen() {
+    void shouldTellOriginalWriter_whenEngineHasRowsOrSourceIsFrozen() throws Exception {
         FormPlan plan = shapes();
         legacyShape(PATIENT);
         assertThat(database.directory.isWrittenByEngine(SHAPES)).isFalse();
         assertThat(database.directory.isWrittenByEngine("formFakeNowhere")).isFalse();
+        // Today's structured forms write the same kind of ledger row, but register no release. Their own writer must stay allowed. Being allowed to write is not enough either.
+        var writer = Class.forName("io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedgerDao").getDeclaredField("INSERT");
+        writer.setAccessible(true);
+        database.sql((String) writer.get(null), SHAPES, PATIENT, legacyShape(PATIENT), "shape-map", "legacy", new byte[32], "MOUNTED", 128, PROVIDER, java.util.UUID.randomUUID().toString(), 0, new byte[32], PROVIDER);
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE native_table = ? AND origin = 'MOUNTED'", SHAPES)).isEqualTo("1");
+        for (String mode : List.of("none", "append")) {
+            database.sql("UPDATE native_form_source SET write_mode = ? WHERE source_key = 'fakeShapes'", mode);
+            assertThat(database.directory.isWrittenByEngine(SHAPES)).as(mode).isFalse();
+        }
 
         save(plan, null, Map.of("remark", Answer.of("r")), Map.of("layout_version", "2"));
 
         assertThat(database.directory.isWrittenByEngine(SHAPES)).isTrue();
         assertThat(database.directory.isWrittenByEngine(SHAPES.toLowerCase(java.util.Locale.ROOT))).isTrue();
+        // A site that takes the permission back still has the engine's records.
+        database.sql("UPDATE native_form_source SET write_mode = 'none' WHERE source_key = 'fakeShapes'");
+        assertThat(database.directory.isWrittenByEngine(SHAPES)).isTrue();
     }
 
     private FormPlan shapesWithOptionalCells() {
@@ -639,6 +763,171 @@ class MappedStoreIntegrationTest {
             assertThat(record.origin()).isEqualTo("carlos");
             assertThat(record.latest()).isTrue();
         });
+    }
+
+    // ---- release of the first revision
+
+    @Test
+    void shouldNameFirstRelease_throughChainOfThree() {
+        FormPlan plan = shapes();
+        FormPlan next = FakePlans.release("shape-map", "2.2.0", directory);
+        var columns = Map.of("layout_version", "2");
+
+        var first = save(plan, null, Map.of("remark", Answer.of("one")), columns);
+        var second = save(next, first, Map.of("remark", Answer.of("two")), columns);
+        var third = save(next, second, Map.of("remark", Answer.of("three")), columns);
+        var separate = save(next, null, Map.of("remark", Answer.of("other visit")), columns);
+
+        assertThat(next.manifest()).isNotEqualTo(plan.manifest());
+        var expected = new Beginning(plan.manifest(), "2.1.0");
+        for (StoredRecord record : List.of(first, second, third)) {
+            assertThat(record.beginning()).isEqualTo(expected);
+            // The release that reads the record has no influence.
+            assertThat(read(next, record.ref().id()).beginning()).isEqualTo(expected);
+            assertThat(read(plan, record.ref().id()).beginning()).isEqualTo(expected);
+        }
+        assertThat(third.manifest()).isEqualTo(next.manifest());
+        assertThat(read(plan, separate.ref().id()).beginning()).isEqualTo(new Beginning(next.manifest(), "2.2.0"));
+    }
+
+    @Test
+    void shouldNameEarlierProgram_whenItsRecordIsEditedTwice() {
+        FormPlan plan = shapes();
+        int id = legacyShape(PATIENT);
+        var columns = Map.of("layout_version", "2");
+
+        var old = read(plan, id);
+        var first = save(plan, old, Map.of("remark", Answer.of("one")), columns);
+        var second = save(plan, first, Map.of("remark", Answer.of("two")), columns);
+
+        assertThat(List.of(old, first, second, read(plan, first.ref().id()), read(plan, second.ref().id()))).extracting(StoredRecord::beginning).containsOnly(Beginning.EARLIER_PROGRAM);
+        assertThat(second.manifest()).isEqualTo(plan.manifest());
+        // A verified import has a release in the ledger too, but the earlier program wrote the row.
+        ledgerRow(PATIENT, id, "OSCAR19", null, plan.manifest());
+        assertThat(read(plan, id).manifest()).isEqualTo(plan.manifest());
+        assertThat(read(plan, id).beginning()).isEqualTo(Beginning.EARLIER_PROGRAM);
+        assertThat(read(plan, second.ref().id()).beginning()).isEqualTo(Beginning.EARLIER_PROGRAM);
+    }
+
+    @Test
+    void shouldFollowOwnChart_whenChartsAreMerged() {
+        FormPlan plan = shapes();
+        FormPlan next = FakePlans.release("shape-map", "2.2.0", directory);
+        var columns = Map.of("layout_version", "2");
+        var first = save(plan, null, Map.of("remark", Answer.of("one")), columns);
+        var second = save(next, first, Map.of("remark", Answer.of("two")), columns);
+        var third = save(next, second, Map.of("remark", Answer.of("three")), columns);
+        // Rows of the other chart with the same numbers, as an import can bring them, and one that this chart does not have.
+        ledgerRow(OTHER_PATIENT, first.ref().id(), "MOUNTED", 0, next.manifest());
+        ledgerRow(OTHER_PATIENT, second.ref().id(), "MOUNTED", 0, next.manifest());
+        int merge = database.sql("INSERT INTO demographic_merged (demographic_no, merged_to, deleted) VALUES (?, ?, 0)", PATIENT, OTHER_PATIENT);
+        try {
+            // Records of a merged chart keep their own patient number and are read under it.
+            assertThat(read(plan, third.ref().id()).beginning()).isEqualTo(new Beginning(plan.manifest(), "2.1.0"));
+            assertThat(database.mapped.read(plan, OTHER_PATIENT, third.ref())).isEmpty();
+            var other = database.save(database.mapped, next, new Revision(OTHER_PATIENT, null, new Answers(Map.of("remark", Answer.of("FAKE other")), Map.of()), AnswerPatch.NONE, columns,
+                    PROVIDER, 128, null, NOW, "save", false, "en"));
+            assertThat(other.beginning()).isEqualTo(new Beginning(next.manifest(), "2.2.0"));
+        } finally {
+            database.sql("DELETE FROM demographic_merged WHERE id = ?", merge);
+        }
+    }
+
+    @Test
+    void shouldFollowWholeChain_whenItIsLongerThanTheServerLimit(TestReporter reporter) {
+        // A recursive statement stops here without an error.
+        assertThat(database.one("SELECT @@max_recursive_iterations")).isEqualTo("1000");
+        FormPlan plan = shapes();
+        FormPlan longitudinal = FakePlans.compile(SamplePackage.of("shape-map").set("registration", "/capture", "'longitudinal'"), directory.resolve("longitudinal"));
+        for (int revisions : new int[] {1001, 5000}) {
+            var first = save(plan, null, Map.of("remark", Answer.of("one")), Map.of("layout_version", "2"));
+            int start = first.ref().id();
+            int last = revisions(start, revisions);
+            assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE demographic_no = ? AND record_id BETWEEN ? AND ?", PATIENT, start, last)).isEqualTo(Integer.toString(revisions));
+
+            long begun = System.nanoTime();
+            var newest = read(plan, last);
+            long opened = System.nanoTime();
+            assertThat(database.mapped.newest(plan, PATIENT, first.ref())).isEqualTo(newest.ref());
+            long searched = System.nanoTime();
+            assertThat(database.mapped.latest(longitudinal, PATIENT).orElseThrow().ref()).isEqualTo(newest.ref());
+            long listed = System.nanoTime();
+            reporter.publishEntry(Map.of("revisions", Integer.toString(revisions), "read, ms", ms(begun, opened), "newest, ms", ms(opened, searched), "latest of the patient, ms", ms(searched, listed)));
+
+            assertThat(newest.beginning()).isEqualTo(new Beginning(plan.manifest(), "2.1.0"));
+            assertThat(newest.latest()).isTrue();
+            assertThat(read(plan, start).latest()).isFalse();
+            assertThat(read(plan, last - 1).latest()).isFalse();
+            var saved = save(plan, newest, Map.of("remark", Answer.of("after all")), Map.of("layout_version", "2"));
+            assertThat(saved.beginning()).isEqualTo(newest.beginning());
+            assertThat(database.mapped.newest(plan, PATIENT, first.ref())).isEqualTo(saved.ref());
+        }
+    }
+
+    @Test
+    void shouldNameNoRevision_whenLedgerHasCircle() throws Exception {
+        FormPlan plan = shapes();
+        var first = save(plan, null, Map.of("remark", Answer.of("one")), Map.of("layout_version", "2"));
+        var separate = save(plan, null, Map.of("remark", Answer.of("other")), Map.of("layout_version", "2"));
+        int start = first.ref().id() + 10;
+        database.sql("INSERT INTO formFakeShapes (ID, demographic_no, remark) VALUES (?, ?, 'first')", start, PATIENT);
+        ledgerRow(PATIENT, start, "MOUNTED", first.ref().id(), plan.manifest());
+        int last = revisions(start, 3);
+        assertThat(database.mapped.newest(plan, PATIENT, first.ref()).id()).isEqualTo(last);
+
+        database.sql("UPDATE native_form_ledger SET source_id = ? WHERE demographic_no = ? AND record_id = ?", last, PATIENT, start);
+
+        for (int id : new int[] {start, start + 1, last}) {
+            assertThat(catchThrowableOfType(StoreRefusal.class, () -> database.mapped.newest(plan, PATIENT, new RecordRef("fakeShapes", id))).code()).isEqualTo(Code.UNAVAILABLE);
+            assertThat(catchThrowableOfType(StoreRefusal.class, () -> read(plan, id)).code()).isEqualTo(Code.UNAVAILABLE);
+        }
+        // Of all records of the patient, a separate older one must not pass for the newest either.
+        FormPlan longitudinal = FakePlans.compile(SamplePackage.of("shape-map").set("registration", "/capture", "'longitudinal'"), directory.resolve("longitudinal"));
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> database.mapped.latest(longitudinal, PATIENT)).code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> database.mapped.newest(longitudinal, PATIENT, separate.ref())).code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(database.directory.sourceRecords(database.inventory.find("fakeShapes").orElseThrow(), PATIENT)).filteredOn(record -> record.ref().id() >= start).hasSize(3).noneMatch(RecordSummary::latest);
+        // Other records of the patient are not affected.
+        assertThat(database.mapped.newest(plan, PATIENT, separate.ref())).isEqualTo(separate.ref());
+        assertThat(read(plan, separate.ref().id())).isEqualTo(separate);
+    }
+
+    /** Adds revisions after {@code start} until the line has this many, each with a row and a ledger entry, and returns the last one. */
+    private int revisions(int start, int count) {
+        database.sql("INSERT INTO formFakeShapes (ID, demographic_no, provider_no, formCreated, formEdited, remark, layout_version) "
+                + "SELECT ? + seq, ?, ?, '2026-03-04', '2026-03-04 10:20:30', 'edited', '2' FROM seq_1_to_" + (count - 1), start, PATIENT, PROVIDER);
+        database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser) "
+                + "SELECT 'formFakeShapes', ?, ? + seq, 'shape-map', 'legacy', UNHEX(REPEAT('cd', 32)), 'MOUNTED', 128, ?, UUID(), ? + seq - 1, UNHEX(REPEAT('ab', 32)), ? FROM seq_1_to_" + (count - 1),
+                PATIENT, start, PROVIDER, start, PROVIDER);
+        return start + count - 1;
+    }
+
+    private static String ms(long from, long to) {
+        return Long.toString(java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(to - from));
+    }
+
+    @Test
+    void shouldNotAnswerEarlierProgram_whenLedgerCannotTell() {
+        FormPlan plan = shapes();
+        int id = legacyShape(PATIENT);
+        // Written by the structured form of an earlier CARLOS release: the manifest is all that is known.
+        ledgerRow(PATIENT, id, "MOUNTED", 0, UNREGISTERED);
+        assertThat(read(plan, id).beginning()).isEqualTo(new Beginning(UNREGISTERED, null)).matches(Beginning::isEarlierProgram);
+
+        int damaged = legacyShape(PATIENT);
+        ledgerRow(PATIENT, damaged, "MOUNTED", damaged, plan.manifest());
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> read(plan, damaged)).code()).isEqualTo(Code.UNAVAILABLE);
+        var unread = new StoredRecord(new RecordRef("fakeShapes", 1), PATIENT, "7", null, null, null, "unknown", new Answers(Map.of(), Map.of()), List.of(), "f", true, false, null);
+        assertThatThrownBy(unread::beginning).isInstanceOf(IllegalStateException.class);
+    }
+
+    /** No test registers a release with this manifest. Releases stay in the database after a test. */
+    private static final String UNREGISTERED = "5c".repeat(32);
+
+    private void ledgerRow(int patient, int record, String origin, Integer base, String manifest) {
+        boolean mounted = origin.equals("MOUNTED");
+        database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser) "
+                + "VALUES ('formFakeShapes', ?, ?, 'shape-map', 'legacy', UNHEX(?), ?, 128, ?, ?, ?, UNHEX(?), ?)", patient, record, manifest, origin, PROVIDER,
+                mounted ? java.util.UUID.randomUUID().toString() : null, base, mounted ? "ab".repeat(32) : null, PROVIDER);
     }
 
     // ---- repeated rows

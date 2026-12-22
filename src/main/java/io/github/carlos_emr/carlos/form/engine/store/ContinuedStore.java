@@ -153,7 +153,7 @@ class ContinuedStore implements FormBackend {
     private int newestId(FormPlan plan, MappedLayout layout, int demographicNo, int id) {
         if (plan.registration().longitudinal()) return latest(plan, layout, demographicNo).map(record -> record.ref().id()).orElse(id);
         String source = layout.source().key();
-        int last = isContinuation(layout, id) ? id : ledger.successor(layout.record().table().name(), demographicNo, id);
+        int last = isContinuation(layout, id) ? id : ledger.chain(layout.record().table().name(), demographicNo).newest(id);
         Optional<Integer> instance = isContinuation(layout, last) ? revisions.find(plan.id(), demographicNo, source, last).map(RevisionDao.Row::instance) : revisions.continuation(source, last);
         return instance.flatMap(number -> revisions.newest(plan.id(), demographicNo, number)).map(RevisionDao.Row::record).orElse(last);
     }

@@ -65,6 +65,7 @@ import org.w3c.dom.Document;
  */
 @Component
 class MappedRowPersister {
+    private static final int CLOCK_TOLERANCE_SECONDS = 60;
     private static final DateTimeFormatter SECOND = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
     private final StoreJdbc jdbc;
     private final MappedRowLoader loader;
@@ -184,6 +185,9 @@ class MappedRowPersister {
                         occupied.stream().<Date>map(Timestamp::valueOf).toList());
                 edited = archive.timestamp().toLocalDateTime();
             } else {
+                // The rule of the XML copies: a revision comes after its base also when the clock was set back a little, but does not follow a wrong date.
+                LocalDateTime limit = edited.plusSeconds(CLOCK_TOLERANCE_SECONDS);
+                edited = occupied.stream().filter(taken -> !taken.isAfter(limit)).max(Comparator.naturalOrder()).map(taken -> taken.plusSeconds(1)).orElse(edited);
                 while (occupied.contains(edited)) edited = edited.plusSeconds(1);
             }
         }
