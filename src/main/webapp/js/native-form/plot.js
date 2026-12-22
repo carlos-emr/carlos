@@ -18,8 +18,8 @@
  * https://github.com/carlos-emr/carlos
  */
 import {el, freeId} from './dom.js';
-import {Day, formatValue} from './expression.js';
-import {say} from './messages.js';
+import {Day, formatValue, references} from './expression.js';
+import {say, show} from './messages.js';
 import {expression, isRecorded, rowOf} from './model.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -85,10 +85,35 @@ function unshownBehind(model, expressions) {
     return [...new Set(results.filter(result => result?.message && result.state !== 'failed').map(({message}) => message))];
 }
 
-/** What is recorded in the questions of a coordinate, though it may give no value, such as a word in a question for a weight. */
+const isGiven = cell => cell && (isRecorded(cell.answer) || cell.answer.state === 'INVALID');
+
+/** Text of a field of an operation or of its row, empty without one. */
+const fieldText = (model, {kind, name, field}, place) => show((kind === 'result' ? model.results.get(name)?.rows[0] : place.variables?.[name])?.[field]).trim();
+
+/** Whether everything is recorded that an expression reads. A derived value counts when it could be calculated, or when all behind it is recorded. */
+function isAllRecorded(model, json, place) {
+    const known = references(expression(json).code).flatMap(read => {
+        switch (read.kind) {
+            case 'item': case 'written': return [isGiven(model.cell(read.name, place.row))];
+            case 'result': case 'var': return read.field === null ? [] : [fieldText(model, read, place) !== ''];
+            case 'derived': return [(model.derived.get(read.name) ?? null) !== null || isAllRecorded(model, model.derivedNodes.get(read.name).value, {})];
+            default: return [];
+        }
+    });
+    return known.length > 0 && known.every(Boolean);
+}
+
+/**
+ * What is recorded behind a coordinate, though it may give no value, such as a word in a question for a weight. The answers of
+ * this form decide when it reads any; otherwise what comes from the chart or from another form does.
+ */
 function recordedText(model, json, place) {
-    const items = [...expression(json).keys].filter(key => key.startsWith('item:')).map(key => model.cell(key.slice(5), place.row));
-    return items.length && items.every(cell => cell && (isRecorded(cell.answer) || cell.answer.state === 'INVALID')) ? items.map(cell => cell.answer.text).join(', ') : '';
+    const {code, keys} = expression(json);
+    const items = [...keys].filter(key => key.startsWith('item:')).map(key => model.cell(key.slice(5), place.row));
+    if (items.length) return items.every(isGiven) ? items.map(cell => cell.answer.text).join(', ') : '';
+    if (!isAllRecorded(model, json, place)) return '';
+    const reads = references(code);
+    return reads.length === 1 && reads[0].field !== null ? fieldText(model, reads[0], place) : say('plot.unusable');
 }
 
 /**

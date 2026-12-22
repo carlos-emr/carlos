@@ -165,6 +165,8 @@ The button Print and the built-in command `print` print the pages as the browser
 
 **Every answer has a place.** A recorded answer that no sheet shows is listed on an additional page, unless `unplaced` says otherwise. A report with several sheets can offer them as `selections`. An answer whose place is on another sheet of the report is not listed when only one selection is printed, and the paper does not mention it: so one report can have a sheet with and one without a telephone number.
 
+**A value that a chart cannot draw is named.** A point outside of the axes, and a recorded text that is no number or date, like "12 lb" from another form, stand on the added page and under the chart of the screen. Only a point whose `y` has no value at all is left out without a word.
+
 **A chart that lacks points says so.** When records are withheld from the reader, a reading has another unit or a list could not be read, the paper prints one sentence for each reason, never over the drawing, its numbers or another text. Without more words from you a sentence stands directly above the chart, in at most 28 points. Where a chart fills its art up to the numbers of the axis, name a free place in the plot:
 
 ```json

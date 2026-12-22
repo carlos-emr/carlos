@@ -48,7 +48,7 @@ final class ChartNotices {
     /** Distance to what is printed on the same line, so that nobody reads both as one text. */
     private static final float ASIDE = 12;
     private static final float STEP = 0.5f;
-    /** Distance of a sign from the edge of the paper. */
+    /** Distance of a sign, and of a sentence whose place no package has named, from the edge of the paper. */
     private static final float EDGE = 12;
     private static final float GRID = 3;
     private static final float UNLIMITED = 10_000;
@@ -129,7 +129,9 @@ final class ChartNotices {
             if (area.top() > outer.axes().top() && area.bottom() < inner.top() && area.left() <= inner.left() && area.right() > inner.left()) outer = other;
         }
         Area axes = outer.axes();
-        return outer.box() != null ? outer.box() : new Room(new Area(axes.left(), axes.top() + outer.points(), axes.right(), axes.top() + REACH), SMALLEST, false);
+        if (outer.box() != null) return outer.box();
+        // A chart can reach up to the edge of the paper. Nobody would see a sentence beyond it.
+        return new Room(new Area(Math.max(axes.left(), EDGE), axes.top() + outer.points(), Math.min(axes.right(), width - EDGE), Math.min(axes.top() + REACH, height - EDGE)), SMALLEST, false);
     }
 
     private void print(Room room, String words, Sentence sentence) {
