@@ -27,6 +27,10 @@ import java.util.function.Consumer;
 /** Turns one immutable package directory into a plan. Reads every byte once and keeps no open file. */
 public interface PackageCompiler {
     /**
+     * Compiles a package as an installed one. Saved records are pinned to it, so from the first released engine on, a new rule must not
+     * refuse here what a released engine of the same specification accepted. Such a rule refuses only when a package is checked before its
+     * installation, and is a hint for an installed one. No rule needs this difference yet.
+     *
      * @throws SpecException for a package that cannot be used, with every problem that could be found in one run, see {@link SpecException#all()}
      */
     FormPlan compile(Path directory) throws SpecException;
