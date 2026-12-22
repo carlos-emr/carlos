@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.port;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -210,6 +211,22 @@ class UnavailableChartUnitTest {
 
         assertThat(site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE").accept("required:allergyNote")).record().answers().values())
                 .isEqualTo(values("reason", "FAKE rash", "dose", "80", "note", "FAKE"));
+    }
+
+    /** One missing column hides an answer of a row, but everybody can still see how many rows there are. Without its table, nobody knows. */
+    @Test
+    void shouldCountRows_unlessTheirWholeTableIsMissing() throws FormRefusal {
+        FormPlan plan = site.install(PlanReader.of("""
+                {"id": "fake-review", "pages": [{"items": [{"id": "note", "type": "string", "text": "FAKE note"}, {"id": "many", "type": "string", "text": "FAKE many"},
+                   {"id": "drugs", "type": "group", "text": "FAKE drugs", "max": 5, "items": [{"id": "drug", "type": "string", "text": "FAKE drug"}, {"id": "daily", "type": "string", "text": "FAKE daily"}]}]}],
+                 "behaviour": {"dependencies": [{"items": ["many"], "when": {"ge": [{"countRows": "drugs"}, 1]}, "effect": "require", "on": ["save"], "message": "FAKE needed with drugs"}]}}
+                """, "7".repeat(64)));
+        site.existing(plan, values(), Map.of("drugs", List.of(row("1", "drug", "FAKE one"))));
+        site.withoutPlace.add("daily");
+        assertThat(site.refused(edit(site.open(FORM, "1").token()).set("note", "FAKE")).issues()).extracting(Issue::check, Issue::confirmable).containsExactly(org.assertj.core.groups.Tuple.tuple(null, false));
+
+        site.withoutPlace.add("drug");
+        assertThat(site.refused(edit(site.open(FORM, "1").token()).set("note", "FAKE")).issues()).extracting(Issue::check).containsExactly("required:many");
     }
 
     @Test

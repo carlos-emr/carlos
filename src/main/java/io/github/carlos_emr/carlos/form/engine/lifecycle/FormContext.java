@@ -146,7 +146,8 @@ final class FormContext implements EvaluationContext {
     private boolean isPlaced(Expression.Reference reference) {
         FormPlan.Group group = known.plan.groups().get(reference.name());
         if (reference.kind() != Expression.Reference.Kind.GROUP) return !known.unavailable.contains(reference.name());
-        return group == null || group.items().stream().noneMatch(known.unavailable::contains);
+        // One missing column hides an answer, but not the rows.
+        return group == null || !known.unavailable.containsAll(group.items());
     }
 
     /** The same without the results behind the answers. */
