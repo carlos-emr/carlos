@@ -279,6 +279,9 @@ class WebProgram {
         const tab = await this.context.newPage(), view = this.view(tab, workflow, patient);
         const response = await tab.goto(url, {waitUntil: 'load'});
         await settle(tab);
+        // Some questionnaires open with their instructions; the questions and Save come with a link.
+        const questions = workflow.opens && tab.locator(`a[href*="${workflow.opens}"]`).first();
+        if (questions && await questions.count()) await questions.click();
         view.opened = {record, page, query};
         view.status = response.status();
         view.url = tab.url();

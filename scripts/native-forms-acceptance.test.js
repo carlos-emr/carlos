@@ -483,3 +483,11 @@ test('a register outside the repository adds its ids and rules', t => {
     assert.deepEqual(['RCOR-99', 'RQ-98', 'COR-01'].map(id => differenceIds().has(id)), [true, false, true]);
     assert.equal(applyIntended([{check: 'row', control: 'x'}], {workflow: 'F98', programs: ['old'], kind: 'run'})[0].differenceId, 'RCOR-99');
 });
+
+test('white space that a page adds to a text is a kind of its own', () => {
+    const box = [{key: 'note', name: 'note', type: 'textarea'}];
+    assert.equal(checks.checkShown('reopened', box, {note: 'FAKE'}, {note: ' FAKE '}).findings[0].kind, 'spaces');
+    assert.equal(checks.checkShown('reopened', box, {note: ''}, {note: '  '}).findings[0].kind, 'spaces');
+    assert.equal(checks.checkShown('reopened', box, {note: 'FAKE A'}, {note: 'FAKE  A'}).findings[0].kind, 'changed');
+    assert.equal(checks.checkPrograms({reopened: {note: ' FAKE '}}, {reopened: {note: 'FAKE'}})[0].kind, 'spaces');
+});

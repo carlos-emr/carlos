@@ -16,7 +16,7 @@
   "F16": {"regions": ["BC"], "sources": ["formBPMH.jsp", "FormBPMH.java", "BpmhFormBean.java", "BpmhFormHandler.java", "BpmhFormRetrieve.java", "FormBPMHAction.java"]},
   "F17": {}, "F18": {}, "F19": {}, "F20": {"regions": ["BC"]}, "F21": {}, "F22": {},
   "F23": {"direct": "formCounseling", "table": "formCounseling"},
-  "F24": {}, "F25": {}, "F26": {}, "F27": {},
+  "F24": {}, "F25": {"opens": "goToPage1()"}, "F26": {"opens": "goToPage1()"}, "F27": {},
   "F28": {"variants": {"infant": "infant"}},
   "F29": {"variants": {"infant": "infant"}, "sources": ["formGrowthChart.jsp", "FrmGrowthChartRecord.java", "FrmPdfGraphicGrowthChart.java"]},
   "F30": {"pages": ["formbchppg1", "formbchppg2"]},

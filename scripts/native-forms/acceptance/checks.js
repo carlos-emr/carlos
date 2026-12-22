@@ -31,6 +31,8 @@ const TEMPORAL = /^(date|datetime|timestamp)\b/;
 const REVISION_COLUMNS = /^(id|formedited|field_edited)$/i;
 
 const lines = text => text.replace(/\r\n?/g, '\n');
+/** Two texts, or a text and nothing, that differ only in the white space at their ends. */
+const onlySpaces = (a, b) => [a, b].every(v => typeof v === 'string' || v == null) && (a ?? '') !== (b ?? '') && lines(a ?? '').trim() === lines(b ?? '').trim();
 
 /** yyyy-mm-dd of a typed or stored date, or null without a year of four digits. With the year last, the format says which part is the month. */
 function isoDate(text, format) {
@@ -106,7 +108,7 @@ function checkShown(check, controls, before, after) {
         const finding = {check, control: control.key, ...typeof want === 'string' && {box: control.type}, expected: want, actual: got === undefined ? null : got};
         if (got === undefined) findings.push({...finding, kind: 'control-missing'});
         else if (isoDate(want, control.dateFormat) && isoDate(want, control.dateFormat) === isoDate(got, control.dateFormat)) notes.push({...finding, kind: 'date-format'});
-        else findings.push({...finding, kind: want === true || want && !got ? 'lost' : !want ? 'appeared' : lines(want).startsWith(lines(String(got))) ? 'truncated' : 'changed'});
+        else findings.push({...finding, kind: onlySpaces(want, got) ? 'spaces' : want === true || want && !got ? 'lost' : !want ? 'appeared' : lines(want).startsWith(lines(String(got))) ? 'truncated' : 'changed'});
     }
     return {findings, notes};
 }
@@ -119,7 +121,7 @@ function checkSame(check, older, newer, only = () => true) {
     for (const column of new Set([...Object.keys(a), ...Object.keys(b)])) {
         if (REVISION_COLUMNS.test(column) || !only(column)) continue;
         const want = column in a ? a[column] : undefined, got = column in b ? b[column] : undefined;
-        if (want !== got) findings.push({check, column, kind: want === undefined ? 'appeared' : got === undefined ? 'lost' : want && got && want.startsWith(got) ? 'truncated' : 'changed', expected: want ?? null, actual: got ?? null});
+        if (want !== got) findings.push({check, column, kind: want === undefined ? 'appeared' : got === undefined ? 'lost' : onlySpaces(want, got) ? 'spaces' : want && got && want.startsWith(got) ? 'truncated' : 'changed', expected: want ?? null, actual: got ?? null});
     }
     return findings;
 }
@@ -153,7 +155,7 @@ function checkPrograms(a, b) {
             if (x === undefined || y === undefined) findings.push({check, control: name, kind: x === undefined ? 'only-second' : 'only-first', expected: x ?? null, actual: y ?? null});
             else if (x !== y && !(typeof x === 'string' && typeof y === 'string' && lines(x) === lines(y))) {
                 const texts = typeof x === 'string' && typeof y === 'string' && x && y;
-                findings.push({check, control: name, kind: isoDate(x) && isoDate(x) === isoDate(y) ? 'date-format' : texts && x.startsWith(y) ? 'shorter' : texts && y.startsWith(x) ? 'longer' : 'different', expected: x, actual: y});
+                findings.push({check, control: name, kind: isoDate(x) && isoDate(x) === isoDate(y) ? 'date-format' : onlySpaces(x, y) ? 'spaces' : texts && x.startsWith(y) ? 'shorter' : texts && y.startsWith(x) ? 'longer' : 'different', expected: x, actual: y});
             }
         }
     };
@@ -163,4 +165,4 @@ function checkPrograms(a, b) {
     return findings;
 }
 
-module.exports = {heldAsTyped, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkUntouched, checkPrograms};
+module.exports = {onlySpaces, heldAsTyped, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkUntouched, checkPrograms};
