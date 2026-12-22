@@ -35,7 +35,7 @@ class MeasurementLatestOperation extends MeasurementRead {
             .required(ValueType.TEXTS, "types", INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions)
             .explaining(fixed -> leavesUnitOpen(fixed) ? Map.of("value", "instruction") : Map.of()).optional(ValueType.DATE, "onOrBefore")
             .option(ValueType.TEXT, "by").option(ValueType.ROWS, WORDINGS)
-            .gives(ValueType.TEXT, "type", "value", "unit", "instruction", "comments", "id").gives(ValueType.DATE, "date", "entered").rows();
+            .gives(ValueType.TEXT, "type", "value", "unit", "instruction", "comments", "id", "time").gives(ValueType.DATE, "date", "entered").rows();
 
     MeasurementLatestOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details) {
         super(CONTRACT, security, measurements, details);
@@ -49,6 +49,6 @@ class MeasurementLatestOperation extends MeasurementRead {
         var newest = readings(context, wanted).stream()
                 .filter(reading -> limit == null || reading.getDateObserved() != null && !Row.day(reading.getDateObserved()).isAfter(limit))
                 .sorted(newestBy(entered ? Measurement::getCreateDate : Measurement::getDateObserved)).toList();
-        return rows(wanted.stream().flatMap(one -> newest.stream().filter(one::fits).limit(1)).distinct().toList(), false);
+        return rows(wanted, wanted.stream().flatMap(one -> newest.stream().filter(one::fits).limit(1)).distinct().toList(), false);
     }
 }

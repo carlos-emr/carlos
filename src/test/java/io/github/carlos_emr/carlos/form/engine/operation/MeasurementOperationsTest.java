@@ -35,11 +35,13 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ValidationsDao;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
 import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
@@ -73,10 +75,11 @@ class MeasurementOperationsTest {
     private final ChartDetailLoader removed = mock(ChartDetailLoader.class);
     private final ValidationsDao rules = mock(ValidationsDao.class);
     private final Runnable refresh = mock(Runnable.class);
+    private final DemographicDao patients = mock(DemographicDao.class);
     private final FormOperation latest = new MeasurementLatestOperation(fixture.security, measurements, details);
     private final FormOperation history = new MeasurementHistoryOperation(fixture.security, measurements, details);
     private final FormOperation lookup = new MeasurementTypeOperation(fixture.security, types, rules);
-    private final FormOperation append = new MeasurementAppendOperation(fixture.security, measurements, readings, types, new MeasurementRules(types, rules, refresh), removed);
+    private final FormOperation append = new MeasurementAppendOperation(fixture.security, measurements, readings, types, new MeasurementRules(types, rules, refresh), removed, patients);
 
     private static Measurement reading(int id, String type, String value, String instruction, String observed, String entered) {
         var reading = new Measurement(id);
@@ -108,9 +111,10 @@ class MeasurementOperationsTest {
         var result = latest.execute(fixture.reading(), Map.of("types", List.of("HT", "WT", "BP"), "instructions", List.of("in cm", "any", "any")));
 
         assertThat(result.rows()).containsExactly(
-                Map.of("type", "HT", "value", "170", "instruction", "in cm", "date", LocalDate.of(2020, 1, 1), "entered", LocalDate.of(2026, 3, 1), "id", "3"),
+                Map.of("type", "HT", "value", "170", "instruction", "in cm", "date", LocalDate.of(2020, 1, 1), "time", "00:00:00",
+                        "entered", LocalDate.of(2026, 3, 1), "id", "3"),
                 Map.of("type", "WT", "value", "81", "unit", "kg", "instruction", "in kg", "date", LocalDate.of(2026, 2, 5),
-                        "entered", LocalDate.of(2026, 2, 5), "id", "2"));
+                        "time", "00:00:00", "entered", LocalDate.of(2026, 2, 5), "id", "2"));
     }
 
     @Test
@@ -128,6 +132,29 @@ class MeasurementOperationsTest {
         assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", any, "onOrBefore", LocalDate.of(2026, 1, 31))))).isEmpty();
         assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", List.of("waist CM"))))).containsExactly("91");
         assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", List.of(" waist  CM. "))))).containsExactly("91");
+    }
+
+    /** Earlier programs filed the same measurement in other letters, and the database takes them for the same. */
+    @Test
+    void shouldFindAType_whateverItsLetters() throws Exception {
+        chart(reading(1, "Wt", "80", "in kg", "2026-02-01", "2026-02-01"), reading(2, "wt ", "81", "in lbs", "2026-02-02", "2026-02-02"),
+                reading(3, "HT", "170", "in cm", "2026-01-01", "2026-01-01"));
+        var asked = Map.<String, Object>of("types", List.of("WT", "Ht"), "instructions", List.of("in kg", "in cm"));
+
+        for (var operation : List.of(latest, history)) {
+            var result = operation.execute(fixture.reading(), asked);
+            assertThat(result.rows()).extracting(row -> row.get("type"), row -> row.get("value")).containsExactly(tuple("WT", "80"), tuple("Ht", "170"));
+            assertThat(result.message()).isNull();
+            assertThat(values(operation.execute(fixture.reading(), Map.of("types", List.of("WT", "Wt"), "instructions", List.of("in kg", "in kg"))))).as("asked for in both ways").containsExactly("80");
+            assertThatThrownBy(() -> operation.execute(fixture.reading(), Map.of("types", List.of("WT"), "instructions", List.of("in stone")))).isInstanceOf(OperationFailure.class)
+                    .hasMessage("The chart has WT only \"in kg\" or \"in lbs\", but this form reads it \"in stone\". It is not shown.");
+        }
+        var clinic = type(3, "Wt", "in kg", null);
+        when(types.findAll()).thenReturn(List.of(clinic));
+        when(types.findByType("WT")).thenReturn(List.of(clinic));
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
+        assertThat(lookup.execute(fixture.reading(), asked).rows()).extracting(row -> row.get("type"), row -> row.get("name")).containsExactly(tuple("WT", "FAKE Wt"));
+        assertThat(save("WT", "in kg", "81").rows()).containsExactly(Map.of("id", "99"));
     }
 
     /** The chart has a weight, but not in the unit of the form: neither its number nor "no weight" may be shown. */
@@ -341,6 +368,30 @@ class MeasurementOperationsTest {
         assertThat(reading.getDemographicId()).isEqualTo(OperationFixture.PATIENT);
         assertThat(reading.getAppointmentNo()).isEqualTo(55);
         assertThat(Row.day(reading.getDateObserved())).isEqualTo(LocalDate.of(2026, 3, 1));
+    }
+
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"2026-03-09, none", "2026-03-10, in the future", "2027-03-09, in the future", "2025-06-01, none", "2025-05-31, before the birth of the patient",
+            "1899-12-31, not valid"})
+    void shouldAcceptADay_onlyFromTheBirthUntilToday(LocalDate day, String refusal) throws Exception {
+        type(3, "WT", "in kg", null);
+        when(measurements.addMeasurement(any(), any())).thenReturn(new Measurement(99));
+        var patient = new Demographic();
+        patient.setYearOfBirth("2025");
+        patient.setMonthOfBirth("06");
+        patient.setDateOfBirth("01");
+        when(patients.getDemographicById(OperationFixture.PATIENT)).thenReturn(patient);
+        var input = Map.<String, Object>of("type", "WT", "instruction", "in kg", "value", "7.5", "date", day);
+
+        if (refusal == null) {
+            assertThat(fixture.write(append, input).rows()).hasSize(1);
+        } else {
+            assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining(refusal);
+            verify(measurements, never()).addMeasurement(any(), any());
+        }
+        // Only a complete date of birth can be compared.
+        patient.setDateOfBirth("");
+        if (day.getYear() == 2025) assertThat(fixture.write(append, input).rows()).hasSize(1);
     }
 
     @Test

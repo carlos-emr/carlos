@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDaoImpl.SearchCriteria;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
@@ -28,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.MeasurementManagerImpl;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -55,15 +57,17 @@ class MeasurementAppendOperation extends ClinicalOperation {
     private final MeasurementTypeDao types;
     private final MeasurementRules rules;
     private final ChartDetailLoader details;
+    private final DemographicDao patients;
 
     MeasurementAppendOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementDao readings, MeasurementTypeDao types,
-                               MeasurementRules rules, ChartDetailLoader details) {
+                               MeasurementRules rules, ChartDetailLoader details, DemographicDao patients) {
         super(CONTRACT, security);
         this.measurements = measurements;
         this.readings = readings;
         this.types = types;
         this.rules = rules;
         this.details = details;
+        this.patients = patients;
     }
 
     @Override
@@ -82,7 +86,7 @@ class MeasurementAppendOperation extends ClinicalOperation {
             throw new OperationFailure("A comment to a measurement is longer than " + Measurement.COMMENTS_MAX_LENGTH + " characters.");
         }
         var date = input.neededDate("date");
-        if (date.getYear() < 1900 || date.getYear() > 9999) throw new OperationFailure("The date of a measurement is not valid.");
+        checkDay(context, date, type);
 
         var reading = new Measurement();
         reading.setType(type.getType());
@@ -103,6 +107,17 @@ class MeasurementAppendOperation extends ClinicalOperation {
         }
         if (isMissing) rules.add(definition);
         return List.of(new Row().text("id", measurements.addMeasurement(context.user(), reading).getId().toString()).map());
+    }
+
+    private void checkDay(OperationContext context, LocalDate date, MeasurementType type) throws OperationFailure {
+        if (date.getYear() < 1900 || date.getYear() > 9999) throw new OperationFailure("The date of a measurement is not valid.");
+        var name = Objects.requireNonNullElse(Row.blankToNull(type.getTypeDisplayName()), type.getType());
+        if (date.isAfter(context.today())) throw new OperationFailure(name + " has a date in the future. Enter the day on which it was measured.");
+        // Only compared, so somebody who may write measurements and not read the demographic data can go on saving.
+        var born = ChartFacts.birthDate(patients.getDemographicById(context.demographicNo()));
+        if (born != null && date.isBefore(born)) {
+            throw new OperationFailure(name + " has a date before the birth of the patient. Enter the day on which it was measured.");
+        }
     }
 
     /** A form only adds readings, so the earlier one stays until somebody corrects or removes it in the measurements. */

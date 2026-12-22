@@ -31,12 +31,14 @@ import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.apache.commons.lang3.StringUtils;
 
 /**
  * Reads measurements of named types. The unit of a value is in its measuring instruction, so a package says for each type which
@@ -100,6 +102,15 @@ abstract class MeasurementRead extends ClinicalOperation {
         return text.endsWith(".") ? text.substring(0, text.length() - 1).strip() : text;
     }
 
+    /** As the tables compare it: capital letters, accents and blanks at the end make no other type. */
+    static boolean isSameType(String type, String other) {
+        return typeKey(type).equals(typeKey(other));
+    }
+
+    private static String typeKey(String type) {
+        return StringUtils.stripAccents(type).stripTrailing().toUpperCase(Locale.ROOT);
+    }
+
     /** For the clinician. */
     static String quoted(String stored) {
         var text = instruction(stored);
@@ -126,7 +137,7 @@ abstract class MeasurementRead extends ClinicalOperation {
     record Wanted(String type, List<String> instructions) {
         static Wanted of(String type, String instruction, Input input) {
             return new Wanted(type, Stream.concat(Stream.of(instruction(instruction)), wordings(input.values()).stream()
-                    .filter(row -> type.equalsIgnoreCase(String.valueOf(row.get("type")).strip())).map(row -> (String) row.get("instruction"))).toList());
+                    .filter(row -> isSameType(type, String.valueOf(row.get("type")).strip())).map(row -> (String) row.get("instruction"))).toList());
         }
 
         boolean names(String stored) {
@@ -138,7 +149,7 @@ abstract class MeasurementRead extends ClinicalOperation {
         }
 
         boolean fits(Measurement reading) {
-            return type.equals(reading.getType()) && fits(reading.getMeasuringInstruction());
+            return reading.getType() != null && isSameType(type, reading.getType()) && fits(reading.getMeasuringInstruction());
         }
     }
 
@@ -164,12 +175,12 @@ abstract class MeasurementRead extends ClinicalOperation {
     /** No row must not look like no reading in the chart, when there is one with another instruction. */
     @Override
     String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
-        var shown = rows.stream().map(row -> row.get("type")).collect(Collectors.toSet());
+        var shown = rows.stream().map(row -> typeKey((String) row.get("type"))).collect(Collectors.toSet());
         var types = new LinkedHashMap<String, List<Wanted>>();
-        for (var one : wanted(input)) types.computeIfAbsent(one.type(), _ -> new ArrayList<>()).add(one);
+        for (var one : wanted(input)) types.computeIfAbsent(typeKey(one.type()), _ -> new ArrayList<>()).add(one);
         int asked = types.size();
         types.keySet().removeAll(shown);
-        var stored = ofTypes(context, types.values().stream().flatMap(List::stream).toList()).stream().collect(Collectors.groupingBy(Measurement::getType));
+        var stored = ofTypes(context, types.values().stream().flatMap(List::stream).toList()).stream().collect(Collectors.groupingBy(reading -> typeKey(reading.getType())));
         var told = types.entrySet().stream().map(type -> otherInstructions(type.getValue(), stored.getOrDefault(type.getKey(), List.of()))).filter(Objects::nonNull).toList();
         if (told.isEmpty()) return null;
         var text = String.join(" ", told.subList(0, Math.min(MOST_TOLD, told.size())))
@@ -190,14 +201,21 @@ abstract class MeasurementRead extends ClinicalOperation {
         return instructions.map(MeasurementRead::quoted).distinct().sorted().limit(MOST_TOLD).collect(Collectors.joining(" or "));
     }
 
-    /** The unit stands with results that a laboratory sent. For others the measuring instruction tells it. */
-    List<Map<String, Object>> rows(List<Measurement> readings, boolean more) {
+    /**
+     * The unit stands with results that a laboratory sent. For others the measuring instruction tells it. The type is the
+     * one of the package, so that it finds a reading that an earlier program filed as {@code Wt} beside those with {@code WT}.
+     */
+    List<Map<String, Object>> rows(Set<Wanted> wanted, List<Measurement> readings, boolean more) {
         if (readings.isEmpty()) return List.of();
         var units = details.findByMeasurementIdsAndKey(readings.stream().map(Measurement::getId).toList(), "unit").stream()
                 .filter(unit -> unit.getVal() != null).collect(Collectors.toMap(MeasurementsExt::getMeasurementId, MeasurementsExt::getVal, (first, _) -> first));
-        return readings.stream().map(reading -> new Row().text("type", reading.getType()).text("value", reading.getDataField())
-                .text("unit", units.get(reading.getId())).date("date", reading.getDateObserved()).date("entered", reading.getCreateDate())
+        return readings.stream().map(reading -> new Row().text("type", asked(wanted, reading)).text("value", reading.getDataField())
+                .text("unit", units.get(reading.getId())).date("date", reading.getDateObserved()).text("time", Row.time(reading.getDateObserved())).date("entered", reading.getCreateDate())
                 .text("instruction", reading.getMeasuringInstruction()).text("comments", reading.getComments())
                 .text("id", reading.getId().toString()).put("more", more ? true : null).map()).toList();
+    }
+
+    private static String asked(Set<Wanted> wanted, Measurement reading) {
+        return wanted.stream().filter(one -> one.fits(reading)).findFirst().orElseThrow().type();
     }
 }

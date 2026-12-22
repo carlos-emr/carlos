@@ -28,6 +28,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.DemographicDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
@@ -130,7 +131,7 @@ class ConcurrentEffectsIntegrationTest {
 
     private OperationResult save(MappedChart chart) throws Exception {
         var types = chart.connect(new MeasurementTypeDaoImpl(null));
-        var append = new MeasurementAppendOperation(fixture.security, measurements, readings, types, new MeasurementRules(types, chart.connect(new ValidationsDaoImpl()), () -> { }), details);
+        var append = new MeasurementAppendOperation(fixture.security, measurements, readings, types, new MeasurementRules(types, chart.connect(new ValidationsDaoImpl()), () -> { }), details, mock(DemographicDao.class));
         return fixture.write(append, Map.of("type", TYPE, "instruction", INSTRUCTION, "value", "80", "date", OperationFixture.TODAY, "definitions",
                 List.of(Map.of("type", TYPE, "instruction", INSTRUCTION, "name", "FAKE pulse", "rule", "FAKE rule", "least", new BigDecimal("40.25"), "most", new BigDecimal("180.5")))));
     }

@@ -33,7 +33,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -88,7 +87,7 @@ class MeasurementRules {
     }
 
     private List<MeasurementType> ofType(MeasurementRead.Wanted wanted) {
-        return types.findByType(wanted.type()).stream().filter(each -> wanted.type().equalsIgnoreCase(each.getType())).toList();
+        return types.findByType(wanted.type()).stream().filter(each -> MeasurementRead.isSameType(wanted.type(), each.getType())).toList();
     }
 
     /** What a rule asks for. Two rows with the same content are the same rule, as when two saves of an earlier release added it at once. */

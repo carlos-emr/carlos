@@ -55,20 +55,20 @@ class MeasurementTypeOperation extends ClinicalOperation {
     List<Map<String, Object>> run(OperationContext context, Input input) {
         var wanted = input.column("types");
         var instructions = input.column(MeasurementRead.INSTRUCTIONS);
-        var configured = types.findAll().stream().filter(type -> type.getType() != null).collect(Collectors.groupingBy(MeasurementType::getType));
+        var configured = types.findAll().stream().filter(type -> type.getType() != null).toList();
         var byId = rules.findAll().stream().collect(Collectors.toMap(rule -> rule.getId().toString(), rule -> rule));
         var rows = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < wanted.size(); i++) {
             var type = Objects.requireNonNullElse(Row.blankToNull(wanted.get(i)), "");
             var asked = MeasurementRead.Wanted.of(type, instructions.get(i), input);
-            configured.getOrDefault(type, List.of()).stream().filter(each -> asked.fits(each.getMeasuringInstruction()))
-                    .map(each -> describe(each, byId.get(Row.blankToNull(each.getValidation())))).distinct().forEach(rows::add);
+            configured.stream().filter(each -> MeasurementRead.isSameType(type, each.getType()) && asked.fits(each.getMeasuringInstruction()))
+                    .map(each -> describe(type, each, byId.get(Row.blankToNull(each.getValidation())))).distinct().forEach(rows::add);
         }
         return rows;
     }
 
-    private static Map<String, Object> describe(MeasurementType type, Validations rule) {
-        var row = new Row().text("type", type.getType()).text("name", type.getTypeDisplayName()).text("description", type.getTypeDescription())
+    private static Map<String, Object> describe(String asked, MeasurementType type, Validations rule) {
+        var row = new Row().text("type", asked).text("name", type.getTypeDisplayName()).text("description", type.getTypeDescription())
                 .text("instruction", type.getMeasuringInstruction());
         if (rule == null) return row.map();
         return row.text("rule", rule.getName()).put("least", MeasurementRules.least(rule)).put("most", MeasurementRules.most(rule))

@@ -44,7 +44,7 @@ record MeasurementDefinition(MeasurementType measurement, Validations rule, bool
 
     /** The definition of this measurement in the input, or null. */
     static MeasurementDefinition find(Input input, MeasurementRead.Wanted wanted) {
-        return all(input.values()).stream().filter(each -> each.measurement().getType().equalsIgnoreCase(wanted.type())
+        return all(input.values()).stream().filter(each -> MeasurementRead.isSameType(each.measurement().getType(), wanted.type())
                 && MeasurementRead.isSame(wanted.instructions().getFirst(), each.measurement().getMeasuringInstruction())).findFirst().orElse(null);
     }
 

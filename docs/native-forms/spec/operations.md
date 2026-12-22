@@ -92,9 +92,13 @@ These facts and results are the number of a person, a practice, a claim or a tel
 ### `measurement.latest@1` (read, `_measurement` r)
 
 In: `types: texts`, `instructions: texts`, `onOrBefore?: date`, `=by?: text`, `=wordings?: rows`.
-Rows: text `type` `value` `unit` `instruction` `comments` `id`; date `date` `entered`.
+Rows: text `type` `value` `unit` `instruction` `comments` `id` `time`; date `date` `entered`.
 
 The latest reading of each type, in the order of `types`. `by` is `observed` (default) or `entered`.
+
+`date` and `time` say when it was measured, `entered` on which day it was entered. `time` is `HH:MM:SS`, and `00:00:00` when only the day is known: `measurement.append@1` files a reading so.
+
+Small and capital letters, accents and blanks at the end make no other type, as in the tables of measurements: `"WT"` also reads what an earlier program filed as `Wt`. `type` is always written as in the package.
 
 **The unit of a value is in its measuring instruction**, for example `in kg`. Only results of a laboratory have a `unit` as well. A clinic can measure weight `in lbs`, and older readings can have another instruction than new ones, so `instructions` has one entry for each type:
 
@@ -114,9 +118,13 @@ A type can be named several times, with a different instruction each time. A val
 ### `measurement.history@1` (read, `_measurement` r)
 
 In: `types: texts`, `instructions: texts`, `since?: date`, `until?: date`, `=limit?: decimal`, `=order?: text`, `=wordings?: rows`.
-Rows: text `type` `value` `unit` `instruction` `comments` `id`; date `date` `entered`; boolean `more`.
+Rows: text `type` `value` `unit` `instruction` `comments` `id` `time`; date `date` `entered`; boolean `more`.
 
-Dated readings. `instructions` and `wordings` are the same as for `measurement.latest@1`, also what is said about readings that are not shown. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000, by default 200, and always keeps the newest.
+Dated readings. `types`, `instructions` and `wordings` are the same as for `measurement.latest@1`, also the fields of a row and what is said about readings that are not shown. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000, by default 200, and always keeps the newest.
+
+**Readings that belong together**, such as the height and the weight of one visit, have the same `date` and the same `time`. The same day alone is not enough: a child can be weighed twice on it.
+
+**The age at a reading** is a calculation of the package, for example `{"age": [{"fact": "patient.birthDate"}, {"var": "row", "field": "date"}, "months"]}` in the label of a list. It is missing when the birth date of the chart is not complete.
 
 ### `lab.results@1` (read, `_lab` r)
 
@@ -308,6 +316,8 @@ Changes: `measurement.history@1` `measurement.latest@1` `measurement.type@1`.
 `instruction` tells the unit, so it is the one in which the form asks for the value, for example `in kg`, or empty when the measurement has none. The reading is filed only under a measurement of the clinic with this instruction. When the clinic has the type only with another one, for example `in lbs`, nothing is saved, and the clinician reads both instructions. The value is never converted, and never filed under another instruction.
 
 `wordings` lists other instructions of clinics that mean the same unit, as for `measurement.latest@1`. The one of the form comes first, then these in their order, and the reading gets the words of the clinic. With `"instruction": "in kg"` and `"wordings": [{"type": "WT", "instruction": "kg"}]` a clinic whose weight says `Kg` files it as `Kg`.
+
+`date` is the day of the measurement, for example one that the clinician has chosen, and is kept as the day of observation. The time of entry is always now. A day in the future and one before the birth of the patient are refused, and the clinician reads which measurement it is.
 
 The clinic's own rule for the type decides what is accepted. The chart keeps the same reading of a day once, whoever saves the form again. A reading that was removed from the chart does not come back because the form is saved again: `leftOut` is then the name of the measurement, the clinician is told, and the form is saved. A reading that the clinician enters or changes in this window is added, also when an equal one was removed before.
 
