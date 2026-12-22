@@ -22,7 +22,7 @@ import {button, el, freeId, isKey, isTextEntry} from './dom.js';
 import {equal, formatValue, parseDate, parseDecimal} from './expression.js';
 import {lookUp, openEmptyWindow, openWindow} from './lookup.js';
 import {say, show} from './messages.js';
-import {expression, isRecorded, NULL, textOf} from './model.js';
+import {expression, isRecorded, NULL, same, textOf} from './model.js';
 import {canonicalAnswer, staleText} from './controls.js';
 import {EntryWindow} from './entries.js';
 import {known, Owner} from './view.js';
@@ -129,6 +129,16 @@ export class Commands {
         const {links, behaviour} = this.data;
         const steps = this.#definition(command)?.steps ?? [];
         return steps.length > 0 && steps.every(({do: name, link}) => name === 'open' && behaviour.links?.[link]?.to === 'reference' && !links?.[link]?.url);
+    }
+
+    /**
+     * Whether the last thing that a command does is to open a link for which the server gave no address: the site does not
+     * have what it leads to, or this user may not open it. What the command says before would be a promise that nobody keeps.
+     */
+    endsNowhere(command) {
+        const last = this.#definition(command)?.steps?.at(-1);
+        // Under a condition it is not always the last step, and an address that names the record is there after the first save.
+        return last?.do === 'open' && last.when === undefined && !(last.saved && !this.session.record.id) && !this.data.links?.[last.link]?.url;
     }
 
     /** Wording of a built-in command for a button without its own. */
@@ -314,13 +324,15 @@ export class Commands {
     }
 
     /** Applies values that a command calculated as one edit of the clinician. */
-    #assign(changes) {
+    #assign(changes, {isOpening} = {}) {
         const {model, view} = this;
         const edits = [];
         const locked = [];
         for (const {cell, value} of changes.filter(({lack}) => !lack)) {
             const text = textOf(cell.question, value);
             const next = text === null ? NULL : canonicalAnswer(cell, text);
+            // To choose again what is there ends a contradiction of the record, and that takes a clinician.
+            if (isOpening && same(next, cell.answer)) continue;
             if (!model.isLockedByRule(cell)) edits.push([cell, next]);
             else if (next.text !== cell.answer.text) locked.push(cell);
         }
@@ -338,7 +350,7 @@ export class Commands {
             .filter(({cell, ifEmpty}) => !ifEmpty || !isRecorded(cell.answer));
         const replaces = ({cell, value, lack}) => !lack && isRecorded(cell.answer) && cell.answer.text !== textOf(cell.question, value);
         if (confirmReplace !== undefined && changes.some(replaces) && !await confirm(this.view.wording(confirmReplace, scope))) return false;
-        await this.#assign(changes);
+        await this.#assign(changes, scope);
         return true;
     }
 

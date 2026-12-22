@@ -136,6 +136,8 @@ export class Control {
     #typing = false;
     #checked = null;
     #group = null;
+    /** The group of each radio button. */
+    #names = new Map();
     #note = null;
 
     constructor(view, cell, node, owner) {
@@ -241,16 +243,37 @@ export class Control {
     }
 
     #radio(value) {
-        const input = this.#choice(el('input', {type: 'radio', name: this.view.radioName(this, value), value}), () => answer(value));
+        const {cell, view} = this;
+        const input = this.#choice(el('input', {type: 'radio', value}), () => answer(value));
+        this.#names.set(input, view.radioName(this, value));
         // The second click of a double click must not take back what the first one chose.
         input.addEventListener('click', event => {
             if (this.#checked !== input || event.detail > 1) return;
+            if (this.#isContradicted(value)) this.#decide();
             // Choosing what is only suggested confirms it. It is not yet a choice that a click could take back.
-            if (this.view.model.isAwaiting(this.cell)) this.#confirm();
+            else if (view.model.isAwaiting(cell)) this.#confirm();
             else this.#clear();
         });
-        input.addEventListener('keydown', event => { if (event.key === 'Delete' || event.key === 'Backspace') this.#clear(); });
+        input.addEventListener('keydown', event => {
+            if (event.key === 'Delete' || event.key === 'Backspace') this.#clear();
+            // The browser does nothing with the space bar at a button that is already ticked.
+            else if (event.key === ' ' && this.#checked === input && this.#isContradicted(value)) {
+                event.preventDefault();
+                this.#decide();
+            }
+        });
         return input;
+    }
+
+    /** Whether this is a yes beside another one that excludes it. */
+    #isContradicted(value) { return value === 'true' && this.view.model.contradictionsOf(this.cell).length > 0; }
+
+    /** The record holds several answers that exclude each other, and the clinician chooses this one. */
+    #decide() {
+        const {cell, view} = this;
+        if (this.isLocked || !this.gate.enabled) return;
+        view.edit(cell, cell.answer);
+        view.settled(cell);
     }
 
     #clear() {
@@ -334,6 +357,9 @@ export class Control {
             input.disabled = this.isLocked || !gate.enabled;
         } else {
             this.#checked = null;
+            // The browser keeps one button of a group ticked. Answers that contradict each other are all shown.
+            const own = this.view.model.contradictionsOf(cell).length ? '|' + cell.id : '';
+            for (const [input, name] of this.#names) if (input.name !== name + own) input.name = name + own;
             for (const input of inputs) {
                 input.checked = now.state === 'VALUE' && now.text === (kind === 'checkbox' ? 'true' : input.value);
                 if (input.checked && input.type === 'radio') this.#checked = input;

@@ -38,14 +38,63 @@
       "locked": ["t"]
     },
     {
-      "name": "a stored result stays while its inputs are the opened ones",
+      "name": "a stored result stays while nobody touches its inputs",
       "items": [{"id": "a", "type": "decimal"}, {"id": "sum", "type": "decimal"}, {"id": "other", "type": "string"}],
       "behaviour": {"calculations": [{"item": "sum", "value": {"add": [{"item": "a"}, 1]}}]},
       "stored": {"a": "1", "sum": "9"},
-      "edits": [{"a": "5"}, {"a": "1", "other": "FAKE"}],
+      "edits": [{"a": "1.0", "other": "FAKE"}, {"a": "1"}],
       "sent": {"other": "FAKE"},
       "answers": {"a": "1", "sum": "9", "other": "FAKE"},
       "locked": ["sum"]
+    },
+    {
+      "name": "a result is the new one after its input was typed again as it is stored",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "sum", "type": "decimal"}, {"id": "free", "type": "decimal"}, {"id": "next", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "sum", "value": {"add": [{"item": "a"}, 1]}}, {"item": "free", "value": {"add": [{"item": "a"}, 2]}, "override": "allowed"},
+        {"item": "next", "value": {"mul": [{"item": "sum"}, 10]}}]},
+      "stored": {"a": "1", "sum": "9", "free": "9", "next": "90"},
+      "edits": [{"a": "5"}, {"a": "1"}],
+      "sent": {"sum": "2", "free": "3", "next": "20"},
+      "answers": {"a": "1", "sum": "2", "free": "3", "next": "20"},
+      "locked": ["sum", "next"]
+    },
+    {
+      "name": "a stored result without its input goes when the input was typed and taken away",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "sum", "type": "decimal"}, {"id": "free", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "sum", "value": {"add": [{"item": "a"}, 1]}}, {"item": "free", "value": {"add": [{"item": "a"}, 2]}, "missing": "blank", "override": "allowed"}]},
+      "stored": {"sum": "9", "free": "9"},
+      "edits": [{"a": "5"}, {"a": null}],
+      "sent": {"sum": null, "free": ""},
+      "answers": {},
+      "locked": ["sum"]
+    },
+    {
+      "name": "a locked result that is kept without its input is the stored one, not one that was shown in between",
+      "items": [{"id": "a", "type": "decimal"}, {"id": "sum", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "sum", "value": {"add": [{"item": "a"}, 1]}, "missing": "keep"}]},
+      "stored": {"a": "1", "sum": "9"},
+      "edits": [{"a": "5"}, {"a": null}],
+      "sent": {"a": null},
+      "answers": {"sum": "9"},
+      "locked": ["sum"]
+    },
+    {
+      "name": "two stored answers that exclude each other stay until one of them is chosen",
+      "items": [{"id": "yes", "type": "boolean"}, {"id": "no", "type": "boolean"}, {"id": "other", "type": "string"}],
+      "behaviour": {"choices": [{"members": ["yes", "no"]}]},
+      "stored": {"yes": "true", "no": "true"},
+      "edits": [{"other": "FAKE"}],
+      "sent": {"other": "FAKE"},
+      "answers": {"yes": "true", "no": "true", "other": "FAKE"}
+    },
+    {
+      "name": "choosing one of two stored answers that exclude each other takes back the other one",
+      "items": [{"id": "yes", "type": "boolean"}, {"id": "no", "type": "boolean"}],
+      "behaviour": {"choices": [{"members": ["yes", "no"]}]},
+      "stored": {"yes": "true", "no": "true"},
+      "edits": [{"yes": "true"}],
+      "sent": {"no": false},
+      "answers": {"yes": "true", "no": "false"}
     },
     {
       "name": "an answer that no longer applies is cleared, and what is copied from it follows",
