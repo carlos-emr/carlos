@@ -247,7 +247,7 @@ Rows: text `code` `description` `group` `note`; boolean `inactive` `more`.
 In: `name: text`.
 Rows: text `question` `value` `issue`; texts `values`; boolean `checked`.
 
-Answers that the clinic keeps under a name. A question with two different values has the `issue` `conflict`, no `value`, and all its `values` in the order in which they were entered.
+Answers that the clinic keeps under a name. A question with two different values has the `issue` `conflict`, no `value`, and all its `values` in the order in which they were entered. Texts that all mean ticked, or all mean not ticked, are no contradiction: `checked` says it, and `value` is the first of them.
 
 ## Write operations
 
