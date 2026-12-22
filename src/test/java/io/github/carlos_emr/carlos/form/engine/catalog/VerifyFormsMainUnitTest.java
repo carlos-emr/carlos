@@ -1,0 +1,151 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.catalog;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+@Tag("unit")
+@DisplayName("Command line check of packages")
+class VerifyFormsMainUnitTest {
+    @TempDir
+    private Path root;
+    private final ByteArrayOutputStream output = new ByteArrayOutputStream();
+
+    private int run(String... arguments) {
+        output.reset();
+        return new VerifyFormsMain(SamplePackage.compiler()).run(new PrintStream(output, true, StandardCharsets.UTF_8), arguments);
+    }
+
+    private JsonNode json() throws IOException {
+        return new ObjectMapper().readTree(output.toByteArray());
+    }
+
+    @Test
+    @DisplayName("should list every package of a sound generation")
+    void shouldAnswerZero_forSoundGeneration() throws IOException {
+        var generation = SampleGeneration.ofSamples(root);
+        assertThat(run("verify", generation.directory().toString(), "--json")).isZero();
+        assertThat(json().get("format").intValue()).isEqualTo(1);
+        assertThat(json().get("generation").textValue()).isEqualTo(generation.name());
+        assertThat(json().get("problems")).isEmpty();
+        assertThat(json().at("/packages/1")).isEqualTo(SamplePackage.parse("{'id': 'shape-map', 'release': '2.1.0', 'manifest': '"
+                + generation.line(1).get("manifest").textValue() + "', 'state': 'AVAILABLE', 'detail': null}"));
+        assertThat(run("verify", generation.directory().toString())).isZero();
+        assertThat(output.toString(StandardCharsets.UTF_8)).isEqualTo("AVAILABLE visit-check 1.0.0\nAVAILABLE shape-map 2.1.0\n");
+    }
+
+    @Test
+    @DisplayName("should name file, place and rule of a damaged package and of an undescribed source")
+    void shouldAnswerOne_forPackageProblems() throws IOException {
+        var generation = new SampleGeneration(root, 1);
+        String visit = generation.add(SamplePackage.of("visit-check").set("behaviour", "/calculations/0/item", "'nothing'"), "active", _ -> { });
+        generation.add(SamplePackage.of("shape-map"), "active", line -> {
+            SampleGeneration.grantShapes(line);
+            line.withArray("sources").add("elsewhere");
+        });
+        generation.write();
+        assertThat(run("verify", generation.directory().toString(), "--json")).isEqualTo(1);
+        assertThat(json().at("/packages/0/state").textValue()).isEqualTo("INVALID");
+        assertThat(json().at("/problems/0")).isEqualTo(SamplePackage.parse("{'file': 'assets/behaviour.json', 'pointer': '/calculations/0/item', 'rule': 'REFERENCE',"
+                + " 'message': 'Unknown question \\'nothing\\'', 'id': 'visit-check', 'manifest': '" + visit + "'}"));
+        assertThat(json().at("/problems/1/file").textValue()).isEqualTo("inventory.json");
+        assertThat(json().at("/problems/1/message").textValue()).contains("elsewhere").doesNotContain("fakeShapes");
+    }
+
+    @Test
+    @DisplayName("should refuse a generation in which two packages claim the same thing and name both")
+    void shouldAnswerOne_forContestedClaims() throws IOException {
+        for (String contest : new String[] {"name \"FakeShapes\"", "address /form/fakeshapes", "source fakeShapes"}) {
+            var generation = new SampleGeneration(root.resolve(Integer.toString(contest.hashCode())), 1);
+            generation.add(SamplePackage.of("shape-map"), "active", SampleGeneration::grantShapes);
+            var other = SamplePackage.of("visit-check").set("registration", contest.startsWith("source") ? "/history" : "/aliases", switch (contest.charAt(0)) {
+                case 'n' -> "{'classes': ['FakeShapes']}";
+                case 'a' -> "{'paths': [{'path': '/form/fakeshapes'}]}";
+                default -> "{'sources': ['fakeShapes']}";
+            });
+            generation.add(other, "active", line -> line.putArray("sources").add("fakeShapes"));
+            generation.write();
+            assertThat(run("verify", generation.directory().toString(), "--json")).as(contest).isEqualTo(1);
+            assertThat(json().get("problems")).as(contest).hasSize(2).allSatisfy(problem -> {
+                assertThat(problem.get("rule").textValue()).isEqualTo("INVALID");
+                assertThat(problem.get("message").textValue()).isEqualTo("The " + contest + " belongs to several packages: shape-map 2.1.0, visit-check 1.0.0");
+            });
+            assertThat(json().get("packages")).allSatisfy(entry -> assertThat(entry.get("state").textValue()).isEqualTo("INVALID"));
+        }
+    }
+
+    @Test
+    @DisplayName("should check releases for earlier records too but accept revoked ones")
+    void shouldCheckHistory_butNotRevoked() throws IOException {
+        var generation = new SampleGeneration(root, 1);
+        generation.add(SamplePackage.of("visit-check").remove("assets/locale/fr.json"), "history", _ -> { });
+        generation.add(SamplePackage.of("shape-map"), "revoked", SampleGeneration::grantShapes);
+        generation.write();
+        assertThat(run("verify", generation.directory().toString(), "--json")).isEqualTo(1);
+        assertThat(json().at("/packages/1/state").textValue()).isEqualTo("REVOKED");
+        assertThat(json().get("problems")).singleElement().extracting(problem -> problem.get("id").textValue()).isEqualTo("visit-check");
+    }
+
+    @Test
+    @DisplayName("should report an unreadable policy without a package")
+    void shouldAnswerOne_forUnreadablePolicy() throws IOException {
+        var generation = SampleGeneration.ofSamples(root);
+        Files.writeString(generation.directory().resolve("policy.json"), "[]");
+        assertThat(run("verify", generation.directory().toString(), "--json")).isEqualTo(1);
+        assertThat(json().at("/problems/0/file").textValue()).isEqualTo("policy.json");
+        assertThat(json().at("/problems/0/id").isNull()).isTrue();
+        assertThat(json().get("packages")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should check single packages for authors")
+    void shouldCheckPackages_withoutGeneration() throws IOException {
+        assertThat(run("check", SamplePackage.directory("visit-check").toString(), SamplePackage.directory("shape-map").toString(), "--json")).isZero();
+        assertThat(json().get("packages")).hasSize(2);
+        assertThat(json().get("generation").isNull()).isTrue();
+        assertThat(run("check", root.toString())).isEqualTo(1);
+        assertThat(output.toString(StandardCharsets.UTF_8)).startsWith("UNREADABLE ").contains("manifest.json: is missing");
+    }
+
+    @Test
+    @DisplayName("should answer two when nothing can be checked")
+    void shouldAnswerTwo_forWrongArguments() {
+        assertThat(run()).isEqualTo(2);
+        assertThat(run("verify")).isEqualTo(2);
+        assertThat(run("verify", root.toString(), root.toString())).isEqualTo(2);
+        assertThat(run("remove", root.toString())).isEqualTo(2);
+        assertThat(run("verify", root.resolve("absent").toString(), "--json")).isEqualTo(2);
+        assertThat(output.size()).isZero();
+    }
+}

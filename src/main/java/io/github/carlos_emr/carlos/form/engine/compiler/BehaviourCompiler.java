@@ -24,8 +24,9 @@ import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Variable;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
-import io.github.carlos_emr.carlos.form.engine.operation.FormOperation.Kind;
+import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Calculation;
@@ -113,7 +114,7 @@ final class BehaviourCompiler {
         var order = EvaluationOrder.of(inputs);
         for (var name : inputs.keySet()) if (!order.contains(name)) throw behaviour.error(Code.CYCLE, "\"" + name + "\" depends on its own result");
         return new Behaviour(prefill(), live(), chartRefresh(), derived, calculations, choices(), dependencies(), copies, checks(submissions.keySet()),
-                operations(), effects(submissions.keySet()), submissions, lifecycle(), links(), List.copyOf(order), browser());
+                operations(derived), effects(submissions.keySet()), submissions, lifecycle(), links(), List.copyOf(order), browser());
     }
 
     // ---- values from the chart
@@ -157,7 +158,7 @@ final class BehaviourCompiler {
     private Expression loaded(Cursor at, Expression expression) throws SpecException {
         if (expression == null) return null;
         for (var reference : expression.references()) {
-            if (reference.kind() == Expression.Reference.Kind.RESULT && "demand".equals(behaviour.at("operations").at(reference.name()).text("load", "open"))) {
+            if (reference.kind() == Kind.RESULT && "demand".equals(behaviour.at("operations").at(reference.name()).text("load", "open"))) {
                 throw at.error(Code.REFERENCE, "\"" + reference.name() + "\" is not read when the record is opened");
             }
         }
@@ -178,7 +179,7 @@ final class BehaviourCompiler {
         for (var expression : expressions) {
             Checker.questions(expression, scope, read);
             if (expression == null) continue;
-            for (var reference : expression.references()) if (reference.kind() == Expression.Reference.Kind.DERIVED) read.add(DERIVED + reference.name());
+            for (var reference : expression.references()) if (reference.kind() == Kind.DERIVED) read.add(DERIVED + reference.name());
         }
         inputs.computeIfAbsent(result, _ -> new LinkedHashSet<>()).addAll(read);
     }
@@ -267,18 +268,42 @@ final class BehaviourCompiler {
 
     // ---- operations
 
-    private Map<String, OperationUse> operations() throws SpecException {
+    private Map<String, OperationUse> operations(Map<String, Expression> derived) throws SpecException {
         var result = new LinkedHashMap<String, OperationUse>();
         for (var entry : behaviour.at("operations").entries()) {
             var operation = scope.names().operations().get(entry.key());
             boolean onOpen = "open".equals(entry.text("load", "open"));
-            if (operation.kind() == Kind.WRITE && onOpen) throw entry.error(Code.REFERENCE, "changes the chart and needs \"load\": \"demand\"");
+            if (operation.kind() == FormOperation.Kind.WRITE && onOpen) throw entry.error(Code.REFERENCE, "changes the chart and needs \"load\": \"demand\"");
             var input = check.inputs(entry.at("input"), operation.input(), scope);
             if (onOpen) Checker.requireInputs(entry, operation.input(), input.keySet());
             result.put(entry.key(), new OperationUse(entry.key(), operation.id(), Collections.unmodifiableMap(input), onOpen,
                     check.condition(entry.at("when"), scope), check.message(entry.at("unavailable"), scope)));
         }
+        requireOrder(result, derived);
         return Collections.unmodifiableMap(result);
+    }
+
+    /** An operation can use the result of another one, also through a derived value, but never its own. */
+    private void requireOrder(Map<String, OperationUse> uses, Map<String, Expression> derived) throws SpecException {
+        var needs = new LinkedHashMap<String, Set<String>>();
+        derived.forEach((name, value) -> needs.put(DERIVED + name, results(value)));
+        for (var use : uses.values()) {
+            var needed = results(use.when());
+            for (var value : use.input().values()) if (value instanceof Expression expression) needed.addAll(results(expression));
+            needs.put(use.name(), needed);
+        }
+        var order = EvaluationOrder.of(needs);
+        for (var use : uses.keySet()) if (!order.contains(use)) throw behaviour.at("operations").at(use).error(Code.CYCLE, "depends on its own result");
+    }
+
+    private static Set<String> results(Expression expression) {
+        var result = new LinkedHashSet<String>();
+        if (expression == null) return result;
+        for (var reference : expression.references()) {
+            if (reference.kind() == Kind.RESULT) result.add(reference.name());
+            if (reference.kind() == Kind.DERIVED) result.add(DERIVED + reference.name());
+        }
+        return result;
     }
 
     private List<Effect> effects(Set<String> submissions) throws SpecException {
@@ -287,7 +312,7 @@ final class BehaviourCompiler {
         for (var entry : behaviour.at("effects").entries()) {
             if (!ids.add(entry.text("id", null))) throw entry.at("id").error(Code.REFERENCE, "is used by two effects");
             var operation = catalogue.find(entry.text("operation", null)).orElseThrow(() -> unknownOperation(entry));
-            if (operation.kind() != Kind.WRITE) throw entry.at("operation").error(Code.REFERENCE, "does not write anything");
+            if (operation.kind() != FormOperation.Kind.WRITE) throw entry.at("operation").error(Code.REFERENCE, "does not write anything");
             for (var submission : entry.at("on").entries()) if (!submissions.contains(submission.text())) throw submission.unknown("submission");
             var input = check.inputs(entry.at("input"), operation.input(), scope);
             Checker.requireInputs(entry, operation.input(), input.keySet());
