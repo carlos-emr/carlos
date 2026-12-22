@@ -57,6 +57,16 @@ public record Question(String linkId, Type type, String text, String page, Strin
         return KeptGroup.of(control.source());
     }
 
+    /**
+     * Whether a hidden question holds the answer that means nothing was recorded, so that it is not listed.
+     *
+     * @param answer text of the answer as it is stored in the plan's notation, such as {@code false}
+     */
+    public boolean isUnrecorded(String answer) {
+        var value = control.source().path("default");
+        return isHidden() && value.isValueNode() && value.asText().equals(answer);
+    }
+
     /** Questionnaire item type. */
     public enum Type { BOOLEAN, STRING, TEXT, DATE, DECIMAL, CHOICE }
 

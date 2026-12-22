@@ -115,7 +115,8 @@ class RecordOpenerUnitTest {
         // The phone number is shown in full, because leaving out digits would make another number of it.
         assertThat(opened.initial()).containsAllEntriesOf(values("name", "FAKE-Smith", "clinician", "FAKE Dr 101", "clinic", "FAKE lo\u2026",
                 "phone", "555-123-4567 x89", "asked", "FAKE why", "weight", "80", "half", "40", "hint", "FAKE hint"));
-        assertThat(texts(opened)).containsExactly("The chart value for FAKE phone has 16 characters, and the form can save 12. Shorten it before you save.");
+        assertThat(texts(opened)).containsExactly("The chart value for FAKE phone has 16 characters, and the form can save 12. Shorten it before you save.",
+                "The chart has more text than this form can save. The text was shortened for the record: FAKE clinic.");
         assertThat(opened.links()).containsOnlyKeys("orders");
         assertThat(site.refused(edit(opened.token())).issues()).extracting(FormRefusal.Issue::message)
                 .containsExactly("FAKE phone can have at most 12 characters and has 16 now.");
@@ -195,7 +196,7 @@ class RecordOpenerUnitTest {
 
         site.lifecycle.draft(site.user, site.session, saved.token(), new AnswerPatch(values("note", "FAKE third"), Map.of()));
         OpenedForm drafted = site.open(FORM, "3");
-        assertThat(drafted.draft().values()).containsOnlyKeys("note");
+        assertThat(drafted.draft().patch().values()).containsOnlyKeys("note");
         assertThat(orderer.calls).allMatch(call -> call.record() != null);
         assertThat(site.save(edit(drafted.token()).set("note", "FAKE third")).record().answers().values()).containsEntry("clinician", Answer.of("FAKE Dr 101"));
     }
@@ -288,13 +289,58 @@ class RecordOpenerUnitTest {
 
         OpenedForm opened = site.open(FORM, "1");
 
-        assertThat(opened.chartRefresh()).containsExactly(new ChartChange("weight", "FAKE chart weight", "70", "80"),
-                new ChartChange("phone", "FAKE phone", "555-0199", "555-0100"));
+        assertThat(opened.chartRefresh()).containsExactly(new ChartChange("weight", "FAKE chart weight", "70", "80", Answer.of("80")),
+                new ChartChange("phone", "FAKE phone", "555-0199", "555-0100", Answer.of("555-0100")));
         assertThat(opened.initial()).isEmpty();
         // The accepted weight changes the result that is made of it.
         assertThat(site.save(edit(opened.token()).refresh("weight")).record().answers().values()).containsEntry("weight", Answer.of("80"))
                 .containsEntry("half", Answer.of("40")).containsEntry("phone", Answer.of("555-0199"));
         assertThat(site.refused(edit(site.open(FORM, "1").token()).refresh("note")).code()).isEqualTo(Code.INVALID);
+    }
+
+    /** A record that holds the shortened text is not out of date. A text that nobody could save is named and not offered. */
+    @Test
+    void shouldCompareTheShortenedText_withTheRecord() throws FormRefusal {
+        FormPlan plan = install("snapshot", """
+                "chartRefresh": {"mode": "offer", "items": [{"item": "clinic", "value": {"fact": "clinic.name"}}, {"item": "phone", "value": {"fact": "patient.phone"}}]},""");
+        site.facts.putAll(Map.of("clinic.name", "FAKE long clinic", "patient.phone", "555-123-4567 x89"));
+        site.existing(plan, values("clinic", "FAKE lo\u2026", "phone", "555-0199"), Map.of());
+
+        OpenedForm same = site.open(FORM, "1");
+        assertThat(same.chartRefresh()).isEmpty();
+        assertThat(texts(same)).containsExactly("The chart value for FAKE phone does not fit this question, so it was not filled in.");
+
+        site.facts.putAll(Map.of("clinic.name", "FAKE other clinic", "patient.phone", "555-0199"));
+        assertThat(site.open(FORM, "1").chartRefresh()).containsExactly(new ChartChange("clinic", "FAKE clinic", "FAKE lo\u2026", "FAKE ot\u2026", Answer.of("FAKE ot\u2026")));
+    }
+
+    /** The clinician cannot correct a name that comes from the chart, so a letter that the old table does not know must not stop the save. */
+    @Test
+    void shouldReplaceUnknownLetters_onlyInACopyThatNobodyCanEdit() throws FormRefusal {
+        FormPlan plan = install("snapshot", "\"chartRefresh\": {\"mode\": \"offer\", \"items\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}]},");
+        site.facts.putAll(Map.of("patient.name", "FAKE-\u017Bak", "patient.phone", "\u017B 1"));
+
+        OpenedForm opened = site.open(FORM, "new");
+        assertThat(opened.initial()).containsEntry("name", Answer.of("FAKE-?ak")).containsEntry("phone", Answer.of("\u017B 1"));
+        assertThat(texts(opened)).containsExactly("The record cannot hold some characters of the chart. They are replaced with ? in the record, and the chart keeps them: FAKE name.");
+
+        site.existing(plan, values("name", "FAKE-?ak"), Map.of());
+        assertThat(site.open(FORM, "1").chartRefresh()).isEmpty();
+    }
+
+    /** Nobody can shorten an answer that nobody can edit, so it must not stop the save. */
+    @Test
+    void shouldShortenALiveAnswer_thatTheClinicianCannotEdit() throws FormRefusal {
+        FormPlan plan = site.install(PlanReader.of(TEMPLATE.replace("CAPTURE", "snapshot").replace("EXTRA", "\"live\": {\"name\": {\"fact\": \"patient.name\"}},")
+                .replace("\"FAKE name\", ", "\"FAKE name\", \"maxLength\": 6, "), "c".repeat(64)));
+        site.existing(plan, values("name", "FAKE-O"), Map.of());
+
+        OpenedForm opened = site.open(FORM, "1");
+
+        assertThat(texts(opened)).containsExactly("The chart has more text than this form can save. The text was shortened for the record: FAKE name.");
+        assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).containsEntry("name", Answer.of("FAKE-S"));
+        assertThat(texts(site.open(FORM, "2"))).hasSize(1);
+        assertThat(site.open(FORM, "2").initial()).isEmpty();
     }
 
     @Test
@@ -364,7 +410,7 @@ class RecordOpenerUnitTest {
         OpenedForm mine = site.lifecycle.open(site.user, new MockHttpSession(), request("new", null, null, null, Map.of()));
         OpenedForm other = site.lifecycle.open(FakeClinic.user("202", 22), new MockHttpSession(), request("new", null, null, null, Map.of()));
 
-        assertThat(mine.draft().values()).isEqualTo(values("note", "FAKE unsaved"));
+        assertThat(mine.draft().patch().values()).isEqualTo(values("note", "FAKE unsaved"));
         assertThat(mine.initial()).doesNotContainKey("note");
         assertThat(mine.notices()).isEmpty();
         assertThat(other.draft()).isNull();
@@ -385,6 +431,22 @@ class RecordOpenerUnitTest {
         assertThat(site.drafts()).isEmpty();
     }
 
+    /** Work of an earlier day is offered. As long as the clinician has not decided about it, no save removes it. */
+    @Test
+    void shouldLeaveTheOfferedDraft_untilTheClinicianHasDecided() throws FormRefusal {
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
+        draft(site.open(FORM, "1").token(), "remark", "FAKE yesterday");
+        OpenedForm opened = site.open(FORM, "1");
+        assertThat(opened.draft().patch().values()).isEqualTo(values("remark", "FAKE yesterday"));
+
+        SaveOutcome first = site.save(edit(opened.token()).set("note", "FAKE two").keepDraft());
+        assertThat(site.drafts()).hasSize(1);
+        assertThat(site.open(FORM, "2").draft().patch().values()).isEqualTo(values("remark", "FAKE yesterday"));
+
+        site.save(edit(first.token()).set("remark", "FAKE yesterday"));
+        assertThat(site.drafts()).isEmpty();
+    }
+
     @Test
     void shouldAskForAReview_whenTheDraftBelongsToAnEarlierRevision() throws FormRefusal {
         site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE one"));
@@ -395,7 +457,7 @@ class RecordOpenerUnitTest {
 
         OpenedForm opened = site.open(FORM, "2");
 
-        assertThat(opened.draft().values()).isEqualTo(values("note", "FAKE unsaved"));
+        assertThat(opened.draft().patch().values()).isEqualTo(values("note", "FAKE unsaved"));
         assertThat(texts(opened)).singleElement().asString().startsWith("You have unsaved work from 2026-03-10").contains("Part of it no longer fits");
         site.save(edit(opened.token()).set("note", "FAKE merged"));
         assertThat(site.drafts()).isEmpty();

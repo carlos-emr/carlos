@@ -29,7 +29,6 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.springframework.stereotype.Component;
 
 /**
@@ -39,8 +38,8 @@ import org.springframework.stereotype.Component;
 @Component
 class PreventionAppendOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "prevention.append@1").needs("_prevention", "w")
-            .required(ValueType.TEXT, "type").required(ValueType.DATE, "date").optional(ValueType.TEXT, "status", "provider", "extension.*")
-            .optional(ValueType.DATE, "nextDate").optional(ValueType.BOOLEAN, "never").option(ValueType.BOOLEAN, "unlisted")
+            .required(ValueType.TEXT, "type", "status", "provider").required(ValueType.DATE, "date").detail(ValueType.TEXT, "extension.*")
+            .detail(ValueType.DATE, "nextDate").detail(ValueType.BOOLEAN, "never").option(ValueType.BOOLEAN, "unlisted")
             .gives(ValueType.TEXT, "id").single();
     /** Length of the column that names a detail. */
     private static final int LONGEST_KEY = 20;
@@ -62,10 +61,10 @@ class PreventionAppendOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var type = input.text("type");
-        if (type == null || !input.flag("unlisted", false) && catalogue.find(type) == null) throw new OperationFailure("This prevention is not in the clinic's list.");
+        if (!input.flag("unlisted", false) && catalogue.find(type) == null) throw new OperationFailure("This prevention is not in the clinic's list.");
         var details = new HashMap<>(input.group("extension"));
         if (details.keySet().stream().anyMatch(key -> key.length() > LONGEST_KEY)) throw new IllegalArgumentException("Name of a prevention detail is too long");
-        var provider = Objects.requireNonNullElse(input.text("provider"), context.user().getLoggedInProviderNo());
+        var provider = input.text("provider");
         if (PreventionListOperation.OTHER_PROVIDER.equals(provider)) {
             if (!details.containsKey("providerName")) throw new OperationFailure("The name of the person who gave this prevention is missing.");
         } else if (providers.getProvider(provider) == null) {
@@ -80,7 +79,7 @@ class PreventionAppendOperation extends ClinicalOperation {
         prevention.setPreventionDate(Row.stored(date(input, "date")));
         if (input.date("nextDate") != null) prevention.setNextDate(Row.stored(date(input, "nextDate")));
         prevention.setNever(input.flag("never", false));
-        switch (Objects.requireNonNullElse(input.text("status"), "given")) {
+        switch (input.text("status")) {
             case "given" -> { }
             case "refused" -> prevention.setRefused(true);
             case "ineligible" -> prevention.setIneligible(true);

@@ -92,8 +92,9 @@ class InstalledFormsUnitTest {
         return forms();
     }
 
+    /** A second form. Only one form of a site can be attachable. */
     private static SamplePackage named(String sample, String id) {
-        return SamplePackage.of(sample).edit("manifest.json", manifest -> manifest.put("id", id))
+        return SamplePackage.of(sample).edit("assets/registration.json", registration -> registration.remove("attachable")).edit("manifest.json", manifest -> manifest.put("id", id))
                 .edit(SamplePackage.QUESTIONNAIRE, form -> form.put("url", "https://carlos-emr.github.io/native-forms/Questionnaire/" + id));
     }
 
@@ -290,6 +291,21 @@ class InstalledFormsUnitTest {
         assertThat(forms().nameProblem("Sign out")).isEmpty();
     }
 
+    @Test
+    @DisplayName("should refuse a package that reads a site setting without approval")
+    void shouldRefusePackage_withUnapprovedSetting() {
+        var generation = new SampleGeneration(root, 1);
+        generation.add(SamplePackage.of("visit-check").set("behaviour", "/prefill/0/value", "{'fact': 'site.setting.FAKE_ward'}")
+                .set("manifest.json", "/requires/settings", "['site.setting.FAKE_ward']"), "active", _ -> { });
+        generation.use();
+        var refused = forms().problem("visit-check").orElseThrow();
+        assertThat(refused.state()).isEqualTo(HandlerState.NOT_APPROVED);
+        assertThat(refused.detail()).contains("has not approved the settings site.setting.FAKE_ward");
+        generation.line(0).putArray("settings").add("site.setting.FAKE_ward");
+        generation.write();
+        assertThat(later(3601).active()).containsOnlyKeys("visit-check");
+    }
+
     /** A generation that the installer would refuse: a copy of the first form claims a name, an address and nothing else of the second. */
     private SampleGeneration contested() {
         var generation = new SampleGeneration(root, 1);
@@ -317,6 +333,17 @@ class InstalledFormsUnitTest {
         }
         assertThat(forms().problem("shape-map")).isPresent();
         assertThat(forms().problem("visit-check")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should refuse a second form whose records can be attached")
+    void shouldRefuseSecondForm_withAttachableRecords() {
+        var generation = new SampleGeneration(root, 1);
+        generation.add(SamplePackage.of("visit-check"), "active", _ -> { });
+        generation.add(named("visit-check", "visit-copy").set("registration", "/attachable", "'summary'"), "active", _ -> { });
+        generation.use();
+        assertThat(forms().problems()).extracting(HandlerProblem::detail).hasSize(2)
+                .allMatch(detail -> detail.endsWith("The right to attach records belongs to several packages: visit-check 1.0.0, visit-copy 1.0.0"));
     }
 
     @Test

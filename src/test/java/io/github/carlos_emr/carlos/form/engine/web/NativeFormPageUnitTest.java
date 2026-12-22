@@ -46,6 +46,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenRequest;
 import io.github.carlos_emr.carlos.form.engine.operation.FactSource;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.web.WebFixture.Exchange;
@@ -54,6 +55,7 @@ import java.security.MessageDigest;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.apache.struts2.ActionContext;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -183,6 +185,20 @@ class NativeFormPageUnitTest {
                 List.of(new FormExplanation.Link("Saved records of this form", "/form/nativeHistory?form=fake-visit&demographic_no=7"),
                         new FormExplanation.Link("All forms of this patient", "/encounter/ViewFormlist?demographic_no=7"))));
         verify(audit).write(same(WebFixture.USER), eq(FormAudit.Event.UNAVAILABLE), eq(new FormAddress("fake-visit", null, 7, "41")), eq("unavailable"));
+    }
+
+    /** The name alone tells that a patient has such a form. */
+    @Test
+    void shouldNameAForm_onlyToSomebodyWhoMayKnowIt() throws Exception {
+        site.install("fake-hidden", null, new Registration.Access(List.of(new Registration.Privilege("_fakeObject", true, false)), Set.of(), false));
+        refuse(FormRefusal.Code.UNAVAILABLE, "FAKE reason");
+
+        open("form", "fake-hidden", "demographic_no", "7");
+        assertThat(explanation(503).form()).isNull();
+
+        site.grants.add("_fakeObject:r");
+        open("form", "fake-hidden", "demographic_no", "7");
+        assertThat(explanation(503).form()).isEqualTo("FAKE fake-hidden");
     }
 
     @Test

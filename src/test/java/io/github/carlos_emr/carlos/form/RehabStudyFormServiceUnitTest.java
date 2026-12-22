@@ -17,6 +17,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.model.rehab.FormIntakeInfo;
 import io.github.carlos_emr.carlos.form.model.rehab.FormSF36;
 import io.github.carlos_emr.carlos.form.model.rehab.RehabStudyAssessment;
@@ -72,7 +73,7 @@ class RehabStudyFormServiceUnitTest {
         demographics = mock(DemographicManager.class);
         security = mock(SecurityInfoManager.class);
         actor = mock(LoggedInInfo.class);
-        service = new RehabStudyFormService(forms, demographics, security);
+        service = new RehabStudyFormService(forms, demographics, security, mock(RecordDirectory.class));
         when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(actor, PATIENT)).thenReturn(true);
         when(actor.getLoggedInProviderNo()).thenReturn("999998");

@@ -44,6 +44,8 @@ class FormAddressUnitTest {
         assertThat(address("formId", "0").record()).isNull();
         assertThat(address("formId", "new").namesRecord()).isFalse();
         assertThat(address("formId", "latest").namesRecord()).isFalse();
+        assertThat(address("formId", "latestOrNew")).isEqualTo(new FormAddress(null, null, 0, "latestOrNew"));
+        assertThat(address("formId", "latestOrNew").namesRecord()).isFalse();
         assertThat(address("formId", "2147483647").namesRecord()).isTrue();
     }
 

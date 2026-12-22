@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.casemgmt.service.ChartIssueAccess;
 import io.github.carlos_emr.carlos.encounter.data.EctProgram;
 import io.github.carlos_emr.carlos.encounter.data.EctProgramManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.ArrayList;
 import java.util.List;
 import org.springframework.stereotype.Component;
 
@@ -43,23 +44,32 @@ class ChartNoteReader {
         this.security = security;
     }
 
+    /** Entries that the user may read, and those that exist besides them. Of the latter only the fact may be told. */
+    record Part<T>(List<T> readable, List<T> withheld) { }
+
     /** @param resolved null for both kinds */
-    List<CaseManagementIssue> issues(OperationContext context, Boolean resolved) {
+    Part<CaseManagementIssue> issues(OperationContext context, Boolean resolved) {
         var program = program(context);
-        return chart.filterIssues(context.user(), context.user().getLoggedInProviderNo(), chart.getIssues(context.demographicNo(), resolved), program).stream()
-                .filter(found -> found.getIssue() != null && mayRead(context, found.getIssue())).toList();
+        var stored = chart.getIssues(context.demographicNo(), resolved).stream().filter(found -> found.getIssue() != null).toList();
+        var readable = chart.filterIssues(context.user(), context.user().getLoggedInProviderNo(), new ArrayList<>(stored), program).stream()
+                .filter(found -> mayRead(context, found.getIssue())).toList();
+        return part(stored, readable);
     }
 
     /** Current notes under one issue. An issue code that this clinic does not have gives none. */
-    List<CaseManagementNote> notes(OperationContext context, String code) {
+    Part<CaseManagementNote> notes(OperationContext context, String code) {
         var program = program(context);
         var issue = chart.getIssueByCode(code);
-        if (issue == null) return List.of();
-        // Leaving out a section silently would look like a chart without entries.
+        if (issue == null) return new Part<>(List.of(), List.of());
         if (!mayRead(context, issue)) throw new SecurityException("missing required sec object (_casemgmt.notes)");
-        var notes = chart.getActiveNotes(context.user(), Integer.toString(context.demographicNo()), new String[] {issue.getId().toString()});
-        return chart.filterNotes(context.user(), context.user().getLoggedInProviderNo(), notes, program).stream()
-                .filter(note -> !note.isLocked() && !note.isArchived()).toList();
+        var stored = chart.getActiveNotes(context.user(), Integer.toString(context.demographicNo()), new String[] {issue.getId().toString()}).stream()
+                .filter(note -> !note.isArchived()).toList();
+        var readable = chart.filterNotes(context.user(), context.user().getLoggedInProviderNo(), stored, program).stream().filter(note -> !note.isLocked()).toList();
+        return part(stored, readable);
+    }
+
+    private static <T> Part<T> part(List<T> stored, List<T> readable) {
+        return new Part<>(readable, stored.stream().filter(one -> readable.stream().noneMatch(shown -> shown == one)).toList());
     }
 
     private boolean mayRead(OperationContext context, Issue issue) {

@@ -37,7 +37,7 @@ import org.springframework.stereotype.Component;
 @Component
 class MeasurementAppendOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "measurement.append@1").needs("_measurement", "w")
-            .required(ValueType.TEXT, "type", "value").optional(ValueType.TEXT, "instruction", "comments").optional(ValueType.DATE, "date")
+            .required(ValueType.TEXT, "type", "value").required(ValueType.DATE, "date").optional(ValueType.TEXT, "instruction").detail(ValueType.TEXT, "comments")
             .gives(ValueType.TEXT, "id").single();
 
     private final MeasurementManager measurements;
@@ -54,7 +54,6 @@ class MeasurementAppendOperation extends ClinicalOperation {
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var value = input.text("value");
-        if (value == null || input.text("type") == null) throw new OperationFailure("A measurement without a value cannot be saved.");
         var type = rules.type(input.text("type"), input.text("instruction"));
         // The rule must not change between the check and the reading that it allowed.
         types.lockForMeasurementEntry(type.getId());
@@ -63,7 +62,7 @@ class MeasurementAppendOperation extends ClinicalOperation {
         if (comments.length() > Measurement.COMMENTS_MAX_LENGTH) {
             throw new OperationFailure("A comment to a measurement is longer than " + Measurement.COMMENTS_MAX_LENGTH + " characters.");
         }
-        var date = Objects.requireNonNullElse(input.date("date"), context.today());
+        var date = input.date("date");
         if (date.getYear() < 1900 || date.getYear() > 9999) throw new OperationFailure("The date of a measurement is not valid.");
 
         var reading = new Measurement();

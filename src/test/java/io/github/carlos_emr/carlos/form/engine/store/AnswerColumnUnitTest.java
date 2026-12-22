@@ -41,11 +41,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 @Tag("unit")
 class AnswerColumnUnitTest {
     private static Column text(String type, String charset, int characters, int bytes, boolean nullable) {
-        return new Column("c", type, false, nullable, false, false, false, charset, characters, bytes, 0, -1);
+        return new Column("c", type, false, nullable, null, false, false, charset, characters, bytes, 0, -1);
     }
 
     private static Column number(String type, boolean unsigned, int precision, int scale, boolean nullable) {
-        return new Column("c", type, unsigned, nullable, false, false, false, null, 0, 0, precision, scale);
+        return new Column("c", type, unsigned, nullable, null, false, false, null, 0, 0, precision, scale);
     }
 
     private static final Column LATIN = text("varchar", "latin1", 10, 10, true);
@@ -102,10 +102,79 @@ class AnswerColumnUnitTest {
         assertThat(loose.write(Answer.NO)).isEqualTo(Cell.of(""));
     }
 
+    /**
+     * What a save may read back. In a new row {@code none} is a question that was never answered, and {@code unset} counts. In a copied
+     * one it is an answer that the clinician emptied, and {@code cleared} counts.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            // A box that is stored as 0 when nobody touched it.
+            "BOOLEAN,zero,zero,true,none,0,true", "BOOLEAN,zero,zero,true,none,1,false", "BOOLEAN,zero,zero,true,none,2,false", "BOOLEAN,zero,zero,true,true,0,false",
+            "BOOLEAN,zero,zero,true,true,1,true", "BOOLEAN,zero,zero,true,true,,false", "BOOLEAN,zero,zero,true,false,0,true", "BOOLEAN,zero,zero,true,false,,false",
+            "BOOLEAN,zero,zero,false,none,0,true", "BOOLEAN,zero,zero,false,none,1,false", "BOOLEAN,zero,zero,false,true,0,false",
+            // Emptying is another rule than never answering.
+            "BOOLEAN,null,zero,true,none,,false", "BOOLEAN,null,zero,false,none,0,false", "BOOLEAN,null,zero,false,none,,true",
+            "DECIMAL,null,zero,true,none,0,true", "DECIMAL,null,zero,false,none,0,false", "DECIMAL,null,zero,false,none,,true",
+            "DECIMAL,zero,null,true,none,0,false", "DECIMAL,zero,null,true,none,,true", "DECIMAL,zero,null,false,none,0,true",
+            // A number that is 0 is an answer.
+            "DECIMAL,null,null,true,0,0,true", "DECIMAL,null,null,true,0,,false", "DECIMAL,null,null,false,0,,false", "DECIMAL,null,null,true,0,1,false",
+            "DECIMAL,null,null,true,7,0,false", "DECIMAL,null,null,true,none,0,false", "DECIMAL,null,null,false,none,0,false"})
+    void shouldAcceptOnlyWhatThePackageDeclares_forEveryAnswer(Type type, String cleared, String unset, boolean isNew, String sent, String stored, boolean expected)
+            throws StorageMismatch {
+        var column = bind(type, null, number("int", false, 10, 0, true), cleared, unset);
+        Answer answer = sent.equals("none") ? null : Answer.of(sent);
+
+        assertThat(column.makes(answer, column.read(stored), isNew)).isEqualTo(expected);
+        if (answer == null) assertThat(column.makes(Answer.NULL, column.read(stored), isNew)).isEqualTo(expected);
+    }
+
+    @Test
+    void shouldAcceptTheSpellingOfTheColumn_butNoOtherValue() throws StorageMismatch {
+        var money = bind(Type.DECIMAL, null, number("decimal", false, 5, 2, false), "zero", "zero");
+        assertThat(money.makes(null, money.read("0.00"), true)).isTrue();
+        assertThat(money.makes(null, money.read("0.01"), true)).isFalse();
+        assertThat(money.makes(Answer.of("7.5"), money.read("7.50"), true)).isTrue();
+        assertThat(money.makes(Answer.of("7.5"), money.read("7.05"), true)).isFalse();
+        var time = bind(Type.STRING, Codec.TIME, number("time", false, 0, -1, true), null, null);
+        assertThat(time.makes(Answer.of("14:30"), time.read("14:30:00"), false)).isTrue();
+        assertThat(time.makes(Answer.of("14:30"), time.read("14:31:00"), false)).isFalse();
+        var text = bind(Type.STRING, Codec.TEXT, LATIN, null, null);
+        assertThat(text.makes(Answer.of("FAKE a"), text.read("FAKE b"), false)).isFalse();
+        assertThat(text.makes(null, text.read("FAKE b"), false)).isFalse();
+    }
+
+    /** The package leaves the column out, so the database gives its default. Nothing else is expected there. */
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', value = {"0,0,true", "0,5,false", "0,,false", "3,3,true", "3,0,false", ",,true", ",0,false", "NULL,,true", "NULL,0,false",
+            "'0',0,true", "'0',1,false", "uuid_short(),0,true"})
+    void shouldExpectTheDefaultOfTheDatabase_whenTheColumnIsLeftOut(String declared, String stored, boolean expected) throws StorageMismatch {
+        var column = bind(Type.DECIMAL, null, new Column("c", "int", false, true, declared, false, false, null, 0, 0, 10, 0), "null", "absent");
+
+        assertThat(column.makes(null, column.read(stored), true)).isEqualTo(expected);
+        assertThat(column.makes(Answer.of("7"), column.read(stored), true)).isFalse();
+    }
+
+    @Test
+    void shouldReadTextDefault_asTheDatabaseDeclaresIt() {
+        assertThat(new Column("c", "varchar", false, true, "'FAKE it''s'", false, false, "latin1", 20, 20, 0, -1).initial()).isEqualTo(new Column.Initial(true, "FAKE it's"));
+        assertThat(new Column("c", "varchar", false, true, "'FAKE \\\\ x'", false, false, "latin1", 20, 20, 0, -1).initial().isKnown()).isFalse();
+        assertThat(new Column("c", "timestamp", false, false, "current_timestamp()", false, false, null, 0, 0, 0, -1).initial().isKnown()).isFalse();
+    }
+
     @ParameterizedTest
     @CsvSource({"abcdefghij,", "abcdefghijk,TOO_LONG", "\u20AC,", "\u4E2D,UNSUPPORTED_CHARACTER", "\uD83D\uDE00,UNSUPPORTED_CHARACTER"})
     void shouldCheckTextOfLatinColumn_beforeWriting(String text, Reason reason) throws StorageMismatch {
         assertThat(fault(bind(Type.STRING, Codec.TEXT, LATIN, null, null), text)).isEqualTo(reason);
+    }
+
+    /** For a copy from the chart that nobody can edit. */
+    @ParameterizedTest
+    @CsvSource({"latin1,FAKE-?\u00F3? \u20AC?", "ascii,FAKE-??? ??", "utf8mb3,FAKE-\u017B\u00F3\u0142 \u20AC?", "utf8mb4,FAKE-\u017B\u00F3\u0142 \u20AC\uD83D\uDE00"})
+    void shouldReplaceCharacters_thatTheColumnCannotHold(String charset, String expected) throws StorageMismatch {
+        var column = bind(Type.STRING, Codec.TEXT, text("varchar", charset, 40, 160, true), null, null);
+        String supported = column.supported("FAKE-\u017B\u00F3\u0142 \u20AC\uD83D\uDE00");
+        assertThat(supported).isEqualTo(expected);
+        assertThat(fault(column, supported)).isNull();
     }
 
     @Test

@@ -38,14 +38,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.Parameter;
 import org.junit.jupiter.params.ParameterizedClass;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Whole saves as a caller makes them: repeated, concurrent, failed in the middle, and answered too late. */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 @ParameterizedClass
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.TRADITIONAL})
 class FormLedgerIntegrationTest {
@@ -68,6 +66,7 @@ class FormLedgerIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
+        if (database == null) return;
         database.close();
     }
 
@@ -216,6 +215,23 @@ class FormLedgerIntegrationTest {
             assertThat(record.complete()).isFalse();
         });
         assertThat(database.directory.releaseLabel("visit-check")).contains(visit.registration().names().get(visit.language()));
+    }
+
+    @Test
+    void shouldReadNamedColumns_ofOneRowOfThisPatient() throws Exception {
+        int row = database.sql("INSERT INTO formFakeShapes (demographic_no, formCreated, area, remark, outline) VALUES (?, '0000-00-00', NULL, 'FAKE  é ', 1)", PATIENT);
+        int other = database.sql("INSERT INTO formFakeShapes (demographic_no, remark) VALUES (?, 'FAKE other')", OTHER_PATIENT);
+        var source = database.directory.source("fakeShapes").orElseThrow();
+
+        assertThat(database.directory.columns(source, row, PATIENT, List.of("remark", "area", "OUTLINE", "formCreated")))
+                .isEqualTo(Map.of("remark", "FAKE  é ", "OUTLINE", "1", "formCreated", "0000-00-00"));
+        database.table("CREATE TABLE formFakeScale (id int NOT NULL AUTO_INCREMENT PRIMARY KEY, demographic_no int, weight float, exact_weight decimal(5,2))");
+        int scale = database.sql("INSERT INTO formFakeScale (demographic_no, weight, exact_weight) VALUES (?, 0.1, 70.50)", PATIENT);
+        var scales = new HistorySource("formFakeScale", "FAKE scale", java.util.Set.of(), "carlos", Map.of("record", new HistorySource.Relation("formFakeScale", "id", "demographic_no", null, null, null, null, Map.of())),
+                false, source.access(), source.listing(), HistorySource.Write.NONE, 0);
+        assertThat(database.directory.columns(scales, scale, PATIENT, List.of("weight", "exact_weight"))).isEqualTo(Map.of("weight", "0.1", "exact_weight", "70.50"));
+        assertThatThrownBy(() -> database.directory.columns(source, other, PATIENT, List.of("remark"))).isInstanceOf(StorageMismatch.class).hasMessageNotContaining("FAKE");
+        assertThatThrownBy(() -> database.directory.columns(source, row, PATIENT, List.of("remark` FROM demographic -- "))).isInstanceOf(StorageMismatch.class);
     }
 
     @Test

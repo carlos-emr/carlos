@@ -35,6 +35,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -290,5 +291,66 @@ class ComposedPackageUnitTest {
     void shouldRefuseWording_ofCarlos() {
         assertThat(refusal(SamplePackage.of("visit-check").set("locale/fr", "/messages/form.engine.saved", "'FAKE'")))
                 .isEqualTo("SCHEMA assets/locale/fr.json#/messages/form.engine.saved: \"form.engine.saved\" is not a valid name here");
+    }
+
+    /** A caption that changed keeps its earlier wording over answers that were given to it. */
+    @Test
+    @DisplayName("should compile wordings for records that began before the package's own release")
+    void shouldCompileWording_forEarlierRecords() throws SpecException {
+        var before = "{'record': 'savedBefore', 'release': '1.0.0'}";
+        var plan = compile(SamplePackage.of("visit-check").set("layout", "/pages/0/items/1/items/8/when", before)
+                .set("layout", "/pages/0/items/2/items/-", "{'kind': 'element', 'tag': 'span', 'when': {'not': " + before + "}, 'items': ['Later wording']}"));
+        var condition = plan.layoutExpressions().get("/pages/0/items/1/items/8/when");
+        assertThat(condition.references()).singleElement().hasToString("Reference[kind=RECORD, name=savedBefore, field=null]");
+    }
+
+    @Test
+    @DisplayName("should let the calendar write less than a full date into a text that takes it")
+    void shouldAcceptCalendar_ofMonthAndYear() throws SpecException {
+        for (var date : List.of("{'accept': 'text', 'writes': 'MMM yyyy'}", "{'accept': 'partial', 'writes': 'yyyy/MM'}", "{'accept': 'partial', 'writes': 'yyyy'}")) {
+            assertThat(compile(SamplePackage.of("visit-check").set("layout", "/controls/patientName", "{'date': " + date + "}")).questions()).containsKey("patientName");
+        }
+    }
+
+    @Test
+    @DisplayName("should keep a rule for Next apart from one for any other page")
+    void shouldKeepMoments_ofChecksAndRequirements() throws SpecException {
+        var behaviour = compile(SamplePackage.of("visit-check")
+                .set("behaviour", "/checks", "[{'id': 'forward', 'valid': {'answered': {'item': 'comments'}}, 'items': ['comments'], 'on': ['nextPage'], 'message': 'Save?'},"
+                        + " {'id': 'both', 'valid': {'answered': {'item': 'comments'}}, 'items': ['comments'], 'on': ['leavePage', 'save'], 'message': 'Save?'}]")
+                .set("behaviour", "/dependencies", "[{'items': ['comments'], 'when': {'missing': {'item': 'visitDate'}}, 'effect': 'require', 'on': ['nextPage']}]")).behaviour();
+        assertThat(behaviour.checks()).extracting(check -> check.on()).containsExactly(Set.of("nextPage"), Set.of("leavePage", "save"));
+        assertThat(behaviour.dependencies()).singleElement().satisfies(rule -> assertThat(rule.on()).containsExactly("nextPage"));
+    }
+
+    @Test
+    @DisplayName("should let help open beside a form that is only being read")
+    void shouldAcceptHelp_inWindowOfItsOwn() throws SpecException {
+        assertThat(compile(SamplePackage.of("visit-check")
+                .set("behaviour", "/commands/beside", "{'readOnly': true, 'steps': ["
+                        + "{'do': 'help', 'title': 'Pictures', 'items': ['Pictures'], 'window': {'width': 640, 'height': 768}}]}")
+                .set("behaviour", "/events", "[{'on': 'doubleClick', 'items': ['comments'], 'command': 'beside'}]"))).isNotNull();
+    }
+
+    @Test
+    @DisplayName("should know the column and the codes of the page that a record was saved on")
+    void shouldReadSavedPage_ofMappedRecord() throws SpecException {
+        String page = "{'column': 'last_page', 'codes': {'map': 'pg1'}}";
+        var record = compile(SamplePackage.of("shape-map").set("storage", "/record/page", page)).storage().record();
+        assertThat(record.page().column()).isEqualTo("last_page");
+        assertThat(record.page().codes()).containsExactly(java.util.Map.entry("map", "pg1"));
+        assertThat(compile(SamplePackage.of("shape-map")).storage().record().page()).isNull();
+        assertThat(refusal(SamplePackage.of("shape-map").set("storage", "/record/page", page).set("storage", "/backend", "'continued'"))).contains("/record/page: needs the backend \"mapped\"");
+    }
+
+    @Test
+    @DisplayName("should tell the answer of a hidden question that means nothing from a recorded one")
+    void shouldKnowUnrecordedAnswer_ofHiddenQuestion() throws SpecException {
+        var questions = compile(SamplePackage.of("visit-check").set("layout", "/controls/tobaccoNever", "{'control': 'hidden', 'default': false}")
+                .set("layout", "/controls/comments", "{'control': 'hidden'}")).questions();
+        assertThat(questions.get("tobaccoNever").isUnrecorded("false")).isTrue();
+        assertThat(questions.get("tobaccoNever").isUnrecorded("true")).isFalse();
+        assertThat(questions.get("comments").isUnrecorded("")).isFalse();
+        assertThat(questions.get("tobaccoFormer").isUnrecorded("false")).isFalse();
     }
 }

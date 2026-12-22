@@ -54,6 +54,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -159,7 +160,6 @@ class PreventionOperationsTest {
                 prevention(3, "RH", LocalDate.of(2025, 1, 1), "202"));
 
         assertThat(read("id", Map.of("withExtension", "workflowId", "extensionValue", "9"))).containsExactly("1");
-        assertThat(read("id", Map.of("withExtension", "workflowId"))).isEmpty();
     }
 
     @Test
@@ -192,7 +192,7 @@ class PreventionOperationsTest {
 
     @Test
     void shouldAddVaccine_fromAnAnnualVisit() throws Exception {
-        var input = Map.<String, Object>of("type", "Inf", "date", LocalDate.of(2026, 3, 1), "extension.lot", "FAKE-L2", "extension.route", " ");
+        var input = Map.<String, Object>of("type", "Inf", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101", "extension.lot", "FAKE-L2", "extension.route", " ");
 
         assertThat(fixture.write(append, input).rows()).containsExactly(Map.of("id", "77"));
 
@@ -220,7 +220,7 @@ class PreventionOperationsTest {
 
     @Test
     void shouldAcceptUnlistedType_onlyWhenThePackageSaysSo() throws Exception {
-        var input = new HashMap<String, Object>(Map.of("type", "FAKE-special", "date", LocalDate.of(2026, 3, 1)));
+        var input = new HashMap<String, Object>(Map.of("type", "FAKE-special", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101"));
         assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("list");
         input.put("unlisted", true);
         assertThat(fixture.write(append, input).state()).isEqualTo(OperationResult.State.OK);
@@ -229,14 +229,16 @@ class PreventionOperationsTest {
     @ParameterizedTest
     @CsvSource({"status, perhaps, given or refused", "provider, 999, directory", "provider, -1, name of the person"})
     void shouldRefusePrevention_whenAnswersAreIncomplete(String name, String value, String message) {
-        assertThatThrownBy(() -> fixture.write(append, Map.of("type", "Inf", "date", LocalDate.of(2026, 3, 1), name, value)))
+        var input = new HashMap<String, Object>(Map.of("type", "Inf", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101"));
+        input.put(name, value);
+        assertThatThrownBy(() -> fixture.write(append, input))
                 .isInstanceOf(OperationFailure.class).hasMessageContaining(message);
         verifyNoInteractions(manager);
     }
 
     @Test
     void shouldAddNothing_withoutPrivilegeOrSave() {
-        var input = Map.<String, Object>of("type", "Inf", "date", LocalDate.of(2026, 3, 1));
+        var input = Map.<String, Object>of("type", "Inf", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101");
         assertThatThrownBy(() -> append.execute(fixture.saved(), input)).isInstanceOf(IllegalStateException.class);
         fixture.deny("_prevention", "w");
         assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_prevention)");
@@ -278,5 +280,35 @@ class PreventionOperationsTest {
         fixture.deny("_prevention", "r");
         assertThat(list.execute(fixture.reading(), Map.of()).state()).isEqualTo(OperationResult.State.DENIED);
         verify(stored, never()).findNotDeletedByDemographicId(anyInt());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"status", "provider", "date"})
+    void shouldRefusePrevention_whenAStatementIsMissing(String name) {
+        var input = new HashMap<String, Object>(Map.of("type", "Inf", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101"));
+        input.remove(name);
+        assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining(name + " has no value");
+        input.put(name, null);
+        assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining(name + " has no value");
+        verifyNoInteractions(manager);
+    }
+
+    @Test
+    void shouldNotReadUnfiltered_whenBoundTypesOrEpisodeHaveNoValue() {
+        chart(prevention(1, "Inf", LocalDate.of(2025, 1, 1), "202"));
+        for (var name : List.of("types", "extensionValue")) {
+            var input = new HashMap<String, Object>(Map.of("withExtension", "workflowId"));
+            input.put(name, null);
+            assertThatThrownBy(() -> list.execute(fixture.reading(), input)).isInstanceOf(OperationFailure.class).hasMessageContaining(name + " has no value");
+        }
+        verifyNoInteractions(stored);
+    }
+
+    @Test
+    void shouldAcceptUnansweredDetails_ofAPrevention() throws Exception {
+        var input = new HashMap<String, Object>(Map.of("type", "Inf", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101"));
+        for (var name : List.of("extension.lot", "nextDate", "never")) input.put(name, null);
+        assertThat(fixture.write(append, input).rows()).containsExactly(Map.of("id", "77"));
+        verify(manager).addPreventionWithExts(any(), eq(new HashMap<>()));
     }
 }

@@ -17,7 +17,7 @@
       "properties": {
         "format": {"const": 1},
         "backend": {"enum": ["mapped", "continued"]},
-        "source": {"$comment": "Key of a source in the site inventory. The inventory holds the physical relation names.", "$ref": "common.schema.json#/$defs/id"},
+        "source": {"$comment": "Key of a source in the site inventory. The inventory holds the physical relation names. The key of a relation that already exists is its table name.", "$ref": "common.schema.json#/$defs/id"},
         "record": {
           "type": "object", "additionalProperties": false, "required": ["id", "patient"],
           "properties": {
@@ -27,6 +27,9 @@
               "properties": {"column": {"$ref": "common.schema.json#/$defs/column"}, "set": {"enum": ["revision", "create"]}}},
             "created": {"$ref": "#/$defs/moment"},
             "edited": {"$ref": "#/$defs/moment"},
+            "page": {"$comment": "Column that keeps the page of the last save, with its code for each page. The record opens there again.", "type": "object", "additionalProperties": false, "required": ["column", "codes"],
+              "properties": {"column": {"$ref": "common.schema.json#/$defs/column"},
+                             "codes": {"type": "object", "minProperties": 1, "maxProperties": 200, "propertyNames": {"$ref": "common.schema.json#/$defs/id"}, "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 255}}}},
             "readOnlyWhen": {"$comment": "Stored values that make a record read-only.", "type": "object", "additionalProperties": false, "required": ["column", "not"],
               "properties": {"column": {"$ref": "common.schema.json#/$defs/column"}, "not": {"type": "array", "items": {"type": ["string", "null"]}}}}
           }
