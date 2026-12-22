@@ -19,8 +19,12 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
 import jakarta.servlet.http.HttpServletRequest;
+import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Pattern;
 
@@ -78,6 +82,13 @@ record FormAddress(String form, String source, int patient, String record) {
         if (form == null) throw new RequestRefused("The address does not name a form.");
         if (patient == 0) throw new RequestRefused("The address does not name a patient.");
         return this;
+    }
+
+    /** Security object that opens this form. {@code form} can also be a source key, and without an installed form it is the usual one. */
+    String right(FormCatalog catalog) {
+        String name = form == null ? source : form;
+        Optional<FormPlan> plan = name == null ? Optional.empty() : catalog.current(name).or(() -> catalog.reader(name));
+        return plan.map(FormPlan::right).orElse(Registration.FORM);
     }
 
     boolean namesRecord() {

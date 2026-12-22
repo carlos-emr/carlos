@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
@@ -147,8 +148,34 @@ class NativeFormAssetUnitTest {
     void shouldNotAnswer_withoutTheFormPrivilege() throws Exception {
         when(security.hasPrivilege(WebFixture.USER, "_form", "r", null)).thenReturn(false);
 
-        assertThat(request(WebFixture.MANIFEST, "assets/body.svg", null).response.getStatus()).isEqualTo(403);
-        verifyNoInteractions(catalog);
+        Exchange exchange = request(WebFixture.MANIFEST, "assets/body.svg", null);
+
+        assertThat(exchange.response.getStatus()).isEqualTo(403);
+        assertThat(exchange.response.getContentAsString()).doesNotContain("<svg");
+        assertThat(exchange.response.getHeader("ETag")).isNull();
+    }
+
+    /** Without the right nobody finds out which releases are installed here. */
+    @Test
+    void shouldNotSayWhetherAReleaseIsKnown_withoutTheFormPrivilege() throws Exception {
+        when(security.hasPrivilege(WebFixture.USER, "_form", "r", null)).thenReturn(false);
+
+        assertThat(request("cd".repeat(32), "assets/body.svg", null).response.getStatus()).isEqualTo(403);
+        assertThat(request("", "assets/body.svg", null).response.getStatus()).isEqualTo(403);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"_billing,_billing,200", "_form,_form,200", "_billing,_form,403", "_form,_billing,403"})
+    void shouldAskForTheRightOfTheForm_thatThePictureBelongsTo(String form, String user, int status) throws Exception {
+        FormPlan plan = WebFixture.withRight(catalog.release(WebFixture.MANIFEST).orElseThrow(), form);
+        when(catalog.release(WebFixture.MANIFEST)).thenReturn(Optional.of(plan));
+        when(security.hasPrivilege(WebFixture.USER, "_form", "r", null)).thenReturn(false);
+        when(security.hasPrivilege(WebFixture.USER, user, "r", null)).thenReturn(true);
+
+        Exchange exchange = request(WebFixture.MANIFEST, "assets/body.svg", null);
+
+        assertThat(exchange.response.getStatus()).isEqualTo(status);
+        assertThat(exchange.response.getContentAsString().contains("<svg")).isEqualTo(status == 200);
     }
 
     @Test

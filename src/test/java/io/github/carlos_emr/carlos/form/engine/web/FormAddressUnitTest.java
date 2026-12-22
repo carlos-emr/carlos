@@ -22,6 +22,8 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -61,6 +63,19 @@ class FormAddressUnitTest {
     void shouldRefuseTwoValues_forAnyParameter() {
         assertThatThrownBy(() -> address("demographic_no", "12", "demographic_no", "13")).isInstanceOf(RequestRefused.class);
         assertThatThrownBy(() -> address("anything", "1", "anything", "1")).isInstanceOf(RequestRefused.class);
+    }
+
+    /** Installed forms are found by their id and by the old records that they open. Everything else has the usual right. */
+    @ParameterizedTest
+    @CsvSource(value = {"fake-claim,NONE,_billing", "claims,NONE,_billing", "NONE,claims,_billing", "one,claims,_form", "removed,NONE,_form", "NONE,NONE,_form"}, nullValues = "NONE")
+    void shouldTellTheRight_ofTheFormThatIsInstalled(String form, String source, String right) {
+        var site = new FakeForms();
+        site.install("one");
+        site.describe("claims");
+        FormPlan plan = site.install("fake-claim", "claims", FakeForms.FREE, FakeForms.entry("fake-claim", "FAKE claim", true, 1));
+        site.active.put(plan.id(), WebFixture.withRight(plan, "_billing"));
+
+        assertThat(new FormAddress(form, source, 7, null).right(site)).isEqualTo(right);
     }
 
     @Test
