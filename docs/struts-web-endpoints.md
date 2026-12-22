@@ -115,6 +115,8 @@ the record are parameters of the request. The full list is in `docs/native-forms
   Neither the earlier page nor the earlier writer answers in its place.
 - `OriginalFormTable` refuses a new row of an earlier writer where the engine keeps the records, and also where a package
   is installed that will. Call it in every writer of an original form page before it adds a row.
+  When no package takes the address any more, `RemovedForms` says so before an empty original page asks for answers that
+  its writer would refuse.
 - `PrivacyStatementAppendingFilter` comes after Struts and adds nothing to a page that Struts answers. A page of the engine
   that is printed ends with `printed-end.jspf`, and its address is among the exclusions of that filter in `web.xml`.
 - `nativeSave`, `nativeDraft`, `nativeInvoke`, `nativeReport` and `nativeWindow` take one JSON object by `POST` and answer
