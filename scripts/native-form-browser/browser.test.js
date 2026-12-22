@@ -2805,6 +2805,59 @@ describe('a box of a package outside the sheet', () => {
     });
 });
 
+describe('a record that can only be read', () => {
+    const locked = {record: {id: '7', isNew: false, isReadOnly: true}, editor: {token: null}};
+
+    it('shows the end of a long answer to the keyboard, in one line and in several, and takes no key as an answer', async () => {
+        const line = 'FAKE ' + 'long '.repeat(80) + 'end';
+        const area = Array.from({length: 30}, (_, index) => 'FAKE line ' + index).join('\n');
+        const page = await openKite({...locked, answers: {values: {line1: ['VALUE', line], remark: ['VALUE', area]}, rows: {}}});
+        for (const [item, text] of [['line1', line], ['remark', area]]) {
+            const control = field(page, item);
+            if (!await control.isVisible()) await page.locator('.nf-navigation').getByText('Crew').first().click();
+            await control.focus();
+            assert.equal(await focused(page), item);
+            // The browser moves through a box that is read-only with these keys, and not at all through one that is disabled.
+            if (item === 'line1') await page.keyboard.press('End');
+            else for (let index = 0; index < 30; index++) await page.keyboard.press('PageDown');
+            await eventually(async () => assert.equal(await control.evaluate(input => input.scrollLeft + input.clientWidth >= input.scrollWidth - 1 &&
+                input.scrollTop + input.clientHeight >= input.scrollHeight - 1 && input.scrollLeft + input.scrollTop > 0), true, item + ' shows its end'));
+            await page.keyboard.type('x');
+            await page.keyboard.press('Backspace');
+            assert.equal(await control.inputValue(), text);
+        }
+    });
+
+    for (const [look, name, ticked, empty] of [['CARLOS', 'river-walk', 'marked', 'empty'], ['plain', 'kite-club', 'tail', 'empty']]) for (const isLocked of [false, true])
+        it(`prints a tick that can be told from an empty box, in the ${look} look, ${isLocked ? 'locked' : 'open'}`, async () => {
+            const data = pageData(directory(name), {...name === 'kite-club' ? KITE : {}, ...isLocked ? locked : {}, answers: {values: {[ticked]: ['VALUE', 'true']}, rows: {}}});
+            const [{id, items}] = data.layout.pages;
+            data.questions[empty] = {...data.questions[ticked], page: id, text: 'Empty'};
+            data.layout.controls[empty] = {control: 'checkbox'};
+            items.push({kind: 'field', item: ticked}, {kind: 'field', item: empty});
+            const page = await openData(data, {assets: directory(name)});
+            await page.emulateMedia({media: 'print'});
+            const paper = await context.newPage();
+            const dark = [];
+            for (const item of [ticked, empty]) {
+                const box = page.locator(`#native-form [data-item="${item}"]`).last();
+                // A tick that is a background is printed only where the style sheet asks for it.
+                const [appearance, adjust] = await box.evaluate(input => [getComputedStyle(input).appearance, getComputedStyle(input).printColorAdjust]);
+                assert.ok(appearance !== 'none' || adjust === 'exact', `${appearance} ${adjust}`);
+                dark.push(await paper.evaluate(async source => {
+                    const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + source)).blob());
+                    const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+                    canvas.drawImage(image, 0, 0);
+                    const {data: points} = canvas.getImageData(0, 0, image.width, image.height);
+                    let count = 0;
+                    for (let i = 0; i < points.length; i += 4) if (points[i] + points[i + 1] + points[i + 2] < 420) count++;
+                    return count;
+                }, (await box.screenshot()).toString('base64')));
+            }
+            assert.ok(Math.abs(dark[0] - dark[1]) >= 15, 'dark points with and without a tick: ' + dark);
+        });
+});
+
 describe('printing and reports', () => {
     it('prints the pages without the parts that belong to the screen, and long answers in full', async () => {
         const page = await openWalk();
