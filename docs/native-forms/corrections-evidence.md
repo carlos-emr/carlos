@@ -1,4 +1,5 @@
-<!-- Copyright (c) 2026 CARLOS Contributors. All Rights Reserved. SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
 
 # Evidence for the corrections from COR-06 on
 
@@ -110,7 +111,8 @@ SELECT demographic_no, ID, formEdited, pg1_deliType1, pg1_deliType2, pg1_deliTyp
 WHERE 15 IN (CHAR_LENGTH(pg1_deliType1), CHAR_LENGTH(pg1_deliType2), CHAR_LENGTH(pg1_deliType3), CHAR_LENGTH(pg1_deliType4), CHAR_LENGTH(pg1_deliType5));
 ```
 * The migration is for BC only; the table does not exist in Ontario. Its author compared all columns of the 61 forms with the longest choice of their own list and found no other one that is too short. For nine forms this was compared only with the new form, not with the original page. We did not repeat it.
-* Original page of CARLOS: corrected in this pull request with commits 1d2b8544bbd, e008d690dd0, 8e79ac79971 (its place on the paper) and 724f92cf411 (no broken words). The boxes of all five births take 30 characters, in 2003 and 2012. The migration `bc/V1.0.59.109` widens the five columns of 2003 from 15 to 30. A choice that was cut before stays cut. We read the migration and did not run it. By its author's report the 17 tests of the pages passed; 11 of them fail with the pages before.
+* Original page of CARLOS: corrected in this pull request with commits 1d2b8544bbd, e008d690dd0, 8e79ac79971 (its place on the paper of 2003), 724f92cf411 (no broken words) and 105320f7a1e (its place on the paper of 2007 and 2012). The boxes of all five births take 30 characters, in 2003 and 2012. The migration `bc/V1.0.59.109` widens the five columns of 2003 from 15 to 30. A choice that was cut before stays cut. We read the migration and did not run it. By the coordinator's report its tests ran on a real MariaDB: with the tables of BC 9 passed; with those of Ontario 3 passed, and the other 6 do not apply, because the table does not exist there. By the author's report the 17 tests of the pages passed; 11 of them fail with the pages before.
+* On the paper of 2007 “Forceps Trial and C-section” stood on the weeks of pregnancy, and on that of 2012 the same words were sent to the added page. This was seen in a running CARLOS. With commit 105320f7a1e the type of birth has the width of its own column and up to three lines on both sheets. On 2012 the hours of labour, the weeks and the complications moved by up to seven points, so that “40+1” no longer reaches the type of birth. For the tests and the pictures see COR-171.
 
 ### COR-08 · BC antenatal record 2007 and 2012: due date from the last menstrual period
 
@@ -1053,7 +1055,7 @@ WHERE 15 IN (CHAR_LENGTH(pg1_deliType1), CHAR_LENGTH(pg1_deliType2), CHAR_LENGTH
 * Column: OSCAR 19 `oscarinit_bc.sql` 1783. Print: `bcar1PrintCfgPg1_2007.txt` 110.
 * Source: The database column and the place on the print exist.
 * How it was checked: Lines opened in all three; the piece of page was put through an HTML parser: one text box, no tick box.
-* The original page of CARLOS stays as it is: this fault is not one of the twelve that this pull request corrects there too (`formbcar2007pg1.jsp` 1625–1629 in the state 9666248e2bc: the “>” of the date box is still missing). Whether it should be corrected there is question Q-80.
+* Original page of CARLOS: corrected in this pull request with commit f4aaeb0936b. The tag of the date box is closed now (`formbcar2007pg1.jsp` 1627). The owner answered yes to question Q-80 on 22 December 2026. The column (`pg1_eddByUsPerf`, `V1.0.1__bc_schema.sql` 915) and the place on the paper (`bcar1PrintCfgPg1_2007.txt` 110) were there before. We put the new piece of the page through an HTML parser: a text box and a tick box. A test of this commit asks every corrected page that no box swallows the next one; we ran it, and it passed. **Not tried in a browser yet;** that trial follows.
 
 ### COR-179 · BC antenatal record 2007, pages 2 and 3: name of the doula
 
@@ -1104,10 +1106,12 @@ WHERE 15 IN (CHAR_LENGTH(pg1_deliType1), CHAR_LENGTH(pg1_deliType2), CHAR_LENGTH
 
 ### COR-43 · Most forms: a quotation mark (") in a one-line box
 
-* The page writes the value without protection: `value="<%= props.getProperty("other1Name", "")%>"`, OSCAR 19 `formalpha.jsp` 380; the first quotation mark ends the box. A count of this way of writing: 125 form pages in OSCAR 19 and 144 in OSCAR Pro. Original CARLOS corrected most pages (for example `formalpha.jsp` 330), but not `form2minwalk`, `formadfv2`, `formannualfemale`, `formannualmale` and their V2 pages, `formcaregiver`, `formchf`, `formcostquestionnaire`, `formgripstrength`, `formimmunallergy`, `formintakeinfo`, `formmmse`, `formperimenopausal`, `formPositionHazard`, `formSatisfactionScale`, `formSelfAssessment`, `formselfefficacy`, `formselfmanagement` and three boxes of `formbcar2012pg1` (pg1_eddByUsGestWks, pg1_eddByUsGestDays, pg1_cvOrRespSpec).
+* The page writes the value without protection: `value="<%= props.getProperty("other1Name", "")%>"`, OSCAR 19 `formalpha.jsp` 380; the first quotation mark ends the box. A count of this way of writing: 125 form pages in OSCAR 19 and 144 in OSCAR Pro. Original CARLOS corrected most pages (for example `formalpha.jsp` 330), but not `form2minwalk`, `formadfv2`, `formannualfemale`, `formannualmale` and their V2 pages, `formcaregiver`, `formchf`, `formcostquestionnaire`, `formgripstrength`, `formimmunallergy`, `formintakeinfo`, `formmmse`, `formperimenopausal`, `formPositionHazard`, `formSatisfactionScale`, `formSelfAssessment`, `formselfefficacy` and `formselfmanagement`. (Three boxes of `formbcar2012pg1` stood in this list by mistake: that part of the page is switched off.)
 * The comparison run on a running OSCAR 19 build 5040 saw it on ALPHA (four boxes), heart failure (27) and the three lab requisitions (6, 30 and 31). Its result file for ALPHA was read (first save complete, page “0941 É”, second save “0941 É”).
 * Source: The stored text itself.
 * How it was checked: Lines opened in all three, pages counted by script. The effect was seen by the comparison run on OSCAR 19; for OSCAR Pro and original CARLOS it is read, not run.
+* Counted again by script in the state f4aaeb0936b, in the folder of the original forms: 45 files still write values without encoding, and 27 of them do so in boxes for text or numbers. Of the pages named above only `form2minwalk` is corrected (S01, S03). The others of the 27 are `formCESD` (one box), `formDischargeSummary`, `formcounsellorassessment`, `formreceptionassessment`, `formlabreqprint`, and guides III and IV of Rourke 2017 and 2020. The other 18 write only names, dates, technical values or the data of a print or a graph. Rourke 2006 and 2009 are corrected (COR-205). **The others are not corrected in this pull request;** the project follows them under number 3050.
+* For developers: `node scripts/encode-legacy-form-values.js --check <page>` names the places of a page. It also counts ticks that the tag `carlos:encode` has already encoded, so for ten more files it reports places that are right.
 
 ### COR-200 · Chart checklist and internet access: an apostrophe in a one-line box
 
@@ -1118,6 +1122,34 @@ WHERE 15 IN (CHAR_LENGTH(pg1_deliType1), CHAR_LENGTH(pg1_deliType2), CHAR_LENGTH
 * How it was checked: a second reviewer ran the chart checklist in OSCAR 19 (Stable 2026 build 5040, BC) in a browser with a made-up text that has an apostrophe in each box. We read the result file: all 17 texts were stored whole, were cut when the form was opened again, and were cut in the next saved version. In original CARLOS (1f6b9fb1c55) a second reviewer saved and reopened the chart checklist with such a text: it stayed whole.
 * Internet access was run in the same way in OSCAR 19 and in original CARLOS (1f6b9fb1c55), both Ontario. We read the stored rows. “FAKE daughter's home” in the box for the place was stored whole at the first save. Opened again, the box showed “FAKE daughter”, and the next save stored only that. The boxes for the hours were not tried with an apostrophe. OSCAR Pro is read, not run.
 * New form: the page puts the text into the box as text, not as a part of the page (`controls.js`, read). Not run with such a text in these two forms.
+
+### COR-205 · Rourke 2006 and 2009, original pages: text that comes back cut or changed
+
+* It is the fault of COR-43 on the original pages of two editions. The page writes the stored text into itself without encoding, in one-line boxes and in large boxes. Large boxes do not end at a quotation mark, but the browser reads “&” with certain letters, for example “&para” or “&not”, as another character.
+* Original CARLOS, for example the signatures `formrourke2006p1.jsp` 1306–1312, `p3` 1604–1610, `p4` 1823–1829, `formrourke2009p1.jsp` 1693–1699, `p3` 1902–1908, `p4` 2225–2231. OSCAR 19 in the same order: 1380–1386, 1691–1697, 1881–1887, 1735–1741, 1935–1941, 2258–2264. OSCAR Pro: 1382–1388, 1693–1699, 1883–1889, 1736–1742, 1936–1942, 2259–2265.
+* Guide II of both editions was right in original CARLOS, for text and for ticks. In OSCAR 19 and OSCAR Pro it has the fault too (`formrourke2006p2.jsp` 1575–1581 and 1577–1583, `formrourke2009p2.jsp` 1785–1791 and 1786–1792).
+* What the correction encodes, counted by script in the state before it (dc72693db95):
+
+  | | Large boxes | Signatures | Measurements | Other short box | Name and birth date of the child | Technical values |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | 2006, guide I | 8 | 3 | 13 | 0 | 2 | 4 |
+  | 2006, guide III | 11 | 3 | 9 | 0 | 2 | 3 |
+  | 2006, guide IV | 7 | 3 | 8 | 0 | 2 | 3 |
+  | 2009, guide I | 21 | 3 | 13 | 1 | 2 | 3 |
+  | 2009, guide III | 16 | 3 | 9 | 0 | 2 | 0 |
+  | 2009, guide IV | 20 | 3 | 8 | 0 | 2 | 0 |
+  | 2009, page around the guides | 0 | 0 | 0 | 0 | 1 | 1 |
+
+  These are 162 boxes for typed answers and 27 other values, 189 together. The five large boxes of 2006 that were corrected before (RCOR-38) are not among them.
+* Commit f4aaeb0936b names 552 values. The other 363 are the ticks of guide II, 118 in 2006 and 245 in 2009. They were encoded already; the script that counts does not see this at a tick. The commit encodes them a second time. We put such a tick through an HTML parser: the box is ticked as before, so nobody sees a difference.
+* 18 date boxes of these guides were encoded in another way (`UtilMisc.htmlEscape`). They were right and stay as they are.
+* The measurements of the visits take only numbers when the page saves (`checkMeasures` in `formrourke2006p1.jsp` 220 and in `formrourke2009complete.jsp` 272), so there it can concern only a record that came in another way. The four measurements at birth on guide I have no such check: a length such as 1'8" became 1'8.
+* The next save: Rourke 2006 saves one guide, `formrourke2009complete.jsp` 719–728 holds all four guides and saves them together. Each save adds a version (`FrmRourke2006Record.java` and `FrmRourke2009Record.java`, `saveFormRecord`), so the version before still has the whole text.
+* Question Q-79 named only the 65 boxes of Rourke 2006. The edition 2009 has 97 more.
+* Source: The stored text itself.
+* How it was checked: Lines opened in all three programs, places counted by script. The changed characters were tried with an HTML parser. By the coordinator's report a trial in a running CARLOS (BC) saw the fault before the correction. The test of the pages (`scripts/legacy-form-value-encoding.test.js`, state f4aaeb0936b) was run by us: 44 passed. **The corrected pages were not tried in a browser yet.**
+* New forms: that of 2006 was opened in Node with such texts in all 65 boxes, and each text was kept letter by letter. That of 2009 uses the same program for its boxes (`controls.js`, read); it was not tried with such texts.
+* Other original pages have the same fault and are not corrected here, see COR-43.
 
 ### COR-44 · BC antenatal record 2020: a page with many answers
 
@@ -1155,6 +1187,7 @@ WHERE 15 IN (CHAR_LENGTH(pg1_deliType1), CHAR_LENGTH(pg1_deliType2), CHAR_LENGTH
 * New forms, a box with room for one line only: the engine puts “; ” between the lines, and the paper says so. Built with engine commit 870fde2395f, not in the pull request yet. The tests of the engine passed (state 03745282a15, the run named under COR-94), and the program before this change (322fd6a970a) fails the four tests for it. Not looked at on paper.
 * The new print on paper: we looked at two papers of page 1 of the BC antenatal record 2012 with made-up allergies in lines of their own (engine state fe4b6d3a1e5). Two allergies stand in the box as “FAKE latex: hives; FAKE iron: rash”. Four do not fit: the box says “See (a) on the added page”, and page 2 has all four, each on its own line.
 * Original page of CARLOS: corrected in this pull request with commit 968f858f8ee. The large boxes have their size in the print list now, and every line of the answer is printed. An answer that does not fit into its box is set in smaller letters, down to 6 points. If that is not enough, its place shows the beginning and “See (a)”, and the whole answer stands on a page “Continued answers” behind the form. What fitted before looks as before, except the type of birth of the BC antenatal record 2003: it now ends at its column. The author's tests are read by us, not run.
+* Commit 105320f7a1e, after a trial in a running CARLOS: on the BC antenatal record 2003 the last line of a long summary ran through the word “SIGNATURE:”. Its box ends above that word now. In every form an answer in smaller letters that filled its place exactly could be cut there, because the width of each letter is rounded; the whole answer then stood on the added page. Now the letters get a little smaller until the answer fits. By its author's report 85 tests passed, and 15 of them fail with the program before. The coordinator looked at the pictures of the three antenatal sheets (2003, 2007 and 2012). We read the commit.
 
 ### COR-174 · Printed boxes with a fixed size, and the edge of the paper
 
@@ -1385,6 +1418,7 @@ WHERE 15 IN (CHAR_LENGTH(pg1_deliType1), CHAR_LENGTH(pg1_deliType2), CHAR_LENGTH
 * Source: The paper has a line “Inserted ____” for it.
 * How it was checked: Lines opened. The print was also made again outside the program, with made-up answers: the drawing lines of `FrmPDFServlet.java` with the original print list, the original paper and the PDF library of build 5040. The 2 was not on the paper, and the cross for prostaglandin was. Later a second reviewer ran OSCAR 19 and original CARLOS with an answer in every box: the number is in both rows and on no paper.
 * Original page of CARLOS: not corrected in this pull request. Line 44 of the print list still has the blank (read, also in the state with the correction of COR-171 and COR-174, 968f858f8ee).
+* The new print: the package test `births-paper.test.js` (package commit 4c6215c) reads the original print list and finds exactly two lines with a blank behind the last comma, this one and that of COR-172. It asks that both answers stand at the places of the list. We ran the file, and all 11 tests passed. The author also printed the form with the engine 007c94b4aba and looked at the sheet: the number stands on the line “Inserted”.
 
 ### COR-172 · BC labour and birth summary 2008: “Nurses present”
 
@@ -1394,6 +1428,7 @@ WHERE 15 IN (CHAR_LENGTH(pg1_deliType1), CHAR_LENGTH(pg1_deliType2), CHAR_LENGTH
 * New behaviour: the package has the box in its print (`reports.json`). Read, not run.
 * The package test `several-lines.test.js` (package commit 865ec73) asks that the paper gets all names, with room for three lines. We ran it, and it passed.
 * Original page of CARLOS: not corrected in this pull request. Line 248 of the print list still has the blank (read, also in the state with the correction of COR-171 and COR-174, 968f858f8ee).
+* The new print: the package test `births-paper.test.js` (package commit 4c6215c) reads the original print list and finds exactly two lines with a blank behind the last comma, this one and that of COR-119. It asks that both answers stand at the places of the list. We ran the file, and all 11 tests passed. The author also printed the form with the engine 007c94b4aba and looked at the sheet: the names stand in the box “Nurses Present”.
 
 ### COR-49 · BC labour and birth summary 2008: induction, “Other” and “Primary indication”
 
@@ -1676,6 +1711,16 @@ WHERE 15 IN (CHAR_LENGTH(pg1_deliType1), CHAR_LENGTH(pg1_deliType2), CHAR_LENGTH
 * OSCAR 19 `formGrowthChart.jsp` 354, original CARLOS 370, OSCAR Pro 356. `__fEndX : 19` in all six graph maps.
 * Source: The sheets: “2 TO 19 YEARS”.
 * How it was checked: Lines opened; text of the sheets and the graph maps read.
+
+### COR-206 · Annual exam V2: numbers of the headings
+
+* Page for men, original CARLOS: `formannualmaleV2.jsp` 1305 and 1431 take the captions of the page for women, “7. Colorectal CA:” and “9.Immunization” (`oscarResources_en.properties` 11882 and 11900). The two headings between them have fixed numbers, “6. Prostate Cancer:” (1356) and “7. Elderly:” (1403). OSCAR 19 has 5, 6, 7 and 8 (1242, 1292, 1335 and 1361), OSCAR Pro the same.
+* Page for women, original CARLOS: the caption of the mammogram is “Mammographie”, “Mammografia” and “Mamografia” (`oscarResources_fr.properties` 11964, `_pl` 10568, `_pt_BR` 10829). The headings before and after it have the numbers 5 and 7. English and Spanish have “6.Mammogram:”.
+* Source: The page itself, its numbers do not follow each other; for men also OSCAR 19.
+* How it was checked: Lines opened, not run. The captions of both pages were read by script in all five languages.
+* New form: the published package (carlos-forms ee2c307) has 1 to 8 for men in all languages. The number 6 in French, Polish and Portuguese comes with package commit dbee6fd, not published yet. The package test `annual-v2.test.js` asks for the numbers of both pages in every language; we ran the file, 45 of 45 passed.
+* The first edition (`annual`) has no numbers at its headings, by its author's report. The names of three headings stand in English in the other languages (“Obesity”, for men also “Prostate Cancer” and “Elderly”), as in original CARLOS.
+* Original pages of CARLOS: not corrected in this pull request.
 
 ### COR-74 · BC antenatal record, editions before 2020: preferred language
 
@@ -2007,6 +2052,10 @@ New forms: decided on 22 December 2026 to do as the originals; engine commit 210
 **Q-76.** Lines opened. The function that closes the boxes (`disableEyeExam`) looks first for a box `iExValue`, which the page does not have, so the script stops before it reaches the HbA1c and the counselling: `formVTForm.jsp`, OSCAR 19 511–512, 525–543, OSCAR Pro 512 and 526. The section with the eye findings is folded in, and a click on its heading opens it. Original CARLOS repaired the function (585–625). New form: read in the package. A result is checked against its limits only when it is filed in the chart, and the closed boxes stay closed as in CARLOS (package commit 32b5117; its tests run by us in Node, passed). Not run in OSCAR 19.
 
 **Q-77.** The words are in `labReqForm2010.pdf`, at the upper edge in the middle. The file is the same in OSCAR 19, OSCAR Pro, original CARLOS and the new form (compared byte for byte). The text of all 87 PDF files of original CARLOS and of the sheets of the new forms was searched for the names of the programs and for “printed from”: only this file has them. Sheets that are pictures have no text to search. Of these we looked at the head and the foot, and at the pictures inside the other sheets: no name of a program. The counselling note and the medication history name an institution; that is Q-51. The lists that the print program writes from were searched too, without a result. The third line that OSCAR 19 adds at the foot of a PDF (“Created by …”) is another thing, see COR-94.
+
+**Q-79.** Answered: see COR-205.
+
+**Q-80.** Answered: see COR-38.
 
 **Q-81.** The mark: OSCAR 19 `CMLHandler.java` 659–668 and `GDMLHandler.java` 919–929 (“BLOCKED” in field OBX-13); original CARLOS 748 and 1057, and also `MDSHandler.java` 1277 ff. (“Y” in field ZPD-3). Shown on the page of the report: `labDisplay.jsp` OSCAR 19 2118, original CARLOS 2649. OSCAR Pro reads one mark for the whole report and shows it above the results (`labDisplay.jsp` 1437–1441). Stored with the measurement under the name `blocked`: OSCAR 19 `Hl7textResultsData.java` 135 and 272–277, original CARLOS 386 and 475; OSCAR Pro does not store it. The page of the measurements writes only the number: `DisplayHistory.jsp` OSCAR 19 226, OSCAR Pro 163, original CARLOS 223. We searched OSCAR 19 and original CARLOS for the stored mark, and no page reads it. Other pages of the chart with measurements were not looked at one by one. In the engine the operation `lab.results@1` gives no value for a measurement with this mark, but no form of the 61 uses it for measurements: the INR record asks for the reports in their own tables. These have a column for the same field (`hl7_obx.user_defined_access_checks`), and neither the original INR record nor the new form reads it. Lines opened, not run.
 

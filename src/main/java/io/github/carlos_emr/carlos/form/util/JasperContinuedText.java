@@ -121,7 +121,7 @@ public final class JasperContinuedText {
         texts.add(Map.of("heading", sign + " Page " + page, "answer", text.getOriginalText()));
         String words = "See " + sign + " on the added page";
         var font = family.getNormalFace().getFont().deriveFont(minimumSize * 1.25f);
-        double room = text.getWidth() - text.getLineBox().getLeftPadding() - text.getLineBox().getRightPadding();
+        int room = text.getWidth() - text.getLineBox().getLeftPadding() - text.getLineBox().getRightPadding();
         return font.getStringBounds(words, new FontRenderContext(null, true, true)).getWidth() <= room ? words : sign;
     }
 

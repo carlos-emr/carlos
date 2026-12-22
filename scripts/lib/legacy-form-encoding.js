@@ -18,6 +18,7 @@
 //   - a bare expression inside a tag on a checkbox or radio input: FrmRecordHelp loads a boolean column
 //     as the fixed attribute text checked='checked' (or ""), which the box needs unencoded;
 //   - a ternary whose branches are string literals (selected="", print-URL fragments): a constant;
+//   - the same state printed by <carlos:encode> bare in the tag of a checkbox or radio input;
 //   - expressions inside a JSP custom tag's attribute (<carlos:encode value='<%= ... %>'/>), which the
 //     tag already encodes.
 // Anything else (a saved value printed as bare JavaScript code, or into an event-handler attribute) is
@@ -64,7 +65,7 @@ const SAFE_ENCODE_IMPORT = '<%@ page import="io.github.carlos_emr.carlos.utility
  * ctx is one of: TEXT, ATTR (quoted attribute value), ATTR_EVENT (quoted on* attribute), ATTR_UNQUOTED,
  * TAG_BARE (inside a tag, not in an attribute value), CUSTOM_TAG (an attribute of a JSP custom tag such as
  * carlos:encode), CUSTOM_TAG_IN_ATTR (an attribute of a custom tag that is itself inside a quoted attribute value; the
- * entry carries the tag's text as nestedText), JS_STRING (inside a <script> string literal), JS_COMMENT (inside a
+ * entry carries the tag's text as nestedText), CUSTOM_TAG_IN_TAG (the same, bare in the outer tag), JS_STRING (inside a <script> string literal), JS_COMMENT (inside a
  * <script> comment) or JS_CODE (inside <script>, outside a string or comment).
  */
 function scanOutputs(src) {
@@ -129,36 +130,39 @@ function scanOutputs(src) {
       continue;
     }
     if (mode === 'tag') {
-      if (quote) {
-        // A JSP custom tag inside the quoted value (value="<carlos:encode value='<%= v %>' context="htmlAttribute"/>")
-        // prints its own output into this attribute: its expressions are that tag's attributes, not this value's text.
-        const nested = c === '<' && /^<([A-Za-z][\w.-]*:[\w.-]+)/.exec(src.slice(i, i + 64));
-        if (nested) {
-          const found = [];
-          let j = i + nested[0].length;
-          while (j < src.length) {
-            if (src.startsWith('<%=', j)) {
-              const end = src.indexOf('%>', j + 3);
-              if (end < 0) { j = src.length; break; }
-              const raw = src.slice(j + 3, end);
-              const lead = raw.length - raw.trimStart().length;
-              const expr = raw.trim();
-              found.push({
-                start: j, end: end + 2, exprStart: j + 3 + lead, exprEnd: j + 3 + lead + expr.length,
-                expr, ctx: 'CUSTOM_TAG_IN_ATTR', attr, tagName: nested[1], tagStart: i,
-              });
-              j = end + 2;
-              continue;
-            }
-            if (src.startsWith('/>', j)) { j += 2; break; }
-            if (src[j] === '>') { j++; break; }
-            j++;
+      // A JSP custom tag inside a quoted value (value="<carlos:encode value='<%= v %>' context="htmlAttribute"/>"), or
+      // bare in the tag (the state of a tick), prints its own output there: its expressions are that tag's attributes.
+      const nested = c === '<' && /^<([A-Za-z][\w.-]*:[\w.-]+)/.exec(src.slice(i, i + 64));
+      if (nested) {
+        const found = [];
+        const ctx = quote ? 'CUSTOM_TAG_IN_ATTR' : 'CUSTOM_TAG_IN_TAG';
+        let j = i + nested[0].length;
+        while (j < src.length) {
+          if (src.startsWith('<%=', j)) {
+            const end = src.indexOf('%>', j + 3);
+            if (end < 0) { j = src.length; break; }
+            const raw = src.slice(j + 3, end);
+            const lead = raw.length - raw.trimStart().length;
+            const expr = raw.trim();
+            found.push({
+              start: j, end: end + 2, exprStart: j + 3 + lead, exprEnd: j + 3 + lead + expr.length,
+              expr, ctx, attr, tagName: nested[1], tagStart: i, outerStart: tagStart,
+            });
+            j = end + 2;
+            continue;
           }
-          const nestedText = src.slice(i, j);
-          for (const output of found) outputs.push({ ...output, nestedText });
-          i = j;
-          continue;
+          if (src.startsWith('/>', j)) { j += 2; break; }
+          if (src[j] === '>') { j++; break; }
+          j++;
         }
+        const nestedText = src.slice(i, j);
+        for (const output of found) outputs.push({ ...output, nestedText });
+        i = j;
+        // An unquoted attribute value made of the custom tag ends with it.
+        if (!quote && afterEquals) { afterEquals = false; attr = ''; }
+        continue;
+      }
+      if (quote) {
         if (c === quote) { quote = null; attr = ''; afterEquals = false; }
         i++;
         continue;
@@ -235,14 +239,17 @@ function isConstantTernary(expr) {
   return literal.test(parts[1]) && literal.test(parts[2]);
 }
 
-/** The tag text an output sits in (from its '<' to the next '>' outside quotes), for checkbox checks. */
+/** The tag text an output sits in (from its '<' to its own '>' outside quotes), for checkbox checks. */
 function tagText(src, output) {
   let q = null;
+  let nested = false; // a custom tag bare inside this tag
   for (let i = output.tagStart; i < src.length; i++) {
     if (src.startsWith('<%', i)) { const end = src.indexOf('%>', i); i = end + 1; continue; }
     const c = src[i];
     if (q) { if (c === q) q = null; continue; }
     if (c === '"' || c === "'") { q = c; continue; }
+    if (c === '<' && i > output.tagStart) nested = true;
+    if (c === '>' && nested) { nested = false; continue; }
     if (c === '>') return src.slice(output.tagStart, i + 1);
   }
   return src.slice(output.tagStart);
@@ -266,6 +273,13 @@ function classify(src) {
       else if (/\bcontext\s*=\s*["'](htmlAttribute|uriComponent)["']/.test(o.nestedText)) {
         kept.push({ ...o, reason: 'custom tag encoding for this attribute' });
       } else unhandled.push({ ...o, reason: `${o.tagName} inside the ${o.attr || 'quoted'} attribute without an attribute context` });
+      continue;
+    }
+    if (o.ctx === 'CUSTOM_TAG_IN_TAG') {
+      // The state of a tick is a fixed text that the custom tag may encode once; no other value belongs there bare.
+      if (isEncoded(o.expr)) unhandled.push({ ...o, reason: `${o.tagName} encodes an already encoded value` });
+      else if (/\btype\s*=\s*["']?(checkbox|radio)\b/i.test(tagText(src, { tagStart: o.outerStart })) && !o.attr) kept.push({ ...o, reason: 'checkbox state' });
+      else unhandled.push({ ...o, reason: `${o.tagName} bare inside a tag that is not a checkbox or radio` });
       continue;
     }
     if (isEncoded(o.expr)) { kept.push({ ...o, reason: 'encoded' }); continue; }

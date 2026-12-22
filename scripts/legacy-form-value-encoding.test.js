@@ -40,6 +40,19 @@ test('a date that the page already encodes is not encoded twice', () => {
   for (const page of CORRECTED_PAGES) assert.doesNotMatch(read(page), /SafeEncode\.for\w+\(\s*UtilMisc\.htmlEscape/, page);
 });
 
+test('a tick whose state is encoded by a custom tag is not encoded twice', () => {
+  const state = value => `<carlos:encode value='<%= ${value} %>' context="htmlAttribute"/>`;
+  const saved = 'props.getProperty("p2_ok", "")';
+  for (const box of [`<input type="checkbox" name="p2_ok" ${state(saved)}></td>`, `<input ${state(saved)} type="radio" name="p2_ok"/>`]) {
+    assert.equal(lib.rewrite(box).changed, 0);
+    assert.deepEqual(lib.classify(box).kept.map(o => o.reason), ['checkbox state']);
+  }
+  const reasons = box => lib.classify(box).unhandled.map(o => o.reason);
+  assert.deepEqual(reasons(`<input type="checkbox" ${state(`SafeEncode.forHtmlAttribute(${saved})`)}>`), ['carlos:encode encodes an already encoded value']);
+  assert.deepEqual(reasons(`<input type="text" ${state(saved)}>`), ['carlos:encode bare inside a tag that is not a checkbox or radio']);
+  assert.deepEqual(reasons(`<input type="checkbox" value=${state(saved)}>`), ['carlos:encode bare inside a tag that is not a checkbox or radio']);
+});
+
 for (const page of CORRECTED_PAGES) {
   test(`${page}: every saved value is encoded for where it is printed`, () => {
     const src = read(page);

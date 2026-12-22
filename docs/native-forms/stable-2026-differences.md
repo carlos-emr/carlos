@@ -1,4 +1,5 @@
-<!-- Copyright (c) 2026 CARLOS Contributors. All Rights Reserved. SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- SPDX-License-Identifier: CC-BY-4.0 -->
+<!-- Copyright (c) 2026 CARLOS Contributors -->
 
 # Native forms compared with OSCAR 19 Stable 2026
 
