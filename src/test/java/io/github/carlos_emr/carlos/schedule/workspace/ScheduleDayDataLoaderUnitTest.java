@@ -271,6 +271,23 @@ class ScheduleDayDataLoaderUnitTest {
         }
 
         @Test
+        @DisplayName("ticklers: a later date that cannot be read drops the earlier date's as well")
+        void shouldDropEveryTickler_whenALaterDateFails() {
+            Tickler first = tickler("FAKE tickler of the first date");
+            // doReturn, not when(...): calling the mock here would run the answer setUp gave it.
+            doReturn(Map.of(ANNA, List.of(first))).doThrow(new IllegalStateException("FAKE failure"))
+                    .when(ticklerDao).findActiveByDemographicNosAndDate(any(), any());
+
+            ScheduleDayData data = loader.load(access, List.of(ANNA, BOB),
+                    dates(ANNA, TODAY, ANNA, TOMORROW), true);
+
+            verify(ticklerDao, times(2)).findActiveByDemographicNosAndDate(any(), any());
+            assertThat(data.warnings()).containsExactly("ticklers");
+            assertThat(data.ticklers()).isEmpty();
+            assertThat(data.demographics()).containsOnlyKeys(ANNA, BOB);
+        }
+
+        @Test
         @DisplayName("preventions: warns preventions once and keeps the other patients' warnings")
         void shouldWarnPreventions_whenOnePatientFails() {
             when(preventionManager.getWarnings(patient(BOB)))

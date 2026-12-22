@@ -33,7 +33,7 @@
     timeline: 'resourceTimelineDay'
   };
 
-  /** Notices that stay until dismissed or replaced; the others clear themselves. */
+  /** Notices that clear themselves, after these milliseconds; the others stay until dismissed or replaced. */
   var TRANSIENT = {moved: 4000, rangeLoading: 4000};
 
   /**

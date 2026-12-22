@@ -99,6 +99,8 @@ class ScheduleMovePersisterIntegrationTest {
     private volatile CountDownLatch holding;
     private volatile CountDownLatch release;
     private final AtomicBoolean firstEdit = new AtomicBoolean(true);
+    /** Set by a test to be told when a move asks for a provider's booking lock. */
+    private volatile CountDownLatch lockAsked;
 
     @BeforeEach
     void setup() throws Exception {
@@ -138,7 +140,16 @@ class ScheduleMovePersisterIntegrationTest {
         EntityManager shared = SharedEntityManagerCreator.createSharedEntityManager(factory);
         var appointments = new OscarAppointmentDaoImpl();
         var archives = new AppointmentArchiveDaoImpl();
-        var scheduleDates = new ScheduleDateDaoImpl();
+        var scheduleDates = new ScheduleDateDaoImpl() {
+            @Override
+            public boolean lockProviderForScheduleChange(String providerNo) {
+                CountDownLatch asked = lockAsked;
+                if (asked != null) {
+                    asked.countDown();
+                }
+                return super.lockProviderForScheduleChange(providerNo);
+            }
+        };
         ReflectionTestUtils.setField(appointments, "entityManager", shared);
         ReflectionTestUtils.setField(archives, "entityManager", shared);
         ReflectionTestUtils.setField(scheduleDates, "entityManager", shared);
@@ -204,16 +215,15 @@ class ScheduleMovePersisterIntegrationTest {
         var moveSecond = move(second, Set.of());
         holding = new CountDownLatch(1);
         release = new CountDownLatch(1);
-        var attempted = new CountDownLatch(1);
         var workers = Executors.newFixedThreadPool(2);
         try {
             var winner = workers.submit(() -> store(clientA, moveFirst));
             assertThat(holding.await(10, TimeUnit.SECONDS)).isTrue();
-            var waiting = workers.submit(() -> {
-                attempted.countDown();
-                return store(clientB, moveSecond);
-            });
-            assertThat(attempted.await(10, TimeUnit.SECONDS)).isTrue();
+            // From here on only the second move asks for a lock: told at the lock itself, the wait
+            // below cannot pass because that move's thread had not started yet.
+            lockAsked = new CountDownLatch(1);
+            var waiting = workers.submit(() -> store(clientB, moveSecond));
+            assertThat(lockAsked.await(10, TimeUnit.SECONDS)).isTrue();
             // The second move waits on the provider lock the first one holds.
             assertThatThrownBy(() -> waiting.get(300, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
             release.countDown();

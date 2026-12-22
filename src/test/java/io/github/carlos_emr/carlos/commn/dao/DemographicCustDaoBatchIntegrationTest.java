@@ -89,6 +89,17 @@ class DemographicCustDaoBatchIntegrationTest extends CarlosTestBase {
         assertThat(demographicCustDao.findByDemographicNos(null)).isEmpty();
     }
 
+    @Test
+    @DisplayName("should list one patient's row, or nothing for a patient without one")
+    void shouldReturnOnlyThatPatientsRow_byDemographicNumber() {
+        persist(81031, "FAKE alert");
+        persist(81032, "FAKE other alert");
+
+        assertThat(demographicCustDao.findAllByDemographicNumber(81031)).singleElement()
+                .extracting(DemographicCust::getAlert).isEqualTo("FAKE alert");
+        assertThat(demographicCustDao.findAllByDemographicNumber(81033)).isEmpty();
+    }
+
     private void persist(int demographicNo, String alert) {
         DemographicCust cust = new DemographicCust();
         cust.setId(demographicNo);
