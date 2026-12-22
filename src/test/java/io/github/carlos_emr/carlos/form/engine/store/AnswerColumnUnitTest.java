@@ -447,7 +447,9 @@ class AnswerColumnUnitTest {
         assertThat(bind(Type.STRING, Codec.TEXT, LATIN, "null", "blank").write(Answer.NULL)).isEqualTo(Cell.NULL);
         assertThat(bind(Type.STRING, Codec.TEXT, LATIN, "null", "blank").unset()).isEqualTo(Cell.of(""));
         assertThat(bind(Type.STRING, Codec.TEXT, LATIN, null, null).unset()).isEqualTo(Cell.NULL);
-        assertThat(bind(Type.BOOLEAN, Codec.FLAG, number("tinyint", false, 3, 0, false), null, null).write(Answer.NULL)).isEqualTo(Cell.of("0"));
+        assertThat(bind(Type.BOOLEAN, Codec.FLAG, number("tinyint", false, 3, 0, false), "zero", "zero").write(Answer.NULL)).isEqualTo(Cell.of("0"));
+        // Nobody has said No, so without a rule nothing may say it for him.
+        assertThat(bind(Type.BOOLEAN, Codec.FLAG, number("tinyint", false, 3, 0, true), null, null).write(Answer.NULL)).isEqualTo(Cell.NULL);
         assertThat(bind(Type.DECIMAL, Codec.DECIMAL, number("decimal", false, 5, 2, true), null, null).write(Answer.BLANK)).isEqualTo(Cell.NULL);
         assertThat(child(LATIN, 0, 0).write(Answer.NULL)).isEqualTo(Cell.ABSENT);
         assertThat(child(LATIN, 0, 0).unset()).isEqualTo(Cell.ABSENT);
