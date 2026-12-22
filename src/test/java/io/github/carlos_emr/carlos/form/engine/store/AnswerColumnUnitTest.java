@@ -407,8 +407,8 @@ class AnswerColumnUnitTest {
     void shouldReadOtherWordsAsChosen_onlyWhereThePackageNamesThem() throws Exception {
         var words = new java.util.LinkedHashSet<>(List.of("on", "true", "1"));
         var question = FakePlans.question("q", Type.BOOLEAN);
-        var loose = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "X", "0", null, null, null, true, Set.of(), false, words), LATIN, false, 0, 0);
-        var strict = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "X", "0", null, null, null, false, Set.of(), false, words), LATIN, false, 0, 0);
+        var loose = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "X", "0", null, null, null, true, Set.of(), false, words, false), LATIN, false, 0, 0);
+        var strict = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "X", "0", null, null, null, false, Set.of(), false, words, false), LATIN, false, 0, 0);
 
         for (String word : List.of("X", "on", "true", "1")) assertThat(List.of(loose.read(word), strict.read(word))).as(word).containsOnly(Answer.YES);
         for (String word : List.of("x", "ON", "True")) assertThat(List.of(loose.read(word), strict.read(word))).as(word).containsExactly(Answer.YES, kept(word));
