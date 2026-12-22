@@ -47,7 +47,7 @@ def picture(file, page=1):
     if file.suffix != '.pdf':
         return Image.open(file).convert('RGB'), []
     with tempfile.TemporaryDirectory() as made:
-        subprocess.run(['pdftoppm', '-r', str(72 * PIXELS), '-f', str(page), '-l', str(page), '-singlefile', '-png', str(file), f'{made}/page'], check=True)
+        subprocess.run(['pdftoppm', '-q', '-r', str(72 * PIXELS), '-f', str(page), '-l', str(page), '-singlefile', '-png', str(file), f'{made}/page'], check=True)
         image = Image.open(f'{made}/page.png').convert('RGB')
     text = subprocess.run(['pdftotext', '-f', str(page), '-l', str(page), '-bbox', str(file), '-'], check=True, capture_output=True, text=True).stdout
     width, height = (float(value) for value in re.search(r'<page width="([\d.]+)" height="([\d.]+)"', text).groups())

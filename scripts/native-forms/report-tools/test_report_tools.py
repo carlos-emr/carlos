@@ -316,13 +316,55 @@ class Boxes(Folder):
         self.assertFalse(fine)
         self.assertIn('weight at 56,30 width 20 reaches 2.0 pt over the words "P"', words)
 
+    def test_a_box_that_reaches_into_the_next_answer_or_tick_is_reported(self):
+        box = {'value': {'item': 'other'}, 'x': 52, 'width': 30}
+        beside = lambda **mark: {'kind': 'text', 'value': {'item': 'kind'}, 'x': 80, 'y': 30, 'width': 5, 'minSize': 5.5, **mark}  # noqa: E731
+        tick = lambda **mark: {'kind': 'mark', 'when': {'item': 'kind'}, 'x': 80, 'y': 30, 'size': 6, **mark}  # noqa: E731
+        fine, words = self.result(box, captions=[beside()])
+        self.assertFalse(fine)
+        self.assertIn('neighbour  print/one other at 52,30 width 30 reaches 2.0 pt into the box of kind', words)
+        self.assertNotIn('neighbour  print/one kind', words, 'one of the two is enough')
+        self.assertIn('neighbour  print/one kind at 50,38 width 40 reaches 30.0 pt into the box of other', self.result({**box, 'height': 20}, captions=[beside(x=50, y=38, width=40)])[1], 'the second line of a box with several')
+        self.assertIn('reaches 2.0 pt into the tick of kind', self.result(box, captions=[tick()])[1])
+        self.assertIn('reaches 2.0 pt into the tick of kind', self.result(box, captions=[tick(kind='box', y=25, width=6, height=6)])[1])
+        for elsewhere in beside(x=82), beside(y=40), beside(x=52), beside(value={'item': 'other'}), tick(x=82), tick(when={'item': 'other'}), tick(kind='box', y=25, width=60, height=60):
+            self.assertNotIn('neighbour', self.result(box, captions=[elsewhere])[1], elsewhere)
+        self.assertNotIn('neighbour', self.result({**box, 'value': {'map': [{'item': 'choice'}, {'L': 'ok'}]}}, captions=[beside()])[1], 'the form gives the only word')
+
+    def test_the_boxes_of_a_table_are_looked_at_as_well(self):
+        cell = lambda field, x: {'kind': 'text', 'value': {'var': 'row', 'field': field}, 'x': x, 'y': 50, 'width': 20}  # noqa: E731
+        words = self.result({'value': {'item': 'weight'}, 'width': 24}, captions=[{'kind': 'rows', 'from': {'group': 'drugs'}, 'step': 9, 'marks': [cell('drug', 60), cell('dose', 77)]}])[1]
+        self.assertIn('neighbour  print/one row.drug at 60,50 width 20 reaches 3.0 pt into the box of row.dose', words)
+
+    def test_a_box_that_leaves_the_paper_is_reported(self):
+        for place, words in ({'x': 170, 'width': 26}, 'ends 4.0 pt from the edge'), ({'x': 180, 'width': 26}, 'reaches 6.0 pt beyond the paper'), ({'x': 20, 'width': 16, 'align': 'right'}, 'ends 4.0 pt from'), \
+                ({'y': 90, 'height': 20}, 'beyond the paper'):
+            fine, said = self.result({'value': {'item': 'other'}, **place})
+            self.assertFalse(fine)
+            self.assertIn(words, said)
+        self.assertNotIn('edge', self.result({'value': {'item': 'other'}, 'x': 170, 'width': 24})[1])
+
     def test_what_is_left_needs_a_reason_that_is_still_true(self):
-        reasons = self.file('reasons.txt', {self.root.resolve().name: {'wei.*': 'FAKE reason'}})
+        name = self.root.resolve().name
+        reasons = self.file('reasons.txt', {name: {'size': {'wei.*': 'FAKE reason'}}})
         fine, words = self.result({'value': {'item': 'weight'}, 'width': 15}, '--reasons', str(reasons))
         self.assertTrue(fine, words)
         fine, words = self.result({'value': {'item': 'weight'}, 'width': 24}, '--reasons', str(reasons))
         self.assertFalse(fine)
         self.assertIn('nothing is wrong with wei.*', words)
+        fine, words = self.result({'value': {'item': 'weight'}, 'width': 15}, '--reasons', str(reasons), captions=[{'kind': 'caption', 'text': 'P', 'x': 53, 'y': 30, 'font': {'size': 5}}])
+        self.assertFalse(fine, 'a reason for small letters is none for letters over a word')
+        self.assertIn('word       print/one weight', words)
+        for wrong in {'wei.*': 'FAKE reason'}, {'size': {'wei.*': ' '}}, {'other': {'wei.*': 'FAKE reason'}}:
+            with self.assertRaises(SystemExit):
+                self.result({'value': {'item': 'weight'}}, '--reasons', str(self.file('reasons.txt', {name: wrong})))
+
+    def test_a_reason_for_a_package_that_is_gone_is_reported(self):
+        reasons = self.file('reasons.txt', {'FAKE-gone': {'size': {'some': 'FAKE reason'}}})
+        self.assertTrue(self.result({'value': {'item': 'other'}}, '--reasons', str(reasons))[0], 'a run over one package')
+        fine, words = self.result({'value': {'item': 'other'}}, str(self.root), '--reasons', str(reasons))
+        self.assertFalse(fine)
+        self.assertIn('FAKE-gone: has reasons, but it was not checked', words)
 
     def test_a_question_of_which_nothing_is_known_is_counted(self):
         fine, words = self.result({'value': {'item': 'other'}}, '--unknown')

@@ -22,12 +22,20 @@
 An answer that does not fit is printed on the added page, and the form shows a letter in its place. That is for unusual answers: a birth
 weight, a blood pressure or a word of the form's own list has to be readable on the form itself, at 5.5 points or more. The question
 decides what is ordinary: the words of its choices, suggestions and dialogs, and otherwise the first entry of ORDINARY that fits its text.
-The check also reports a box that reaches over a ruled line or a printed word beside it, and an answer that covers a caption of the package.
+Each finding is of one kind:
 
---reasons   {"PACKAGE_DIRECTORY_NAME": {"regular expression of questions": "why the box stays as it is"}}
+size        an ordinary answer goes to the added page, or is printed too small to read
+column      the box reaches over a ruled line or a printed word of the paper beside it
+word        an ordinary answer covers a word that the package prints
+neighbour   the box reaches into the box of another answer, or over a place for a tick
+edge        the box reaches beyond the paper, or into the margin that printers cannot reach
+
+--reasons   {"PACKAGE_DIRECTORY_NAME": {"KIND": {"regular expression of questions": "why it stays as it is"}}}
+            A reason holds for its kind alone. One that nothing is wrong with is a fault itself, and so is, in a run over several
+            packages, one for a package that is not among them.
 --unknown   also lists the boxes whose question fits no entry, with their width, for a person to judge
 
-The exit status is 1 when a box without a reason is left. Needs pdftoppm and pdftotext, Pillow, and the DejaVu and Liberation fonts.
+The exit status is 0 when every finding has a reason and every reason a finding, otherwise 1. Needs pdftoppm and pdftotext, Pillow, and the DejaVu and Liberation fonts.
 """
 import functools
 import json
@@ -44,6 +52,10 @@ READABLE, STEP = 5.5, .25  # points
 OVER = 1.5  # points that a box may reach over a line
 CAPITAL = .72  # height of a capital letter
 COVERS = .3, 1  # points that an answer may reach into a caption, sideways and up or down
+CROSSES = 1.5, 1  # points that a box may reach into the next one, sideways and up or down
+MARGIN = 6  # points at the edge that printers leave white
+TICK, TICK_BOX = .75, 16  # width of a tick as a part of its size, and points of the largest box to tick
+KINDS = 'size', 'column', 'word', 'neighbour', 'edge'
 DATES = ['31/12/2026', '2026-12-31']
 ORDINARY = [(re.compile(pattern, re.IGNORECASE), values) for pattern, values in (
     (r'\b(tele)?phone|\bfax\b|\btel\b', ['604-555-0199 x1234']),
@@ -143,6 +155,18 @@ class Package:
         longest = question.get('maxLength', 1000)
         return offered + [value for value in values or [] if len(value) <= longest] or None  # nobody can type more
 
+    def closed(self, value):
+        """Whether the ordinary answers are all that an expression can print, because the form gives the words."""
+        if not isinstance(value, dict) or not value:
+            return True
+        rule, parts = next(iter(value.items()))
+        if rule == 'item':
+            return self.questions.get(parts, {}).get('type') in ('choice', 'date', 'boolean')
+        if rule in ('map', 'format'):
+            return True
+        parts = parts if isinstance(parts, list) else [parts]
+        return rule in ('if', 'first', 'concat', 'join') and all(map(self.closed, parts[1:] if rule in ('if', 'join') else parts))
+
     def texts(self, value):
         """What an expression prints for ordinary answers; None in the list stands for an answer of which nothing is known."""
         if isinstance(value, (str, int, float)):
@@ -201,7 +225,7 @@ class Box:
 
     def fits(self, text, size):
         wide = self.width / size
-        lines = [line for part in text.splitlines() for line in self.wrapped(part, wide)] if self.mark.get('wrap') else [text]
+        lines = [line for part in text.splitlines() for line in self.wrapped(part, wide)] if self.mark.get('wrap', 'height' in self.mark) else [text]
         ascent, descent = self.face.getmetrics()
         tall = (ascent + descent) / 1000 * size + self.leading * size / self.size * (len(lines) - 1)
         return max(map(self.long, lines), default=0) <= wide + .01 and tall <= self.height + .01
@@ -220,12 +244,24 @@ class Box:
 
     def area(self, text, size):
         """Where the first line of a text stands: left, right, top and bottom in points from the upper left corner."""
-        wide, x, down = self.long(text.split('\n')[0]) * size, self.mark['x'] * self.scale, self.mark['y'] * self.scale
+        return self.place(self.long(text.split('\n')[0]) * size, size)
+
+    def place(self, wide, size, high=None):
+        """The same for the letters in a box of this width, and of this height when it is not for one line."""
+        x, down = self.mark['x'] * self.scale, self.mark['y'] * self.scale
         if self.fromBottom:
             down = self.tall - down
-        base = down + (self.face.getmetrics()[0] / 1000 * size if self.mark.get('anchor') == 'top' else 0)
+        ascent, descent = (part / 1000 * size for part in self.face.getmetrics())
+        high = high or ascent + descent
+        top = down - {'top': 0, 'middle': high / 2, 'bottom': high}.get(self.mark.get('anchor'), ascent)
         left = x - {'left': 0, 'center': .5, 'right': 1}[self.mark.get('align', 'left')] * wide
-        return left, left + wide, base - CAPITAL * size, base
+        return left, left + wide, top + ascent - CAPITAL * size, top + high - descent
+
+    def whole(self, texts, closed):
+        """The box itself. Without a width, or when nothing else can stand in it, only as much of it as the longest ordinary answer needs."""
+        needed = max((self.long(line) * self.size for text in texts for line in text.splitlines()), default=0)
+        wide = needed if 'width' not in self.mark else min(needed, self.width) if closed else self.width
+        return self.place(wide, self.size, self.height if 'height' in self.mark else None)
 
     def largest(self, text):
         """The size at which the engine prints the text on the form, or None."""
@@ -237,10 +273,16 @@ class Box:
         return size
 
 
+def flat(marks):
+    """The marks of a sheet, and those of its tables as they stand in the first row."""
+    return [inner for mark in marks for inner in (flat(mark['marks']) if mark['kind'] == 'rows' else [mark])]
+
+
 def sheets(package):
     for name, report in package.reports.get('reports', {}).items():
         for sheet in report['sheets']:
-            marks = [mark for mark in sheet.get('marks', []) if mark['kind'] == 'text' and 'rotate' not in mark]
+            sheet = {**sheet, 'marks': flat(sheet.get('marks', []))}
+            marks = [mark for mark in sheet['marks'] if mark['kind'] == 'text' and 'rotate' not in mark]
             if marks:
                 yield name, report, sheet, marks
 
@@ -257,6 +299,36 @@ def paper(package, report, sheet):
     return Paper(file, background.get('page', 1), *sheet['size']), 1
 
 
+def tick(report, mark, scale, size):
+    """The place of a tick or of a small box, like the box of an answer."""
+    up = report.get('origin', 'top') == 'bottom'
+    if mark['kind'] == 'box':
+        left, wide, high = (mark[name] * scale for name in ('x', 'width', 'height'))
+        top = size[1] - mark['y'] * scale - high if up else mark['y'] * scale
+        return left, left + wide, top, top + high
+    own = mark.get('size', 10) * scale
+    x, down, wide = mark['x'] * scale, mark['y'] * scale, own * TICK
+    down = size[1] - down if up else down
+    left = x - {'left': 0, 'center': .5, 'right': 1}[mark.get('align', 'left')] * wide
+    top = down - {'top': 0, 'middle': .5}.get(mark.get('anchor'), 1) * CAPITAL * own
+    return left, left + wide, top, top + CAPITAL * own
+
+
+def crossed(own, others):
+    """The next answer or tick that a box reaches into, and how far."""
+    found = [(min(own[1], place[1]) - max(own[0], place[0]), name) for name, place in others if min(own[3], place[3]) - max(own[2], place[2]) > CROSSES[1]]
+    over, name = max(found, default=(0, ''))
+    return f'reaches {over:.1f} pt into {name}' if over > CROSSES[0] else None
+
+
+def beyond(own, size):
+    """How far a box reaches into the white margin or off the paper."""
+    over = max(MARGIN - own[0], own[1] - size[0] + MARGIN, MARGIN - own[2], own[3] - size[1] + MARGIN)
+    if over <= 0:
+        return None
+    return f'reaches {over - MARGIN:.1f} pt beyond the paper' if over > MARGIN else f'ends {MARGIN - over:.1f} pt from the edge of the paper'
+
+
 def covered(box, sizes, captions):
     """The caption that an ordinary answer would be printed over, and how far."""
     for text, size in sizes.items():
@@ -270,27 +342,37 @@ def covered(box, sizes, captions):
     return None
 
 
+def names(mark):
+    """The questions that a mark prints."""
+    value = mark.get('value', mark.get('when'))
+    found = {found['item'] for found in walk(value, 'item') if isinstance(found['item'], str)}
+    return ', '.join(sorted(found or {f'{found["var"]}.{found["field"]}' for found in walk(value, 'var') if 'field' in found}))
+
+
 def check(package):
-    """Yields (question, place and complaint, whether it is a fault) for each box."""
+    """Yields (question, kind, place, complaint) for each box; the kind is None when only nothing is known about its answers."""
     for name, report, sheet, marks in sheets(package):
         art, scale = paper(package, report, sheet)
         if art:
             art.draw([mark for mark in sheet['marks'] if mark['kind'] in ('line', 'box')])
         captions = [Box(report, mark, scale, sheet['size']) for mark in sheet['marks'] if mark['kind'] == 'caption' and isinstance(mark['text'], str) and not mark.keys() & {'rotate', 'when'}]
+        boxes = []
         for mark in marks:
             box = Box(report, mark, scale, sheet['size'])
-            question = mark['value'].get('item') if isinstance(mark['value'], dict) else None
-            question = question if isinstance(question, str) else ', '.join(sorted({found['item'] for found in walk(mark['value'], 'item') if isinstance(found['item'], str)}))
-            place = f'{name}/{sheet["id"]} {question} at {mark["x"]:g},{mark["y"]:g} width {round(box.width / scale, 1):g}'
             texts = package.texts(mark['value'])
-            if None in texts:
-                yield question, f'{place} ({package.questions.get(question, {}).get("text", "")}) has no ordinary answer', False
-            texts = list(filter(None, dict.fromkeys(texts)))
+            known = list(filter(None, dict.fromkeys(texts)))
+            boxes.append((mark, box, names(mark), None in texts, known, box.whole(known, package.closed(mark['value']))))
+        small = [mark for mark in sheet['marks'] if mark['kind'] == 'mark' or mark['kind'] == 'box' and max(mark['width'], mark['height']) * scale <= TICK_BOX and mark.get('fill') != '#ffffff']
+        ticks = [(names(mark), tick(report, mark, scale, sheet['size'])) for mark in small]
+        for at, (mark, box, question, unknown, texts, whole) in enumerate(boxes):
+            place = f'{name}/{sheet["id"]} {question} at {mark["x"]:g},{mark["y"]:g} width {round(box.width / scale, 1):g}'
+            if unknown:
+                yield question, None, place, f'({package.questions.get(question, {}).get("text", "")}) has no ordinary answer'
             sizes = {text: box.largest(text) for text in texts}
             bad = {text: size for text, size in sizes.items() if size is None or size < min(READABLE, box.size) - .01}
             words = covered(box, sizes, captions)
             if words:
-                yield question, f'{place} {words}', True
+                yield question, 'word', place, words
             beside = art and report.get('origin', 'top') == 'top' and mark.get('anchor', 'baseline') == 'baseline'
             low, high = art.column(mark['x'], mark['y'], box.size / scale) if beside else (float('-inf'), float('inf'))
             free = f'; the paper is free from {low:.1f} to {high:.1f}' if beside else ''
@@ -298,13 +380,25 @@ def check(package):
                 small, none = ([text for text, size in bad.items() if bool(size) == fits] for fits in (True, False))
                 said = [f'does not take {json.dumps(none, ensure_ascii=False)[1:-1]}'] if none else []
                 said += [f'takes "{text}" only at {bad[text]:.2f} pt' for text in small]
-                yield question, f'{place} {", ".join(said)}{free}', True
-            if beside:
-                wide = box.width if 'width' in mark else max((box.long(line) * box.size for text in texts for line in text.splitlines()), default=0)
-                left = mark['x'] - {'left': 0, 'center': .5, 'right': 1}[mark.get('align', 'left')] * wide / scale
-                over = max(low - left, left + wide / scale - high) * scale
-                if wide and over > OVER:
-                    yield question, f'{place} reaches {over:.1f} pt over what is printed beside it{free}', True
+                yield question, 'size', place, f'{", ".join(said)}{free}'
+            over = max(low * scale - whole[0], whole[1] - high * scale) if beside and whole[1] > whole[0] else 0
+            if over > OVER:
+                yield question, 'column', place, f'reaches {over:.1f} pt over what is printed beside it{free}'
+            # Texts at one place stand there one at a time, and so do a text and the ticks of its own question.
+            others = [(f'the box of {other[2]}', other[5]) for later, other in enumerate(boxes) if later != at and (other[0]['x'], other[0]['y']) != (mark['x'], mark['y'])
+                      and other[2] != question and (whole[0], at) < (other[5][0], later)]
+            others += [(f'the tick of {asked}' if asked else 'a box to tick', area) for asked, area in ticks if asked != question]
+            reached = crossed(whole, others) if whole[1] > whole[0] else None
+            if reached:
+                yield question, 'neighbour', place, reached
+            outside = beyond(whole, sheet['size']) if whole[1] > whole[0] else None
+            if outside:
+                yield question, 'edge', place, outside
+
+
+def reason(own, kind, question):
+    """The pattern of the reasons that allows a finding, or None."""
+    return next((pattern for pattern in own.get(kind, {}) if re.fullmatch(pattern, question)), None)
 
 
 def main(arguments):
@@ -314,29 +408,37 @@ def main(arguments):
         at = arguments.index('--reasons')
         reasons = json.loads(Path(arguments[at + 1]).read_text(encoding='utf-8'))
         del arguments[at:at + 2]
+        for name, own in reasons.items():
+            if own.keys() - set(KINDS) or not all(isinstance(kind, dict) and all(isinstance(why, str) and why.strip() for why in kind.values()) for kind in own.values()):
+                sys.exit(f'{name}: a reason stands under one of {", ".join(KINDS)}, as a pattern of questions with a text')
     if not arguments:
         sys.exit(__doc__)
-    left = 0
+    left, checked = 0, set()
     for folder in arguments:
         package = Package(Path(folder))
+        checked.add(package.name)
         own, used, wrong, blind, alike = reasons.get(package.name, {}), set(), 0, 0, {}
-        for question, words, fault in check(package):
-            blind += not fault
-            pattern = next((pattern for pattern in own if re.fullmatch(pattern, question)), None) if fault else None
-            if fault:
-                used.add(pattern)
-                wrong += pattern is None
-            if pattern is None and (fault or unknown):
+        for question, kind, place, words in check(package):
+            blind += kind is None
+            pattern = reason(own, kind, question)
+            if kind and pattern:
+                used.add((kind, pattern))
+                continue
+            wrong += kind is not None
+            if kind or unknown:
                 # The rows of a table have the same fault: the first one is enough to see it.
-                alike.setdefault((fault, re.sub(r'\d+', '#', re.sub(r' at \S+| from \S+ to \S+', '', words))), []).append(words)
-        for (fault, _), all_ in alike.items():
-            print('   ' if fault else '  ?', all_[0] + (f' (and {len(all_) - 1} like it)' if len(all_) > 1 else ''))
-        for pattern in own.keys() - used:
+                alike.setdefault((kind, re.sub(r'\d+', '#', re.sub(r' at \S+| from \S+ to \S+', '', f'{place} {words}'))), []).append(f'{place} {words}')
+        for (kind, _), all_ in alike.items():
+            print(f'  {kind or "?":10}', all_[0] + (f' (and {len(all_) - 1} like it)' if len(all_) > 1 else ''))
+        for kind, pattern in sorted({(kind, pattern) for kind, patterns in own.items() for pattern in patterns} - used):
             wrong += 1
-            print(f'    nothing is wrong with {pattern}, which has a reason')
+            print(f'  {kind:10} nothing is wrong with {pattern}, which has a reason')
         boxes = sum(len(marks) for *_, marks in sheets(package))
-        print(f'{package.name}: {boxes} boxes, {wrong} to change, {len(used - {None})} reasons, {blind} without an ordinary answer')
+        print(f'{package.name}: {boxes} boxes, {wrong} to change, {len(used)} reasons, {blind} without an ordinary answer')
         left += wrong
+    for name in sorted(reasons.keys() - checked) if len(arguments) > 1 else ():
+        left += 1
+        print(f'{name}: has reasons, but it was not checked')
     return left == 0
 
 
