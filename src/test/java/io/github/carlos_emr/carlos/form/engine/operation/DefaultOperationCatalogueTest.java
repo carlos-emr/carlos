@@ -114,7 +114,7 @@ class DefaultOperationCatalogueTest {
     @Test
     void shouldAskForTheRightOfTheForm_inTheseEntriesOnly() {
         assertThat(catalogue.ids().stream().filter(id -> !catalogue.find(id).orElseThrow().privileges("_billing").equals(catalogue.find(id).orElseThrow().privileges())))
-                .containsExactlyInAnyOrder("code.search@1", "directory.provider@1", "directory.specialist@1", "directory.letterhead@1", "preset.answers@1");
+                .containsExactlyInAnyOrder("code.search@1", "directory.provider@1", "directory.specialist@1", "directory.letterhead@1", "preset.answers@1", "medication.writtenRepeats@1");
         assertThat(Links.TARGETS.entrySet().stream().filter(link -> !link.getValue().needs("_billing").equals(link.getValue().needs())).map(Map.Entry::getKey))
                 .containsExactlyInAnyOrder("form.history", "form.view");
     }
