@@ -100,7 +100,8 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
      * The parser AJAX response and staged prescription must agree on the dose, quantity and original
      * instructions. An amount typed in units or IU with no Take, Apply or Rub well in answers a zero
      * dose and {@code calQuantity} "0", which the Rx page reads as "keep the entered quantity", as
-     * OSCAR 19 answered it.
+     * OSCAR 19 answered it. The staged card keeps what it held as well: this one was staged with no
+     * quantity, so it still holds none ({@link #stagedQuantityOfAnEmptyCard}).
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
@@ -166,7 +167,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(body.path("takeMin").asDouble()).isEqualTo(dose);
         assertThat(body.path("takeMax").asDouble()).isEqualTo(dose);
         assertThat(body.path("calQuantity").asText()).isEqualTo(quantity);
-        assertThat(bean.getStashItem2(123).getQuantity()).isEqualTo(quantity);
+        assertThat(bean.getStashItem2(123).getQuantity()).isEqualTo(stagedQuantityOfAnEmptyCard(quantity));
         assertThat(bean.getStashItem2(123).getSpecial()).contains(instruction);
     }
 
@@ -175,8 +176,9 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
      * the Rx page stages it, "500.0 mg" from the legacy drug-choice page) and its form in
      * {@code drugForm}. A typed strength is divided by that strength, so the response and the staged
      * card agree on the number of units per dose and the quantity; a strength that is not a whole
-     * number of units of the product calculates nothing, and a combination product in either
-     * format keeps the one-unit default.
+     * number of units of the product calculates nothing, which leaves this card without a quantity
+     * ({@link #stagedQuantityOfAnEmptyCard}), and a combination product in either format keeps the
+     * one-unit default.
      */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
@@ -214,7 +216,7 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
         assertThat(body.path("calQuantity").asText()).isEqualTo(quantity);
         RxPrescriptionData.Prescription staged = bean.getStashItem2(123);
         assertThat(staged.getTakeMin()).isEqualTo((float) dose);
-        assertThat(staged.getQuantity()).isEqualTo(quantity);
+        assertThat(staged.getQuantity()).isEqualTo(stagedQuantityOfAnEmptyCard(quantity));
         assertThat(staged.getDosage()).isEqualTo(dosage);
         assertThat(staged.getSpecial()).isEqualTo(instruction);
     }
@@ -1162,6 +1164,18 @@ class RxWriteScript2ActionIntegrationTest extends CarlosWebTestBase {
                 eq("drugid=" + drugId), any(), any(), any()), never());
         logAction.verify(() -> LogAction.addLogStrict(any(), eq(LogConst.DISCONTINUE), any(),
                 eq("drugid=" + drugId), any(), any(), any()), never());
+    }
+
+    /**
+     * What a card that was staged with no quantity holds after its directions were read. A calculated
+     * count is filled in. When nothing was calculated the reply carries {@code calQuantity} "0", and the
+     * card is left as it was, without a quantity: a zero written into it would print as {@code Qty:0}.
+     *
+     * @param calQuantity String the {@code calQuantity} the reply carries
+     * @return String the staged quantity, empty when none was calculated
+     */
+    private static String stagedQuantityOfAnEmptyCard(String calQuantity) {
+        return "0".equals(calQuantity) ? "" : calQuantity;
     }
 
     /**
