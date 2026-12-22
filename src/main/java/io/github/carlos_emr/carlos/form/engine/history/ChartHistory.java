@@ -299,8 +299,8 @@ public class ChartHistory implements FormHistory {
                     if (!entry.provinces().isEmpty() && !entry.provinces().contains(here)) continue;
                     SiteForms.Row row = placed.get(SiteForms.key(plan.id(), entry.id()));
                     Registration.Menu menu = row != null ? new Registration.Menu(row.order() > 0, row.order()) : entry.menuByProvince().getOrDefault(here, entry.menu());
-                    if (menu == null || !menu.offerNew()) continue;
-                    entries.add(new ChartForms.Offer(plan.id(), entry.id(), row != null ? row.name() : entry.label(), menu.order(),
+                    if (menu != null && !menu.offerNew()) continue;
+                    entries.add(new ChartForms.Offer(plan.id(), entry.id(), row != null ? row.name() : entry.label(), menu == null ? 0 : menu.order(),
                             "/form/native?form=" + encoded(plan.id()) + "&entry=" + encoded(entry.id()) + "&demographic_no=" + demographicNo + "&formId=0"));
                 }
                 HandlerProblem problem = entries.isEmpty() ? null : availability.toStart(plan.id()).problem();
