@@ -42,8 +42,17 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
         CONTINUED
     }
 
+    /** @param page null when the record does not keep the page of its last save */
     public record RecordColumns(String id, String patient, String author, boolean authorPerRevision, Moment created, Moment edited,
-                                String readOnlyColumn, Set<String> editableValues) { }
+                                String readOnlyColumn, Set<String> editableValues, SavedPage page) { }
+
+    /**
+     * Column with the page on which the record was saved last. Every revision writes the code of its page, or copies the stored
+     * one when its page has none. A record opens on the page of its code; another text in the column names no page.
+     *
+     * @param codes code by page id; no code occurs twice
+     */
+    public record SavedPage(String column, Map<String, String> codes) { }
 
     public record Moment(String column, String codec, boolean perRevision, boolean oncePerSecond, String item) { }
 
