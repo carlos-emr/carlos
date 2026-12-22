@@ -222,6 +222,9 @@ The save and execution paths validate report criteria, including criteria loaded
   until `python3 scripts/maven_trusted_checksums.py record carlos --check-mirror` is run (JDK 25,
   Maven 3.9). A checksum *mismatch* is never fixed by re-recording: find out which server served
   different bytes. See `docs/maven-trusted-checksums.md`.
+- Release builds run Maven through `scripts/release-maven/mvn`, which waits out a Central 429 or
+  5xx and then uses the Google Cloud mirror, only with that list enforced. Never point a release
+  workflow at the CI wrapper (`.github/actions/dev-container/bin/mvn`), which has no such check.
 
 ## HAPI HL7 v2 Parsing
 

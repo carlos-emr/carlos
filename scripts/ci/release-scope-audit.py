@@ -46,6 +46,9 @@ RELEASE_BUILD_INPUTS = frozenset({
     "scripts/ci/check-release-base-image.sh",
     # Every release Maven build refuses a download whose SHA-512 is not on this list.
     "scripts/maven_trusted_checksums.py",
+    # The release builds' Maven, and the mirror it may use with the list above enforced.
+    "scripts/release-maven/mvn",
+    "scripts/release-maven/central-mirror-settings.xml",
     ".mvn/checksums/checksums.sha512",
     ".github/workflows/deb-packages.yml",
     ".github/workflows/publish-release.yml",
