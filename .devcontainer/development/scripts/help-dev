@@ -116,6 +116,6 @@ GIT WORKFLOW:
   gh pr create            Create pull request
 
 =============================================================
-Type 'make help' for build options or 'server help' for server management
+Type 'make help' for build options
 =============================================================
 EOF

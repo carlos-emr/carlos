@@ -69,8 +69,6 @@ LABEL author="CARLOS EMR Project" \
       description="CARLOS EMR Docker Image for Development Environment"
 
 ARG TOMCAT_PATH=/usr/local/tomcat
-ARG DOCS_PATH='/home/oscar/development/volumes'
-ARG OSCAR_DOCUMENT="${DOCS_PATH}/CarlosDocument"
 ARG DB_DOCS="/db-data/documents"
 ARG DOCS_DEST="/var/lib/CarlosDocument/carlos/document"
 ARG EFORM_IMAGES_DIR="/var/lib/CarlosDocument/carlos/eform/images"
@@ -290,18 +288,7 @@ COPY ./openosp_files/tomcat-users.xml $TOMCAT_PATH/conf/tomcat-users.xml
 
 # Set up document directories, including seeded document data for the database and the destination
 # of all documents
-RUN mkdir -p $OSCAR_DOCUMENT/carlos/document \
-    $OSCAR_DOCUMENT/carlos/billing/download \
-    $OSCAR_DOCUMENT/carlos/billing/invoices \
-    $OSCAR_DOCUMENT/carlos/form/records \
-    $OSCAR_DOCUMENT/carlos/onEDTDocs/inbox \
-    $OSCAR_DOCUMENT/carlos/onEDTDocs/outbox \
-    $OSCAR_DOCUMENT/carlos/onEDTDocs/sent \
-    $OSCAR_DOCUMENT/carlos/onEDTDocs/archive \
-    $OSCAR_DOCUMENT/carlos/encounter/oscarMeasurements/styles \
-    $OSCAR_DOCUMENT/carlos/incomingdocs \
-    $OSCAR_DOCUMENT/carlos/export \
-    $DB_DOCS \
+RUN mkdir -p $DB_DOCS \
     $DOCS_DEST \
     $EFORM_IMAGES_DIR \
     && /scripts/bootstrap-property-directories /root/carlos.properties EFORM_IMAGES_DIR

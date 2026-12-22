@@ -114,8 +114,8 @@ minutes on Windows, as we'll have managed to cache a bunch of Maven compilation 
    make install
    ```
 
-Once the compilation is successful, a `target/oscar` directory full of artifacts will be created. This is a so-called "
-Exploded WAR".
+Once the compilation is successful, a `target/carlos-<version>` directory full of artifacts will be created. This is a
+so-called "Exploded WAR", and `make` copies it into Tomcat as `/carlos`.
 
 ## Access the application
 
@@ -157,27 +157,26 @@ Hot Reload Functionality:
 The make script supports various test execution options:
 
    ```zsh
-   # Run all tests (modern JUnit 5 + legacy JUnit 4)
+   # Run all tests
    make install --run-tests
 
-   # Run only modern tests (JUnit 5)
-   make install --run-modern-tests
-
-   # Run only legacy tests (JUnit 4)
-   make install --run-legacy-tests
-
-   # Run only modern unit tests (fast, mocked dependencies)
+   # Run only unit tests (fast, mocked dependencies)
    make install --run-unit-tests
 
-   # Run only modern integration tests (slower, real database)
+   # Run only integration tests (slower, in-memory H2 database)
    make install --run-integration-tests
    ```
 
-**Note:** Running tests adds time to the build process. Modern unit tests execute in < 4 seconds, while legacy tests may take 5-15 minutes.
+**Note:** Running tests adds time to the build process.
+
+### Debugging
+
+`server start` runs Tomcat with the Java debugger listening on port 8000. In VS Code, start the **Attach to Tomcat**
+configuration (`.vscode/launch.json`) to use breakpoints.
 
 ### View CARLOS application logs
 
-CARLOS logs are sent to the console and can be viewed using Docker commands. The development environment is configured with DEBUG level logging by default for comprehensive troubleshooting.
+CARLOS logs are sent to the console and can be viewed using Docker commands. The development environment is configured with INFO level logging by default.
 
 **View real-time logs:**
    ```bash
@@ -194,7 +193,6 @@ CARLOS logs are sent to the console and can be viewed using Docker commands. The
 - **Output**: Console only (viewable via `docker logs`)
 - **Coverage**: Application flow, authentication, errors, and important events
 - **DEBUG Level**: Available but commented out (very verbose, useful for deep troubleshooting)  
-- **SQL Logging**: Available but commented out by default (can be enabled in `local.env`)
 - **Hot Reload Logging**: Console only (viewable via `/tmp/webapp-watcher.log`)
 
 ## Manual Container Management (Without VS Code)
@@ -422,13 +420,6 @@ LOG_VERBOSITY=DEBUG
 LOG_VERBOSITY=WARN
 ```
 
-### **Enable SQL Query Logging:**
-Uncomment in `local.env` for database debugging:
-```bash
-HIBERNATE_SHOW_SQL=true
-HIBERNATE_FORMAT_SQL=true
-```
-
 **Note:** Changes require container restart: `docker-compose restart`
 
 ## Additional Notes
@@ -487,7 +478,7 @@ This script checks that:
 
 ### Quick Reference
 
-- **Playwright Version**: `1.60.0`, defined in `.devcontainer/development/Dockerfile`
+- **Playwright Version**: `1.61.1`, defined in `.devcontainer/development/Dockerfile`
 - **Configuration File**: `.mcp.json` in repository root
 - **Verification Script**: `.devcontainer/scripts/verify-playwright-path.sh`
 
