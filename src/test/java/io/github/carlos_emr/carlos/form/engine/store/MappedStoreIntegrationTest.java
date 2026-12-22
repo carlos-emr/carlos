@@ -525,13 +525,16 @@ class MappedStoreIntegrationTest {
     }
 
     @Test
-    void shouldTellOriginalWriter_whenEngineHasRowsOrSourceIsFrozen() {
+    void shouldTellOriginalWriter_whenEngineHasRowsOrSourceIsFrozen() throws Exception {
         FormPlan plan = shapes();
         legacyShape(PATIENT);
         assertThat(database.directory.isWrittenByEngine(SHAPES)).isFalse();
         assertThat(database.directory.isWrittenByEngine("formFakeNowhere")).isFalse();
-        // The structured forms of earlier releases write the same ledger row, but do not register a release. Being allowed to write is not enough either.
-        ledgerRow(PATIENT, legacyShape(PATIENT), "MOUNTED", 0, "ef".repeat(32));
+        // Today's structured forms write the same kind of ledger row, but register no release. Their own writer must stay allowed. Being allowed to write is not enough either.
+        var writer = Class.forName("io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedgerDao").getDeclaredField("INSERT");
+        writer.setAccessible(true);
+        database.sql((String) writer.get(null), SHAPES, PATIENT, legacyShape(PATIENT), "shape-map", "legacy", new byte[32], "MOUNTED", 128, PROVIDER, java.util.UUID.randomUUID().toString(), 0, new byte[32], PROVIDER);
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE native_table = ? AND origin = 'MOUNTED'", SHAPES)).isEqualTo("1");
         for (String mode : List.of("none", "append")) {
             database.sql("UPDATE native_form_source SET write_mode = ? WHERE source_key = 'fakeShapes'", mode);
             assertThat(database.directory.isWrittenByEngine(SHAPES)).as(mode).isFalse();
@@ -798,8 +801,8 @@ class MappedStoreIntegrationTest {
         FormPlan plan = shapes();
         int id = legacyShape(PATIENT);
         // Written by the structured form of an earlier CARLOS release: the manifest is all that is known.
-        ledgerRow(PATIENT, id, "MOUNTED", 0, "ef".repeat(32));
-        assertThat(read(plan, id).beginning()).isEqualTo(new Beginning("ef".repeat(32), null)).matches(Beginning::isEarlierProgram);
+        ledgerRow(PATIENT, id, "MOUNTED", 0, UNREGISTERED);
+        assertThat(read(plan, id).beginning()).isEqualTo(new Beginning(UNREGISTERED, null)).matches(Beginning::isEarlierProgram);
 
         int damaged = legacyShape(PATIENT);
         ledgerRow(PATIENT, damaged, "MOUNTED", damaged, plan.manifest());
@@ -807,6 +810,9 @@ class MappedStoreIntegrationTest {
         var unread = new StoredRecord(new RecordRef("fakeShapes", 1), PATIENT, "7", null, null, null, "unknown", new Answers(Map.of(), Map.of()), List.of(), "f", true, false, null);
         assertThatThrownBy(unread::beginning).isInstanceOf(IllegalStateException.class);
     }
+
+    /** No test registers a release with this manifest. Releases stay in the database after a test. */
+    private static final String UNREGISTERED = "5c".repeat(32);
 
     private void ledgerRow(int patient, int record, String origin, Integer base, String manifest) {
         boolean mounted = origin.equals("MOUNTED");

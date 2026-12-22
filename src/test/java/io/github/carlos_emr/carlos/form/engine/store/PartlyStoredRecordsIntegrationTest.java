@@ -51,16 +51,16 @@ import org.junit.jupiter.params.provider.ValueSource;
 /**
  * Six FAKE records of a real form that OSCAR 19 stored only in part, in the real relations of both provinces.
  *
- * <p>The form is a package of its own and not part of this repository: {@value #PACKAGES} names the directory that holds the
- * packed {@code bc-ar-2020}. What is expected comes from the rows and from the plain storage.json, not from the compiled plan.
+ * <p>The sample package has the fields of these rows with invented wording. {@value #PACKAGE} can name the directory of the
+ * published package of the form instead. What is expected comes from the rows and from the plain storage.json, not from the
+ * compiled plan.
  */
 @Tag("integration")
 @EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
-@EnabledIfSystemProperty(named = PartlyStoredRecordsIntegrationTest.PACKAGES, matches = ".+")
 @ParameterizedClass
 @ValueSource(strings = {StoreDatabase.PACKAGED, StoreDatabase.STRICT, StoreDatabase.TRADITIONAL})
 class PartlyStoredRecordsIntegrationTest {
-    static final String PACKAGES = "native.forms.store.test.packages";
+    static final String PACKAGE = "native.forms.store.test.package";
     private static final String KEY = "formBCAR2020";
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 23, 9, 8, 7);
     /** Page and field of a cell. */
@@ -77,7 +77,8 @@ class PartlyStoredRecordsIntegrationTest {
 
     @BeforeEach
     void open() throws Exception {
-        Path directory = Path.of(System.getProperty(PACKAGES), "bc-ar-2020");
+        String published = System.getProperty(PACKAGE);
+        Path directory = published == null ? SamplePackage.directory("partly-stored") : Path.of(published);
         plan = SamplePackage.compiler().compile(directory);
         fields = new ObjectMapper().readTree(directory.resolve("assets/storage.json").toFile()).get("fields");
         database = new StoreDatabase(mode);
