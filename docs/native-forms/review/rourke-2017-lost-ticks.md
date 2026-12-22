@@ -32,7 +32,7 @@ Run in the original forms of CARLOS (state `d09ece3da`), in British Columbia, wi
 | --- | --- |
 | CARLOS, published pre-releases 2026.08.0-alpha1 to beta10 | The same code, read in each of them. The line `release/2026.08` still had it on 21 December 2026 |
 | CARLOS, development line `main` since 19 December 2026 | Corrected (#7368). No published version has the correction yet |
-| OSCAR 19 (Stable 2026 build 5040) | Not concerned. Run: a saved record showed its ticks again and printed them |
+| OSCAR 19 (Stable 2026 build 5040) | Not concerned. Run with the same steps: all 233 answers were shown and printed, and a save kept them |
 | OSCAR Pro | Not concerned, read only |
 | Rourke 2020 in CARLOS, state `d09ece3da` | Not concerned. Run in the same way: all 225 answers were kept at every step |
 
