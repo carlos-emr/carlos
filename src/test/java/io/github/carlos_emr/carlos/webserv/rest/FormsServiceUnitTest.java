@@ -22,6 +22,7 @@
 package io.github.carlos_emr.carlos.webserv.rest;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.managers.FormsManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
@@ -89,7 +90,7 @@ class FormsServiceUnitTest extends CarlosUnitTestBase {
         loggedInInfo.setIp("127.0.0.1");
 
         final LoggedInInfo capturedInfo = loggedInInfo;
-        service = new FormsService() {
+        service = new FormsService(mockFormsManager, mock(FormHistory.class)) {
             @Override
             protected LoggedInInfo getLoggedInInfo() {
                 return capturedInfo;
@@ -103,7 +104,6 @@ class FormsServiceUnitTest extends CarlosUnitTestBase {
             }
         };
 
-        ReflectionTestUtils.setField(service, "formsManager", mockFormsManager);
         ReflectionTestUtils.setField(service, "securityInfoManager", mockSecurityInfoManager);
         org.mockito.Mockito.lenient().when(mockSecurityInfoManager.isAllowedAccessToPatientRecord(
                 any(), org.mockito.ArgumentMatchers.anyInt())).thenReturn(true);
