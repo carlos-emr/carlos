@@ -180,7 +180,7 @@ class RecordChoiceUnitTest {
                 {"id": "fake-choice", "pages": [{"items": [{"id": "old", "type": "text", "text": "FAKE old question"}]}], 
                  "storage": {"backend": "mapped", "source": "fakeEarlier", "record": {"id": "ID", "patient": "demographic_no"}, "fields": {"old": {"column": "old"}}}}
                 """);
-        plan = site.install(EditorAccessUnitTest.with(plan, earlier, "fakeNever"));
+        plan = site.install(EditorAccessUnitTest.with(plan, earlier, "unknown"));
         site.forms.granted.put(plan.manifest(), Set.of("fakeEarlier"));
         site.forms.describe("fakeEarlier");
         site.forms.row("fakeEarlier", 5, "2020-01-02");

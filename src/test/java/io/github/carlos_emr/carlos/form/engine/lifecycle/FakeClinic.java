@@ -201,6 +201,8 @@ final class FakeClinic {
     UnaryOperator<StoredRecord> readBack = UnaryOperator.identity();
     /** Thrown when the receipt is written. */
     RuntimeException failOnReceipt;
+    /** What the table of the record makes of a text. Like most tables of the earlier program, it holds Western European letters only. */
+    UnaryOperator<String> letters = text -> text.replaceAll("[^\\x20-\\xff]", "?");
     /** Questions for which this clinic has no place, because a table of its history does not exist. */
     final Set<String> withoutPlace = new HashSet<>();
     /** Patient whose forms {@link #open} opens. */
@@ -337,11 +339,16 @@ final class FakeClinic {
         return new Backend().store(plan, PATIENT, null, new Answers(values, rows), "101", plan.manifest(), null).ref();
     }
 
+    /** The row of a record disappears, as when somebody restores a part of the database. */
+    void lose(int id) {
+        tables.records.keySet().removeIf(ref -> ref.id() == id);
+    }
+
     /** A record in a table of the earlier program. */
     void inSource(String source, int id, Map<String, Answer> values) {
         var ref = new RecordRef(source, id);
         LocalDateTime day = LocalDateTime.parse("2020-01-02T09:00:00");
-        tables.records.put(ref, new StoredRecord(ref, PATIENT, "101", day, day, null, "oscar", new Answers(values, Map.of()), List.of(), "print-" + source + id, true, false, null, StoredRecord.Beginning.EARLIER_PROGRAM));
+        tables.records.put(ref, new StoredRecord(ref, PATIENT, "101", day, day, null, "oscar19", new Answers(values, Map.of()), List.of(), "print-" + source + id, true, false, null, StoredRecord.Beginning.EARLIER_PROGRAM));
     }
 
     /** Builds one save request. */
@@ -389,6 +396,11 @@ final class FakeClinic {
 
         Edit complete() {
             submission = "saveExit";
+            return this;
+        }
+
+        Edit submission(String name) {
+            submission = name;
             return this;
         }
 
@@ -446,14 +458,13 @@ final class FakeClinic {
 
         @Override
         public Optional<StoredRecord> latest(FormPlan plan, int demographicNo) {
-            return tables.records.values().stream().filter(record -> record.demographicNo() == demographicNo && record.ref().source().equals(plan.id()))
+            return tables.records.values().stream().filter(record -> record.demographicNo() == demographicNo && record.ref().source().equals(plan.numbering()))
                     .reduce((_, second) -> second);
         }
 
-        /** A table of the earlier program that holds Western European letters only. */
         @Override
         public String supported(FormPlan plan, String linkId, String text) {
-            return text.replaceAll("[^\\x20-\\xff]", "?");
+            return letters.apply(text);
         }
 
         @Override
@@ -503,7 +514,7 @@ final class FakeClinic {
         private StoredRecord store(FormPlan plan, int patient, StoredRecord base, Answers answers, String author, String manifest, Boolean complete) {
             var ref = new RecordRef(plan.numbering(), tables.records.size() + 1);
             var now = LocalDateTime.now(clock).plusSeconds(ref.id());
-            var record = new StoredRecord(ref, patient, base == null ? author : base.author(), base == null ? now : base.created(), now, manifest, "carlos", answers,
+            var record = new StoredRecord(ref, patient, base == null ? author : base.author(), base == null ? now : base.created(), now, manifest, base == null ? "carlos" : base.origin(), answers,
                     List.of(), "print-" + ref.id(), true, false, complete,
                     base == null ? new StoredRecord.Beginning(manifest, plan.release()) : base.beginning());
             tables.records.put(ref, record);

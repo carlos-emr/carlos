@@ -346,6 +346,19 @@ class RecordOpenerUnitTest {
         assertThat(site.open(FORM, "2").initial()).isEmpty();
     }
 
+    /** A letter outside of the basic plane takes two units of a Java text and one place of a utf8mb4 column. */
+    @Test
+    void shouldNotCutInsideALetter_ofAnAnswerThatNobodyCanEdit() throws FormRefusal {
+        site.letters = text -> text;
+        site.facts.put("patient.name", "FAKE-\uD842\uDFB7\uD842\uDFB7");
+        site.install(TEMPLATE.replace("CAPTURE", "snapshot").replace("EXTRA", "").replace("\"FAKE name\", ", "\"FAKE name\", \"maxLength\": 6, "));
+
+        OpenedForm opened = site.open(FORM, "new");
+
+        assertThat(opened.initial()).containsEntry("name", Answer.of("FAKE-\uD842\uDFB7"));
+        assertThat(site.save(edit(opened.token()).set("clinician", "FAKE")).record().answers().values()).containsEntry("name", Answer.of("FAKE-\uD842\uDFB7"));
+    }
+
     @Test
     void shouldOnlyInform_whenThePackageWarnsAboutChartValues() throws FormRefusal {
         FormPlan plan = install("snapshot", "\"chartRefresh\": {\"mode\": \"warn\", \"items\": [{\"item\": \"weight\", \"value\": {\"fact\": \"chart.weight\"}}]},");

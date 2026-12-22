@@ -299,7 +299,7 @@ class EditorAccessUnitTest {
         site.existing(site.install(with(plan, alternate, "carlos")), values("note", "FAKE"), Map.of());
         assertThat(site.open(FORM, "1").plan().questions()).containsOnlyKeys("note");
 
-        site.install(with(plan, alternate, "fakeOther"));
+        site.install(with(plan, alternate, "oscar19"));
         assertThat(site.open(FORM, "1").plan().questions()).containsKey("count");
     }
 

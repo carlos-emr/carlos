@@ -120,6 +120,29 @@ class ChartOfferUnitTest {
         assertThat(refusal.code()).isEqualTo(Code.INVALID);
     }
 
+    /** In a table of the earlier program every visit stays editable. Its values are of its own day, the offered ones are of today. */
+    @Test
+    void shouldNameTheDayOfTheVisit_whenANewerOneExists() throws FormRefusal {
+        FormPlan plan = site.install("""
+                {"id": "fake-visits", "pages": [{"items": [{"id": "phone", "type": "string", "text": "FAKE phone"}]}],
+                 "storage": {"backend": "mapped", "source": "fakeVisits", "record": {"id": "ID", "patient": "demographic_no"}, "fields": {"phone": {"column": "phone"}}},
+                 "behaviour": {"chartRefresh": {"mode": "offer", "items": [{"item": "phone", "value": {"fact": "patient.phone"}}]}}}
+                """);
+        site.facts.put("patient.phone", "555-0100");
+        site.day("2026-01-05");
+        site.existing(plan, values("phone", "555-0199"), Map.of());
+        site.day("2026-03-10");
+        assertThat(site.open(FORM, "1").notices()).isEmpty();
+        site.existing(plan, values("phone", "555-0150"), Map.of());
+
+        OpenedForm older = site.open(FORM, "1");
+
+        assertThat(older.chartRefresh()).hasSize(1);
+        assertThat(older.notices()).extracting(OpenedForm.Notice::text).contains("This record is from 2026-01-05. The chart values that are offered here are those of today.");
+        site.facts.put("patient.phone", "555-0199");
+        assertThat(site.open(FORM, "1").notices()).extracting(OpenedForm.Notice::text).noneMatch(text -> text.contains("of today"));
+    }
+
     @Test
     void shouldOnlyInform_whenThePackageOnlyWarns() throws FormRefusal {
         OpenedForm opened = visit("warn");
