@@ -1210,6 +1210,28 @@ class PdfReportRendererUnitTest {
             assertThat(pages).hasSize(some ? 3 : 4);
         }
 
+        /** A plot inside another one is covered by the words above the outer one, also when it names the two reads the other way round. */
+        @Test
+        void shouldSayBothReasonsOnce_whenAPlotInsideAnotherNamesTheReadsInReverse() throws Exception {
+            String series = "{points: {from: {result: 'OF'}, x: 1, y: 2}}";
+            String list = series.replace("OF", "list");
+            String readings = series.replace("OF", "readings");
+            var form = new ReportFixture(QUESTIONS, """
+                    {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'outer'}, {kind: 'plot', plot: 'inner'}]}]}},
+                     plots: {outer: {x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: 600, to: 200}, series: [OUTER]},
+                             inner: {x: {min: 0, max: 10, from: 100, to: 300}, y: {min: 0, max: 50, from: 600, to: 400}, series: [INNER]}}}"""
+                    .replace("OUTER", list + ", " + readings).replace("INNER", readings + ", " + list), Map.of(), folder);
+            form.unavailable.put(ReportRequest.unshown("list"), "FAKE Some measurements are not shown.");
+            form.unavailable.put(ReportRequest.unshown("readings"), "WT: This reading is in lbs. This box is in kg.");
+            var unread = new ReportContext.Unread(form.unavailable, form.plan);
+            var expressions = List.copyOf(form.plan.reports().expressions().values());
+
+            assertThat(unread.unshown(expressions)).isEqualTo("FAKE Some measurements are not shown. WT: This reading is in lbs. This box is in kg.")
+                    .isEqualTo(unread.unshown(expressions.reversed()));
+            assertThat(PrintedPdf.pages(print(form, Map.of())).getFirst().replace('\n', ' ')).containsOnlyOnce("FAKE Some measurements are not shown.")
+                    .containsOnlyOnce("WT: This reading is in lbs. This box is in kg.");
+        }
+
         /** Hidden records and a reading in another unit are two reasons, and neither of them takes the place of the other or of a failed read. */
         @ParameterizedTest
         @ValueSource(booleans = {true, false})
