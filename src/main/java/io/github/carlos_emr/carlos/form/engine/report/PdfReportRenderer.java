@@ -97,6 +97,7 @@ public class PdfReportRenderer implements ReportRenderer {
                 case YES -> throw new ReportRefused(values.message(check.at("message"), values.context()), items(values, check.pointer()));
                 case UNREAD -> requireRead(values.unread(), values);
                 case NO -> { }
+                default -> throw new IllegalStateException("Unknown answer of a condition");
             }
         }
         List<Located> all = source.at("sheets").items();

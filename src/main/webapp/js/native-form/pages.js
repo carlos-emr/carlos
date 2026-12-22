@@ -46,10 +46,9 @@ export class Pages {
                 !['never', 'changed', 'always'].includes(this.saveOnLeave)) throw new Error('Unknown navigation');
         this.current = this.pages[0].id;
         this.isCombined = false;
-        this.closed = new Set(this.pages.filter(page => !view.model.isTrue(page.when)).map(page => page.id));
     }
 
-    get open() { return this.pages.filter(page => !this.closed.has(page.id)); }
+    get open() { return this.pages.filter(page => this.view.model.isPageOpen(page.id)); }
 
     label(page) { return this.view.wording(page.label, {}); }
 
@@ -62,9 +61,7 @@ export class Pages {
             section.append(...view.render(page.items, {owner}));
             this.#sections.set(page.id, section);
             if (page.when !== undefined) view.watch(expression(page.when).keys, () => {
-                if (view.model.isTrue(page.when)) this.closed.delete(page.id);
-                else this.closed.add(page.id);
-                view.hide(section, 'when', this.closed.has(page.id));
+                view.hide(section, 'when', !view.model.isPageOpen(page.id));
                 if (this.#isStarted) this.#arrange();
             }, owner);
             return section;
@@ -80,7 +77,7 @@ export class Pages {
         const nav = dress(el('nav', {class: 'nf-navigation nf-navigation-' + this.style, 'aria-label': say('page.label')}), {classes});
         const bar = {entries: new Map()};
         const isTabs = this.style === 'tabs';
-        const go = id => this.view.commands.start(nav, () => this.view.commands.openPage(id), this.view.commands.isPagingLocal);
+        const go = (id, isNext) => this.view.commands.start(nav, () => this.view.commands.openPage(id, isNext), this.view.commands.isPagingLocal);
         if (this.style !== 'pager') {
             const holder = el(this.style === 'steps' ? 'ol' : 'ul', {class: isTabs ? 'nav nav-tabs' : 'nf-page-links', role: isTabs ? 'tablist' : null});
             const add = (id, text) => {
@@ -96,7 +93,7 @@ export class Pages {
         }
         if (this.style === 'pager' || this.style === 'steps') {
             const step = (message, standard, distance) => button(message === undefined ? say(standard) : this.view.wording(message, {}),
-                () => go(this.neighbour(distance)), 'btn btn-sm btn-outline-secondary');
+                () => go(this.neighbour(distance), distance === 1), 'btn btn-sm btn-outline-secondary');
             bar.previous = step(previous, 'action.previousPage', -1);
             bar.next = step(next, 'action.nextPage', 1);
             if (this.style === 'pager') bar.position = el('span', {class: 'nf-page-position'});
@@ -165,17 +162,17 @@ export class Pages {
     }
 
     #arrange() {
-        const {open} = this;
-        if (this.closed.has(this.current) && open.length) {
+        const {open, view: {model}} = this;
+        if (!model.isPageOpen(this.current) && open.length) {
             const at = this.pages.findIndex(page => page.id === this.current);
-            this.current = (this.pages.slice(at).find(page => !this.closed.has(page.id)) ?? open.at(-1)).id;
+            this.current = (this.pages.slice(at).find(page => model.isPageOpen(page.id)) ?? open.at(-1)).id;
         }
         const isOne = this.arrangement === 'one' && !this.isCombined;
         for (const [id, section] of this.#sections) section.classList.toggle('nf-away', isOne && id !== this.current);
         for (const {entries, previous, next, position} of this.#bars) {
             for (const [id, {entry, item}] of entries) {
                 const isHere = this.isAt(id);
-                item.hidden = id !== COMBINED && this.closed.has(id);
+                item.hidden = id !== COMBINED && !model.isPageOpen(id);
                 entry.classList.toggle('active', isHere);
                 if (entry.getAttribute('role') === 'tab') {
                     entry.setAttribute('aria-selected', String(isHere));

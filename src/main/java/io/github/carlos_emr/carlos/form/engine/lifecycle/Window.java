@@ -1,0 +1,105 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * What "changed in this editor" is compared with. A save, also one by the timer, does not end an edit: a check of a later
+ * submission has not seen it, and an entry in the chart that belongs to a later submission has not been made.
+ *
+ * @param opened answers that were shown when the window was opened
+ * @param handled answers at the moment when an effect was last carried out, for those that were
+ */
+record Window(Answers opened, Map<Step, Answers> handled) {
+    /** Key of a row that has been removed. No store and no browser gives it to a row. */
+    private static final String REMOVED = "removed";
+
+    /** One effect, or one row of it when it is carried out for every row. {@code group} and {@code row} are null otherwise. */
+    record Step(String effect, String group, String row) { }
+
+    Window {
+        handled = Map.copyOf(handled);
+    }
+
+    static Window of(Answers opened) {
+        return new Window(opened, Map.of());
+    }
+
+    Answers since(Step step) {
+        return handled.getOrDefault(step, opened);
+    }
+
+    /**
+     * The same window after a save.
+     *
+     * @param sent answers of the save, with the rows as the browser named them
+     * @param saved the same answers as they were stored, with the rows in the same order and with their permanent keys
+     * @param shown what the window shows now
+     * @param done effects that were carried out, or that the clinician has decided to leave out
+     */
+    Window after(Answers sent, Answers saved, Answers shown, Collection<Step> done) {
+        var keys = keys(sent, saved);
+        var known = new IdentityHashMap<Answers, Answers>();
+        var next = new HashMap<Step, Answers>();
+        handled.forEach((step, answers) -> {
+            Step now = rename(step, keys);
+            if (now != null) next.put(now, known.computeIfAbsent(answers, each -> rename(each, keys)));
+        });
+        for (Step step : done) next.put(rename(step, keys), shown);
+        return new Window(rename(opened, keys), next);
+    }
+
+    /** Permanent key of every row by the key that the browser used, for each group. */
+    static Map<String, Map<String, String>> keys(Answers sent, Answers saved) {
+        var keys = new HashMap<String, Map<String, String>>();
+        sent.rows().forEach((group, rows) -> {
+            List<Answers.Row> stored = saved.rows().getOrDefault(group, List.of());
+            var renamed = new HashMap<String, String>();
+            for (int i = 0; i < rows.size() && i < stored.size(); i++) renamed.put(rows.get(i).key(), stored.get(i).key());
+            keys.put(group, renamed);
+        });
+        return keys;
+    }
+
+    private static Step rename(Step step, Map<String, Map<String, String>> keys) {
+        if (step.row() == null) return step;
+        String key = keys.getOrDefault(step.group(), Map.of()).get(step.row());
+        return key == null ? null : new Step(step.effect(), step.group(), key);
+    }
+
+    private static Answers rename(Answers answers, Map<String, Map<String, String>> keys) {
+        var rows = new LinkedHashMap<String, List<Answers.Row>>();
+        answers.rows().forEach((group, list) -> {
+            Map<String, String> renamed = keys.getOrDefault(group, Map.of());
+            var next = new ArrayList<Answers.Row>();
+            for (Answers.Row row : list) next.add(new Answers.Row(renamed.getOrDefault(row.key(), REMOVED), row.values()));
+            rows.put(group, next);
+        });
+        return new Answers(answers.values(), rows);
+    }
+}

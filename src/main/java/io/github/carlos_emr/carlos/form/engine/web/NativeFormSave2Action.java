@@ -27,17 +27,15 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveRequest;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
-import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
 /** {@code form/nativeSave}: appends one revision with the changes of an open editor. Also used for timed saves. */
 public class NativeFormSave2Action extends FormRouteAction {
-    private static final Set<String> FIELDS = Set.of("token", "receipt", "submission", "page", "set", "rows", "accepted", "refresh", "timed");
+    private static final Set<String> FIELDS = Set.of("token", "receipt", "submission", "page", "set", "rows", "accepted", "refresh", "timed", "keepDraft");
 
     private final transient FormLifecycle forms;
 
@@ -52,7 +50,7 @@ public class NativeFormSave2Action extends FormRouteAction {
         AnswerPatch patch = AnswerCodec.patch(body.object("set"), body.object("rows"));
         SaveOutcome saved = forms.save(call.user(), call.session(), new SaveRequest(body.requiredText("token", 200), receipt(body),
                 body.requiredText("submission", 128), body.text("page", 128), patch, body.names("accepted", 5_000), body.names("refresh", 200),
-                body.flag("timed")));
+                body.flag("timed"), body.flag("keepDraft")));
         StoredRecord record = saved.record();
         audit.write(call.user(), saved.replayed() ? FormAudit.Event.REPLAYED : FormAudit.Event.SAVED, call.address().form(), record.ref().source(),
                 Integer.toString(record.ref().id()), record.demographicNo(), body.flag("timed") ? "timed" : null);
@@ -61,9 +59,16 @@ public class NativeFormSave2Action extends FormRouteAction {
         reply.set("record", FormPageAssembler.record(record, body.text("page", 128)));
         reply.put("token", saved.token()).put("then", saved.then());
         ArrayNode effects = reply.putArray("effects");
-        saved.effects().forEach(effect -> effects.addObject().put("id", effect.id()).put("state", effect.state()));
+        saved.effects().forEach(effect -> {
+            ObjectNode node = effects.addObject().put("id", effect.id()).put("state", effect.state());
+            if (!"waiting".equals(effect.state())) return;
+            effect.on().stream().sorted().forEach(node.putArray("on")::add);
+            effect.items().forEach(node.putArray("items")::add);
+        });
+        reply.set("waiting", FormPageAssembler.texts(saved.waiting()));
         reply.set("notices", notices(saved.notices()));
-        reply.set("keys", newKeys(patch, record.answers()));
+        ObjectNode keys = reply.putObject("rowKeys");
+        saved.rowKeys().forEach((group, list) -> list.forEach(keys.putArray(group)::add));
         JsonReply.send(response, reply);
     }
 
@@ -76,22 +81,5 @@ public class NativeFormSave2Action extends FormRouteAction {
             // Refused below.
         }
         throw new RequestRefused("The field receipt is not valid.");
-    }
-
-    /**
-     * Stable key of every row that the browser added under a temporary one. The saved revision has the rows of a changed
-     * group in the order of the patch. If it ever had another number of rows, no key is reported rather than a wrong one.
-     */
-    static ObjectNode newKeys(AnswerPatch patch, Answers saved) {
-        ObjectNode keys = JsonNodeFactory.instance.objectNode();
-        patch.rows().forEach((group, sent) -> {
-            List<Answers.Row> stored = saved.rows().getOrDefault(group, List.of());
-            if (stored.size() != sent.size()) return;
-            for (int i = 0; i < sent.size(); i++) {
-                String temporary = sent.get(i).key();
-                if (!temporary.equals(stored.get(i).key())) keys.withObjectProperty(group).put(temporary, stored.get(i).key());
-            }
-        });
-        return keys;
     }
 }

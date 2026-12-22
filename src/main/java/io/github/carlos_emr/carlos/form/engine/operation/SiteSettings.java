@@ -25,8 +25,10 @@ import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,6 +42,7 @@ import org.springframework.stereotype.Component;
 public class SiteSettings {
     private static final Pattern NAME = Pattern.compile("[A-Za-z][A-Za-z0-9_.-]{0,63}");
     private static final Pattern CREDENTIAL = Pattern.compile("pass|pwd|secret|token|cred|private|key|salt|cert|login|user_?name", Pattern.CASE_INSENSITIVE);
+    private static final Set<String> SCHEMES = Set.of("http", "https");
     private static final Pattern PATH = Pattern.compile("[a-zA-Z0-9/._~-]*");
     private static final Pattern TOPIC = Pattern.compile("[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*");
     private static final Pattern SEPARATOR = Pattern.compile("[\\r\\n,;]");
@@ -93,14 +96,15 @@ public class SiteSettings {
     /**
      * Address of a document that the site keeps in its property table, for example a guideline.
      *
-     * @return nothing unless the setting is a plain https address, so another setting cannot be read this way
+     * @return nothing unless the setting is a plain web address, so another setting cannot be read this way. Older sites keep http addresses.
+     *         Only the topic is sent there
      */
     Optional<String> reference(String key, String topic) {
         var base = isReadable(key) ? single(key) : null;
         if (base == null || topic != null && !TOPIC.matcher(topic).matches()) return Optional.empty();
         try {
             var address = new URI(base);
-            if (!"https".equalsIgnoreCase(address.getScheme()) || address.getHost() == null || address.getRawUserInfo() != null
+            if (address.getScheme() == null || !SCHEMES.contains(address.getScheme().toLowerCase(Locale.ROOT)) || address.getHost() == null || address.getRawUserInfo() != null
                     || address.getRawQuery() != null || address.getRawFragment() != null || address.getPort() == 0 || address.getPort() > 65535
                     || !PATH.matcher(address.getRawPath()).matches() || !address.equals(address.normalize())) return Optional.empty();
             var text = address.toASCIIString();

@@ -113,6 +113,21 @@ class UnavailableCalculationUnitTest {
         assertThat(refusal.issues().getFirst().message()).startsWith("FAKE dose was not calculated, because information that it needs could not be read.");
         assertThat(save(edit.accept("calculation:dose", "calculation:twice", "calculation:typed"))).containsEntry("perKilo", Answer.of("3"))
                 .containsEntry("dose", Answer.of("90")).containsEntry("twice", Answer.of("180")).containsEntry("typed", Answer.of("95"));
+        // Who confirmed what stays with the revision, and a repeated request does not add it again.
+        assertThat(site.save(edit).replayed()).isTrue();
+        assertThat(site.deliveries()).singleElement().satisfies(entry -> {
+            assertThat(entry.receipt()).hasToString(edit.receipt);
+            assertThat(entry.record().id()).isEqualTo(2);
+            assertThat(entry.providerNo()).isEqualTo("101");
+            assertThat(entry.result()).isEqualTo("[{\"check\":\"calculation:dose\"},{\"check\":\"calculation:twice\"},{\"check\":\"calculation:typed\"}]");
+        });
+    }
+
+    @Test
+    void shouldNotRecordAConfirmation_thatWasNotNeeded() throws FormRefusal {
+        // The browser could not calculate, but the server can.
+        assertThat(save(openSaved().set("perKilo", "3").accept("calculation:dose"))).containsEntry("dose", Answer.of("150"));
+        assertThat(site.deliveries()).isEmpty();
     }
 
     @Test

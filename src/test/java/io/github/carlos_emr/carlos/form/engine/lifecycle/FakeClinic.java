@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -61,6 +62,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -71,6 +73,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -152,7 +155,14 @@ final class FakeClinic {
 
         @Override
         protected void doCommit(DefaultTransactionStatus status) {
-            committed++;
+            if (commitFailure == null) {
+                committed++;
+                return;
+            }
+            RuntimeException failure = commitFailure;
+            commitFailure = null;
+            if (!committedAnyway) tables = before;
+            throw failure;
         }
 
         @Override
@@ -167,6 +177,7 @@ final class FakeClinic {
     final MockHttpSession session = new MockHttpSession();
     final List<ReportRequest> printed = new ArrayList<>();
     final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
+    final ProviderDao providers = mock(ProviderDao.class);
     final MovableClock clock = new MovableClock();
     LoggedInInfo user = user("101", 11);
     Tables tables = new Tables();
@@ -175,8 +186,16 @@ final class FakeClinic {
     int isolation;
     /** Thrown by the next append after it has written. */
     RuntimeException failAfterAppend;
+    /** Thrown once by the next commit. */
+    RuntimeException commitFailure;
+    /** Whether the database has carried out that commit although nobody was told. */
+    boolean committedAnyway;
+    /** What the database makes of a revision. */
+    UnaryOperator<StoredRecord> readBack = UnaryOperator.identity();
     /** Thrown when the receipt is written. */
     RuntimeException failOnReceipt;
+    /** Questions for which this clinic has no place, because a table of its history does not exist. */
+    final Set<String> withoutPlace = new HashSet<>();
     /** Patient whose forms {@link #open} opens. */
     int patient = PATIENT;
     final FormLifecycle lifecycle;
@@ -194,13 +213,14 @@ final class FakeClinic {
         when(forms.security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenAnswer(call ->
                 forms.grants.contains(call.getArgument(1) + ":" + call.getArgument(2)) && !forms.locked.contains(Integer.valueOf(call.<String>getArgument(3))));
         when(forms.security.isAllowedAccessToPatientRecord(any(), anyInt())).thenAnswer(call -> !forms.locked.contains(call.<Integer>getArgument(1)));
+        when(providers.getProviderName(anyString())).thenAnswer(call -> "FAKE Dr " + call.getArgument(0));
         var messages = new MessageComposer();
         var evaluator = new PlanEvaluator(messages);
         var availability = new FormAvailability(forms, stores.backends());
-        var records = new RecordLoader(forms, availability, forms.access(), forms.history(availability, stores.directory()), stores.directory(), stores.backends(), forms.security, messages);
+        var records = new RecordLoader(forms, availability, forms.access(), forms.history(availability, stores.directory()), stores.directory(), stores.backends(), forms.security, providers, messages);
         var runner = new OperationRunner(new Catalogue(), forms.security, messages);
         var drafts = proxy(new DraftService(stores.drafts(), records, messages, clock));
-        var opener = new RecordOpener(records, new Facts(), runner, new Catalogue(), evaluator, drafts, appointments, messages, clock);
+        var opener = new RecordOpener(records, new Facts(), runner, new Catalogue(), evaluator, drafts, appointments, stores.deliveries(), messages, clock);
         var edits = new EditResolver(evaluator, messages);
         var saves = proxy(new SaveService(records, edits, evaluator, runner, stores.ledger(), stores.drafts(), stores.deliveries(), messages, clock));
         var invocations = proxy(new InvocationService(records, runner, stores.ledger(), stores.deliveries(), messages));
@@ -295,6 +315,13 @@ final class FakeClinic {
         return new Backend().store(plan, PATIENT, null, new Answers(values, rows), "101", plan.manifest()).ref();
     }
 
+    /** A record in a table of the earlier program. */
+    void inSource(String source, int id, Map<String, Answer> values) {
+        var ref = new RecordRef(source, id);
+        LocalDateTime day = LocalDateTime.parse("2020-01-02T09:00:00");
+        tables.records.put(ref, new StoredRecord(ref, PATIENT, "101", day, day, null, "oscar", new Answers(values, Map.of()), List.of(), "print-" + source + id, true, false, null, StoredRecord.Beginning.EARLIER_PROGRAM));
+    }
+
     /** Builds one save request. */
     static final class Edit {
         private final String token;
@@ -305,6 +332,7 @@ final class FakeClinic {
         private String submission = "save";
         private String page;
         private boolean timed;
+        private boolean keepDraft;
         String receipt = UUID.randomUUID().toString();
 
         private Edit(String token) {
@@ -347,6 +375,11 @@ final class FakeClinic {
             return this;
         }
 
+        Edit keepDraft() {
+            keepDraft = true;
+            return this;
+        }
+
         Edit receipt(String id) {
             receipt = id;
             return this;
@@ -357,7 +390,7 @@ final class FakeClinic {
         }
 
         SaveRequest request() {
-            return new SaveRequest(token, receipt, submission, page, patch(), Set.copyOf(accepted), Set.copyOf(refresh), timed);
+            return new SaveRequest(token, receipt, submission, page, patch(), Set.copyOf(accepted), Set.copyOf(refresh), timed, keepDraft);
         }
     }
 
@@ -392,6 +425,17 @@ final class FakeClinic {
                     .reduce((_, second) -> second);
         }
 
+        /** A table of the earlier program that holds Western European letters only. */
+        @Override
+        public String supported(FormPlan plan, String linkId, String text) {
+            return text.replaceAll("[^\\x20-\\xff]", "?");
+        }
+
+        @Override
+        public Set<String> unavailable(FormPlan plan) {
+            return withoutPlace;
+        }
+
         @Override
         public Optional<StoredRecord> read(FormPlan plan, int demographicNo, RecordRef ref) {
             return Optional.ofNullable(tables.records.get(ref)).filter(record -> record.demographicNo() == demographicNo);
@@ -415,7 +459,7 @@ final class FakeClinic {
             requireTransaction();
             StoredRecord saved = store(plan, revision.demographicNo(), revision.base(), keyed(revision.answers()), revision.providerNo(), plan.manifest());
             if (failAfterAppend != null) throw failAfterAppend;
-            return saved;
+            return readBack.apply(saved);
         }
 
         /** The store gives new rows their permanent keys. */
@@ -434,7 +478,8 @@ final class FakeClinic {
             var ref = new RecordRef(plan.id(), tables.records.size() + 1);
             var now = LocalDateTime.now(clock).plusSeconds(ref.id());
             var record = new StoredRecord(ref, patient, base == null ? author : base.author(), base == null ? now : base.created(), now, manifest, "carlos", answers,
-                    List.of(), "print-" + ref.id(), true, false, null);
+                    List.of(), "print-" + ref.id(), true, false, null,
+                    base == null ? new StoredRecord.Beginning(manifest, plan.release()) : base.beginning());
             tables.records.put(ref, record);
             if (base != null) tables.successors.put(base.ref(), ref);
             // Only the list of the chart, which is read outside of a transaction.
@@ -496,6 +541,12 @@ final class FakeClinic {
         }
 
         @Override
+        public Optional<Delivery> find(int demographicNo, RecordRef record, String effect) {
+            return tables.deliveries.stream().filter(delivery -> delivery.demographicNo() == demographicNo && record.equals(delivery.record())
+                    && effect.equals(delivery.effect())).reduce((_, second) -> second);
+        }
+
+        @Override
         public void write(Delivery delivery) {
             requireTransaction();
             tables.deliveries.add(delivery);
@@ -552,6 +603,8 @@ final class FakeClinic {
         private final Kind kind;
         private final Map<String, Port> input;
         private final List<Privilege> privileges;
+        private Map<String, ValueType> output = Map.of();
+        private boolean rows;
         Behaviour behaviour;
         final List<OperationContext> calls = new ArrayList<>();
         final List<Map<String, Object>> inputs = new ArrayList<>();
@@ -579,14 +632,27 @@ final class FakeClinic {
             return input;
         }
 
+        /** Declares the fields of the one row that it gives. The compiler needs their types. */
+        FakeOperation gives(Map<String, ValueType> fields) {
+            output = fields;
+            return this;
+        }
+
+        /** Declares the fields of the rows that it gives. */
+        FakeOperation lists(Map<String, ValueType> fields) {
+            output = fields;
+            rows = true;
+            return this;
+        }
+
         @Override
         public Map<String, ValueType> output() {
-            return Map.of();
+            return output;
         }
 
         @Override
         public boolean rows() {
-            return true;
+            return rows || output.isEmpty();
         }
 
         @Override

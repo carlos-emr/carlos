@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /** Lists saved records of a patient without any package. A failure is an exception, never an empty list. */
 public interface RecordDirectory {
@@ -32,9 +33,14 @@ public interface RecordDirectory {
 
     Optional<HistorySource> source(String key);
 
+    /** Keys of the sources that the site itself has described, in contrast to those that only CARLOS has registered. */
+    default Set<String> siteSources() {
+        return Set.of();
+    }
+
     /**
-     * Whether the engine alone may add rows to this record relation: its source is frozen, or the engine has written a row. The
-     * original writers ask before every save. It needs no installed package, and a failure is an exception, never a permission.
+     * Whether the engine alone may add rows to this record relation: its source is frozen, or the engine has written a row. Rows of the
+     * structured forms of earlier CARLOS releases do not count. The original writers ask before every save. It needs no installed package, and a failure is an exception, never a permission.
      *
      * @param table name of the relation, in any case
      */

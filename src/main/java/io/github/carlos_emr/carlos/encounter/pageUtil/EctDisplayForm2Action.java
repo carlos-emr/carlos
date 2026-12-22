@@ -111,7 +111,7 @@ public class EctDisplayForm2Action extends EctDisplayAction {
                     Dao.addItem(item);
                 }
 
-                for (ChartForms.Offer offer : forms.offered().stream().sorted(Comparator.comparing(ChartForms.Offer::label, ChartForms.MENU_ORDER)).toList()) {
+                for (ChartForms.Offer offer : forms.offered().stream().sorted(Comparator.comparing(ChartForms.Offer::label, EctFormData.CHART_ORDER)).toList()) {
                     String window = NavBarDisplayDAO.popupWindowHash(offer.label() + bean.demographicNo) + "new";
                     String address = (offer.url().startsWith("/") ? request.getContextPath() : "") + offer.url()
                             + "&provNo=" + bean.providerNo + "&parentAjaxId=" + cmd + appointment;
