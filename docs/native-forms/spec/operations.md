@@ -102,11 +102,11 @@ These facts and results are the number of a person, a practice, a claim or a tel
 ### `measurement.latest@1` (read, `_measurement` r)
 
 In: `types: texts`, `instructions: texts`, `onOrBefore?: date`, `=units?: texts`, `=by?: text`, `=wordings?: rows`.
-Rows: text `type` `value` `otherUnit` `reading` `unit` `instruction` `comments` `id` `time`; date `date` `entered`.
+Rows: text `type` `value` `otherUnit` `reading` `unit` `instruction` `status` `remark` `comments` `id` `time`; date `date` `entered`.
 
 The latest reading of each type, in the order of `types`. `by` is `observed` (default) or `entered`.
 
-`date` and `time` say when it was measured, `entered` on which day it was entered. `time` is `HH:MM:SS`, and `00:00:00` when only the day is known: `measurement.append@1` files a reading so.
+`date` and `time` say when it was measured, `entered` on which day it was entered. `time` is `HH:MM:SS`, and `00:00:00` when only the day is known: `measurement.append@1` files a reading so. Both are missing when the chart does not record them. A zero date counts as none.
 
 Small and capital letters, accents and blanks at the end make no other type, as in the tables of measurements: `"WT"` also reads what an earlier program filed as `Wt`. `type` is always written as in the package.
 
@@ -132,9 +132,11 @@ A type can be named several times, with a different instruction each time. A val
 So a list, a button, a suggestion, a calculation or a point of a plot cannot use the number, and the clinician types the value. A reading whose instruction names no unit, such as `without shoes`, is given as before. `measurement.latest@1` also says it itself: `WT: This reading is in lbs. This box is in kg.` The compiler asks for the other field: a package that reads `value` also has to read `otherUnit`, or `reading` for a type with an empty unit. The same is true of each command by itself, because a step that assigns a missing `value` empties the answer:
 
 ```json
-[{"do": "choose", "from": {"result": "weights"}, "label": {"join": [": ", {"text": {"var": "row", "field": "date"}}, {"var": "row", "field": "reading"}]}, "as": "chosen"},
+[{"do": "choose", "from": {"result": "weights"}, "as": "chosen",
+  "label": {"join": [": ", {"first": [{"text": {"var": "row", "field": "date"}}, "date not recorded"]}, {"var": "row", "field": "reading"}, {"var": "row", "field": "remark"}]}},
  {"do": "alert", "when": {"answered": {"var": "chosen", "field": "otherUnit"}}, "stop": true,
   "message": {"value": {"concat": ["This reading is in ", {"var": "chosen", "field": "otherUnit"}, ". This box is in kg."]}}},
+ {"do": "alert", "when": {"missing": {"var": "chosen", "field": "value"}}, "stop": true, "message": {"value": {"var": "chosen", "field": "remark"}}},
  {"do": "assign", "assign": [{"item": "weight", "value": {"number": {"var": "chosen", "field": "value"}}}]}]
 ```
 
@@ -144,12 +146,42 @@ CARLOS knows the units of weight (`kg`, `g`, `mg`, `µg`, pounds, ounces, stone)
 
 **A reading in another unit is not left out silently.** When the chart has a type only with other instructions, the form opens and the clinician reads both: `The chart has WT only "in lbs", but this form reads it "in kg". It is not shown.` When the operation reads several types, the others are given and this stands beside them. When it reads only this type, the result is `failed` with that text, so that nothing is calculated as if there were no reading.
 
+**The last word of the laboratory counts.** CARLOS files the results of a laboratory with the status that the laboratory gave them. A reading of the clinic has no `status`, and neither has a result of a laboratory that sends none.
+
+| `status` | Codes of the laboratory | What the operation gives |
+|---|---|---|
+| `final` | `F` `U` | The value |
+| `corrected` | `C` | The value, and a `remark`: `This is a corrected result.` |
+| `unfinished` | `P` `I` `R` `S` `O` | The value, and a `remark`: `This laboratory result is not final ("preliminary").` |
+| `withdrawn` | `D` deleted, `W` wrong, `X` not obtainable | No `value`. The `remark` says it: `This result is not offered, because the laboratory marked it as "wrong".` |
+| `unknown` | Any other | The value, and the code as it is stored: `The laboratory gave this result the status "A".` |
+
+When CARLOS recognises a second report as a version of the first, the chart only has the last version. When it does not, both results stay in the chart, and the first one still says `final`. So results of one type and one time are compared, with their units, as soon as one of them is corrected or withdrawn:
+
+| Reports, in the order in which the laboratory sent them | Result that has a `value` | `remark` of the other |
+|---|---|---|
+| final `4.1`, then corrected `3.1` | `3.1` | `This result is not offered, because the laboratory has corrected it to "3.1".` |
+| final `4.1`, then wrong | none | `This result is not offered, because the laboratory later marked it as "wrong".` |
+| final `4.1`, then wrong, then final `2.9` | `2.9` | `This result is not offered, because a later report has "2.9" for the same time.` |
+| corrected `3.1`, then final `2.9` | none | `This result is not offered, because a report has "3.1" for the same time, marked as "corrected", and it is not clear which one counts.` |
+| the order is not known | none | The same |
+
+The order is the date and time in the messages of the laboratory, never the order in which they arrived. It is not known when a message has no such time, or two have the same. A result that is sent again counts from its first time, so a late copy never replaces a correction. Within one report, a corrected result counts instead of a final one, and nothing else is compared: a laboratory that calls one of its results not obtainable stands by the other. A reading of the clinic itself is never held back.
+
+Whether a result of another time is the same one is for the clinician to decide. `measurement.latest@1` gives the latest result that nothing speaks against, and names the others of that day and of later days: `Not offered: 4.1 of 2026-02-03 (the laboratory later marked it as "wrong").`
+
+`remark` has everything that the clinician has to know beside a reading, in whole sentences. The page also shows it as a notice, with the type, the value and the day. The number of a withdrawn result is not in the notice, because it can be the one of another patient. Not everything can be told: CARLOS does not file a result without a value, so a wrong one that has none never reaches the chart.
+
 ### `measurement.history@1` (read, `_measurement` r)
 
 In: `types: texts`, `instructions: texts`, `since?: date`, `until?: date`, `=units?: texts`, `=limit?: decimal`, `=order?: text`, `=wordings?: rows`.
-Rows: text `type` `value` `otherUnit` `reading` `unit` `instruction` `comments` `id` `time`; date `date` `entered`; boolean `more`.
+Rows: text `type` `value` `otherUnit` `reading` `unit` `instruction` `status` `remark` `comments` `id` `time`; date `date` `entered`; boolean `more`.
 
-Dated readings. `types`, `instructions`, `units` and `wordings` are the same as for `measurement.latest@1`, also the fields of a row and what is said about readings that are not shown. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000, by default 200, and always keeps the newest.
+The readings of these types. `types`, `instructions`, `units` and `wordings` are the same as for `measurement.latest@1`, also the fields of a row and what is said about readings that are not shown. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000, by default 200, and always keeps the newest.
+
+**Readings without a date** stand at the end in either order, without `date` and `time`. A list says so in their place, as the example above does. A curve cannot use them, because the age at the reading is not known: `entered` is only the day on which somebody typed it. With `since` or `until` they are left out, and the clinician reads how many: `2 readings without a date are not listed.`
+
+**Results that a laboratory has corrected or taken back** are in the list without a `value`. A package that reads `reading` also has to read `remark`, so that the line of a list says it.
 
 **Readings that belong together**, such as the height and the weight of one visit, have the same `date` and the same `time`. The same day alone is not enough: a child can be weighed twice on it.
 

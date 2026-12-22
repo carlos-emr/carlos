@@ -367,7 +367,7 @@ class PackageRulesUnitTest {
         for (String reading : List.of(
                 "{'value': {'at': [{'each': [{'result': 'earlierLengths'}, {'var': 'row', 'field': 'FIELD'}]}, 0]}}",
                 "{'value': {'result': 'earlierLengths', 'field': 'FIELD'}}")) {
-            sample.set("behaviour", "/derived", "{'unit': " + reading.replace("FIELD", field) + "}").write(directory);
+            sample.set("behaviour", "/derived", "{'unit': " + reading.replace("FIELD", field) + ", 'remark': " + reading.replace("FIELD", "remark") + "}").write(directory);
             assertThat(realOperations().compile(directory).behaviour().derived()).as(reading).containsKey("unit");
         }
         sample.set("behaviour", "/derived", "{}").set("behaviour", input + "instructions", "['unitless']").write(directory);
@@ -383,7 +383,7 @@ class PackageRulesUnitTest {
         String alert = "{'do': 'alert', 'when': {'answered': {'var': 'chosen', 'field': 'otherUnit'}}, 'stop': true, 'message': {'value': {'concat':"
                 + " ['This reading is in ', {'var': 'chosen', 'field': 'otherUnit'}, '. This box is in cm.']}}}";
         var sample = SamplePackage.of("shape-map").set("behaviour", "/operations/earlierLengths/input", "{'types': ['FAKELEN'], 'instructions': ['any'], 'units': ['cm']}")
-                .set("behaviour", "/derived", "{'unit': {'value': {'result': 'earlierLengths', 'field': 'otherUnit'}}}")
+                .set("behaviour", "/derived", "{'unit': {'value': {'result': 'earlierLengths', 'field': 'otherUnit'}}, 'remark': {'value': {'result': 'earlierLengths', 'field': 'remark'}}}")
                 .set("behaviour", "/commands/take", "{'steps': [" + choose + ", " + assign + "]}");
         sample.write(directory);
         var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
