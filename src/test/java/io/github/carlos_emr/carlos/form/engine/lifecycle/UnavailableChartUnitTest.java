@@ -1,0 +1,211 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.port;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperation;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
+import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.State;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/**
+ * Chart information that is refused or cannot be read is not an empty chart. No rule may conclude "none" or "missing" from
+ * it: not a prefill, a comparison, a condition, a check, another operation or an entry in the chart.
+ */
+@Tag("unit")
+class UnavailableChartUnitTest {
+    private static final String FORM = "fake-review";
+    private static final String TEMPLATE = """
+            {"id": "fake-review", "pages": [{"items": [
+               {"id": "allergyNote", "type": "string", "text": "FAKE allergies"}, {"id": "weight", "type": "decimal", "text": "FAKE weight"},
+               {"id": "reason", "type": "string", "text": "FAKE reason"}, {"id": "none", "type": "boolean", "text": "FAKE none"},
+               {"id": "dose", "type": "decimal", "text": "FAKE dose"}, {"id": "note", "type": "string", "text": "FAKE note"}]}],
+             "behaviour": {
+               "derived": {"noAllergy": {"type": "boolean", "value": {"eq": [{"countRows": {"result": "allergies"}}, 0]}}},
+               EXTRA
+               "operations": {"allergies": {"operation": "fake.allergies@1", "load": "open"}},
+               "lifecycle": {"autosave": {"mode": "revision"}}}}
+            """;
+    private final FakeClinic site = new FakeClinic();
+    private FakeOperation allergies;
+
+    @BeforeEach
+    void prepare() {
+        allergies = site.reads("fake.allergies@1", (_, _) -> OperationResult.ok(List.of()), Map.of(), new FormOperation.Privilege("_fakeAllergy", "r"));
+        site.forms.grants.add("_fakeAllergy:r");
+    }
+
+    private FormPlan install(String extra) {
+        return site.install(PlanReader.of(TEMPLATE.replace("EXTRA", extra), "7".repeat(64)));
+    }
+
+    private void unavailable(boolean denied) {
+        if (denied) site.forms.grants.remove("_fakeAllergy:r");
+        else allergies.behaviour = (_, _) -> {
+            throw new OperationFailure("FAKE failure");
+        };
+    }
+
+    private static List<String> texts(OpenedForm opened) {
+        return opened.notices().stream().map(Notice::text).toList();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldLeaveAPrefillEmpty_andSayWhy(boolean denied) throws FormRefusal {
+        install("""
+                "prefill": [{"item": "allergyNote", "value": "FAKE none known", "when": {"derived": "noAllergy"}, "missing": "FAKE never shown"},
+                  {"item": "none", "value": {"missing": {"result": "allergies", "field": "textName"}}, "missing": "FAKE never shown"}],""");
+        assertThat(site.open(FORM, "new").initial()).isEqualTo(values("allergyNote", "FAKE none known", "none", "true"));
+        unavailable(denied);
+
+        OpenedForm opened = site.open(FORM, "new");
+
+        assertThat(opened.initial()).isEmpty();
+        assertThat(texts(opened)).containsExactly(denied
+                ? "Not filled in, because information that is needed is not available to you: FAKE allergies, FAKE none."
+                : "Not filled in, because information that is needed could not be read: FAKE allergies, FAKE none.");
+        assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).isEqualTo(values("note", "FAKE"));
+    }
+
+    @Test
+    void shouldNotOfferAnOlderReason_whenTheFirstOneIsUnknown() throws FormRefusal {
+        // The first prefill that applies decides. When nobody can tell whether it applies, the second one must not take its place.
+        install("""
+                "prefill": [{"item": "allergyNote", "value": "FAKE see the list", "when": {"not": {"derived": "noAllergy"}}}, {"item": "allergyNote", "value": "FAKE none known"}],""");
+        unavailable(false);
+        assertThat(site.open(FORM, "new").initial()).isEmpty();
+    }
+
+    @Test
+    void shouldNotOfferAChartValue_thatCouldNotBeRead() throws FormRefusal {
+        FormPlan plan = install("\"chartRefresh\": {\"mode\": \"offer\", \"items\": [{\"item\": \"none\", \"value\": {\"derived\": \"noAllergy\"}}]},");
+        site.existing(plan, values("none", "false"), Map.of());
+        assertThat(site.open(FORM, "1").chartRefresh()).hasSize(1);
+        unavailable(false);
+
+        OpenedForm opened = site.open(FORM, "1");
+
+        assertThat(opened.chartRefresh()).isEmpty();
+        assertThat(texts(opened)).containsExactly("Not compared with the chart, because information that is needed could not be read: FAKE none.");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"error", "confirm", "warning"})
+    void shouldAsk_whenACheckCannotBeCarriedOut(String severity) throws FormRefusal {
+        // With the list, no allergy is recorded, so a reason is needed. Without it nobody knows.
+        install("\"checks\": [{\"id\": \"known\", \"items\": [\"note\"], \"valid\": {\"derived\": \"noAllergy\"}, \"severity\": \"" + severity + "\", \"message\": \"FAKE known allergy\"}],");
+        unavailable(true);
+        Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
+        String text = "FAKE note was not checked, because information that the check needs is not available to you. Please check it yourself.";
+        if (severity.equals("warning")) {
+            assertThat(site.save(edit).notices()).containsExactly(new Notice("warning", text));
+            return;
+        }
+
+        FormRefusal refusal = site.refused(edit);
+
+        assertThat(refusal.issues()).containsExactly(new Issue("note", null, "unchecked:known", text, true));
+        // The confirmation of a finding is not a confirmation that nobody could look.
+        assertThat(site.refused(edit.accept("known")).issues()).hasSize(1);
+        site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE").accept("unchecked:known"));
+        assertThat(site.deliveries()).singleElement().satisfies(entry -> assertThat(entry.result()).isEqualTo("[{\"check\":\"unchecked:known\"}]"));
+        assertThat(site.save(edit(site.open(FORM, "new").token()).set("reason", "FAKE other question")).notices()).isEmpty();
+    }
+
+    @Test
+    void shouldNotClearAnAnswer_whenItsConditionIsUnknown() throws FormRefusal {
+        FormPlan plan = install("""
+                "dependencies": [{"items": ["reason"], "when": {"gt": [{"countRows": {"result": "allergies"}}, 0]}, "effect": "show", "otherwise": "clear"},
+                  {"items": ["weight"], "when": {"derived": "noAllergy"}, "effect": "require", "on": ["save", "complete"], "message": "FAKE weight is needed"}],""");
+        site.existing(plan, values("reason", "FAKE rash"), Map.of());
+        unavailable(false);
+
+        assertThat(site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE")).record().answers().values()).isEqualTo(values("reason", "FAKE rash", "note", "FAKE"));
+        // A new answer is neither cleared nor refused because of a condition that nobody knows.
+        assertThat(site.save(edit(site.open(FORM, "2").token()).set("reason", "FAKE hives")).record().answers().values()).containsEntry("reason", Answer.of("FAKE hives"));
+    }
+
+    @Test
+    void shouldPassTheReasonOn_toAnOperationThatNeedsTheResult() throws FormRefusal {
+        site.install(PlanReader.of(TEMPLATE.replace("EXTRA", "\"prefill\": [{\"item\": \"none\", \"value\": {\"eq\": [{\"countRows\": {\"result\": \"advice\"}}, 0]}}],").replace("\"operations\": {",
+                "\"operations\": {\"advice\": {\"operation\": \"fake.advice@1\", \"load\": \"open\", \"input\": {\"name\": {\"result\": \"allergies\", \"field\": \"textName\"}}}, "), "7".repeat(64)));
+        FakeOperation advice = site.reads("fake.advice@1", (_, _) -> OperationResult.ok(List.of()), Map.of("name", port(ValueType.TEXT, true)));
+        // Nothing to ask about: an empty list, and that is known.
+        assertThat(site.open(FORM, "new").initial()).isEqualTo(values("none", "true"));
+        unavailable(false);
+
+        OpenedForm opened = site.open(FORM, "new");
+
+        assertThat(opened.results().get("advice").state()).isEqualTo(State.FAILED);
+        assertThat(opened.initial()).isEmpty();
+        assertThat(advice.calls).isEmpty();
+    }
+
+    @Test
+    void shouldAskBeforeLeavingOutAnEntry_whenItsContentIsUnknown() throws FormRefusal {
+        install("""
+                "effects": [{"id": "task", "operation": "fake.task@1", "on": ["save"], "when": {"derived": "noAllergy"}, "input": {"text": {"item": "note"}}}],""");
+        site.writes("fake.task@1", Map.of("text", port(ValueType.TEXT, true)));
+        unavailable(true);
+        Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
+
+        assertThat(site.refused(edit).issues()).containsExactly(new Issue(null, null, "effect:task",
+                "An entry in the chart that belongs to this step (task) cannot be made, because information that it needs is not available to you. Confirm to save the form without it.", true));
+
+        SaveOutcome saved = site.save(edit.accept("effect:task"));
+        assertThat(saved.effects()).containsExactly(new SaveOutcome.EffectState("task", "skipped"));
+        assertThat(site.chart()).isEmpty();
+        assertThat(site.deliveries()).singleElement().satisfies(entry -> assertThat(entry.result()).isEqualTo("[{\"check\":\"effect:task\"}]"));
+    }
+
+    @Test
+    void shouldNotPrintUnsavedAnswers_whenACheckOfThePaperCannotBeCarriedOut() throws FormRefusal {
+        site.install(PlanReader.of(TEMPLATE.replace("EXTRA",
+                "\"checks\": [{\"id\": \"known\", \"items\": [\"dose\"], \"valid\": {\"derived\": \"noAllergy\"}, \"on\": [\"print\"], \"message\": \"FAKE known allergy\"}],")
+                .replaceFirst("\\{\"id\"", "{\"reports\": {\"reports\": {\"current\": {\"shows\": \"current\"}}}, \"id\""), "7".repeat(64)));
+        unavailable(false);
+        String token = site.open(FORM, "new").token();
+        var command = new ReportCommand(FORM, FakeClinic.PATIENT, null, null, token,
+                new io.github.carlos_emr.carlos.form.engine.store.AnswerPatch(values("dose", new BigDecimal("5")), Map.of()), "current", null);
+        assertThat(org.assertj.core.api.Assertions.catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.report(site.user, site.session, command)).issues())
+                .extracting(Issue::item).containsExactly("dose");
+        assertThat(site.printed).isEmpty();
+    }
+}

@@ -79,8 +79,9 @@ public class OperationRunner {
             var other = context.known().plan().behaviour().operations().get(name);
             if (other != null && other.onOpen()) load(other, context, call, results, waiting);
         }
-        if (use.when() != null && !Boolean.TRUE.equals(use.when().evaluate(context))) return;
-        results.put(use.name(), read(use, context, Map.of(), call));
+        OperationResult.State unknown = context.unavailable(use.when());
+        if (unknown == null && use.when() != null && !Boolean.TRUE.equals(use.when().evaluate(context))) return;
+        results.put(use.name(), unknown == null ? read(use, context, Map.of(), call) : unavailable(unknown, use, context));
         context.forgetDerived();
     }
 
@@ -98,22 +99,25 @@ public class OperationRunner {
         String language = context.known().language();
         try {
             FormOperation operation = find(use.operation(), language);
+            // An operation that needs the result of another one says the same as that one. It has not found nothing.
+            OperationResult.State unknown = unavailable(use.input(), arguments.keySet(), context);
+            if (unknown != null) return unavailable(unknown, use, context);
             var input = input(operation, use.input(), context, arguments);
             // Without what it needs there is nothing to look up. That is an empty result and not a failure.
             if (missing(operation, input) != null) return OperationResult.ok(List.of());
-            if (!isAllowed(operation, call.user(), call.demographicNo())) return unavailable(OperationResult.State.DENIED, use, context, "operation.denied");
+            if (!isAllowed(operation, call.user(), call.demographicNo())) return unavailable(OperationResult.State.DENIED, use, context);
             OperationResult result = operation.execute(call, input);
             if (result.state() == OperationResult.State.OK || result.message() != null && use.unavailable() == null) return result;
-            return unavailable(result.state(), use, context, result.state() == OperationResult.State.DENIED ? "operation.denied" : "operation.failed");
+            return unavailable(result.state(), use, context);
         } catch (OperationFailure failure) {
             return use.unavailable() == null ? new OperationResult(OperationResult.State.FAILED, List.of(), failure.getMessage())
-                    : unavailable(OperationResult.State.FAILED, use, context, null);
+                    : unavailable(OperationResult.State.FAILED, use, context);
         } catch (SecurityException _) {
-            return unavailable(OperationResult.State.DENIED, use, context, "operation.denied");
+            return unavailable(OperationResult.State.DENIED, use, context);
         } catch (RuntimeException failure) {
             // The message of a database error can quote chart data.
             MiscUtils.getLogger().error("Form operation {} failed: {}", use.operation(), failure.getClass().getName());
-            return unavailable(OperationResult.State.FAILED, use, context, "operation.failed");
+            return unavailable(OperationResult.State.FAILED, use, context);
         }
     }
 
@@ -129,6 +133,11 @@ public class OperationRunner {
             FormOperation operation = find(id, language);
             if (!isAllowed(operation, call.user(), call.demographicNo())) {
                 throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
+            }
+            for (var each : bound.entrySet()) {
+                if (unavailable(Map.of(each.getKey(), each.getValue()), arguments.keySet(), context) != null) {
+                    throw new OperationFailure(messages.engine(language, "operation.incomplete", each.getKey()));
+                }
             }
             var input = input(operation, bound, scope, arguments);
             String missing = missing(operation, input);
@@ -149,9 +158,28 @@ public class OperationRunner {
         return operation.privileges().stream().allMatch(needed -> security.hasPrivilege(user, needed.object(), needed.right(), demographicNo));
     }
 
-    private OperationResult unavailable(OperationResult.State state, Behaviour.OperationUse use, FormContext context, String key) {
+    /** State of another operation whose result is an input, null when every input is known. */
+    private static OperationResult.State unavailable(Map<String, Object> bound, Set<String> replaced, FormContext context) {
+        OperationResult.State found = null;
+        for (var each : bound.entrySet()) {
+            if (replaced.contains(each.getKey())) continue;
+            OperationResult.State state = each.getValue() instanceof Expression expression ? context.unavailable(expression)
+                    : each.getValue() instanceof Map<?, ?> nested ? unavailable(texts(nested), Set.of(), context) : null;
+            if (state == OperationResult.State.FAILED) return state;
+            if (state != null) found = state;
+        }
+        return found;
+    }
+
+    private static Map<String, Object> texts(Map<?, ?> nested) {
+        var plain = new LinkedHashMap<String, Object>();
+        nested.forEach((key, value) -> plain.put(String.valueOf(key), value));
+        return plain;
+    }
+
+    private OperationResult unavailable(OperationResult.State state, Behaviour.OperationUse use, FormContext context) {
         String language = context.known().language();
-        String text = use.unavailable() == null ? messages.engine(language, key) : messages.text(context.known().plan(), language, use.unavailable(), context);
+        String text = use.unavailable() == null ? messages.engine(language, state == OperationResult.State.DENIED ? "operation.denied" : "operation.failed") : messages.text(context.known().plan(), language, use.unavailable(), context);
         return new OperationResult(state, List.of(), text);
     }
 
@@ -162,9 +190,7 @@ public class OperationRunner {
             FormOperation.Port port = port(operation.input(), argument.getKey());
             // The browser only fills ports that take an expression. A fixed one belongs to the package.
             if (port == null || port.fixed()) throw new IllegalArgumentException("Operation " + operation.id() + " has no such input");
-            Object value = convert(port.type(), argument.getValue());
-            if (value == null) input.remove(argument.getKey());
-            else input.put(argument.getKey(), value);
+            input.put(argument.getKey(), argument.getValue() instanceof String text && text.isEmpty() ? null : convert(port.type(), argument.getValue()));
         }
         return input;
     }
@@ -175,9 +201,9 @@ public class OperationRunner {
             nested.forEach((key, value) -> bind(operation, name + '.' + key, value, context, input));
             return;
         }
-        Object value = bound instanceof Expression expression ? expression.evaluate(context)
-                : convert(port == null ? null : port.type(), bound instanceof JsonNode json ? JSON.convertValue(json, Object.class) : bound);
-        if (value != null) input.put(name, value);
+        // An input without a value stays in the map. It is not the same as one that the package does not give.
+        input.put(name, bound instanceof Expression expression ? expression.evaluate(context)
+                : convert(port == null ? null : port.type(), bound instanceof JsonNode json ? JSON.convertValue(json, Object.class) : bound));
     }
 
     private static FormOperation.Port port(Map<String, FormOperation.Port> ports, String name) {
@@ -198,7 +224,7 @@ public class OperationRunner {
         if (type.isList()) return plain instanceof List<?> list ? list.stream().map(each -> convert(type.element(), each)).toList() : null;
         String text = plain instanceof String string ? string : null;
         return switch (type) {
-            case TEXT -> text == null ? Values.text(plain) : text.isEmpty() ? null : text;
+            case TEXT -> text == null ? Values.text(plain) : text;
             case DECIMAL -> plain instanceof Number number ? new BigDecimal(number.toString()) : text == null ? null : Values.number(text);
             case BOOLEAN -> plain instanceof Boolean ? plain : null;
             case DATE -> plain instanceof LocalDate ? plain : text == null ? null : Values.date(text, "year-first");

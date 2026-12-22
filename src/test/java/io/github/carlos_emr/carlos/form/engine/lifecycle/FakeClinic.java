@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Provider;
@@ -152,7 +153,14 @@ final class FakeClinic {
 
         @Override
         protected void doCommit(DefaultTransactionStatus status) {
-            committed++;
+            if (commitFailure == null) {
+                committed++;
+                return;
+            }
+            RuntimeException failure = commitFailure;
+            commitFailure = null;
+            if (!committedAnyway) tables = before;
+            throw failure;
         }
 
         @Override
@@ -167,6 +175,7 @@ final class FakeClinic {
     final MockHttpSession session = new MockHttpSession();
     final List<ReportRequest> printed = new ArrayList<>();
     final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
+    final ProviderDao providers = mock(ProviderDao.class);
     final MovableClock clock = new MovableClock();
     LoggedInInfo user = user("101", 11);
     Tables tables = new Tables();
@@ -175,6 +184,10 @@ final class FakeClinic {
     int isolation;
     /** Thrown by the next append after it has written. */
     RuntimeException failAfterAppend;
+    /** Thrown once by the next commit. */
+    RuntimeException commitFailure;
+    /** Whether the database has carried out that commit although nobody was told. */
+    boolean committedAnyway;
     /** Thrown when the receipt is written. */
     RuntimeException failOnReceipt;
     /** Patient whose forms {@link #open} opens. */
@@ -194,13 +207,14 @@ final class FakeClinic {
         when(forms.security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenAnswer(call ->
                 forms.grants.contains(call.getArgument(1) + ":" + call.getArgument(2)) && !forms.locked.contains(Integer.valueOf(call.<String>getArgument(3))));
         when(forms.security.isAllowedAccessToPatientRecord(any(), anyInt())).thenAnswer(call -> !forms.locked.contains(call.<Integer>getArgument(1)));
+        when(providers.getProviderName(anyString())).thenAnswer(call -> "FAKE Dr " + call.getArgument(0));
         var messages = new MessageComposer();
         var evaluator = new PlanEvaluator(messages);
         var availability = new FormAvailability(forms, stores.backends());
-        var records = new RecordLoader(forms, availability, forms.access(), forms.history(availability, stores.directory()), stores.directory(), stores.backends(), forms.security, messages);
+        var records = new RecordLoader(forms, availability, forms.access(), forms.history(availability, stores.directory()), stores.directory(), stores.backends(), forms.security, providers, messages);
         var runner = new OperationRunner(new Catalogue(), forms.security, messages);
         var drafts = proxy(new DraftService(stores.drafts(), records, messages, clock));
-        var opener = new RecordOpener(records, new Facts(), runner, new Catalogue(), evaluator, drafts, appointments, messages, clock);
+        var opener = new RecordOpener(records, new Facts(), runner, new Catalogue(), evaluator, drafts, appointments, stores.deliveries(), messages, clock);
         var edits = new EditResolver(evaluator, messages);
         var saves = proxy(new SaveService(records, edits, evaluator, runner, stores.ledger(), stores.drafts(), stores.deliveries(), messages, clock));
         var invocations = proxy(new InvocationService(records, runner, stores.ledger(), stores.deliveries(), messages));
@@ -295,6 +309,13 @@ final class FakeClinic {
         return new Backend().store(plan, PATIENT, null, new Answers(values, rows), "101", plan.manifest()).ref();
     }
 
+    /** A record in a table of the earlier program. */
+    void inSource(String source, int id, Map<String, Answer> values) {
+        var ref = new RecordRef(source, id);
+        LocalDateTime day = LocalDateTime.parse("2020-01-02T09:00:00");
+        tables.records.put(ref, new StoredRecord(ref, PATIENT, "101", day, day, null, "oscar", new Answers(values, Map.of()), List.of(), "print-" + source + id, true, false, null));
+    }
+
     /** Builds one save request. */
     static final class Edit {
         private final String token;
@@ -305,6 +326,7 @@ final class FakeClinic {
         private String submission = "save";
         private String page;
         private boolean timed;
+        private boolean keepDraft;
         String receipt = UUID.randomUUID().toString();
 
         private Edit(String token) {
@@ -347,6 +369,11 @@ final class FakeClinic {
             return this;
         }
 
+        Edit keepDraft() {
+            keepDraft = true;
+            return this;
+        }
+
         Edit receipt(String id) {
             receipt = id;
             return this;
@@ -357,7 +384,7 @@ final class FakeClinic {
         }
 
         SaveRequest request() {
-            return new SaveRequest(token, receipt, submission, page, patch(), Set.copyOf(accepted), Set.copyOf(refresh), timed);
+            return new SaveRequest(token, receipt, submission, page, patch(), Set.copyOf(accepted), Set.copyOf(refresh), timed, keepDraft);
         }
     }
 
@@ -493,6 +520,12 @@ final class FakeClinic {
         @Override
         public List<Delivery> find(UUID receipt) {
             return tables.deliveries.stream().filter(delivery -> delivery.receipt().equals(receipt)).toList();
+        }
+
+        @Override
+        public Optional<Delivery> find(int demographicNo, RecordRef record, String effect) {
+            return tables.deliveries.stream().filter(delivery -> delivery.demographicNo() == demographicNo && record.equals(delivery.record())
+                    && effect.equals(delivery.effect())).reduce((_, second) -> second);
         }
 
         @Override

@@ -20,14 +20,15 @@
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
-import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.AnswerState.Place;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.ChartChange;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.OfferedDraft;
 import io.github.carlos_emr.carlos.form.engine.operation.FactSource;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationContext;
@@ -37,18 +38,21 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
-import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.DeliveryStore;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -70,17 +74,18 @@ public class RecordOpener {
     private final PlanEvaluator evaluator;
     private final DraftService drafts;
     private final OscarAppointmentDao appointments;
+    private final DeliveryStore deliveries;
     private final MessageComposer messages;
     private final Clock clock;
 
     @Autowired
     public RecordOpener(RecordLoader records, FactSource facts, OperationRunner operations, OperationCatalogue catalogue, PlanEvaluator evaluator,
-                        DraftService drafts, OscarAppointmentDao appointments, MessageComposer messages) {
-        this(records, facts, operations, catalogue, evaluator, drafts, appointments, messages, Clock.systemDefaultZone());
+                        DraftService drafts, OscarAppointmentDao appointments, DeliveryStore deliveries, MessageComposer messages) {
+        this(records, facts, operations, catalogue, evaluator, drafts, appointments, deliveries, messages, Clock.systemDefaultZone());
     }
 
     RecordOpener(RecordLoader records, FactSource facts, OperationRunner operations, OperationCatalogue catalogue, PlanEvaluator evaluator,
-                 DraftService drafts, OscarAppointmentDao appointments, MessageComposer messages, Clock clock) {
+                 DraftService drafts, OscarAppointmentDao appointments, DeliveryStore deliveries, MessageComposer messages, Clock clock) {
         this.records = records;
         this.facts = facts;
         this.operations = operations;
@@ -88,12 +93,13 @@ public class RecordOpener {
         this.evaluator = evaluator;
         this.drafts = drafts;
         this.appointments = appointments;
+        this.deliveries = deliveries;
         this.messages = messages;
         this.clock = clock;
     }
 
     /** @param editable the user can save this record now */
-    record Opened(Opening opening, boolean editable, List<ChartChange> changes, List<Notice> notices, AnswerPatch draft, Map<String, String> links) { }
+    record Opened(Opening opening, boolean editable, List<ChartChange> changes, List<Notice> notices, OfferedDraft draft, Map<String, String> links) { }
 
     Opened open(LoggedInInfo user, OpenRequest request) throws FormRefusal {
         records.requireAccess(user, request.demographicNo(), "r");
@@ -103,56 +109,76 @@ public class RecordOpener {
         StoredRecord record = loaded.record();
         String language = messages.language(plan, user.getLocale());
         if (loaded.problem() != null) notices.add(new Notice("warning", loaded.problem()));
-        boolean editable = !request.readOnly() && loaded.writable() && (record == null
+        Optional<RecordLoader.Newer> newer = records.newer(user, plan, request.demographicNo(), record);
+        // An older revision of the same record is history. In a mapped source it can be a record of its own, so it stays editable there.
+        boolean history = newer.isPresent() && !RecordLoader.isMapped(plan);
+        boolean editable = !request.readOnly() && loaded.writable() && !history && (record == null
                 || !record.readOnly() && !plan.behaviour().lifecycle().readOnlyAfterSave());
         if (!editable && !request.readOnly() && record == null) throw records.denied(user);
 
-        Registration.Entry entry = entry(plan, request.entry(), language);
+        // Nobody knows from which entry a saved record was made. The values of another one would show and print it wrongly.
+        Registration.Entry entry = record != null && request.entry() == null ? null : entry(plan, request.entry(), language);
         LaunchParameters parameters = LaunchParameters.accept(plan, entry, request.parameters() == null ? Map.of() : request.parameters());
         if (!parameters.refused().isEmpty()) warn(notices, language, "notice.parameters");
         RecordRef newest = records.newest(plan, request.demographicNo(), record);
-        if (record != null && !record.ref().equals(newest)) warn(notices, language, "notice.older");
+        newer.ifPresent(found -> notices.add(new Notice("warning", found.sentence(messages, language, history ? "notice.older" : "notice.newer"), found.url())));
         DraftService.Offer draft = editable ? drafts.offer(Editors.account(user), plan, language, request.demographicNo(), record) : null;
         if (draft != null && draft.notice() != null) notices.add(new Notice("warning", draft.notice()));
 
-        var base = new Opening(plan, request.entry() == null && record != null ? null : entry == null ? null : entry.id(), page(plan, entry, request.page()),
-                request.demographicNo(), appointment(request), LocalDate.now(clock), clock.getZone(), language, parameters.values(), record, newest,
-                Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(), draft == null ? null : draft.old());
+        var base = new Opening(plan, entry == null ? null : entry.id(), page(plan, entry, request.page()), request.demographicNo(), appointment(request),
+                LocalDate.now(clock), clock.getZone(), language, parameters.values(), !editable, record, newest, outdated(plan, record),
+                records.backend(plan).unavailable(plan), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(), Set.of(),
+                draft == null ? null : new Opening.OfferedDraft(draft.base()), null);
         // Operations and facts know the record, so one that is meant for a new record cannot replace what this one holds.
         OperationContext call = base.call(user, null, null);
         Map<String, Object> chart = facts.read(call, PlanIndex.of(plan).facts());
         var filling = new Filling(base, chart, call, notices);
         filling.run(editable || record == null, editable && record != null);
         Opening opening = filling.opening();
-        var hidden = evaluator.hidden(new FormContext(opening.known(null, opening.page(), new WorkLimit()), new AnswerState(opening.shown())));
+        var hidden = evaluator.hidden(new FormContext(opening.known(opening.page(), new WorkLimit()), new AnswerState(opening.shown())));
         if (!hidden.isEmpty()) {
             notices.add(new Notice("info", messages.engine(language, "notice.hidden", messages.questions(plan, language, hidden))));
         }
-        return new Opened(opening, editable, filling.changes, List.copyOf(notices), draft == null ? null : draft.patch(), links(opening, call));
+        var offered = draft == null || draft.patch().isEmpty() ? null
+                : new OfferedDraft(draft.patch(), draft.saved(), DraftService.page(plan, draft.patch()), draft.notice() != null);
+        return new Opened(opening, editable, filling.changes, List.copyOf(notices), offered, links(opening, call));
+    }
+
+    /** Results that the clinician accepted at the last save although they do not belong to the answers beside them. */
+    private Map<Place, OperationResult.State> outdated(FormPlan plan, StoredRecord record) {
+        if (record == null) return Map.of();
+        var found = new LinkedHashMap<Place, OperationResult.State>();
+        deliveries.find(record.demographicNo(), record.ref(), Evidence.EFFECT).map(entry -> Evidence.read(entry.result()).outdated()).orElse(Map.of())
+                .forEach((place, state) -> {
+                    Question question = plan.questions().get(place.item());
+                    if (question != null && (question.group() == null) == (place.row() == null)) found.put(place, state);
+                });
+        return found;
     }
 
     private RecordLoader.Loaded find(LoggedInInfo user, OpenRequest request, List<Notice> notices) throws FormRefusal {
         String wanted = request.record();
-        if (wanted != null && !"new".equals(wanted) && !"latest".equals(wanted)) {
+        if (wanted != null && !Set.of("new", "latest", "latestOrNew").contains(wanted)) {
             if (!NUMBER.matcher(wanted).matches() || Long.parseLong(wanted) > Integer.MAX_VALUE) throw records.notFound(user);
             return records.load(user, request.demographicNo(), request.formId(), request.source(), Integer.parseInt(wanted));
         }
         RecordLoader.Loaded fresh = "latest".equals(wanted) ? null : records.forNewRecord(user, request.demographicNo(), request.formId());
-        if (fresh != null && ("new".equals(wanted) || !fresh.plan().registration().longitudinal())) return fresh;
-        Optional<HistoryEntry> latest = records.latest(user, request.demographicNo(), request.formId());
-        if (latest.isEmpty()) {
+        if (fresh != null && ("new".equals(wanted) || wanted == null && !fresh.plan().registration().longitudinal())) return fresh;
+        RecordLoader.Latest latest = records.latest(user, request.demographicNo(), request.formId());
+        String language = RecordLoader.language(user);
+        // The records of a merged chart belong to its own number and are opened from there. They never take the place of the patient's own.
+        if (latest.merged() != null) {
+            if (latest.own() == null && fresh == null) throw new FormRefusal(Code.NOT_FOUND, messages.engine(language, "notice.merged"));
+            LocalDateTime edited = latest.merged().edited();
+            notices.add(new Notice("warning", latest.own() == null || edited == null ? messages.engine(language, "notice.merged")
+                    : messages.engine(language, "notice.mergedNewer", edited.toLocalDate()), latest.merged().url()));
+        }
+        HistoryEntry entry = latest.own();
+        if (entry == null) {
             if (fresh == null) throw records.notFound(user);
             return fresh;
         }
-        HistoryEntry entry = latest.get();
         if (entry.problem() != null) throw new FormRefusal(Code.UNAVAILABLE, entry.problem().clinical());
-        // The records of a merged chart belong to its own number and are opened from the list.
-        if (entry.demographicNo() != request.demographicNo()) {
-            String language = RecordLoader.language(user);
-            if (fresh == null) throw new FormRefusal(Code.NOT_FOUND, messages.engine(language, "notice.merged"));
-            warn(notices, language, "notice.merged");
-            return fresh;
-        }
         return records.load(user, request.demographicNo(), request.formId(), entry.ref().source(), entry.ref().id());
     }
 
@@ -177,7 +203,7 @@ public class RecordOpener {
     }
 
     private Map<String, String> links(Opening opening, OperationContext call) {
-        var context = new FormContext(opening.known(null, opening.page(), new WorkLimit()), new AnswerState(opening.shown()));
+        var context = new FormContext(opening.known(opening.page(), new WorkLimit()), new AnswerState(opening.shown()));
         var links = new LinkedHashMap<String, String>();
         opening.plan().behaviour().links().forEach((name, link) -> {
             var with = new HashMap<String, Object>();
@@ -186,8 +212,8 @@ public class RecordOpener {
                 with.put("path", link.asset());
             }
             link.with().forEach((parameter, value) -> {
-                Object evaluated = value.evaluate(context);
-                if (evaluated != null) with.put(parameter, evaluated);
+                // A value that is missing stays in the list: the address must not lead to something more general.
+                with.put(parameter, context.unavailable(value) == null ? value.evaluate(context) : null);
             });
             try {
                 catalogue.url(link.to(), with, call).ifPresent(url -> links.put(name, url));
@@ -214,6 +240,11 @@ public class RecordOpener {
         private final Map<String, String> waiting = new HashMap<>();
         private final Map<String, Answer> refresh = new LinkedHashMap<>();
         private final List<ChartChange> changes = new ArrayList<>();
+        private final Map<Place, OperationResult.State> outdated;
+        /** Questions that stay empty because chart information behind them could not be read, by its state. */
+        private final Map<OperationResult.State, Set<String>> unknown = new EnumMap<>(OperationResult.State.class);
+        private final Set<String> shortened = new LinkedHashSet<>();
+        private final Set<String> leftOut = new LinkedHashSet<>();
         private final WorkLimit limit = new WorkLimit();
         private final AnswerState state;
         private Map<String, Answer> initial = Map.of();
@@ -225,6 +256,7 @@ public class RecordOpener {
             this.call = call;
             this.notices = notices;
             this.state = new AnswerState(base.stored());
+            this.outdated = new LinkedHashMap<>(base.outdated());
         }
 
         private void run(boolean fill, boolean compareWithChart) {
@@ -233,10 +265,14 @@ public class RecordOpener {
             if (fill) prefill(item -> !late.contains(item));
             operations.load(context(state), call, results);
             if (fill) prefill(late::contains);
+            tell("notice.prefill.");
+            tellLengths();
             if (fill) calculate();
+            if (compareWithChart) recalculate();
             if (compareWithChart) {
                 live();
                 compare();
+                tell("notice.compare.");
             }
             var shown = new LinkedHashMap<String, Answer>();
             state.answers().values().forEach((item, answer) -> {
@@ -246,14 +282,30 @@ public class RecordOpener {
         }
 
         private Opening opening() {
-            return new Opening(plan, base.entry(), base.page(), base.demographicNo(), base.appointmentNo(), base.day(), base.zone(), base.language(),
-                    base.parameters(), base.record(), base.newest(), initial, waiting, chart, results, refresh, Set.of(), base.draft());
+            return base.filled(chart, results, outdated, initial, waiting, refresh);
         }
 
         private FormContext context(AnswerState answers) {
             // The results are read through this map, so an operation sees those that were loaded before it.
             return new FormContext(new FormContext.Known(plan, base.stored(), chart, results, base.parameters(),
-                    FormContext.record(base.record(), false, base.page()), null, base.zone(), base.language(), limit), answers);
+                    FormContext.record(base.record(), base.readOnly(), base.page()), null, base.zone(), base.language(), limit), answers);
+        }
+
+        /** One sentence for each reason, so that nobody takes an empty question for an empty chart. */
+        private void tell(String key) {
+            unknown.forEach((state, items) -> warn(notices, base.language(), key + PlanEvaluator.name(state), messages.questions(plan, base.language(), items)));
+            unknown.clear();
+        }
+
+        /** Nothing from the chart is cut or left out without a word. */
+        private void tellLengths() {
+            if (!shortened.isEmpty()) warn(notices, base.language(), "notice.chartCut", messages.questions(plan, base.language(), shortened));
+            if (!leftOut.isEmpty()) warn(notices, base.language(), "notice.chartLeftOut", messages.questions(plan, base.language(), leftOut));
+        }
+
+        private boolean isUnknown(String item, OperationResult.State state) {
+            if (state != null) unknown.computeIfAbsent(state, _ -> new LinkedHashSet<>()).add(item);
+            return state != null;
         }
 
         /** Questions that have a prefill made of the result of an operation. */
@@ -271,18 +323,20 @@ public class RecordOpener {
 
         /**
          * A new record takes every prefill. A saved record only takes those of a page that nobody has filled in yet.
-         * The first one that applies to a question decides.
+         * The first one that applies to a question decides. When nobody can tell whether it applies, no later one takes its place.
          */
         private void prefill(Predicate<String> now) {
             Set<String> open = openPages();
             var decided = new HashSet<String>();
-            EvaluationContext context = context(state);
+            FormContext context = context(state);
             for (Behaviour.Prefill prefill : plan.behaviour().prefill()) {
                 Question question = plan.questions().get(prefill.item());
-                if (question.group() != null || !now.test(prefill.item()) || decided.contains(prefill.item())) continue;
+                if (base.unavailable().contains(prefill.item()) || question.group() != null || !now.test(prefill.item()) || decided.contains(prefill.item())) continue;
                 if (base.record() != null && !("page".equals(prefill.record()) && open.contains(question.page()))) continue;
-                if (prefill.when() != null && !Boolean.TRUE.equals(prefill.when().evaluate(context))) continue;
+                OperationResult.State missing = context.unavailable(prefill.when());
+                if (missing == null && prefill.when() != null && !Boolean.TRUE.equals(prefill.when().evaluate(context))) continue;
                 decided.add(prefill.item());
+                if (isUnknown(prefill.item(), missing != null ? missing : context.unavailable(prefill.value()))) continue;
                 Object value = prefill.value().evaluate(context);
                 if (value == null) {
                     if (prefill.missing() != null) notices.add(new Notice("warning", messages.text(plan, base.language(), prefill.missing(), context)));
@@ -319,9 +373,18 @@ public class RecordOpener {
             int limit = question.maxLength();
             String text = answer.text();
             return switch (overflow == null ? "refuse" : overflow) {
-                case "cut" -> Answer.of(text.substring(0, text.offsetByCodePoints(0, limit)));
-                case "ellipsis" -> Answer.of(text.substring(0, text.offsetByCodePoints(0, limit - 1)) + ELLIPSIS);
-                case "blank" -> null;
+                case "cut" -> {
+                    shortened.add(question.linkId());
+                    yield Answer.of(text.substring(0, text.offsetByCodePoints(0, limit)));
+                }
+                case "ellipsis" -> {
+                    shortened.add(question.linkId());
+                    yield Answer.of(text.substring(0, text.offsetByCodePoints(0, limit - 1)) + ELLIPSIS);
+                }
+                case "blank" -> {
+                    leftOut.add(question.linkId());
+                    yield null;
+                }
                 default -> {
                     // Shown in full. The save refuses it until the clinician has decided what to leave out.
                     warn(notices, base.language(), "notice.chartTooLong", name, limit, AnswerValues.length(text));
@@ -336,7 +399,7 @@ public class RecordOpener {
             if (base.record() == null) {
                 evaluator.settle(Evaluation.ofNewRecord(context(new AnswerState(Answers.EMPTY)), context(filled)));
             } else {
-                evaluator.settle(new Evaluation(context(new AnswerState(base.stored())), context(filled), Map.of(), Set.of()));
+                evaluator.settle(new Evaluation(context(new AnswerState(base.stored())), context(filled), Map.of(), Set.of(), Map.of()));
             }
             if (base.record() == null) {
                 filled.answers().values().forEach(state::set);
@@ -354,11 +417,39 @@ public class RecordOpener {
             }
         }
 
+        /**
+         * A result that did not belong to its answers and can be calculated again now. It becomes a suggestion, because opening
+         * a record does not change what was recorded. When it is the same as before, nothing is wrong with it any more.
+         */
+        private void recalculate() {
+            if (outdated.isEmpty()) return;
+            for (String item : plan.behaviour().order()) {
+                Behaviour.Calculation calculation = plan.behaviour().calculations().get(item);
+                Place place = Place.of(item);
+                if (calculation == null || !calculation.automatic() || !outdated.containsKey(place)) continue;
+                FormContext context = context(state);
+                // A result that was made of this one waits for it.
+                var known = context.unavailable(calculation.value(), source -> waiting.containsKey(source.name()) ? null
+                        : outdated.entrySet().stream().filter(each -> each.getKey().item().equals(source.name())).map(Map.Entry::getValue).findFirst().orElse(null));
+                Object value = known == null ? calculation.value().evaluate(context) : null;
+                if (value == null) continue;
+                Question question = plan.questions().get(item);
+                Answer answer = AnswerValues.answer(question, value);
+                if (AnswerValues.broken(question, answer) != null) continue;
+                if (AnswerValues.sameValue(question, base.stored().values().get(item), answer)) {
+                    outdated.remove(place);
+                } else {
+                    state.set(item, answer);
+                    waiting.put(item, "");
+                }
+            }
+        }
+
         /** The chart value replaces the copy in the record when the form is saved. A failed read is not an empty chart. */
         private void live() {
-            EvaluationContext context = context(state);
+            FormContext context = context(state);
             plan.behaviour().live().forEach((item, expression) -> {
-                if (isUnavailable(expression)) return;
+                if (context.unavailable(expression) != null) return;
                 Question question = plan.questions().get(item);
                 Object value = expression.evaluate(context);
                 Answer answer = value == null ? Answer.NULL : fitting(question, AnswerValues.answer(question, value), null);
@@ -369,9 +460,10 @@ public class RecordOpener {
         private void compare() {
             Behaviour.ChartRefresh offered = plan.behaviour().chartRefresh();
             if (offered == null) return;
-            EvaluationContext context = context(state);
+            FormContext context = context(state);
             for (Behaviour.RefreshItem each : offered.items()) {
                 Question question = plan.questions().get(each.item());
+                if (base.unavailable().contains(each.item()) || isUnknown(each.item(), context.unavailable(each.value()))) continue;
                 Object value = each.value().evaluate(context);
                 // Nothing in the chart is no reason to offer to erase what was recorded.
                 if (value == null) continue;
@@ -380,18 +472,10 @@ public class RecordOpener {
                 String label = each.label() == null ? messages.question(plan, base.language(), each.item(), 0)
                         : messages.text(plan, base.language(), each.label(), context);
                 changes.add(new ChartChange(each.item(), label, messages.answer(question, base.language(), state.get(each.item())),
-                        messages.answer(question, base.language(), answer)));
+                        messages.answer(question, base.language(), answer), answer));
                 // A warning only informs. The clinician changes the answer by hand.
                 if (!"warn".equals(offered.mode())) refresh.put(each.item(), answer);
             }
-        }
-
-        private boolean isUnavailable(Expression expression) {
-            return expression.references().stream().anyMatch(reference -> switch (reference.kind()) {
-                case RESULT -> results.containsKey(reference.name()) && results.get(reference.name()).state() != OperationResult.State.OK;
-                case DERIVED -> isUnavailable(plan.behaviour().derived().get(reference.name()));
-                default -> false;
-            });
         }
     }
 }

@@ -61,7 +61,7 @@ public class ReportService {
                 Map.of(), true)).opening();
         if (opening.record() == null) throw records.notFound(user);
         Reports.Report report = report(opening, command);
-        return render(opening, report, command.selection(), new FormContext(opening.known(null, null, new WorkLimit()), new AnswerState(opening.stored())), false);
+        return render(opening, report, command.selection(), new FormContext(opening.known(null, new WorkLimit()), new AnswerState(opening.stored())), false);
     }
 
     byte[] unsaved(LoggedInInfo user, Editor editor, ReportCommand command) throws FormRefusal {
@@ -69,17 +69,24 @@ public class ReportService {
         // The address and the editor must be the same form and patient.
         if (!opening.plan().id().equals(command.formId()) || opening.demographicNo() != command.demographicNo()) throw records.notFound(user);
         records.requireAccess(user, opening.demographicNo(), "r");
+        if (!records.mayRead(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
         Reports.Report report = report(opening, command);
-        var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), List.of(), null, null);
+        var resolved = edits.resolve(opening, command.patch() == null ? AnswerPatch.NONE : command.patch(), List.of(), null);
         var answers = resolved.work().current().answers().answers();
         boolean unsaved = opening.record() == null || !answers.equals(opening.stored());
         if (unsaved && !report.showsUnsaved()) throw refusal(opening, "refusal.reportUnsaved", List.of());
+        // A withdrawn release still prints what was saved with it, but no new paper is made with it.
+        if (unsaved) records.requireUsable(opening.plan(), user, opening.language());
         var issues = new ArrayList<>(resolved.issues());
         issues.addAll(evaluator.verifyValues(resolved.work(), opening.stored(), answers));
-        issues.addAll(evaluator.verifyRequired(resolved.work(), PRINT));
-        issues.addAll(evaluator.check(resolved.work(), PRINT).errors());
-        // Paper cannot show that a result does not belong to the answers beside it.
-        evaluator.unresolved(resolved.work()).forEach(issue -> issues.add(new Issue(issue.item(), issue.row(), issue.check(), issue.message(), false)));
+        // Nobody can confirm anything on paper. So nothing is printed as long as it is not known whether it is right.
+        var open = new ArrayList<Issue>();
+        issues.addAll(evaluator.verifyRequired(resolved.work(), PRINT, opening.unavailable(), open));
+        PlanEvaluator.Findings findings = evaluator.check(resolved.work(), resolved.window(), PRINT);
+        issues.addAll(findings.errors());
+        findings.questions().stream().filter(question -> question.check().startsWith(PlanEvaluator.UNCHECKED)).forEach(open::add);
+        open.addAll(evaluator.unresolved(resolved.work()));
+        open.forEach(issue -> issues.add(new Issue(issue.item(), issue.row(), issue.check(), issue.message(), false)));
         if (!issues.isEmpty()) throw refusal(opening, "refusal.report", issues);
         return render(opening, report, command.selection(), resolved.work().current(), unsaved);
     }

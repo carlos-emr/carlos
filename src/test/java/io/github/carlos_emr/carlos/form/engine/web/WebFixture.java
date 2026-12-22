@@ -131,7 +131,8 @@ final class WebFixture {
     }
 
     static OpenedForm opened(FormPlan plan, StoredRecord record) {
-        return new OpenedForm(plan, "visit", "first", PATIENT, record, Map.of("note", Answer.of("FAKE prefill")), "editor-token", Map.of(), Map.of(), Map.of(),
+        return new OpenedForm(plan, "visit", "first", PATIENT, record, Map.of("note", Answer.of("FAKE prefill")), Map.of(), List.of(), Set.of(), "editor-token", null,
+                Map.of(), Map.of(), Map.of(),
                 Map.of(), List.of(), List.of(), null, LocalDate.of(2026, 1, 31), ZONE, "en");
     }
 

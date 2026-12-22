@@ -29,9 +29,9 @@ public final class FormRefusal extends Exception {
     private final Code code;
     private final transient List<Issue> issues;
 
-    /** Reason with its HTTP status. */
+    /** Reason with its HTTP status. {@code UNCERTAIN}: nobody knows whether it was carried out, so the same receipt has to be sent again. */
     public enum Code {
-        INVALID(400), DENIED(403), NOT_FOUND(404), STALE(409), CONFLICT(409), CHECK(422), REPORT(422), UNAVAILABLE(503);
+        INVALID(400), DENIED(403), NOT_FOUND(404), STALE(409), CONFLICT(409), CHECK(422), REPORT(422), UNCERTAIN(500), UNAVAILABLE(503);
         private final int status;
 
         Code(int status) {

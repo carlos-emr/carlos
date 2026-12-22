@@ -30,7 +30,8 @@ import java.util.regex.Pattern;
 /**
  * Launch parameters that a form declares. Everything else in an address is ignored.
  *
- * @param values accepted parameters with those of the chosen entry, which the address cannot change
+ * @param values accepted parameters with those of the chosen entry, which the address cannot change. Each value has one
+ *        spelling, so that the browser reads the same from it: {@code true}, {@code 2026-01-05}
  * @param refused declared parameters whose value was not accepted
  */
 record LaunchParameters(Map<String, String> values, List<String> refused) {
@@ -44,7 +45,7 @@ record LaunchParameters(Map<String, String> values, List<String> refused) {
             String fixed = entry == null ? null : entry.parameters().get(name);
             String text = fixed != null ? fixed : sent.get(name);
             if (text == null || text.isEmpty()) return;
-            if (isValid(declared, text)) values.put(name, text);
+            if (isValid(declared, text)) values.put(name, Values.text(value(declared, text)));
             else refused.add(name);
         });
         return new LaunchParameters(Map.copyOf(values), List.copyOf(refused));

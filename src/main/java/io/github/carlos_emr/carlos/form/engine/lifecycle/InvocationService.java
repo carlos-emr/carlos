@@ -40,6 +40,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
@@ -79,6 +80,7 @@ public class InvocationService {
 
     OperationResult read(LoggedInInfo user, Opening opening, Behaviour.OperationUse use, Map<String, Object> arguments) throws FormRefusal {
         records.requireAccess(user, opening.demographicNo(), "r");
+        if (!records.mayRead(user, opening.demographicNo(), opening.plan(), opening.record())) throw refusal(opening, Code.DENIED, "refusal.denied");
         records.requireUsable(opening.plan(), user, opening.language());
         try {
             return operations.read(use, context(opening), arguments, opening.call(user, null, null));
@@ -87,14 +89,20 @@ public class InvocationService {
         }
     }
 
-    /** A write outside a save. It has its own transaction and receipt, and a repeated receipt gives the first result again. */
+    /**
+     * A write outside a save. It has its own transaction and receipt, and a repeated receipt gives the first result again.
+     *
+     * @param written as for a save
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
-    public OperationResult write(LoggedInInfo user, Editor editor, Behaviour.OperationUse use, Map<String, Object> arguments, UUID receipt) throws FormRefusal {
+    public OperationResult write(LoggedInInfo user, Editor editor, Behaviour.OperationUse use, Map<String, Object> arguments, UUID receipt,
+                                 AtomicBoolean written) throws FormRefusal {
         Opening opening = editor.opening();
         String command = CommandDigest.of(opening, use.name(), arguments);
         ledger.lockPatient(opening.demographicNo());
         records.requireAccess(user, opening.demographicNo(), "w");
         if (!records.mayWrite(user, opening.demographicNo(), opening.plan(), opening.record())) throw refusal(opening, Code.DENIED, "refusal.denied");
+        if (opening.readOnly()) throw refusal(opening, Code.DENIED, "refusal.readOnly");
         List<Delivery> known = deliveries.find(receipt);
         if (!known.isEmpty()) return replay(editor, use, command, known);
         // The receipt of a save cannot be used for something else.
@@ -112,6 +120,7 @@ public class InvocationService {
         RecordRef record = opening.record() == null ? null : opening.record().ref();
         deliveries.write(new Delivery(receipt, use.name(), use.operation(), opening.demographicNo(), editor.securityNo(), editor.providerNo(), record,
                 DeliveryStore.State.ACKNOWLEDGED, command, null, text(result.rows())));
+        written.set(true);
         return result;
     }
 
@@ -128,7 +137,7 @@ public class InvocationService {
 
     /** The package binds inputs to answers, and those that the browser sends with a command replace them. */
     private static FormContext context(Opening opening) {
-        return new FormContext(opening.known(null, opening.page(), new WorkLimit()), new AnswerState(opening.shown()));
+        return new FormContext(opening.known(opening.page(), new WorkLimit()), new AnswerState(opening.shown()));
     }
 
     static String text(List<Map<String, Object>> rows) {

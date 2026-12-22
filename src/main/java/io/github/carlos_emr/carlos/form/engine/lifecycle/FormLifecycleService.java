@@ -22,15 +22,21 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import jakarta.servlet.http.HttpSession;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.springframework.stereotype.Service;
 
 /**
@@ -69,28 +75,88 @@ public class FormLifecycleService implements FormLifecycle {
         return readable(user, () -> {
             RecordOpener.Opened opened = opener.open(user, request);
             Opening opening = opened.opening();
-            String token = opened.editable() ? editors.open(session, user, opening) : null;
+            // A page that only reads needs an editor when it can ask for chart information.
+            String token = opened.editable() || !opening.plan().behaviour().operations().isEmpty() ? editors.open(session, user, opening) : null;
             var facts = new HashMap<>(opening.facts());
             facts.keySet().retainAll(PlanIndex.of(opening.plan()).browserFacts());
-            return new OpenedForm(opening.plan(), opening.entry(), opening.page(), opening.demographicNo(), opening.record(), opening.initial(), token, facts,
+            return new OpenedForm(opening.plan(), opening.entry(), opening.page(), opening.demographicNo(), opening.record(), opening.initial(),
+                    opening.waiting(), outdated(opening), opening.unavailable(), opened.editable() ? token : null, opened.editable() ? null : token, facts,
                     opening.results(), opening.parameters(), opened.links(), opened.changes(), opened.notices(), opened.draft(), opening.day(), opening.zone(),
                     opening.language());
         });
     }
 
+    /** Those that are shown as they were stored. A result that could be calculated again now is shown as a suggestion. */
+    private static List<OpenedForm.Outdated> outdated(Opening opening) {
+        return opening.outdated().keySet().stream().filter(place -> !opening.waiting().containsKey(place.item()))
+                .map(place -> new OpenedForm.Outdated(place.item(), place.row())).toList();
+    }
+
     @Override
     public SaveOutcome save(LoggedInInfo user, HttpSession session, SaveRequest request) throws FormRefusal {
-        return readable(user, () -> editors.alone(session, user, request.token(), editor -> {
-            SaveService.Saved saved = saves.save(user, editor, request);
-            String next = editors.advance(session, user, editor, saved.next());
-            return new SaveOutcome(saved.record(), next, saved.then(), saved.effects(), saved.notices(), saved.replayed());
-        }));
+        return readable(user, () -> {
+            try {
+                return editors.alone(session, user, request.token(), editor -> save(user, session, editor, request));
+            } catch (FormRefusal refusal) {
+                // Without its editor a repeated request cannot be answered as the first one was. But nobody may believe that it was lost.
+                if (refusal.code() == Code.INVALID && !editors.isOpen(session, user, request.token()) && saves.isKnown(user, request.receipt())) {
+                    throw new FormRefusal(Code.CONFLICT, messages.engine(RecordLoader.language(user), "refusal.alreadySaved"));
+                }
+                throw refusal;
+            }
+        });
+    }
+
+    private SaveOutcome save(LoggedInInfo user, HttpSession session, Editor editor, SaveRequest request) throws FormRefusal {
+        SaveService.Saved saved = certain(user, written -> saves.save(user, editor, request, written));
+        String next = null;
+        try {
+            next = editors.advance(session, user, editor, saved.next());
+        } catch (RuntimeException failure) {
+            // The record is saved. Only this window cannot go on.
+            MiscUtils.getLogger().warn("The editor cannot continue after a save: {}", failure.getClass().getName());
+        }
+        return new SaveOutcome(saved.record(), next, saved.then(), saved.effects(), saved.notices(), saved.waiting(), rowKeys(editor.opening().plan(), saved.record()),
+                saved.replayed());
+    }
+
+    private static Map<String, List<String>> rowKeys(FormPlan plan, StoredRecord record) {
+        var keys = new LinkedHashMap<String, List<String>>();
+        plan.groups().keySet().forEach(group -> keys.put(group, record.answers().rows().getOrDefault(group, List.of()).stream().map(Answers.Row::key).toList()));
+        return keys;
+    }
+
+    private interface Transaction<T> {
+        T run(AtomicBoolean written) throws FormRefusal;
+    }
+
+    @Override
+    public void window(LoggedInInfo user, HttpSession session, String token, boolean open) throws FormRefusal {
+        readable(user, () -> {
+            editors.find(session, user, token);
+            if (!open) editors.leave(session, token);
+            return null;
+        });
+    }
+
+    /** When the commit itself fails, nobody knows whether the database has carried it out. The browser then repeats the same receipt. */
+    private <T> T certain(LoggedInInfo user, Transaction<T> transaction) throws FormRefusal {
+        var written = new AtomicBoolean();
+        try {
+            return transaction.run(written);
+        } catch (RuntimeException failure) {
+            if (!written.get()) throw failure;
+            MiscUtils.getLogger().error("The commit of a form request failed: {}", trace(failure));
+            throw new FormRefusal(Code.UNCERTAIN, messages.engine(RecordLoader.language(user), "refusal.uncertain"));
+        }
     }
 
     @Override
     public void draft(LoggedInInfo user, HttpSession session, String token, AnswerPatch patch) throws FormRefusal {
         readable(user, () -> editors.alone(session, user, token, editor -> {
-            records.requireAccess(user, editor.opening().demographicNo(), "w");
+            Opening opening = editor.opening();
+            records.requireAccess(user, opening.demographicNo(), "w");
+            if (opening.readOnly() || !records.mayWrite(user, opening.demographicNo(), opening.plan(), opening.record())) throw records.denied(user);
             drafts.keep(user, editor, patch);
             return null;
         }));
@@ -106,7 +172,7 @@ public class FormLifecycleService implements FormLifecycle {
             if (invocations.isWrite(opening, use)) {
                 UUID id = SaveService.receipt(receipt);
                 if (id == null) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
-                return editors.alone(session, user, token, editor -> invocations.write(user, editor, use, sent, id));
+                return editors.alone(session, user, token, editor -> certain(user, written -> invocations.write(user, editor, use, sent, id, written)));
             }
             OperationResult result = invocations.read(user, opening, use, sent);
             // The calculations of a save use the rows that the clinician saw last. A failed retry leaves the earlier ones.

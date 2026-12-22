@@ -83,7 +83,6 @@ final class FormUrls {
 
     /** Source key of a record that is not numbered by the form itself. Two sources can use the same number. */
     static String foreignSource(FormPlan plan, RecordRef record) {
-        if (record == null || record.source().equals(plan.id()) || record.source().equals(plan.storage().source())) return null;
-        return record.source();
+        return record == null || record.source().equals(plan.numbering()) ? null : record.source();
     }
 }

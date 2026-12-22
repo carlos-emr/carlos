@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperation;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome.EffectState;
 import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
@@ -138,7 +139,7 @@ class FormLifecycleIntegrationTest {
                 .set("behaviour", "/calculations/-", "{'item': 'area', 'value': {'mul': [{'item': 'edgeTop'}, {'result': 'rate', 'field': 'value'}]}}")
                 .set("behaviour", "/operations/orderer", "{'operation': 'directory.orderingPractitioner@1', 'load': 'open'}")
                 .set("behaviour", "/operations/rate", "{'operation': 'fake.rate@1', 'load': 'open'}")
-                .set("behaviour", "/operations/measureNow", "{'operation': 'measurement.append@1', 'input': {'type': 'FAKENOW', 'value': {'item': 'remark'}}}")
+                .set("behaviour", "/operations/measureNow", "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKENOW', 'value': {'item': 'remark'}}}")
                 .set("behaviour", "/lifecycle", "{'autosave': {'mode': 'draft', 'seconds': 60}}"), "order");
         site.forms.granted.put(plan.manifest(), Set.of("fakeShapes"));
     }
@@ -265,6 +266,23 @@ class FormLifecycleIntegrationTest {
         assertThat(site.save(edit(retried.token()).set("shapeSize", "2")).record().answers().values()).containsEntry("edgeTop", Answer.of("3")).containsEntry("shapeSize", Answer.of("2"));
     }
 
+    /** What was typed before the first save of a window still belongs into the chart when the window is finished. */
+    @Test
+    void shouldMakeTheChartEntry_whenSaveIsFollowedBySaveAndExit() throws Exception {
+        SaveOutcome saved = site.save(start().set("edgeTop", "3"));
+        assertThat(saved.effects()).containsExactly(new EffectState("recordLength", "waiting", Set.of("saveExit"), List.of("edgeTop")));
+        assertThat(count(CHART)).isZero();
+
+        SaveOutcome left = site.save(edit(saved.token()).complete());
+
+        assertThat(left.effects()).containsExactly(new EffectState("recordLength", "done"));
+        assertThat(database.rows("SELECT record_id, type, content FROM " + CHART)).containsExactly(Map.of("record_id", Integer.toString(left.record().ref().id()),
+                "type", "FAKELEN", "content", "3"));
+        assertThat(changedColumns(saved.record().ref().id(), left.record().ref().id())).isSubsetOf("ID", "formEdited");
+        assertThat(site.save(edit(left.token()).set("shapeSize", "2").complete()).effects()).isEmpty();
+        assertThat(count(CHART)).isEqualTo(1);
+    }
+
     @Test
     void shouldRefuseOtherContent_forAUsedReceiptOrEditor() throws Exception {
         Edit submission = start().set("edgeTop", "3");
@@ -317,7 +335,7 @@ class FormLifecycleIntegrationTest {
         // The newest record offers the work again, and saving it loses neither change.
         OpenedForm newest = site.lifecycle.open(other, otherSession, request("latest"));
         assertThat(newest.record().ref().id()).isGreaterThan(id);
-        assertThat(newest.draft().values()).isEqualTo(values("edgeLeft", "7"));
+        assertThat(newest.draft().patch().values()).isEqualTo(values("edgeLeft", "7"));
         assertThat(newest.notices()).isNotEmpty();
         SaveOutcome merged = site.lifecycle.save(other, otherSession, edit(newest.token()).set("edgeLeft", "7").request());
         assertThat(merged.record().answers().values()).containsEntry("shapeSize", Answer.of("2")).containsEntry("edgeLeft", Answer.of("7")).containsEntry("edgeTop", Answer.of("3"));
@@ -346,6 +364,28 @@ class FormLifecycleIntegrationTest {
         assertThat(together(requests)).containsExactlyInAnyOrder("saved", "STALE", "STALE", "STALE");
         assertThat(count(RECORDS)).isEqualTo(2);
         assertThat(count("native_form_ledger")).isEqualTo(2);
+    }
+
+    /** In a table of the earlier program nobody can tell whether a row corrects another one or is about another day. */
+    @Test
+    void shouldAsk_beforeAnOlderRowBecomesTheNewest() throws Exception {
+        int older = order().record().ref().id();
+        int newer = site.save(start().set("edgeTop", "9")).record().ref().id();
+
+        OpenedForm opened = open(older);
+        assertThat(opened.notices()).singleElement().satisfies(notice -> {
+            assertThat(notice.text()).isEqualTo("A newer record of this form from 2026-03-10 by FAKE Dr 101 exists. This one does not contain it.");
+            assertThat(notice.url()).contains(Integer.toString(newer));
+        });
+        Edit edit = edit(opened.token()).set("shapeSize", "3");
+        assertThat(site.refused(edit).issues()).extracting(Issue::check, Issue::confirmable).containsExactly(tuple("newer:" + newer, true));
+
+        // While the question was on the screen somebody saved another one, so the answer is about something else.
+        String slow = open(older).token();
+        SaveOutcome accepted = site.save(edit.accept("newer:" + newer));
+        assertThat(changedColumns(older, accepted.record().ref().id())).isSubsetOf("ID", "formEdited", "shape_size");
+        assertThat(site.refused(edit(slow).set("shapeSize", "2").accept("newer:" + newer)).code()).isEqualTo(Code.STALE);
+        assertThat(open(accepted.record().ref().id()).notices()).isEmpty();
     }
 
     private static OpenRequest request(String record) {
@@ -397,11 +437,17 @@ class FormLifecycleIntegrationTest {
         int accepted = site.save(edit.accept("calculation:area")).record().ref().id();
         assertThat(database.one("SELECT area FROM " + RECORDS + " WHERE ID = ?", accepted)).isEqualTo("6");
         assertThat(database.rows("SELECT record_id, provider_no, result, delivery_state FROM native_form_delivery WHERE receipt_id = ?", edit.receipt)).containsExactly(
-                Map.of("record_id", Integer.toString(accepted), "provider_no", "101", "result", "[{\"check\":\"calculation:area\"}]", "delivery_state", "ACKNOWLEDGED"));
+                Map.of("record_id", Integer.toString(accepted), "provider_no", "101", "result", "[{\"check\":\"calculation:area\"},{\"outdated\":\"area\",\"state\":\""
+                        + (denied ? "DENIED" : "FAILED") + "\"}]", "delivery_state", "ACKNOWLEDGED"));
+        assertThat(open(accepted).outdated()).containsExactly(new OpenedForm.Outdated("area", null));
 
         if (denied) site.forms.grants.add("_fakeRate:r");
         else rate.behaviour = (_, _) -> one("value", new BigDecimal("2"));
-        int calculated = site.save(edit(open(accepted).token()).set("edgeTop", "5")).record().ref().id();
+        // Now it can be calculated again, and the clinician sees that before anything is replaced.
+        OpenedForm suggested = open(accepted);
+        assertThat(suggested.initial()).containsEntry("area", Answer.of("8"));
+        assertThat(suggested.waiting()).containsEntry("area", "");
+        int calculated = site.save(edit(suggested.token()).set("edgeTop", "5")).record().ref().id();
         assertThat(database.one("SELECT area FROM " + RECORDS + " WHERE ID = ?", calculated)).isEqualTo("10");
     }
 

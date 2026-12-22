@@ -100,7 +100,7 @@ public abstract class FormRouteAction extends ActionSupport {
 
     static ArrayNode notices(List<OpenedForm.Notice> notices) {
         ArrayNode list = JsonNodeFactory.instance.arrayNode();
-        notices.forEach(notice -> list.addObject().put("severity", notice.severity()).put("text", notice.text()));
+        notices.forEach(notice -> list.addObject().put("severity", notice.severity()).put("text", notice.text()).put("url", notice.url()));
         return list;
     }
 }

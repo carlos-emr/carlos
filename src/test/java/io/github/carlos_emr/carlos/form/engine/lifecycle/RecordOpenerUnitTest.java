@@ -115,7 +115,8 @@ class RecordOpenerUnitTest {
         // The phone number is shown in full, because leaving out digits would make another number of it.
         assertThat(opened.initial()).containsAllEntriesOf(values("name", "FAKE-Smith", "clinician", "FAKE Dr 101", "clinic", "FAKE lo\u2026",
                 "phone", "555-123-4567 x89", "asked", "FAKE why", "weight", "80", "half", "40", "hint", "FAKE hint"));
-        assertThat(texts(opened)).containsExactly("The chart value for FAKE phone has 16 characters, and the form can save 12. Shorten it before you save.");
+        assertThat(texts(opened)).containsExactly("The chart value for FAKE phone has 16 characters, and the form can save 12. Shorten it before you save.",
+                "The chart has more text than this form can save. The text was shortened for the record: FAKE clinic.");
         assertThat(opened.links()).containsOnlyKeys("orders");
         assertThat(site.refused(edit(opened.token())).issues()).extracting(FormRefusal.Issue::message)
                 .containsExactly("FAKE phone can have at most 12 characters and has 16 now.");
@@ -195,7 +196,7 @@ class RecordOpenerUnitTest {
 
         site.lifecycle.draft(site.user, site.session, saved.token(), new AnswerPatch(values("note", "FAKE third"), Map.of()));
         OpenedForm drafted = site.open(FORM, "3");
-        assertThat(drafted.draft().values()).containsOnlyKeys("note");
+        assertThat(drafted.draft().patch().values()).containsOnlyKeys("note");
         assertThat(orderer.calls).allMatch(call -> call.record() != null);
         assertThat(site.save(edit(drafted.token()).set("note", "FAKE third")).record().answers().values()).containsEntry("clinician", Answer.of("FAKE Dr 101"));
     }
@@ -288,8 +289,8 @@ class RecordOpenerUnitTest {
 
         OpenedForm opened = site.open(FORM, "1");
 
-        assertThat(opened.chartRefresh()).containsExactly(new ChartChange("weight", "FAKE chart weight", "70", "80"),
-                new ChartChange("phone", "FAKE phone", "555-0199", "555-0100"));
+        assertThat(opened.chartRefresh()).containsExactly(new ChartChange("weight", "FAKE chart weight", "70", "80", Answer.of("80")),
+                new ChartChange("phone", "FAKE phone", "555-0199", "555-0100", Answer.of("555-0100")));
         assertThat(opened.initial()).isEmpty();
         // The accepted weight changes the result that is made of it.
         assertThat(site.save(edit(opened.token()).refresh("weight")).record().answers().values()).containsEntry("weight", Answer.of("80"))
@@ -364,7 +365,7 @@ class RecordOpenerUnitTest {
         OpenedForm mine = site.lifecycle.open(site.user, new MockHttpSession(), request("new", null, null, null, Map.of()));
         OpenedForm other = site.lifecycle.open(FakeClinic.user("202", 22), new MockHttpSession(), request("new", null, null, null, Map.of()));
 
-        assertThat(mine.draft().values()).isEqualTo(values("note", "FAKE unsaved"));
+        assertThat(mine.draft().patch().values()).isEqualTo(values("note", "FAKE unsaved"));
         assertThat(mine.initial()).doesNotContainKey("note");
         assertThat(mine.notices()).isEmpty();
         assertThat(other.draft()).isNull();
@@ -395,7 +396,7 @@ class RecordOpenerUnitTest {
 
         OpenedForm opened = site.open(FORM, "2");
 
-        assertThat(opened.draft().values()).isEqualTo(values("note", "FAKE unsaved"));
+        assertThat(opened.draft().patch().values()).isEqualTo(values("note", "FAKE unsaved"));
         assertThat(texts(opened)).singleElement().asString().startsWith("You have unsaved work from 2026-03-10").contains("Part of it no longer fits");
         site.save(edit(opened.token()).set("note", "FAKE merged"));
         assertThat(site.drafts()).isEmpty();

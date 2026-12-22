@@ -42,7 +42,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class Editors {
-    /** Forms that one user can have open at the same time. */
+    /** Forms that one session keeps. Not every browser tells when a page was closed, so more can have been opened than are open. */
     static final int WINDOWS = 64;
     private static final int REMEMBERED = 512;
     private static final String ATTRIBUTE = Editors.class.getName();
@@ -72,6 +72,8 @@ public class Editors {
         /** Least recently used first. */
         private final Map<String, Window> windows = new LinkedHashMap<>(16, 0.75f, true);
         private final Map<String, String> windowOf = new HashMap<>();
+        /** Names of windows whose page was left and not used since. */
+        private final Set<String> left = new LinkedHashSet<>();
         /** Tokens of windows that had to make room. */
         private final Set<String> closed = new LinkedHashSet<>();
     }
@@ -84,7 +86,7 @@ public class Editors {
             String name = window.current.token();
             opened.windows.put(name, window);
             opened.windowOf.put(name, name);
-            if (opened.windows.size() > WINDOWS) close(opened, opened.windows.keySet().iterator().next());
+            if (opened.windows.size() > WINDOWS) close(opened, (opened.left.isEmpty() ? opened.windows.keySet() : opened.left).iterator().next());
             return name;
         }
     }
@@ -94,6 +96,23 @@ public class Editors {
         Opened opened = opened(session);
         synchronized (opened) {
             return editor(opened, window(opened, token), user, token);
+        }
+    }
+
+    /** The page is gone as far as the browser can tell. Any later use of its token takes this back. */
+    void leave(HttpSession session, String token) {
+        Opened opened = opened(session);
+        synchronized (opened) {
+            if (window(opened, token) != null) opened.left.add(opened.windowOf.get(token));
+        }
+    }
+
+    boolean isOpen(HttpSession session, LoggedInInfo user, String token) {
+        try {
+            find(session, user, token);
+            return true;
+        } catch (FormRefusal _) {
+            return false;
         }
     }
 
@@ -174,11 +193,14 @@ public class Editors {
 
     private static Window window(Opened opened, String token) {
         String name = token == null ? null : opened.windowOf.get(token);
-        return name == null ? null : opened.windows.get(name);
+        if (name == null) return null;
+        opened.left.remove(name);
+        return opened.windows.get(name);
     }
 
     private static void close(Opened opened, String name) {
         opened.windows.remove(name);
+        opened.left.remove(name);
         opened.windowOf.entrySet().removeIf(entry -> {
             if (!entry.getValue().equals(name)) return false;
             opened.closed.add(entry.getKey());

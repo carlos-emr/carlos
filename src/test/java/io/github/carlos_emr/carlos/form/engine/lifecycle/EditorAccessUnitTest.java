@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
@@ -194,6 +195,41 @@ class EditorAccessUnitTest {
         assertThat(refusal(() -> site.open(FORM, "1")).code()).isEqualTo(Code.DENIED);
     }
 
+    /** A right can be withdrawn while a window is open. */
+    @Test
+    void shouldAskForTheRightsAgain_withEveryRequestOfAnEditor() throws FormRefusal {
+        install("{\"require\": [{\"object\": \"_fakeSecret\", \"write\": true}]}");
+        site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of());
+        site.writes("fake.tell@1", Map.of());
+        site.forms.grants.addAll(Set.of("_fakeSecret:r", "_fakeSecret:w"));
+        String token = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE")).token();
+        site.forms.grants.removeAll(Set.of("_fakeSecret:r", "_fakeSecret:w"));
+
+        for (ThrowingCallable request : List.<ThrowingCallable>of(() -> site.open(FORM, "1"),
+                () -> site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, null, null, token, null, "print", null)),
+                () -> site.lifecycle.invoke(site.user, site.session, token, "rate", Map.of(), null),
+                () -> site.lifecycle.draft(site.user, site.session, token, new AnswerPatch(values("note", "FAKE two"), Map.of())))) {
+            assertThat(refusal(request).code()).isEqualTo(Code.DENIED);
+        }
+        assertThat(site.refused(edit(token).set("note", "FAKE two")).code()).isEqualTo(Code.DENIED);
+        assertThat(site.printed).isEmpty();
+        assertThat(site.drafts()).isEmpty();
+    }
+
+    /** The site restricts the source of a form, whatever its package says. */
+    @Test
+    void shouldFollowTheRuleOfTheSite_alsoForANewRecord() throws FormRefusal {
+        install();
+        String token = site.open(FORM, "new").token();
+        site.forms.describe(FORM, new HistorySource.Access(List.of("_fakeSecret"), Set.of(), false), HistorySource.Listing.LISTED);
+
+        assertThat(refusal(() -> site.open(FORM, "new")).code()).isEqualTo(Code.DENIED);
+        assertThat(site.refused(edit(token).set("note", "FAKE")).code()).isEqualTo(Code.DENIED);
+        site.forms.grants.add("_fakeSecret:r");
+        assertThat(site.save(edit(token).set("note", "FAKE")).record()).isNotNull();
+        assertThat(site.open(FORM, "1").token()).isNotNull();
+    }
+
     @Test
     void shouldLetOnlyTheAuthorIn_whenThePackageSaysSo() throws FormRefusal {
         install("{\"authorOnly\": true}");
@@ -220,10 +256,10 @@ class EditorAccessUnitTest {
         assertThat(site.open(FORM, "1").plan().questions()).containsKey("count");
     }
 
-    private static FormPlan with(FormPlan plan, FormPlan alternate, String origin) {
+    static FormPlan with(FormPlan plan, FormPlan alternate, String origin) {
         Registration from = plan.registration();
         var registration = new Registration(from.names(), from.entries(), from.aliasNames(), from.aliasClasses(), from.aliasPaths(), from.parameters(), from.width(),
-                from.height(), from.access(), from.longitudinal(), List.of(new Registration.Presentation("earlier", Set.of(origin), null)), from.historySources(),
+                from.height(), from.access(), from.longitudinal(), List.of(new Registration.Presentation("earlier", Set.of(origin), null)), alternate.storage().source() == null ? from.historySources() : Set.of(alternate.storage().source()),
                 from.badgeOperation(), from.attachableReport(), from.chartPrintReport());
         return new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), plan.title(), plan.language(), plan.region(), plan.manifest(),
                 plan.questions(), plan.groups(), plan.pages(), plan.layout(), plan.layoutExpressions(), registration, plan.behaviour(), plan.storage(), plan.reports(),

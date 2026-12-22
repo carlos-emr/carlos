@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
@@ -30,6 +31,7 @@ import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.store.FormBackend;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
@@ -40,6 +42,8 @@ import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.PatientRecordAccess;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
@@ -56,10 +60,11 @@ public class RecordLoader {
     private final RecordDirectory directory;
     private final List<FormBackend> backends;
     private final SecurityInfoManager security;
+    private final ProviderDao providers;
     private final MessageComposer messages;
 
     public RecordLoader(FormCatalog catalog, FormAvailability availability, FormAccess access, FormHistory history, RecordDirectory directory,
-                        List<FormBackend> backends, SecurityInfoManager security, MessageComposer messages) {
+                        List<FormBackend> backends, SecurityInfoManager security, ProviderDao providers, MessageComposer messages) {
         this.catalog = catalog;
         this.availability = availability;
         this.access = access;
@@ -67,6 +72,7 @@ public class RecordLoader {
         this.directory = directory;
         this.backends = List.copyOf(backends);
         this.security = security;
+        this.providers = providers;
         this.messages = messages;
     }
 
@@ -75,6 +81,21 @@ public class RecordLoader {
      * @param problem sentence for the clinician when this release can only be read, null otherwise
      */
     record Loaded(FormPlan plan, StoredRecord record, boolean writable, String problem) { }
+
+    /**
+     * The record that a reader would find first, when that is another one than the opened one.
+     *
+     * @param date null together with {@code author} and {@code url} when the user may not see that record
+     */
+    record Newer(RecordRef ref, LocalDate date, String author, String url) {
+        String sentence(MessageComposer messages, String language, String key) {
+            if (date == null) return messages.engine(language, key + "Hidden");
+            return messages.engine(language, key, date, author == null ? messages.engine(language, "value.none") : author);
+        }
+    }
+
+    /** @param merged newest record of a chart that was merged with this one, when it is newer than {@code own}; null otherwise */
+    record Latest(HistoryEntry own, HistoryEntry merged) { }
 
     /**
      * The rights that every request on a chart needs. A refused chart locks the session as everywhere in CARLOS.
@@ -92,16 +113,29 @@ public class RecordLoader {
 
     /** What captures a new record. */
     Loaded forNewRecord(LoggedInInfo user, int demographicNo, String formId) throws FormRefusal {
-        FormPlan plan = usable(availability.toStart(formId), user);
+        FormAvailability.Handler handler = availability.toStart(formId);
         FormAccess.Chart rights = access.chart(user, demographicNo);
-        if (!rights.mayList(plan.registration().access())) throw denied(user);
+        // Before the state of the package: who may not know the form does not need to know what is wrong with it.
+        if (handler.plan() != null && (!rights.mayList(handler.plan().registration().access()) || !rights.mayList(sourceRule(handler.plan().numbering())))) {
+            throw denied(user);
+        }
+        FormPlan plan = usable(handler, user);
         return new Loaded(plan, null, rights.mayWrite(plan.registration().access(), null), null);
     }
 
-    /** The newest record of this form that the user may see, empty when there is none. */
-    Optional<HistoryEntry> latest(LoggedInInfo user, int demographicNo, String formId) throws FormRefusal {
+    /** Restrictions of the site for the records of one source, null when it has none. */
+    private HistorySource.Access sourceRule(String source) {
+        return directory.source(source).map(HistorySource::access).orElse(null);
+    }
+
+    /** The newest record of this form in this chart that the user may see, and a newer one of a merged chart. */
+    Latest latest(LoggedInInfo user, int demographicNo, String formId) throws FormRefusal {
         try {
-            return history.records(user, demographicNo, formId).stream().findFirst();
+            List<HistoryEntry> entries = history.records(user, demographicNo, formId);
+            HistoryEntry own = entries.stream().filter(entry -> entry.demographicNo() == demographicNo).findFirst().orElse(null);
+            HistoryEntry merged = entries.stream().filter(entry -> entry.demographicNo() != demographicNo).findFirst().orElse(null);
+            boolean newer = merged != null && (own == null || merged.edited() != null && (own.edited() == null || merged.edited().isAfter(own.edited())));
+            return new Latest(own, newer ? merged : null);
         } catch (HistoryUnavailable unavailable) {
             throw refusal(unavailable.problem(), user);
         }
@@ -115,17 +149,59 @@ public class RecordLoader {
      */
     Loaded load(LoggedInInfo user, int demographicNo, String formId, String source, int id) throws FormRefusal {
         RecordSummary summary = summary(demographicNo, formId, source, id, user);
-        FormPlan plan = usable(availability.toRead(summary.ref(), summary.formKey(), summary.manifest()), user);
-        if (!plan.id().equals(formId)) throw notFound(user);
+        FormAvailability.Handler handler = availability.toRead(summary.ref(), summary.formKey(), summary.manifest());
         FormAccess.Chart rights = access.chart(user, demographicNo);
+        HistorySource.Access site = sourceRule(summary.ref().source());
+        if (!rights.mayRead(site, summary.author()) || handler.plan() != null && !rights.mayRead(handler.plan().registration().access(), summary.author())) {
+            throw denied(user);
+        }
+        FormPlan plan = usable(handler, user);
+        if (!plan.id().equals(formId)) throw notFound(user);
         Registration.Access rule = plan.registration().access();
-        Optional<HistorySource> described = directory.source(summary.ref().source());
-        StoredRecord record = read(plan, demographicNo, summary.ref(), user);
-        if (!rights.mayRead(rule, record.author()) || described.isPresent() && !rights.mayRead(described.get().access(), record.author())) throw denied(user);
-        FormPlan shown = presentation(plan, record, user);
-        if (shown != plan) record = read(shown, demographicNo, summary.ref(), user);
+        FormPlan reader = reader(plan, summary.ref().source());
+        StoredRecord record = read(reader, demographicNo, summary.ref(), user);
+        if (!rights.mayRead(rule, record.author()) || !rights.mayRead(site, record.author())) throw denied(user);
+        FormPlan shown = presentation(plan, reader, record, user);
+        if (shown != reader) record = read(shown, demographicNo, summary.ref(), user);
         String problem = onlyReadable(plan, user).orElse(null);
         return new Loaded(shown, record, problem == null && rights.mayWrite(rule, record.author()), problem);
+    }
+
+    /** Definition whose storage holds the records of a source. A form can present the records of several sources. */
+    private static FormPlan reader(FormPlan plan, String source) {
+        if (source.equals(plan.numbering())) return plan;
+        return plan.alternates().values().stream().filter(alternate -> source.equals(alternate.numbering())).findFirst().orElse(plan);
+    }
+
+    /**
+     * The record that comes after this one: a later revision of the same record, or in a mapped source the newest record of
+     * the patient. There, nobody can tell whether a row corrects an earlier one or is about another day.
+     */
+    Optional<Newer> newer(LoggedInInfo user, FormPlan plan, int demographicNo, StoredRecord record) {
+        if (record == null) return Optional.empty();
+        FormBackend backend = backend(plan);
+        RecordRef ref = isMapped(plan) ? backend.latest(plan, demographicNo).map(StoredRecord::ref).orElse(record.ref())
+                : backend.newest(plan, demographicNo, record.ref());
+        if (ref.equals(record.ref())) return Optional.empty();
+        StoredRecord found = backend.read(plan, demographicNo, ref).orElse(null);
+        if (found == null || !mayRead(user, demographicNo, plan, found)) return Optional.of(new Newer(ref, null, null, null));
+        LocalDateTime edited = found.edited() == null ? found.created() : found.edited();
+        String author = found.author() == null || found.author().isBlank() ? null : providers.getProviderName(found.author());
+        return Optional.of(new Newer(ref, edited == null ? null : edited.toLocalDate(), author == null || author.isBlank() ? null : author,
+                address(user, demographicNo, plan.id(), ref)));
+    }
+
+    /** Address with which the chart opens a record, null when it is not in the list. */
+    private String address(LoggedInInfo user, int demographicNo, String formId, RecordRef ref) {
+        try {
+            return history.records(user, demographicNo, formId).stream().filter(entry -> entry.ref().equals(ref)).map(HistoryEntry::url).findFirst().orElse(null);
+        } catch (HistoryUnavailable _) {
+            return null;
+        }
+    }
+
+    static boolean isMapped(FormPlan plan) {
+        return plan.storage().backend() == Storage.Backend.MAPPED;
     }
 
     /**
@@ -142,12 +218,18 @@ public class RecordLoader {
         if (problem.isPresent()) throw new FormRefusal(Code.UNAVAILABLE, messages.engine(language, "refusal.release") + " " + problem.get());
     }
 
+    /** The restrictions of the package and of the site for a record, or for a new one when it is null. */
+    boolean mayRead(LoggedInInfo user, int demographicNo, FormPlan plan, StoredRecord record) {
+        FormAccess.Chart rights = access.chart(user, demographicNo);
+        HistorySource.Access site = sourceRule(record == null ? plan.numbering() : record.ref().source());
+        if (record == null) return rights.mayList(plan.registration().access()) && rights.mayList(site);
+        return rights.mayRead(plan.registration().access(), record.author()) && rights.mayRead(site, record.author());
+    }
+
     /** Checked again inside the transaction of a save, with the author of the locked record. */
     boolean mayWrite(LoggedInInfo user, int demographicNo, FormPlan plan, StoredRecord base) {
-        FormAccess.Chart rights = access.chart(user, demographicNo);
-        String author = base == null ? null : base.author();
-        if (!rights.mayWrite(plan.registration().access(), author)) return false;
-        return base == null || directory.source(base.ref().source()).map(source -> rights.mayRead(source.access(), author)).orElse(true);
+        return access.chart(user, demographicNo).mayWrite(plan.registration().access(), base == null ? null : base.author())
+                && mayRead(user, demographicNo, plan, base);
     }
 
     FormBackend backend(FormPlan plan) {
@@ -163,13 +245,14 @@ public class RecordLoader {
 
     private RecordSummary summary(int demographicNo, String formId, String source, int id, LoggedInInfo user) throws FormRefusal {
         FormPlan active = availability.toStart(formId).plan();
-        String key = source != null ? source : active != null && active.storage().source() != null ? active.storage().source() : formId;
+        String key = source != null ? source : active != null ? active.numbering() : formId;
         var ref = new RecordRef(key, id);
         // A record that the engine wrote also has a row in its source; only the engine knows the release.
         Optional<RecordSummary> engine = directory.engineRecords(demographicNo).stream().filter(record -> record.ref().equals(ref)).findFirst();
         if (engine.isPresent()) return engine.get();
         Optional<HistorySource> described = directory.source(key);
         if (described.isEmpty()) throw notFound(user);
+        if (!access.chart(user, demographicNo).mayList(described.get().access())) throw denied(user);
         try {
             return directory.sourceRecords(described.get(), demographicNo).stream().filter(record -> record.ref().equals(ref)).findFirst()
                     .orElseThrow(() -> notFound(user));
@@ -183,17 +266,17 @@ public class RecordLoader {
     }
 
     /** An alternate only for a verified origin that the package names; the primary definition otherwise. */
-    private FormPlan presentation(FormPlan plan, StoredRecord record, LoggedInInfo user) {
+    private FormPlan presentation(FormPlan plan, FormPlan reader, StoredRecord record, LoggedInInfo user) {
         for (Registration.Presentation presentation : plan.registration().presentations()) {
             FormPlan alternate = plan.alternates().get(presentation.alternate());
-            if (alternate == null || !presentation.origins().contains(record.origin())) continue;
+            if (alternate == null || !presentation.origins().contains(record.origin()) || !alternate.numbering().equals(reader.numbering())) continue;
             var known = new FormContext.Known(plan, record.answers(), Map.of(), Map.of(), Map.of(), FormContext.record(record, true, null), null,
                     ZoneId.systemDefault(), messages.language(plan, user.getLocale()), new WorkLimit());
             if (presentation.when() == null || Boolean.TRUE.equals(presentation.when().evaluate(new FormContext(known, new AnswerState(record.answers()))))) {
                 return alternate;
             }
         }
-        return plan;
+        return reader;
     }
 
     private FormPlan usable(FormAvailability.Handler handler, LoggedInInfo user) throws FormRefusal {

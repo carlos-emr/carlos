@@ -94,16 +94,15 @@ class ChartWritesUnitTest {
         SaveOutcome saved = site.save(edit);
 
         assertThat(site.chart()).containsExactly(Map.of("type", "FAKE", "value", new BigDecimal("72")), Map.of("text", "FAKE call"), Map.of("text", "FAKE A"),
-                Map.of("text", "FAKE C"), Map.of("text", "FAKE pulse 72"));
-        assertThat(saved.effects()).containsExactly(new EffectState("pulse", "done"), new EffectState("reminder", "done"), new EffectState("tests", "done"),
-                new EffectState("encounterText", "done"));
+                Map.of("text", "FAKE C"));
+        assertThat(saved.effects()).containsExactly(new EffectState("pulse", "done"), new EffectState("reminder", "done"), new EffectState("tests", "done"));
         assertThat(measure.calls).allSatisfy(call -> {
             assertThat(call.record()).isEqualTo(saved.record().ref());
             assertThat(call.receipt()).isEqualTo(edit.receipt);
         });
         // A repeated request writes nothing again.
         site.save(edit);
-        assertThat(site.chart()).hasSize(5);
+        assertThat(site.chart()).hasSize(4);
     }
 
     @Test

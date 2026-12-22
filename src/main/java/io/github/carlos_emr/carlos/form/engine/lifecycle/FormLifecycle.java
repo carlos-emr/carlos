@@ -34,6 +34,14 @@ public interface FormLifecycle {
     /** Keeps the private draft of an editor, or discards it when the patch is null. */
     void draft(LoggedInInfo user, HttpSession session, String token, AnswerPatch patch) throws FormRefusal;
 
+    /**
+     * Tells whether the page of an editor is still open. When too many forms are open, those that were left make room first,
+     * and then the one that was not used for the longest time. A page that comes back can still be saved.
+     *
+     * @throws FormRefusal when the editor is no longer known, so that an open page can say it before more is typed
+     */
+    void window(LoggedInInfo user, HttpSession session, String token, boolean open) throws FormRefusal;
+
     /** Runs an operation that the behaviour file names. */
     OperationResult invoke(LoggedInInfo user, HttpSession session, String token, String operation, Map<String, Object> arguments, String receipt) throws FormRefusal;
 
