@@ -41,13 +41,13 @@ import org.springframework.stereotype.Component;
 @Component
 public class PublishedSettings {
     private static final String LIST = "/native-forms/published-settings.json";
+    private static final JsonNode PUBLISHED = list();
     private static final Pattern PATH = Pattern.compile("[a-zA-Z0-9/._~-]*");
     private static final Pattern TOPIC = Pattern.compile("[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*");
 
     /** Name and number of the one clinician in whose name the site orders. */
     record Practitioner(String name, String number) { }
 
-    private final JsonNode published;
     private final UnaryOperator<String> file;
     private final PropertyDao table;
     private final UserPropertyDAO users;
@@ -61,35 +61,38 @@ public class PublishedSettings {
         this.file = file;
         this.table = table;
         this.users = users;
+    }
+
+    private static JsonNode list() {
         try (var list = PublishedSettings.class.getResourceAsStream(LIST)) {
-            published = new ObjectMapper().readTree(list);
+            return new ObjectMapper().readTree(list);
         } catch (IOException damaged) {
             throw new IllegalStateException("Unreadable " + LIST, damaged);
         }
     }
 
-    boolean hasSite(String key) {
-        return published.path("site").has(key);
+    static boolean hasSite(String key) {
+        return PUBLISHED.path("site").has(key);
     }
 
-    boolean hasUser(String key) {
-        return published.path("user").has(key);
+    static boolean hasUser(String key) {
+        return PUBLISHED.path("user").has(key);
     }
 
-    boolean hasReference(String name) {
-        return published.path("references").has(name);
+    static boolean hasReference(String name) {
+        return PUBLISHED.path("references").has(name);
     }
 
     /** Stored text of a published site setting, or null. */
     String site(String key) {
         if (!hasSite(key)) throw new IllegalArgumentException("Setting is not published");
-        return "table".equals(published.at("/site/" + key + "/from").textValue()) ? single(key) : Row.blankToNull(file.apply(key));
+        return "table".equals(PUBLISHED.at("/site/" + key + "/from").textValue()) ? single(key) : Row.blankToNull(file.apply(key));
     }
 
     /** Entries of a published setting that holds a list: one per property row, or separated by line breaks, commas or semicolons. */
     List<String> choices(String key) {
         if (!hasSite(key)) throw new IllegalArgumentException("Setting is not published");
-        var values = "table".equals(published.at("/site/" + key + "/from").textValue())
+        var values = "table".equals(PUBLISHED.at("/site/" + key + "/from").textValue())
                 ? table.findByName(key).stream().map(row -> row.getValue()).toList() : java.util.Collections.singletonList(file.apply(key));
         return values.stream().filter(java.util.Objects::nonNull).flatMap(value -> Pattern.compile("[\\r\\n,;]").splitAsStream(value))
                 .map(String::strip).filter(value -> !value.isEmpty()).distinct().toList();
@@ -102,7 +105,7 @@ public class PublishedSettings {
 
     /** Each part is null when the site left it blank. They are only ever read together, because they name one person. */
     Practitioner orderingPractitioner() {
-        var pair = published.path("orderingPractitioner");
+        var pair = PUBLISHED.path("orderingPractitioner");
         return new Practitioner(Row.blankToNull(file.apply(pair.path("name").textValue())),
                 Row.blankToNull(file.apply(pair.path("number").textValue())));
     }
@@ -112,7 +115,7 @@ public class PublishedSettings {
      * than one, or one that could carry patient data or lead elsewhere.
      */
     Optional<String> reference(String name, String topic) {
-        var reference = published.path("references").path(name);
+        var reference = PUBLISHED.path("references").path(name);
         var base = reference.isMissingNode() ? null : single(reference.path("setting").textValue());
         if (base == null || topic != null && (!reference.path("topics").booleanValue() || !TOPIC.matcher(topic).matches())) {
             return Optional.empty();

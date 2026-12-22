@@ -29,11 +29,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Declared shape of one operation, as listed in {@code operations.md}. */
-record Contract(String id, Kind kind, Map<String, Port> input, Map<String, ValueType> output, boolean rows, List<Privilege> privileges) {
+/** Declared shape of one operation, as listed in {@code operations.md}. It can be read without the application, but not run. */
+record Contract(String id, Kind kind, Map<String, Port> input, Map<String, ValueType> output, boolean rows, List<Privilege> privileges)
+        implements FormOperation {
 
     static Builder of(Kind kind, String id) {
         return new Builder(kind, id);
+    }
+
+    @Override
+    public OperationResult execute(OperationContext context, Map<String, Object> values) {
+        throw new UnsupportedOperationException(id + " runs only in the application");
     }
 
     /** Refuses inputs that do not have the declared names and types. Only a host mistake can cause that. */

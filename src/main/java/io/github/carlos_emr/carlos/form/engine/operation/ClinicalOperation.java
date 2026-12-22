@@ -32,7 +32,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
  * refusal or a failed query into an empty list. A write throws instead, so that the save it belongs to is rolled back.
  */
 abstract class ClinicalOperation implements FormOperation {
-    private final Contract contract;
+    final Contract contract;
     private final SecurityInfoManager security;
 
     ClinicalOperation(Contract contract, SecurityInfoManager security) {

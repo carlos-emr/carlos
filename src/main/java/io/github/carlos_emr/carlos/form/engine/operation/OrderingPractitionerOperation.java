@@ -38,7 +38,7 @@ import org.springframework.stereotype.Component;
 class OrderingPractitionerOperation extends ClinicalOperation {
     private static final String GENERAL_SPECIALTY = "00";
     private static final Pattern SPECIALTY = Pattern.compile("[A-Za-z0-9]{1,4}");
-    private static final Contract CONTRACT = Contract.of(Kind.READ, "directory.orderingPractitioner@1").needs("_demographic", "r")
+    static final Contract CONTRACT = Contract.of(Kind.READ, "directory.orderingPractitioner@1").needs("_demographic", "r")
             .fixed(ValueType.TEXT, "siteOverride", "unnumbered").option(ValueType.BOOLEAN, "requireChartProvider")
             .gives(ValueType.TEXT, "name", "number", "billingNumber", "specialty", "source", "warning", "siteWarning").single();
 

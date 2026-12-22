@@ -1,0 +1,93 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.operation;
+
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
+
+/** Operations and links of the running application. */
+@Component
+public class DefaultOperationCatalogue implements OperationCatalogue {
+    private final Map<String, FormOperation> operations = new TreeMap<>();
+    private final SecurityInfoManager security;
+    private final PublishedSettings settings;
+
+    /** @throws IllegalStateException when the application does not have exactly the declared operations */
+    public DefaultOperationCatalogue(List<FormOperation> operations, SecurityInfoManager security, PublishedSettings settings) {
+        this.security = security;
+        this.settings = settings;
+        for (var operation : operations) {
+            if (this.operations.putIfAbsent(operation.id(), operation) != null) {
+                throw new IllegalStateException("Two form operations are named " + operation.id());
+            }
+        }
+        var declared = DeclaredOperations.CONTRACTS.stream().map(Contract::id).collect(Collectors.toSet());
+        if (!declared.equals(this.operations.keySet()) || operations.stream().anyMatch(operation -> !declaredBy(operation))) {
+            throw new IllegalStateException("The form operations differ from their declarations");
+        }
+    }
+
+    private static boolean declaredBy(FormOperation operation) {
+        return operation instanceof ClinicalOperation clinical && DeclaredOperations.CONTRACTS.contains(clinical.contract);
+    }
+
+    @Override
+    public Optional<FormOperation> find(String id) {
+        return Optional.ofNullable(operations.get(id));
+    }
+
+    @Override
+    public Set<String> ids() {
+        return Collections.unmodifiableSet(operations.keySet());
+    }
+
+    @Override
+    public Map<String, FormOperation.Port> link(String target) {
+        return DeclaredOperations.link(target);
+    }
+
+    /** The address of an asset depends on the installed package, so the page host builds it and none is given here. */
+    @Override
+    public Optional<String> url(String target, Map<String, Object> parameters, OperationContext context) {
+        var link = Links.TARGETS.get(target);
+        if (link == null) throw new IllegalArgumentException("Unknown link target " + target);
+        for (var parameter : parameters.entrySet()) {
+            var port = link.parameters().get(parameter.getKey());
+            if (port == null || parameter.getValue() != null && !port.type().accepts(parameter.getValue())) {
+                throw new IllegalArgumentException("Parameter " + parameter.getKey() + " does not fit the link " + target);
+            }
+        }
+        var input = new Input(parameters);
+        boolean incomplete = link.parameters().entrySet().stream()
+                .anyMatch(port -> port.getValue().required() && input.text(port.getKey()) == null);
+        if (incomplete || link.object() != null && !security.hasPrivilege(context.user(), link.object(), "r", context.demographicNo())) {
+            return Optional.empty();
+        }
+        if (Links.REFERENCE.equals(target)) return settings.reference(input.text("name"), input.text("topic"));
+        return link.address() == null ? Optional.empty() : Optional.of(link.address().apply(context, input));
+    }
+}

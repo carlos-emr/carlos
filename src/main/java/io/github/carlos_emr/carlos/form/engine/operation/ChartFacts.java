@@ -67,11 +67,26 @@ public class ChartFacts implements FactSource {
 
     private record Fact(ValueType type, Function<Reading, Object> value) { }
 
-    private final Map<String, Fact> facts = new HashMap<>();
-    private final Map<String, BiFunction<Reading, String, Object>> families = Map.of(
+    private static final Map<String, Fact> FACTS = new HashMap<>();
+    private static final Map<String, BiFunction<Reading, String, Object>> FAMILIES = Map.of(
             "patient.extension", (reading, key) -> reading.extensions.get().get(key),
-            "site.setting", (_, key) -> settings().site(key),
-            "user.setting", (reading, key) -> settings().user(reading.context.user().getLoggedInProviderNo(), key));
+            "site.setting", Reading::site,
+            "user.setting", Reading::preference);
+
+    static {
+        fact("today", ValueType.DATE, reading -> reading.context.today());
+        text("now.time", reading -> LocalTime.now(reading.context.zone()).format(DateTimeFormatter.ofPattern("HH:mm")));
+        patient();
+        person("provider", reading -> reading.user);
+        person("mrp", reading -> reading.mrp);
+        clinic();
+        appointment("appointment.number", ValueType.TEXT, visit -> visit.getId().toString());
+        appointment("appointment.date", ValueType.DATE, visit -> Row.day(visit.getAppointmentDate()));
+        appointment("appointment.reason", ValueType.TEXT, Appointment::getReason);
+        appointment("appointment.location", ValueType.TEXT, Appointment::getLocation);
+        text("site.province", _ -> province(CarlosProperties.getInstance()));
+        text("enrolment.studyId", Reading::studyId);
+    }
 
     private final SecurityInfoManager security;
     private final DemographicManager charts;
@@ -97,23 +112,16 @@ public class ChartFacts implements FactSource {
         this.appointments = appointments;
         this.enrolments = enrolments;
         this.settings = settings;
-        fact("today", ValueType.DATE, reading -> reading.context.today());
-        text("now.time", reading -> LocalTime.now(reading.context.zone()).format(DateTimeFormatter.ofPattern("HH:mm")));
-        patient();
-        person("provider", reading -> reading.user);
-        person("mrp", reading -> reading.mrp);
-        clinic();
-        appointment("appointment.number", ValueType.TEXT, visit -> visit.getId().toString());
-        appointment("appointment.date", ValueType.DATE, visit -> Row.day(visit.getAppointmentDate()));
-        appointment("appointment.reason", ValueType.TEXT, Appointment::getReason);
-        appointment("appointment.location", ValueType.TEXT, Appointment::getLocation);
-        text("site.province", _ -> province(CarlosProperties.getInstance()));
-        text("enrolment.studyId", reading -> enrolments.findStudyId(reading.chart.get().getDemographicNo()).orElse(null));
     }
 
     @Override
     public ValueType type(String name) {
-        var fact = facts.get(name);
+        return declared(name);
+    }
+
+    /** Type of a fact, or null when it does not exist or its setting is not published. */
+    static ValueType declared(String name) {
+        var fact = FACTS.get(name);
         if (fact != null) return fact.type();
         var family = family(name);
         return family != null && published(family, name.substring(family.length() + 1)) ? ValueType.TEXT : null;
@@ -125,49 +133,45 @@ public class ChartFacts implements FactSource {
         var values = new HashMap<String, Object>();
         for (var name : names) {
             if (type(name) == null) throw new IllegalArgumentException("Unknown fact " + name);
-            var fact = facts.get(name);
+            var fact = FACTS.get(name);
             var family = fact == null ? family(name) : null;
-            var value = fact != null ? fact.value().apply(reading) : families.get(family).apply(reading, name.substring(family.length() + 1));
+            var value = fact != null ? fact.value().apply(reading) : FAMILIES.get(family).apply(reading, name.substring(family.length() + 1));
             if (value instanceof String text) value = Row.blankToNull(text);
             if (value != null) values.put(name, value);
         }
         return values;
     }
 
-    private String family(String name) {
-        return families.keySet().stream().filter(prefix -> name.startsWith(prefix + ".") && name.length() > prefix.length() + 1)
+    private static String family(String name) {
+        return FAMILIES.keySet().stream().filter(prefix -> name.startsWith(prefix + ".") && name.length() > prefix.length() + 1)
                 .findFirst().orElse(null);
     }
 
-    private boolean published(String family, String key) {
+    private static boolean published(String family, String key) {
         return switch (family) {
-            case "site.setting" -> settings.hasSite(key);
-            case "user.setting" -> settings.hasUser(key);
+            case "site.setting" -> PublishedSettings.hasSite(key);
+            case "user.setting" -> PublishedSettings.hasUser(key);
             default -> true;
         };
     }
 
-    private PublishedSettings settings() {
-        return settings;
+    private static void fact(String name, ValueType type, Function<Reading, Object> value) {
+        FACTS.put(name, new Fact(type, value));
     }
 
-    private void fact(String name, ValueType type, Function<Reading, Object> value) {
-        facts.put(name, new Fact(type, value));
-    }
-
-    private void text(String name, Function<Reading, Object> value) {
+    private static void text(String name, Function<Reading, Object> value) {
         fact(name, ValueType.TEXT, value);
     }
 
-    private void patient(String name, Function<Demographic, String> value) {
+    private static void patient(String name, Function<Demographic, String> value) {
         text("patient." + name, reading -> value.apply(reading.chart.get()));
     }
 
-    private void extension(String name, String key) {
+    private static void extension(String name, String key) {
         text("patient." + name, reading -> reading.extensions.get().get(key));
     }
 
-    private void patient() {
+    private static void patient() {
         patient("lastName", Demographic::getLastName);
         patient("firstName", Demographic::getFirstName);
         patient("middleNames", Demographic::getMiddleNames);
@@ -215,7 +219,7 @@ public class ChartFacts implements FactSource {
         patient("familyPhysician.number", Demographic::getFamilyPhysicianNumber);
     }
 
-    private void person(String role, Function<Reading, Supplier<Person>> person) {
+    private static void person(String role, Function<Reading, Supplier<Person>> person) {
         Map<String, Function<Person, String>> values = Map.ofEntries(
                 Map.entry("lastName", who -> who.provider().getLastName()),
                 Map.entry("firstName", who -> who.provider().getFirstName()),
@@ -237,7 +241,7 @@ public class ChartFacts implements FactSource {
         }));
     }
 
-    private void clinic() {
+    private static void clinic() {
         Map<String, Function<Clinic, String>> values = Map.of("name", Clinic::getClinicName, "address", Clinic::getClinicAddress,
                 "city", Clinic::getClinicCity, "province", Clinic::getClinicProvince, "postal", Clinic::getClinicPostal,
                 "phone", Clinic::getClinicPhone, "fax", Clinic::getClinicFax, "code", Clinic::getClinicLocationCode);
@@ -246,7 +250,7 @@ public class ChartFacts implements FactSource {
         fact("clinic.faxes", ValueType.TEXTS, reading -> reading.clinic.get() == null ? null : listed(reading.clinic.get().getClinicDelimFax()));
     }
 
-    private void appointment(String name, ValueType type, Function<Appointment, Object> value) {
+    private static void appointment(String name, ValueType type, Function<Appointment, Object> value) {
         fact(name, type, reading -> reading.appointment.get() == null ? null : value.apply(reading.appointment.get()));
     }
 
@@ -303,7 +307,7 @@ public class ChartFacts implements FactSource {
         private final Supplier<Demographic> chart = Suppliers.memoize(this::chart);
         private final Supplier<Map<String, String>> extensions = Suppliers.memoize(this::extensions);
         private final Supplier<Person> user;
-        private final Supplier<Person> mrp = Suppliers.memoize(() -> person(chartSource().getProviderNo()));
+        private final Supplier<Person> mrp = Suppliers.memoize(() -> person(chart.get().getProviderNo()));
         private final Supplier<Clinic> clinic = Suppliers.memoize(clinics::getClinic);
         private final Supplier<Appointment> appointment = Suppliers.memoize(this::appointment);
 
@@ -312,8 +316,16 @@ public class ChartFacts implements FactSource {
             user = Suppliers.memoize(() -> person(context.user().getLoggedInProviderNo()));
         }
 
-        private Demographic chartSource() {
-            return chart.get();
+        private String site(String key) {
+            return settings.site(key);
+        }
+
+        private String preference(String key) {
+            return settings.user(context.user().getLoggedInProviderNo(), key);
+        }
+
+        private String studyId() {
+            return enrolments.findStudyId(chart.get().getDemographicNo()).orElse(null);
         }
 
         private Demographic chart() {
@@ -326,7 +338,7 @@ public class ChartFacts implements FactSource {
         }
 
         private Map<String, String> extensions() {
-            return ChartFacts.this.extensions.getAllValuesForDemo(chartSource().getDemographicNo());
+            return ChartFacts.this.extensions.getAllValuesForDemo(chart.get().getDemographicNo());
         }
 
         private Person person(String number) {
