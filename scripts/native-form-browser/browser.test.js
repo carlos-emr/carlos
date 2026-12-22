@@ -2994,6 +2994,21 @@ describe('drafts and timed saves', () => {
         assert.deepEqual([body.timed, body.accepted, body.set], [true, ['gustOverWind'], {line1: 'FAKE'}]);
     });
 
+    it('stores nothing in time with an acceptance that was given for another answer, also when the check does not name its question', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        data.behaviour.checks = [{id: 'pair', items: ['line1'], valid: {eq: [{item: 'wind'}, {item: 'gust'}]}, on: ['save'], scope: 'always', severity: 'confirm', message: 'FAKE The two differ.'}];
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fillAtOnce(page, {wind: '1', gust: '2'});
+        await button(page, 'Save').click();
+        await dialog(page).getByText('FAKE The two differ.').waitFor();
+        await answer(page, 'Save anyway');
+        await saved(page);
+        await fill(page, {gust: '3'});
+        await waitForState(page, 'Not saved in the record');
+        assert.equal(backend.bodies('nativeSave').length, 1);
+    });
+
     it('keeps a draft when the server finds something in a timed save', async () => {
         const data = pageData(directory('kite-club'), KITE);
         data.behaviour.lifecycle.autosave.seconds = 1;
@@ -4393,6 +4408,7 @@ describe('printing and reports', () => {
         await answer(page, 'Close');
         backend.next('nativeReport', () => [422, {error: {code: 'report', message: 'It does not fit.', items: [{item: 'wind', message: 'Too long for the page.'}], confirm: []}}]);
         await button(page, 'Kept').click();
+        await answer(page, 'Print anyway');
         await page.locator('.nf-notice', {hasText: 'Wind: Too long for the page.'}).waitFor();
     });
 });

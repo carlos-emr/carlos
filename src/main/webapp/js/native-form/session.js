@@ -64,7 +64,7 @@ export class Session {
     #hasSaved = false;
     /** Entries in the chart that the saved answers ask for and that no save has made yet, as the server names them. */
     #waiting = [];
-    /** What the clinician has read of the engine's own words: see {@link examine}. */
+    /** What the clinician has read and accepted, with the answers of that moment: see {@link examine}. */
     #seen = new Set();
     /** For each operation whose rows are in use the values with which it was asked, as text. */
     #asked = new Map();
@@ -269,22 +269,24 @@ export class Session {
             view.showProblems(title, errors.map(finding => this.#entry(finding)));
             return null;
         }
-        const warnings = of('warning').filter(finding => !already.told.includes(finding.id) && !this.#isSeen(finding, events));
+        // A package asks at every page and every save, as the old pages do. What the engine itself does not know, because the
+        // chart could not be read, is said once about the same answers.
+        const isOpen = finding => finding.kind === 'check' || !this.#isSeen(finding, events);
+        const warnings = of('warning').filter(finding => !already.told.includes(finding.id) && isOpen(finding));
         if (warnings.length) await inform(this.#sentences(warnings));
         const questions = of('confirm');
-        const open = questions.filter(finding => !already.accepted.includes(finding.id) && !this.#isSeen(finding, events));
+        const open = questions.filter(finding => !already.accepted.includes(finding.id) && isOpen(finding));
         const accept = say(isSaving ? 'save.confirmAccept' : isPaging ? 'dialog.continue' : 'print.anyway');
         if (open.length && !await this.#askAnyway(this.#sentences(open), open.flatMap(({cells}) => cells), accept)) return null;
         for (const finding of of('warning')) this.#told.add(view.textOf(finding));
-        // A package asks at every page and every save, as the old pages do. What the engine itself does not know about the
-        // same answers, because the chart could not be read, is said once in this window.
-        for (const finding of [...warnings, ...questions]) if (finding.kind === 'unknown' || finding.kind === 'unchecked') this.#seen.add(this.#mark(finding, events));
+        // A timed save, which asks nothing, can store with the same answers what was accepted here, also for a package.
+        for (const finding of [...warnings, ...questions]) if (finding.kind !== 'stale') this.#seen.add(this.#mark(finding, events));
         return {accepted: idsOf(questions), told: idsOf(of('warning'))};
     }
 
     /** What a finding says about which answers, and what the clinician wanted to do. */
     #mark(finding, events) {
-        return JSON.stringify([events.includes('save') ? 'save' : events, finding.id, this.view.textOf(finding), finding.cells.map(({answer}) => [answer.state, answer.text])]);
+        return JSON.stringify([events.includes('save') ? 'save' : events, finding.id, this.view.textOf(finding), this.model.answersBehind(finding).map(({answer}) => [answer.state, answer.text])]);
     }
 
     #isSeen(finding, events) { return this.#seen.has(this.#mark(finding, events)); }
