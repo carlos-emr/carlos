@@ -71,16 +71,17 @@ class RichTextLetterPrintAssetRegressionTest {
     void shouldSerializeThroughSaveRtl_whenPostingPrintFlag() throws IOException {
         String script = read(PRINT_CONTROL_JS);
 
-        assertThat(script).contains("name='print' value='true'");
+        assertThat(script).contains("name: \"print\"");
+        assertThat(script).contains("jQuery(\"#printHolder\").val(\"true\")");
         // The hidden inputs must be created on an emptiness test, not on a jQuery object's truthiness.
-        assertThat(script).contains("jQuery('#printHolder').length === 0");
+        assertThat(script).contains("jQuery(\"#printHolder\").length === 0");
         // Whitespace-insensitive and comment-blind: the old guard must not survive as executable code,
         // however the file is reformatted or the fix is described in a comment.
         assertThat(executableCode(script).replaceAll("\\s+", ""))
                 .doesNotContain("if(printHolder==null||!printHolder)");
         assertThat(script).contains("typeof saveRTL === \"function\"");
         // Raw fallback stays for non-letter forms that declare #Letter without the RTL serializer.
-        assertThat(script).contains("document.getElementById('Letter').value = editControlContents('edit');");
+        assertThat(script).contains("letterField.val(editControlContents(\"edit\"));");
     }
 
     @Test
