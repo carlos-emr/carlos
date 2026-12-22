@@ -102,6 +102,8 @@ class DefaultOperationCatalogueTest {
             assertThat(running.input()).isEqualTo(known.input());
             assertThat(running.output()).isEqualTo(known.output()).isNotEmpty();
             assertThat(running.privileges()).isEqualTo(known.privileges());
+            assertThat(running.changes()).as(id).isEqualTo(known.changes()).allSatisfy(changed -> assertThat(catalogue.find(changed).orElseThrow().kind()).isNotEqualTo(FormOperation.Kind.WRITE));
+            if (running.kind() != FormOperation.Kind.WRITE) assertThat(running.changes()).as(id).isEmpty();
             assertThat(running.privileges("_billing")).isEqualTo(known.privileges("_billing"));
             assertThatThrownBy(() -> known.execute(fixture.reading(), Map.of())).isInstanceOf(UnsupportedOperationException.class);
         }

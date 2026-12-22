@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
@@ -43,7 +44,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("unit")
 @DisplayName("Specification of operations")
 class OperationSpecificationTest {
-    private static final Pattern SECTION = Pattern.compile("(?m)^### `([^`]+)` \\((read|lookup|write), ([^)]*)\\)\\n\\nIn: (.*)\\.\\n(Rows|One row): (.*)\\.$");
+    private static final Pattern SECTION = Pattern.compile("(?m)^### `([^`]+)` \\((read|lookup|write), ([^)]*)\\)\\n\\nIn: (.*)\\.\\n(Rows|One row): (.*)\\.$(?:\\nChanges: (.*)\\.$)?");
     private static final Pattern PORT = Pattern.compile("`(=?)([A-Za-z.*]+)([?~]?): ([a-z]+)`");
     private static final Pattern REMARK = Pattern.compile("new OperationResult[.]Remark\\(\"(\\w+)\"(,?)");
     /** How the page names the right with which the calling form is opened. */
@@ -63,11 +64,11 @@ class OperationSpecificationTest {
     @Test
     void shouldDescribeEveryOperation_asTheProgramDeclaresIt() {
         var written = SECTION.matcher(page).results().collect(Collectors.toMap(section -> section.group(1), section -> List.of(section.group(2), section.group(3),
-                new TreeMap<>(ports(section.group(4))), section.group(5), outputs(section.group(6))), (_, _) -> List.of("twice"), TreeMap::new));
+                new TreeMap<>(ports(section.group(4))), section.group(5), outputs(section.group(6)), names(section.group(7))), (_, _) -> List.of("twice"), TreeMap::new));
         var declared = DeclaredOperations.CONTRACTS.stream().collect(Collectors.toMap(Contract::id, contract -> List.of(lower(contract.kind()),
                 needs(contract.privileges(FORM)),
                 declared(contract), contract.rows() ? "Rows" : "One row", new TreeMap<>(contract.output().entrySet().stream()
-                        .collect(Collectors.toMap(Map.Entry::getKey, output -> lower(output.getValue()))))), (_, _) -> List.of("twice"), TreeMap::new));
+                        .collect(Collectors.toMap(Map.Entry::getKey, output -> lower(output.getValue())))), contract.changes()), (_, _) -> List.of("twice"), TreeMap::new));
 
         assertThat(written.keySet()).isEqualTo(declared.keySet());
         assertThat(Pattern.compile("(?m)^### ").matcher(page).results().count()).isEqualTo(declared.size());
@@ -135,6 +136,10 @@ class OperationSpecificationTest {
         var section = page.substring(page.indexOf("\n" + heading + "\n") + heading.length() + 2);
         section = section.contains("\n## ") ? section.substring(0, section.indexOf("\n## ")) : section;
         return section.lines().filter(line -> line.startsWith("| `")).map(line -> List.of(line.substring(1).split("\\|", -1)).stream().map(String::strip).toList()).toList();
+    }
+
+    private static Set<String> names(String text) {
+        return text == null ? Set.of() : NAME.matcher(text).results().map(name -> name.group(1)).collect(Collectors.toSet());
     }
 
     private static Map<String, String> ports(String text) {

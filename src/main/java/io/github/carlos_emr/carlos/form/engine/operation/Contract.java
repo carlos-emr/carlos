@@ -39,10 +39,11 @@ import java.util.function.Consumer;
  *
  * @param details inputs that only add something when they have a value. Without one nothing is recorded, and nothing else changes.
  *                In a list each entry can be missing, but not the list
+ * @param changes for a write, the reads and lookups that can give another result after it
  * @param servesForm whether it needs {@code _form} only because it serves the open form, so that the right of that form counts instead
  * @param agreement refuses fixed inputs that do not fit together, see {@link FormOperation#checkFixed}
  */
-record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, boolean rows, List<Privilege> privileges,
+record Contract(String id, Kind kind, Map<String, Port> input, Set<String> details, Map<String, ValueType> output, boolean rows, Set<String> changes, List<Privilege> privileges,
                 boolean servesForm, Consumer<Map<String, Object>> agreement) implements FormOperation {
 
     static Builder of(Kind kind, String id) {
@@ -101,6 +102,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         private final Map<String, Port> input = new LinkedHashMap<>();
         private final Set<String> details = new HashSet<>();
         private final Map<String, ValueType> output = new LinkedHashMap<>();
+        private final Set<String> changes = new HashSet<>();
         private final List<Privilege> privileges = new ArrayList<>();
         private boolean servesForm;
         private Consumer<Map<String, Object>> agreement = _ -> { };
@@ -166,6 +168,12 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
             return this;
         }
 
+        /** @param ids see {@link FormOperation#changes} */
+        Builder changes(String... ids) {
+            changes.addAll(List.of(ids));
+            return this;
+        }
+
         Contract rows() {
             return build(true);
         }
@@ -175,7 +183,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
         }
 
         private Contract build(boolean rows) {
-            return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), rows, List.copyOf(privileges), servesForm, agreement);
+            return new Contract(id, kind, Collections.unmodifiableMap(input), Set.copyOf(details), Collections.unmodifiableMap(output), rows, Set.copyOf(changes), List.copyOf(privileges), servesForm, agreement);
         }
     }
 }

@@ -257,10 +257,13 @@ A write in `behaviour.operations` needs `"load": "demand"`, and the command that
 
 A write is executed inside the transaction that saves the revision and is recorded in the same receipt, so a repeated request returns the first result and never writes twice. A write that belongs to another system is queued in the delivery table and shown as pending until it is confirmed.
 
+`Changes` names the reads whose earlier results can be out of date after the write. When a save has made such a write, the engine reads again what its effects need for the next save (see `runtime.md`). A package does not have to ask for it.
+
 ### `measurement.append@1` (write, `_measurement` w)
 
 In: `type: text`, `value: text`, `date: date`, `instruction?: text`, `comments~: text`, `=definitions?: rows`.
 One row: text `id` `leftOut`.
+Changes: `measurement.history@1` `measurement.latest@1` `measurement.type@1`.
 
 The clinic's own rule for the type decides what is accepted. The chart keeps the same reading of a day once, whoever saves the form again. A reading that was removed from the chart does not come back because the form is saved again: `leftOut` is then the name of the measurement, the clinician is told, and the form is saved. A reading that the clinician enters or changes in this window is added, also when an equal one was removed before.
 
@@ -283,6 +286,7 @@ An entry has at most one kind of limit. Without one it accepts every text of up 
 
 In: `=type: text`, `status: text`, `provider: text`, `date?: date`, `dateText?: text`, `nextDate~: date`, `never~: boolean`, `extension.*~: text`, `=unlisted?: boolean`, `=withExtension?: text`, `=episodeType?: text`.
 One row: text `id`.
+Changes: `prevention.list@1`.
 
 `status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` with the name in `extension.providerName`. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens. A form that offers several types has one operation for each, with `when`.
 
@@ -294,6 +298,7 @@ Each prevention has either a `date` or a `dateText`. The compiler does not check
 
 In: `id: text`, `=types: texts`, `=withExtension?: text`, `extensionValue?: text`, `=episodeType?: text`.
 One row: text `id`.
+Changes: `prevention.list@1`.
 
 Marks one prevention of the named types as deleted. With `withExtension` it must carry `extensionValue` in this detail. With `episodeType` this value is the `id` of an episode of that type and of this patient. It can be closed, so that a mistake can still be corrected. A form whose preventions belong to an episode gives all three.
 
@@ -301,6 +306,7 @@ Marks one prevention of the named types as deleted. With `withExtension` it must
 
 In: `=type: text`, `=states: texts`, `state: text`, `id?: text`, `readState~: text`, `dueDate~: date`, `=setsDueDate?: boolean`.
 One row: text `id` `state`.
+Changes: `episode.current@1` `episode.list@1`.
 
 Without `id` it opens an episode; one type has at most one open episode. With `id` it brings the open episode to `state`, which must be one of `states`. State `C` closes it for good, also for a save that is under way in another window. Other screens change the state too: give in `readState` the state that the page has read. When another one is stored by now, it stays if the page did not change the state, and the clinician is told; otherwise the save is refused. `state` in the row is the one that the episode has afterwards. An existing due date is replaced only with `setsDueDate`, and removed when `dueDate` then has no value; `when` limits this to a save that changed the question. A due date before the year 1900 or after 9999 changes nothing, and the clinician is told; a new episode then has none. Give the question a range, so that the user sees the mistake earlier.
 
@@ -322,6 +328,7 @@ Confirms that the chart still has exactly the medications, and with `withAllergi
 
 In: `report: text`, `requested: date`.
 One row: text `id`.
+Changes: `document.linked@1`.
 
 Links the saved request to the laboratory report that answers it. A report answers one request. It needs the number of the saved request, so no answer can take its result.
 
@@ -329,6 +336,7 @@ Links the saved request to the laboratory report that answers it. A report answe
 
 In: `=kind: text`, `provider: text`, `serviceDate: date`, `injuryDate: date`, `returnDate~: date`, `estimateDate~: date`, `needed~: boolean`, `field.*~: text`.
 One row: text `id`.
+Changes: `billing.claims@1` `billing.employers@1`.
 
 Hands an injury report to the billing module. `kind` is `workSafeBc`. `field.*` are the field names of the insurer; the billing module checks them.
 

@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -150,6 +151,11 @@ abstract class ClinicalOperation implements FormOperation {
     @Override
     public final boolean rows() {
         return contract.rows();
+    }
+
+    @Override
+    public final Set<String> changes() {
+        return contract.changes();
     }
 
     @Override

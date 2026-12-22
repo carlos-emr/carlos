@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * A reusable clinical operation. Spring collects all implementations; the id with its version is what packages name.
@@ -55,6 +56,11 @@ public interface FormOperation {
     /** Whether a write refers to the saved revision itself. It can then not be carried out before that revision is written. */
     default boolean needsRecord() {
         return false;
+    }
+
+    /** Reads and lookups whose earlier results can be out of date after this write has run in the same chart. */
+    default Set<String> changes() {
+        return Set.of();
     }
 
     /** Checked on every call in addition to {@code _form} and {@code _demographic}. */

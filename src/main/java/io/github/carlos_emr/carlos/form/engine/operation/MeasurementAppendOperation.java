@@ -46,7 +46,7 @@ class MeasurementAppendOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "measurement.append@1").needs("_measurement", "w")
             .required(ValueType.TEXT, "type", "value").required(ValueType.DATE, "date").optional(ValueType.TEXT, "instruction").detail(ValueType.TEXT, "comments")
             .option(ValueType.ROWS, MeasurementDefinition.INPUT).agreeing(MeasurementDefinition::all)
-            .gives(ValueType.TEXT, "id", LEFT_OUT).single();
+            .gives(ValueType.TEXT, "id", LEFT_OUT).changes("measurement.latest@1", "measurement.history@1", "measurement.type@1").single();
 
     private final MeasurementManager measurements;
     private final MeasurementDao readings;
