@@ -118,19 +118,19 @@ pg1_phnFu : left, 413, 597, 0, BaseFont.HELVETICA, 8,X
 
 pg1_smokingRef : left, 580, 521, 0, BaseFont.HELVETICA, 8,X
 
-pg1_periComp1 : left, 229, 226, 0, BaseFont.HELVETICA, 8
+pg1_periComp1 : left, 230, 226, 0, BaseFont.HELVETICA, 8
 
 pg1_alcohDrugSpec : left, 109, 517, 0, BaseFont.HELVETICA, 8
 
-pg1_periComp3 : left, 228, 261, 0, BaseFont.HELVETICA, 8
+pg1_periComp3 : left, 230, 261, 0, BaseFont.HELVETICA, 8
 
-pg1_periComp2 : left, 229, 244, 0, BaseFont.HELVETICA, 8
+pg1_periComp2 : left, 230, 244, 0, BaseFont.HELVETICA, 8
 
 pg1_stpWrkDate : left, 414, 389, 0, BaseFont.HELVETICA, 8,X
 
-pg1_periComp5 : left, 228, 297, 0, BaseFont.HELVETICA, 8
+pg1_periComp5 : left, 230, 297, 0, BaseFont.HELVETICA, 8
 
-pg1_periComp4 : left, 228, 279, 0, BaseFont.HELVETICA, 8
+pg1_periComp4 : left, 230, 279, 0, BaseFont.HELVETICA, 8
 
 pg1_moName : left, 51, 79, 0, BaseFont.HELVETICA, 8
 
@@ -146,21 +146,21 @@ pg1_substanceRef : left, 580, 467, 0, BaseFont.HELVETICA, 8,X
 
 pg1_susChiPoxSpec : left, 314, 432, 0, BaseFont.HELVETICA, 6
 
-pg1_deliType5 : left, 200, 301, 0, BaseFont.HELVETICA, 6,_,225,286,6
+pg1_deliType5 : left, 199, 285, 0, BaseFont.HELVETICA, 6,_,228,302,5.2,292
 
 pg1_uterineCxProcSpec : left, 300, 402, 0, BaseFont.HELVETICA, 8
 
 pg1_variSkin : left, 182, 688, 0, BaseFont.HELVETICA, 7,_,277,711,7
 
-pg1_deliType3 : left, 200, 265, 0, BaseFont.HELVETICA, 6,_,225,250,6
+pg1_deliType3 : left, 199, 249, 0, BaseFont.HELVETICA, 6,_,228,266,5.2,256
 
 pg1_living : left, 418, 192, 0, BaseFont.HELVETICA, 8
 
-pg1_deliType4 : left, 200, 282, 0, BaseFont.HELVETICA, 6,_,225,267,6
+pg1_deliType4 : left, 199, 267, 0, BaseFont.HELVETICA, 6,_,228,284,5.2,273
 
-pg1_deliType1 : left, 200, 228, 0, BaseFont.HELVETICA, 6,_,225,213,6
+pg1_deliType1 : left, 199, 213, 0, BaseFont.HELVETICA, 6,_,228,230,5.2,219
 
-pg1_deliType2 : left, 200, 247, 0, BaseFont.HELVETICA, 6,_,225,232,6
+pg1_deliType2 : left, 199, 231, 0, BaseFont.HELVETICA, 6,_,228,248,5.2,238
 
 pg1_nutritionSpec : left, 469, 359, 0, BaseFont.HELVETICA, 8
 
@@ -180,27 +180,27 @@ pg1_finaHouse : left, 414, 553, 0, BaseFont.HELVETICA, 8,X
 
 pg1_mensCycle : left, 116, 323, 0, BaseFont.HELVETICA, 8
 
-pg1_deliWeek1 : left, 182, 226, 0, BaseFont.HELVETICA, 8
+pg1_deliWeek1 : left, 175, 226, 0, BaseFont.HELVETICA, 8
 
-pg1_laboHr1 : left, 154, 226, 0, BaseFont.HELVETICA, 8
+pg1_laboHr1 : left, 148, 226, 0, BaseFont.HELVETICA, 8
 
-pg1_laboHr2 : left, 154, 244, 0, BaseFont.HELVETICA, 8
+pg1_laboHr2 : left, 148, 244, 0, BaseFont.HELVETICA, 8
 
-pg1_deliWeek2 : left, 182, 244, 0, BaseFont.HELVETICA, 8
+pg1_deliWeek2 : left, 175, 244, 0, BaseFont.HELVETICA, 8
 
-pg1_laboHr3 : left, 154, 261, 0, BaseFont.HELVETICA, 8
+pg1_laboHr3 : left, 148, 261, 0, BaseFont.HELVETICA, 8
 
-pg1_laboHr4 : left, 154, 279, 0, BaseFont.HELVETICA, 8
+pg1_laboHr4 : left, 148, 279, 0, BaseFont.HELVETICA, 8
 
-pg1_deliWeek5 : left, 182, 297, 0, BaseFont.HELVETICA, 8
+pg1_deliWeek5 : left, 175, 297, 0, BaseFont.HELVETICA, 8
 
-pg1_laboHr5 : left, 154, 297, 0, BaseFont.HELVETICA, 8
+pg1_laboHr5 : left, 148, 297, 0, BaseFont.HELVETICA, 8
 
 pg1_smokeQuitDate : left, 536, 511, 0, BaseFont.HELVETICA, 8
 
-pg1_deliWeek3 : left, 182, 261, 0, BaseFont.HELVETICA, 8
+pg1_deliWeek3 : left, 175, 261, 0, BaseFont.HELVETICA, 8
 
-pg1_deliWeek4 : left, 182, 279, 0, BaseFont.HELVETICA, 8
+pg1_deliWeek4 : left, 175, 279, 0, BaseFont.HELVETICA, 8
 
 pg1_birthOrAbort2 : left, 88, 243, 0, BaseFont.HELVETICA, 7
 
