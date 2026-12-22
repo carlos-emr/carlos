@@ -98,10 +98,8 @@ def face(name):
 
 
 def placed_face(name):
-    """The font of a placement file. The old program knew three names and printed every other one, also Times, in Courier."""
+    """The font of a placement file. The old program knew three names and printed every other one in Courier, also Times and a misspelled name."""
     base, _, style = name.partition(';')
-    if not base.startswith('BaseFont.'):
-        raise Unreadable(f'unknown font {name}')
     return face(name if base in ('BaseFont.HELVETICA', 'BaseFont.HELVETICA_OBLIQUE', 'BaseFont.ZAPFDINGBATS') else 'COURIER;' + style)
 
 

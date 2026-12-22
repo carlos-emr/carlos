@@ -70,10 +70,11 @@ class PlacementFiles(Folder):
 
     def test_a_font_that_the_old_program_did_not_know_is_its_fixed_font(self):
         names = ('HELVETICA', 'HELVETICA_OBLIQUE', 'HELVETICA_BOLD', 'TIMES_ROMAN', 'TIMES_ROMAN;bold', 'COURIER_BOLD')
-        path = self.file('a.txt', ''.join(f'a{at} : left, 1, 2, 0, BaseFont.{name}, 8\n' for at, name in enumerate(names)))
+        names = [f'BaseFont.{name}' for name in names] + ['BaseFone.HELVETICA']
+        path = self.file('a.txt', ''.join(f'a{at} : left, 1, 2, 0, {name}, 8\n' for at, name in enumerate(names)))
         _, stamps = legacy_layouts.placement(path, 792)
         self.assertEqual([{'family': 'sans', 'size': 8}, {'family': 'sans', 'italic': True, 'size': 8}, {'family': 'mono', 'size': 8}, {'family': 'mono', 'size': 8},
-                          {'family': 'mono', 'bold': True, 'size': 8}, {'family': 'mono', 'size': 8}], [stamp['font'] for stamp in stamps])
+                          {'family': 'mono', 'bold': True, 'size': 8}, {'family': 'mono', 'size': 8}, {'family': 'mono', 'size': 8}], [stamp['font'] for stamp in stamps])
 
     def test_lines_and_rectangles_are_measured_from_the_bottom(self):
         drawn, _ = legacy_layouts.placement(self.file('a.txt', '__$line1 : 10, 700, 60, 700, 0.5\n__$rectangle1 : 20, 100, 70, 130, 0\n'), 792)
@@ -81,7 +82,7 @@ class PlacementFiles(Folder):
                           {'kind': 'line', 'x': 10, 'y': 92, 'x2': 60, 'y2': 92, 'weight': 0.5}], drawn)
 
     def test_unknown_directives_are_refused(self):
-        for line in ('a : left, 1, 2, 0, BaseFont.HELVETICA, 8, _, 1, 2', 'a : middle, 1, 2, 0, BaseFont.HELVETICA, 8', 'a : left, 1, 2, 0, Wingdings, 8', '__$line : 1, 2, 3'):
+        for line in ('a : left, 1, 2, 0, BaseFont.HELVETICA, 8, _, 1, 2', 'a : middle, 1, 2, 0, BaseFont.HELVETICA, 8', '__$line : 1, 2, 3'):
             with self.subTest(line), self.assertRaises(Unreadable):
                 legacy_layouts.placement(self.file('a.txt', line + '\n'), 792)
 
