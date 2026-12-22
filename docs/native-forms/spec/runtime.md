@@ -192,7 +192,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],
  "undisplayed": [{"label": "", "text": "", "group": "answers"}],
  "notices": [{"severity": "info", "text": "", "url": null}],
- "draft": {"set": {}, "rows": {}, "saved": "2026-01-31T09:30:00", "page": "page-1", "isOlder": false}, "messages": {}, "clinic": {"today": "2026-01-31", "now": "2026-01-31T14:30:00Z", "timeZone": "America/Toronto"}}
+ "draft": {"set": {}, "rows": {}, "saved": "2026-01-31T09:30:00", "page": "page-1", "isOlder": false}, "messages": {}, "clinic": {"today": "2026-01-31", "now": "2026-01-31T09:30:00-05:00", "timeZone": "America/Toronto"}}
 ```
 
 `behaviour` is the package's behaviour without prefill, effects and operation bindings that only the server uses. An operation has `"writes": true` when it changes the chart: after a lost answer the page cannot say that nothing has changed, and repeats it only with the same receipt. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
