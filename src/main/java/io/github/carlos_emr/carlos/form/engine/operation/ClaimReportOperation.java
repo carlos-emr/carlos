@@ -37,6 +37,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import org.springframework.beans.PropertyAccessorFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
 
 /**
@@ -71,7 +72,7 @@ class ClaimReportOperation extends ClinicalOperation {
     private final BillingmasterDAO billing;
 
     ClaimReportOperation(SecurityInfoManager security, DemographicManager patients, ProviderDao providers,
-                         BillingBCDao codes, BillingmasterDAO billing) {
+                         BillingBCDao codes, @Qualifier("billingmasterDAO") BillingmasterDAO billing) {
         super(CONTRACT, security);
         this.patients = patients;
         this.providers = providers;
