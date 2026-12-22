@@ -287,7 +287,7 @@ public class DSPreventionDrools {
      * <p>Unrecognized condition types are logged as errors but do not throw exceptions,
      * allowing partial rule processing to continue.</p>
      *
-     * @param recommendationElement Element the {@code <recommendation>} XML element containing
+     * @param recommendationElement XmlElement the {@code <recommendation>} XML element containing
      *                              zero or more {@code <condition>} child elements
      * @param preventionType String the prevention type name (e.g., "DTaP") used as the
      *                       default parameter when no {@code param} attribute is specified
@@ -367,7 +367,7 @@ public class DSPreventionDrools {
      * condition).</p>
      *
      * @param dsConditions List of {@link DSCondition} objects to append the new condition to
-     * @param condition Element the XML {@code <condition>} element with {@code param} and
+     * @param condition XmlElement the XML {@code <condition>} element with {@code param} and
      *                  {@code value} attributes
      */
     private static void processLastPreventionIsWithinRange(List<DSCondition> dsConditions, XmlElement condition) {
@@ -387,7 +387,7 @@ public class DSPreventionDrools {
      * generated DSCondition includes {@code == false} to negate the boolean result.</p>
      *
      * @param dsConditions List of {@link DSCondition} objects to append the new condition to
-     * @param condition Element the XML {@code <condition>} element with {@code param} and
+     * @param condition XmlElement the XML {@code <condition>} element with {@code param} and
      *                  {@code value} attributes
      */
     private static void processLastPreventionIsNotWithinRange(List<DSCondition> dsConditions, XmlElement condition) {
@@ -412,7 +412,7 @@ public class DSPreventionDrools {
      * The generated DRL expression evaluates as: {@code m.isTodayinDateRange("startDate","endDate")}.</p>
      *
      * @param dsConditions List of {@link DSCondition} objects to append the new condition to
-     * @param condition Element the XML {@code <condition>} element with a {@code value}
+     * @param condition XmlElement the XML {@code <condition>} element with a {@code value}
      *                  attribute containing comma-separated start and end dates
      */
     private static void processTodayIsInDateRange(List<DSCondition> dsConditions, XmlElement condition) {
@@ -431,7 +431,7 @@ public class DSPreventionDrools {
      * generated DSCondition includes {@code == false} to negate the boolean result.</p>
      *
      * @param dsConditions List of {@link DSCondition} objects to append the new condition to
-     * @param condition Element the XML {@code <condition>} element with a {@code value}
+     * @param condition XmlElement the XML {@code <condition>} element with a {@code value}
      *                  attribute containing comma-separated start and end dates
      */
     private static void processTodayIsNotInDateRange(List<DSCondition> dsConditions, XmlElement condition) {
@@ -476,7 +476,7 @@ public class DSPreventionDrools {
      * @param method String the Prevention method name to call (e.g., "isNextDateSet",
      *               "isMale", "isInelligible")
      * @param dsConditions List of {@link DSCondition} objects to append the new condition to
-     * @param condition Element the XML {@code <condition>} element, optionally containing
+     * @param condition XmlElement the XML {@code <condition>} element, optionally containing
      *                  a {@code param} attribute
      * @param paramDefaultIfNull String the fallback parameter value (typically the prevention
      *                           type name) to use when the XML element has no {@code param}
@@ -504,7 +504,7 @@ public class DSPreventionDrools {
      * @param method String the Prevention method name to call (without the {@code !} prefix;
      *               e.g., "isNextDateSet" for condition type "!isNextDateSet")
      * @param dsConditions List of {@link DSCondition} objects to append the new condition to
-     * @param condition Element the XML {@code <condition>} element, optionally containing
+     * @param condition XmlElement the XML {@code <condition>} element, optionally containing
      *                  a {@code param} attribute
      * @param paramDefaultIfNull String the fallback parameter value (typically the prevention
      *                           type name) to use when the XML element has no {@code param}
@@ -550,7 +550,7 @@ public class DSPreventionDrools {
      * @param method String the Prevention method name to invoke (e.g.,
      *               "getNumberOfPreventionType", "getHowManyMonthsSinceLast")
      * @param dsConditions List of {@link DSCondition} objects to append the new condition(s) to
-     * @param condition Element the XML {@code <condition>} element with a {@code value}
+     * @param condition XmlElement the XML {@code <condition>} element with a {@code value}
      *                  attribute containing the numeric expression to parse
      * @param paramDefaultIfNull String the fallback parameter value used when the XML element
      *                           has no {@code param} attribute
@@ -631,7 +631,7 @@ public class DSPreventionDrools {
      * on the Prevention object.</p>
      *
      * @param dsConditions List of {@link DSCondition} objects to append the new condition(s) to
-     * @param condition Element the XML {@code <condition>} element with a {@code value}
+     * @param condition XmlElement the XML {@code <condition>} element with a {@code value}
      *                  attribute containing the age expression to parse.
      *                  Example formats: {@code "2m-72m"}, {@code ">4m"}, {@code "&lt;65"},
      *                  {@code "!=12m"}, {@code "4m"}

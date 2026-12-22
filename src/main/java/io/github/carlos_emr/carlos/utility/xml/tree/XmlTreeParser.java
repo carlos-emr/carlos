@@ -229,8 +229,8 @@ public class XmlTreeParser {
         }
 
         @Override
-        public void startDTD(String name, String publicId, String systemId) {
-            // Unreachable: a DOCTYPE is refused before this event.
+        public void startDTD(String name, String publicId, String systemId) throws SAXException {
+            throw new SAXException("DOCTYPE declarations are not permitted");
         }
 
         @Override

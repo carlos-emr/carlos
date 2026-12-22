@@ -56,10 +56,11 @@ public class OneIdSecurityAuditService {
     /**
      * Constructs the audit service with its single-entity DAO and UTC clock.
      *
-     * <p>The clock is qualified because this class is component-scanned and autowired by type,
-     * and the context holds one {@code Clock} per integration ({@code oneIdClock},
-     * {@code hrmClock}, {@code olisClock}). An unqualified parameter makes the whole application
-     * context fail to start with {@code NoUniqueBeanDefinitionException}.
+     * <p>The clock is explicitly qualified because this class is component-scanned and autowired by
+     * type while the context defines one {@code Clock} per integration ({@code oneIdClock},
+     * {@code hrmClock}, {@code olisClock}, {@code smartClock}). Even though {@code oneIdClock} is
+     * marked {@code primary="true"} in the WAR context, keeping {@code @Qualifier("oneIdClock")}
+     * guarantees unambiguous resolution in standalone Spring test contexts as well.
      *
      * @param auditDao OneIdSecurityAuditDao audit table DAO
      * @param clock    Clock injectable UTC clock (the {@code oneIdClock} bean)

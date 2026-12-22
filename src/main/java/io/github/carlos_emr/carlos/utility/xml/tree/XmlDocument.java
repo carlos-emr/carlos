@@ -156,6 +156,7 @@ public final class XmlDocument {
     /**
      * @param format how to write the document
      * @return the XML declaration, a CRLF, then the content as XML text
+     * @throws NullPointerException when {@code format} is {@code null}
      */
     public String toXml(XmlFormat format) {
         return XmlTreeWriter.write(this, format);

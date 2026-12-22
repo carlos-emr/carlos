@@ -2593,9 +2593,8 @@
                             <rules>
                                 <bannedDependencies>
                                     <excludes>
-                                        <exclude>jdom:jdom</exclude>
-                                        <exclude>org.jdom:jdom</exclude>
-                                        <exclude>org.jdom:jdom2</exclude>
+                                        <exclude>jdom:*</exclude>
+                                        <exclude>org.jdom:*</exclude>
                                     </excludes>
                                     <message>CARLOS no longer ships JDOM. Parse with XmlUtils.createSecureXmlTreeParser() and see docs/xml-tree.md (#5482).</message>
                                 </bannedDependencies>

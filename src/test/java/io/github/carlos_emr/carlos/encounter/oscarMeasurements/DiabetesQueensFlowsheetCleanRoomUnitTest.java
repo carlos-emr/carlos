@@ -31,14 +31,14 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.MeasurementD
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.RuleBaseCreator;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.util.TargetColour;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
-import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
-import io.github.carlos_emr.carlos.utility.xml.tree.XmlNamespace;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;

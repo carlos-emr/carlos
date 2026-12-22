@@ -16,16 +16,15 @@ package io.github.carlos_emr.carlos.utility.xml.tree;
  * empty string, for both prefix and URI. The checks, all {@link IllegalArgumentException}:
  * <ol>
  * <li>a prefix with an empty URI (only the no-namespace binding {@code ("", "")} has one);</li>
+ * <li>a URI containing a character XML 1.0 does not allow ({@link XmlCharacters#isLegalText(String)});</li>
  * <li>a URI whose first {@code char} is a digit in any script ({@link Character#isDigit(char)}),
- *     {@code $}, {@code -}, space, TAB, CR or LF; later characters are not checked;</li>
+ *     {@code $}, {@code -}, space, TAB, CR or LF;</li>
  * <li>the XML namespace URI with any prefix but {@code xml}, and the {@code xmlns} URI with any
- *     prefix but {@code xmlns};</li>
- * <li>the prefixes {@code xml} and {@code xmlns}, exactly, with any URI but their own; another
- *     letter case ({@code XML}, {@code Xmlns}) is an ordinary prefix;</li>
+ *     prefix (including {@code xmlns});</li>
+ * <li>the prefix {@code xml} with any URI but its own, and the prefix {@code xmlns} with any URI;
+ *     another letter case ({@code XML}, {@code Xmlns}) is an ordinary prefix;</li>
  * <li>a prefix that is not an NCName ({@link XmlCharacters#isNcName(String)}).</li>
  * </ol>
- * These are the rules CARLOS's XML reader has always applied, so a namespace the reader refused
- * before is refused now, including while parsing.
  *
  * @param prefix the prefix; empty for the default namespace and for no namespace
  * @param uri the namespace URI; empty for no namespace
@@ -77,12 +76,14 @@ public record XmlNamespace(String prefix, String uri) {
     }
 
     private static void check(String prefix, String uri) {
-        if ((prefix.isEmpty() && uri.isEmpty()) || (prefix.equals("xml") && uri.equals(XML_URI))
-                || (prefix.equals("xmlns") && uri.equals(XMLNS_URI))) {
+        if ((prefix.isEmpty() && uri.isEmpty()) || (prefix.equals("xml") && uri.equals(XML_URI))) {
             return;
         }
         if (uri.isEmpty()) {
             throw new IllegalArgumentException("A namespace prefix needs a namespace URI");
+        }
+        if (!XmlCharacters.isLegalText(uri)) {
+            throw new IllegalArgumentException("A namespace URI cannot hold that character");
         }
         char first = uri.charAt(0);
         if (Character.isDigit(first) || first == '$' || first == '-' || first == ' ' || first == '\t'
@@ -90,10 +91,10 @@ public record XmlNamespace(String prefix, String uri) {
             throw new IllegalArgumentException("A namespace URI cannot start with that character");
         }
         if (uri.equals(XML_URI) || uri.equals(XMLNS_URI)) {
-            throw new IllegalArgumentException("That namespace URI is reserved for another prefix");
+            throw new IllegalArgumentException("That namespace URI is reserved");
         }
         if (prefix.equals("xml") || prefix.equals("xmlns")) {
-            throw new IllegalArgumentException("That namespace prefix is reserved for another URI");
+            throw new IllegalArgumentException("That namespace prefix is reserved");
         }
         if (!prefix.isEmpty() && !XmlCharacters.isNcName(prefix)) {
             throw new IllegalArgumentException("A namespace prefix must be an XML name without a colon");

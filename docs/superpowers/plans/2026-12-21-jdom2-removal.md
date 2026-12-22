@@ -91,7 +91,7 @@ to D. Those appendices are normative.
 
 ## Global Constraints
 
-- **One pull request**, base `release/2026.08`, head `claude/youthful-brahmagupta-v7xny3`
+- **One pull request**, base `release/2026.08`, from the JDOM2 removal PR branch
   (branched from `4c13d85459`). Never rebase, amend, force-push or use `--no-verify`. If the base
   moves, merge it in (`git fetch origin release/2026.08 && git merge --no-edit FETCH_HEAD`).
 - **Commits:** Conventional Commits, signed off (`git commit -s`), ending with the attribution

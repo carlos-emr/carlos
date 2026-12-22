@@ -74,7 +74,7 @@ public final class XmlElement implements XmlContent {
             throw new IllegalArgumentException("An element name must be an XML name without a colon");
         }
         this.name = name;
-        this.namespace = namespace == null ? XmlNamespace.NONE : namespace;
+        this.namespace = canonicalize(namespace);
     }
 
     /**
@@ -116,13 +116,20 @@ public final class XmlElement implements XmlContent {
      *         the namespace's prefix to another URI
      */
     public XmlElement setNamespace(XmlNamespace newNamespace) {
-        XmlNamespace checked = newNamespace == null ? XmlNamespace.NONE : newNamespace;
+        XmlNamespace checked = canonicalize(newNamespace);
         for (XmlNamespace declaration : declarations) {
             refuseSecondUri(declaration, checked);
         }
         refuseSecondUriFromAttributes(checked);
         this.namespace = checked;
         return this;
+    }
+
+    private static XmlNamespace canonicalize(XmlNamespace namespace) {
+        if (namespace == null || namespace.equals(XmlNamespace.NONE)) {
+            return XmlNamespace.NONE;
+        }
+        return namespace.equals(XmlNamespace.XML) ? XmlNamespace.XML : namespace;
     }
 
     /**
@@ -242,8 +249,8 @@ public final class XmlElement implements XmlContent {
      * @param attribute the attribute
      * @return this element
      * @throws NullPointerException when {@code attribute} is {@code null}
-     * @throws IllegalArgumentException when this element's namespace, a declaration or an
-     *         attribute (the replaced one included) binds the attribute's prefix to another URI
+     * @throws IllegalArgumentException when this element's namespace, a declaration or an existing
+     *         attribute binds the attribute's prefix to another URI
      */
     public XmlElement setAttribute(XmlAttribute attribute) {
         Objects.requireNonNull(attribute, "An attribute cannot be null");
@@ -544,6 +551,7 @@ public final class XmlElement implements XmlContent {
      * @param format how to write the element
      * @return this element and its content as XML text, with no declaration and no trailing line
      *         break; every namespace binding it needs is declared, whatever its ancestors declare
+     * @throws NullPointerException when {@code format} is {@code null}
      */
     public String toXml(XmlFormat format) {
         return XmlTreeWriter.write(this, format);

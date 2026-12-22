@@ -22,6 +22,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -33,6 +34,7 @@ import org.xml.sax.SAXParseException;
  * and text/CDATA nodes of Appendices C and D of the JDOM2 removal plan. Uses synthetic XML only.
  */
 @Tag("unit")
+@Isolated
 @DisplayName("XML tree parser")
 class XmlTreeParserUnitTest {
 
@@ -187,11 +189,17 @@ class XmlTreeParserUnitTest {
     @Test
     @DisplayName("C5: bytes that are not the declared encoding fail where and as the old reader reported")
     void shouldReportEncodingErrors_asTheOldReaderDid() {
-        assertFailure(new byte[] {'<', 'a', '>', (byte) 0xC3, 0x28, '<', '/', 'a', '>'}, 1, 1,
-                "Invalid byte 2 of 2-byte UTF-8 sequence.");
-        assertFailure(new byte[] {'<', 'a', '>', (byte) 0xE2, (byte) 0x82}, 1, 1, "Expected byte 3 of 3-byte UTF-8 sequence.");
-        assertFailure("<?xml version='1.0' encoding='UTF-16'?><a/>".getBytes(StandardCharsets.UTF_8), 1, 40,
-                "Content is not allowed in prolog.");
+        java.util.Locale original = java.util.Locale.getDefault();
+        java.util.Locale.setDefault(java.util.Locale.ROOT);
+        try {
+            assertFailure(new byte[] {'<', 'a', '>', (byte) 0xC3, 0x28, '<', '/', 'a', '>'}, 1, 1,
+                    "Invalid byte 2 of 2-byte UTF-8 sequence.");
+            assertFailure(new byte[] {'<', 'a', '>', (byte) 0xE2, (byte) 0x82}, 1, 1, "Expected byte 3 of 3-byte UTF-8 sequence.");
+            assertFailure("<?xml version='1.0' encoding='UTF-16'?><a/>".getBytes(StandardCharsets.UTF_8), 1, 40,
+                    "Content is not allowed in prolog.");
+        } finally {
+            java.util.Locale.setDefault(original);
+        }
     }
 
     @Test
@@ -204,7 +212,8 @@ class XmlTreeParserUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"<a xmlns='1abc'/>", "<a xmlns='$x'/>", "<a xmlns='-x'/>", "<a xmlns=' x'/>", "<p:a xmlns:p='1x'/>",
             "<?xml version='1.1'?><p:a xmlns:p='urn:x'><b xmlns:p=''/></p:a>", "<a><?a:b d?></a>",
-            "<?xml version='1.1'?><a>&#1;</a>", "<e>]]&gt;<![CDATA[]]></e>", "<a xmlns:q='1x'/>"})
+            "<?xml version='1.1'?><a>&#1;</a>", "<?xml version='1.1'?><a xmlns='urn:&#1;x'/>",
+            "<e>]]&gt;<![CDATA[]]></e>", "<a xmlns:q='1x'/>"})
     @DisplayName("C7 to C9: well-formed XML the old reader refused is refused with IllegalArgumentException")
     void shouldThrowIllegalArgument_whereTheOldReaderRefusedWellFormedXml(String xml) {
         assertThatThrownBy(() -> parser.parse(new StringReader(xml))).isInstanceOf(IllegalArgumentException.class);

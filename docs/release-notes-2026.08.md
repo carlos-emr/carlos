@@ -1231,7 +1231,9 @@ upgrading; the removed APIs are listed in the [Java API migration](upgrade-2026.
 or cancel CDS imports before upgrading, as for any upgrade. Server log lines about unreadable
 XML now name `SAXParseException` or `IllegalArgumentException` instead of JDOM's exception
 classes; log searches for `JDOMParseException` should look for `SAXParseException`. The
-`org.jdom2.output.LineSeparator` system property no longer has an effect.
+`org.jdom2.output.LineSeparator` system property no longer has an effect, and TrAX
+`javax.xml.transform.disable-output-escaping` / `enable-output-escaping` processing
+instructions are written verbatim and never disable XML escaping.
 
 ### Fixed in the promotion to `main`
 

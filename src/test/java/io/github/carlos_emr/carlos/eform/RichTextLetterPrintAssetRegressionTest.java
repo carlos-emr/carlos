@@ -86,7 +86,7 @@ class RichTextLetterPrintAssetRegressionTest {
         // however the file is reformatted or the fix is described in a comment.
         assertThat(code.replaceAll("\\s+", ""))
                 .doesNotContain("if(printHolder==null||!printHolder)");
-        assertThat(code).contains("typeof saveRTL === \"function\"");
+        assertThat(code).containsPattern("typeof saveRTL === ([\"'])function\\1");
         // Raw fallback stays for non-letter forms that declare #Letter without the RTL serializer.
         assertThat(code).containsPattern("jQuery\\(([\"'])#Letter\\1\\)");
         assertThat(code).containsPattern("\\.val\\(editControlContents\\(([\"'])edit\\1\\)\\)");

@@ -97,10 +97,11 @@
     List<Hashtable<String, String>> dateList = new ArrayList<>();
 
     try {
-        InputStream is = application.getResource("/WEB-INF/measurements.xml").openStream();
-        XmlTreeParser saxParser = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureXmlTreeParser();
-        XmlDocument doc = saxParser.parse(is);
-        is.close();
+        XmlDocument doc;
+        try (InputStream is = application.getResource("/WEB-INF/measurements.xml").openStream()) {
+            XmlTreeParser saxParser = io.github.carlos_emr.carlos.utility.XmlUtils.createSecureXmlTreeParser();
+            doc = saxParser.parse(is);
+        }
 
         XmlElement root = doc.getRootElement();
         List items = root.getChildren();

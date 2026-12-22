@@ -176,7 +176,7 @@ public class JDBCUtil {
     }
 
     private static boolean requiresColumnWrapper(String name) {
-        return name.indexOf(':') >= 0 || !io.github.carlos_emr.carlos.utility.xml.tree.XmlCharacters.isNcName(name);
+        return !io.github.carlos_emr.carlos.utility.xml.tree.XmlCharacters.isNcName(name);
     }
 
     private static String importColumnName(Element element) {

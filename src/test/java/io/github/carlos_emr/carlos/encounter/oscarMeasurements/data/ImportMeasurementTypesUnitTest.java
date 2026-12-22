@@ -211,7 +211,7 @@ class ImportMeasurementTypesUnitTest extends CarlosUnitTestBase {
                                                         "<!DOCTYPE measurements [<!ENTITY fake 'FAKE'>]>"
                                                                 + "<measurements/>")))
                 .isInstanceOf(SAXParseException.class)
-                .hasMessageContaining("DOCTYPE is disallowed");
+                .hasMessageContaining("DOCTYPE");
         verifyNoInteractions(measurementTypeDao);
     }
 }

@@ -29,6 +29,10 @@ import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.integration.hl7.model.PatientId;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Date;
@@ -38,6 +42,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.mockito.MockedStatic;
 import org.mockito.Mockito;
 
@@ -49,6 +54,7 @@ import org.mockito.Mockito;
  * @since 2026-12-21
  */
 @Tag("unit")
+@Isolated
 class PhsStarHandlerProgramMappingUnitTest extends CarlosUnitTestBase {
 
     private static final String PROPERTY = "phs_star.program_file";
@@ -58,6 +64,7 @@ class PhsStarHandlerProgramMappingUnitTest extends CarlosUnitTestBase {
     private ProgramDao programDao;
     private OscarAppointmentDao appointmentDao;
     private AppointmentArchiveDao archiveDao;
+    private OtherIdDAO otherIdDao;
     private PhsStarHandler handler;
     private MockedStatic<OtherIdManager> otherIds;
     private String originalProperty;
@@ -70,7 +77,7 @@ class PhsStarHandlerProgramMappingUnitTest extends CarlosUnitTestBase {
         DemographicDao demographicDao = createAndRegisterMock(DemographicDao.class);
         ProviderDao providerDao = createAndRegisterMock(ProviderDao.class);
         // OtherIdManager reads its DAO from SpringUtils when the class initializes.
-        createAndRegisterMock(OtherIdDAO.class);
+        otherIdDao = createAndRegisterMock(OtherIdDAO.class);
         originalProperty = CarlosProperties.getInstance().getProperty(PROPERTY);
 
         Appointment appointment = new Appointment();
@@ -104,12 +111,34 @@ class PhsStarHandlerProgramMappingUnitTest extends CarlosUnitTestBase {
     }
 
     @AfterEach
-    void tearDown() {
-        otherIds.close();
-        if (originalProperty == null) {
-            CarlosProperties.getInstance().remove(PROPERTY);
-        } else {
-            CarlosProperties.getInstance().setProperty(PROPERTY, originalProperty);
+    void tearDown() throws ReflectiveOperationException {
+        try {
+            if (otherIds != null) {
+                otherIds.close();
+            }
+            Field daoField = OtherIdManager.class.getDeclaredField("otherIdDao");
+            daoField.setAccessible(true);
+            if (daoField.get(null) == otherIdDao) {
+                daoField.set(
+                        null,
+                        Proxy.newProxyInstance(
+                                OtherIdDAO.class.getClassLoader(),
+                                new Class<?>[] {OtherIdDAO.class},
+                                (proxy, method, args) -> {
+                                    try {
+                                        return method.invoke(
+                                                SpringUtils.getBean(OtherIdDAO.class), args);
+                                    } catch (InvocationTargetException e) {
+                                        throw e.getCause();
+                                    }
+                                }));
+            }
+        } finally {
+            if (originalProperty == null) {
+                CarlosProperties.getInstance().remove(PROPERTY);
+            } else {
+                CarlosProperties.getInstance().setProperty(PROPERTY, originalProperty);
+            }
         }
     }
 

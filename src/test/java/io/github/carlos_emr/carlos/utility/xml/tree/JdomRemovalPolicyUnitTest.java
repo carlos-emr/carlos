@@ -37,23 +37,30 @@ class JdomRemovalPolicyUnitTest {
     /** Built in two pieces so that this file does not contain the text it forbids. */
     private static final String FORBIDDEN_PACKAGE = "org." + "jdom";
 
-    private static final String FORBIDDEN_ARTIFACT = "<artifactId>" + "jdom2" + "</artifactId>";
+    private static final String FORBIDDEN_ARTIFACT_JDOM2 = "<artifactId>" + "jdom2" + "</artifactId>";
+
+    private static final String FORBIDDEN_ARTIFACT_JDOM1 = "<artifactId>" + "jdom" + "</artifactId>";
+
+    private static final String FORBIDDEN_GROUP = "<groupId>" + "org." + "jdom" + "</groupId>";
 
     /**
      * A field declared on one line with at least one of {@code private}, {@code protected},
-     * {@code public} or {@code static}, optionally after same-line annotations, where a tree type
-     * appears anywhere in the declared type before the field name, generics included
-     * ({@code Map<String, XmlDocument> CACHE}). {@code final} may follow one of those modifiers, as
-     * in {@code private static final}, but does not start a match, so a {@code final} local such as
-     * {@code final XmlElement child = ...;} is not a field. A {@code (} before the name keeps methods
-     * and constructors out, and a line that starts with the type keeps locals and parameters out.
-     * Not caught, so a reviewer checks them: a package-private field (no access or static modifier,
-     * {@code final}-only fields included), a declaration split over several lines, and a JSP
-     * {@code <%! %>} declaration.
+     * {@code public}, {@code static}, {@code transient} or {@code volatile}, optionally after
+     * same-line annotations (simple or qualified), where a tree type ({@code XmlElement},
+     * {@code XmlDocument}, {@code XmlTreeParser} or {@code XmlContent}) appears anywhere in the
+     * declared type before the field name, generics and array brackets included
+     * ({@code Map<String, XmlDocument> CACHE}, {@code XmlElement items[]}). {@code final} may
+     * follow one of those modifiers, as in {@code private static final}, but does not start a
+     * match, so a {@code final} local such as {@code final XmlElement child = ...;} is not a field.
+     * A {@code (} before the name keeps methods and constructors out, and a line that starts with
+     * the type keeps locals and parameters out. Not caught, so a reviewer checks them: a bare
+     * package-private field (no access, static, transient or volatile modifier, {@code final}-only
+     * fields included), a declaration split over several lines, and a JSP {@code <%! %>}
+     * declaration.
      */
     private static final Pattern TREE_NODE_FIELD = Pattern.compile(
-            "^\\s*(?:@\\w+(?:\\([^)]*\\))?\\s+)*(?:private|protected|public|static)\\b"
-                    + "[^(=;]*\\bXml(?:Element|Document|TreeParser)\\b[^(=;]*\\s\\w+\\s*[=;]");
+            "^\\s*(?:@[\\w.]+(?:\\([^)]*\\))?\\s+)*(?:private|protected|public|static|transient|volatile)\\b"
+                    + "[^(=;]*\\bXml(?:Element|Document|TreeParser|Content)\\b[^(=;]*\\s\\w+(?:\\s*\\[\\s*\\])*\\s*[=;]");
 
     private static final String TREE_PACKAGE_DIRECTORY = "utility/xml/tree/";
 
@@ -82,13 +89,19 @@ class JdomRemovalPolicyUnitTest {
 
         String pom = read(Path.of("pom.xml"));
         String lock = read(Path.of("dependencies-lock.json"));
+        String checksums = read(Path.of(".mvn/checksums/checksums.sha512"));
         assertThat(pom).as("pom.xml size").isNotEmpty();
         assertThat(lock).as("dependencies-lock.json size").isNotEmpty();
-        if (pom.contains(FORBIDDEN_ARTIFACT)) {
+        assertThat(checksums).as(".mvn/checksums/checksums.sha512 size").isNotEmpty();
+        if (pom.contains(FORBIDDEN_ARTIFACT_JDOM2) || pom.contains(FORBIDDEN_ARTIFACT_JDOM1)
+                || pom.contains(FORBIDDEN_GROUP)) {
             offenders.add("pom.xml (declares the dependency)");
         }
         if (lock.toLowerCase(java.util.Locale.ROOT).contains("jdom")) {
             offenders.add("dependencies-lock.json");
+        }
+        if (checksums.toLowerCase(java.util.Locale.ROOT).contains("jdom")) {
+            offenders.add(".mvn/checksums/checksums.sha512");
         }
 
         assertThat(offenders).as("files that still name JDOM").isEmpty();
@@ -127,7 +140,12 @@ class JdomRemovalPolicyUnitTest {
                         "    private static final Map<String, XmlDocument> CACHE = null;").find())
                 .isTrue();
         assertThat(TREE_NODE_FIELD.matcher("    @Deprecated private XmlElement root;").find()).isTrue();
+        assertThat(TREE_NODE_FIELD.matcher("    @jakarta.annotation.Nullable private XmlElement root;").find())
+                .isTrue();
         assertThat(TREE_NODE_FIELD.matcher("    static XmlTreeParser PARSER;").find()).isTrue();
+        assertThat(TREE_NODE_FIELD.matcher("    transient XmlDocument cached;").find()).isTrue();
+        assertThat(TREE_NODE_FIELD.matcher("    volatile XmlContent current;").find()).isTrue();
+        assertThat(TREE_NODE_FIELD.matcher("    private XmlElement items[];").find()).isTrue();
         assertThat(TREE_NODE_FIELD.matcher("    public XmlDocument parse(InputStream in)").find())
                 .isFalse();
         assertThat(TREE_NODE_FIELD.matcher("        XmlElement child = root.getChild(\"x\");").find())

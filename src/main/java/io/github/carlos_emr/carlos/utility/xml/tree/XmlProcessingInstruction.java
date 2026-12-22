@@ -8,10 +8,10 @@ package io.github.carlos_emr.carlos.utility.xml.tree;
  * A processing instruction, written as {@code <?target data?>}, or {@code <?target?>} when the
  * data is empty.
  *
- * <p>Two targets are not written: {@code javax.xml.transform.disable-output-escaping} and
- * {@code javax.xml.transform.enable-output-escaping} turn the writer's escaping off and on for the
- * text, attribute values and namespace URIs that follow, as the previous writer did. The parser
- * keeps them as ordinary processing instructions.
+ * <p>All processing instructions — including the TrAX targets
+ * {@code javax.xml.transform.disable-output-escaping} and
+ * {@code javax.xml.transform.enable-output-escaping} — are written verbatim and never alter XML
+ * escaping.
  *
  * @param target the target: an NCName other than {@code xml} in any letter case
  * @param data the data, written verbatim after one space; may be empty

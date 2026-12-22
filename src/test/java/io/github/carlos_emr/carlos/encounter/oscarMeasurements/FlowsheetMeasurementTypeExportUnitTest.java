@@ -80,8 +80,15 @@ class FlowsheetMeasurementTypeExportUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void closeConstructionMocks() {
-        lookups.close();
-        importMeasurementTypes.close();
+        try {
+            if (lookups != null) {
+                lookups.close();
+            }
+        } finally {
+            if (importMeasurementTypes != null) {
+                importMeasurementTypes.close();
+            }
+        }
     }
 
     @Test

@@ -10,8 +10,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.api.Named.named;
 
-import java.security.MessageDigest;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.stream.Stream;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -58,11 +56,9 @@ class XmlElementUnitTest {
                 Arguments.of(null, null, true),
                 Arguments.of("", "urn:d", true),
                 Arguments.of("xml", XML_URI, true),
-                Arguments.of("xmlns", XMLNS_URI, true),
                 Arguments.of("p", "x y", true),
                 Arguments.of("p", "#x", true),
                 Arguments.of("p", ".x", true),
-                Arguments.of("p", "x\u0000y", true),
                 Arguments.of("XML", "urn:x", true),
                 Arguments.of("Xml", "urn:x", true),
                 Arguments.of("XMLNS", "urn:x", true),
@@ -72,7 +68,12 @@ class XmlElementUnitTest {
                 // (1) a prefix needs a URI
                 Arguments.of("p", "", false),
                 Arguments.of("p", null, false),
-                // (2) the URI's first character
+                // (2) illegal XML 1.0 characters anywhere in the URI
+                Arguments.of("p", "x\u0000y", false),
+                Arguments.of("p", "urn:\u0001x", false),
+                Arguments.of("p", "x\uD83Dy", false),
+                Arguments.of("p", "x\uFFFEy", false),
+                // (3) the URI's first character
                 Arguments.of("p", "1x", false),
                 Arguments.of("p", "\u0660x", false),
                 Arguments.of("p", "$x", false),
@@ -82,17 +83,18 @@ class XmlElementUnitTest {
                 Arguments.of("p", "\rx", false),
                 Arguments.of("p", "\nx", false),
                 Arguments.of("", "1abc", false),
-                // (3) the XML namespace URI with another prefix
+                // (4) the XML namespace URI with another prefix
                 Arguments.of("p", XML_URI, false),
                 Arguments.of("", XML_URI, false),
                 Arguments.of("XML", XML_URI, false),
-                // (4) the xmlns URI with another prefix
+                // (5) the xmlns URI with any prefix, including xmlns
+                Arguments.of("xmlns", XMLNS_URI, false),
                 Arguments.of("p", XMLNS_URI, false),
                 Arguments.of("", XMLNS_URI, false),
-                // (5) the reserved prefixes with another URI
+                // (6) the reserved prefixes with another URI
                 Arguments.of("xml", "urn:x", false),
                 Arguments.of("xmlns", "urn:x", false),
-                // (6) a prefix that is not an NCName
+                // (7) a prefix that is not an NCName
                 Arguments.of("1p", "urn:x", false),
                 Arguments.of("p:q", "urn:x", false));
     }
@@ -644,25 +646,26 @@ class XmlElementUnitTest {
         }
 
         @Test
-        @DisplayName("B25: the URI rule for every first character matches the frozen rule")
-        void shouldMatchFrozenNamespaceUriRule_forEveryFirstCharacter() throws Exception {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
+        @DisplayName("B25: every BMP first character of a namespace URI enforces XML 1.0 legal text and the first-char rule")
+        void shouldMatchFrozenNamespaceUriRule_forEveryFirstCharacter() {
             int refused = 0;
             for (int c = 0; c <= 0xFFFF; c++) {
+                char first = (char) c;
+                boolean expectedAccepted = XmlCharacters.isLegalText(String.valueOf(first))
+                        && !(Character.isDigit(first) || first == '$' || first == '-' || first == ' '
+                                || first == '\t' || first == '\r' || first == '\n');
                 boolean accepted;
                 try {
-                    XmlNamespace.of("p", (char) c + "x");
+                    XmlNamespace.of("p", first + "x");
                     accepted = true;
                 } catch (IllegalArgumentException _) {
                     accepted = false;
                 }
+                assertThat(accepted).as("URI first char U+%04X", c).isEqualTo(expectedAccepted);
                 refused += accepted ? 0 : 1;
-                md.update((byte) (accepted ? 1 : 0));
             }
-            String hex = HexFormat.of().formatHex(md.digest());
 
-            assertThat(hex).isEqualTo("de8862b8c833a9d989d185b99fd758b32e9724f37bfdd71994eec3f449e86463");
-            assertThat(refused).isEqualTo(376);
+            assertThat(refused).isEqualTo(376 + 29 + 2048 + 2);
         }
 
         @ParameterizedTest
@@ -686,6 +689,9 @@ class XmlElementUnitTest {
             assertThat(XmlNamespace.of("xml", XML_URI)).isSameAs(XmlNamespace.XML);
             assertThat(XmlNamespace.of("urn:d")).isEqualTo(new XmlNamespace("", "urn:d"));
             assertThat(XmlNamespace.of((String) null)).isSameAs(XmlNamespace.NONE);
+            assertThat(new XmlElement("a", new XmlNamespace("", "")).getNamespace()).isSameAs(XmlNamespace.NONE);
+            assertThat(new XmlElement("a").setNamespace(new XmlNamespace("", "")).getNamespace()).isSameAs(XmlNamespace.NONE);
+            assertThat(new XmlElement("a", new XmlNamespace("xml", XML_URI)).getNamespace()).isSameAs(XmlNamespace.XML);
             assertThatThrownBy(() -> new XmlNamespace("1p", "urn:x")).isInstanceOf(IllegalArgumentException.class);
         }
 

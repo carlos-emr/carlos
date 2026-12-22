@@ -76,8 +76,15 @@ class FlowsheetXmlTextUnitTest extends CarlosUnitTestBase {
 
     @AfterEach
     void closeConstructionMocks() {
-        measurementTypeLookups.close();
-        importMeasurementTypes.close();
+        try {
+            if (measurementTypeLookups != null) {
+                measurementTypeLookups.close();
+            }
+        } finally {
+            if (importMeasurementTypes != null) {
+                importMeasurementTypes.close();
+            }
+        }
     }
 
     /** Adapter from the tree element a test receives as {@code Object} to its indented text. */
@@ -153,8 +160,11 @@ class FlowsheetXmlTextUnitTest extends CarlosUnitTestBase {
     @ParameterizedTest
     @MethodSource("bundledFlowsheets")
     void shouldExportBundledFlowsheet_asIndentedXml(String resource) throws Exception {
-        String xml = new String(getClass().getResourceAsStream(SHIPPED_DIRECTORY + resource).readAllBytes(),
-                java.nio.charset.StandardCharsets.UTF_8);
+        String xml;
+        try (var stream = getClass().getResourceAsStream(SHIPPED_DIRECTORY + resource)) {
+            assertThat(stream).as("bundled flowsheet resource %s", resource).isNotNull();
+            xml = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
         MeasurementFlowSheet flowsheet = config.validateFlowsheet(xml);
         assertThat(flowsheet).as("bundled flowsheet %s must load", resource).isNotNull();
 

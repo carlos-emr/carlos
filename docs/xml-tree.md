@@ -66,9 +66,12 @@ The rules below are normative. A change to any of them changes stored and
 transmitted documents.
 
 1. A document starts with `<?xml version="1.0" encoding="UTF-8"?>` and CRLF,
-   whatever encoding the source declared. In `raw` the top-level nodes follow with
-   no separator and one CRLF ends the document. In `pretty` a CRLF follows each
-   node. An element written alone has no declaration and no trailing line break.
+   whatever encoding the source declared. An empty document writes only that
+   declaration and CRLF. In `raw`, top-level nodes follow with no separator
+   (top-level whitespace is written verbatim) and one CRLF ends any non-empty
+   document. In `pretty`, top-level whitespace is omitted and a CRLF follows
+   each remaining node. An element written alone has no declaration and no
+   trailing line break.
 2. A start tag is `<`, the qualified name, namespace declarations, then
    attributes in list order. The element's own namespace is declared first, unless
    that prefix is already bound to that URI in scope (`xmlns=""` is written only
@@ -96,20 +99,11 @@ transmitted documents.
    `xml:space="preserve"` makes the element and its descendants write as `raw`;
    `xml:space="default"` returns to `pretty`. Any other value, another letter case
    or a `space` attribute in no namespace changes nothing.
-9. **TrAX output-escaping switches.** A processing instruction whose target is
-   exactly `javax.xml.transform.disable-output-escaping` or
-   `javax.xml.transform.enable-output-escaping` is never written. It turns escaping
-   off or on for the text, attribute values and namespace declaration URIs that
-   follow: they are written exactly as stored, with no entities, no character
-   references, no line-end conversion and literal supplementary characters. The
-   output need not be well-formed. Names, CDATA, comments and other instructions
-   are unaffected. Escaping is on at the start of every `toXml` call. A switch
-   inside an element reaches its descendants but not its later siblings. An
-   element whose content is only switches is not empty. The parser keeps both
-   switches as ordinary processing instructions. Any other target, including
-   `Disable-output-escaping` in another letter case, is an ordinary instruction.
-   In `pretty`, a switch is never part of a run and gets its own line; a run that
-   follows a switch that changed the state is written on that same line.
+9. **Escaping is never disabled.** Processing instructions whose target is
+   `javax.xml.transform.disable-output-escaping` or
+   `javax.xml.transform.enable-output-escaping` are treated as ordinary
+   processing instructions, written verbatim, and never suppress XML escaping in
+   subsequent text, attributes, or namespace URIs (CWE-91 defense-in-depth).
 
 Examples, in the order the contract pins them (`\r\n` is CRLF):
 
@@ -123,19 +117,10 @@ Examples, in the order the contract pins them (`\r\n` is CRLF):
 | the same | pretty | `<x>\r\n  <y />\r\n  <z />\r\n</x>` |
 | `c` holding `XmlCdata("a]]")` then `XmlText("x]]>y")` | raw | `<c><![CDATA[a]]]]>x]]&gt;y</c>` |
 | `<r xml:space='preserve'> <a xml:space='default'> <b/> </a> </r>` | pretty | `<r xml:space="preserve"> <a xml:space="default">\r\n    <b />\r\n  </a> </r>` |
-| `r[D, "<a>"]`, `D` the disable switch | raw | `<r><a></r>` |
-| `r[E, "<a>"]`, `E` the enable switch | raw | `<r>&lt;a&gt;</r>` |
-| `r[instruction "javax.xml.transform.Disable-output-escaping", "<a>"]` | raw | `<r><?javax.xml.transform.Disable-output-escaping?>&lt;a&gt;</r>` |
-| `r[k[D, "<k>"], "<a>"]` | raw | `<r><k><k></k>&lt;a&gt;</r>` |
-| `r[D, k[E, "<k>"], "<a>"]` | raw | `<r><k>&lt;k&gt;</k><a></r>` |
-| `r[D]` | raw, and raw with expanded empty elements | `<r></r>` |
-| `r[D, "<a>"]` | pretty | `<r>\r\n  <a>\r\n</r>` |
-| `r[E, "<a>"]` | pretty | `<r>\r\n  \r\n  &lt;a&gt;\r\n</r>` |
-| `r[D, D, "<a>"]` | pretty | `<r>\r\n  \r\n  \r\n  <a>\r\n</r>` |
-| parse `<?javax.xml.transform.disable-output-escaping?><z a='&lt;'>&lt;z&gt;</z>`, document | raw | `<?xml version="1.0" encoding="UTF-8"?>\r\n<z a="<"><z></z>\r\n` |
-| the same, the root alone | raw | `<z a="&lt;">&lt;z&gt;</z>` |
-| parse `<r><?javax.xml.transform.disable-output-escaping?>&lt;p&gt;<?javax.xml.transform.enable-output-escaping x?>&lt;q&gt;</r>`, root | raw | `<r><p>&lt;q&gt;</r>` |
-| the same | pretty | `<r>\r\n  <p>\r\n  &lt;q&gt;\r\n</r>` |
+| `r[D, "<a>"]`, `D` the `javax.xml.transform.disable-output-escaping` PI | raw | `<r><?javax.xml.transform.disable-output-escaping?>&lt;a&gt;</r>` |
+| `r[D, "<a>"]`, `D` the same PI | pretty | `<r>\r\n  <?javax.xml.transform.disable-output-escaping?>\r\n  &lt;a&gt;\r\n</r>` |
+| parse `<?javax.xml.transform.disable-output-escaping?><z a='&lt;'>&lt;z&gt;</z>`, document | raw | `<?xml version="1.0" encoding="UTF-8"?>\r\n<?javax.xml.transform.disable-output-escaping?><z a="&lt;">&lt;z&gt;</z>\r\n` |
+| parse `<r><?javax.xml.transform.disable-output-escaping?>&lt;p&gt;<?javax.xml.transform.enable-output-escaping x?>&lt;q&gt;</r>`, root | raw | `<r><?javax.xml.transform.disable-output-escaping?>&lt;p&gt;<?javax.xml.transform.enable-output-escaping x?>&lt;q&gt;</r>` |
 
 The complete set of cases is in `XmlTreeWriterUnitTest` and the golden files.
 
@@ -144,17 +129,17 @@ The complete set of cases is in `XmlTreeWriterUnitTest` and the golden files.
 - Lists the tree returns are unmodifiable snapshots in document order. Find
   content by index or by identity (`==`), never by `equals`: leaf nodes are records,
   so two `XmlText("a")` are equal.
-- `getChild(name)`, `getChildren(name)`, `getChildText(name)` and
-  `removeChildren(name)` look in **no namespace**; the two-argument forms compare
-  the namespace URI only, never the prefix. `getDescendants(name)` matches any
-  namespace.
+- `getChild(name)`, `getChildren(name)`, `getChildText(name)`,
+  `getChildTextTrim(name)` and `removeChildren(name)` look in **no namespace**;
+  the two-argument forms compare the namespace URI only, never the prefix.
+  `getDescendants(name)` matches any namespace.
 - `getAttributeValue(name)` finds an attribute in no namespace. A prefixed
   attribute such as `xml:space` is not found by its local name. Namespace
   declarations are never attributes.
 - `setAttribute(name, value)` replaces in place when the name exists and appends
   otherwise.
 - A refused name, namespace or character throws `IllegalArgumentException`; a
-  `null` attribute value throws `NullPointerException`. `saveRule` in
+  `null` attribute name or value throws `NullPointerException`. `saveRule` in
   `Flowsheet2Action` answers the first with HTTP 400, and that behaviour is kept.
 - An element that already has a parent cannot be added elsewhere until it is
   `detach()`ed.
@@ -164,16 +149,17 @@ The complete set of cases is in `XmlTreeWriterUnitTest` and the golden files.
 ## Threading
 
 Nothing in a tree is thread-safe, and neither is `XmlTreeParser`. Create a parser
-and its trees where they are used. **Never store an `XmlDocument`, an `XmlElement`
-or an `XmlTreeParser` in a static field or in a field of a shared (Spring
+and its trees where they are used. **Never store an `XmlDocument`, an `XmlElement`,
+an `XmlContent` or an `XmlTreeParser` in a static field or in a field of a shared (Spring
 singleton) object.** `JdomRemovalPolicyUnitTest.shouldHoldNoXmlTreeNode_inAField`
 fails the build on a single-line field in `src/main/java` (outside the tree package) that
-is declared `private`, `protected`, `public` or `static` (after any same-line annotations;
-`final` may follow) and whose type is or contains one of those three types, generic holders such
-as `Map<String, XmlDocument>` included. It does not see a package-private field (including one declared only `final`), a
-declaration split over several lines or a JSP `<%! %>` declaration, so a reviewer checks those by
-hand. `XmlNamespace`, the leaf
-records, `XmlAttribute` and `XmlFormat` are immutable and may be shared.
+is declared `private`, `protected`, `public`, `static`, `transient` or `volatile` (after
+any same-line annotations; `final` may follow) and whose type is or contains one of those
+four types, generic holders and array fields included. It does not see a bare
+package-private field (including one declared only `final`), a declaration split over
+several lines or a JSP `<%! %>` declaration, so a reviewer checks those by hand.
+`XmlNamespace`, the leaf records, `XmlAttribute` and `XmlFormat` are immutable and may be
+shared.
 
 ## How equivalence with JDOM was proven
 
@@ -189,11 +175,10 @@ before any caller was ported, and then checked a second way.
    the new code.
 2. **A differential test, run until the dependency was removed.**
    `XmlTreeJdomParityUnitTest` ran JDOM and the tree side by side over every XML
-   file in the source tree, 3,000 generated trees, 20,000 generated documents with
-   escaping switches, 50,000 generated text-and-CDATA documents and the listed edge
-   cases (parse failures, limits, encodings, namespaces). It passed on its last
-   run, in the commit that removed JDOM, and was deleted with the jar because it
-   cannot compile without it.
+   file in the source tree, 3,000 generated trees, 50,000 generated text-and-CDATA
+   documents and the listed edge cases (parse failures, limits, encodings,
+   namespaces). It passed on its last run, in the commit that removed JDOM, and
+   was deleted with the jar because it cannot compile without it.
 3. **Unit tests that stay.** `XmlTreeWriterUnitTest` (the output contract),
    `XmlTreeParserUnitTest` (document order, text and CDATA nodes, parse failures,
    encodings), `XmlTreeParserSecurityUnitTest` (the protections above),
@@ -206,18 +191,21 @@ Output that is allowed to differ from JDOM's is limited to server log lines that
 print the exception from a failed parse or a refused value (now
 `SAXParseException` and `IllegalArgumentException`), the CDS ruleset
 fingerprint, an identity value rather than output, which included the JDOM jar,
-and line endings when a site set the `org.jdom2.output.LineSeparator` system
-property, which JDOM read and nothing reads now. See the
+line endings when a site set the `org.jdom2.output.LineSeparator` system
+property, which JDOM read and nothing reads now, and TrAX
+`disable-output-escaping` / `enable-output-escaping` processing instructions,
+which are now written verbatim and never disable XML escaping. See the
 [2026.08 release notes](release-notes-2026.08.md).
 
 ## Never add JDOM back
 
 JDOM is banned: the `ban-obsolete-jdom` enforcer execution in `pom.xml` fails the
-build on `org.jdom:jdom2` anywhere in the dependency graph, and
+build on `jdom:*` or `org.jdom:*` anywhere in the dependency graph, and
 `JdomRemovalPolicyUnitTest` fails on a reference to the library's package in
 `src/main/java`, `src/main/webapp` (JSPs included) or `src/test/java`, on the
-dependency in `pom.xml` and on any mention in `dependencies-lock.json`. It does not
-read `src/main/resources`. Use the tree. If it lacks something a
-caller needs, add the smallest method and pin its output with a test; the package
-documentation explains why it stays small. The history and the reason for an
-ordered tree rather than the DOM are in [JDOM2 removal](jdom2-maintenance.md).
+dependency in `pom.xml`, and on any mention in `dependencies-lock.json` or
+`.mvn/checksums/checksums.sha512`. It does not read `src/main/resources`. Use the
+tree. If it lacks something a caller needs, add the smallest method and pin its
+output with a test; the package documentation explains why it stays small. The
+history and the reason for an ordered tree rather than the DOM are in
+[JDOM2 removal](jdom2-maintenance.md).
