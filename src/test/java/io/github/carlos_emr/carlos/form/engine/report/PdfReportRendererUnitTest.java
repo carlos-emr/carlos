@@ -1006,17 +1006,17 @@ class PdfReportRendererUnitTest {
         @ParameterizedTest
         @ValueSource(booleans = {true, false})
         void shouldSayWhy_onAChartWithoutThePointsOfWithheldRecords(boolean some) throws Exception {
-            String plot = "{x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: LOW, to: HIGH}, series: [{points: {from: {result: 'OF'}, x: 1, y: {'var': 'row', field: 'weight'}}}]}";
+            String plot = "{x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: LOW, to: HIGH}, series: [{points: POINTS}]}";
+            String read = plot.replace("POINTS", "{from: {result: 'list'}, x: 1, y: 2}");
             var form = new ReportFixture(QUESTIONS, """
                     {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'below'}, {kind: 'plot', plot: 'above'}]},
                       {id: 'c', size: [600, 800], marks: [{kind: 'plot', plot: 'above'}, {kind: 'plot', plot: 'apart'}]},
                       {id: 'b', size: [600, 800], marks: [{kind: 'plot', plot: 'other'}]}]}}, plots: {above: ABOVE, below: BELOW, apart: APART, other: OTHER}}"""
-                    .replace("ABOVE", plot.replace("LOW", "300").replace("HIGH", "100").replace("OF", "list"))
-                    .replace("BELOW", plot.replace("LOW", "700").replace("HIGH", "250").replace("OF", "list"))
-                    .replace("APART", plot.replace("LOW", "700").replace("HIGH", "500").replace("OF", "list"))
-                    .replace("OTHER", plot.replace("LOW", "300").replace("HIGH", "100").replace("OF", "other")), Map.of(), folder);
-            form.results.put("other", List.of(Map.of("weight", BigDecimal.TEN)));
-            if (some) form.results.put("list", List.of(Map.of("weight", BigDecimal.ONE)));
+                    .replace("ABOVE", read.replace("LOW", "300").replace("HIGH", "100"))
+                    .replace("BELOW", read.replace("LOW", "700").replace("HIGH", "250"))
+                    .replace("APART", read.replace("LOW", "700").replace("HIGH", "500"))
+                    .replace("OTHER", plot.replace("LOW", "300").replace("HIGH", "100").replace("POINTS", "[{x: 1, y: 2, label: 'FAKE point'}]")), Map.of(), folder);
+            if (some) form.results.put("list", List.of(Map.of("name", "FAKE")));
             else form.unavailable.put("list", REASON);
             form.unavailable.put(ReportRequest.withheld("list"), "FAKE Some measurements are not shown.");
 

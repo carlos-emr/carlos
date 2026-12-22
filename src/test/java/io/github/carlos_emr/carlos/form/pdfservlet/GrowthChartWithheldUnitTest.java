@@ -29,8 +29,13 @@ import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.servlet.http.HttpServletRequest;
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
 import java.util.Locale;
+import java.util.Properties;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
@@ -45,6 +50,24 @@ import org.springframework.mock.web.MockHttpServletRequest;
 class GrowthChartWithheldUnitTest {
     private static final String CHART = "GrowthChartRourke2009";
 
+    /** Reads the shipped descriptions of the charts, which the packaged application finds through its servlet context. */
+    private static final class Charts extends FrmPDFServlet {
+        @Override
+        protected Properties getCfgProp(String file) {
+            var config = new Properties();
+            try (var in = FrmPDFServlet.class.getResourceAsStream("/oscar/form/prop/" + file)) {
+                config.load(in);
+            } catch (IOException error) {
+                throw new UncheckedIOException(error);
+            }
+            return config;
+        }
+
+        byte[] print(HttpServletRequest request) throws Exception {
+            return generatePDFDocumentBytes(request, null, new ByteArrayOutputStream(), 0).toByteArray();
+        }
+    }
+
     /** The request of the growth button: two pages, the second one from the age of two years. */
     private static MockHttpServletRequest request(String sex) {
         var request = new MockHttpServletRequest();
@@ -55,7 +78,8 @@ class GrowthChartWithheldUnitTest {
         request.addParameter("__cfgGraphicFile1", CHART + sex + "Graphic5", CHART + sex + "Graphic6");
         request.addParameter("__numPages", "2");
         request.setAttribute("c_birthDate", "15/01/2020");
-        request.setAttribute("__startDate", "15/01/2022");
+        request.setAttribute("__xDateScale_1", String.valueOf(Calendar.MONTH));
+        request.setAttribute("__xDateScale_2", String.valueOf(Calendar.YEAR));
         request.setAttribute("p1_date1m", "15/02/2020");
         request.setAttribute("p1_wt1m", "4.1");
         return request;
@@ -67,11 +91,10 @@ class GrowthChartWithheldUnitTest {
         byte[] pdf;
         try (var session = mockStatic(LoggedInInfo.class)) {
             session.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class))).thenReturn(user);
-            pdf = new FrmPDFServlet().generatePDFDocumentBytes(request, null, new ByteArrayOutputStream(), 0).toByteArray();
+            pdf = new Charts().print(request);
         }
-        if (System.getProperty("growth.chart.out") != null) java.nio.file.Files.write(java.nio.file.Path.of(System.getProperty("growth.chart.out")), pdf);
         try (var document = Loader.loadPDF(pdf)) {
-            var pages = new java.util.ArrayList<String>();
+            var pages = new ArrayList<String>();
             for (int page = 1; page <= document.getNumberOfPages(); page++) {
                 var text = new PDFTextStripper();
                 text.setStartPage(page);
@@ -101,8 +124,8 @@ class GrowthChartWithheldUnitTest {
     /** Nobody can put the words on a complete chart from outside. */
     @Test
     void shouldSayNothing_onACompleteChart() throws Exception {
+        assertThat(print(request("Girl"))).hasSize(2).noneSatisfy(page -> assertThat(page).contains("not shown"));
         var request = request("Girl");
-        assertThat(print(request)).hasSize(2).noneSatisfy(page -> assertThat(page).contains("not shown"));
         request.addParameter(FrmPDFServlet.WITHHELD, "true");
         assertThat(print(request)).hasSize(2).noneSatisfy(page -> assertThat(page).contains("not shown"));
     }
