@@ -39,10 +39,10 @@
  *     month below it; a week of the strip opens the week view, and the strip leaves with the month;
  *   - with weekends left out of the week view, the month still starts on Sunday and a Monday's number
  *     opens that day (the week number once covered it);
- *   - printing, in the browser's order (beforeprint while the page still has its screen layout,
- *     then print media), leaves the toolbar off the paper and prints the whole day at its natural
- *     height, on white, headed with the date and with each appointment's status icon; afterprint
- *     gives the window its height back;
+ *   - printing, in the browser's order (beforeprint, then print media), leaves the toolbar off the
+ *     paper and prints the day, the timeline and the week as a table no wider than the paper, on white,
+ *     headed with the date, with every appointment in the row it starts in and its status icon;
+ *     afterprint takes the table out of the page; a day still being read prints a note saying so;
  *   - the main menu, under the page's policy, still opens the Tickler popup;
  *   - Open legacy schedule opens the legacy day sheet, which shows the moved appointment and stays
  *     legacy (scheduleView=legacy), on its next day too, whose link does not say so; the bare
@@ -90,7 +90,7 @@ const STEP = {
   views: 'the week, month and timeline views load, and Alt+N opens the month',
   month: 'the month is the legacy sheet, with last and next month below it whose weeks open the week view',
   weekends: 'without weekends in the week view the month still starts on Sunday, and a Monday opens its day',
-  print: 'printing leaves the toolbar off and prints the whole day under its date',
+  print: 'the day, the timeline and the week print whole, as a table under their date, and a day not read yet says so',
   menu: 'the main menu follows the saved navigation mode: Alt-click opens a plain Tickler tab, a click opens it in place in the schedule shell',
   legacyLink: 'Open legacy schedule opens the legacy day sheet and stays there until the schedule is asked for afresh',
   preference: 'Preferences offers the clinic default beside Yes and No, and an older Preferences page undoes no newer choice',
@@ -733,34 +733,83 @@ async function workflow(s) {
     await s.step(STEP.print, async () => {
       const height = () => page.evaluate(() => Math.round(document.getElementById('sw-calendar').getBoundingClientRect().height));
       const onScreen = await height();
-      try {
-        // A browser fires beforeprint and only then lays the page out for paper (the HTML
-        // printing steps); FullCalendar's adaptive plugin measures the calendar during that event.
+      // A browser fires beforeprint and only then lays the page out for paper (the HTML printing steps).
+      const onPaper = async look => {
         await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')));
         await page.emulateMedia({ media: 'print' });
-        await page.waitForFunction(() => document.getElementById('sw-calendar').getBoundingClientRect().height > 300);
+        try {
+          return await look();
+        } finally {
+          await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+          await page.emulateMedia({ media: 'screen' });
+        }
+      };
+      // The paper's rows with an appointment in them, by the time each row is of.
+      const booked = () => page.locator('#sw-print-day tbody tr').evaluateAll(rows => rows
+        .filter(node => node.offsetHeight && node.querySelector('[data-sw-appointment]'))
+        .map(node => `${node.cells[0].textContent} ${Array.from(node.querySelectorAll('[data-sw-appointment]'),
+          visit => visit.getAttribute('data-sw-appointment')).join('+')}`).join(', '));
+      const expected = Object.values(seeded).map(id => `${row(id)[1]} ${id}`).sort().join(', ');
+      const checkSheet = async view => onPaper(async () => {
         const paper = await page.evaluate(() => ({
           header: getComputedStyle(document.getElementById('sw-header')).display,
+          grid: getComputedStyle(document.getElementById('sw-calendar')).display,
           body: getComputedStyle(document.body).backgroundColor,
-          calendar: Math.round(document.getElementById('sw-calendar').getBoundingClientRect().height),
-          grid: Math.round(document.getElementById('sw-calendar').scrollHeight),
           title: document.getElementById('sw-print-title').offsetHeight ? document.getElementById('sw-print-title').textContent : '',
+          note: document.getElementById('sw-print-note').offsetHeight,
+          wide: document.documentElement.scrollWidth - document.documentElement.clientWidth,
         }));
-        h.assert(paper.title.includes(today), `The paper is headed "${paper.title}", not with its date ${today}`);
-        h.assert(await cell(seeded.first).locator('.sw-status-icon').isVisible(), 'The status icon does not print');
-        h.assert(paper.header === 'none', `The toolbar prints (display ${paper.header})`);
+        h.assert(paper.header === 'none' && paper.grid === 'none', `The ${view} prints its toolbar or its screen grid too`);
         h.assert(paper.body === 'rgb(255, 255, 255)', `The page prints on ${paper.body}, not white`);
-        h.assert(paper.calendar >= paper.grid - 2,
-          `The calendar prints ${paper.calendar}px tall around a ${paper.grid}px day: the rest would only overflow`);
-        h.assert(await cell(seeded.first).isVisible() && await cell(seeded.second).isVisible(),
-          'An appointment is missing from the printed day');
-        await h.screenshot(page, config.screenshotDir, 'schedule-workspace-print-day');
-      } finally {
-        await page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
-        await page.emulateMedia({ media: 'screen' });
-      }
-      await page.waitForFunction(expected => Math.abs(document.getElementById('sw-calendar')
-        .getBoundingClientRect().height - expected) <= 2, onScreen);
+        h.assert(paper.note === 0, `The paper of the ${view} says that something is missing`);
+        h.assert(paper.wide <= 0, `The ${view} is ${paper.wide}px wider than the paper, which cuts it off`);
+        h.assert(await booked() === expected, `The paper of the ${view} has ${await booked()}, not ${expected}`);
+        h.assert(await page.locator(`#sw-print-day [data-sw-appointment="${seeded.first}"] .sw-status-icon`).isVisible(),
+          'The status icon does not print');
+        await h.screenshot(page, config.screenshotDir, `schedule-workspace-print-${view}`);
+        return paper.title;
+      });
+      const title = await checkSheet('day');
+      h.assert(title.includes(today), `The paper is headed "${title}", not with its date ${today}`);
+      h.assert(await page.locator('.sw-paper').count() === 0, 'The printed names stay in the page');
+      await page.waitForFunction(before => Math.abs(document.getElementById('sw-calendar')
+        .getBoundingClientRect().height - before) <= 2, onScreen);
+
+      const open = async (mode, control) => {
+        const loaded = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET')
+          && new URL(r.url()).searchParams.get('mode') === mode);
+        await control.click();
+        h.assert((await loaded).status() === 200, `The ${mode} view did not load`);
+        await settled(page);
+      };
+      await open('timeline', page.locator('[data-sw-view="timeline"]'));
+      await checkSheet('timeline');
+      await open('day', page.locator('[data-sw-view="day"]'));
+      await open('week', page.locator('.sw-resource-header .sw-header-button').first());
+      await checkSheet('week');
+      await open('day', page.locator('[data-sw-view="day"]'));
+
+      // A day that is still being read prints as no free day, and not as the day before it.
+      let release;
+      const held = new Promise(resolve => { release = resolve; });
+      const address = '**/schedule/workspace/events*';
+      await page.route(address, async route => { await held; await route.continue(); });
+      const next = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      await page.locator('#sw-next').click();
+      const unread = await onPaper(async () => ({
+        note: await page.locator('#sw-print-note').isVisible() && await page.locator('#sw-print-note').textContent(),
+        rows: await page.locator('.sw-paper').count(),
+      }));
+      release();
+      await next;
+      await page.unroute(address);
+      h.assert(unread.rows === 0 && unread.note, `A day not read yet printed ${unread.rows} table(s) and the note "${unread.note}"`);
+      await settled(page);
+      const back = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+      await page.locator('#sw-prev').click();
+      await back;
+      await settled(page);
+      await cell(seeded.first).waitFor({ state: 'visible' });
     });
 
     await s.step(STEP.menu, async () => {

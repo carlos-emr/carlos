@@ -407,3 +407,43 @@ test('every control names itself, so that the focus can find it again, and the "
   assert.equal(more.tabIndex, -1, 'the keyboard opens the line by coming to the visit');
   assert.equal(more.getAttribute('aria-hidden'), 'true', 'a screen reader reads the whole line in any case');
 });
+
+/** The paper's rows as text: the time, then each column's cell. */
+function paperRows(columns, grid = {slotMinTime: '09:00:00', slotMaxTime: '10:00:00', slotMinutes: 15}) {
+  const doc = fakeDocument();
+  const table = render.paperTable(doc, grid, columns.map(column => Object.assign({heading: [], scheduled: true, templates: [],
+    visits: []}, column, {visits: (column.visits || []).map(visit => Object.assign({name: visit.text, nodes: [doc.createTextNode(visit.text)]}, visit))})));
+  const rows = all([table], node => node.tagName === 'TR');
+  assert.equal(table.childNodes[0].tagName, 'THEAD', 'only a table head is repeated on every sheet');
+  return rows.slice(1).map(row => row.childNodes.map(cell => cell.textContent).join(' | '));
+}
+
+test('on paper every slot is a row, and a visit is in the row it starts in', () => {
+  const at = (start, end, text) => ({start: '2026-12-21T' + start + ':00', end: '2026-12-21T' + end + ':00', text});
+  assert.deepEqual(paperRows([
+    {visits: [at('09:00', '09:15', 'FAKE-A'), at('09:00', '09:15', 'FAKE-B')]},
+    {visits: [at('09:15', '09:45', 'FAKE-C'), at('09:35', '09:40', 'FAKE-D')]}
+  ]), [
+    '09:00 | FAKE-AFAKE-B | ',
+    '09:15 |  | 09:15\u201309:45FAKE-C',
+    // The rest of a long visit is not free, and one that is not on a slot's line says when it is.
+    '09:30 |  | \u2193 FAKE-C09:35\u201309:40FAKE-D',
+    '09:45 |  | '
+  ]);
+});
+
+test('on paper a visit outside the hours shown is in the row nearest it, with its own time', () => {
+  assert.deepEqual(paperRows([{visits: [
+    {start: '2026-12-21T07:30:00', end: '2026-12-21T07:45:00', text: 'FAKE-EARLY'},
+    {start: '2026-12-21T23:45:00', end: '2026-12-22T00:00:00', text: 'FAKE-LATE'}
+  ]}]), ['09:00 | 07:30\u201307:45FAKE-EARLY', '09:15 | ', '09:30 | ', '09:45 | 23:45\u201324:00FAKE-LATE']);
+});
+
+test('on paper each slot of a template interval has its code, and a last slot that is cut short its row', () => {
+  assert.deepEqual(paperRows([{templates: [{code: '1', start: '2026-12-21T09:15:00', end: '2026-12-21T09:45:00'},
+    {code: 'L', start: '2026-12-21T09:45:00', end: '2026-12-22T00:00:00'}]}],
+  {slotMinTime: '09:00:00', slotMaxTime: '10:05:00', slotMinutes: 15}),
+  ['09:00 | ', '09:15 | 1', '09:30 | 1', '09:45 | L', '10:00 | L']);
+  assert.equal(paperRows([{}], {slotMinTime: '09:00:00', slotMaxTime: '10:00:00', slotMinutes: 0}).length, 4,
+    'a slot length that is missing does not hang the page');
+});

@@ -241,7 +241,9 @@ function startCalendar(options = {}) {
     observe() {}
     unobserve() {}
   }
+  const windowListeners = [];
   const sandbox = {
+    addEventListener(type, listener) { windowListeners.push({type, listener}); },
     ResizeObserver: SizeWatcher,
     refreshAllTabAlerts: () => alertReads.push(clock.now),
     URL, URLSearchParams, JSON, Math, Date: PageDate, Object, Array, String, Number, Promise, console,
@@ -301,6 +303,8 @@ function startCalendar(options = {}) {
     shownMessages, shownWeek, alertReads, clock,
     /** Something that happens on the page as a whole. */
     pageEvent: (type) => pageListeners.filter((entry) => entry.type === type).forEach((entry) => entry.listener({})),
+    /** What the browser tells the window, printing among it. */
+    windowEvent: (type) => windowListeners.filter((entry) => entry.type === type).forEach((entry) => entry.listener({})),
     /** Whether the keyboard put the focus where it is (:focus-visible). */
     keyboard: (used) => { focused.keyboard = used; },
     /** The element an appointment is drawn in. */

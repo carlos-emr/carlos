@@ -1530,3 +1530,70 @@ test('the last slot of a mixed axis is a whole one, so that all of it can be boo
   assert.deepEqual(await end(45, mixed.slice(0, 1)), ['00:45:00', '19:00:00'], 'one length: each slot is one piece');
   assert.deepEqual(await end(15, [provider('999998', 15), provider('101', 60)]), ['00:15:00', '19:00:00']);
 });
+
+/** What the paper has: the note above the schedule, and the rows with something in them. */
+function onPaper(page) {
+  page.windowEvent('beforeprint');
+  const sheet = page.byId('sw-print-day');
+  const printed = {note: page.byId('sw-print-note').textContent, table: !sheet.hidden,
+    rows: all(sheet, (node) => node.tagName === 'TR').slice(1).map((row) => row.childNodes.map((cell) => cell.textContent))
+      .filter((cells) => cells.slice(1).some(Boolean)).map((cells) => cells[0])};
+  page.windowEvent('afterprint');
+  assert.equal(sheet.hidden, true);
+  assert.equal(all(sheet, () => true).length, 0, 'no patient stays in the page once it is printed');
+  return printed;
+}
+
+test('the day, the timeline and the week print as a table with every visit, and the month as its sheet', async () => {
+  const answer = (mode) => rangeAnswer({mode, slotMinTime: '08:00:00', slotMaxTime: '19:00:00', appointments: [appointment({id: '1'}),
+    appointment({id: '2', start: '2026-12-21T16:00:00', end: '2026-12-21T16:15:00'})]});
+  const page = startCalendar({config: {weekProvider: '999998'}});
+  await page.answer(answer('day'));
+  const first = appointment().start.slice(11, 16);
+  assert.deepEqual(onPaper(page), {note: '', table: true, rows: [first, '16:00']});
+  for (const mode of ['timeline', 'week']) {
+    page.controller.changeMode(mode);
+    await page.answer(answer(mode));
+    assert.deepEqual(onPaper(page), {note: '', table: true, rows: [first, '16:00']}, mode);
+  }
+  page.controller.changeMode('month');
+  await page.answer(rangeAnswer({mode: 'month'}));
+  assert.deepEqual(onPaper(page), {note: '', table: false, rows: []});
+});
+
+test('a hidden cancelled visit stays off the paper, and a restricted one names nobody', async () => {
+  const page = startCalendar();
+  await page.answer(rangeAnswer({appointments: [
+    appointment({id: '1', cancelled: true}),
+    appointment({id: '2', start: '2026-12-21T10:00:00', end: '2026-12-21T10:30:00', restricted: true, name: ''})]}));
+  assert.deepEqual(onPaper(page).rows, ['09:00', '10:00', '10:15']);
+  page.windowEvent('beforeprint');
+  assert.match(page.byId('sw-print-day').textContent, /Occupied \(Restricted\)/);
+  page.windowEvent('afterprint');
+  page.controller.setHideCancelled(true);
+  assert.deepEqual(onPaper(page).rows, ['10:00', '10:15']);
+});
+
+test('a day that has not been read, or could not be, says so on paper and prints no other day', async () => {
+  const page = await shown({config: {labels: {loadFailed: 'The schedule could not be loaded.'}}});
+  page.byId('sw-loading').textContent = 'FAKE loading';
+  page.controller.step(1);
+  assert.deepEqual(onPaper(page), {note: 'FAKE loading', table: false, rows: []});
+  await page.refuse({kind: 'failed', status: 500});
+  assert.deepEqual(onPaper(page), {note: 'The schedule could not be loaded.', table: false, rows: []});
+  const close = all(page.byId('sw-notices'), (node) => node.className === 'sw-notice-close')[0];
+  close.fire('click');
+  assert.deepEqual(onPaper(page), {note: 'The schedule could not be loaded.', table: false, rows: []},
+    'nor once the message has been closed');
+});
+
+test('paper says what the schedule on the screen lacks, and nothing of a move that went well', async () => {
+  const page = await shown();
+  drop(page, appointment());
+  page.posts[0].resolve({version: 'FAKE-2'});
+  await page.settle();
+  assert.equal(onPaper(page).note, '');
+  const lacking = startCalendar();
+  await lacking.answer(rangeAnswer({appointments: [appointment()], warnings: ['other']}));
+  assert.deepEqual(onPaper(lacking), {note: 'Some schedule details could not be loaded.', table: true, rows: ['09:00']});
+});

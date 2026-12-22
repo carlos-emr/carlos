@@ -468,9 +468,7 @@
     var plain = colour.toLowerCase() === TEMPLATE_COLOUR;
     var first = clockMinute(grid.slotMinTime);
     var from = Math.max(first, minuteOfDay(template.start));
-    // An interval that ends at midnight ends on the next date.
-    var ends = String(template.end).slice(0, 10) === String(template.start).slice(0, 10) ? minuteOfDay(template.end) : 1440;
-    var to = Math.min(clockMinute(grid.slotMaxTime), ends);
+    var to = Math.min(clockMinute(grid.slotMaxTime), endMinute(template));
     var slot = Math.max(1, Number(grid.slotMinutes) || 15);
     while (from < to) {
       var next = Math.min(to, first + (Math.floor((from - first) / slot) + 1) * slot);
@@ -500,10 +498,94 @@
       var row = el(doc, 'div', 'sw-slot-row');
       row.style.flexGrow = String(Math.min(slotMinutes, end - from));
       row.appendChild(el(doc, 'span', 'sw-slot-time ' + (from % 60 === 0 ? 'sw-time-00' : 'sw-time-not00'),
-        String(Math.floor(from / 60)).padStart(2, '0') + ':' + String(from % 60).padStart(2, '0')));
+        clockText(from)));
       rows.appendChild(row);
     }
     return [rows];
+  }
+
+  function clockText(minute) {
+    return String(Math.floor(minute / 60)).padStart(2, '0') + ':' + String(minute % 60).padStart(2, '0');
+  }
+
+  /** The minute a visit or an interval ends: one that ends at midnight ends on the next date. */
+  function endMinute(item) {
+    return String(item.end).slice(0, 10) === String(item.start).slice(0, 10) ? minuteOfDay(item.end) : 1440;
+  }
+
+  /**
+   * A day sheet, or a provider's week, for paper. To a printer FullCalendar's grid is one picture: a page
+   * break cuts through the visits it falls on, only the first sheet says whose column is whose, and a
+   * timeline ends at the paper's edge. The rows of a table stay whole and its head is on every sheet.
+   *
+   * @param {Document} doc the page
+   * @param {Object} grid the hours and the slot length: slotMinTime, slotMaxTime and slotMinutes
+   * @param {Object[]} columns each with heading (nodes), scheduled, templates (as the server sends them)
+   *   and visits: start, end, colour, name and nodes. A visit outside the hours goes in the row nearest it.
+   * @returns {HTMLElement} the table
+   */
+  function paperTable(doc, grid, columns) {
+    var first = clockMinute(grid.slotMinTime);
+    var last = clockMinute(grid.slotMaxTime);
+    var table = el(doc, 'table', 'sw-paper');
+    var head = el(doc, 'thead');
+    var titles = el(doc, 'tr');
+    titles.appendChild(el(doc, 'th', 'sw-paper-time'));
+    columns.forEach(function (column) {
+      var title = el(doc, 'th', column.scheduled ? '' : 'sw-lane-unscheduled');
+      column.heading.forEach(function (node) {
+        title.appendChild(node);
+      });
+      titles.appendChild(title);
+    });
+    head.appendChild(titles);
+    table.appendChild(head);
+    var body = el(doc, 'tbody');
+    var slot = Math.max(1, Number(grid.slotMinutes) || 15);
+    for (var from = first; from < last; from += slot) {
+      body.appendChild(paperRow(doc, from, Math.min(last, from + slot), first, last, columns));
+    }
+    table.appendChild(body);
+    return table;
+  }
+
+  function paperRow(doc, from, to, first, last, columns) {
+    var row = el(doc, 'tr');
+    row.appendChild(el(doc, 'th', 'sw-paper-time', clockText(from)));
+    columns.forEach(function (column) {
+      var cell = el(doc, 'td', column.scheduled ? '' : 'sw-lane-unscheduled');
+      var line = el(doc, 'div', 'sw-paper-line');
+      column.templates.forEach(function (template) {
+        if (minuteOfDay(template.start) < to && endMinute(template) > from) {
+          line.appendChild(el(doc, 'span', 'sw-paper-code', template.code || ''));
+        }
+      });
+      column.visits.forEach(function (visit) {
+        var start = minuteOfDay(visit.start);
+        var end = endMinute(visit);
+        var placed = Math.min(Math.max(start, first), last - 1);
+        var part = null;
+        if (placed >= from && placed < to) {
+          part = el(doc, 'div', 'sw-paper-visit');
+          if (start !== from || end !== to) {
+            part.appendChild(el(doc, 'span', 'sw-paper-span', clockText(start) + '\u2013' + clockText(end)));
+          }
+          visit.nodes.forEach(function (node) {
+            part.appendChild(node);
+          });
+        } else if (placed < from && end > from) {
+          // The visit goes on: its time must not look free.
+          part = el(doc, 'div', 'sw-paper-visit', '\u2193 ' + visit.name);
+        }
+        if (part) {
+          part.style.backgroundColor = visit.colour || '';
+          line.appendChild(part);
+        }
+      });
+      cell.appendChild(line);
+      row.appendChild(cell);
+    });
+    return row;
   }
 
   /** A month-view shift: the provider, the template and, in a multisite clinic, the site. */
@@ -614,6 +696,7 @@
     clockMinute: clockMinute,
     templateNodes: templateNodes,
     slotNodes: slotNodes,
+    paperTable: paperTable,
     shiftNodes: shiftNodes,
     miniMonthGrid: miniMonthGrid
   };

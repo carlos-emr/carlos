@@ -951,7 +951,8 @@ body.sw-page {
 /* ------------------------------------------------------------------ print */
 
 /* What the paper is of: the toolbar that shows the date on the screen is left off it. */
-.sw-print-title {
+.sw-print-title,
+.sw-print-day {
     display: none;
 }
 
@@ -963,6 +964,65 @@ body.sw-page {
         font-size: 16px;
         font-weight: bold;
         text-align: center;
+    }
+
+    .sw-print-title:empty {
+        display: none;
+    }
+
+    /* FullCalendar gives the calendar a display of its own. */
+    .sw-print-day:not([hidden]) ~ .sw-calendar {
+        display: none !important;
+    }
+
+    /* The day or the week as a table (render.paperTable): its head on every sheet, its rows whole. */
+    .sw-print-day:not([hidden]) {
+        display: block;
+    }
+
+    .sw-paper {
+        width: 100%;
+        border-collapse: collapse;
+        table-layout: fixed;
+        font-size: 11px;
+    }
+
+    .sw-paper tr {
+        break-inside: avoid;
+    }
+
+    .sw-paper th,
+    .sw-paper td {
+        padding: 1px 2px;
+        border: 1px solid #767676;
+        vertical-align: top;
+        overflow-wrap: anywhere;
+    }
+
+    .sw-paper .sw-paper-time {
+        width: 38px;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .sw-paper-line {
+        display: flex;
+        gap: 3px;
+    }
+
+    .sw-paper-code {
+        flex: none;
+        min-width: 10px;
+        font-weight: bold;
+    }
+
+    /* Visits at the same time share the column. */
+    .sw-paper-visit {
+        flex: 1 1 0;
+        min-width: 0;
+    }
+
+    .sw-paper-span {
+        font-variant-numeric: tabular-nums;
     }
 
     /* Paper is white whether or not the browser prints backgrounds; the cells keep their colours. */
@@ -989,30 +1049,6 @@ body.sw-page {
     .sw-main {
         display: block;
         overflow: visible;
-    }
-
-    /* Columns keep a least width on the screen, where the calendar scrolls sideways. Paper does not
-       scroll: they share its width, whatever it is. FullCalendar writes the widths as styles on the
-       cells and on the box around each row of them. */
-    .sw-calendar :has(> * > .sw-lane),
-    .sw-calendar :has(> * > .sw-column-head) {
-        width: 100% !important;
-    }
-
-    .sw-calendar .sw-lane,
-    .sw-calendar .sw-column-head {
-        flex: 1 1 0 !important;
-        width: 0 !important;
-        min-width: 0 !important;
-    }
-
-    /* A provider's name that takes a second line in a narrower column still shows whole. */
-    .sw-calendar :has(> .sw-column-head) {
-        height: auto !important;
-    }
-
-    .sw-calendar .sw-column-head {
-        overflow: visible !important;
     }
 
     /* FullCalendar's adaptive plugin lays the calendar out for print on beforeprint, measuring it

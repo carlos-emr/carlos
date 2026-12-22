@@ -196,9 +196,14 @@ free, and it is not shown at all.
   Below the month, **Last Month** and **Next Month** step the month, and the weeks and days of
   the two small months open their week and day, as on the legacy month page.
 - Print the page (Ctrl+P) for the schedule on paper, headed with the day, the month, or the week's
-  provider and month. The toolbar and the links stay off it, each appointment keeps its status icon,
-  the day prints every slot of the day, and the month prints with the two small months, without their
-  **Last Month** and **Next Month** buttons.
+  provider and month. The toolbar and the links stay off it, and each appointment keeps its status
+  icon.
+  - The day, the timeline and the week print as a table with every slot and every appointment, whatever
+    part is on the screen. No page break cuts a row, and each sheet repeats the names or the days. An
+    appointment longer than a slot goes on as **↓** and its name in the rows below. One that does not
+    start on a slot's line says when it is.
+  - The month prints with the two small months, without their **Last Month** and **Next Month** buttons.
+  - A schedule that is still loading, did not load, or lacks some details says so under the heading.
 - The legacy keyboard shortcuts work. Each is Alt with the letter your language's bundle assigns
   (in English: Alt+C calendar, Alt+N month, Alt+T today, Alt+V view all, Alt+S search, Alt+I
   ticklers, Alt+L inbox, Alt+M messages, Alt+O consultations, Alt+R reports, Alt+P preferences,
@@ -245,8 +250,8 @@ density. Each appointment is painted in its status colour, as on the legacy day 
   from 15:00 to 15:45 is the selection; releasing it opens the booking form for that hour.
 - [Month view printed](../images/schedule-workspace/10-workspace-month-print.png) and
   [day view printed](../images/schedule-workspace/11-workspace-day-print.png): the toolbar and menu
-  are left out, the month keeps the two small months below it, and the whole day prints, not the
-  part scrolled into view.
+  are left out, the month keeps the two small months below it, and the whole day prints as a table,
+  not the part scrolled into view. The timeline prints as the same table.
 - [Five providers with the template strip](../images/schedule-workspace/14-workspace-template-strip.png):
   each slot's code beside the appointments. The calendar scrolls sideways to the fifth provider.
 - [Providers with 10 and 15 minute slots](../images/schedule-workspace/15-workspace-own-slots.png), with

@@ -39,8 +39,7 @@
   /**
    * The narrowest a provider's day or a day of the week may be, in pixels: the name and the links of
    * a visit fit on its one line, as on the legacy page. Where the columns do not fit the window the
-   * calendar scrolls sideways instead of cutting the links off. On paper they share the page
-   * (schedule-workspace.css).
+   * calendar scrolls sideways instead of cutting the links off.
    */
   var COLUMN_WIDTHS = {day: 300, week: 255};
 
@@ -1238,13 +1237,18 @@
       return activeDrags > 0 || pendingMoves > 0;
     }
 
+    /** Whether the columns are of the date and view chosen: until they have been read they are empty. */
+    function rangeShown() {
+      return rangeKey === JSON.stringify(rangeParameters());
+    }
+
     /**
      * A load waits for a drag or a move. When the range on the screen is not the one the view asks
      * for (its date was changed meanwhile), its empty columns would look like a free day: say it is
      * loading until the read has started.
      */
     function beginWait() {
-      if (!waiting && rangeKey !== JSON.stringify(rangeParameters())) {
+      if (!waiting && !rangeShown()) {
         waiting = true;
         setBusy(1);
       }
@@ -1454,6 +1458,89 @@
         // The address bar keeps the first view; reloading still works from the toolbar.
       }
     }
+
+    // ----------------------------------------------------------------- paper
+
+    /**
+     * What the screen says about the schedule and paper would not: that it is still being read, could
+     * not be, or lacks something. Without it a day that was never read prints as a free one.
+     */
+    function paperNote() {
+      var told = Object.keys(shownNotices).filter(function (kind) {
+        return kind === 'noProviders' || /sw-notice-(error|warning)/.test(shownNotices[kind].className);
+      }).map(function (kind) {
+        return shownNotices[kind].firstChild.textContent;
+      });
+      if (!rangeShown() && (busy > 0 || !told.length)) {
+        told.unshift(busy > 0 ? doc.getElementById('sw-loading').textContent
+          : label('loadFailed', 'The schedule could not be loaded.'));
+      }
+      return told.join(' ');
+    }
+
+    /** The days a week view shows. */
+    function weekDates() {
+      var dates = [];
+      for (var date = new Date(calendar.view.activeStart); date < calendar.view.activeEnd; date.setDate(date.getDate() + 1)) {
+        if (config.weekends || (date.getDay() !== 0 && date.getDay() !== 6)) {
+          dates.push(new Date(date));
+        }
+      }
+      return dates;
+    }
+
+    /** What is on the screen as the columns of the paper's table: the day's providers, or a week's days. */
+    function paperColumns() {
+      var visits = events().filter(function (event) {
+        return event.extendedProps.kind === 'appointment';
+      }).sort(function (one, other) {
+        return one.start < other.start ? -1 : one.start > other.start ? 1 : 0;
+      });
+      var week = state.mode === 'week';
+      var dates = week ? weekDates() : [parseDay(state.date)];
+      var columns = [];
+      range.resources.slice().sort(function (one, other) {
+        return one.order - other.order;
+      }).forEach(function (provider) {
+        dates.forEach(function (date) {
+          var key = render.isoDate(date);
+          function inColumn(item) {
+            return item.resourceId === provider.id && String(item.start).slice(0, 10) === key;
+          }
+          columns.push({
+            heading: week ? [weekHeading(date, render.el(doc, 'span', '',
+              dateName(date, {weekday: 'short', month: 'numeric', day: 'numeric'})))] : headingNodes(provider, date),
+            scheduled: !unscheduled(provider, date),
+            templates: range.templates.filter(inColumn),
+            visits: visits.filter(inColumn).map(function (event) {
+              return {start: event.start, end: event.end, colour: event.color, name: event.title,
+                nodes: visitNodes(event.extendedProps.sw)};
+            })
+          });
+        });
+      });
+      return columns;
+    }
+
+    var paper = doc.getElementById('sw-print-day');
+
+    function emptyPaper() {
+      paper.hidden = true;
+      while (paper.firstChild) {
+        paper.removeChild(paper.firstChild);
+      }
+    }
+
+    // Columns not read yet are another date's: the note says so, over the empty calendar.
+    root.addEventListener('beforeprint', function () {
+      doc.getElementById('sw-print-note').textContent = paperNote();
+      emptyPaper();
+      if (state.mode !== 'month' && rangeShown()) {
+        paper.appendChild(render.paperTable(doc, range, paperColumns()));
+        paper.hidden = false;
+      }
+    });
+    root.addEventListener('afterprint', emptyPaper);
 
     // ----------------------------------------------------------- month strip
 
@@ -1934,12 +2021,45 @@
       toggleReasonByProvider: !!config.toggleReasonByProvider
     };
 
+    /** A visit's content, on the calendar and on a timeline's paper. */
+    function visitNodes(dto) {
+      return render.appointmentNodes(doc, dto, {
+        contextPath: ctx,
+        base: root.location.href,
+        canEdit: !!config.canEdit,
+        showReason: reasonShown(dto.resourceId),
+        label: label,
+        open: function (link) {
+          openLink(link, dto);
+        },
+        changeStatus: changeStatus
+      });
+    }
+
+    function headingNodes(provider, date) {
+      return render.resourceHeaderNodes(doc, provider, dayOf(provider, date),
+        Object.assign({}, headerOptions, {zoomed: !!state.zoomProvider}));
+    }
+
     function headerNodes(resource, date) {
       var dto = resource.extendedProps.sw;
-      var options = Object.assign({}, headerOptions, {zoomed: !!state.zoomProvider});
-      var nodes = render.resourceHeaderNodes(doc, dto, dayOf(dto, date || parseDay(state.date)), options);
+      var nodes = headingNodes(dto, date || parseDay(state.date));
       drawn['h' + dto.id] = nodes[0];
       return {domNodes: nodes};
+    }
+
+    /** The heading of one day of a week: its name, how many visits it has, and whether it is worked. */
+    function weekHeading(date, name) {
+      var holder = render.el(doc, 'div', 'sw-week-day');
+      holder.appendChild(name);
+      var day = dayOf(resourceById(state.weekProvider), date);
+      if (day) {
+        holder.appendChild(render.el(doc, 'span', 'sw-week-count', '(' + day.count + ')'));
+        if (!day.scheduled) {
+          holder.appendChild(render.el(doc, 'span', 'sw-not-scheduled', '[' + label('notOnSchedule', 'not on Schedule') + ']'));
+        }
+      }
+      return holder;
     }
 
     function parseDay(value) {
@@ -2039,17 +2159,7 @@
         var kind = arg.event.extendedProps.kind;
         var dto = arg.event.extendedProps.sw;
         if (kind === 'appointment') {
-          return {domNodes: render.appointmentNodes(doc, dto, {
-            contextPath: ctx,
-            base: root.location.href,
-            canEdit: !!config.canEdit,
-            showReason: reasonShown(dto.resourceId),
-            label: label,
-            open: function (link) {
-              openLink(link, dto);
-            },
-            changeStatus: changeStatus
-          })};
+          return {domNodes: visitNodes(dto)};
         }
         if (kind === 'shift') {
           return {domNodes: render.shiftNodes(doc, dto)};
@@ -2150,22 +2260,14 @@
         if (state.mode !== 'week') {
           return true;
         }
-        var holder = render.el(doc, 'div', 'sw-week-day');
         var button = render.el(doc, 'button', 'sw-week-day-link', arg.text);
         button.type = 'button';
         button.setAttribute('data-sw-control', 'day');
         button.addEventListener('click', function () {
           navigateTo(render.isoDate(arg.date), 'day');
         });
-        holder.appendChild(button);
+        var holder = weekHeading(arg.date, button);
         drawn['d' + render.isoDate(arg.date)] = holder;
-        var day = dayOf(resourceById(state.weekProvider), arg.date);
-        if (day) {
-          holder.appendChild(render.el(doc, 'span', 'sw-week-count', '(' + day.count + ')'));
-          if (!day.scheduled) {
-            holder.appendChild(render.el(doc, 'span', 'sw-not-scheduled', '[' + label('notOnSchedule', 'not on Schedule') + ']'));
-          }
-        }
         return {domNodes: [holder]};
       },
       slotHeaderClass: function (arg) {

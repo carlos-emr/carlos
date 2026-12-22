@@ -87,7 +87,7 @@
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/skeleton.css" integrity="sha384-sAiytro9xLMfQf8aMNkYmXooOy48ExL6KyR6h0FdHU8RkDL3oPo5Mgrs3VV8hg5M">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/themes/classic/theme.css" integrity="sha384-7xdhOleh5U1l83HnXFluuwSBJXxV1u0WYlPtv3882h9qe0PfYsxkZrkzfDqPRL6N">
     <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/library/fullcalendar/7.2.0/themes/classic/palette.css" integrity="sha384-ZVMVedBHzTDHyYOB536g9vj90JK6iE3grgxYuRXO8bt7J+nvVgzqbkXn2tP4s+El">
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/schedule-workspace.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-1UpnmwlULQ253RxLX7mC04vgsD21ZczGr01qVvgWH5XDQHjXukpGaptTJ5NdIRx3">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/schedule-workspace.css?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-ouUw/dTSR2ABxpXFa/rojBKKoB7SznLSQvxOncPdSKoZpvShggkpuXxv7TkUAj00">
 </head>
 <%-- The page's settings for the scripts: JSON from the view model, HTML-attribute encoded and read
      back through the DOM (never evaluated). It holds the caller's own settings and rights, no patient. --%>
@@ -231,6 +231,10 @@
     <div id="sw-loading" class="sw-loading" role="status"><carlos:encode value="${swLoading}"/></div>
     <%-- On paper only: the day, week or month printed. The toolbar that shows it stays off the paper. --%>
     <div id="sw-print-title" class="sw-print-title"></div>
+    <%-- On paper only: that the schedule was still loading, or did not load. --%>
+    <div id="sw-print-note" class="sw-print-title"></div>
+    <%-- On paper only: the day or the week as a table, whose rows no page break cuts. --%>
+    <div id="sw-print-day" class="sw-print-day" hidden></div>
     <div id="sw-calendar" class="sw-calendar"></div>
     <%-- The month view's last-month and next-month strip, as the legacy month page draws it. --%>
     <div id="sw-mini-months" class="sw-mini-months" hidden></div>
@@ -265,11 +269,11 @@
     </c:when>
 </c:choose>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-api.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-sCaurBK0at/bgLv9PDhhcdkKYI6tqgOOXjSpS8v+iS0saIQR15jdLYmdkLZSDjQK"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-9AjRX5nqnuC2LLCP2EGhnTnyYwqQc5P+DGWSAUl6ad0jK7xZQHKEKJTPnU4ZwEvY"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-renderers.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-xU3jav7XNo/SqO99IIhijhxw5iVkgREcPFqhUfI5cVTZHTqK8hXoKS8tOVlPmd9B"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-sync.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-TCapXIBLTnz66QvMCQwyILirGVPYI9JdjjPdYPOMW6t/XWpvhQnqSPLCipTnBo3s"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-toolbar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-ChditPhgrLB15hRRzF/ZUNcMZc633RVpuFBO2xOW+OG2m15E0wB/ciOncFXeG952"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-quicksearch.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-oawDT0tuqE+59LjNNmOL2tTvahmPHaX26BpbcUWfhBomArnnsKyGmLkMtvcdePEd"></script>
 <script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-shortcuts.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-k7E7SHCYdI403tI/jdLfJ+XOynMHUwsF1j6I3X/8qT1O17G8968w8RzGoxVwtqgO"></script>
-<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-83srqjawMC63lIijBYbZZ/AzvS2wb15wjxHBk8TeQuzQE69ab3KtyhmnmJH6lmZ+"></script>
+<script src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/schedule-workspace/workspace-calendar.js?v=${carlos:forUriComponent(schedulePage.assetVersion)}" integrity="sha384-9r1JTPIiuDHLdAcWhYDMhwsFpomMvg84eiKouFhu3NzNyigZMdrto/miASUEzkO8"></script>
 </body>
 </html>
