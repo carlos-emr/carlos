@@ -131,12 +131,19 @@ class NativeView extends View {
 
 /**
  * The generic engine, written against docs/native-forms/spec/runtime.md. Its page describes itself in #native-form-data
- * and saves by JSON request. The configuration names the folder with the installed packages.
+ * and saves by JSON request. The configuration names the folder with the installed generations as site.forms.
  */
 class NativeEngine extends StockCarlos {
     constructor(id, config, region) { super(id, config, region); this.saveTimeout = 10000; this.sheet = '.nf-sheet'; }
 
-    names(workflow) { return originalNames(JSON.parse(fs.readFileSync(path.join(this.config.packages, workflow.package, 'assets/storage.json'), 'utf8'))); }
+    /** Folder of the release that new records of a form use, or null if the installed generation has none. */
+    installed(workflow) {
+        const root = path.join(this.site.forms, 'generations', fs.readFileSync(path.join(this.site.forms, 'CURRENT'), 'utf8').trim());
+        const entry = JSON.parse(fs.readFileSync(path.join(root, 'policy.json'), 'utf8')).packages.find(p => p.id === workflow.package && p.state === 'active');
+        return entry ? path.join(root, entry.path) : null;
+    }
+    absent(workflow) { return super.absent(workflow) || (this.installed(workflow) ? null : `the installed generation has no active package ${workflow.package}`); }
+    names(workflow) { return originalNames(JSON.parse(fs.readFileSync(path.join(this.installed(workflow), 'assets/storage.json'), 'utf8'))); }
     view(tab, workflow, patient) { return new NativeView(this, tab, workflow, patient); }
 
     address(workflow, patient, {record, page, query}) {
