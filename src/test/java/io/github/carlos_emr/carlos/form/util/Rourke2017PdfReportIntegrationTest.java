@@ -85,24 +85,26 @@ class Rourke2017PdfReportIntegrationTest {
 
     /** The column holds 60 letters. The name of the chart cannot be edited on the form, so it must never stop a print. */
     @Test
-    void shouldPrintTheCompleteName_whenItFillsItsColumn() throws Exception {
+    void shouldTellThePagesApart_whenTheNameFillsItsColumn() throws Exception {
         String name = "FAKE-WOLFESCHLEGELSTEINHAUSENBERGERDORFF, MARGARET WILHELMINA".substring(0, 60);
         var properties = new Properties();
         properties.setProperty("c_pName", name);
         var bytes = new ByteArrayOutputStream();
         Rourke2017PdfReport.write(bytes, properties, List.of(1, 2, 3, 4));
         try (var pdf = Loader.loadPDF(bytes.toByteArray())) {
-            assertThat(pdf.getNumberOfPages()).isEqualTo(4);
-            for (int page = 1; page <= 4; page++) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(5);
+            for (int page = 1; page <= 5; page++) {
                 var text = new PDFTextStripper();
                 text.setStartPage(page);
                 text.setEndPage(page);
-                assertThat(text.getText(pdf)).as("page %s", page).contains(name);
+                // 30 letters are 460 units wide at the size of the form; the sign behind them leads to the complete name.
+                if (page < 5) assertThat(text.getText(pdf)).as("page %s", page).containsPattern("FAKE-WOLFESCHLEGELSTEIN[A-Z]*\u2026 \\(" + (char) ('a' + page - 1) + "\\)");
+                else assertThat(text.getText(pdf)).contains(name);
             }
         }
     }
 
-    /** Usual words stay in their own box; only a note that no legible size can hold goes behind the guide. */
+    /** Usual words stay in their own box; only an answer that no legible size can hold goes behind the guide. */
     @Test
     void shouldKeepUsualAnswersOnTheGuide_andContinueALongNote() throws Exception {
         String signature = "Dr. Alexandra-Catherine Vandenberg-Rodriguez, NP-PHC";
@@ -117,11 +119,11 @@ class Rourke2017PdfReportIntegrationTest {
         try (var pdf = Loader.loadPDF(bytes.toByteArray())) {
             var text = new PDFTextStripper();
             text.setEndPage(1);
-            assertThat(text.getText(pdf)).contains("Attained at 18 months with some help", signature, "102.5", "See (a) on the added page")
-                    .doesNotContain("FAKE plan line");
+            assertThat(text.getText(pdf)).contains(signature, "102.5", "(a)", "See (b) on the added page")
+                    .doesNotContain("FAKE plan line", "Attained");
             text.setStartPage(2);
             text.setEndPage(pdf.getNumberOfPages());
-            assertThat(text.getText(pdf)).contains("Rourke Baby Record 2017", "FAKE-CHILD, FAKE-ONE", "(a) Page 4")
+            assertThat(text.getText(pdf)).contains("Rourke Baby Record 2017", "FAKE-CHILD, FAKE-ONE", "(a) Page 4", "Attained at 18 months with some help", "(b) Page 4")
                     .satisfies(added -> assertThat(added.split("FAKE plan line", -1)).hasSize(61));
         }
     }

@@ -61,12 +61,6 @@ import net.sf.jasperreports.renderers.SimpleDataRenderer;
 /** Prints the fixed Rourke 2020 templates, caching only resources without patient data. */
 public final class Rourke2020PdfReport {
     private static final String RESOURCE_PATH = "/oscar/form/rourke2020/";
-    /**
-     * Smallest size a field may shrink to. Fields that would otherwise overprint the form's own
-     * text use {@code textAdjust="ScaleFont"}, which Jasper shrinks without limit; 8pt matches the
-     * form's own footnotes, and longer text continues on an added sheet ({@link JasperContinuedText}).
-     */
-    private static final float MIN_FONT_SIZE = 8f;
     private static final JasperReportsContext REPORT_CONTEXT = reportContext();
     private static final Map<Integer, Template> TEMPLATES = new HashMap<>();
 
@@ -112,7 +106,7 @@ public final class Rourke2020PdfReport {
 
     /** One print of either fixed edition: which texts continue on the added sheet. */
     static JasperContinuedText texts(FontFamily family) {
-        return new JasperContinuedText(REPORT_CONTEXT, family, MIN_FONT_SIZE);
+        return new JasperContinuedText(REPORT_CONTEXT, family);
     }
 
     /** The report context both fixed Rourke editions print in: a missing font is an error. */
@@ -174,7 +168,7 @@ public final class Rourke2020PdfReport {
     static JasperPrint fill(JasperContinuedText texts, JasperReport report, JasperContinuedText.Template source, Map<String, Object> parameters, int page,
                             Edition edition) throws JRException {
         try {
-            return texts.fill(report, source, parameters, page);
+            return texts.fill(report, source, parameters, page, List.of((String) parameters.getOrDefault("c_pName", "")));
         } catch (JasperTextGuard.RenderingFailure e) {
             throw edition.refusal(e);
         }

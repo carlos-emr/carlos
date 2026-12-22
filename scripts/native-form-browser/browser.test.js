@@ -2144,7 +2144,8 @@ describe('COR-194: a list with a reading in another unit than the question', () 
     };
     const openReadings = async () => {
         const data = pageData(directory('kite-club'), {...KITE, types: {results: {...KITE.types.results, readings: {date: 'date'}}}});
-        data.behaviour.operations.readings = {operation: 'measurement.history@1', input: {types: ['FAKEWT'], instructions: ['any'], units: ['kg']}, load: 'demand'};
+        // The page does not learn the types and the units: they are constants of the package.
+        data.behaviour.operations.readings = {load: 'demand', input: {}};
         data.behaviour.commands.readings = {steps: [
             {do: 'invoke', operation: 'readings', as: 'found'},
             {do: 'choose', from: {var: 'found'}, label: {join: [': ', {text: {var: 'row', field: 'date'}}, {var: 'row', field: 'reading'}]}, as: 'chosen'},
@@ -2161,6 +2162,7 @@ describe('COR-194: a list with a reading in another unit than the question', () 
     it('shows it with its unit, says why it is not taken over, and leaves the box as it is', async () => {
         const page = await openReadings();
         await button(page, 'FAKE readings').click();
+        await dialog(page).waitFor();
         assert.deepEqual(await dialog(page).locator('.nf-choice-button').allTextContents(), ['2026-02-03: 154 in lbs', '2026-01-02: 70 in kg', '2025-12-01: 71 without shoes']);
         await dialog(page).getByRole('button', {name: '2026-02-03: 154 in lbs', exact: true}).click();
         await dialog(page).getByText('This reading is in lbs. This box is in kg.', {exact: true}).waitFor();

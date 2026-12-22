@@ -261,7 +261,7 @@
 			<element kind="textField" blankWhenNull="true" uuid="2ce9dd20-3fc7-4edc-af0f-80338a2ecbd7" x="1615" y="219" width="20" height="28" fontSize="18.0">
 				<expression><![CDATA[$P{c_female}]]></expression>
 			</element>
-			<element kind="textField" blankWhenNull="true" uuid="1f70f72a-ca04-4496-9e5d-f7d6c76f5da2" x="780" y="252" width="90" height="22" textAdjust="ScaleFont">
+			<element kind="textField" blankWhenNull="true" uuid="1f70f72a-ca04-4496-9e5d-f7d6c76f5da2" x="780" y="252" width="140" height="22" textAdjust="ScaleFont">
 				<expression><![CDATA[$P{c_gestationalAge}]]></expression>
 			</element>
 			<element kind="textField" blankWhenNull="true" uuid="53908a6f-540d-46cc-a692-91d91dc7a272" x="1140" y="252" width="99" height="22" textAdjust="ScaleFont">

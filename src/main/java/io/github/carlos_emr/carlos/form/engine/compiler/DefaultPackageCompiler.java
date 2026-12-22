@@ -240,7 +240,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             });
             var storages = new StorageCompiler(layoutCheck.another(), source.storage, linkIds, pageIds);
             var storage = findings.get(storages::compile);
-            var printing = new ReportCompiler(layoutCheck.another(), source.reports, commands);
+            var printing = new ReportCompiler(layoutCheck.another(), source.reports, commands, rules == null ? List.of() : rules.choices());
             var reports = findings.get(printing::compile);
             // What follows compares the parts with each other, which only complete parts allow.
             findings.stop();

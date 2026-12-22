@@ -19,7 +19,6 @@
  */
 package io.github.carlos_emr.carlos.form.engine.report;
 
-import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Row;
@@ -84,7 +83,7 @@ final class MarkSheet {
             scaleY = 1;
         }
         var foot = sheet.at("foot");
-        canvas = paper.sheet(sheet.text("id", ""), width, height, false, background == null ? PageInk.none() : artwork.ink(background, width, height), sheet.has("foot")
+        canvas = paper.sheet(sheet.text("id", ""), width, height, false, edge -> background == null ? PageInk.none() : artwork.ink(background, width, height, edge), sheet.has("foot")
                 ? new FootLines.Point(foot.number("x", 0) * scaleX, y(foot.number("y", 0)), align(foot, "center")) : null);
         if (background != null) artwork.draw(background, width, height);
     }
@@ -99,6 +98,7 @@ final class MarkSheet {
             String kind = mark.text("kind", "");
             float x = mark.number("x", 0) * scaleX;
             float y = y(mark.number("y", 0) + shift);
+            if ("text".equals(kind) || "mark".equals(kind)) reserve(mark, x, y);
             Holds holds = values.holds(mark, "when", scope);
             if (holds == Holds.UNREAD) unread(mark, shift);
             // An empty box does not say why it is empty.
@@ -130,6 +130,27 @@ final class MarkSheet {
                 default -> throw new IllegalStateException("reports.json " + mark.pointer() + " has an unknown kind");
             }
         }
+    }
+
+    /** Keeps the place of an answer free of the lines at the edges of the paper, also when it is empty: a person may write there. */
+    private void reserve(Located mark, float x, float y) {
+        boolean text = mark.has("value");
+        ReportFont font = text ? font(mark, scaleY) : ReportFont.plain(mark.number("size", 10) * scaleY);
+        float wide = text ? mark.number("width", 0) * scaleX : font.size;
+        float high = mark.has("height") ? mark.number("height", 0) * scaleY : font.size;
+        float left = switch (align(mark, "left")) {
+            case Element.ALIGN_RIGHT -> -wide;
+            case Element.ALIGN_CENTER -> -wide / 2;
+            default -> 0;
+        };
+        float top = switch (mark.text("anchor", "baseline")) {
+            case "top" -> 0;
+            case "bottom" -> high;
+            case "middle" -> high / 2;
+            default -> text ? font.ascent(font.size) : high;
+        };
+        double angle = Math.toRadians(mark.number("rotate", 0));
+        taken(x, y, (float) Math.cos(angle), (float) Math.sin(angle), left, top - high, left + wide, top);
     }
 
     private float y(float coordinate) {
@@ -164,7 +185,7 @@ final class MarkSheet {
         }
         ReportFont font = font(mark, scaleY);
         boolean wrap = mark.flag("wrap", mark.has("height"));
-        String text = wrap ? complete : complete.replace('\n', ' ');
+        String text = wrap ? complete : oneLine(complete);
         float rotate = mark.number("rotate", 0);
         float room = mark.has("width") ? mark.number("width", 0) * scaleX : rotate == 0 ? toEdge(mark, x) : UNLIMITED;
         float leading = mark.has("leading") ? mark.number("leading", 0) * scaleY : font.size * 1.2f;
@@ -197,8 +218,21 @@ final class MarkSheet {
         String label = answers.stream().map(place -> values.label(place.question())).distinct().collect(Collectors.joining(" / "));
         if (row != null) label += " (" + values.word("row", row.number()) + ")";
         String reference = continuation.keep(label, remarked ? complete + REMARK : complete);
-        place(beginning(fitted, reference, font, smallest, room, high), font, mark, x, y, anchor);
+        // A text that is not wrapped is one line, however high its box is.
+        place(beginning(fitted, reference, font, smallest, room, wrap ? high : UNLIMITED), font, mark, x, y, anchor);
         printed.text(source.node(), scope, row);
+    }
+
+    /** The lines of an answer in a box for one line. A list of drugs, one on each line, must not read as one drug. */
+    private static String oneLine(String text) {
+        var line = new StringBuilder();
+        for (String part : text.split("\n")) {
+            String own = ReportValues.trimmed(part);
+            if (own.isEmpty()) continue;
+            if (!line.isEmpty()) line.append(line.charAt(line.length() - 1) == ',' || line.charAt(line.length() - 1) == ';' ? " " : "; ");
+            line.append(own);
+        }
+        return line.toString();
     }
 
     /**
@@ -289,7 +323,7 @@ final class MarkSheet {
         canvas.saveState();
         canvas.concatCTM(cos, sin, -sin, cos, x, y);
         for (int i = 0; i < text.lines().size(); i++) {
-            line(canvas, align, PdfFonts.phrase(text.lines().get(i), font.at(text.size())), text.lines().get(i), first - i * text.leading());
+            line(canvas, align, Paper.phrase(text.lines().get(i), font.at(text.size())), text.lines().get(i), first - i * text.leading());
         }
         canvas.restoreState();
         float left = align == Element.ALIGN_LEFT ? 0 : align == Element.ALIGN_RIGHT ? -text.width() : -text.width() / 2;
