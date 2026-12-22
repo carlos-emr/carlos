@@ -70,6 +70,15 @@ describe('answers in the browser and on the server', () => {
         assert.deepEqual([shown(form, 'mail') ?? null, Boolean(form.gate(form.cell('mail')).locked)], [mail, locked]);
     });
 
+    it('make a check once that names an answer outside of the rows and one inside, however many rows there are', () => {
+        for (const count of [0, 1, 3]) {
+            const form = open({questions: {home: 'string'}, groups: {visits: {items: {count: 'decimal'}}}, values: {home: VALUE('x')},
+                rows: {visits: Array.from({length: count}, (_, index) => ({key: String(index + 1), values: {count: VALUE('1')}}))},
+                behaviour: {checks: [{id: 'both', items: ['home', 'count'], valid: {missing: {item: 'home'}}, on: ['save'], scope: 'always', message: 'm'}]}});
+            assert.deepEqual(kinds(form, ['save']), ['check both'], count + ' rows');
+        }
+    });
+
     it('still checks a row that was added in this window after a save gave it another key', () => {
         const checks = [{id: 'high', items: ['weight'], valid: {le: [{item: 'weight'}, 10]}, on: ['complete'], message: 'm'},
             {id: 'few', items: ['weight', 'size'], valid: {gt: [{countRows: ['visits']}, 5]}, on: ['complete'], message: 'm'}];

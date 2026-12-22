@@ -383,6 +383,37 @@ describe('questions and controls', () => {
         assert.equal(await field(page, 'birdTotal').textContent(), '6');
     });
 
+    it('saves each row under the key that the server gave it, after one was removed and another added', async () => {
+        const row = (key, name) => ({key, values: {birdName: ['VALUE', name], birdCount: ['VALUE', '2'], birdPairs: ['VALUE', '1']}});
+        for (const isRenumbering of [false, true]) {
+            backend.requests = [];
+            backend.isRenumbering = isRenumbering;
+            const page = await openWalk({answers: {values: {birdTotal: ['VALUE', '4']}, rows: {birds: [row('5', 'FAKE jay'), row('6', 'FAKE wren')]}}, record: {id: '7', isNew: false}});
+            await page.getByRole('tab', {name: 'Birds'}).click();
+            const rows = page.locator('tbody tr');
+            const save = async () => {
+                const reply = page.waitForResponse(response => response.url().includes('nativeSave'));
+                await button(page, 'Save').click();
+                const {rowKeys} = await (await reply).json();
+                await saved(page);
+                return [backend.bodies('nativeSave').at(-1).rows.birds, rowKeys.birds];
+            };
+            await rows.nth(0).getByRole('button', {name: /remove/i}).click();
+            await answer(page, 'Remove');
+            await eventually(async () => assert.equal(await rows.count(), 1));
+            await button(page, 'Add row').click();
+            await rows.nth(1).locator('[data-item=birdName]').fill('FAKE owl');
+            const [first, given] = await save();
+            assert.deepEqual(first, [{key: '6', set: {}}, {key: 'new-1', set: {birdName: 'FAKE owl'}}]);
+            assert.deepEqual(given, isRenumbering ? ['101', '102'] : ['6', '100']);
+            await rows.nth(0).locator('[data-item=birdCount]').fill('4');
+            await rows.nth(1).locator('[data-item=birdCount]').fill('8');
+            await waitForState(page, 'Unsaved');
+            const [second] = await save();
+            assert.deepEqual(second, [{key: given[0], set: {birdCount: '4', birdPairs: '2'}}, {key: given[1], set: {birdCount: '8', birdPairs: '4'}}]);
+        }
+    });
+
     it('shows a read only record without any way to change it', async () => {
         const page = await openWalk({answers: {values: {guide: ['VALUE', 'FAKE guide']}, rows: {}}, record: {id: '7', isNew: false, isReadOnly: true}, editor: {token: null}});
         assert.equal(await field(page, 'guide').isEditable(), false);

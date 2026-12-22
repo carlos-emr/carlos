@@ -483,7 +483,8 @@ export class FormModel {
         this.checks = list(behaviour.checks).map(source => {
             if (![undefined, 'error', 'confirm', 'warning'].includes(source.severity)) throw new Error('Unknown severity ' + source.severity);
             const items = list(source.items);
-            const groups = new Set(items.map(item => this.question(item).group).filter(Boolean));
+            // Beside a question outside of the rows a check cannot mean one row. Then it is made once, about all of them.
+            const groups = new Set(items.map(item => this.question(item).group ?? null));
             return {...source, items, severity: source.severity ?? 'error', on: source.on ?? ['save'], always: source.scope === 'always' || !items.length,
                 group: groups.size === 1 ? [...groups][0] : null};
         });
