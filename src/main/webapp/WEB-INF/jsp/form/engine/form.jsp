@@ -39,7 +39,7 @@
     <title><carlos:encode value="${requestScope.nativeForm.title()}"/></title>
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico">
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/native-form/form.css" integrity="sha384-GpWuZ7wzsHK1SFk/wGmpOh/sXAMaPHuLPNMzqqq9TpQ3dxCsNcyyku6zVei3Uccf">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/native-form/form.css" integrity="sha384-rUKY0u11YEmce07J1XMzE2LAKtRopNFcP8KAeSkCLDUabkN05BRBLtq43dEr1GYW">
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/appearance.js" integrity="sha384-0XndKYYyskcYG4pQM5IoAHwHdakmSghhigWgXRBPPLRY7O2uFdczPC3uDiEUtJ7K">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/commands.js" integrity="sha384-5MaM3C6sQ1PiyY/rNWuixsu7j8cYUpp0S6LM49gkk4+4m9CNAHmz87ZzWzuBu1on">
@@ -55,7 +55,7 @@
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/plot.js" integrity="sha384-RbRukg2nG/0G2hg1KHRW24/TaoPd1Aw/o/TyzL6pv5D7TTaFLC/8C2tba4xcY44b">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/server.js" integrity="sha384-2e0U5c/D4Dq9lNjiYAnQWpoVqBVgulHCmVGlf/0AQ7gdrL6PZUcQywXyhtGbEr1x">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/session.js" integrity="sha384-14nDkeU1VE2xhri6If6h+2CwxOXbOG13wUz9pCORkP/0l7tY7o9zEy6yl1ZalQRW">
-    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/view.js" integrity="sha384-TbV7TbNuiBJaWYoaS6HAvevZVuYITjDQ7iGRRqTvdnqiwpHS14l6Z/kG10fBaNTz">
+    <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/view.js" integrity="sha384-SWRrIiY+R9vrtSnrV53tliVV0JbNauqq46XDI+BujDWbd8zzeb011LA9OSUl5vAB">
     <script type="module" src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/runtime.js" integrity="sha384-aaZcjPzYe21WBXGQVK7YngzrUuAvXtQqMn1O0xzFtwmYiQilz6s1xNEWSy1YkOD5"></script>
 </head>
 <body class="native-form-page">

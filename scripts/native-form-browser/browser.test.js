@@ -16,6 +16,8 @@ const {chromium} = require('playwright');
 const {pageData, start} = require('./server.js');
 
 const directory = name => path.join(__dirname, 'forms', name);
+/** The example that the guide for authors goes with. */
+const VISIT = path.join(__dirname, '../../src/test/resources/native-forms/samples/authoring/visit-check');
 const EARLIER = {state: 'ok', rows: [{date: '2026-01-02', value: '30'}, {date: '2026-02-02', value: '55'}], message: null};
 const DRAG = {state: 'ok', rows: [{value: '3'}], message: null};
 const KITE = {results: {earlier: EARLIER, drag: DRAG}, types: {results: {earlier: {date: 'date'}, drag: {value: 'decimal'}}}};
@@ -420,6 +422,34 @@ describe('questions and controls', () => {
             const [second] = await save();
             assert.deepEqual(second, [{key: given[0], set: {birdCount: '4', birdPairs: '2'}}, {key: given[1], set: {birdCount: '8', birdPairs: '4'}}]);
         }
+    });
+
+    it('has one calendar button for a date, and none where the date cannot be changed', async () => {
+        const values = {birthDate: ['VALUE', '1992-03-14'], visitDate: ['VALUE', '2026-12-22'], tobaccoFormer: ['VALUE', 'true'], medicineChanged: ['VALUE', 'true'], changeNote: ['VALUE', 'FAKE note']};
+        const record = {id: '7', isNew: false, isReadOnly: false};
+        const page = await openData(pageData(VISIT, {record, answers: {values, rows: {}}}), {assets: VISIT});
+        const names = () => page.locator('.nf-calendar-button:visible').evaluateAll(all => all.map(node => [node.getAttribute('aria-label'), node.title]));
+        assert.deepEqual(await names(), ['Date of birth', 'Date of visit'].map(name => ['Choose a date: ' + name, 'Choose a date']));
+        const older = await openData(pageData(VISIT, {record: {...record, isReadOnly: true}, editor: {token: null}, answers: {values, rows: {}}}), {assets: VISIT});
+        assert.deepEqual(await older.locator('#native-form').getByRole('button').evaluateAll(all => all.filter(node => node.checkVisibility()).map(node => node.textContent.trim())), ['Print', 'Exit']);
+    });
+
+    it('keeps choices in one line apart, unless the package has its own spacing', async () => {
+        const gaps = async change => {
+            const data = pageData(VISIT, {});
+            change(data);
+            const page = await openData(data, {assets: VISIT});
+            return page.evaluate(() => {
+                const box = name => document.querySelector(`[data-item="${name}"]`).getBoundingClientRect();
+                const words = document.createRange();
+                words.selectNodeContents(document.querySelector('[data-item="tobaccoNever"]').closest('label').lastChild);
+                const word = words.getBoundingClientRect();
+                return {inside: word.left - box('tobaccoNever').right, between: box('tobaccoFormer').left - word.right};
+            });
+        };
+        const {inside, between} = await gaps(() => {});
+        assert.ok(between > 2 * Math.max(inside, 4), `${between} px between two choices, ${inside} px between a button and its word`);
+        assert.ok((await gaps(({layout}) => layout.styles.push({select: 'label', set: {'margin-right': '0'}}))).between < between);
     });
 
     it('shows a read only record without any way to change it', async () => {
