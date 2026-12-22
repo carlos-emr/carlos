@@ -22,7 +22,6 @@ package io.github.carlos_emr.carlos.form.engine.web;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.app.ContainerRequestPath;
 import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
-import io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
@@ -42,7 +41,6 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -63,10 +61,11 @@ public class NativeForm2Action extends ActionSupport {
     private static final Set<String> VIEWS = Set.of("edit", "print", "history");
     /**
      * The page has no inline script, handler or style of its own, so an answer that became markup could still do nothing.
-     * The one inline style that is allowed belongs to the confidentiality statement that CARLOS adds to every page.
+     * The one inline style that is allowed, by its hash, belongs to the confidentiality statement that CARLOS adds to every
+     * page. Without it the statement would stand on the screen as well. A test compares the hash with what CARLOS sends.
      */
     static final String POLICY = "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' "
-            + "'sha256-" + Base64.getEncoder().encodeToString(DigestUtils.sha256(PrivacyStatementAppendingFilter.STATEMENT_STYLE)) + "'; img-src 'self' blob: data:; "
+            + "'sha256-66gyIALw/qAv+0lCS4d9NejhO225bwd8BPdyCXK7svA='; img-src 'self' blob: data:; "
             + "font-src 'self' data:; connect-src 'self'; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; "
             + "frame-ancestors 'self'";
 

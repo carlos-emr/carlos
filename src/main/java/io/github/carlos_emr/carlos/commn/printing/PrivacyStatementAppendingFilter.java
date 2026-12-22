@@ -93,22 +93,6 @@ public class PrivacyStatementAppendingFilter implements Filter {
     private static final int APPEND_BUFFER_SIZE_BYTES = 1024 * 1024;
 
     /**
-     * Shows the statement on paper only. A page whose Content-Security-Policy refuses inline styles has to allow exactly
-     * this text by its hash; otherwise the browser drops the rules and the statement stands on the screen as well.
-     */
-    public static final String STATEMENT_STYLE = """
-            <!--
-            .yesprint {
-            	display: none;
-            }
-            @media print {
-            	.yesprint {
-            		display:block;
-            	}
-            }
-            -->""";
-
-    /**
      * @deprecated the AJAX decision moved to
      *     {@link io.github.carlos_emr.carlos.utility.RequestNegotiation#isAjax}, which matches
      *     this value as one entry in a list rather than as the whole header. Kept because both
@@ -139,7 +123,16 @@ public class PrivacyStatementAppendingFilter implements Filter {
         // opt-in for exactly this kind of boilerplate: the renderer discloses it as decoration
         // (advisory) instead of withholding, and the class is inert everywhere else — no
         // stylesheet outside the renderer binds it.
-        return "<style type=\"text/css\">" + STATEMENT_STYLE + "</style>" +
+        return "<style type=\"text/css\"><!--\n" +
+                ".yesprint {\n" +
+                "	display: none;        \n" +
+                "}\n" +
+                "@media print {\n" +
+                "	.yesprint {\n" +
+                "		display:block;\n" +
+                "	}\n" +
+                "}\n" +
+                "--></style>" +
                 "<p class=\"yesprint carlos-print-decoration\"><b>\n" +
                 statement +
                 "</b><br/>" +
