@@ -54,7 +54,7 @@
           "continuation": {"$comment": "Extra page for text that does not fit and for recorded answers without a place on the paper.", "type": "object", "additionalProperties": false,
             "properties": {"title": {"$ref": "common.schema.json#/$defs/message"}, "header": {"type": "array", "maxItems": 20, "items": {"type": "object", "additionalProperties": false, "required": ["label", "value"],
               "properties": {"label": {"$ref": "common.schema.json#/$defs/message"}, "value": {"$ref": "common.schema.json#/$defs/expression"}}}}}},
-          "unplaced": {"$comment": "Questions that no sheet repeats: they have no place, or only a total, a part or a condition is made of them. A recorded answer is then listed on the continuation page, or the report is refused.",
+          "unplaced": {"$comment": "Questions that no sheet repeats: they have no place, or only a total, a part or a condition is made of them. A recorded answer is then listed on the continuation page, or the report is refused. The names in this list have to tell the answers apart: no two can be the same, and a label keeps the words that only this option of a choice has.",
             "type": "array", "maxItems": 10000, "items": {"type": "object", "additionalProperties": false, "required": ["item"],
               "properties": {"item": {"$ref": "common.schema.json#/$defs/linkId"}, "label": {"$ref": "common.schema.json#/$defs/message"},
                              "print": {"$comment": "list: continuation page. refuse: no report. omit: the reason is recorded here and accepted in review.", "enum": ["list", "refuse", "omit"]}, "reason": {"type": "string", "maxLength": 1000},

@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour.Choice;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
@@ -61,6 +62,7 @@ final class AnswerNameValidator {
         for (String language : check.languages()) {
             var said = new HashMap<String, String>();
             for (var entry : list.entries()) {
+                if (!isListed(entry)) continue;
                 String item = entry.text("item", "");
                 var label = entry.at("label");
                 String name = label.exists() ? check.wording(label.node(), language) : name(questions.get(item), language);
@@ -70,7 +72,7 @@ final class AnswerNameValidator {
         }
         for (var entry : list.entries()) {
             var label = entry.at("label");
-            if (!label.exists()) continue;
+            if (!label.exists() || !isListed(entry)) continue;
             var missing = new ArrayList<>(options.getOrDefault(entry.text("item", ""), List.of()));
             String name = check.wording(label.node(), check.language());
             missing.removeAll(new HashSet<>(words(name)));
@@ -78,6 +80,12 @@ final class AnswerNameValidator {
                 throw label.error(Code.COVERAGE, "names \"" + entry.text("item", "") + "\" \"" + name + "\" and leaves out \"" + String.join(" ", missing) + "\", which tells this option from the others");
             }
         }
+    }
+
+    /** An answer that the package always leaves out needs no name, unless it is hidden: then the paper lists it all the same. */
+    private boolean isListed(Cursor entry) {
+        var question = questions.get(entry.text("item", ""));
+        return entry.at("when").exists() || !"omit".equals(entry.text("print", "list")) || question.isHidden() && question.keptGroup() != KeptGroup.DETAILS;
     }
 
     /** The words of a question on paper when the report gives it no others. */
