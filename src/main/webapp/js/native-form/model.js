@@ -926,10 +926,10 @@ export class FormModel {
         for (const question of group.items) this.#touch('item:' + question.id, seen);
     }
 
-    /** Adds an empty row at the end; null when the group is full. */
     /** Whether a row of the group could be stored at this site. */
     isGroupAvailable(id) { return this.group(id).items.some(question => !this.unavailable.has(question.id)); }
 
+    /** Adds an empty row at the end; null when the group is full. */
     addRow(id) {
         const group = this.group(id);
         const rows = this.rows(id);

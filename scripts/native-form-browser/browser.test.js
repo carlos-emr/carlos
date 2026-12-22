@@ -1313,7 +1313,9 @@ describe('a save that ends the work', () => {
         assert.equal(await note(), '\nFAKE walk of 10 km', 'once');
         const quiet = await opens();
         const isGoneToo = quiet.waitForEvent('close');
-        await saveExit(quiet);
+        await button(quiet, 'Save and exit').click();
+        // This window closes with its dialog, so there is no dialog left whose end could be awaited.
+        await dialog(quiet).getByRole('button', {name: 'OK'}).click();
         await isGoneToo;
         assert.equal(await note(), '\nFAKE walk of 10 km\nFAKE walk of 10 km');
         const late = await opens();

@@ -281,7 +281,6 @@ export class Control {
         return input;
     }
 
-    /** Opens the date picker for this question. */
     /** Opens the calendar. Nobody waits for it, so what goes wrong in it is said here. */
     openPicker(at) { this.#pick(at).catch(error => this.view.commands.session.fail(error)); }
 
