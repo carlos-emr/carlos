@@ -222,18 +222,7 @@
 
     int nStrShowLen = 20;
 %>
-<%!
-    // Helper methods available in each fragment (delegating to DemographicEditHelper)
-    public String getDisabled(String fieldName) {
-        return DemographicEditHelper.getDisabled(fieldName);
-    }
-    public String isProgramSelected(Admission admission, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admission, programId);
-    }
-    public String isProgramSelected(List<Admission> admissions, Integer programId) {
-        return DemographicEditHelper.isProgramSelected(admissions, programId);
-    }
-%>
+
 <%
     // Computed intermediate values (set by action)
     String rd = (String) request.getAttribute("rd");

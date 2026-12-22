@@ -124,8 +124,9 @@ override_dh_auto_build:
 	  cp -f "$$CARLOS_WAR" $(BUILDDIR)/carlos.war; \
 	  $(CURDIR)/debian/stamp-war-build-identity.sh $(BUILDDIR)/carlos.war carlos-emr-deb "$$(dpkg-parsechangelog -SVersion)"; \
 	else \
+	  pinned="$$(python3 $(CURDIR)/scripts/maven_trusted_checksums.py args carlos)"; \
 	  JOB_NAME=carlos-emr-deb BUILD_NUMBER="$$(dpkg-parsechangelog -SVersion)" \
-	    $(MVN) $(MVN_FLAGS) clean package; \
+	    $(MVN) $(MVN_FLAGS) $$pinned clean package; \
 	  cp -f target/carlos-*.war $(BUILDDIR)/carlos.war; \
 	fi
 	# The Flyway migration runner: a ~100-line launcher compiled against the
@@ -168,13 +169,15 @@ ifeq ($(SKIP_DRUGREF),)
 	  mv -f "$$prebuilt" $(BUILDDIR)/drugref2.war.candidate; \
 	else \
 	  src="$$DRUGREF_SRC"; \
+	  pinned=""; \
 	  if [ -z "$$src" ]; then \
 	    $(CURDIR)/debian/fetch-drugref.sh "$(DRUGREF_REF)" $(BUILDDIR)/drugref-src "$(DRUGREF_TAG)"; \
 	    src=$(BUILDDIR)/drugref-src; \
 	    release="$(DRUGREF_TAG)"; \
+	    pinned="$$(python3 $(CURDIR)/scripts/maven_trusted_checksums.py args drugref)"; \
 	  fi; \
 	  lock="$$(realpath --relative-to="$$src" "$(CURDIR)/debian/drugref-dependencies-lock.json")"; \
-	  $(MVN) -f "$$src/pom.xml" $(MVN_FLAGS) -Dmaven.test.skip=true \
+	  $(MVN) -f "$$src/pom.xml" $(MVN_FLAGS) $$pinned -Dmaven.test.skip=true \
 	    "-DdependencyLock.filename=$$lock" \
 	    se.vandmo:dependency-lock-maven-plugin:1.1.1:check clean package; \
 	  cp -f "$$src"/target/drugref2*.war $(BUILDDIR)/drugref2.war.candidate; \
