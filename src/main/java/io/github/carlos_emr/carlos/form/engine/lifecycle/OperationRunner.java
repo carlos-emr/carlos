@@ -32,7 +32,6 @@ import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
-import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -142,7 +141,9 @@ public class OperationRunner {
             if (!isAllowed(operation, call.user(), call.demographicNo(), call.right())) return unavailable(Missing.DENIED, use, context);
             OperationResult result = operation.execute(call, input);
             // The words of the package for a refusal are not said here: they may name the form that the user may not see.
-            if (result.remark() != null && isDrawn(use, context)) return new OperationResult(result.state(), result.rows(), text(result.remark(), language), result.remark());
+            if (result.remark() != null && PlanIndex.of(context.known().plan()).drawn().contains(use.name())) {
+                return new OperationResult(result.state(), result.rows(), text(result.remark(), language), result.remark());
+            }
             if (result.state() == OperationResult.State.OK || result.message() != null && use.unavailable() == null) return result;
             return unavailable(Missing.of(result.state()), use, context);
         } catch (OperationFailure failure) {
@@ -228,15 +229,6 @@ public class OperationRunner {
             throw new FormRefusal(FormRefusal.Code.CHECK,
                     failure.input() == null ? failure.getMessage() : incomplete(failure.input(), bound, context));
         }
-    }
-
-    /** Whether a plot of the package shows values of this operation. */
-    private static boolean isDrawn(Behaviour.OperationUse use, FormContext context) {
-        Reports reports = context.known().plan().reports();
-        if (reports == null) return false;
-        var drawn = new HashSet<String>();
-        reports.expressions().forEach((pointer, expression) -> { if (pointer.startsWith(Reports.PLOTS)) collectResults(expression, context, drawn); });
-        return drawn.contains(use.name());
     }
 
     /**
