@@ -74,7 +74,7 @@ class OtherUnitUnitTest {
     @Test
     @DisplayName("is not filled in at the opening, and the clinician reads why")
     void shouldLeaveTheBoxEmpty_atTheOpening() throws FormRefusal {
-        install("in lbs", "154", filledIn("new"));
+        install("in lbs", "154", filledIn("always"));
 
         OpenedForm opened = site.open(FORM, "new");
 
@@ -87,7 +87,7 @@ class OtherUnitUnitTest {
     @DisplayName("is filled in as before when the reading names no unit, or the one of the question")
     void shouldFillIn_whenNoOtherUnitIsNamed() throws FormRefusal {
         for (var instruction : new String[] {"", "without shoes", "in kg", "Kilograms"}) {
-            install(instruction, "70", filledIn("new"));
+            install(instruction, "70", filledIn("always"));
             OpenedForm opened = site.open(FORM, "new");
             assertThat(opened.initial()).as(instruction).containsEntry("weight", Answer.of("70"));
             assertThat(opened.notices()).as(instruction).isEmpty();
