@@ -184,9 +184,9 @@ export class Commands {
     #check(cell) {
         const {model, view} = this;
         const checks = model.checks.filter(check => check.on.includes('change') && check.items.includes(cell.id));
-        for (const item of new Set(checks.flatMap(check => check.items))) view.setIssue(model.cell(item, cell.row));
+        for (const item of new Set(checks.flatMap(check => check.items))) for (const other of model.question(item).group === cell.question.group ? [model.cell(item, cell.row)] : model.cells(item)) view.setIssue(other);
         for (const finding of model.findings(['change'], {counts: other => other === cell})) {
-            if (finding.kind !== 'check') continue;
+            if (finding.kind !== 'check' && finding.kind !== 'unchecked') continue;
             const text = view.textOf(finding);
             view.setIssue(cell, text);
             view.announce(text);

@@ -101,6 +101,8 @@ class Cell {
         /** The clinician has taken over the prefilled answer, so it is sent although nothing is different. */
         this.isConfirmed = false;
         this.reset(initial ?? opened);
+        /** What this window showed at its opening. A save does not move it. */
+        this.atOpening = this.base;
     }
 
     get id() { return this.question.id; }
@@ -109,6 +111,11 @@ class Cell {
 
     /** The clinician has decided about it since the last save. */
     get isEdited() { return this.isChanged || this.isConfirmed; }
+
+    /** The answer is another one than at the opening of this window, whether or not that is saved by now. */
+    get isChangedHere() {
+        return !same(this.answer, this.atOpening) && (isRecorded(this.answer) || isRecorded(this.atOpening) || this.answer.state === 'INVALID');
+    }
 
     /** Makes an answer the untouched one. */
     reset(base) {
@@ -261,7 +268,7 @@ export class FormModel {
         this.#hasPrefills = Object.keys(data.waiting ?? {}).length > 0;
         this.occurrences = new Map([...this.groups.values()].map(group => {
             const rows = list(answers?.rows?.[group.id]).map(({key, values}) => new Row(key, group, values, false));
-            return [group.id, {base: rows, now: rows}];
+            return [group.id, {atOpening: rows, base: rows, now: rows}];
         }));
         this.derived = new Map();
         this.#readRules(behaviour ?? {});
@@ -270,6 +277,7 @@ export class FormModel {
             node.isBlocked = this.#isBlocked(node);
         }
         for (const rule of this.dependencies) this.#activate(rule);
+        this.#openPages();
         // A new record starts with its results. One that needs missing chart information is empty, and that has to be seen.
         if (record.isNew) for (const node of this.order) {
             if (node.kind !== 'calculation' || !node.automatic || node.group || !this.#isBlocked(node) || this.#isUnanswered(node)) continue;
@@ -391,11 +399,13 @@ export class FormModel {
         this.rulesOf = new Map();
         this.dependencies = list(behaviour.dependencies).map(source => {
             if (!['enable', 'show', 'require', 'lock'].includes(source.effect)) throw new Error('Unknown effect ' + source.effect);
-            const rule = {...source, keys: expression(source.when).keys, active: new Map(), on: source.on ?? ['save'],
+            const rule = {...source, keys: expression(source.when).keys, active: new Map(), unknown: new Set(), on: source.on ?? ['save'],
                 groups: new Set(source.items.map(item => this.question(item).group ?? null))};
             for (const item of rule.items) this.rulesOf.set(item, [...list(this.rulesOf.get(item)), rule]);
             return rule;
         });
+        this.pageRules = new Map(list(this.data.layout?.pages).filter(({when}) => when !== undefined)
+            .map(({id, when}) => [id, {when, keys: expression(when).keys, isOpen: true}]));
         this.checks = list(behaviour.checks).map(source => {
             if (![undefined, 'error', 'confirm', 'warning'].includes(source.severity)) throw new Error('Unknown severity ' + source.severity);
             const items = list(source.items);
@@ -410,19 +420,40 @@ export class FormModel {
         return [...groups].flatMap(group => group ? this.rows(group) : [undefined]);
     }
 
-    /** Evaluates the condition of a dependency and returns the places where it is no longer what it was. */
+    /**
+     * Evaluates the condition of a dependency and returns the places where it is no longer what it was. Without the chart
+     * information that it needs nobody knows whether it is true: then the question stays open, and nothing else follows.
+     */
     #activate(rule) {
         const turned = [];
         const active = new Map();
+        const unknown = new Set();
         for (const row of this.#places(rule.groups)) {
-            const now = this.isTrue(rule.when, {row});
+            const isUnknown = this.lack(rule.when, {row}) !== null;
+            const now = isUnknown ? rule.effect === 'enable' || rule.effect === 'show' : this.isTrue(rule.when, {row});
             const before = rule.active.get(row);
             active.set(row, now);
-            if (before !== now) turned.push({row, now, before});
+            if (isUnknown) unknown.add(row);
+            if (before !== now) turned.push({row, now, hasEnded: !now && before === true && !isUnknown && !rule.unknown.has(row)});
         }
         rule.active = active;
+        rule.unknown = unknown;
         return turned;
     }
+
+    /** Evaluates the conditions of the pages and returns the pages that were opened or closed by it. */
+    #openPages(concerns = () => true) {
+        const turned = [];
+        for (const [id, page] of this.pageRules) {
+            if (!concerns(page.keys)) continue;
+            const isOpen = this.isTrue(page.when) || this.lack(page.when) !== null;
+            if (isOpen !== page.isOpen) turned.push(id);
+            page.isOpen = isOpen;
+        }
+        return turned;
+    }
+
+    isPageOpen(id) { return this.pageRules.get(id)?.isOpen ?? true; }
 
     /** Questions of a rule at one of its places. */
     #cellsAt(rule, row) {
@@ -431,7 +462,7 @@ export class FormModel {
 
     /** What the rules allow at one question now. */
     gate(cell) {
-        const gate = {enabled: true, shown: true, required: cell.question.required === true, locked: cell.question.readOnly === true || this.readOnly};
+        const gate = {enabled: true, shown: this.isPageOpen(cell.question.page), required: cell.question.required === true, locked: cell.question.readOnly === true || this.readOnly};
         for (const rule of list(this.rulesOf.get(cell.id))) {
             const active = rule.active.get(cell.row ?? undefined) === true;
             if (rule.effect === 'enable') gate.enabled &&= active;
@@ -556,13 +587,15 @@ export class FormModel {
         const next = new Set();
         for (const rule of this.dependencies) {
             if (!concerns(rule.keys) && ![...rule.groups].some(group => seen.has('group:' + group))) continue;
-            for (const {row, now, before} of this.#activate(rule)) {
+            for (const {row, hasEnded} of this.#activate(rule)) {
                 rule.items.forEach(item => this.#turn.gates.add(item));
                 // Only the clinician's own change clears an answer, never what was already contradictory in the record.
-                if (now || before !== true || rule.otherwise !== 'clear' || rule.effect === 'lock') continue;
+                if (!hasEnded || rule.otherwise !== 'clear' || rule.effect === 'lock') continue;
                 for (const cell of this.#cellsAt(rule, row)) this.#write(cell, NULL, next);
             }
         }
+        const turned = new Set(this.#openPages(concerns));
+        if (turned.size) for (const {id, page} of this.questions.values()) if (turned.has(page)) this.#turn.gates.add(id);
         for (const [id, copies] of this.copies) if (copies.some(({keys}) => concerns(keys))) this.#turn.gates.add(id);
         return next;
     }
@@ -751,11 +784,23 @@ export class FormModel {
         });
     }
 
+    /** Whether a save finds no answer here. The server judges what is stored, so a suggestion that it leaves out does not count. */
+    #isUnansweredFor(cell) { return cell.answer.state !== 'INVALID' && (!isRecorded(cell.answer) || this.isHeld(cell)); }
+
     // ---- repeating groups
 
-    #rowsChanged(group) {
-        const {base, now} = this.occurrences.get(group);
-        return base.length !== now.length || base.some((row, index) => row !== now[index]);
+    #rowsChanged(group, since = 'base') {
+        const {[since]: before, now} = this.occurrences.get(group);
+        return before.length !== now.length || before.some((row, index) => row !== now[index]);
+    }
+
+    /** Whether a question has one answer at this place: outside repeating groups, or in the row itself. */
+    #isBeside(id, row) { return [undefined, null, row?.group].includes(this.question(id).group); }
+
+    /** Whether a question was changed since the opening of this window, for a question of another group in any of its rows. */
+    #isChangedHere(id, row) {
+        if (this.#isBeside(id, row)) return this.cell(id, row).isChangedHere;
+        return this.#rowsChanged(this.question(id).group, 'atOpening') || this.cells(id).some(cell => cell.isChangedHere);
     }
 
     #setRows(group, rows, seen) {
@@ -819,9 +864,8 @@ export class FormModel {
         const isOpen = cell => { const gate = this.gate(cell); return gate.enabled && gate.shown; };
         const missing = new Set();
         const require = (cell, message) => {
-            // The server judges what is stored, so a suggested answer that this save leaves out does not count.
             const isHeld = this.isHeld(cell);
-            if (missing.has(cell) || isRecorded(cell.answer) && !isHeld || cell.answer.state === 'INVALID' || !isOpen(cell)) return;
+            if (missing.has(cell) || !this.#isUnansweredFor(cell) || !isOpen(cell)) return;
             missing.add(cell);
             add({kind: isHeld ? 'suggested' : 'required', message: isHeld ? undefined : message, cells: [cell]});
         };
@@ -833,7 +877,7 @@ export class FormModel {
         }
         if (events.includes('complete')) {
             for (const cell of this.everyCell()) if (cell.question.required) require(cell);
-            for (const {id, min} of this.groups.values()) if (min > this.rows(id).length) add({kind: 'rows', params: {min}, group: id, cells: []});
+            for (const {id, min, page} of this.groups.values()) if (this.isPageOpen(page) && min > this.rows(id).length) add({kind: 'rows', params: {min}, group: id, cells: []});
             for (const choice of new Set([...this.choices.values()].flat())) {
                 if (!choice.required) continue;
                 for (const row of this.#places([this.question(choice.members[0]).group])) {
@@ -842,17 +886,25 @@ export class FormModel {
                 }
             }
         }
+        const unknown = new Set();
         for (const rule of this.dependencies) {
             if (rule.effect !== 'require' || !rule.on.some(event => events.includes(event))) continue;
-            for (const [row, active] of rule.active) if (active) for (const cell of this.#cellsAt(rule, row)) require(cell, rule.message);
+            for (const [row, active] of rule.active) for (const cell of this.#cellsAt(rule, row)) {
+                if (active) require(cell, rule.message);
+                else if (rule.unknown.has(row) && this.#isUnansweredFor(cell) && isOpen(cell)) unknown.add(cell);
+            }
         }
+        // A rule that is certain has already said that the question has to be answered.
+        for (const cell of unknown) if (!missing.has(cell)) add({kind: 'unknown', id: 'required:' + cell.id, severity: 'confirm', cells: [cell]});
         for (const check of this.checks) {
             if (!check.on.some(event => events.includes(event))) continue;
             for (const row of this.#places([check.group])) {
-                const cells = check.items.map(item => this.cell(item, row)).filter(Boolean);
-                if (!check.always && !cells.some(cell => cell.isChanged)) continue;
-                if (this.value(check.valid, {row, submission}) === false)
-                    add({kind: 'check', id: check.id, severity: check.severity, message: check.message, row, cells});
+                if (!check.always && !check.items.some(item => this.#isChangedHere(item, row))) continue;
+                const cells = check.items.flatMap(item => this.#isBeside(item, row) ? [this.cell(item, row)] : this.cells(item));
+                const {id, severity, message} = check;
+                // A count of a list that could not be read is zero. That would answer the check, and nobody has looked.
+                if (this.lack(check.valid, {row}) !== null) add({kind: 'unchecked', id: 'unchecked:' + id, severity: severity === 'warning' ? severity : 'confirm', row, cells});
+                else if (this.value(check.valid, {row, submission}) === false) add({kind: 'check', id, severity, message, row, cells});
             }
         }
         return found;

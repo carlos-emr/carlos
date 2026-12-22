@@ -773,6 +773,113 @@ describe('saving', () => {
     });
 });
 
+describe('what a later save of the same window still knows', () => {
+    const effects = page => page.locator('.nf-notice', {hasText: 'not entered in the chart yet'});
+    const waiting = (...states) => async carryOut => {
+        const [status, reply] = await carryOut();
+        return [status, {...reply, effects: states}];
+    };
+    const pressure = {id: 'pressure', state: 'waiting', on: ['saveExit'], items: ['distance', 'hours']};
+    const stayOpen = page => page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
+
+    it('names what is not in the chart yet, and sends the save that enters it although nothing else is changed', async () => {
+        const page = await openWalk();
+        await stayOpen(page);
+        await completeWalk(page);
+        backend.next('nativeSave', waiting(pressure), waiting({id: 'pressure', state: 'done'}));
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.match(await effects(page).textContent(), /not entered in the chart yet: Distance in km, Hours\. This is done with “Save and exit”\./);
+        await button(page, 'Save').click();
+        await waitForState(page, 'no changes');
+        assert.equal(backend.requests.length, 1, 'this save would not enter it either');
+        assert.equal(await effects(page).count(), 1);
+        await button(page, 'Save and exit').click();
+        await answer(page, 'OK');
+        await page.waitForSelector('body[data-closed]');
+        const [, body] = backend.bodies('nativeSave');
+        assert.deepEqual([body.submission, body.set], ['saveExit', {}]);
+        assert.equal(await effects(page).count(), 0);
+    });
+
+    it('sends the clinician’s save after a timed one, because only that one enters it in the chart', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data, {assets: directory('kite-club')});
+        backend.next('nativeSave', waiting({id: 'wind-to-chart', state: 'waiting', on: ['save', 'saveExit'], items: []}));
+        await fill(page, {wind: '8', gust: '9'});
+        await saved(page);
+        assert.equal(backend.bodies('nativeSave')[0].timed, true);
+        assert.match(await effects(page).textContent(), /wind-to-chart\. This is done with “Save”\./);
+        await button(page, 'Save').click();
+        await eventually(async () => assert.equal(await effects(page).count(), 0));
+        const [, body] = backend.bodies('nativeSave');
+        assert.deepEqual([body.timed, body.set], [false, {}]);
+    });
+
+    it('asks before the window is left while something is not in the chart', async () => {
+        const page = await openWalk();
+        await stayOpen(page);
+        await fill(page, {distance: '5'});
+        backend.next('nativeSave', waiting({...pressure, on: ['save'], items: ['distance']}));
+        await button(page, 'Save').click();
+        await saved(page);
+        await button(page, 'Exit').click();
+        assert.match(await dialog(page).textContent(), /not entered in the chart yet: Distance in km/);
+        await answer(page, 'Stay');
+        assert.equal(await page.locator('body[data-closed]').count(), 0);
+        await button(page, 'Exit').click();
+        await answer(page, 'Leave anyway');
+        await page.waitForSelector('body[data-closed]');
+        assert.equal(backend.requests.length, 1);
+    });
+
+    it('says that something was left out of the chart after the clinician confirmed it', async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE guide'});
+        backend.next('nativeSave', waiting({id: 'task', state: 'skipped'}));
+        await button(page, 'Save').click();
+        await saved(page);
+        await page.locator('.nf-notice', {hasText: 'this was not entered in the chart: task'}).waitFor();
+    });
+
+    it('asks the same question about the same answers once, and always tells the server', async () => {
+        const page = await openWalk();
+        await fill(page, {distance: '20', hours: '5'});
+        await button(page, 'Save').click();
+        await answer(page, 'Save anyway');
+        await saved(page);
+        await fill(page, {guide: 'FAKE guide'});
+        await button(page, 'Save').click();
+        await eventually(() => assert.equal(backend.requests.length, 2));
+        assert.deepEqual(backend.bodies('nativeSave')[1].accepted, ['longWalk']);
+        await fill(page, {distance: '21'});
+        await button(page, 'Save').click();
+        await dialog(page).getByText('More than 12 km. Is that right?').waitFor();
+        await answer(page, 'Cancel');
+        assert.equal(backend.requests.length, 2);
+    });
+
+    it('requires nothing on a page that is closed, and everything on it once it is open', async () => {
+        const data = pageData(directory('river-walk'));
+        data.layout.pages[2].when = {item: 'wet'};
+        Object.assign(data.questions.homeTown, {required: true, page: data.layout.pages[2].id});
+        const page = await openData(data, {assets: directory('river-walk')});
+        await stayOpen(page);
+        await completeWalk(page);
+        await page.getByRole('radio', {name: 'Yes'}).check();
+        await fill(page, {rain: 'everywhere'});
+        await button(page, 'Save and exit').click();
+        assert.deepEqual(await page.locator('.nf-problems li').allTextContents(), [await page.locator('.nf-problems li').first().textContent()]);
+        assert.match(await page.locator('.nf-problems').textContent(), /Answer this question/);
+        await page.getByRole('radio', {name: 'No', exact: true}).check();
+        await button(page, 'Save and exit').click();
+        await answer(page, 'OK');
+        await page.waitForSelector('body[data-closed]');
+        assert.equal(backend.requests.length, 1);
+    });
+});
+
 describe('row keys and suggested answers after a save', () => {
     const birds = {rows: {birds: ['jay', 'owl', 'tit'].map((name, index) => ({key: String(5 + index), values: {birdName: ['VALUE', 'FAKE ' + name]}}))}, values: {}};
     const record = {id: '7', isNew: false};
@@ -985,13 +1092,45 @@ describe('drafts and timed saves', () => {
         const data = pageData(directory('kite-club'), KITE);
         data.behaviour.lifecycle.autosave.seconds = 1;
         const page = await openData(data, {assets: directory('kite-club')});
-        await fill(page, {wind: '9', gust: '8'});
+        await fill(page, {wind: '8', gust: '9'});
         await saved(page);
         const [body] = backend.bodies('nativeSave');
-        assert.deepEqual([body.timed, body.submission, body.accepted, body.set], [true, 'save', [], {wind: '9', gust: '8', force: '216', lift: '12'}]);
+        assert.deepEqual([body.timed, body.submission, body.accepted, body.set.wind, body.set.gust], [true, 'save', [], '8', '9']);
         await fill(page, {wind: '9x'});
-        await waitForState(page, 'kept privately');
+        await waitForState(page, 'Not kept, because it is not finished: ');
+        await fill(page, {line1: 'FAKE'});
+        await waitForState(page, 'Kept privately');
+        assert.match(await state(page).textContent(), /^Not saved in the record, because some answers have to be checked\..*Not kept, because it is not finished: Wind/);
         assert.equal(backend.bodies('nativeSave').length, 1);
+        assert.ok(backend.bodies('nativeDraft').every(({set}) => Object.keys(set).length), 'keeping nothing would remove an earlier draft');
+    });
+
+    it('never stores in time what a save would ask about, until the clinician has confirmed it', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {wind: '9', gust: '8'});
+        await waitForState(page, 'Not saved in the record');
+        assert.equal(backend.bodies('nativeSave').length, 0);
+        await button(page, 'Save').click();
+        await dialog(page).getByText('The gust is lower than the wind.').waitFor();
+        await answer(page, 'Save anyway');
+        await saved(page);
+        await fill(page, {line1: 'FAKE'});
+        await eventually(() => assert.equal(backend.bodies('nativeSave').length, 2));
+        const [, body] = backend.bodies('nativeSave');
+        assert.deepEqual([body.timed, body.accepted, body.set], [true, ['gustOverWind'], {line1: 'FAKE'}]);
+    });
+
+    it('keeps a draft when the server finds something in a timed save', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data, {assets: directory('kite-club')});
+        backend.next('nativeSave', () => [422, {error: {code: 'check', message: '', items: [], confirm: [{id: 'newer:8', message: 'FAKE newer record'}]}}]);
+        await fill(page, {line1: 'FAKE'});
+        await waitForState(page, 'Not saved in the record');
+        assert.deepEqual(backend.bodies('nativeDraft').map(({set}) => set), [{line1: 'FAKE'}]);
+        assert.equal(await dialog(page).count(), 0, 'nobody is interrupted');
     });
 });
 
@@ -1044,8 +1183,25 @@ describe('chart information that is not available', () => {
         data.behaviour.lifecycle.autosave.seconds = 1;
         const page = await openData(data, {assets: directory('kite-club')});
         await fill(page, {wind: '11'});
-        await waitForState(page, 'kept privately');
+        await waitForState(page, 'Not saved in the record, because some answers have to be checked. Kept privately');
         assert.equal(backend.bodies('nativeSave').length, 0);
+    });
+
+    it('asks when a check cannot be made, and keeps a question open whose condition is unknown', async () => {
+        const data = pageData(directory('kite-club'), {answers: {values: {remark: ['VALUE', 'FAKE old']}, rows: {}}, record, results: {earlier: EARLIER, drag: FAILED}, types: KITE.types});
+        const none = {eq: [{countRows: [{result: 'drag'}]}, 0]};
+        data.behaviour.checks = [{id: 'noDrag', items: ['wind'], valid: none, on: ['save'], severity: 'error', message: 'FAKE there is a drag'}];
+        data.behaviour.dependencies = [{items: ['remark'], when: {not: none}, effect: 'show', otherwise: 'clear'}];
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {wind: '8'});
+        await button(page, 'Save').click();
+        await dialog(page).getByText('Wind in knots: not checked, because chart information that the check needs is not available. Please check it yourself.').waitFor();
+        await answer(page, 'Save anyway');
+        await saved(page);
+        const [body] = backend.bodies('nativeSave');
+        assert.ok(body.accepted.includes('unchecked:noDrag'));
+        assert.equal('remark' in body.set, false, 'nothing was cleared');
+        assert.equal(await field(page, 'remark').evaluate(control => control.closest('[hidden]') === null), true);
     });
 
     it('leaves a result of a new record empty and says why', async () => {

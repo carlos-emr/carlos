@@ -714,6 +714,10 @@ export class FormView {
         if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission});
         if (kind === 'stale') return say(isRecorded(cells[0].answer) ? 'problem.stale' : 'problem.uncalculated',
             {question: this.nameOf(cells[0]), value: answerText(cells[0], cells[0].answer)});
+        if (kind === 'unknown' || kind === 'unchecked') {
+            const names = [...new Set(cells.map(cell => this.nameOf(cell)))].join(', ');
+            return names ? say('problem.' + kind, {question: names}) : say('problem.uncheckedForm');
+        }
         return say('problem.' + kind, params);
     }
 
@@ -808,7 +812,8 @@ export class FormView {
     }
 
     setState(text, isUrgent) {
-        this.state.textContent = text;
+        // The same words again would be read aloud again.
+        if (this.state.textContent !== text) this.state.textContent = text;
         this.state.classList.toggle('nf-urgent', isUrgent === true);
     }
 

@@ -46,10 +46,9 @@ export class Pages {
                 !['never', 'changed', 'always'].includes(this.saveOnLeave)) throw new Error('Unknown navigation');
         this.current = this.pages[0].id;
         this.isCombined = false;
-        this.closed = new Set(this.pages.filter(page => !view.model.isTrue(page.when)).map(page => page.id));
     }
 
-    get open() { return this.pages.filter(page => !this.closed.has(page.id)); }
+    get open() { return this.pages.filter(page => this.view.model.isPageOpen(page.id)); }
 
     label(page) { return this.view.wording(page.label, {}); }
 
@@ -62,9 +61,7 @@ export class Pages {
             section.append(...view.render(page.items, {owner}));
             this.#sections.set(page.id, section);
             if (page.when !== undefined) view.watch(expression(page.when).keys, () => {
-                if (view.model.isTrue(page.when)) this.closed.delete(page.id);
-                else this.closed.add(page.id);
-                view.hide(section, 'when', this.closed.has(page.id));
+                view.hide(section, 'when', !view.model.isPageOpen(page.id));
                 if (this.#isStarted) this.#arrange();
             }, owner);
             return section;
@@ -165,17 +162,17 @@ export class Pages {
     }
 
     #arrange() {
-        const {open} = this;
-        if (this.closed.has(this.current) && open.length) {
+        const {open, view: {model}} = this;
+        if (!model.isPageOpen(this.current) && open.length) {
             const at = this.pages.findIndex(page => page.id === this.current);
-            this.current = (this.pages.slice(at).find(page => !this.closed.has(page.id)) ?? open.at(-1)).id;
+            this.current = (this.pages.slice(at).find(page => model.isPageOpen(page.id)) ?? open.at(-1)).id;
         }
         const isOne = this.arrangement === 'one' && !this.isCombined;
         for (const [id, section] of this.#sections) section.classList.toggle('nf-away', isOne && id !== this.current);
         for (const {entries, previous, next, position} of this.#bars) {
             for (const [id, {entry, item}] of entries) {
                 const isHere = this.isAt(id);
-                item.hidden = id !== COMBINED && this.closed.has(id);
+                item.hidden = id !== COMBINED && !model.isPageOpen(id);
                 entry.classList.toggle('active', isHere);
                 if (entry.getAttribute('role') === 'tab') {
                     entry.setAttribute('aria-selected', String(isHere));

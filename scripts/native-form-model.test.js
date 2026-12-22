@@ -10,7 +10,7 @@ let model;
 before(async () => { model = await import(MODULES + 'model.js'); });
 
 /** Page data of an invented form; questions are given as {id: type} or {id: {type, …}}. */
-function open({questions = {}, groups = {}, values = {}, rows = {}, initial, controls = {}, behaviour = {}, results = {}, record, facts = {}, types = {}, waiting, token = 'token-0'}) {
+function open({questions = {}, groups = {}, values = {}, rows = {}, initial, controls = {}, pages = [{id: 'p'}], behaviour = {}, results = {}, record, facts = {}, types = {}, waiting, token = 'token-0'}) {
     const all = {};
     const add = (id, question, group = null) => { all[id] = {text: 'Question ' + id, page: 'p', options: [], maxLength: null, group, ...typeof question === 'string' ? {type: question} : question}; };
     for (const [id, question] of Object.entries(questions)) add(id, question);
@@ -19,7 +19,7 @@ function open({questions = {}, groups = {}, values = {}, rows = {}, initial, con
         return [id, {text: id, page: 'p', items: Object.keys(items), min: 0, max: 3, ...more}];
     }));
     return new model.FormModel({view: 'edit', form: {language: 'en'}, record: {id: '9', isNew: false, isReadOnly: false, ...record}, editor: {token}, questions: all, groups: made,
-        layout: {controls}, answers: {values, rows}, initial, waiting, behaviour, results, facts, types, parameters: {}, clinic: {timeZone: 'America/Toronto'}});
+        layout: {controls, pages}, answers: {values, rows}, initial, waiting, behaviour, results, facts, types, parameters: {}, clinic: {timeZone: 'America/Toronto'}});
 }
 
 const VALUE = text => ['VALUE', text];
@@ -30,17 +30,59 @@ const shown = (form, id, row) => form.cell(id, row).answer.text;
 const kinds = (form, events, options) => form.findings(events, options).map(({kind, id, cells}) => [kind, id ?? cells[0]?.id].join(' '));
 
 describe('answers in the browser and on the server', () => {
-    const {cases} = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/answer-cases.json'), 'utf8'));
+    const {cases, saves} = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/answer-cases.json'), 'utf8'));
+    const texts = values => Object.fromEntries(Object.entries(values ?? {}).map(([id, text]) => [id, VALUE(text)]));
+    const put = (form, edits) => form.edit(Object.entries(edits).map(([id, text]) => [form.cell(id), model.answer(text)]));
     for (const {name, items, behaviour, stored, edits, sent, answers, locked = [], refused = []} of cases) it(name, () => {
-        const form = open({questions: Object.fromEntries(items.map(({id, ...question}) => [id, question])), behaviour, record: {isNew: !stored},
-            values: Object.fromEntries(Object.entries(stored ?? {}).map(([id, text]) => [id, VALUE(text)]))});
-        for (const edit of edits) form.edit(Object.entries(edit).map(([id, text]) => [form.cell(id), model.answer(text)]));
+        const form = open({questions: Object.fromEntries(items.map(({id, ...question}) => [id, question])), behaviour, record: {isNew: !stored}, values: texts(stored)});
+        for (const edit of edits) put(form, edit);
         assert.deepEqual(form.findings(['save']).flatMap(({cells}) => cells.map(({id}) => id)), refused);
         if (refused.length) return;
         assert.deepEqual(form.patch().set, sent);
         const recorded = items.map(({id}) => form.cell(id)).filter(cell => model.isRecorded(cell.answer));
         assert.deepEqual(Object.fromEntries(recorded.map(cell => [cell.id, cell.answer.text])), answers);
         assert.deepEqual(items.map(({id}) => id).filter(id => form.gate(form.cell(id)).locked), locked);
+    });
+
+    for (const {name, pages, behaviour, stored, unavailable = [], steps} of saves) it(name, () => {
+        const results = Object.fromEntries(Object.keys(behaviour.operations ?? {}).map(id => [id, {state: unavailable.includes(id) ? 'failed' : 'ok', rows: []}]));
+        const form = open({questions: Object.fromEntries(pages.flatMap(({id: page = 'p', items}) => items.map(({id, ...question}) => [id, {page, ...question}]))),
+            pages: pages.map(({id = 'p', when}) => ({id, when})), behaviour, results, record: {isNew: !stored}, values: texts(stored)});
+        steps.forEach(({edits = {}, submission = 'save', refused = [], asks = []}, index) => {
+            put(form, edits);
+            const found = form.findings(submission === 'save' ? ['save'] : ['save', 'complete'], {submission});
+            const of = severity => found.filter(finding => finding.severity === severity);
+            assert.deepEqual(of('error').map(({cells}) => cells[0].id), refused, 'refused in step ' + index);
+            assert.deepEqual(of('confirm').map(({id}) => id), refused.length ? [] : asks, 'asked in step ' + index);
+            if (!refused.length) form.saved(form.snapshot(), SAVED);
+        });
+    });
+
+    it('still checks a row that was added in this window after a save gave it another key', () => {
+        const checks = [{id: 'high', items: ['weight'], valid: {le: [{item: 'weight'}, 10]}, on: ['complete'], message: 'm'},
+            {id: 'few', items: ['weight', 'size'], valid: {gt: [{countRows: ['visits']}, 5]}, on: ['complete'], message: 'm'}];
+        const form = open({questions: {other: 'string'}, groups: {visits: {items: {weight: 'decimal'}}, boxes: {items: {size: 'decimal'}}}, rows: {visits: [{key: '1', values: {weight: VALUE('30')}}, {key: '2', values: {weight: VALUE('5')}}]}, behaviour: {checks}});
+        enter(form, 'other', 'x');
+        assert.deepEqual(kinds(form, ['complete']), [], 'an old row prevents nothing');
+        enter(form, 'weight', '20', form.addRow('visits'));
+        form.saved(form.snapshot(), {rowKeys: {visits: ['7', '8', '9'], boxes: []}, waiting: {}});
+        assert.deepEqual(form.findings(['complete']).map(({id, row}) => [id, row?.key]), [['high', '9'], ['few', undefined]]);
+        form.removeRow(form.rows('visits')[2]);
+        form.saved(form.snapshot(), {rowKeys: {visits: ['7', '8'], boxes: []}, waiting: {}});
+        assert.deepEqual(kinds(form, ['complete']), []);
+        form.removeRow(form.rows('visits')[0]);
+        form.saved(form.snapshot(), {rowKeys: {visits: ['8'], boxes: []}, waiting: {}});
+        assert.deepEqual(kinds(form, ['complete']), ['check few'], 'a row of the opening is missing');
+    });
+
+    it('clears nothing when a condition becomes known again and is false', () => {
+        const none = {eq: [{countRows: [{result: 'list'}]}, 0]};
+        const form = open({questions: {reason: 'string'}, results: {list: {state: 'failed', rows: []}},
+            behaviour: {dependencies: [{items: ['reason'], when: {not: none}, effect: 'show', otherwise: 'clear'}]}});
+        enter(form, 'reason', 'FAKE');
+        form.setResult('list', form.typedResult('list', {state: 'ok', rows: []}));
+        assert.equal(form.gate(form.cell('reason')).shown, false);
+        assert.equal(shown(form, 'reason'), 'FAKE', 'the page lists it as a recorded answer that is not shown');
     });
 
     it('does not know the submission outside checks, as the specification says', () => {
