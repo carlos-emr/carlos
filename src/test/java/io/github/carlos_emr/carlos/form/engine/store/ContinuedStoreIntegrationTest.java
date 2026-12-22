@@ -142,6 +142,8 @@ class ContinuedStoreIntegrationTest {
         database.sql("ALTER TABLE formFakeShapes ADD x_hidden varchar(20), ADD x_score tinyint, ADD x_blob varbinary(5), ADD x_blank varchar(5), ADD x_null int, ADD x_day date");
         database.sql("SET STATEMENT sql_mode='' FOR UPDATE formFakeShapes SET formEdited = formEdited, x_hidden = 'FAKE hidden ', x_score = 0, x_blob = x'0001', x_blank = '', x_day = '0000-00-00' WHERE ID = ?", old);
         database.sql("INSERT INTO formFakeShapeCells (shape_id, page_no, row_no, col_no, content) VALUES (?, 9, 9, 9, 'FAKE far'), (?, 1, 1, 1, 'one'), (?, 1, 1, 1, 'two')", old, old, old);
+        // The columns were there when the record was opened. A column that comes later is a change of the record and is refused.
+        database.tables.forget();
         plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/backend", "'continued'")
                 .set("storage", "/retained/-", "{'column':'x_hidden','label':'Hidden','disclose':false}"), directory.resolve("hidden"));
 
