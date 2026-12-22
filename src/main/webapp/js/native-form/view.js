@@ -587,7 +587,7 @@ export class FormView {
     #lackWords(conditions, place, make) {
         const known = conditions.filter(json => json !== undefined);
         // Most conditions only read answers.
-        if (!known.some(json => [...expression(json).keys].some(key => /^(result|derived):/.test(key) || this.model.calculations.has(key.slice(5))))) return null;
+        if (!known.some(json => [...expression(json).keys].some(key => /^(result|derived):/.test(key) || this.model.calculations.has(key.slice(key.indexOf(':') + 1))))) return null;
         const mark = make();
         this.#watchExpressions(known, () => { mark.hidden = !known.some(json => this.model.lack(json, place)); }, place.owner);
         return mark;
@@ -864,8 +864,11 @@ export class FormView {
         const text = this.textOf(finding);
         if (kind !== 'invalid' && message !== undefined) return {cells, text: this.#inRow(text, kind === 'check' ? row : cells[0].row), beside: text};
         if (['stale', 'unknown', 'unchecked'].includes(kind)) return {cells, text};
-        const name = label !== undefined ? this.wording(label, {row: cells[0]?.row}) : group ? this.model.group(group).text : [...new Set(cells.map(cell => this.nameOf(cell)))].join(', ');
-        return {cells, name, text, ...label === undefined ? {} : {beside: name + ': ' + text}};
+        if (label !== undefined) {
+            const own = this.wording(label, {row: cells[0].row});
+            return {cells, name: this.#inRow(own, cells[0].row), text, beside: own + ': ' + text};
+        }
+        return {cells, name: group ? this.model.group(group).text : [...new Set(cells.map(cell => this.nameOf(cell)))].join(', '), text};
     }
 
     /** The same as one sentence. */

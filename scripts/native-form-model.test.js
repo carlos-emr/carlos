@@ -1216,9 +1216,34 @@ describe('results that need chart information which is not available', () => {
 
     it('does not replace the stored result after a retry when no input changed', () => {
         const opened = form('failed');
-        opened.setResult('factor', factor(opened, '50'));
+        opened.setResult('factor', factor(opened, '50'), false);
         assert.equal(shown(opened, 'risk'), '20');
         assert.equal(opened.isDirty, false);
+    });
+
+    it('goes back to the stored result when the question of the opening is answered after another one', () => {
+        for (const override of [undefined, 'allowed']) {
+            const opened = form('failed', {override});
+            const state = () => [shown(opened, 'risk'), opened.resultState(opened.cell('risk')), shown(opened, 'next'), kinds(opened, ['save'])];
+            opened.setResult('factor', {state: 'failed', rows: [], message: null}, true);
+            assert.deepEqual(state(), ['20', 'stale', null, ['stale calculation:risk', 'stale calculation:next']], 'another question that failed');
+            opened.setResult('factor', factor(opened, '7'), true);
+            assert.deepEqual(state(), ['14', null, '15', []]);
+            opened.setResult('factor', factor(opened, '50'), false);
+            assert.deepEqual([state(), opened.isDirty, opened.patch().set], [['20', null, null, []], false, {}]);
+        }
+    });
+
+    it('keeps what was read while a save was under way, and the results of it', () => {
+        const opened = form('ok');
+        enter(opened, 'other', 'x');
+        const snapshot = opened.snapshot();
+        opened.setResult('factor', factor(opened, '7'));
+        opened.saved(snapshot, SAVED);
+        assert.deepEqual([shown(opened, 'risk'), shown(opened, 'next'), opened.isDirty], ['14', '15', true]);
+        opened.saved(opened.snapshot(), SAVED);
+        enter(opened, 'other', 'y');
+        assert.deepEqual([shown(opened, 'risk'), opened.patch().set], ['14', {other: 'y'}]);
     });
 
     it('keeps a manual value when a later retry succeeds, until a recalculation is asked for', () => {

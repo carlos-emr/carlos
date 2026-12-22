@@ -170,13 +170,14 @@ export class Session {
 
     /** Chart information that a form needs and did not get. */
     #tellUnavailable() {
-        for (const [operation, result] of this.model.results) {
-            if (result.state === 'denied' || result.state === 'failed') this.#tellMissing(operation, result.state, result.message, 'invoke.' + result.state);
-            else this.#remember(operation, this.commands.inputOf(operation, {}, {}), result);
+        for (const [operation, {state, message}] of this.model.results) {
+            const isMissing = state === 'denied' || state === 'failed';
+            this.#remember(operation, this.commands.inputOf(operation, {}, {}), isMissing ? {} : {message});
+            if (isMissing) this.#tellMissing(operation, state, message, 'invoke.' + state);
         }
     }
 
-    /** Rows that arrived. A message with them says what the list does not have, such as entries that this user may not read. */
+    /** What was asked last. A message with the rows says what the list does not have, such as entries that this user may not read. */
     #remember(operation, input, {message}) {
         this.#asked.set(operation, JSON.stringify(input));
         this.view.notice('operation-' + operation, {text: message || undefined});
@@ -982,7 +983,7 @@ export class Session {
         view.notice('unconfirmed-' + body.receipt);
         if (result.data?.state === 'ok') {
             const rows = model.typedResult(operation, result.data);
-            model.setResult(operation, rows);
+            model.setResult(operation, rows, result.data.renewed);
             view.notice('operation-' + operation, {severity: 'success', text: rows.message || say('invoke.done')});
             return {isDone: true, result: rows};
         }
@@ -1022,15 +1023,16 @@ export class Session {
         const state = result.state === 'ok' ? result.data.state : result.error?.code === 'denied' ? 'denied' : 'failed';
         if (state === 'ok') {
             const rows = model.typedResult(operation, result.data);
-            model.setResult(operation, rows);
+            model.setResult(operation, rows, result.data.renewed);
             this.#remember(operation, input, rows);
             return rows;
         }
-        // Earlier rows stay when the same question was asked again. They are not the answer to another one, and what was made of them is not current.
-        const isKept = this.#asked.get(operation) === JSON.stringify(input);
-        if (!isKept) {
-            this.#asked.delete(operation);
-            model.setResult(operation, {state, rows: [], message: result.data?.message ?? null});
+        // What was there stays when the same question was asked again. Earlier rows are not the answer to another one, and what was made of them is not current.
+        const isSame = this.#asked.get(operation) === JSON.stringify(input);
+        const isKept = isSame && model.results.get(operation)?.state === 'ok';
+        if (!isSame) {
+            model.setResult(operation, {state, rows: [], message: result.data?.message ?? null}, result.data?.renewed);
+            this.#remember(operation, input, {});
         }
         const reason = result.state === 'signedOut' ? 'save.session' : state === 'failed' && isAfterEntry ? 'invoke.notRead' : 'invoke.' + state;
         this.#tellMissing(operation, state, result.data?.message ?? result.error?.message, reason, isAfterEntry ? isKept ? 'invoke.older' : 'invoke.entered' : null);
