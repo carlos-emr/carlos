@@ -168,6 +168,18 @@ class BcPrivateBillingRecipientOwnershipIntegrationTest {
                 .containsExactly(5002);
     }
 
+    @Test
+    void shouldListOnlyPermittedPatients_whenAnotherPatientsRecordIsNotAllowed() throws Exception {
+        assertThat(repository.findUnpaidSummaries("%")).extracting(BcPrivateBillingSummary::demographicNo)
+                .contains(PATIENT, OTHER_PATIENT);
+
+        assertThat(action.execute()).isEqualTo(BcPrivateBillingStatement2Action.RESULT_LIST);
+
+        @SuppressWarnings("unchecked")
+        List<BcPrivateBillingSummary> listed = (List<BcPrivateBillingSummary>) request.getAttribute("bills");
+        assertThat(listed).extracting(BcPrivateBillingSummary::demographicNo).containsOnly(PATIENT);
+    }
+
     private BcPrivateBillingPreview preview(int patient, String recipientId) throws Exception {
         request.setParameter("billIds",
                 "[{\"demographicNumber\":" + patient + ",\"recipientId\":\"" + recipientId + "\"}]");
