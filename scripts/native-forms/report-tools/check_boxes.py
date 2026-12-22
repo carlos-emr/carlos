@@ -361,7 +361,7 @@ def covered(box, sizes, captions):
 
 def between(art, box, scale, drawn):
     """What the paper leaves free to the left and to the right, in its own unit, at the height of each line of the box."""
-    free = [art.column(box.mark['x'], line / scale, box.size / scale, drawn) for line in box.lines]
+    free = [art.column(box.mark['x'], line / scale, box.size / scale, box.mark.get('align', 'left'), drawn) for line in box.lines]
     return max(low for low, _ in free), min(high for _, high in free)
 
 
@@ -369,7 +369,7 @@ def begins(art, box, scale):
     """What is printed at the place where a line of the box begins, ends or has its middle."""
     x, align, size = box.mark['x'], box.mark.get('align', 'left'), box.size / scale
     for line in box.lines:
-        on = art.under(x, line / scale, size)
+        on = art.under(x, line / scale, size, align)
         if on:
             return f'stands on printed letters from {on[0]:.1f} to {on[1]:.1f}'
         for left, right in art.lines(line / scale, size) if align != 'center' else ():

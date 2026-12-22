@@ -265,7 +265,7 @@ class Conversion:
                 if align == 'left' and 'right' not in rule:
                     mark['x'] = self.paper.inside(left, line, size, width / 2)
                     width = right - mark['x']
-                low, high = self.paper.column(mark['x'], line, size)
+                low, high = self.paper.column(mark['x'], line, size, align)
                 width = min(width, {'left': rule.get('right', high) - mark['x'], 'center': 2 * min(mark['x'] - low, high - mark['x']), 'right': mark['x'] - low}[align])
             mark['width'] = round(rule.get('width', width), 2)
             if tall >= 2 * max(leading, size) and not rule.get('single'):
@@ -275,7 +275,7 @@ class Conversion:
             return
         first, point = rule.get('left', settings.get('left', 0)), left
         if self.paper and 'rotate' not in mark:
-            low, high = self.paper.column(point, mark['y'], size)
+            low, high = self.paper.column(point, mark['y'], size, align)
             first, right = rule.get('left', max(first, low)), min(right, rule.get('right', high))
         for other in stamps if 'line' in settings else ():
             there = other.get('x', point)

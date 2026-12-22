@@ -233,6 +233,8 @@ class Columns(Folder):
     def test_a_text_on_a_line_belongs_to_the_column_behind_it(self):
         self.assertEqual([51, 89], self.column(49.5, 30, 8))
         self.assertEqual([1, 49], [max(at, 1) for at in self.column(47, 30, 8)])
+        self.assertEqual([51, 89], self.column(89.5, 30, 8, 'right'), 'and one that ends on a line to the column before it')
+        self.assertEqual([51, 89], self.column(91, 30, 8, 'right'))
 
     def test_lines_and_white_boxes_of_the_report_are_part_of_the_paper(self):
         paper = self.paper()
@@ -263,7 +265,8 @@ class Columns(Folder):
         paper = Paper(art, 1, 200, 100)
         self.assertEqual([11, 180], [round(at) for at in paper.column(100, 59, 8)])
         self.assertEqual([0, 200], [round(at) for at in paper.column(100, 90, 8)], 'below the form')
-        self.assertEqual([181, 200], [round(at) for at in paper.column(185, 59, 8)], 'beside it')
+        self.assertEqual([0, 200], [round(at) for at in paper.column(185, 90, 8)], 'beside it')
+        self.assertEqual([0, 180], [round(at) for at in paper.column(5, 59, 8)], 'the art shows only a part of the frame')
         ruled(art, rows=[50, 60])
         self.assertEqual([0, 200], [round(at) for at in Paper(art, 1, 200, 100).column(100, 59, 8)], 'two lines are no frame')
 

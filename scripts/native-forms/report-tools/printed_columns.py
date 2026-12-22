@@ -173,24 +173,29 @@ class Paper:
         """What is printed at the height of a text on this base line. Letters may reach a little into it from above and from the line below."""
         return self.letters(y - (CAPITAL * size - TOUCHES * self.point), y - ON_LINE * self.point)
 
-    def column(self, x, y, size, drawn=True):
+    def near(self, align):
+        """How far a text may begin before its column, or end behind it."""
+        return {'left': BESIDE, 'right': -BESIDE}.get(align, 0) * self.point
+
+    def column(self, x, y, size, align='left', drawn=True):
         """Free places to the left and to the right of x, as far as the paper has nothing printed there and the frame of the form goes.
         drawn: whether letters count for which the art has no words."""
-        near, air = BESIDE * self.point, AIR * self.point
+        near, air = self.near(align), AIR * self.point
         middle = y - .3 * size
         beside = self.lines(y, size) + [(left, right) for left, top, right, bottom in self.words if top < middle < bottom]
         if drawn:
             beside += self.drawn(y, size)
             left, top, right, bottom = self.frame()
-            if top <= y <= bottom + near:
-                beside += [(at, at) for at in (left, right) if at is not None]
+            if top <= y <= bottom + BESIDE * self.point:
+                # A text outside of the frame stands beside the form, or the art draws a part of its frame too pale to see.
+                beside += [(at, at) for at, inside in ((left, left is not None and left <= x + near), (right, right is not None and right > x + near)) if inside]
         left = max((right for _, right in beside if right <= x + near), default=-air)
         right = min((left for left, right in beside if left > x + near), default=self.width + air)
         return left + air, right - air
 
-    def under(self, x, y, size):
+    def under(self, x, y, size, align='left'):
         """The printed letters on which a text at this place would begin, or None."""
-        near = BESIDE * self.point
+        near = self.near(align)
         return next(((left, right) for left, right in self.drawn(y, size) if left <= x + near < right), None)
 
     def inside(self, x, y, size, least):
