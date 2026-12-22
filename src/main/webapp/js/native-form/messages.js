@@ -181,6 +181,7 @@ export const ENGLISH = Object.freeze({
     'chart.same': 'The details in this record are the same as in the chart.',
     'chart.applied': 'The selected details were copied. Save the form to keep them.',
     'print.unshown': 'Recorded answers that are not shown above: {count}',
+    'print.contradiction': 'These answers exclude each other. They are printed as they were recorded:',
     'print.part': 'Only one page of this form is printed: {page}',
     'print.pages': 'Which pages?',
     'print.none': 'Tick what is to be printed.',

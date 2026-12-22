@@ -66,6 +66,7 @@ class Backend {
         this.isForgetful = false;
         this.isOut = false;
         this.faults = [];
+        this.earlier = this.forms.size;
     }
 
     /** The end of a session is also the end of its editors: they do not come back with the next one. */
@@ -243,6 +244,8 @@ class Backend {
             return fs.existsSync(file) ? send(200, TYPES[path.extname(file)] ?? 'application/octet-stream', fs.readFileSync(file)) : send(404, 'text/plain', '');
         }
         if (request.method === 'POST' && form) {
+            // What a window sends while it closes can arrive when the test that opened it is over.
+            if (Number(form.key.slice(1)) <= this.earlier) return send(204, 'text/plain', '');
             const chunks = [];
             for await (const chunk of request) chunks.push(chunk);
             const kind = route.replace('form/', '');
