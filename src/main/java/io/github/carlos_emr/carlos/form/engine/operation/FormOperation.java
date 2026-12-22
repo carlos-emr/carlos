@@ -45,6 +45,18 @@ public interface FormOperation {
     /** Whether the result is a list of rows. */
     boolean rows();
 
+    /**
+     * Called when a package is installed, with the inputs that it writes as plain JSON.
+     *
+     * @throws IllegalArgumentException when they do not fit together, with the reason
+     */
+    default void checkFixed(Map<String, Object> fixed) { }
+
+    /** Whether a write refers to the saved revision itself. It can then not be carried out before that revision is written. */
+    default boolean needsRecord() {
+        return false;
+    }
+
     /** Checked on every call in addition to {@code _form} and {@code _demographic}. */
     List<Privilege> privileges();
 

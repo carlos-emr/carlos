@@ -36,6 +36,11 @@ import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
+import java.io.Serializable;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -104,6 +109,24 @@ class EditorAccessUnitTest {
         assertThat(site.refused(edit(second).set("note", "FAKE")).getMessage()).contains("64").isNotEqualTo(site.refused(edit("unknown")).getMessage());
         assertThat(site.refused(edit(null)).code()).isEqualTo(Code.INVALID);
         assertThat(site.save(edit(first).set("note", "FAKE").receipt(site.receipts().getFirst().id().toString())).replayed()).isTrue();
+    }
+
+    @Test
+    void shouldWriteNoAnswerToDisk_whenTheServerKeepsItsSessions() throws Exception {
+        install();
+        String token = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE secret")).token();
+        var written = new ByteArrayOutputStream();
+        try (var out = new ObjectOutputStream(written)) {
+            out.writeObject(site.session.serializeState());
+        }
+        assertThat(written.toString(StandardCharsets.ISO_8859_1)).contains(Editors.class.getName()).doesNotContain("secret").doesNotContain(token);
+
+        try (var in = new ObjectInputStream(new ByteArrayInputStream(written.toByteArray()))) {
+            site.session.deserializeState((Serializable) in.readObject());
+        }
+        assertThat(site.refused(edit(token).set("note", "FAKE more"))).hasMessage(site.refused(edit("unknown")).getMessage());
+        assertThat(site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE more")).record().answers().values())
+                .containsEntry("note", Answer.of("FAKE more"));
     }
 
     @Test
@@ -176,7 +199,7 @@ class EditorAccessUnitTest {
                 () -> site.lifecycle.invoke(site.user, site.session, token, "rate", Map.of(), null),
                 () -> site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, "1", null, null, null, "print", null)),
                 () -> site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, null, null, token, null, "print", null)));
-        assertThat(requests).allSatisfy(request -> assertThat(catchThrowableOfType(SecurityException.class, request))
+        assertThat(requests).hasSize(6).allSatisfy(request -> assertThat(catchThrowableOfType(SecurityException.class, request))
                 .hasMessage("missing required sec object (_" + right.replaceAll("_|:r", "") + ")"));
         assertThat(site.records()).hasSize(1);
     }
@@ -276,7 +299,7 @@ class EditorAccessUnitTest {
         site.existing(site.install(with(plan, alternate, "carlos")), values("note", "FAKE"), Map.of());
         assertThat(site.open(FORM, "1").plan().questions()).containsOnlyKeys("note");
 
-        site.install(with(plan, alternate, "fakeOther"));
+        site.install(with(plan, alternate, "oscar19"));
         assertThat(site.open(FORM, "1").plan().questions()).containsKey("count");
     }
 

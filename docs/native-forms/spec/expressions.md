@@ -13,6 +13,7 @@ An expression is a literal (`"text"`, `12.5`, `true`, `null`) or an object with 
 | `{"item": "linkId"}` | Current answer. Boolean: yes, no or missing. A choice gives its code as text. An empty text is missing. Inside a repeating group: the answer of the same row |
 | `{"items": ["a","b"]}` | List of current answers of one type, missing ones included |
 | `{"column": "linkId"}` | List of one question over all rows of its repeating group, in order |
+| `{"written": "linkId"}` | Text of the current answer exactly as it was written or stored, also when it is no value of its type, such as `2020-00-15` for a date. Missing when nothing is there, and for `0000-00-00`, with which a database marks an empty date. Only for a question outside repeating groups |
 | `{"stored": "linkId"}` | Answer in the revision that was opened, missing for a new record |
 | `{"fact": "patient.birthDate"}` | [Chart fact](operations.md#facts) |
 | `{"derived": "name"}` | Value of `behaviour.derived` |
@@ -23,6 +24,8 @@ An expression is a literal (`"text"`, `12.5`, `true`, `null`) or an object with 
 | `{"record": "…"}` | `isNew`, `isReadOnly`, `isLatest` (boolean), `created`, `edited` (date), `author`, `id`, `origin` (of the first revision: `carlos`, `oscar19`, `unknown`), `revisionOrigin` (the same for the open revision itself), `page` (text) |
 | `{"record": "savedBefore", "release": "1.2.0"}` | Whether the record began before this release of the package (boolean), see below |
 | `{"submission": true}` | Name of the submission that is being checked, otherwise missing |
+
+**What an answer says although it is no value.** An old record can hold a text that its question does not read, and a box can hold a date that is not finished. `item` is missing then, as for an empty box. `written` tells the two apart: `{"and": [{"missing": {"item": "due"}}, {"answered": {"written": "due"}}]}` is true for a box that is answered without a valid date, which gets a message of its own. A result that reads `written` follows every change of the text, also when the value stays missing. The text can be shown and compared. It is never written to a log, and a message that prints it marks it as the stored text.
 
 **A record that began before a release.** A wording that changed must not appear over answers that were given to the old one. `savedBefore` is true when the first revision of a saved record was saved by the earlier program or by an earlier release of the package. The first revision of the whole chain decides, also after later edits and for a record that continues an original one. For a new record it is false, and it stays false when that record is saved for the first time.
 

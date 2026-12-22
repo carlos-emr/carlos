@@ -60,10 +60,32 @@ public record Behaviour(List<Prefill> prefill, Map<String, Expression> live, Cha
         public enum Severity { ERROR, CONFIRM, WARNING }
     }
 
-    /** {@code input} values are an {@link Expression} or fixed JSON where the operation documents it. */
-    public record OperationUse(String name, String operation, Map<String, Object> input, boolean onOpen, Expression when, Message unavailable) { }
+    /**
+     * {@code input} values are an {@link Expression} or fixed JSON where the operation documents it.
+     *
+     * @param arguments inputs that a request of the page may carry: those that a command of the package gives, and those that read
+     *                  unsaved answers. Any other name in a request is refused
+     */
+    public record OperationUse(String name, String operation, Map<String, Object> input, boolean onOpen, Expression when, Message unavailable, Set<String> arguments) {
+        /** Operation for which the page gives nothing. */
+        public OperationUse(String name, String operation, Map<String, Object> input, boolean onOpen, Expression when, Message unavailable) {
+            this(name, operation, input, onOpen, when, unavailable, Set.of());
+        }
+    }
 
-    public record Effect(String id, String operation, Set<String> submissions, Expression when, Set<String> edited, Map<String, Object> input) { }
+    /**
+     * A clinical write of a save.
+     *
+     * @param assign answers that take what the write gave, with {@code row} as the variable for its result. An effect that has any
+     *               is carried out before the revision is written, so that the revision holds them
+     */
+    public record Effect(String id, String operation, Set<String> submissions, Expression when, Set<String> edited, Map<String, Object> input,
+                         Map<String, Expression> assign) {
+        /** Write whose result stays outside the record. */
+        public Effect(String id, String operation, Set<String> submissions, Expression when, Set<String> edited, Map<String, Object> input) {
+            this(id, operation, submissions, when, edited, input, Map.of());
+        }
+    }
 
     public record Submission(String name, boolean complete, String then, boolean readOnlyAfter) { }
 

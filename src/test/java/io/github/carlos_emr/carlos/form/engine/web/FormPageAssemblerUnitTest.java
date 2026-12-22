@@ -80,7 +80,7 @@ class FormPageAssemblerUnitTest {
         values.put("fake.name", "FAKE-Patient");
         var results = Map.of("recent", new OperationResult(OperationResult.State.OK, List.of(Map.of("value", new BigDecimal("1E+3"), "taken", LocalDate.of(2026, 1, 2))), null));
         return new OpenedForm(plan, "visit", "second", WebFixture.PATIENT, record, Map.of("note", Answer.BLANK), Map.of("note", "second"),
-                List.of(new OpenedForm.Outdated("size", null), new OpenedForm.Outdated("itemName", "2")), Set.of("size"), token, token == null ? "reading" : null, values, results, Map.of("reason", "a+b"), links,
+                List.of(new OpenedForm.Outdated("size", null), new OpenedForm.Outdated("itemName", "2")), Set.of("size"), token, token == null ? "reading" : null, values, results, Set.of("task", "bill", "measure"), Map.of("reason", "a+b"), links,
                 List.of(new OpenedForm.ChartChange("note", "Note", "old", "new", Answer.of("new code"))), List.of(new OpenedForm.Notice("info", "FAKE notice")), draft,
                 LocalDate.of(2026, 1, 31), WebFixture.NOW, WebFixture.ZONE, language);
     }
@@ -113,6 +113,7 @@ class FormPageAssemblerUnitTest {
         assertThat(data.get("types")).isEqualTo(WebFixture.json("{'facts':{'fake.weight':'decimal','fake.birthDate':'date'},"
                 + "'results':{'recent':{'value':'decimal','taken':'date'}},'parameters':{'weeks':'decimal'}}"));
         assertThat(data.get("links")).isEqualTo(WebFixture.json("{'chart':{'url':'/carlos/casemgmt/forward?x=1','width':800,'height':600}}"));
+        assertThat(data.get("denied")).isEqualTo(WebFixture.json("['bill','measure','task']"));
         assertThat(data.get("reports")).isEqualTo(WebFixture.json("{'sheet':{'title':{'text':'printTitle'},'shows':'current',"
                 + "'selections':[{'id':'all','label':'All','when':{'isNew':true}}]}}"));
         assertThat(data.get("chartRefresh")).isEqualTo(WebFixture.json("[{'item':'note','label':'Note','stored':'old','chart':'new','answer':['VALUE','new code']}]"));
@@ -169,7 +170,7 @@ class FormPageAssemblerUnitTest {
     void shouldKeepAnyTextInsideTheScriptElement_andUnchangedForTheReader() throws Exception {
         var answers = new Answers(Map.of("note", Answer.of(ALL_HOSTILE)), Map.of("items", List.of(new Answers.Row("1", Map.of("itemName", Answer.of(ALL_HOSTILE))))));
         var record = WebFixture.record(new RecordRef("fake-visit", 41), answers, List.of(new StoredRecord.Undisplayed("c", ALL_HOSTILE, ALL_HOSTILE)), true);
-        var page = new OpenedForm(plan, ALL_HOSTILE, null, 12, record, Map.of(), Map.of(), List.of(), Set.of(), "t", null, Map.of("fake.name", ALL_HOSTILE), Map.of(), Map.of("reason", ALL_HOSTILE), Map.of(),
+        var page = new OpenedForm(plan, ALL_HOSTILE, null, 12, record, Map.of(), Map.of(), List.of(), Set.of(), "t", null, Map.of("fake.name", ALL_HOSTILE), Map.of(), Set.of(), Map.of("reason", ALL_HOSTILE), Map.of(),
                 List.of(new OpenedForm.ChartChange("note", ALL_HOSTILE, ALL_HOSTILE, ALL_HOSTILE, Answer.of(ALL_HOSTILE))), List.of(new OpenedForm.Notice("info", ALL_HOSTILE)), null,
                 LocalDate.of(2026, 1, 31), WebFixture.NOW, WebFixture.ZONE, "en");
 

@@ -5,7 +5,7 @@ A package names facts, operations and link targets from this page and binds them
 ## Rules for every call
 
 - **Patient and user** come from the open form. No input can name another chart, table, column of the chart or address.
-- **Kinds.** A `read` reads the open chart. A `lookup` reads directories and never patient data. A `write` runs only as an entry of `behaviour.effects`, inside the transaction that saves the revision, with the receipt of the request. A repeated request returns the first result and writes nothing. A timed draft save never writes.
+- **Kinds.** A `read` reads the open chart. A `lookup` reads directories and never patient data. A `write` runs as an entry of `behaviour.effects`, inside the transaction that saves the revision, or from a command after the clinician has confirmed it, in a transaction of its own; both with the receipt of the request. A request of the page can only carry the inputs that a command of the package names, and those that read unsaved answers. A repeated request returns the first result and writes nothing. A timed draft save never writes.
 - **Result.** `ok` with rows, `denied` when a privilege is missing, or `failed` with a message. A failed or refused read is never an empty list. A write that fails stops the save.
 - **An unanswered input is not an absent one.** When a package binds an input to a question that has no answer, the operation stops with "Not available: `<input>` has no value." It never reads the unfiltered chart and never fills in today's date or a status. A package that wants a default writes it down as a literal.
 - **Missing stays missing.** A field without a value is not in the row. Codes, phrases and paddings that only one form needs are expressions of its package.
@@ -139,6 +139,13 @@ One row: text `id` `state` `providerNumber`; date `startDate` `dueDate`; boolean
 
 The open episode of a type, such as a pregnancy or a rehabilitation programme, or the one with `id`, also when it has ended. A date before the year 1900 is not given: it is a zero date or a typing mistake.
 
+### `episode.list@1` (read, `_form` r)
+
+In: `=type: text`.
+Rows: text `id` `state` `providerNumber`; date `startDate` `dueDate`.
+
+Every open episode of a type, the one that began first at the top. There should be one at most, but older programs could open several. `episode.current@1` then fails instead of choosing one; with this list the clinician can say which one is meant.
+
 ### `document.linked@1` (read, `_lab` r)
 
 In: `=kind: text`, `=linkedOnly?: boolean`, `=limit?: decimal`.
@@ -201,10 +208,10 @@ Wording and limits that the clinic configured for measurement types.
 
 ### `directory.provider@1` (lookup, `_form` r)
 
-In: `number?: text`, `query?: text`, `=type?: text`, `=active?: boolean`, `=numbered?: boolean`, `=limit?: decimal`.
-Rows: text `number` `lastName` `firstName` `formattedName` `title` `type` `specialty` `ohipNumber` `practitionerNumber` `billingNumber` `phone` `fax`; boolean `active` `more`.
+In: `number?: text`, `query?: text`, `=type?: text`, `=active?: boolean`, `=withNumber?: texts`, `=limit?: decimal`.
+Rows: text `number` `lastName` `firstName` `formattedName` `title` `type` `specialty` `phone` `fax` `ohipNumber` `rmaNumber` `billingNumber` `hsoNumber` `practitionerNumber`; boolean `active` `more`.
 
-People who work at the site, by name. `number` finds one person, also somebody who has left. `query` is the beginning of `Last, First`. `active` is true unless the package says otherwise. `numbered` keeps those with an OHIP number. `limit` is 1 to 1000, by default 500.
+People who work at the site, by name. `number` finds one person, also somebody who has left. `query` is the beginning of `Last, First`. `active` is true unless the package says otherwise. `withNumber` keeps those who have at least one of the numbers that it names, for example `["ohipNumber", "hsoNumber"]`. `limit` is 1 to 1000, by default 500.
 
 ### `directory.specialist@1` (lookup, `_form` r)
 
@@ -242,10 +249,25 @@ A write is executed inside the transaction that saves the revision and is record
 
 ### `measurement.append@1` (write, `_measurement` w)
 
-In: `type: text`, `value: text`, `date: date`, `instruction?: text`, `comments~: text`.
-One row: text `id`.
+In: `type: text`, `value: text`, `date: date`, `instruction?: text`, `comments~: text`, `=definitions?: rows`.
+One row: text `id` `leftOut`.
 
-The clinic's own rule for the type decides what is accepted. A reading that the chart already has is not added again.
+The clinic's own rule for the type decides what is accepted. The chart keeps the same reading of a day once, whoever saves the form again. A reading that was removed from the chart does not come back because the form is saved again: `leftOut` is then the name of the measurement, the clinician is told, and the form is saved. A reading that the clinician enters or changes in this window is added, also when an equal one was removed before.
+
+`definitions` is for a package that brings its own measurements. A clinic that does not have the measurement with the `type` and `instruction` of an entry gets it with the first reading, and the rule of the entry decides. Where the clinic has the measurement, its own rule decides, unless the entry says `replaces`.
+
+| Field | Meaning |
+|---|---|
+| `type`, `instruction` | The measurement. Without `instruction` it has none |
+| `name`, `description` | What the measurement pages show. `description` is `name` when it is left out |
+| `rule` | Name of the rule, for example `Numeric Value: 0 to 300`. The clinic's equal rule is used again |
+| `least`, `most` | Limits of a number, inclusive |
+| `words` | The accepted words, separated by <code>&#124;</code> |
+| `pressure`: `true` | Systolic and diastolic, for example `120/80` |
+| `date`: `true` | A date, year-month-day |
+| `replaces`: `true` | This rule also decides where the clinic has the measurement with another rule. The clinic's rule is not changed |
+
+An entry has at most one kind of limit. Without one it accepts every text of up to 255 characters.
 
 ### `prevention.append@1` (write, `_prevention` w)
 
@@ -268,7 +290,7 @@ Marks one prevention of the named types as deleted. With `withExtension` it must
 In: `=type: text`, `=states: texts`, `state: text`, `id?: text`, `dueDate~: date`, `=setsDueDate?: boolean`.
 One row: text `id`.
 
-Without `id` it opens an episode; one type has at most one open episode. With `id` it brings the open episode to `state`, which must be one of `states`. State `C` closes it for good. An existing due date is replaced only with `setsDueDate`, and removed when `dueDate` then has no value; `when` limits this to a save that changed the question. A due date before the year 1900 or after 9999 counts as no due date. Give the question a range, so that the user sees the mistake.
+Without `id` it opens an episode; one type has at most one open episode. With `id` it brings the open episode to `state`, which must be one of `states`. State `C` closes it for good. An existing due date is replaced only with `setsDueDate`, and removed when `dueDate` then has no value; `when` limits this to a save that changed the question. A due date before the year 1900 or after 9999 changes nothing, and the clinician is told; a new episode then has none. Give the question a range, so that the user sees the mistake earlier.
 
 ### `encounter.append@1` (write, `_form` w)
 
@@ -282,7 +304,7 @@ Text that the browser offers to the chart note that is open next to the form. Th
 In: `listVersion~: text`, `versions~: texts`, `products~: texts`, `directions~: texts`, `reasons~: texts`, `allergyVersion~: text`, `=withAllergies?: boolean`.
 One row: text `id`; decimal `medications`.
 
-Confirms that the chart still has exactly the medications, and with `withAllergies` the allergies, that the clinician saw. Otherwise the save is refused. The saved revision is the snapshot; the chart is not changed.
+Confirms that the chart still has exactly the medications, and with `withAllergies` the allergies, that the clinician saw. Otherwise the save is refused. Every medication of the chart has to be in `versions` exactly once, and an entry without a version is what the patient reported. `listVersion` is a second check, for a page that shows the list as it was read once. The saved revision is the snapshot; the chart is not changed.
 
 ### `requisition.link@1` (write, `_lab` w)
 

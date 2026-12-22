@@ -31,9 +31,11 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Repository;
 
@@ -48,6 +50,8 @@ class RecordDirectoryDao implements RecordDirectory {
     private final RevisionDao revisions;
     private final ReleaseDao releases;
     private final FormLedgerDao ledger;
+    /** Relations in which this engine has a saved record, in lower case. No record is ever taken away, so the answer stays the same. */
+    private final Set<String> written = ConcurrentHashMap.newKeySet();
 
     RecordDirectoryDao(StoreJdbc jdbc, LiveTableLoader tables, SourceInventory inventory, RevisionDao revisions, ReleaseDao releases, FormLedgerDao ledger) {
         this.jdbc = jdbc;
@@ -121,6 +125,8 @@ class RecordDirectoryDao implements RecordDirectory {
     @Override
     public boolean isWrittenByEngine(String table) {
         record Known(String table, boolean frozen) { }
+        String remembered = table.toLowerCase(Locale.ROOT);
+        if (written.contains(remembered)) return true;
         return jdbc.read(() -> {
             var known = jdbc.sql("SELECT JSON_VALUE(relations, '$.record.table'), write_mode = 'frozen' FROM native_form_source WHERE LOWER(JSON_VALUE(relations, '$.record.table')) = LOWER(?)")
                     .param(table).query((row, index) -> new Known(row.getString(1), row.getBoolean(2))).list();
@@ -129,9 +135,12 @@ class RecordDirectoryDao implements RecordDirectory {
             var names = new HashSet<>(Set.of(table));
             known.forEach(source -> names.add(source.table()));
             // The structured forms of earlier CARLOS releases write the same kind of row. Only this engine registers its release with every save.
-            return jdbc.sql("""
+            // A no is never remembered, also not for a moment: another server can save the first record at any time. It costs one read of each receipt of the relation.
+            boolean found = jdbc.sql("""
                     SELECT EXISTS (SELECT 1 FROM native_form_ledger l JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
                                     WHERE l.native_table IN (:tables) AND l.origin = 'MOUNTED')""").param("tables", names).query(Boolean.class).single();
+            if (found) written.add(remembered);
+            return found;
         });
     }
 

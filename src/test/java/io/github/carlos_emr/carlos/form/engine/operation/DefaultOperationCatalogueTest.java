@@ -203,6 +203,18 @@ class DefaultOperationCatalogueTest {
         assertThat(catalogue.url("reference", parameters, fixture.reading())).isEmpty();
     }
 
+    /** A pattern with a group that repeats for each part of the address used to end the thread with a full stack. */
+    @Test
+    void shouldAnswer_forVeryLongTopics() {
+        var row = new Property();
+        row.setValue("https://example.org/care");
+        when(table.findByName("resource")).thenReturn(List.of(row));
+        var parts = "a/".repeat(200_000);
+
+        assertThat(catalogue.url("reference", Map.of("name", "resource", "topic", parts + "b"), fixture.reading())).contains("https://example.org/care/" + parts + "b");
+        assertThat(catalogue.url("reference", Map.of("name", "resource", "topic", parts), fixture.reading())).isEmpty();
+    }
+
     @Test
     void shouldTellTypesOfFacts_withoutApplication() {
         var facts = DeclaredOperations.facts();

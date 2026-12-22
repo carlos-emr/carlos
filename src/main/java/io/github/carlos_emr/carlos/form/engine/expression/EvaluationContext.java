@@ -30,6 +30,14 @@ public interface EvaluationContext {
 
     List<Object> column(String linkId);
 
+    /**
+     * Text of a current answer outside repeating groups exactly as it was written or stored, also when it is no value of its
+     * type and {@link #item} is therefore missing.
+     */
+    default String written(String linkId) {
+        throw new UnsupportedOperationException("This context does not know the text of an answer");
+    }
+
     /** Answer in the revision that was opened. */
     Object stored(String linkId);
 

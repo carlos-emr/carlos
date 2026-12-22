@@ -1,0 +1,86 @@
+{
+  "format": 1,
+  "derived": {
+    "open": {"type": "text", "value": {"at": [{"each": [{"result": "episodes"}, {"var": "row", "field": "id"}]}, 0]}}
+  },
+  "calculations": [{"item": "episode", "value": {"number": {"derived": "open"}}, "missing": "keep"}],
+  "operations": {
+    "episodes": {"operation": "episode.list@1", "load": "open", "input": {"type": "FAKE"}, "unavailable": "The open episodes could not be read."},
+    "entries": {
+      "operation": "prevention.list@1",
+      "load": "open",
+      "when": {"answered": {"derived": "open"}},
+      "input": {"types": ["FAKE"], "withExtension": "episodeId", "extensionValue": {"derived": "open"}},
+      "unavailable": "The entries of this episode could not be read again. What is shown can be older."
+    },
+    "colleagues": {"operation": "directory.provider@1", "load": "open", "input": {}},
+    "addEntry": {
+      "operation": "prevention.append@1",
+      "load": "demand",
+      "input": {"type": "FAKE", "unlisted": true, "withExtension": "episodeId", "episodeType": "FAKE", "extension": {"episodeId": {"derived": "open"}}},
+      "unavailable": "The entry was not saved."
+    }
+  },
+  "effects": [
+    {
+      "id": "openEpisode",
+      "operation": "episode.advance@1",
+      "on": ["save", "saveExit"],
+      "when": {"missing": {"derived": "open"}},
+      "input": {"type": "FAKE", "states": ["1", "C"], "state": "1", "dueDate": {"item": "expectedOn"}},
+      "assign": {"episode": {"number": {"var": "row", "field": "id"}}}
+    }
+  ],
+  "links": {"bill": {"to": "billing.new", "with": {"claimReport": {"record": "id"}}}},
+  "commands": {
+    "addEntry": {
+      "steps": [
+        {
+          "do": "enter",
+          "title": "FAKE entry",
+          "as": "entry",
+          "sections": [
+            {
+              "title": "FAKE event",
+              "fields": [
+                {
+                  "id": "status", "label": "FAKE status", "type": "choice", "control": "radio", "value": "given", "required": true,
+                  "options": [{"label": "FAKE done", "value": "given"}, {"label": "FAKE refused", "value": "refused"}]
+                },
+                {"id": "date", "label": "FAKE date", "type": "date", "value": {"fact": "today"}, "required": true},
+                {
+                  "id": "provider", "label": "FAKE provider", "type": "choice", "required": true, "value": {"fact": "provider.number"},
+                  "from": {"rows": {"result": "colleagues"}, "label": {"var": "row", "field": "formattedName"}, "value": {"var": "row", "field": "number"}},
+                  "options": [{"label": "FAKE other person", "value": "-1"}]
+                },
+                {
+                  "id": "providerName", "label": "FAKE name", "type": "text", "maxLength": 60, "required": true,
+                  "when": {"eq": [{"var": "entry", "field": "provider"}, "-1"]}
+                }
+              ]
+            },
+            {
+              "title": "FAKE result",
+              "fields": [
+                {"id": "amount", "label": "FAKE amount", "type": "decimal", "unit": "mcg"},
+                {"id": "isLast", "label": "FAKE last one", "type": "boolean"}
+              ]
+            }
+          ],
+          "accept": "FAKE save entry",
+          "operation": "addEntry",
+          "input": {
+            "status": {"var": "entry", "field": "status"},
+            "date": {"var": "entry", "field": "date"},
+            "provider": {"var": "entry", "field": "provider"},
+            "never": {"var": "entry", "field": "isLast"},
+            "extension.providerName": {"var": "entry", "field": "providerName"},
+            "extension.amount": {"text": {"var": "entry", "field": "amount"}}
+          }
+        },
+        {"do": "invoke", "operation": "entries"}
+      ]
+    },
+    "saveAndBill": {"steps": [{"do": "submit", "submission": "save"}, {"do": "open", "link": "bill", "saved": true}]}
+  }
+}

@@ -39,7 +39,7 @@ import org.springframework.stereotype.Component;
 class PreventionRetireOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "prevention.retire@1").needs("_prevention", "w")
             .required(ValueType.TEXT, "id").fixed(ValueType.TEXTS, "types").option(ValueType.TEXT, "withExtension", "episodeType").optional(ValueType.TEXT, "extensionValue")
-            .gives(ValueType.TEXT, "id").single();
+            .together("episodeType", "withExtension").gives(ValueType.TEXT, "id").single();
 
     private final PreventionDao preventions;
     private final WorkFlowDao episodes;

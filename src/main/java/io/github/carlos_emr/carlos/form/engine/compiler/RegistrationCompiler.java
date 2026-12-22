@@ -19,7 +19,12 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
+import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration.Access;
 import io.github.carlos_emr.carlos.form.engine.plan.Registration.Entry;
@@ -31,12 +36,14 @@ import io.github.carlos_emr.carlos.form.engine.plan.Registration.Privilege;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Checks the registration file: chart entries, original addresses, launch parameters and presentations. */
 final class RegistrationCompiler {
@@ -55,6 +62,48 @@ final class RegistrationCompiler {
         this.pages = pages;
         this.alternates = alternates;
         this.reports = reports;
+    }
+
+    /**
+     * What chooses the presentation of a record must stay the same as long as the record exists, because an edit must not put
+     * other words over the answers that were given to the old ones.
+     *
+     * @param compiled of {@link #compile()}
+     * @param plans    questions and calculations of every presentation
+     */
+    void requireSettled(Registration compiled, Map<String, Question> questions, Behaviour behaviour, Collection<FormPlan> plans) throws SpecException {
+        var entries = registration.at("presentations").entries();
+        for (int i = 0; i < entries.size(); i++) {
+            String changing = changing(compiled.presentations().get(i).when(), behaviour, name -> isSettled(questions.get(name), behaviour)
+                    && plans.stream().allMatch(plan -> !plan.questions().containsKey(name) || isSettled(plan.questions().get(name), plan.behaviour())));
+            if (changing != null) throw entries.get(i).at("when").error(Code.REFERENCE, "reads " + changing + ", which can change while the record keeps its words");
+        }
+    }
+
+    private static boolean isSettled(Question question, Behaviour behaviour) {
+        return question != null && !question.isEditable() && !behaviour.calculations().containsKey(question.linkId())
+                && behaviour.copies().stream().noneMatch(copy -> copy.to().equals(question.linkId()))
+                && behaviour.effects().stream().noneMatch(effect -> effect.assign().containsKey(question.linkId()));
+    }
+
+    /** First reference of a condition that can have another value later, null when there is none. */
+    private static String changing(Expression expression, Behaviour behaviour, Predicate<String> isSettled) {
+        if (expression == null) return null;
+        for (var reference : expression.references()) {
+            String name = reference.name();
+            boolean settled = switch (reference.kind()) {
+                case ITEM, WRITTEN, STORED -> isSettled.test(name);
+                case RECORD -> Set.of("origin", "created", "savedBefore").contains(name);
+                case DERIVED -> {
+                    String behind = changing(behaviour.derived().get(name), behaviour, isSettled);
+                    if (behind != null) name = behind;
+                    yield behind == null;
+                }
+                default -> false;
+            };
+            if (!settled) return reference.kind() == Kind.DERIVED ? name : '"' + name + '"';
+        }
+        return null;
     }
 
     /** Types of the launch parameters in expressions. */

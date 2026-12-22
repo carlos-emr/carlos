@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.OperationContext;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -42,6 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /** Binds the operations of a package to the host's operations and checks the privileges of each call. */
@@ -139,6 +141,7 @@ public class OperationRunner {
     /**
      * A clinical write. The caller has an open transaction and rolls it back on every exception.
      *
+     * @return with a text for the user when the operation did something else than the form asked
      * @throws FormRefusal when the user has no right to write, or the operation refuses
      */
     OperationResult write(String id, Map<String, Object> bound, FormContext context, EvaluationContext scope,
@@ -157,7 +160,14 @@ public class OperationRunner {
             var input = input(operation, bound, scope, arguments);
             String missing = missing(operation, input);
             if (missing != null) throw new OperationFailure(messages.engine(language, "operation.incomplete", missing));
-            return operation.execute(call, input);
+            OperationResult result = operation.execute(call, input);
+            // Nothing may look as if it were in the chart when it is not.
+            if (result.state() != OperationResult.State.OK) {
+                throw new OperationFailure(result.message() == null ? messages.engine(language, "operation.failed") : result.message());
+            }
+            OperationResult.Remark remark = result.remark();
+            return remark == null ? result : new OperationResult(result.state(), result.rows(),
+                    messages.engine(language, "operation." + remark.key(), remark.arguments().toArray()), remark);
         } catch (SecurityException _) {
             throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
         } catch (OperationFailure failure) {
@@ -168,6 +178,13 @@ public class OperationRunner {
 
     FormOperation find(String id, String language) throws OperationFailure {
         return catalogue.find(id).orElseThrow(() -> new OperationFailure(messages.engine(language, "operation.failed")));
+    }
+
+    /** Names of the writes for which this user lacks a privilege. */
+    Set<String> denied(FormPlan plan, LoggedInInfo user, int demographicNo) {
+        return plan.behaviour().operations().values().stream().filter(use -> catalogue.find(use.operation())
+                        .filter(operation -> operation.kind() == FormOperation.Kind.WRITE && !isAllowed(operation, user, demographicNo)).isPresent())
+                .map(Behaviour.OperationUse::name).collect(Collectors.toUnmodifiableSet());
     }
 
     private boolean isAllowed(FormOperation operation, LoggedInInfo user, int demographicNo) {

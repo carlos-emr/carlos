@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -94,6 +95,11 @@ final class Evaluation {
         other.calculated.addAll(calculated);
         other.unresolved.putAll(unresolved);
         return other;
+    }
+
+    /** The same answers on the day of a request, for the checks and for everything that the request writes. */
+    Evaluation on(LocalDate day) {
+        return with(opened, new FormContext(current.known().on(day), current.answers()));
     }
 
     FormPlan plan() {
@@ -174,15 +180,15 @@ final class Evaluation {
                 : group.items().stream().flatMap(item -> places(item).stream()).map(this::outdated));
     }
 
-    /** Whether there is a stored answer behind a reference that its question cannot express. */
+    /** Whether there is a stored answer behind a reference that its question cannot express. Its text can be read all the same. */
     private boolean isUnreadable(FormContext context, Expression.Reference reference, String row) {
-        return places(reference, row).map(place -> answer(context, place)).anyMatch(AnswerValues::isUnreadable);
+        return reference.kind() != Expression.Reference.Kind.WRITTEN && places(reference, row).map(place -> answer(context, place)).anyMatch(AnswerValues::isUnreadable);
     }
 
     /** What an expression in this row reads of a question. */
     private Stream<Place> places(Expression.Reference reference, String row) {
         return switch (reference.kind()) {
-            case ITEM -> Stream.ofNullable(plan().questions().get(reference.name()))
+            case ITEM, WRITTEN -> Stream.ofNullable(plan().questions().get(reference.name()))
                     .map(question -> new Place(question.linkId(), question.group() == null ? null : row));
             case COLUMN -> places(reference.name()).stream();
             default -> Stream.empty();
@@ -193,11 +199,12 @@ final class Evaluation {
         return Boolean.TRUE.equals(current.record("isNew"));
     }
 
-    /** Whether one of these sources has another value than at opening. Values are compared and not texts. */
+    /** Whether one of these sources has another value than at opening. Values are compared and not texts, except where a rule reads the text. */
     boolean isTouched(Set<Expression.Reference> sources, Place place) {
         return fresh || isNewRow(place) || sources.stream().anyMatch(source -> isUnreadable(opened, source, place.row()) != isUnreadable(current, source, place.row())
                 || switch (source.kind()) {
             case ITEM -> !AnswerValues.same(scope(opened, place).item(source.name()), scope(current, place).item(source.name()));
+            case WRITTEN -> !Objects.equals(opened.written(source.name()), current.written(source.name()));
             case COLUMN -> !AnswerValues.same(opened.column(source.name()), current.column(source.name()));
             case GROUP -> !AnswerValues.same(opened.rows(source.name()), current.rows(source.name()));
             case RESULT -> renewed.contains(source.name());
@@ -210,6 +217,7 @@ final class Evaluation {
         var inputs = sources.stream().filter(source -> source.kind() != Expression.Reference.Kind.RESULT).toList();
         return inputs.isEmpty() || inputs.stream().anyMatch(source -> isUnreadable(current, source, place.row()) || switch (source.kind()) {
             case ITEM -> scope(current, place).item(source.name()) != null;
+            case WRITTEN -> current.written(source.name()) != null;
             case COLUMN -> current.column(source.name()).stream().anyMatch(Objects::nonNull);
             default -> !current.rows(source.name()).isEmpty();
         });

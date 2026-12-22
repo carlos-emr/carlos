@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.Opening.KeptDraft;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
@@ -33,6 +34,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Objects;
@@ -68,16 +70,20 @@ public class DraftService {
      */
     record Offer(RecordRef base, AnswerPatch patch, LocalDateTime saved, String notice) { }
 
-    /** Keeps the changes of an open editor, or removes them when the patch is empty. */
+    /**
+     * Keeps the changes of an open editor, or removes them when the patch is empty. The draft of another window of the same
+     * user is neither replaced nor removed.
+     *
+     * @return the drafts of this window from now on
+     */
     @Transactional(isolation = Isolation.READ_COMMITTED, rollbackFor = Exception.class)
-    public void keep(LoggedInInfo user, Editor editor, AnswerPatch patch) throws FormRefusal {
+    public List<KeptDraft> keep(LoggedInInfo user, Editor editor, AnswerPatch patch) throws FormRefusal {
         Opening opening = editor.opening();
         FormPlan plan = opening.plan();
         RecordRef base = opening.record() == null ? null : opening.record().ref();
         if (patch == null || patch.isEmpty()) {
-            drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), base);
-            if (opening.draft() != null) drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), opening.draft().base());
-            return;
+            discard(drafts, editor);
+            return List.of();
         }
         if ("off".equals(plan.behaviour().lifecycle().autosave())) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
         records.requireUsable(plan, user, opening.language());
@@ -87,9 +93,23 @@ public class DraftService {
                 && patch.rows().entrySet().stream().allMatch(entry -> plan.groups().containsKey(entry.getKey())
                 && entry.getValue().stream().allMatch(row -> plan.groups().get(entry.getKey()).items().containsAll(row.values().keySet())));
         if (!known) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
-        drafts.keep(editor.securityNo(), editor.providerNo(), opening.demographicNo(), plan.id(), new Draft(base,
-                opening.record() == null ? null : opening.record().fingerprint(), plan.manifest(), opening.day(),
-                LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS), patch));
+        KeptDraft before = opening.drafts().stream().filter(own -> Objects.equals(own.base(), base)).findFirst().orElse(null);
+        // The database keeps microseconds. The moment has to be the same when it is read again.
+        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MICROS);
+        var draft = new Draft(base, opening.record() == null ? null : opening.record().fingerprint(), plan.manifest(), opening.day(), now, patch);
+        if (!drafts.keep(editor.securityNo(), editor.providerNo(), opening.demographicNo(), plan.id(), draft, before == null ? null : before.kept())) {
+            throw new FormRefusal(Code.CONFLICT, messages.engine(opening.language(), "refusal.otherDraft"));
+        }
+        var own = new ArrayList<>(opening.drafts());
+        own.remove(before);
+        own.add(new KeptDraft(base, now));
+        return own;
+    }
+
+    /** Removes the drafts of one window, after its answers were saved or thrown away. */
+    static void discard(DraftStore drafts, Editor editor) {
+        Opening opening = editor.opening();
+        opening.drafts().forEach(own -> drafts.discard(editor.securityNo(), opening.demographicNo(), opening.plan().id(), own.base(), own.kept()));
     }
 
     /** The newest draft of this user that belongs to the opened record, or to an earlier revision of it. */
@@ -136,6 +156,8 @@ public class DraftService {
 
     private static boolean fits(FormPlan plan, String item, String group, Answer answer) {
         Question question = plan.questions().get(item);
-        return question != null && Objects.equals(question.group(), group) && !question.readOnly() && AnswerValues.broken(question, answer) == null;
+        if (question == null || !Objects.equals(question.group(), group) || AnswerValues.broken(question, answer) != null) return false;
+        // A command can have changed a read-only answer together with one that was typed, such as the day of a new weight.
+        return !question.readOnly() || PlanIndex.of(plan).commandTargets().contains(item);
     }
 }

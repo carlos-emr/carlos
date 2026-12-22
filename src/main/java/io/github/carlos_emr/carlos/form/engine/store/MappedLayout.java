@@ -165,7 +165,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
                 if (child.getValue().kind() == Child.Kind.LIST) resolveList(child.getKey(), child.getValue(), table);
                 else resolveChild(child.getKey(), child.getValue());
             }
-            var fields = withMoments();
+            var fields = withOwnColumns();
             for (Field field : fields.values()) resolveField(table, field);
             verifyPage(table);
             var unstored = new HashSet<>(plan.questions().keySet());
@@ -208,8 +208,8 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
             }
         }
 
-        /** A question on the creation or edit date uses the column of that moment. */
-        private Map<String, Field> withMoments() {
+        /** A question on the creation date, the edit date or the page of the last save uses the column that the record itself has for it. */
+        private Map<String, Field> withOwnColumns() {
             var fields = new LinkedHashMap<>(storage.fields());
             for (Moment moment : moments()) {
                 if (moment.item() == null) continue;
@@ -220,6 +220,10 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
                     default -> null;
                 };
                 fields.putIfAbsent(moment.item(), new Field(moment.item(), moment.column(), null, List.of(), codec, null, null, null, null, null, false, Set.of(), false));
+            }
+            SavedPage page = storage.record().page();
+            if (page != null && page.item() != null) {
+                fields.putIfAbsent(page.item(), new Field(page.item(), page.column(), null, List.of(), null, null, null, null, null, null, false, Set.of(), false));
             }
             return fields;
         }

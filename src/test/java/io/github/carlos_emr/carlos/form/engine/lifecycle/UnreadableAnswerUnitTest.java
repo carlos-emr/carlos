@@ -122,6 +122,28 @@ class UnreadableAnswerUnitTest {
         assertThat(refusal.issues()).extracting(Issue::message).anyMatch(text -> text.contains("because a stored answer that it needs cannot be read. Check that answer, or confirm"));
     }
 
+    /** A sum of ticks, as several questionnaires have it. An unreadable tick is not a No: the sum would be too low. */
+    @Test
+    void shouldKeepTheNumberOfTicks_whenOneOfThemCannotBeRead() throws FormRefusal {
+        FormPlan ticks = site.install("""
+                {"id": "fake-ticks", "pages": [{"items": [{"id": "one", "type": "boolean", "text": "FAKE one"}, {"id": "two", "type": "boolean", "text": "FAKE two"},
+                   {"id": "three", "type": "boolean", "text": "FAKE three"}, {"id": "total", "type": "decimal", "text": "FAKE total"}]}],
+                 "behaviour": {"calculations": [{"item": "total", "override": "allowed",
+                   "value": {"if": [{"anyAnswered": {"items": ["one", "two", "three"]}}, {"count": {"items": ["one", "two", "three"]}}, null]}}]}}
+                """);
+        var stored = new LinkedHashMap<>(values("two", "true", "three", "false", "total", "2"));
+        stored.put("one", SEVEN);
+        site.existing(ticks, stored, Map.of());
+
+        Edit edit = edit(site.open("fake-ticks", "1").token()).set("three", "true");
+
+        assertThat(site.refused(edit).issues()).extracting(Issue::check).containsExactly("calculation:total");
+        OpenedForm later = site.open("fake-ticks", Integer.toString(site.save(edit.accept("calculation:total")).record().ref().id()));
+        assertThat(later.record().answers().values()).containsEntry("total", Answer.of("2")).containsEntry("one", SEVEN);
+        assertThat(later.outdated()).containsExactly(new Outdated("total", null));
+        assertThat(site.save(edit(later.token()).set("one", "true")).record().answers().values()).containsEntry("total", Answer.of("3"));
+    }
+
     @Test
     void shouldKeepTheResultsOfItsRowAndOfAllRows_whenOneAnswerOfARowCannotBeRead() throws FormRefusal {
         var unreadable = new LinkedHashMap<>(row("1", "double", "6").values());

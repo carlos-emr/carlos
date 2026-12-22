@@ -34,6 +34,7 @@ import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntPredicate;
@@ -240,8 +241,17 @@ class MappedStore implements FormBackend {
     }
 
     static List<Difference> unexplained(FormPlan plan, MappedLayout layout, Revision revision, List<Difference> differences) {
-        return differences.stream().filter(difference -> !isStamped(layout.storage().record(), revision, difference)
+        return differences.stream().filter(difference -> !isStamped(layout.storage().record(), revision, difference) && !isSavedPage(layout.storage().record().page(), revision, difference)
                 && columns(plan, layout, difference.linkId()).noneMatch(column -> column.makes(difference.sent(), difference.stored(), difference.isNew()))).toList();
+    }
+
+    /** The question that shows the page of the last save has the code of this one now. Without a code a copy keeps what it had, and a new row has the default of its column. */
+    private static boolean isSavedPage(Storage.SavedPage page, Revision revision, Difference difference) {
+        if (page == null || !difference.linkId().equals(page.item())) return false;
+        String code = revision.page() == null ? null : page.codes().get(revision.page());
+        Answer stored = difference.stored();
+        if (code != null) return stored != null && code.equals(stored.text());
+        return revision.base() == null || Objects.equals(stored, revision.base().answers().values().get(page.item()));
     }
 
     /** The dates that a save gives to a new record. A date of creation that the clinician has emptied stays empty, and a record that is edited keeps its day. */

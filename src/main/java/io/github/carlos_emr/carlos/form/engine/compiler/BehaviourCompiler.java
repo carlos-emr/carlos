@@ -329,11 +329,24 @@ final class BehaviourCompiler {
             if (operation.kind() == FormOperation.Kind.WRITE && onOpen) throw entry.error(Code.REFERENCE, "changes the chart and needs \"load\": \"demand\"");
             var input = check.inputs(entry.at("input"), operation.input(), scope);
             if (onOpen) Checker.requireInputs(entry, operation.input(), input.keySet());
+            Checker.requireAgreement(entry, operation, input);
             result.put(entry.key(), new OperationUse(entry.key(), operation.id(), Collections.unmodifiableMap(input), onOpen,
-                    check.condition(entry.at("when"), scope), check.message(entry.at("unavailable"), scope)));
+                    check.condition(entry.at("when"), scope), check.message(entry.at("unavailable"), scope), arguments(entry)));
         }
         requireOrder(result, derived);
         return Collections.unmodifiableMap(result);
+    }
+
+    /** What the page may send with a request for this operation. */
+    private Set<String> arguments(Cursor use) {
+        var result = new LinkedHashSet<String>();
+        use.at("input").entries().stream().filter(this::readsAnswers).forEach(input -> result.add(input.key()));
+        for (var command : behaviour.at("commands").entries()) {
+            for (var step : command.at("steps").entries()) {
+                if (use.key().equals(step.text("operation", null))) step.at("input").entries().forEach(input -> result.add(input.key()));
+            }
+        }
+        return Collections.unmodifiableSet(result);
     }
 
     /** An operation can use the result of another one, also through a derived value, but never its own. */
@@ -362,6 +375,7 @@ final class BehaviourCompiler {
     private List<Effect> effects(Set<String> submissions) throws SpecException {
         var result = new ArrayList<Effect>();
         var ids = new HashSet<String>();
+        var assigned = new HashSet<String>();
         for (var entry : behaviour.at("effects").entries()) {
             if (!ids.add(entry.text("id", null))) throw entry.at("id").error(Code.REFERENCE, "is used by two effects");
             var operation = catalogue.find(entry.text("operation", null)).orElseThrow(() -> unknownOperation(entry));
@@ -371,10 +385,41 @@ final class BehaviourCompiler {
             var place = check.place(edited);
             var input = check.inputs(entry.at("input"), operation.input(), place);
             Checker.requireInputs(entry, operation.input(), input.keySet());
+            Checker.requireAgreement(entry, operation, input);
             result.add(new Effect(entry.text("id", null), operation.id(), entry.texts("on"), check.condition(entry.at("when"), place), Set.copyOf(edited),
-                    Collections.unmodifiableMap(input)));
+                    Collections.unmodifiableMap(input), assign(entry, operation, edited, assigned)));
         }
         return List.copyOf(result);
+    }
+
+    /** Answers that take the result of a write. What a clinician can enter is never replaced by it. */
+    private Map<String, Expression> assign(Cursor effect, FormOperation operation, List<String> edited, Set<String> assigned) throws SpecException {
+        var assign = effect.at("assign");
+        var result = new LinkedHashMap<String, Expression>();
+        if (!assign.exists()) return result;
+        if (operation.rows()) throw assign.error(Code.REFERENCE, "needs a write that gives a single result");
+        if (edited.stream().anyMatch(item -> scope.names().questions().get(item).group() != null)) throw assign.error(Code.REFERENCE, "cannot be used, because this effect runs once for each edited row");
+        if (operation.needsRecord()) throw assign.error(Code.REFERENCE, "cannot be used, because " + operation.id() + " needs the saved record");
+        var gives = scope.with("row", Variable.row(field -> FormOperation.named(operation.output(), field)));
+        for (var value : assign.entries()) {
+            var question = scope.names().questions().get(value.key());
+            if (question == null) throw value.unknown("question");
+            if (question.group() != null) throw value.error(Code.REFERENCE, "is in a repeating group");
+            if (question.isEditable()) throw value.error(Code.REFERENCE, "can be entered by the clinician, so a write must not replace it");
+            if (!assigned.add(value.key())) throw value.error(Code.REFERENCE, "is assigned by another effect already");
+            for (var reader : inputs.keySet()) {
+                if (!reader.startsWith(DERIVED) && !reader.equals(value.key()) && isReadBy(value.key(), reader, new HashSet<>())) {
+                    throw value.error(Code.REFERENCE, "is read by the calculation or copy of \"" + reader + "\", which has run before this write");
+                }
+            }
+            result.put(value.key(), check.answer(value, gives, question));
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    /** Also through derived values and other calculations. */
+    private boolean isReadBy(String source, String result, Set<String> seen) {
+        return seen.add(result) && inputs.getOrDefault(result, Set.of()).stream().anyMatch(read -> read.equals(source) || isReadBy(source, read, seen));
     }
 
     static SpecException unknownOperation(Cursor use) {
@@ -489,7 +534,7 @@ final class BehaviourCompiler {
     private boolean readsAnswers(Cursor input) {
         var expression = check.compiled().get(input.pointer());
         return expression != null && expression.references().stream().anyMatch(reference -> switch (reference.kind()) {
-            case ITEM, COLUMN, GROUP, DERIVED -> true;
+            case ITEM, WRITTEN, COLUMN, GROUP, DERIVED -> true;
             default -> false;
         });
     }

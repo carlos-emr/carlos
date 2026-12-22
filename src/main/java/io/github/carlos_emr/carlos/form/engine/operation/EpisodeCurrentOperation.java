@@ -54,9 +54,12 @@ class EpisodeCurrentOperation extends ClinicalOperation {
         var found = id == null ? episodes.findActiveByWorkflowTypeAndDemographicNo(input.text("type"), Integer.toString(context.demographicNo()))
                 : List.of(find(episodes, context, input.text("type"), id));
         if (found.size() > 1) throw new OperationFailure("More than one episode of this kind is open. Close the ones that have ended first.");
-        return found.stream().map(episode -> new Row().text("id", episode.getId().toString()).text("state", episode.getCurrentState())
-                .put("closed", CLOSED.equals(episode.getCurrentState())).text("providerNumber", episode.getProviderNo())
-                .put("startDate", usable(Row.day(episode.getCreateDateTime()))).put("dueDate", usable(Row.day(episode.getCompletionDate()))).map()).toList();
+        return found.stream().map(episode -> describe(episode).put("closed", CLOSED.equals(episode.getCurrentState())).map()).toList();
+    }
+
+    static Row describe(WorkFlow episode) {
+        return new Row().text("id", episode.getId().toString()).text("state", episode.getCurrentState()).text("providerNumber", episode.getProviderNo())
+                .put("startDate", usable(Row.day(episode.getCreateDateTime()))).put("dueDate", usable(Row.day(episode.getCompletionDate())));
     }
 
     static WorkFlow find(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
@@ -81,9 +84,7 @@ class EpisodeCurrentOperation extends ClinicalOperation {
     static void requireOpen(WorkFlowDao episodes, OperationContext context, Input input, Map<String, String> details) throws OperationFailure {
         var type = input.text("episodeType");
         if (type == null) return;
-        var name = input.text("withExtension");
-        if (name == null) throw new IllegalArgumentException("episodeType needs withExtension");
-        open(episodes, context, type, details.get(name));
+        open(episodes, context, type, details.get(input.text("withExtension")));
     }
 
     /** The day, or null when its year cannot be meant. */

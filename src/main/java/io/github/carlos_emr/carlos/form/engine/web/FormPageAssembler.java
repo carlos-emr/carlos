@@ -117,7 +117,9 @@ public class FormPageAssembler {
         opened.results().forEach((name, result) -> results.set(name, result(result)));
         data.set("parameters", value(opened.parameters()));
         data.set("types", types(opened));
-        data.set("links", links(opened, context));
+        data.set("links", links(plan, opened.links(), context));
+        ArrayNode denied = data.putArray("denied");
+        opened.denied().stream().sorted().forEach(denied::add);
         ArrayNode refresh = data.putArray("chartRefresh");
         opened.chartRefresh().forEach(change -> refresh.addObject().put("item", change.item()).put("label", change.label())
                 .put("stored", change.stored()).put("chart", change.chart()).set("answer", AnswerCodec.values(Map.of(change.item(), change.answer())).get(change.item())));
@@ -265,13 +267,14 @@ public class FormPageAssembler {
         if (type != null && type != ValueType.TEXT) target.put(name, type.name().toLowerCase(Locale.ROOT));
     }
 
-    private static ObjectNode links(OpenedForm opened, String context) {
+    /** @param addresses address by link name, as the engine gives it for this user and record */
+    static ObjectNode links(FormPlan plan, Map<String, String> addresses, String context) {
         ObjectNode links = JSON.objectNode();
-        opened.links().forEach((name, url) -> {
+        addresses.forEach((name, url) -> {
             String address = address(url, context);
             if (address == null) return;
             ObjectNode node = links.putObject(name).put("url", address);
-            Behaviour.Link link = opened.plan().behaviour().links().get(name);
+            Behaviour.Link link = plan.behaviour().links().get(name);
             // After a save the record has another number, and only the page knows it then.
             if (link != null && RECORD_LINKS.contains(link.to())) node.put("record", true);
             if (link != null && link.width() > 0) node.put("width", link.width());

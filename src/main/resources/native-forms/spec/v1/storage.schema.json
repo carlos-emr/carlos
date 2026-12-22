@@ -29,6 +29,7 @@
             "edited": {"$ref": "#/$defs/moment"},
             "page": {"$comment": "Column that keeps the page of the last save, with its code for each page. The record opens there again.", "type": "object", "additionalProperties": false, "required": ["column", "codes"],
               "properties": {"column": {"$ref": "common.schema.json#/$defs/column"},
+                             "item": {"$comment": "Question that reads the stored code, for a condition on it. Nobody can edit it: every save writes the code of its page.", "$ref": "common.schema.json#/$defs/linkId"},
                              "codes": {"type": "object", "minProperties": 1, "maxProperties": 200, "propertyNames": {"$ref": "common.schema.json#/$defs/id"}, "additionalProperties": {"type": "string", "minLength": 1, "maxLength": 255}}}},
             "readOnlyWhen": {"$comment": "Stored values that make a record read-only.", "type": "object", "additionalProperties": false, "required": ["column", "not"],
               "properties": {"column": {"$ref": "common.schema.json#/$defs/column"}, "not": {"type": "array", "items": {"type": ["string", "null"]}}}}

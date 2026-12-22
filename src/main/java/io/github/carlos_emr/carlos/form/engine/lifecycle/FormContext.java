@@ -28,6 +28,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -42,6 +43,7 @@ import java.util.function.Function;
 
 /** What the expressions of one form can read: its answers, and everything that was known when the editor was opened. */
 final class FormContext implements EvaluationContext {
+    private static final String TODAY = "today";
     private final Known known;
     private final AnswerState answers;
     private final Map<String, Object> row;
@@ -56,13 +58,29 @@ final class FormContext implements EvaluationContext {
      * @param record fields of {@code {"record": …}}
      * @param submission name of the submission that is checked, null everywhere else
      * @param unavailable questions without a place for an answer at this site. Nothing can be concluded from them
+     * @param today day of the request that this belongs to, null where the day of the opening counts
+     * @param given result of a write, for the answers that take it; null everywhere else
      */
     record Known(FormPlan plan, Answers opened, Map<String, Object> facts, Map<String, OperationResult> results, Map<String, String> parameters,
                  Map<String, Object> record, String submission, ZoneId zone, String language, Set<String> unavailable,
-                 WorkLimit work) {
+                 WorkLimit work, LocalDate today, Map<String, Object> given) {
+        Known(FormPlan plan, Answers opened, Map<String, Object> facts, Map<String, OperationResult> results, Map<String, String> parameters,
+              Map<String, Object> record, String submission, ZoneId zone, String language, Set<String> unavailable, WorkLimit work) {
+            this(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, null, null);
+        }
+
         /** For the checks and the entries of one submission. Nothing that decides an answer knows it, because the browser cannot know it earlier. */
         Known submitted(String name) {
-            return new Known(plan, opened, facts, results, parameters, record, name, zone, language, unavailable, work);
+            return new Known(plan, opened, facts, results, parameters, record, name, zone, language, unavailable, work, today, given);
+        }
+
+        /** For what a request does. What the page shows keeps the day on which it was opened. */
+        Known on(LocalDate day) {
+            return new Known(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, day, given);
+        }
+
+        Known giving(Map<String, Object> result) {
+            return new Known(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, today, result);
         }
     }
 
@@ -91,7 +109,9 @@ final class FormContext implements EvaluationContext {
         fields.put("isReadOnly", readOnly);
         fields.put("isLatest", saved == null || saved.latest());
         fields.put("page", page);
+        // Of the first revision. An edited record of the earlier program stays one of that program.
         fields.put("origin", saved == null ? "carlos" : saved.origin());
+        fields.put("revisionOrigin", saved == null ? "carlos" : saved.revisionOrigin());
         // An empty text stands for the earlier program, which had no releases.
         fields.put("firstRelease", saved == null ? plan.release() : Objects.requireNonNullElse(saved.beginning().release(), ""));
         if (saved != null) {
@@ -131,7 +151,7 @@ final class FormContext implements EvaluationContext {
                 yield result == null ? null : Missing.of(result.state());
             }
             case DERIVED -> unavailable(known.plan.behaviour().derived().get(reference.name()), ofAnswers);
-            case ITEM, COLUMN, GROUP -> isPlaced(reference) ? ofAnswers.apply(reference) : Missing.FAILED;
+            case ITEM, WRITTEN, COLUMN, GROUP -> isPlaced(reference) ? ofAnswers.apply(reference) : Missing.FAILED;
             default -> null;
         }));
     }
@@ -162,6 +182,13 @@ final class FormContext implements EvaluationContext {
     }
 
     @Override
+    public String written(String linkId) {
+        Question question = known.plan.questions().get(linkId);
+        Answer answer = question == null || question.group() != null ? null : answers.get(linkId);
+        return answer != null && (answer.state() == Answer.State.VALUE || AnswerValues.isUnreadable(answer)) ? answer.text() : null;
+    }
+
+    @Override
     public List<Object> column(String linkId) {
         Question question = known.plan.questions().get(linkId);
         if (question == null || question.group() == null) return List.of();
@@ -181,7 +208,7 @@ final class FormContext implements EvaluationContext {
 
     @Override
     public Object fact(String name) {
-        return known.facts.get(name);
+        return known.today != null && TODAY.equals(name) ? known.today : known.facts.get(name);
     }
 
     @Override
@@ -192,7 +219,9 @@ final class FormContext implements EvaluationContext {
         }
         if (!derived.values.containsKey(name)) {
             var expression = known.plan.behaviour().derived().get(name);
-            derived.values.put(name, expression == null ? null : expression.evaluate(row == null ? this : new FormContext(known, answers, null, null, derived)));
+            // A derived value is what the page shows, also where the rule that reads it belongs to a request.
+            var shown = row == null && known.today == null ? this : new FormContext(known.on(null), answers, null, null, derived);
+            derived.values.put(name, expression == null ? null : expression.evaluate(shown));
         }
         return derived.values.get(name);
     }
@@ -214,7 +243,7 @@ final class FormContext implements EvaluationContext {
 
     @Override
     public Object variable(String name) {
-        return null;
+        return "row".equals(name) ? known.given : null;
     }
 
     @Override

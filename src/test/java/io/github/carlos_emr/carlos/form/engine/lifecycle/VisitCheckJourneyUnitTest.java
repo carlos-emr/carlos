@@ -173,6 +173,39 @@ class VisitCheckJourneyUnitTest {
         assertThat(refusal.issues().getFirst().message()).isEqualTo("Only one of these can be chosen: Never used tobacco, Uses tobacco now.");
     }
 
+    /** Nobody can tell which of two old answers is right, so the engine neither repairs nor refuses them. */
+    @Test
+    void shouldKeepAStoredContradiction_untilTheClinicianDecides() throws FormRefusal {
+        site.existing(SamplePackage.plan(FORM), values("visitDate", "2026-03-01", "tobaccoNever", "true", "tobaccoCurrent", "true"), Map.of());
+        OpenedForm opened = site.open(FORM, "1");
+        assertThat(opened.notices()).extracting(OpenedForm.Notice::text).containsExactly("This record holds answers that exclude each other: "
+                + "Never used tobacco, Uses tobacco now. They are shown as they were recorded. Please check which one is right.");
+
+        SaveOutcome other = site.save(edit(opened.token()).set("comments", "FAKE"));
+        assertThat(other.record().answers().values()).containsEntry("tobaccoNever", Answer.YES).containsEntry("tobaccoCurrent", Answer.YES);
+
+        StoredRecord decided = site.save(edit(other.token()).set("tobaccoNever", "false")).record();
+        assertThat(decided.answers().values()).containsEntry("tobaccoNever", Answer.NO).containsEntry("tobaccoCurrent", Answer.YES);
+        assertThat(site.open(FORM, "3").notices()).isEmpty();
+    }
+
+    @Test
+    void shouldWriteNothing_whenTheFormHasNoSuchWayToSave() throws FormRefusal {
+        assertThat(site.refused(start().set("comments", "FAKE").submission("saveAndSend")).code()).isEqualTo(Code.INVALID);
+        assertThat(site.records()).isEmpty();
+    }
+
+    /** The first answer said that everything is saved. A second one must not say that of a record that is not there. */
+    @Test
+    void shouldRefuseTheRepeatedRequest_whenItsRecordIsGone() throws FormRefusal {
+        Edit edit = start().set("comments", "FAKE");
+        site.save(edit);
+        site.lose(1);
+
+        assertThat(site.refused(edit).code()).isEqualTo(Code.UNAVAILABLE);
+        assertThat(site.records()).isEmpty();
+    }
+
     @Test
     void shouldRefuseAVisitTomorrow_butNotTheOpeningDayAfterMidnight() throws FormRefusal {
         assertThat(site.refused(start().set("visitDate", "2026-03-11")).issues())
@@ -180,7 +213,10 @@ class VisitCheckJourneyUnitTest {
 
         Edit late = start().set("comments", "FAKE late visit");
         site.day("2026-03-11");
-        assertThat(text(site.save(late).record(), "visitDate")).isEqualTo("2026-03-10");
+        SaveOutcome saved = site.save(late);
+        assertThat(text(saved.record(), "visitDate")).isEqualTo("2026-03-10");
+        // The new day has begun for the clinician as well.
+        assertThat(text(site.save(edit(saved.token()).set("visitDate", "2026-03-11")).record(), "visitDate")).isEqualTo("2026-03-11");
     }
 
     @Test
