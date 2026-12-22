@@ -74,6 +74,18 @@ class EpisodeCurrentOperation extends ClinicalOperation {
         return episode;
     }
 
+    /**
+     * For a change that names its episode in a detail: with {@code episodeType} the detail that {@code withExtension} names is
+     * an episode of this patient, which must still be open.
+     */
+    static void requireOpen(WorkFlowDao episodes, OperationContext context, Input input, Map<String, String> details) throws OperationFailure {
+        var type = input.text("episodeType");
+        if (type == null) return;
+        var name = input.text("withExtension");
+        if (name == null) throw new IllegalArgumentException("episodeType needs withExtension");
+        open(episodes, context, type, details.get(name));
+    }
+
     /** The day, or null when its year cannot be meant. */
     static LocalDate usable(LocalDate day) {
         return day == null || day.getYear() < 1900 || day.getYear() > 9999 ? null : day;

@@ -245,17 +245,19 @@ The clinic's own rule for the type decides what is accepted. A reading that the 
 
 ### `prevention.append@1` (write, `_prevention` w)
 
-In: `type: text`, `status: text`, `provider: text`, `date: date`, `nextDate~: date`, `never~: boolean`, `extension.*~: text`, `=unlisted?: boolean`.
+In: `=type: text`, `status: text`, `provider: text`, `date: date`, `nextDate~: date`, `never~: boolean`, `extension.*~: text`, `=unlisted?: boolean`, `=withExtension?: text`, `=episodeType?: text`.
 One row: text `id`.
 
-`status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` with the name in `extension.providerName`. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens.
+`status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` with the name in `extension.providerName`. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens. A form that offers several types has one operation for each, with `when`.
+
+`withExtension` names a detail that must have a value. With `episodeType` this value is the `id` of an episode of that type; a prevention is not added to an episode that is closed or of another patient.
 
 ### `prevention.retire@1` (write, `_prevention` w)
 
-In: `id: text`, `=types: texts`, `=withExtension?: text`, `extensionValue?: text`.
+In: `id: text`, `=types: texts`, `=withExtension?: text`, `extensionValue?: text`, `=episodeType?: text`.
 One row: text `id`.
 
-Marks one prevention of the named types as deleted.
+Marks one prevention of the named types as deleted. With `withExtension` it must carry `extensionValue` in this detail. With `episodeType` this value is the `id` of an episode of that type; a prevention of a closed episode stays. A form whose preventions belong to an episode gives all three.
 
 ### `episode.advance@1` (write, `_form` w)
 
