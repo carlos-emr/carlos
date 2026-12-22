@@ -108,7 +108,7 @@ final class WebFixture {
         var report = json("{'title':{'text':'printTitle'},'selections':{'all':{'label':'All','sheets':['a'],'when':{'isNew':true}}}}");
         var reports = new Reports(Map.of("sheet", new Reports.Report("sheet", new Message(null, "printTitle", null, Map.of()), "fake-sheet", true, report, Map.of())),
                 json("{'plot':{}}"), Map.of());
-        var storage = new Storage(Storage.Backend.GENERIC, source, null, Map.of(), Map.of(), Map.of(), List.of(), false);
+        var storage = new Storage(source == null ? Storage.Backend.GENERIC : Storage.Backend.MAPPED, source, null, Map.of(), Map.of(), Map.of(), List.of(), false);
         return new FormPlan(id, "2026", "1.2.0", "1.0.0", "FAKE visit form", "en", null, manifest, questions, groups, pages, json("{'pages':[]}"), Map.of(),
                 registration, behaviour, storage, reports, Map.of("en", Map.of("printTitle", "Print", "form.engine.page.history", "FAKE own wording"),
                 "fr", Map.of("printTitle", "Imprimer")), alternates, Set.of(), Map.of());
