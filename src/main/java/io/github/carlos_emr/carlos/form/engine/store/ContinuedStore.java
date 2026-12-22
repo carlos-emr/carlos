@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.Optional;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -110,7 +111,7 @@ class ContinuedStore implements FormBackend {
         String source = layout.source().key();
         var original = mapped.latestId(layout, demographicNo).flatMap(id -> mapped.read(plan, layout, demographicNo, id, false, any -> true));
         var continued = revisions.latest(plan.id(), demographicNo, source).map(row -> generic.record(plan, demographicNo, row, true));
-        return java.util.stream.Stream.of(original, continued).flatMap(Optional::stream)
+        return Stream.of(original, continued).flatMap(Optional::stream)
                 .max(Comparator.comparing(StoredRecord::edited, Comparator.nullsFirst(Comparator.<LocalDateTime>naturalOrder())).thenComparing(record -> record.ref().id()));
     }
 

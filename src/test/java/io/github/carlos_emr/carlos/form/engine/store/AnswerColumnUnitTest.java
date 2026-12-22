@@ -1,0 +1,237 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.store;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
+
+import io.github.carlos_emr.carlos.form.engine.plan.Question.Type;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.Codec;
+import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerColumn.Cell;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerColumn.Unfit;
+import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
+import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Reason;
+import java.util.List;
+import java.util.Set;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+@Tag("unit")
+class AnswerColumnUnitTest {
+    private static Column text(String type, String charset, int characters, int bytes, boolean nullable) {
+        return new Column("c", type, false, nullable, false, false, false, charset, characters, bytes, 0, -1);
+    }
+
+    private static Column number(String type, boolean unsigned, int precision, int scale, boolean nullable) {
+        return new Column("c", type, unsigned, nullable, false, false, false, null, 0, 0, precision, scale);
+    }
+
+    private static final Column LATIN = text("varchar", "latin1", 10, 10, true);
+
+    private static AnswerColumn bind(Type type, Codec codec, Column column, String cleared, String unset, String... codes) throws StorageMismatch {
+        return AnswerColumn.bind(FakePlans.question("q", type, codes), FakePlans.field("q", codec, cleared, unset), column, false, 0, 0);
+    }
+
+    private static AnswerColumn child(Column column, int characters, int bytes) throws StorageMismatch {
+        return AnswerColumn.bind(FakePlans.question("q", Type.STRING), FakePlans.field("q", null, null, null), column, true, characters, bytes);
+    }
+
+    private static Reason fault(AnswerColumn column, String text) {
+        var unfit = catchThrowableOfType(Unfit.class, () -> column.write(Answer.of(text)));
+        return unfit == null ? null : unfit.reason;
+    }
+
+    private static Answer kept(String text) {
+        return new Answer(State.UNREPRESENTED, text);
+    }
+
+    @Test
+    void shouldTellNullBlankAndValueApart_onRead() throws StorageMismatch {
+        var column = bind(Type.STRING, Codec.TEXT, LATIN, null, null);
+
+        assertThat(column.read(null)).isEqualTo(Answer.NULL);
+        assertThat(column.read("")).isEqualTo(Answer.BLANK);
+        assertThat(column.read(" ")).isEqualTo(new Answer(State.VALUE, " "));
+        assertThat(column.read("null")).isEqualTo(new Answer(State.VALUE, "null"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"1,true,", "0,false,", "2,,2", "-1,,-1", "01,,01"})
+    void shouldReadFlag_onlyFromZeroAndOne(String stored, String answer, String unexpressed) throws StorageMismatch {
+        var column = bind(Type.BOOLEAN, null, number("tinyint", false, 3, 0, true), null, null);
+
+        assertThat(column.read(stored)).isEqualTo(answer != null ? Answer.of(answer) : kept(unexpressed));
+    }
+
+    @Test
+    void shouldUseDeclaredWords_forTextFlags() throws Exception {
+        var question = FakePlans.question("q", Type.BOOLEAN);
+        var strict = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "Yes", "No", null, null, null, false, Set.of(), false), LATIN, false, 0, 0);
+        var loose = AnswerColumn.bind(question, new Storage.Field("q", "c", null, List.of(), Codec.FLAG_TEXT, "Yes", "", null, null, null, true, Set.of(), false), LATIN, false, 0, 0);
+
+        assertThat(strict.read("Yes")).isEqualTo(Answer.YES);
+        assertThat(strict.read("yes")).isEqualTo(kept("yes"));
+        assertThat(strict.read("No")).isEqualTo(Answer.NO);
+        assertThat(strict.read("")).isEqualTo(Answer.BLANK);
+        assertThat(strict.write(Answer.NO)).isEqualTo(Cell.of("No"));
+        assertThat(strict.write(Answer.NULL)).isEqualTo(Cell.of("No"));
+        assertThat(loose.read("YES")).isEqualTo(Answer.YES);
+        assertThat(loose.read("")).isEqualTo(Answer.NO);
+        assertThat(loose.write(Answer.NO)).isEqualTo(Cell.of(""));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"abcdefghij,", "abcdefghijk,TOO_LONG", "\u20AC,", "\u4E2D,UNSUPPORTED_CHARACTER", "\uD83D\uDE00,UNSUPPORTED_CHARACTER"})
+    void shouldCheckTextOfLatinColumn_beforeWriting(String text, Reason reason) throws StorageMismatch {
+        assertThat(fault(bind(Type.STRING, Codec.TEXT, LATIN, null, null), text)).isEqualTo(reason);
+    }
+
+    @Test
+    void shouldCountCharactersAndBytes_forEachCharacterSet() throws StorageMismatch {
+        var wide = bind(Type.STRING, Codec.TEXT, text("varchar", "utf8mb4", 3, 12, true), null, null);
+        assertThat(fault(wide, "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00")).isNull();
+        assertThat(fault(wide, "\uD83D\uDE00\uD83D\uDE00\uD83D\uDE00a")).isEqualTo(Reason.TOO_LONG);
+        assertThat(fault(wide, "\uD83D")).isEqualTo(Reason.UNSUPPORTED_CHARACTER);
+        var three = bind(Type.STRING, Codec.TEXT, text("tinytext", "utf8mb3", 0, 255, true), null, null);
+        assertThat(fault(three, "\u4E2D".repeat(85))).isNull();
+        assertThat(fault(three, "\u4E2D".repeat(85) + "a")).isEqualTo(Reason.TOO_LONG);
+        assertThat(fault(three, "\uD83D\uDE00")).isEqualTo(Reason.UNSUPPORTED_CHARACTER);
+        var limited = child(text("varchar", "utf8mb4", 100, 400, true), 5, 8);
+        assertThat(fault(limited, "abcde")).isNull();
+        assertThat(fault(limited, "abcdef")).isEqualTo(Reason.TOO_LONG);
+        assertThat(fault(limited, "\u4E2D\u4E2D\u4E2D")).isEqualTo(Reason.TOO_LONG);
+    }
+
+    @Test
+    void shouldRefuseTrailingBlank_forFixedLengthColumn() throws StorageMismatch {
+        var column = bind(Type.STRING, Codec.TEXT, text("char", "latin1", 5, 5, true), null, null);
+
+        assertThat(fault(column, "ab ")).isEqualTo(Reason.UNSUPPORTED_CHARACTER);
+        assertThat(fault(column, " ab")).isNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"tinyint,false,127,128,-128,-129", "tinyint,true,255,256,0,-1", "smallint,false,32767,32768,-32768,-32769", "mediumint,true,16777215,16777216,0,-1",
+            "int,false,2147483647,2147483648,-2147483648,-2147483649", "bigint,true,18446744073709551615,18446744073709551616,0,-1"})
+    void shouldCheckRange_forIntegerColumn(String type, boolean unsigned, String greatest, String above, String least, String below) throws StorageMismatch {
+        var column = bind(Type.DECIMAL, Codec.INTEGER, number(type, unsigned, 0, 0, true), null, null);
+
+        assertThat(fault(column, greatest)).isNull();
+        assertThat(fault(column, least)).isNull();
+        assertThat(fault(column, above)).isEqualTo(Reason.OUT_OF_RANGE);
+        assertThat(fault(column, below)).isEqualTo(Reason.OUT_OF_RANGE);
+        assertThat(fault(column, "1.5")).isEqualTo(Reason.WRONG_TYPE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"999.99,", "-999.99,", "1.10,", "000.5,", "1.005,OUT_OF_RANGE", "1000,OUT_OF_RANGE", "1.500,", "1e2,WRONG_TYPE", "' 1',WRONG_TYPE", ".5,WRONG_TYPE"})
+    void shouldRefuseRounding_forDecimalColumn(String text, Reason reason) throws StorageMismatch {
+        assertThat(fault(bind(Type.DECIMAL, Codec.DECIMAL, number("decimal", false, 5, 2, true), null, null), text)).isEqualTo(reason);
+    }
+
+    @Test
+    void shouldRefuseLostDigits_forFloatingColumns() throws StorageMismatch {
+        var single = bind(Type.DECIMAL, Codec.DECIMAL, number("float", false, 12, -1, true), null, null);
+        var twice = bind(Type.DECIMAL, Codec.DECIMAL, number("double", false, 22, -1, true), null, null);
+
+        assertThat(fault(single, "36.6")).isNull();
+        assertThat(fault(single, "16777217")).isEqualTo(Reason.OUT_OF_RANGE);
+        assertThat(fault(twice, "16777217")).isNull();
+        assertThat(fault(twice, "0.12345678901234567890")).isEqualTo(Reason.OUT_OF_RANGE);
+        assertThat(fault(twice, "1" + "0".repeat(400))).isEqualTo(Reason.OUT_OF_RANGE);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"DATE,2024-02-29,2024-02-29,", "DATE,2023-02-29,,WRONG_TYPE", "DATE,0000-00-00,,WRONG_TYPE", "TIMESTAMP,2024-02-29,2024-02-29 00:00:00,"})
+    void shouldWriteDate_asDatabasePrintsIt(Codec codec, String text, String stored, Reason reason) throws Exception {
+        var column = bind(Type.DATE, codec, number(codec == Codec.DATE ? "date" : "datetime", false, 0, -1, true), null, null);
+
+        assertThat(fault(column, text)).isEqualTo(reason);
+        if (stored != null) {
+            assertThat(column.write(Answer.of(text))).isEqualTo(Cell.of(stored));
+            assertThat(column.read(stored)).isEqualTo(Answer.of(text));
+        }
+    }
+
+    @Test
+    void shouldKeepIncompleteDates_asTheyAreStored() throws StorageMismatch {
+        var date = bind(Type.DATE, Codec.DATE, number("date", false, 0, -1, true), null, null);
+        var moment = bind(Type.DATE, Codec.TIMESTAMP, number("datetime", false, 0, -1, true), null, null);
+        var typed = AnswerColumn.bind(FakePlans.question("q", Type.DATE), new Storage.Field("q", "c", null, List.of(), Codec.DATE_TEXT, null, null, null, null, "dd/MM/yyyy", false, Set.of(), false),
+                LATIN, false, 0, 0);
+
+        assertThat(date.read("0000-00-00")).isEqualTo(kept("0000-00-00"));
+        assertThat(date.read("2020-00-00")).isEqualTo(kept("2020-00-00"));
+        assertThat(moment.read("2020-01-02 03:04:05")).isEqualTo(kept("2020-01-02 03:04:05"));
+        assertThat(typed.read("05/06/2020")).isEqualTo(Answer.of("2020-06-05"));
+        assertThat(typed.read("5/6/2020")).isEqualTo(kept("5/6/2020"));
+        assertThat(typed.read("31/02/2020")).isEqualTo(kept("31/02/2020"));
+    }
+
+    @Test
+    void shouldKeepUnknownCode_forChoice() throws Exception {
+        var column = bind(Type.CHOICE, Codec.CODE, text("char", "latin1", 1, 1, true), null, null, "A", "B");
+
+        assertThat(column.read("A")).isEqualTo(Answer.of("A"));
+        assertThat(column.read("a")).isEqualTo(kept("a"));
+        assertThat(column.write(Answer.of("B"))).isEqualTo(Cell.of("B"));
+        assertThat(fault(column, "C")).isEqualTo(Reason.NOT_AN_OPTION);
+        assertThat(catchThrowableOfType(Unfit.class, () -> column.write(kept("a"))).reason).isEqualTo(Reason.WRONG_TYPE);
+    }
+
+    @Test
+    void shouldFollowDeclaredRule_forUnansweredQuestion() throws Exception {
+        assertThat(bind(Type.STRING, Codec.TEXT, LATIN, null, null).write(Answer.NULL)).isEqualTo(Cell.of(""));
+        assertThat(bind(Type.STRING, Codec.TEXT, LATIN, "null", "blank").write(Answer.NULL)).isEqualTo(Cell.NULL);
+        assertThat(bind(Type.STRING, Codec.TEXT, LATIN, "null", "blank").unset()).isEqualTo(Cell.of(""));
+        assertThat(bind(Type.STRING, Codec.TEXT, LATIN, null, null).unset()).isEqualTo(Cell.NULL);
+        assertThat(bind(Type.BOOLEAN, Codec.FLAG, number("tinyint", false, 3, 0, false), null, null).write(Answer.NULL)).isEqualTo(Cell.of("0"));
+        assertThat(bind(Type.DECIMAL, Codec.DECIMAL, number("decimal", false, 5, 2, true), null, null).write(Answer.BLANK)).isEqualTo(Cell.NULL);
+        assertThat(child(LATIN, 0, 0).write(Answer.NULL)).isEqualTo(Cell.ABSENT);
+        assertThat(child(LATIN, 0, 0).unset()).isEqualTo(Cell.ABSENT);
+    }
+
+    @Test
+    void shouldReportMismatch_whenColumnCannotHoldQuestion() {
+        assertThatThrownBy(() -> bind(Type.DECIMAL, null, number("decimal", false, 5, 2, false), null, null)).isInstanceOf(StorageMismatch.class);
+        assertThatThrownBy(() -> bind(Type.STRING, Codec.TEXT, number("int", false, 10, 0, true), null, null)).isInstanceOf(StorageMismatch.class);
+        assertThatThrownBy(() -> bind(Type.BOOLEAN, Codec.TEXT, LATIN, null, null)).isInstanceOf(StorageMismatch.class);
+        assertThatThrownBy(() -> bind(Type.BOOLEAN, Codec.FLAG_TEXT, LATIN, null, null)).isInstanceOf(StorageMismatch.class);
+        assertThatThrownBy(() -> bind(Type.STRING, Codec.TEXT, text("varchar", "latin1", 5, 5, false), "null", null)).isInstanceOf(StorageMismatch.class);
+        assertThatThrownBy(() -> bind(Type.DATE, Codec.DATE, number("date", false, 0, -1, true), "zero", null)).isInstanceOf(StorageMismatch.class);
+    }
+
+    @Test
+    void shouldCompareStoredText_byKindOfColumn() {
+        assertThat(AnswerColumn.stores(LATIN, "a", "a ")).isFalse();
+        assertThat(AnswerColumn.stores(LATIN, "a", "A")).isFalse();
+        assertThat(AnswerColumn.stores(LATIN, null, "")).isFalse();
+        assertThat(AnswerColumn.stores(LATIN, "", null)).isFalse();
+        assertThat(AnswerColumn.stores(number("decimal", false, 5, 2, true), "1.5", "1.50")).isTrue();
+        assertThat(AnswerColumn.stores(number("decimal", false, 5, 2, true), "1.505", "1.51")).isFalse();
+        assertThat(AnswerColumn.stores(number("datetime", false, 6, -1, true), "2020-01-02 03:04:05", "2020-01-02 03:04:05.000000")).isTrue();
+        assertThat(AnswerColumn.stores(number("datetime", false, 6, -1, true), "2020-01-02 03:04:05", "2020-01-02 03:04:05.100000")).isFalse();
+    }
+}
