@@ -27,6 +27,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 BACKUP = ROOT / "debian" / "assets" / "bin" / "carlos-emr-backup"
@@ -37,7 +38,8 @@ class TestCdsPublishedDocumentMode(unittest.TestCase):
     def test_installed_qualification_accepts_only_shared_group_readable_documents(self):
         spec = importlib.util.spec_from_file_location("packaged_cds_document_gate", ROOT / "scripts/ci/run-cds-performance.py")
         gate = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(gate)
+        with mock.patch.object(sys, "path", [str(ROOT / "scripts/ci"), *sys.path]):  # it imports its neighbours
+            spec.loader.exec_module(gate)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             document = root / "owned-synthetic-report.pdf"
