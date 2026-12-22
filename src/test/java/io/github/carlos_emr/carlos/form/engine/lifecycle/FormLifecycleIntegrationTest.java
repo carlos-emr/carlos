@@ -31,6 +31,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAvailability;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
@@ -387,11 +388,7 @@ class FormLifecycleIntegrationTest {
     void shouldFindTheSavedRecord_whenTheFormContinuesAFrozenSource() throws Exception {
         int old = legacy();
         Map<String, String> original = database.only(RECORDS, "ID = " + old);
-        var inventory = new ObjectMapper().readTree(getClass().getResourceAsStream("/native-forms/samples/inventory.json"));
-        ((ObjectNode) inventory.at("/sources/0")).put("write", "frozen");
-        database.grant(inventory);
-        FormPlan continued = compile(SamplePackage.of(FORM).set("storage", "/backend", "'continued'"), "continued");
-        site.forms.granted.put(continued.manifest(), Set.of("fakeShapes"));
+        freeze();
         assertThat(site.open(FORM, "latest").record().ref().id()).isEqualTo(old);
 
         StoredRecord fresh = site.save(edit(open(0).token()).set("edgeTop", "3").page("map")).record();
@@ -405,6 +402,52 @@ class FormLifecycleIntegrationTest {
         assertThat(open(old).token()).isNull();
         assertThat(database.only(RECORDS, "ID = " + old)).isEqualTo(original);
         assertThat(count(RECORDS)).isEqualTo(1);
+    }
+
+    private void freeze() throws Exception {
+        var inventory = new ObjectMapper().readTree(getClass().getResourceAsStream("/native-forms/samples/inventory.json"));
+        ((ObjectNode) inventory.at("/sources/0")).put("write", "frozen");
+        database.grant(inventory);
+        FormPlan continued = compile(SamplePackage.of(FORM).set("storage", "/backend", "'continued'"), "continued");
+        site.forms.granted.put(continued.manifest(), Set.of("fakeShapes"));
+    }
+
+    /**
+     * The structured forms of earlier CARLOS releases wrote complete rows, and ledger rows that name their own packages. This engine has never
+     * saved with those and nobody can install them, but the rows open and are continued like all others of the source.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"append", "frozen"})
+    void shouldOpenListAndContinueRecord_ofAPackageThatNobodyHas(String write) throws Exception {
+        int first = legacy();
+        int second = legacy();
+        for (int[] record : new int[][] {{first, 0}, {second, first}}) {
+            database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser) "
+                    + "VALUES (?, ?, ?, 'shape-map', 'first', UNHEX(REPEAT('7f', 32)), 'MOUNTED', 11, '101', ?, ?, UNHEX(REPEAT('ab', 32)), '101')", RECORDS, PATIENT, record[0], UUID.randomUUID().toString(), record[1]);
+        }
+        if (write.equals("frozen")) freeze();
+        var before = List.of(database.bytes(RECORDS, "ID <= " + second + " ORDER BY ID"), database.bytes(MARKS, "shape_id <= " + second + " ORDER BY id"),
+                database.bytes(CELLS, "shape_id <= " + second + " ORDER BY id"), database.bytes("native_form_ledger", "record_id = " + first + " OR record_id = " + second));
+
+        assertThat(chart()).containsExactly(second + " true", first + " false");
+        assertThat(site.open(FORM, "latest").record().ref().id()).isEqualTo(second);
+        assertThat(open(first).record().answers()).isEqualTo(open(second).record().answers());
+        OpenedForm opened = open(second);
+        StoredRecord saved = site.save(edit(opened.token()).set("remark", "FAKE \u20AC")).record();
+
+        var expected = new LinkedHashMap<>(opened.record().answers().values());
+        expected.put("remark", Answer.of("FAKE \u20AC"));
+        assertThat(saved.answers().values()).isEqualTo(expected);
+        assertThat(open(saved.ref().id()).record().answers()).isEqualTo(saved.answers());
+        assertThat(chart()).containsExactly(saved.ref().id() + " true", second + " false", first + " false");
+        assertThat(List.of(database.bytes(RECORDS, "ID <= " + second + " ORDER BY ID"), database.bytes(MARKS, "shape_id <= " + second + " ORDER BY id"),
+                database.bytes(CELLS, "shape_id <= " + second + " ORDER BY id"), database.bytes("native_form_ledger", "record_id = " + first + " OR record_id = " + second))).isEqualTo(before);
+    }
+
+    /** Number of each record that the chart can open, and whether it is the latest. */
+    private List<String> chart() {
+        return site.forms.history(new FormAvailability(site.forms, database.backends()), database.directory()).chart(site.user, PATIENT).records().stream()
+                .filter(entry -> entry.problem() == null).map(entry -> entry.ref().id() + " " + entry.latest()).toList();
     }
 
     /** As on two servers: two sessions share nothing but the database. */

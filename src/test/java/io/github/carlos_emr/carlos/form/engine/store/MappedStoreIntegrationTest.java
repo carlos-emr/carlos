@@ -25,6 +25,7 @@ import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PROVID
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -846,6 +847,52 @@ class MappedStoreIntegrationTest {
         database.grant(inventory);
         return FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/children/texts", "{'kind':'cells','owner':'form_id','patient':'demographic_no','match':{'form_class':'Rourke2017'},"
                 + "'key':['note_key'],'value':'note_text','author':'lastUpdateUser','edited':'lastUpdateDate','optional':true}").set("storage", "/fields/remark", "{'child':'texts','key':['p3_immunization'],'codec':'text'}"), directory);
+    }
+
+    /** An older release of a package can meet a relation that the site has described since. */
+    @Test
+    void shouldShowAndCopyRows_ofARelationThatThePackageDoesNotKnow() {
+        FormPlan plan = marks("'form_class':'Other'");
+        int id = legacyShape(PATIENT);
+        for (Object[] row : new Object[][] {{"Other", "FAKE far", 3}, {"Other", "FAKE far", null}, {"Third", "FAKE foreign", 4}}) {
+            database.sql("INSERT INTO formFakeShapeMarks (shape_id, form_class, field_name, val) VALUES (?, ?, ?, ?)", id, row[0], row[1], row[2]);
+        }
+        var base = read(plan, id);
+        assertThat(base.undisplayed()).filteredOn(value -> value.column().startsWith("extra")).extracting(StoredRecord.Undisplayed::column, StoredRecord.Undisplayed::text)
+                .containsExactly(tuple("extra[1].field_name", "circle"), tuple("extra[1].val", "1"), tuple("extra[2].field_name", "FAKE far"), tuple("extra[2].val", "3"), tuple("extra[3].field_name", "FAKE far"));
+
+        var saved = save(plan, base, Map.of("remark", Answer.of("new")), VERSION);
+
+        String marks = "SELECT CONCAT_WS('|', form_class, field_name, COALESCE(val, '-')) AS mark FROM formFakeShapeMarks WHERE shape_id = ? AND form_class <> 'Third' ORDER BY id";
+        assertThat(database.rows(marks, saved.ref().id())).isEqualTo(database.rows(marks, id)).hasSize(7);
+        assertThat(database.one("SELECT COUNT(*) FROM formFakeShapeMarks WHERE shape_id = ? AND form_class = 'Third'", saved.ref().id())).isEqualTo("0");
+        database.sql("UPDATE formFakeShapeMarks SET val = 9 WHERE shape_id = ? AND form_class = 'Other' LIMIT 1", id);
+        assertThat(refusal(plan, base, Map.of("remark", Answer.of("other"))).code()).isEqualTo(Code.ALTERED);
+        assertThat(save(plan, null, Map.of("remark", Answer.of("first")), VERSION).undisplayed()).noneMatch(value -> value.column().startsWith("extra"));
+    }
+
+    @Test
+    void shouldCopyRowsOnce_whenTwoRelationsHaveThem() {
+        FormPlan covered = marks("'form_class':'FakeShapes','field_name':'circle'");
+        var base = read(covered, legacyShape(PATIENT));
+
+        var saved = save(covered, base, Map.of("remark", Answer.of("new")), VERSION);
+
+        String count = "SELECT COUNT(*) FROM formFakeShapeMarks WHERE form_class = 'FakeShapes' AND shape_id = ?";
+        assertThat(database.one(count, saved.ref().id())).isEqualTo(database.one(count, base.ref().id())).isEqualTo("4");
+        // Here nobody knows which rows the package has no place for.
+        FormPlan partly = marks("");
+        assertThat(catchThrowableOfType(StorageMismatch.class, () -> database.mapped.verifyReadable(partly)).reason()).isEqualTo(StorageMismatch.Reason.NOT_GRANTED);
+    }
+
+    /** The site grants the relation of the marks once more, for rows with this match. */
+    private FormPlan marks(String match) {
+        FormPlan plan = shapes();
+        database.grant(SamplePackage.parse("""
+                {'format':1,'sources':[{'key':'fakeShapes','label':'FAKE','names':['FakeShapes'],'write':'append','relations':{
+                 'record':{'table':'formFakeShapes','id':'ID','patient':'demographic_no','created':'formCreated','edited':'formEdited','author':'provider_no'},
+                 'extra':{'table':'formFakeShapeMarks','owner':'shape_id','match':{%s}}}}]}""".formatted(match)));
+        return plan;
     }
 
     private void note(String form, int patient, int record, String key, String text) {

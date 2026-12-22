@@ -307,7 +307,9 @@ class RecordDirectoryDao implements RecordDirectory {
     @Override
     public Map<String, Usage> releaseUsage() {
         var usage = new LinkedHashMap<String, Usage>();
-        jdbc.read(() -> jdbc.sql("SELECT LOWER(HEX(manifest_sha256)), COUNT(*), CAST(MAX(created_at) AS CHAR) FROM native_form_ledger GROUP BY manifest_sha256")
+        jdbc.read(() -> jdbc.sql("""
+                SELECT LOWER(HEX(l.manifest_sha256)), COUNT(*), CAST(MAX(l.created_at) AS CHAR)
+                  FROM native_form_ledger l JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256 GROUP BY l.manifest_sha256""")
                 .query((row, index) -> Map.entry(row.getString(1), new Usage(row.getLong(2), AnswerText.moment(row.getString(3))))).list())
                 .forEach(release -> usage.put(release.getKey(), release.getValue()));
         return usage;
