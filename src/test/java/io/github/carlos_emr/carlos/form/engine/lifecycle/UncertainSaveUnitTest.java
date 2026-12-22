@@ -127,7 +127,7 @@ class UncertainSaveUnitTest {
 
         FormRefusal refusal = catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(site.user, again, edit.request()));
         assertThat(refusal.code()).isEqualTo(Code.CONFLICT);
-        assertThat(refusal.getMessage()).startsWith("An earlier attempt of this save was carried out.");
+        assertThat(refusal.getMessage()).startsWith("This was already saved by an earlier attempt.");
         // Somebody else learns nothing, also when only the account or only the provider is another one, and neither does a request that was never saved.
         for (var other : OTHERS) {
             assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(other, again, edit.request())).code()).isEqualTo(Code.INVALID);
@@ -200,7 +200,7 @@ class UncertainSaveUnitTest {
         FormRefusal refusal = catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.invoke(site.user, again, token, "tell", Map.of(), receipt));
 
         assertThat(refusal.code()).isEqualTo(Code.CONFLICT);
-        assertThat(refusal.getMessage()).startsWith("An earlier attempt of this step was carried out.");
+        assertThat(refusal.getMessage()).startsWith("This step was already carried out by an earlier attempt.");
         assertThat(site.chart()).hasSize(1);
         // Somebody else learns nothing, and neither does a request that was never carried out.
         for (var other : OTHERS) {

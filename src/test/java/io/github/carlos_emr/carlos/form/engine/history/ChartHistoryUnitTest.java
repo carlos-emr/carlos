@@ -104,7 +104,7 @@ class ChartHistoryUnitTest {
             site.row("a", 3, "2020-01-03");
             site.user.setLocale(Locale.CANADA_FRENCH);
 
-            assertThat(site.chart().records().getFirst().problem().clinical()).contains("Le dossier enregistr\u00e9 est conserv\u00e9");
+            assertThat(site.chart().records().getFirst().problem().clinical()).contains("La fiche enregistrée est conservée");
         }
 
         @Test

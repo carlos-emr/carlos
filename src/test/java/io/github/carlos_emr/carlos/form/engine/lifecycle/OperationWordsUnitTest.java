@@ -101,7 +101,7 @@ class OperationWordsUnitTest {
         refuse("measurementUnit", "FAKE weight", List.of(Remark.of("quoted", "in lbs"), Remark.of("noUnit")), Remark.of("quoted", "in kg"));
         assertThat(site.refused(changed()).getMessage()).startsWith("This clinic measures FAKE weight like this: \"in lbs\", without a measuring instruction. This form gives it like this: \"in kg\". It was not entered,");
         site.user.setLocale(Locale.CANADA_FRENCH);
-        assertThat(site.refused(changed()).getMessage()).contains("«\u00a0in lbs\u00a0», sans unité. Ce formulaire");
+        assertThat(site.refused(changed()).getMessage()).contains("«\u00a0in lbs\u00a0», sans directives de prise de mesures. Ce formulaire");
     }
 
     @Test
@@ -131,7 +131,7 @@ class OperationWordsUnitTest {
         last.behaviour = (_, _) -> OperationResult.ok(List.of(), List.of(Remark.of("withheld"), Remark.of("measurementOtherMore", 2)));
         assertThat(site.open(FORM, "new").results().get("last").message()).isEqualTo("Some entries of the chart are not shown, because you are not allowed to read them. More remarks of this kind: 2.");
         site.user.setLocale(Locale.CANADA_FRENCH);
-        assertThat(site.open(FORM, "new").results().get("last").message()).startsWith("Certaines inscriptions au dossier ne sont pas affichées").endsWith("Autres mesures dans le même cas\u00a0: 2.");
+        assertThat(site.open(FORM, "new").results().get("last").message()).startsWith("Certaines inscriptions au dossier ne sont pas affichées").endsWith("Nombre d'autres remarques de ce genre\u00a0: 2.");
     }
 
     /** The package shows the remark beside the value, so it is a text of the form. The stored text of an unknown status is none of ours. */
