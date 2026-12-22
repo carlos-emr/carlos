@@ -405,7 +405,7 @@
         <table cellpadding="0" cellspacing="0" width="100%" border="0">
             <tr valign="top">
                 <td align="center"><fmt:message key='encounter.formRourke1.formBirhtRemarks'/><br>
-                    <textarea wrap="physical" id="c_birthRemarks" name="c_birthRemarks"
+                    <textarea id="c_birthRemarks" name="c_birthRemarks"
                               rows="2" cols="17"><%= props.getProperty("c_birthRemarks", "") %></textarea>
                 </td>
                 <td nowrap align="center"><fmt:message key='encounter.formRourke1.formRiksFactors'/><br>
@@ -521,7 +521,7 @@
                                           name="p1_pConcern1w" style="width: 100%" cols="10"
                                           rows="5"><%= props.getProperty("p1_pConcern1w", "") %></textarea>
                 </td>
-                <td colspan="3"><textarea wrap="physical" id="p1_pConcern2w"
+                <td colspan="3"><textarea id="p1_pConcern2w"
                                           name="p1_pConcern2w" style="width: 100%" cols="10"
                                           rows="5"><%= props.getProperty("p1_pConcern2w", "") %></textarea>
                 </td>
