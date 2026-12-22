@@ -444,6 +444,27 @@ class FormLifecycleIntegrationTest {
                 database.bytes(CELLS, "shape_id <= " + second + " ORDER BY id"), database.bytes("native_form_ledger", "record_id = " + first + " OR record_id = " + second))).isEqualTo(before);
     }
 
+    /** The kept answers were given to the words of the earlier program. An edit of another answer must not put them under the words of today. */
+    @Test
+    void shouldKeepTheWordsOfTheFirstRevision_afterEachEdit() throws Exception {
+        FormPlan plan = site.forms.active.get(FORM);
+        String earlier = "FAKE words of the earlier program";
+        FormPlan alternate = new FormPlan(plan.id(), plan.edition(), plan.release(), plan.specification(), earlier, plan.language(), plan.region(), plan.manifest(), plan.questions(), plan.groups(),
+                plan.pages(), plan.layout(), plan.layoutExpressions(), plan.registration(), plan.behaviour(), plan.storage(), plan.reports(), plan.locales(), Map.of(), plan.operations(), plan.assets());
+        site.install(EditorAccessUnitTest.with(plan, alternate, "unknown"));
+
+        int record = legacy();
+        for (String remark : List.of("FAKE one", "FAKE two")) {
+            OpenedForm opened = open(record);
+            assertThat(opened.plan().title()).isEqualTo(earlier);
+            record = site.save(edit(opened.token()).set("remark", remark)).record().ref().id();
+        }
+        assertThat(open(record).plan().title()).isEqualTo(earlier);
+        // A new record has the words of today, and keeps them.
+        assertThat(open(0).plan().title()).isEqualTo(plan.title()).isNotEqualTo(earlier);
+        assertThat(open(order().record().ref().id()).plan().title()).isEqualTo(plan.title());
+    }
+
     /** Number of each record that the chart can open, and whether it is the latest. */
     private List<String> chart() {
         return site.forms.history(new FormAvailability(site.forms, database.backends()), database.directory()).chart(site.user, PATIENT).records().stream()
