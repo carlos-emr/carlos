@@ -35,54 +35,138 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 const {installAgent} = require('./page-agent');
 const {Database} = require('./database');
+const {STYLES, measure, identity} = require('./measure');
 
 const LOCAL = new Set(['127.0.0.1', 'localhost']);
 const WIDTH = 1280;
 const MAX_STEPS = 12;
+const PATIENCE = Number(process.env.NF_ACCEPTANCE_PATIENCE) || 1;   // a busy machine needs longer waits; they never change a result, only a case that would be blocked
 const MARGIN = {top: '0.4in', bottom: '0.4in', left: '0.4in', right: '0.4in'};   // Chrome's default
-const settle = (page, limit = 2500) => Promise.race([page.waitForLoadState('networkidle').catch(() => {}), new Promise(done => setTimeout(done, limit))]);
+const settle = (page, limit = 2500 * PATIENCE) => Promise.race([page.waitForLoadState('networkidle').catch(() => {}), new Promise(done => setTimeout(done, limit))]);
 const file = name => name.replace(/[^A-Za-z0-9.-]+/g, '-');
 
 class View {
     constructor(program, page, workflow, patient) {
-        Object.assign(this, {program, page, workflow, patient, dialogs: [], popups: []});
+        Object.assign(this, {program, page, workflow, patient, dialogs: [], popups: [], names: program.names(workflow)});
         page.on('dialog', dialog => { this.dialogs.push(`${dialog.type()}: ${dialog.message()}`); return dialog.accept().catch(() => {}); });
         page.on('popup', popup => this.popups.push(popup));
     }
     agent(method, ...args) { return this.page.evaluate(([name, values]) => window.nfAgent[name](...values), [method, args]); }
-    controls() { return this.agent('controls'); }
-    state() { return this.agent('state'); }
+
+    /** The common name of a control of this page. The programs spell a few names with other capital letters. */
+    rename(key) { const [, name, number = ''] = /^(.*?)(#\d+)?$/.exec(key); return (this.names(name) || name) + number; }
+    /** The controls under their common names, and in `own` the way back to those of the page. */
+    async controls() {
+        this.own = new Map();
+        return this.dated((await this.agent('controls')).map(control => {
+            const common = this.rename(control.key), key = this.own.has(common) ? control.key : common;
+            this.own.set(key, control);
+            return this.asOriginal({...control, key, name: this.rename(control.name)});
+        }));
+    }
+    asOriginal(control) { return control; }
+    /** Dates that the page only checks in its script get their format from the worklist, by the original name. */
+    dated(controls) {
+        const {dates, dateFormat} = this.workflow.rules || {}, isDate = dates && new RegExp(`^(?:${dates})$`);
+        return controls.map(c => isDate && !c.dateFormat && c.type === 'text' && isDate.test(c.name) ? {...c, dateFormat} : c);
+    }
+    async state() {
+        if (!this.own) await this.controls();
+        const state = await this.agent('state');
+        return Object.fromEntries([...this.own].filter(([, c]) => c.key in state).map(([key, c]) => [key, this.shownAs(c, state[c.key])]));
+    }
     async fill(values) {
-        const refused = await this.agent('fill', values);
+        if (!this.own) await this.controls();
+        const wanted = Object.entries(values).filter(([key]) => this.own.has(key)).map(([key, value]) => [key, this.own.get(key), value]);
+        const refused = await this.agent('fill', Object.fromEntries(wanted.map(([, control, value]) => [control.key, this.enteredAs(control, value)])));
         await Promise.all(this.popups.splice(0).map(popup => popup.close().catch(() => {})));
-        return refused;
+        return Object.fromEntries(wanted.filter(([, control]) => control.key in refused).map(([key, control]) => [key, refused[control.key]]));
+    }
+    shownAs(control, value) { return value; }
+    enteredAs(control, value) { return value; }
+
+    async messages() { return (await this.agent('messages').catch(() => [])).map(text => `message: ${text}`); }
+
+    /** Types a text with the keyboard. What a box does not take, it does not take. */
+    async type(key, text) {
+        if (!this.own) await this.controls();
+        if (!await this.agent('mark', this.own.get(key)?.key || key)) throw new Error(`the page has no control ${key}`);
+        const box = this.page.locator('[data-nf-typed]');
+        if (!await box.isEditable()) throw new Error(`${key} cannot be typed into`);
+        await box.click();
+        await box.press('Control+a');
+        await box.press('Delete');
+        await box.pressSequentially(text);
+        await box.press('Tab');
     }
 
-    /** Presses Save as a person would. No id means that the program did not store anything; the dialogs then say why. */
-    async save() {
+    /** Presses the first button with this wording and leaves the answer, a new window or a document, time to arrive. */
+    async use(wording) {
+        const [button] = await this.agent('buttons', wording);
+        if (!button) throw new Error(`the page has no button ${wording}`);
+        const before = this.popups.length;
+        await this.agent('press', button.index).catch(() => {});
+        for (let waited = 0; this.popups.length === before && waited < 3000; waited += 100) await new Promise(done => setTimeout(done, 100));
+        await Promise.all(this.popups.slice(before).map(popup => settle(popup)));
+    }
+
+    /**
+     * Presses Save, or the button with the given wording, as a person would. No id means that the program did not store anything; the dialogs
+     * then say why, and `elsewhere` names the addresses to which the page went instead.
+     */
+    async save(wording = this.workflow.save || this.program.saveWording) {
         const {db, table} = await this.program.storage(this.workflow);
         const before = db.ids(table, this.patient).at(-1) || 0, from = this.dialogs.length;
-        const [button] = await this.agent('buttons', this.program.saveWording);
-        if (!button) return {id: null, reason: 'the page has no visible Save button', dialogs: []};
-        const sent = this.page.waitForRequest(r => this.program.isSave(r), {timeout: 60000}).catch(() => null);
-        const pressed = this.agent('press', button.index).catch(() => {});
-        const request = await Promise.race([sent, pressed.then(() => new Promise(done => setTimeout(() => done(null), this.program.saveTimeout)))]);
-        const result = {id: null, dialogs: this.dialogs.slice(from)};
-        if (!request) return {...result, reason: 'nothing was sent', focused: await this.agent('focused').catch(() => null)};
+        const [button] = await this.agent('buttons', wording);
+        if (!button) {
+            const [waiting] = await this.agent('buttons', wording, true);
+            return {id: null, unchanged: Boolean(waiting), reason: waiting ? 'Save is disabled as long as nothing is changed' : 'the page has no visible Save button', dialogs: [], messages: await this.messages()};
+        }
+        const posts = [], note = r => { if (r.isNavigationRequest() && r.method() === 'POST') posts.push(r); };
+        this.page.context().on('request', note);
+        try {
+            const {request, ...result} = await this.press(button, before, from), elsewhere = posts.filter(r => r !== request).map(r => new URL(r.url()).pathname);
+            return {...result, ...elsewhere.length && {elsewhere}};
+        } finally { this.page.context().off('request', note); }
+    }
+
+    async press(button, before, from) {
+        const {db, table} = await this.program.storage(this.workflow);
+        const sent = this.page.waitForRequest(r => this.program.isSave(r), {timeout: 60000 * PATIENCE}).catch(() => null);
+        let request = null;
+        sent.then(r => { request = r; });
+        await this.agent('press', button.index).catch(() => {});
+        // An alert without a request is a refusal; nothing more will come.
+        const refused = () => this.dialogs.slice(from).some(text => text.startsWith('alert'));
+        for (let waited = 0; !request && waited < (refused() ? 800 : this.program.saveTimeout * PATIENCE); waited += 50) await new Promise(done => setTimeout(done, 50));
+        const result = {id: null, request, dialogs: this.dialogs.slice(from)};
+        if (!request) return {...result, messages: await this.messages(), reason: 'nothing was sent', focused: await this.agent('focused').then(name => name && this.rename(name)).catch(() => null)};
         const response = await request.response();
         result.status = response ? response.status() : null;
-        result.posted = this.program.postedNames(request, this.workflow);
+        result.posted = this.program.postedNames(request).map(name => this.rename(name));
         await this.page.waitForLoadState('load').catch(() => {});
         const added = db.ids(table, this.patient).filter(id => id > before);
         result.id = added.at(-1) || null;
         if (added.length > 1) result.added = added;
-        if (!result.id) result.reason = `HTTP ${result.status} and no new row`;
+        if (!result.id) Object.assign(result, {reason: `HTTP ${result.status} and no new row`, messages: await this.messages()});
         return result;
     }
 
-    /** Pictures of the whole page; a page that shows its questions step by step is captured once per step. */
-    async shoot(folder, name) {
-        const files = [], address = this.page.url();
+    /** Heading, questions and words of the page and, if wanted, the size, font and colours of every control and cell. */
+    async look(measured) {
+        const root = this.page.locator(this.program.sheet).first();
+        const same = await root.evaluate(identity), sizes = measured && await root.evaluate(measure, STYLES);
+        return {url: this.page.url().replace(this.program.site.url, ''), ...same, questions: [...new Set(same.questions.map(name => this.rename(name)))],
+            ...sizes, ...sizes && {controls: sizes.controls.map(entry => ({...entry, name: this.rename(entry.name)}))}};
+    }
+
+    /** Pictures of the whole page; a page that shows its questions step by step is captured once per step. What the page is goes beside the picture. */
+    async shoot(folder, name, measured = false) {
+        // The Rourke guides of original CARLOS show one of four pages at a time and have a tab that shows them all.
+        const whole = this.page.locator('#tab-list a[href="#tab-all"]');
+        if (await whole.count()) await whole.first().click();
+        const files = [path.join(folder, `${file(name)}.look.json`)], address = this.page.url();
+        fs.writeFileSync(files[0], JSON.stringify(await this.look(measured)) + '\n');
         for (let step = 1; step <= MAX_STEPS; step++) {
             const target = path.join(folder, `${file(name)}${step > 1 ? `-step${step}` : ''}.png`);
             await this.page.screenshot({path: target, fullPage: true, animations: 'disabled', caret: 'hide'});
@@ -103,7 +187,7 @@ class View {
         const intercept = async route => {
             if (!(route.request().isNavigationRequest() || this.program.isReport(route.request())) || !LOCAL.has(new URL(route.request().url()).hostname)) return route.fallback();
             busy++;
-            const response = await route.fetch({timeout: 90000}).catch(error => ({error}));
+            const response = await route.fetch({timeout: 90000 * PATIENCE}).catch(error => ({error}));
             busy--;
             if (response.error) { received = {failed: response.error.message.split('\n')[0]}; return route.abort(); }
             const body = await response.body();
@@ -121,7 +205,9 @@ class View {
                 const target = path.join(folder, `${file(name)}-${n + 1}-${file(button.text.toLowerCase())}.pdf`);
                 await view.agent('press', button.index).catch(() => {});
                 let kind = null, paper = null;
-                for (let waited = 0; !kind && (waited < 8000 || busy && waited < 100000); waited += 250) {
+                await new Promise(done => setTimeout(done, 700));
+                const asked = await view.agent('printDialog').catch(() => false);
+                for (let waited = 0; !kind && (waited < 8000 * PATIENCE || busy && waited < 100000 * PATIENCE); waited += 250) {
                     await new Promise(done => setTimeout(done, 250));
                     if (received) kind = received.failed ? 'failed' : 'program PDF';
                     else {
@@ -132,7 +218,9 @@ class View {
                 }
                 if (kind === 'program PDF') fs.writeFileSync(target, received.body);
                 else if (kind === 'browser print') await paper.pdf({path: target, format: 'Letter', printBackground: true, preferCSSPageSize: true, margin: MARGIN});
-                files.push({button: button.text, does: button.does, kind: kind || 'nothing printed', reason: received && received.failed || undefined,
+                files.push({button: button.text, does: button.does, kind: kind || 'nothing printed', asked: asked || undefined, reason: received && received.failed || undefined,
+                    styles: kind === 'browser print' ? await paper.evaluate(() => window.nfAgent.printStyles()).catch(() => undefined) : undefined,
+                    alsoSends: kind === 'browser print' ? await paper.evaluate(() => window.nfAgent.sentAfterPrint).catch(() => undefined) : undefined,
                     path: kind && kind !== 'failed' ? target : undefined, dialogs: view.dialogs.slice()});
                 await Promise.all(view.popups.splice(0).map(popup => popup.close().catch(() => {})));
                 if (view !== this) await view.close();
@@ -150,7 +238,7 @@ class View {
 class WebProgram {
     constructor(id, config, region) {
         Object.assign(this, {id, config, region, site: config.regions[region], version: config.version, sourceMode: 'browser',
-            saveWording: '^\\s*save\\s*$', printWording: 'print|pdf', saveTimeout: 5000, blocked: [], errors: [], failures: []});
+            saveWording: '^\\s*save\\s*$', printWording: 'print|pdf', saveTimeout: 5000, sheet: 'body', blocked: [], errors: [], failures: []});
         if (!this.site) throw new Error(`${id} has no ${region} installation`);
         if (!LOCAL.has(new URL(this.site.url).hostname)) throw new Error(`${this.site.url} is not on this machine`);
         this.db = new Database(this.site.database);
@@ -171,8 +259,8 @@ class WebProgram {
         this.settings = this.readSettings();
         this.browser = await chromium.launch({headless: true});
         this.context = await this.browser.newContext({viewport: {width: WIDTH, height: 1000}, deviceScaleFactor: 1, locale: 'en-CA', timezoneId: 'UTC', colorScheme: 'light'});
-        this.context.setDefaultTimeout(60000);   // the first request compiles the page
-        await this.context.addInitScript(installAgent);
+        this.context.setDefaultTimeout(60000 * PATIENCE);   // the first request compiles the page
+        await this.context.addInitScript(installAgent, this.saveWording);
         await this.context.route(url => !LOCAL.has(url.hostname) && /^(https?|wss?):$/.test(url.protocol),
             route => { this.blocked.push(new URL(route.request().url()).origin); return route.abort(); });
         this.context.on('weberror', e => this.errors.push(e.error().message));
@@ -195,6 +283,11 @@ class WebProgram {
         const tab = await this.context.newPage(), view = this.view(tab, workflow, patient);
         const response = await tab.goto(url, {waitUntil: 'load'});
         await settle(tab);
+        // Some questionnaires open with their instructions; the questions and Save come with a link.
+        for (const step of workflow.opens || []) {
+            const link = tab.locator(`a[href*="${step}"]`).first();
+            if (await link.count()) await link.click({timeout: 10000 * PATIENCE});
+        }
         view.opened = {record, page, query};
         view.status = response.status();
         view.url = tab.url();
@@ -211,12 +304,17 @@ class WebProgram {
         if (!table) return `encounterForm has no row named "${workflow.label}"`;
         return Object.keys(this.db.columns(table)).length ? null : `the database has no table ${table}`;
     }
+    /** Common name of a control: that of its column, which every program has, when only capital letters differ. */
+    names(workflow) {
+        const table = workflow.table || this.registered(workflow)?.t, columns = new Map(Object.keys(table ? this.db.columns(table) : {}).map(name => [name.toLowerCase(), name]));
+        return name => columns.get(name.toLowerCase());
+    }
     async storage(workflow) { return {db: this.db, table: workflow.table || this.registered(workflow).t}; }
 
     savedRow(workflow, id) {
         const table = workflow.table || this.registered(workflow).t;
         return {id, table, aliases: workflow.columns, columns: this.db.columns(table), row: this.db.row(table, id), children: (workflow.children || [])
-            .map(child => ({table: child.table, type: this.db.columns(child.table)[child.value], values: this.db.child(child, id)})).filter(c => c.type)};
+            .filter(child => this.db.columns(child.table)[child.value]).map(child => ({table: child.table, type: this.db.columns(child.table)[child.value], values: this.db.child(child, id)}))};
     }
 
     /** A document that is not requested by opening an address. */

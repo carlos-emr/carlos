@@ -248,7 +248,8 @@ public class ReportBuilder {
             List<Prevention> prev = getPreventionData(loggedInInfo, preventionSearchConfig, demographicNo);
             Date asOf = preventionSearchConfig.getAsOfDate() == null
                     ? searchConfig.getAgeAsOf() : preventionSearchConfig.getAsOfDate();
-            List<Prevention> noFutureItem = removeFutureItems(prev, asOf);
+            // An entry that does not say whether it was given is no information: neither a dose nor a refusal.
+            List<Prevention> noFutureItem = removeFutureItems(prev, asOf).stream().filter(event -> !event.lacksOutcome()).toList();
 
             if (!noFutureItem.isEmpty()) {
                 noPreventionsFound = false;

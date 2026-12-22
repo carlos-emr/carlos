@@ -498,6 +498,28 @@ jobs:
             -Dtest.coverageDirectory=target/coverage-mariadb/bc-flyway
           docker exec carlos-tomcat-dev test -s target/coverage-mariadb/bc-flyway/jacoco.xml
 
+      # The release plan names the classes and cases. See scripts/ci/native-form-databases.py.
+      - name: Verify native form storage against new Ontario and BC databases
+        if: always()
+        run: |
+          docker exec -e CARLOS_TEST_MARIADB_URL=jdbc:mariadb://host.docker.internal:3306/ carlos-tomcat-dev bash -ec '
+            export PATH="/workspace/.github/actions/dev-container/bin:$PATH"
+            status=0
+            for province in on bc; do
+              python3 scripts/ci/native-form-databases.py run "$province" "target/native-form-databases/$province" \
+                --compiled --verify-later || status=1
+            done
+            exit "$status"
+          '
+          # The build container has no parser that is safe for reports.
+          python3 -m venv "$RUNNER_TEMP/native-form-venv"
+          "$RUNNER_TEMP/native-form-venv/bin/python" -m pip install \
+            --disable-pip-version-check --require-hashes -r scripts/ci/requirements.txt
+          for province in on bc; do
+            "$RUNNER_TEMP/native-form-venv/bin/python" scripts/ci/native-form-databases.py verify \
+              "$province" "target/native-form-databases/$province"
+          done
+
       - name: Verify DAO integration with packaged legacy JDBC URLs
         run: |
           docker exec -e CARLOS_TEST_MARIADB_DAO=true -e CARLOS_TEST_MARIADB_SCHEMA=flyway \

@@ -27,7 +27,10 @@ import io.github.carlos_emr.carlos.encounter.oscarMeasurements.data.MeasurementT
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +44,7 @@ class MeasurementRules {
     private static final Pattern DECIMAL = Pattern.compile("[-+]?(?:[0-9]+(?:[.][0-9]+)?|[.][0-9]+)");
     private static final Pattern PRESSURE = Pattern.compile("([0-9]{1,3})/([0-9]{1,3})");
     private static final int LONGEST = 255;
+    private static final String ID = "[0-9]{1,9}";
 
     private final MeasurementTypeDao types;
     private final ValidationsDao rules;
@@ -63,20 +67,48 @@ class MeasurementRules {
         };
     }
 
-    /** @throws OperationFailure when the clinic has no such type, or the type alone does not say which instruction is meant */
-    MeasurementType type(String type, String instruction) throws OperationFailure {
-        var found = instruction == null ? types.findByType(type) : types.findByTypeAndMeasuringInstruction(type, instruction);
-        var matching = found.stream().filter(each -> type.equalsIgnoreCase(each.getType())
-                && (instruction == null || instruction.equalsIgnoreCase(each.getMeasuringInstruction()))).toList();
-        if (matching.isEmpty()) throw new OperationFailure("The clinic has no measurement " + type + ". Nothing was saved.");
-        if (matching.stream().map(each -> Objects.requireNonNullElse(each.getMeasuringInstruction(), "") + "\n" + each.getValidation()).distinct().count() > 1) {
-            throw new OperationFailure("The clinic has more than one measurement " + type + ". Nothing was saved.");
+    /**
+     * What the clinic has of a measurement, oldest first. The instruction tells the unit, so no other one is taken instead.
+     *
+     * @throws OperationFailure when there is none, with what the clinic has instead
+     */
+    List<MeasurementType> types(MeasurementRead.Wanted wanted) throws OperationFailure {
+        var found = ofType(wanted);
+        if (found.isEmpty()) throw new OperationFailure("The clinic has no measurement " + wanted.type() + ". Nothing was saved.");
+        for (var instruction : wanted.instructions()) {
+            var matching = found.stream().filter(each -> MeasurementRead.isSame(instruction, each.getMeasuringInstruction())).sorted(Comparator.comparing(MeasurementType::getId)).toList();
+            if (!matching.isEmpty()) return matching;
         }
-        return matching.stream().min(Comparator.comparing(MeasurementType::getId)).orElseThrow();
+        var type = found.getFirst().getType();
+        var name = Row.blankToNull(found.getFirst().getTypeDisplayName());
+        throw new OperationFailure("The clinic measures " + (name == null || name.equalsIgnoreCase(type) ? type : name + " (" + type + ")") + ' '
+                + MeasurementRead.quoted(found.stream().map(MeasurementType::getMeasuringInstruction)) + ", but this form gives it "
+                + MeasurementRead.quoted(wanted.instructions().getFirst()) + ". Nothing was saved, because the value could be read in the wrong unit.");
     }
 
-    boolean has(MeasurementType measurement) {
-        return !types.findByTypeAndMeasuringInstruction(measurement.getType(), measurement.getMeasuringInstruction()).isEmpty();
+    private List<MeasurementType> ofType(MeasurementRead.Wanted wanted) {
+        return types.findByType(wanted.type()).stream().filter(each -> MeasurementRead.isSameType(wanted.type(), each.getType())).toList();
+    }
+
+    /** What a rule asks for. Two rows with the same content are the same rule, as when two saves of an earlier release added it at once. */
+    private List<Object> content(String validation) {
+        var rule = validation != null && validation.matches(ID) ? rules.find(Integer.valueOf(validation)) : null;
+        // A rule that is missing is only equal to itself.
+        if (rule == null) return Collections.singletonList(validation);
+        return Arrays.asList(rule.getRegularExp(), rule.getMinValue(), rule.getMaxValue(), rule.getMinLength(), rule.getMaxLength(), rule.isNumeric(), rule.isTrue(),
+                rule.isDate(), isNamedPressure(rule));
+    }
+
+    /** Whether the clinic does not have this measurement. Then nobody else can add it before this save has ended. */
+    boolean isMissing(MeasurementRead.Wanted wanted) {
+        if (has(wanted)) return false;
+        types.lockForAddition();
+        // Another save can have added it while this one waited.
+        return !has(wanted);
+    }
+
+    private boolean has(MeasurementRead.Wanted wanted) {
+        return ofType(wanted).stream().anyMatch(each -> wanted.names(each.getMeasuringInstruction()));
     }
 
     /** Gives the clinic a measurement of the package. An equal rule is used again. */
@@ -90,11 +122,21 @@ class MeasurementRules {
         TransactionSynchronizationManager.registerSynchronization(refresh);
     }
 
+    /** @throws OperationFailure when the clinic has the same measurement with different rules */
+    Validations rule(List<MeasurementType> configured) throws OperationFailure {
+        var type = configured.getFirst();
+        var used = configured.stream().map(MeasurementType::getValidation).distinct().toList();
+        if (used.size() > 1 && used.stream().map(this::content).distinct().count() > 1) {
+            throw new OperationFailure("The clinic has more than one measurement " + type.getType() + ". Nothing was saved.");
+        }
+        return rule(type);
+    }
+
     /** Configured rule, or null when the type accepts everything. */
-    Validations rule(MeasurementType type) throws OperationFailure {
+    private Validations rule(MeasurementType type) throws OperationFailure {
         var id = Row.blankToNull(type.getValidation());
         if (id == null) return null;
-        var rule = id.matches("[0-9]{1,9}") ? rules.find(Integer.valueOf(id)) : null;
+        var rule = id.matches(ID) ? rules.find(Integer.valueOf(id)) : null;
         if (rule == null) throw new OperationFailure("The rule of the measurement " + type.getType() + " is missing. Nothing was saved.");
         return rule;
     }
@@ -153,7 +195,11 @@ class MeasurementRules {
 
     private static boolean isPressure(MeasurementType type, Validations rule) {
         return "BP".equalsIgnoreCase(type.getType()) || rule != null
-                && ("Blood Pressure".equalsIgnoreCase(Row.blankToNull(rule.getName())) || MeasurementDefinition.PRESSURE.equals(rule.getRegularExp()));
+                && (isNamedPressure(rule) || MeasurementDefinition.PRESSURE.equals(rule.getRegularExp()));
+    }
+
+    private static boolean isNamedPressure(Validations rule) {
+        return "Blood Pressure".equalsIgnoreCase(Row.blankToNull(rule.getName()));
     }
 
     private static boolean validPressure(String value) {

@@ -278,6 +278,15 @@ class EctDisplayPrevention2ActionUnitTest {
         }
 
         @Test
+        void shouldNotShowACheckMark_whenTheNewestRecordDoesNotSayWhetherItWasGiven() throws Exception {
+            Map<String, Object> newest = history("917", new java.util.Date(2000));
+            newest.put("refused", "");
+            NavBarDisplayDAO panel = render(true, mock(CVCMappingDao.class), List.of(newest), true);
+            assertThat(java.util.stream.IntStream.range(0, panel.numItems()).mapToObj(panel::getItem).filter(item -> item.getTitle().endsWith("Flu")))
+                    .singleElement().satisfies(flu -> assertThat(flu.getTitle()).startsWith("○ "));
+        }
+
+        @Test
         void shouldShowOneWarningRow_whenAPreventionReadFails() throws Exception {
             unavailablePap = true;
 

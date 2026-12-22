@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
 import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
@@ -37,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * Each line changes one place of a sound sample, corrects all digests and names the expected refusal. A single quote stands
@@ -323,6 +325,8 @@ class PackageRulesUnitTest {
             prevention.retire@1  | {'types': ['FAKE'], 'episodeType': 'FAKE'} | episodeType needs withExtension
             measurement.append@1 | {'definitions': [{'type': 'FAKE', 'name': 'FAKE steps', 'rule': 'FAKE from 0', 'least': 0}]} |
             measurement.append@1 | {'definitions': [{'type': 'FAKE', 'name': 'FAKE steps', 'rule': 'FAKE from 0', 'least': '0'}]} | least of another type
+            measurement.latest@1 | {'types': ['FAKE', 'WT'], 'instructions': ['in cm', 'in kg']} |
+            measurement.latest@1 | {'types': ['FAKE', 'WT'], 'instructions': ['in cm']} | instructions needs one entry for each of the types
             """)
     @DisplayName("should refuse options that do not fit together when the package is installed")
     void shouldRefuse_forOptionsOfAnOperation(String operation, String input, String message) throws SpecException {
@@ -335,6 +339,58 @@ class PackageRulesUnitTest {
         }
         var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
         assertThat(refusal).hasMessageContaining(message).returns("/operations/extra/input", SpecException::pointer);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/operations/earlierLengths/input/instructions", "/effects/0/input/instruction"})
+    @DisplayName("should ask with which instruction a measurement is read or written, because it tells the unit")
+    void shouldRefuse_forMeasurementWithoutInstruction(String place) {
+        String input = place.substring(place.lastIndexOf('/') + 1);
+        SamplePackage.of("shape-map").edit("assets/behaviour.json", behaviour -> ((ObjectNode) behaviour.at(place.substring(0, place.lastIndexOf('/')))).remove(input)).write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining("needs the input \"" + input + '"').returns(place.substring(0, place.indexOf("/input")), SpecException::pointer);
+    }
+
+    /** The layout of the sample shows the value of each row. Only the way to the other field differs. */
+    @ParameterizedTest
+    @CsvSource({"'', reading", "cm, otherUnit"})
+    @DisplayName("should refuse a value of any unit that the package reads without what tells its unit")
+    void shouldRefuseValue_whenItsUnitIsOpenAndNotRead(String unit, String field) throws SpecException {
+        String input = "/operations/earlierLengths/input/";
+        var sample = SamplePackage.of("shape-map").set("behaviour", input + "instructions", "['any']").set("behaviour", input + "units", "['" + unit + "']");
+        sample.write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining("leaves open what \"value\" means, so the package has to read \"" + field + "\" as well")
+                .returns(Code.COVERAGE, SpecException::code).returns("/operations/earlierLengths/input", SpecException::pointer);
+
+        for (String reading : List.of(
+                "{'value': {'at': [{'each': [{'result': 'earlierLengths'}, {'var': 'row', 'field': 'FIELD'}]}, 0]}}",
+                "{'value': {'result': 'earlierLengths', 'field': 'FIELD'}}")) {
+            sample.set("behaviour", "/derived", "{'unit': " + reading.replace("FIELD", field) + "}").write(directory);
+            assertThat(realOperations().compile(directory).behaviour().derived()).as(reading).containsKey("unit");
+        }
+        sample.set("behaviour", "/derived", "{}").set("behaviour", input + "instructions", "['unitless']").write(directory);
+        assertThat(realOperations().compile(directory).behaviour().derived()).isEmpty();
+    }
+
+    /** The label of the list alone is not enough: the step that takes the value over would empty the box without a word. */
+    @Test
+    @DisplayName("COR-194: should refuse a command that takes over a measured value without a look at its unit")
+    void shouldRefuseACommand_thatDoesNotAskWhyAValueIsMissing() throws SpecException {
+        String assign = "{'do': 'assign', 'assign': [{'item': 'edgeTop', 'value': {'number': {'var': 'chosen', 'field': 'value'}}}]}";
+        String choose = "{'do': 'choose', 'from': {'result': 'earlierLengths'}, 'label': {'var': 'row', 'field': 'reading'}, 'as': 'chosen'}";
+        String alert = "{'do': 'alert', 'when': {'answered': {'var': 'chosen', 'field': 'otherUnit'}}, 'stop': true, 'message': {'value': {'concat':"
+                + " ['This reading is in ', {'var': 'chosen', 'field': 'otherUnit'}, '. This box is in cm.']}}}";
+        var sample = SamplePackage.of("shape-map").set("behaviour", "/operations/earlierLengths/input", "{'types': ['FAKELEN'], 'instructions': ['any'], 'units': ['cm']}")
+                .set("behaviour", "/derived", "{'unit': {'value': {'result': 'earlierLengths', 'field': 'otherUnit'}}}")
+                .set("behaviour", "/commands/take", "{'steps': [" + choose + ", " + assign + "]}");
+        sample.write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining("takes \"value\" of \"earlierLengths\" without a look at \"otherUnit\", which says why it can be missing")
+                .returns(Code.COVERAGE, SpecException::code).returns("/commands/take", SpecException::pointer);
+
+        sample.set("behaviour", "/commands/take", "{'steps': [" + choose + ", " + alert + ", " + assign + "]}").write(directory);
+        assertThat(realOperations().compile(directory).behaviour().commands()).containsKey("take");
     }
 
     /** Opening a saved record shows a suggestion and the results made of it, but it never changes a row. */
@@ -398,6 +454,46 @@ class PackageRulesUnitTest {
         refuse("shape-map", "storage", place, json, code, pointer, message);
     }
 
+    /** 1/6/2026 is one day or another without the order, and the stored text needs a place on the page. */
+    @Test
+    @DisplayName("should refuse dates with one digit where nobody could tell the day or see the stored text")
+    void shouldRefuseOneDigit_withoutAnOrderOrAPlace() throws SpecException {
+        String good = "{'column': 'measured_on', 'codec': 'dateText', 'format': 'dd/MM/yyyy', 'oneDigit': true}";
+        for (String wrong : List.of(good.replace("'format': 'dd/MM/yyyy', ", ""), good.replace("dd/MM/yyyy", "typed"), good.replace("dateText", "date"))) {
+            refuse("shape-map", "storage", "/fields/measuredOn", wrong, Code.SCHEMA, "/fields/measuredOn/oneDigit", "with the order of day, month and year");
+        }
+        refuse("shape-map", "storage", "/fields/remark", good.replace("measured_on", "remark"), Code.SCHEMA, "/fields/remark/oneDigit", "needs a date question");
+
+        // A package is the whole directory, so these two have their own.
+        SamplePackage.of("shape-map").set("storage", "/fields/measuredOn", good).write(directory.resolve("good"));
+        assertThat(SamplePackage.compiler().compile(directory.resolve("good")).storage().fields().get("measuredOn").oneDigit()).isTrue();
+        assertThat(SamplePackage.plan("shape-map").storage().fields().get("measuredOn").oneDigit()).isFalse();
+        SamplePackage.of("shape-map").set("storage", "/fields/measuredOn", good).edit("assets/storage.json", storage -> {
+            storage.put("backend", "continued");
+            storage.remove("columns");
+        }).write(directory.resolve("continued"));
+        assertThat(catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory.resolve("continued"))))
+                .hasMessageContaining("backend \"mapped\"").returns("/fields/measuredOn/oneDigit", SpecException::pointer).returns(Code.UNSUPPORTED, SpecException::code);
+    }
+
+    /** The save numbers the rows, links them to their record and says who wrote them. An answer in such a column would be replaced. */
+    @ParameterizedTest
+    @ValueSource(strings = {"visit", "chart", "no", "pos", "writer", "changed", "form"})
+    @DisplayName("should refuse a question over a column that every row has for the save")
+    void shouldRefuseAQuestion_overAColumnOfTheRowsThemselves(String column) throws SpecException {
+        var sample = withList().edit("assets/storage.json", storage -> storage.put("backend", "mapped"))
+                .set("storage", "/children", "{'list': {'kind': 'rows', 'owner': 'visit', 'patient': 'chart', 'id': 'no', 'order': 'pos', 'author': 'writer', 'edited': 'changed', 'match': {'form': 'fake'}, 'group': 'medicines'}}");
+        for (var key : Map.of("medicineName", "what", "medicineDose", "dose", "medicineStart", "since", "medicineDaily", "daily").entrySet()) {
+            sample.set("storage", "/fields/" + key.getKey(), "{'child': 'list', 'key': ['" + key.getValue() + "']}");
+        }
+        sample.write(directory.resolve("rows"));
+        assertThat(SamplePackage.compiler().compile(directory.resolve("rows")).storage().fields().get("medicineDose").key()).containsExactly("dose");
+
+        sample.set("storage", "/fields/medicineDose/key", "['" + column + "']").write(directory.resolve("own"));
+        var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory.resolve("own")));
+        assertThat(refusal).hasMessageContaining("\"" + column + "\" has another purpose already").returns("/fields/medicineDose/key", SpecException::pointer).returns(Code.REFERENCE, SpecException::code);
+    }
+
     /** The visit check as a form whose old records hold their medicines as a list in one column. */
     private static SamplePackage withList() {
         var sample = SamplePackage.of("visit-check");
@@ -434,10 +530,17 @@ class PackageRulesUnitTest {
             /children/list/group           | 'gone'                            | REFERENCE   | /children/list | needs the repeating group
             /children/list/column          | 'ID'                              | REFERENCE   | | has another purpose already
             /children/list/column          | 'comments'                        | REFERENCE   | /fields/comments | has another purpose already
+            /children/list/beside          | {'patientName': 'by'}             | REFERENCE   | /fields/patientName | is read beside a list already
+            /children/list/beside          | {'patientName': 'entries'}        | REFERENCE   | /children/list/beside/patientName | holds the list
+            /children/list/beside          | {'comments': 'by'}                | REFERENCE   | /children/list/beside/comments | can be entered by the clinician
+            /children/list/beside          | {'totalScore': 'by'}              | TYPE        | /children/list/beside/totalScore | is not a question with a text
+            /children/list/beside          | {'medicineName': 'by'}            | REFERENCE   | /children/list/beside/medicineName | is in a repeating group
+            /children/list/beside          | {'gone': 'by'}                    | REFERENCE   | /children/list/beside/gone | Unknown question
+            /children/list                 | {'kind': 'list', 'column': 'drugs', 'group': 'medicines', 'beside': {'patientName': 'by'}} | SCHEMA | /children/list/beside | needs "at"
             /children/more                 | {'kind': 'list', 'column': 'drugs', 'group': 'medicines'} | REFERENCE | /children/more/group | held by another child
             /children/more                 | {'kind': 'rows', 'owner': 'visit', 'group': 'medicines'}  | REFERENCE | /children/more/group | held by another child
             /children/more                 | {'kind': 'cells', 'owner': 'visit', 'key': ['k'], 'value': 'v', 'longer': 'list'} | REFERENCE | /children/more/longer | same kind
-            /columns                       | {'drugs': {'set': 'create', 'value': 'x'}} | REFERENCE | /columns/drugs | has another purpose already
+            /columns                       | {'other': {'set': 'create', 'value': 'x'}} | UNSUPPORTED | | needs the backend "mapped"
             /retained                      | [{'column': 'drugs'}]             | REFERENCE   | /retained/0/column | has another purpose already
             /fields/medicineDose/key       | ['what']                          | COVERAGE    | /fields/medicineDose | same place as "medicineName"
             /fields/medicineDose/key       | ['what', 'how']                   | SCHEMA      | | does not have the parts
@@ -453,6 +556,22 @@ class PackageRulesUnitTest {
     void shouldRefuse_forListInColumn(String place, String json, Code code, String pointer, String message) {
         withList().set("storage", place, json).write(directory);
         refused("storage", place, json, code, pointer, message);
+    }
+
+    @Test
+    @DisplayName("should read a property around the list with a question that has no field")
+    void shouldTakeQuestion_fromPropertyBesideList() throws SpecException {
+        withList().edit("assets/storage.json", storage -> storage.withObject("/fields").remove("patientName")).set("storage", "/children/list/beside", "{'patientName': 'by'}").write(directory);
+        var storage = SamplePackage.compiler().compile(directory).storage();
+        assertThat(storage.children().get("list").beside()).containsExactly(Map.entry("patientName", "by"));
+        assertThat(storage.fields()).doesNotContainKey("patientName");
+    }
+
+    @Test
+    @DisplayName("should refuse two questions for one property around a list")
+    void shouldRefuseSecondQuestion_forPropertyBesideList() {
+        withList().set("questionnaire", "/item/1/item/3/readOnly", "true").set("storage", "/children/list/beside", "{'patientName': 'by', 'comments': 'by'}").write(directory);
+        refused("storage", "/children/list/beside/comments", "by", Code.COVERAGE, null, "is read by another question already");
     }
 
     @Test

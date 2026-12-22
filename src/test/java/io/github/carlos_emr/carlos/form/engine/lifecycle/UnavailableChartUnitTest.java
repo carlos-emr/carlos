@@ -130,6 +130,21 @@ class UnavailableChartUnitTest {
         assertThat(site.save(edit(site.open(FORM, "1").token()).set("note", "FAKE two")).record().ref().id()).isEqualTo(2);
     }
 
+    /** For example a weight that the chart only has in another unit. */
+    @Test
+    void shouldSayWhatIsWrongInTheChart_besideTheWordsOfThePackage() throws FormRefusal {
+        install("");
+        unavailable(false);
+        assertThat(site.open(FORM, "new").results().get("allergies").message()).isEqualTo("FAKE failure");
+
+        site.install(TEMPLATE.replace("EXTRA", "").replace("\"load\": \"open\"", "\"load\": \"open\", \"unavailable\": \"FAKE type it.\""));
+        OpenedForm opened = site.open(FORM, "new");
+
+        assertThat(opened.results().get("allergies")).returns(OperationResult.State.FAILED, OperationResult::state).returns(List.of(), OperationResult::rows)
+                .returns("FAKE type it. FAKE failure", OperationResult::message);
+        assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).isEqualTo(values("note", "FAKE"));
+    }
+
     /** A saved record still has the copy of its last save. A new one would only be empty. */
     @Test
     void shouldSayWhyALiveAnswerIsEmpty_inANewRecord() throws FormRefusal {

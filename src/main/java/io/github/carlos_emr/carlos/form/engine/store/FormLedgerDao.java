@@ -24,7 +24,6 @@ import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
 import java.util.HexFormat;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -132,9 +131,13 @@ class FormLedgerDao implements FormLedger {
                 .stream().collect(Collectors.groupingBy(Row::table, Collectors.mapping(Row::pin, Collectors.toList())));
     }
 
-    /** {@code MOUNTED} rows were written here; the others are verified imports that name where they came from. */
+    /** The engine wrote the {@code MOUNTED} rows. The others are verified imports; of those from an earlier CARLOS nobody can say which words the answers were given to. */
     private static String origin(String stored) {
-        return stored.equals("MOUNTED") ? RecordChain.OWN : stored.toLowerCase(Locale.ROOT);
+        return switch (stored) {
+            case "MOUNTED" -> RecordChain.OWN;
+            case "OSCAR19" -> "oscar19";
+            default -> RecordChain.UNKNOWN;
+        };
     }
 
     /** Every ledger row of one patient in one original relation. */

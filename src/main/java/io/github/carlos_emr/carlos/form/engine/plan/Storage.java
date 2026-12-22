@@ -66,10 +66,18 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
      *
      * @param column column of the record that holds a {@link Kind#LIST}, otherwise null
      * @param at property that holds the list when the stored text is an object, or null
+     * @param beside other properties of that object by the question that reads them
      */
     public record Child(String name, Kind kind, String owner, String patient, Map<String, String> match, List<String> key, String value,
                         String id, String order, String group, String author, String edited, int maxCharacters, int maxBytes,
-                        String longer, boolean optional, String column, String at) {
+                        String longer, boolean optional, String column, String at, Map<String, String> beside) {
+        /** Child without questions beside its list. */
+        public Child(String name, Kind kind, String owner, String patient, Map<String, String> match, List<String> key, String value,
+                     String id, String order, String group, String author, String edited, int maxCharacters, int maxBytes,
+                     String longer, boolean optional, String column, String at) {
+            this(name, kind, owner, patient, match, key, value, id, order, group, author, edited, maxCharacters, maxBytes, longer, optional, column, at, Map.of());
+        }
+
         /** Child relation of the record. */
         public Child(String name, Kind kind, String owner, String patient, Map<String, String> match, List<String> key, String value,
                      String id, String order, String group, String author, String edited, int maxCharacters, int maxBytes,
@@ -85,13 +93,14 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
      * Exactly one of {@code column} and {@code child} is set. {@code sources} empty means every shape has it.
      *
      * @param readAsYes further stored texts that are read as chosen; what is written is always {@code yes}
+     * @param oneDigit a stored day or month of a date text may have one digit, as in 1/6/2026; what is written always has two
      */
     public record Field(String linkId, String column, String child, List<String> key, Codec codec, String yes, String no,
-                        String cleared, String unset, String format, boolean ignoreCase, Set<String> sources, boolean immutable, Set<String> readAsYes) {
-        /** Field with one stored text for a chosen answer. */
+                        String cleared, String unset, String format, boolean ignoreCase, Set<String> sources, boolean immutable, Set<String> readAsYes, boolean oneDigit) {
+        /** Field that reads each answer from one spelling. */
         public Field(String linkId, String column, String child, List<String> key, Codec codec, String yes, String no,
                      String cleared, String unset, String format, boolean ignoreCase, Set<String> sources, boolean immutable) {
-            this(linkId, column, child, key, codec, yes, no, cleared, unset, format, ignoreCase, sources, immutable, Set.of());
+            this(linkId, column, child, key, codec, yes, no, cleared, unset, format, ignoreCase, sources, immutable, Set.of(), false);
         }
     }
 
@@ -112,7 +121,8 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
      * always shown to the clinician.
      *
      * @param group list in which it is shown
-     * @param defaultValue text that means that nothing was recorded, or null
+     * @param defaultValue text that means that nothing was recorded, or null. It is written into a new record, but not into a
+     *                     column that the save sets by itself: there it is the constant of the package, or only decides what is shown
      */
     public record Retained(String column, Message label, KeptGroup group, Set<String> sources, String defaultValue) { }
 }

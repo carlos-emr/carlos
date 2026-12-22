@@ -12,9 +12,9 @@
   "requires": {"operations": ["measurement.append@1", "measurement.history@1"]},
   "sha256": {
     "LICENSE.md": "5bed05d08feff8a47b59628626df17710627788f070251f42ddb029c28eceb7e",
-    "assets/behaviour.json": "2349eed01254eb78c4485cd260aaac8e0806b4690b86a6ea5d1422400dd3c403",
+    "assets/behaviour.json": "618992473c05fc20de541da60e75f22d6b2dbb17d9dd5c497cbffa53bd2574f1",
     "assets/grid.png": "2e4281516a7ffec674ea4da1057fc88b9b19c71638d4274cf0871e391be23dff",
-    "assets/questionnaire.json": "aa72a2e9b664429b490087009a6b29715019baf01c339be509ab43245769e695",
+    "assets/questionnaire.json": "10faf68daf6fc701106471e0fb02dda8707ef245cfb115a72b75a8d729f6dd90",
     "assets/registration.json": "2f638aebbd411dfcb50e2c145e1931f9ecb0a2b497d9bb047bdde4f2566d5b8a",
     "assets/reports.json": "e6596ffdffd0183859000242816c52875647b84bf9832744188f5f7d5718be7a",
     "assets/storage.json": "a6065f5c7675a21d79aa05e2f73d9b2e9cb0e4ed5abc7957bcdd8bbe76a0768b"

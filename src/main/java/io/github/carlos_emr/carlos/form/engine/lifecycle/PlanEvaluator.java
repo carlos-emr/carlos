@@ -338,7 +338,10 @@ public class PlanEvaluator {
     List<Issue> notStorable(Evaluation work, List<StoreRefusal.Item> items) {
         return items.stream().map(item -> {
             var place = new Place(item.linkId(), item.rowKey());
-            return new Issue(place.item(), place.row(), null, sentence(work, place, "storage." + item.reason().name().toLowerCase(Locale.ROOT)), false);
+            String key = "storage." + item.reason().name().toLowerCase(Locale.ROOT);
+            StoreRefusal.Size size = item.size();
+            String sentence = size == null ? sentence(work, place, key) : sentence(work, place, key + (size.inBytes() ? ".bytes" : ".characters"), size.actual(), size.allowed());
+            return new Issue(place.item(), place.row(), null, sentence, false);
         }).toList();
     }
 

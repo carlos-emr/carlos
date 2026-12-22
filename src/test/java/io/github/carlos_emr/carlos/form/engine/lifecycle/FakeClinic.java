@@ -73,6 +73,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
@@ -689,8 +690,11 @@ final class FakeClinic {
         private final Map<String, Port> input;
         private final List<Privilege> privileges;
         private Map<String, ValueType> output = Map.of();
+        private Set<String> changes = Set.of();
         private boolean rows;
         Behaviour behaviour;
+        /** What it says about the entry of an earlier save. */
+        BiFunction<Map<String, Object>, Map<String, Object>, OperationResult.Remark> earlier;
         final List<OperationContext> calls = new ArrayList<>();
         final List<Map<String, Object>> inputs = new ArrayList<>();
 
@@ -728,6 +732,22 @@ final class FakeClinic {
             output = fields;
             rows = true;
             return this;
+        }
+
+        /** Declares the operations that give something else after this write. */
+        FakeOperation changing(String... ids) {
+            changes = Set.of(ids);
+            return this;
+        }
+
+        @Override
+        public Set<String> changes() {
+            return changes;
+        }
+
+        @Override
+        public OperationResult.Remark leftBehind(OperationContext context, Map<String, Object> before, Map<String, Object> now) {
+            return earlier == null ? null : earlier.apply(before, now);
         }
 
         @Override

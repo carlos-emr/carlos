@@ -23,17 +23,26 @@
  * Runs inside the page of any of the compared programs. It reads and operates the page as it was delivered: nothing here
  * knows a form. It is installed before the page's own scripts, so window.print can be observed instead of opening a dialog.
  */
-function installAgent() {
+function installAgent(saveWording) {
     if (window.nfAgent) return;
     // onePage: the engine keeps all pages of a form in one document, where an original has an address for each.
     const own = {prints: 0, onePage: false};
     window.nfAgent = own;
-    window.print = () => { own.prints++; };
+    window.print = () => {
+        own.prints++;
+        // Some print buttons also send the form. The paper shows the page as it was, so the page stays, and what would have been sent is noted.
+        window.addEventListener('submit', event => { event.preventDefault(); own.sentAfterPrint = event.target.elements.namedItem('submit')?.value || event.submitter?.value || 'form'; }, {once: true});
+    };
+    // The chart opens a form in a window of this name, and several forms send their answers to it.
+    if (window === window.top && !window.opener && !window.name) window.name = 'apptProviderSearch';
 
     const typeOf = el => el.tagName === 'INPUT' ? el.type : el.tagName === 'SELECT' ? 'select' : 'textarea';
     const NOT_ANSWERS = new Set(['button', 'submit', 'reset', 'image', 'file', 'password']);
-    const elements = () => [...document.querySelectorAll('input,select,textarea')]
-        .filter(el => !NOT_ANSWERS.has(typeOf(el)) && (el.name || el.dataset.item) && (!own.onePage || !el.closest('.nf-page[hidden]')));
+    const save = new RegExp(saveWording, 'i');
+    /** The form that Save sends. Choices of a print dialog or a search box beside it are no answers. */
+    const saved = () => { const button = buttons().find(el => save.test(wording(el)) && el.form); return button ? button.form : null; };
+    const elements = () => { const form = saved(); return [...document.querySelectorAll('input,select,textarea')]
+        .filter(el => (!form || el.form === form) && !NOT_ANSWERS.has(typeOf(el)) && (el.name || el.dataset.item) && (!own.onePage || !el.closest('.nf-page.nf-away,.nf-page[hidden]'))); };
     const shown = el => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
     const tidy = text => (text || '').replace(/\s+/g, ' ').trim();
 
@@ -81,19 +90,34 @@ function installAgent() {
         return formats;
     }
 
+    /** Notation of a field that a page fills with the date of today. Until the 12th of a month the day comes first. */
+    function notation(text) {
+        const [y, m, d] = new Date().toISOString().slice(0, 10).split('-');
+        return {[`${y}/${m}/${d}`]: '%Y/%m/%d', [`${y}-${m}-${d}`]: 'iso', [`${m}/${d}/${y}`]: '%m/%d/%Y', [`${d}/${m}/${y}`]: '%d/%m/%Y'}[text];
+    }
+
+    /** Questions with one answer, numbers and their ranges, which OSCAR's formScripts.js knows by the position of the element. */
+    function declared() {
+        const at = index => document.forms[0] && document.forms[0].elements[index], result = new Map(), pairs = window.choiceFormat || [];
+        for (let i = 0; i + 1 < pairs.length; i += 2) for (let n = pairs[i]; n <= pairs[i + 1]; n++) result.set(at(n), {question: i / 2 + 1});
+        for (const n of window.allNumericField || []) result.set(at(n), {isNumber: true});
+        for (const [min, max, ...fields] of window.allMatch || []) for (const n of fields) result.set(at(n), {isNumber: true, min, max});
+        return result;
+    }
+
     own.controls = () => {
-        const formats = calendars();
+        const formats = calendars(), checks = declared();
         return keyed().map(({key, name, type, lone, elements: all}, order) => {
             const el = all[0];
             const control = {key, name, type, order, id: el.id || undefined, caption: type === 'hidden' ? undefined : caption(el),
-                visible: all.some(shown), readOnly: el.readOnly || undefined, disabled: all.every(x => x.disabled) || undefined};
+                visible: all.some(shown), readOnly: el.readOnly || undefined, disabled: all.every(x => x.disabled) || undefined, ...checks.get(el)};
             if (type === 'radio') control.options = all.map(x => ({value: x.value, text: caption(x)}));
             else if (type === 'select') control.options = [...el.options].map(o => ({value: o.value, text: tidy(o.text)}));
             else if (type === 'checkbox') { control.value = el.value; control.lone = lone; }
             else {
                 if (el.maxLength > 0) control.maxLength = el.maxLength;
                 if (type === 'text') control.size = el.size;
-                const format = formats[el.id] || formats[name] || el.type === 'date' && 'iso';
+                const format = formats[el.id] || formats[name] || el.type === 'date' && 'iso' || notation(el.value);
                 if (format) control.dateFormat = format;
             }
             if (el.placeholder) control.placeholder = el.placeholder;
@@ -115,8 +139,10 @@ function installAgent() {
      */
     own.fill = wanted => {
         const refused = {};
+        /** The keyboard stops at the limit of a box, which an assignment by a script does not. */
+        const typed = ({key, type, elements: [el]}) => { const want = wanted[key]; return typeof want === 'string' && type !== 'radio' && el.maxLength > 0 ? want.slice(0, el.maxLength) : want; };
         const apply = control => {
-            const want = wanted[control.key], [el] = control.elements;
+            const [el] = control.elements, want = typed(control);
             if (control.type === 'checkbox') { if (el.checked !== want && (want || !control.lone)) el.click(); return; }
             if (control.type === 'radio') {
                 const option = control.elements.find(x => x.value === want);
@@ -144,22 +170,49 @@ function installAgent() {
             });
         }
         for (const control of left) refused[control.key] = 'disabled';
-        for (const control of all) if (!refused[control.key] && valueOf(control) !== wanted[control.key]) refused[control.key] = 'changed by the page';
+        for (const control of all) {
+            if (refused[control.key] || valueOf(control) === wanted[control.key]) continue;
+            refused[control.key] = valueOf(control) === typed(control) ? `limited to ${control.elements[0].maxLength} characters` : 'changed by the page';
+        }
         return refused;
+    };
+
+    /** Marks the box of a control, so that the keyboard can be used on it. */
+    own.mark = key => {
+        document.querySelectorAll('[data-nf-typed]').forEach(el => el.removeAttribute('data-nf-typed'));
+        const control = keyed().find(c => c.key === key);
+        if (control) control.elements[0].setAttribute('data-nf-typed', '');
+        return Boolean(control);
     };
 
     const buttons = () => [...document.querySelectorAll('input[type=submit],input[type=button],input[type=image],button,a[onclick],a[href^="javascript"]')];
     const wording = el => tidy(el.tagName === 'INPUT' ? el.value : el.textContent) || tidy(el.title || el.alt);
-    own.buttons = pattern => {
+    own.buttons = (pattern, disabled = false) => {
         const matches = new RegExp(pattern, 'i'), seen = new Set(), found = [];
         buttons().forEach((el, index) => {
             const text = wording(el), does = el.getAttribute('onclick') || el.getAttribute('href') || text;
-            if (matches.test(text) && shown(el) && !el.disabled && !seen.has(does)) { seen.add(does); found.push({index, text, does: does.slice(0, 200)}); }
+            if (matches.test(text) && shown(el) && Boolean(el.disabled) === disabled && !seen.has(does)) { seen.add(does); found.push({index, text, does: does.slice(0, 200)}); }
         });
         return found;
     };
     own.setOnePage = value => { own.onePage = value; };
     own.press = index => buttons()[index].click();
+    /** Answers the page's own "what to print" dialog with everything it offers. */
+    own.printDialog = () => {
+        const dialog = [...document.querySelectorAll('.ui-dialog')].find(shown);
+        const button = dialog && [...dialog.querySelectorAll('button')].find(el => /print/i.test(wording(el)));
+        if (!button) return false;
+        [...dialog.querySelectorAll('input[type=checkbox]')].filter(el => el.name && !el.checked).forEach(el => el.click());
+        button.click();
+        return true;
+    };
+    /** Paths of the stylesheets that take part in a print. */
+    own.printStyles = () => [...document.styleSheets].filter(sheet => sheet.href && /^$|print|all/.test(sheet.media.mediaText)).map(sheet => new URL(sheet.href).pathname);
+    /** What the page itself, not a dialog of the browser, says about an answer or a save. */
+    own.messages = () => {
+        const wrong = [...document.querySelectorAll('[aria-invalid=true]')].flatMap(el => (el.getAttribute('aria-describedby') || '').split(' ')).map(id => id && document.getElementById(id));
+        return [...new Set([...document.querySelectorAll('[role=alert]'), ...wrong].filter(el => el && shown(el)).map(el => tidy(el.textContent)).filter(Boolean))];
+    };
     own.focused = () => document.activeElement && (document.activeElement.dataset.item || document.activeElement.name) || null;
     /** What a person can see of the answers now. Pages that show one step at a time change this without loading. */
     own.step = () => elements().filter(shown).map(el => el.name).join(',') + '|' + tidy(document.body.innerText).length;

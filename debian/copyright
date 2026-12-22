@@ -21,7 +21,8 @@ Copyright: 2001-2026 CARLOS Contributors
            2001-2012 Department of Family Medicine, McMaster University
 License: GPL-2+
 
-Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
+Files: database/mysql/migration/bc/V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
+       database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
        database/mysql/migration/common/V1.0.59.102__preserve_optional_invoice_history.sql
        database/mysql/migration/common/V1.0.59.104__native_form_store.sql
        database/mysql/migration/common/V1.0.59.105__index_patients_of_form_history.sql

@@ -46,8 +46,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("unit")
 @DisplayName("Specification of operations")
 class OperationSpecificationTest {
-    private static final Pattern SECTION = Pattern.compile("(?m)^### `([^`]+)` \\((read|lookup|write), ([^)]*)\\)\\n\\nIn: (.*)\\.\\n(Rows|One row): (.*)\\.$");
-    private static final Pattern PORT = Pattern.compile("`(=?)([A-Za-z.*]+)([?~]?): ([a-z]+)`");
+    private static final Pattern SECTION = Pattern.compile("(?m)^### `([^`]+)` \\((read|lookup|write), ([^)]*)\\)\\n\\nIn: (.*)\\.\\n(Rows|One row): (.*)\\.$(?:\\nChanges: (.*)\\.$)?");
+    private static final Pattern PORT = Pattern.compile("`(=?)([A-Za-z.*]+)([?~!]?): ([a-z]+)`");
     private static final Pattern REMARK = Pattern.compile("new OperationResult[.]Remark\\(\"(\\w+)\"(,?)");
     /** How the page names the right with which the calling form is opened. */
     private static final String FORM = "right of the open form";
@@ -66,11 +66,12 @@ class OperationSpecificationTest {
               provider.lastName provider.firstName provider.formattedName provider.title provider.signature provider.specialty
               mrp.lastName mrp.firstName mrp.formattedName mrp.title mrp.signature mrp.specialty
               clinic.name clinic.address clinic.city clinic.province clinic.postal appointment.reason appointment.location site.province
-            measurement.latest@1: value unit instruction comments id
-            measurement.history@1: value unit instruction comments id
+            measurement.latest@1: value otherUnit reading unit instruction comments id time
+            measurement.history@1: value otherUnit reading unit instruction comments id time
             lab.results@1: id value unit range abnormal status statusText labId origin issue
             medication.list@1: id name summary instructions dose schedule frequency route startText provider product directions reason minimumOnly maximumOnly
-              writtenQuantity chartQuantity writtenRepeats chartRepeats version listVersion
+              writtenQuantity chartQuantity writtenRepeats chartRepeats version listVersion duration quantity repeats
+            medication.writtenRepeats@1: prescription repeats written
             allergy.list@1: id description type reaction severity startText summary listVersion
             issue.list@1: system description
             note.byIssue@1: text provider
@@ -113,11 +114,11 @@ class OperationSpecificationTest {
     @Test
     void shouldDescribeEveryOperation_asTheProgramDeclaresIt() {
         var written = SECTION.matcher(page).results().collect(Collectors.toMap(section -> section.group(1), section -> List.of(section.group(2), section.group(3),
-                new TreeMap<>(ports(section.group(4))), section.group(5), outputs(section.group(6))), (_, _) -> List.of("twice"), TreeMap::new));
+                new TreeMap<>(ports(section.group(4))), section.group(5), outputs(section.group(6)), names(section.group(7))), (_, _) -> List.of("twice"), TreeMap::new));
         var declared = DeclaredOperations.CONTRACTS.stream().collect(Collectors.toMap(Contract::id, contract -> List.of(lower(contract.kind()),
                 needs(contract.privileges(FORM)),
                 declared(contract), contract.rows() ? "Rows" : "One row", new TreeMap<>(contract.output().entrySet().stream()
-                        .collect(Collectors.toMap(Map.Entry::getKey, output -> lower(output.getValue()))))), (_, _) -> List.of("twice"), TreeMap::new));
+                        .collect(Collectors.toMap(Map.Entry::getKey, output -> lower(output.getValue())))), contract.changes()), (_, _) -> List.of("twice"), TreeMap::new));
 
         assertThat(written.keySet()).isEqualTo(declared.keySet());
         assertThat(Pattern.compile("(?m)^### ").matcher(page).results().count()).isEqualTo(declared.size());
@@ -227,6 +228,10 @@ class OperationSpecificationTest {
         return section.lines().filter(line -> line.startsWith("| `")).map(line -> List.of(line.substring(1).split("\\|", -1)).stream().map(String::strip).toList()).toList();
     }
 
+    private static Set<String> names(String text) {
+        return text == null ? Set.of() : NAME.matcher(text).results().map(name -> name.group(1)).collect(Collectors.toSet());
+    }
+
     private static Map<String, String> ports(String text) {
         var ports = new LinkedHashMap<String, String>();
         PORT.matcher(text).results().forEach((MatchResult port) -> ports.put(port.group(2), port.group(1) + port.group(3) + ' ' + port.group(4)));
@@ -248,7 +253,7 @@ class OperationSpecificationTest {
     }
 
     private static String notation(FormOperation.Port port, boolean detail) {
-        return (port.fixed() ? "=" : "") + (detail ? "~" : port.required() ? "" : "?") + ' ' + lower(port.type());
+        return (port.fixed() ? "=" : "") + (detail ? port.required() ? "!" : "~" : port.required() ? "" : "?") + ' ' + lower(port.type());
     }
 
     private static String lower(Enum<?> value) {

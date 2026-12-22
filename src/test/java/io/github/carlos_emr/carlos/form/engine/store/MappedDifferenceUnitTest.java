@@ -99,6 +99,8 @@ class MappedDifferenceUnitTest {
 
     private boolean isExplained(boolean isEdit, LocalDate openedOn, Difference difference) {
         var base = isEdit ? mock(StoredRecord.class) : null;
+        // Nothing in the base record is answered, so an answer that is sent with an edit is one of the clinician.
+        if (isEdit) when(base.answers()).thenReturn(Answers.EMPTY);
         var revision = new Revision(1, base, new Answers(Map.of(), Map.of()), AnswerPatch.NONE, Map.of(), "999998", 128, null, SAVED, "save", false, "en", null, openedOn);
         return MappedStore.unexplained(plan, layout, revision, List.of(difference)).isEmpty();
     }
@@ -117,13 +119,14 @@ class MappedDifferenceUnitTest {
         assertThat(isExplained(isEdit, new Difference(linkId, answer(sent), answer(stored), isNewRow))).isEqualTo(expected);
     }
 
-    /** The save was ten seconds before midnight. A second that is taken moves the time of the edit, which can reach the next day. */
+    /** The save was ten seconds before midnight. A second that is taken moves the time of the edit, which can reach the next day. Every revision of this package has a time of its own. */
     @ParameterizedTest
     @CsvSource({"day,false,,2026-03-04,true", "day,false,,2026-03-05,false", "day,false,,2026-03-03,false", "day,false,,2020-01-01,false",
             "day,false,2026-03-01,2026-03-04,false", "day,true,NULL,2026-03-04,false", "day,true,2026-03-01,2026-03-04,false",
             "changed,false,,2026-03-04 23:59:50,true", "changed,false,NULL,2026-03-04 23:59:50,true", "changed,false,,2026-03-04 23:59:52,true", "changed,false,,2026-03-05 00:00:05,true",
-            "changed,false,,2026-03-04 23:59:49,false", "changed,false,,2026-03-05 00:00:51,true", "changed,false,,2026-03-05 00:00:52,false", "changed,false,,2020-01-01 10:00:00,false", "changed,true,NULL,2026-03-04 23:59:50,false"})
-    void shouldExplainTheMomentOfThisSave_onlyInANewRecordWithoutADay(String linkId, boolean isEdit, String sent, String stored, boolean expected) {
+            "changed,false,,2026-03-04 23:59:49,false", "changed,false,,2026-03-05 00:00:51,true", "changed,false,,2026-03-05 00:00:52,false", "changed,false,,2020-01-01 10:00:00,false", "changed,true,NULL,2026-03-04 23:59:50,true",
+            "changed,true,,2026-03-04 23:59:50,true", "changed,true,2026-03-01 10:00:00,2026-03-04 23:59:50,false", "changed,true,,2026-03-04 23:59:49,false"})
+    void shouldExplainTheMomentOfThisSave_unlessTheClinicianHasGivenOne(String linkId, boolean isEdit, String sent, String stored, boolean expected) {
         assertThat(isExplained(isEdit, new Difference(linkId, answer(sent), answer(stored), !isEdit))).isEqualTo(expected);
     }
 
@@ -141,7 +144,8 @@ class MappedDifferenceUnitTest {
     @CsvSource({"day,2026-03-03,true", "day,2026-03-04,false", "day,2026-03-02,false", "changed,2026-03-04 23:59:50,true", "changed,2026-03-03 23:59:50,false"})
     void shouldExplainTheDayOfOpening_asDayOfCreationOnly(String linkId, String stored, boolean expected) {
         assertThat(isExplained(false, LocalDate.of(2026, 3, 3), new Difference(linkId, null, Answer.of(stored), true))).isEqualTo(expected);
-        assertThat(isExplained(true, LocalDate.of(2026, 3, 3), new Difference(linkId, null, Answer.of(stored), false))).isFalse();
+        // An edit has a moment of its own, but the day of creation stays.
+        assertThat(isExplained(true, LocalDate.of(2026, 3, 3), new Difference(linkId, null, Answer.of(stored), false))).isEqualTo(expected && linkId.equals("changed"));
     }
 
     @Test

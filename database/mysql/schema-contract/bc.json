@@ -1,6 +1,6 @@
 {
  "format": 2,
- "migration_sha256": "e6ffcdeea846502640691e98f7c256faa37cf3beceeee985a4f67a9f9e03e06c",
+ "migration_sha256": "005912acffae4df80d9074cffc46f5b9c48f0de6133d1dac6b6f55b9852637d0",
  "province": "bc",
  "schema": {
   "checks": [
@@ -35583,7 +35583,7 @@
    [
     "formBCAR",
     "pg1_deliType1",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -35595,7 +35595,7 @@
    [
     "formBCAR",
     "pg1_deliType2",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -35607,7 +35607,7 @@
    [
     "formBCAR",
     "pg1_deliType3",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -35619,7 +35619,7 @@
    [
     "formBCAR",
     "pg1_deliType4",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -35631,7 +35631,7 @@
    [
     "formBCAR",
     "pg1_deliType5",
-    "varchar(15)",
+    "varchar(30)",
     "YES",
     "NULL",
     "",
@@ -90555,7 +90555,7 @@
    [
     "formConsult",
     "cl_phone",
-    "varchar(40)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -90675,7 +90675,7 @@
    [
     "formConsult",
     "p_healthcard",
-    "varchar(20)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -91647,7 +91647,7 @@
    [
     "formCounseling",
     "cl_phone",
-    "varchar(40)",
+    "varchar(50)",
     "YES",
     "NULL",
     "",
@@ -101559,7 +101559,7 @@
    [
     "formLabReq",
     "healthNumber",
-    "varchar(10)",
+    "varchar(20)",
     "YES",
     "NULL",
     "",
@@ -101871,7 +101871,7 @@
    [
     "formLabReq",
     "practitionerNo",
-    "varchar(14)",
+    "varchar(40)",
     "YES",
     "NULL",
     "",
@@ -102027,7 +102027,7 @@
    [
     "formLabReq",
     "version",
-    "char(2)",
+    "char(3)",
     "YES",
     "NULL",
     "",
@@ -196406,6 +196406,17 @@
     0,
     1,
     "studyID",
+    "A",
+    null,
+    "BTREE",
+    "NO"
+   ],
+   [
+    "rehabStudy2004",
+    "idx_native_form_patient",
+    1,
+    1,
+    "demographic_no",
     "A",
     null,
     "BTREE",

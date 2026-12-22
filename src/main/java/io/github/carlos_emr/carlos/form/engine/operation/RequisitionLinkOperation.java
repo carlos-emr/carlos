@@ -34,7 +34,7 @@ import org.springframework.stereotype.Component;
 @Component
 class RequisitionLinkOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "requisition.link@1").needs("_lab", "w")
-            .required(ValueType.TEXT, "report").required(ValueType.DATE, "requested").gives(ValueType.TEXT, "id").single();
+            .required(ValueType.TEXT, "report").required(ValueType.DATE, "requested").gives(ValueType.TEXT, "id").changes("document.linked@1").single();
 
     private final PatientLabRoutingDao routing;
     private final LabRequestReportLinkDao links;

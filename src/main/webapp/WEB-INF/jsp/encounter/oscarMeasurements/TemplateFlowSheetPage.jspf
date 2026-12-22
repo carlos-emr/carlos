@@ -974,7 +974,8 @@ value="<%= h.get("name")%>"/>
     %>
     <div class="preventionProcedure" <%=hider%> onclick="javascript:fsPopup(465,635,'${ pageContext.request.contextPath }/prevention/ViewAddPreventionData?id=<carlos:encode value='<%= String.valueOf(hdata.get("id")) %>' context="javaScriptAttribute"/>&amp;demographic_no=<%= safeDemoNoJsUri %>','addPreventionData')" >
         <p <%=r(hdata.get("refused"))%> data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("prevention_date"))) %>] body=[<%= SafeEncode.forTooltipText(com) %>]" >Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
-            <!--<%=refused(hdata.get("refused"))%>-->Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
+            <!--<%=refused(hdata.get("refused"))%>-->
+            <% if ("".equals(hdata.get("refused"))) { %><strong><fmt:setBundle basename="oscarResources"/><fmt:message key="prevention.statusUnknown"/></strong><br/><% } %>Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
             <%if (comb) {%>
             <span class="footnote"><%=comments.size()%></span>
             <%}%>
@@ -1151,7 +1152,7 @@ if(idExists("WT") && idExists("HT" ) && idExists("BMI")){
 </html>
 
 <%!String refused(Object re){
-        String ret = "Given";
+        String ret = "".equals(re) ? "Unknown" : "Given";
         if (re instanceof java.lang.String){
 
             if (re != null && re.equals("1")){

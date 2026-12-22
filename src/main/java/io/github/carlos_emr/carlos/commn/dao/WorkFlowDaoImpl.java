@@ -51,6 +51,8 @@ public class WorkFlowDaoImpl extends AbstractDaoImpl<WorkFlow> implements WorkFl
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public WorkFlow findFreshForUpdate(Integer id) {
+        // What this transaction has changed itself would be lost by the refresh.
+        entityManager.flush();
         WorkFlow workflow = entityManager.find(WorkFlow.class, id, LockModeType.PESSIMISTIC_WRITE);
         // An object that this transaction read before keeps its old values when it is only locked.
         if (workflow != null) entityManager.refresh(workflow, LockModeType.PESSIMISTIC_WRITE);
@@ -71,10 +73,7 @@ public class WorkFlowDaoImpl extends AbstractDaoImpl<WorkFlow> implements WorkFl
 
     @Override
     public WorkFlow findForUpdate(int workflowId) {
-        WorkFlow workflow = entityManager.find(WorkFlow.class, workflowId, LockModeType.PESSIMISTIC_WRITE);
-        // An instance that this transaction has read before keeps its earlier values without this.
-        if (workflow != null) entityManager.refresh(workflow, LockModeType.PESSIMISTIC_WRITE);
-        return workflow;
+        return findFreshForUpdate(workflowId);
     }
 
     public List<WorkFlow> findByWorkflowType(String type) {

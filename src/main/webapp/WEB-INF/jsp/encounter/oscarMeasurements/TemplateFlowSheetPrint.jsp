@@ -868,7 +868,8 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
                         <p <%=r(hdata.get("refused"))%>
                                 data-boxover="fade=[on] header=[<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("age"))) %> -- Date:<%= SafeEncode.forTooltipText(String.valueOf(hdata.get("prevention_date"))) %>] body=[<%= SafeEncode.forTooltipText(com) %>]">
                             Age: <carlos:encode value='<%= String.valueOf(hdata.get("age")) %>' context="html"/> <br/>
-                            <!--<%=refused(hdata.get("refused"))%>-->Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
+                            <!--<%=refused(hdata.get("refused"))%>-->
+                            <% if ("".equals(hdata.get("refused"))) { %><strong><fmt:setBundle basename="oscarResources"/><fmt:message key="prevention.statusUnknown"/></strong><br/><% } %>Date: <carlos:encode value='<%= String.valueOf(hdata.get("prevention_date")) %>' context="html"/>
                             <%if (comb) {%>
                             <span class="footnote"><%=comments.size()%></span>
                             <%}%>
@@ -1242,7 +1243,7 @@ maybe use jquery/ajax to post this data instead of submitting a form to send ALL
 </html>
 <%!
     String refused(Object re) {
-        String ret = "Given";
+        String ret = "".equals(re) ? "Unknown" : "Given";
         if (re instanceof java.lang.String) {
 
             if (re != null && re.equals("1")) {
