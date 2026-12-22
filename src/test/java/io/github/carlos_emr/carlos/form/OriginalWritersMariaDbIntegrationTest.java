@@ -31,6 +31,7 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
 import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22Action;
+import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.FormBPMHDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
@@ -71,6 +72,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
@@ -154,6 +156,7 @@ class OriginalWritersMariaDbIntegrationTest {
         bean(OriginalFormTable.class, new OriginalFormTable(database.directory(), mock(FormCatalog.class)));
         bean(FormBooleanValueDao.class, transactional(entity(new FormBooleanValueDao())));
         bean(BillingmasterDAO.class, transactional(entity(new BillingmasterDAO())));
+        bean(EncounterFormDao.class, transactional(entity(new EncounterFormDaoImpl())));
         bean(SecurityInfoManager.class, security);
         bean(DataSource.class, database.dataSource());
     }
@@ -203,9 +206,10 @@ class OriginalWritersMariaDbIntegrationTest {
     private void savedByTheEngine(String table) {
         database.sql("INSERT INTO native_form_release (form_key, edition, form_release, specification, language_tag, label, access_policy, manifest_sha256, lastUpdateUser) "
                 + "VALUES ('fake-writer', '1', '1.0.0', '1', 'en', 'FAKE', '{}', UNHEX(REPEAT('5e', 32)), ?)", PROVIDER);
-        database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, lastUpdateUser) "
-                + "VALUES (?, ?, (SELECT MAX(ID) FROM " + table + " WHERE demographic_no = ?), 'fake-writer', '1', UNHEX(REPEAT('5e', 32)), 'MOUNTED', 128, ?, ?)",
-                table, PATIENT, PATIENT, PROVIDER, PROVIDER);
+        database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, "
+                + "security_no, provider_no, editor_id, source_id, command_sha256, lastUpdateUser) "
+                + "VALUES (?, ?, (SELECT MAX(ID) FROM " + table + " WHERE demographic_no = ?), 'fake-writer', '1', UNHEX(REPEAT('5e', 32)), 'MOUNTED', 128, ?, ?, 0, UNHEX(REPEAT('c0', 32)), ?)",
+                table, PATIENT, PATIENT, PROVIDER, UUID.randomUUID().toString(), PROVIDER);
     }
 
     @ParameterizedTest
