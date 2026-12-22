@@ -159,3 +159,4 @@ common/V1.0.59.104__native_form_store.sql
 common/V1.0.59.105__index_patients_of_form_history.sql
 common/V1.0.59.106__index_releases_of_form_ledger.sql
 common/V1.0.59.107__index_patients_of_rehabilitation_study.sql
+common/V1.0.59.108__widen_person_numbers_of_forms.sql
