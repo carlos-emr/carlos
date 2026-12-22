@@ -87,7 +87,7 @@ class OrderingPractitionerOperationTest {
         clinician(USER, "FAKE-Userson", "Una", "111111", specialty("26"));
         clinician(DOCTOR, "FAKE-Doctor", "Dee", "222222", specialty("13"));
 
-        assertThat(order("none", "user")).isEqualTo(Map.of("name", "FAKE-Userson, Una", "number", "0000-111111-26",
+        assertThat(order("none", "user")).isEqualTo(Map.of("name", "FAKE-Userson, Una",
                 "billingNumber", "111111", "specialty", "26", "source", "user"));
     }
 
@@ -97,7 +97,7 @@ class OrderingPractitionerOperationTest {
         clinician(USER, "FAKE-Userson", "Una", missing, specialty("26"));
         clinician(DOCTOR, "FAKE-Doctor", "Dee", "222222", specialty("13"));
 
-        assertThat(order("none", "user")).isEqualTo(Map.of("name", "FAKE-Doctor, Dee", "number", "0000-222222-13",
+        assertThat(order("none", "user")).isEqualTo(Map.of("name", "FAKE-Doctor, Dee",
                 "billingNumber", "222222", "specialty", "13", "source", "chartProvider", "warning", "chartProviderNumber"));
     }
 
@@ -109,7 +109,7 @@ class OrderingPractitionerOperationTest {
 
         var row = order("pair", unnumbered);
 
-        assertThat(row).doesNotContainKeys("number", "billingNumber", "specialty").containsEntry("warning", "noNumber").containsEntry("source", "none");
+        assertThat(row).doesNotContainKeys("siteNumber", "billingNumber", "specialty").containsEntry("warning", "noNumber").containsEntry("source", "none");
         assertThat(row.get("name")).isEqualTo(name);
     }
 
@@ -126,7 +126,7 @@ class OrderingPractitionerOperationTest {
         clinician(USER, "FAKE-Userson", "Una", "111111", null);
         chart.setProviderNo(USER);
 
-        assertThat(order("none", "user")).containsEntry("number", "0000-111111-00").containsEntry("source", "user").doesNotContainKey("warning");
+        assertThat(order("none", "user")).containsEntry("billingNumber", "111111").containsEntry("source", "user").doesNotContainKey("warning");
     }
 
     @Test
@@ -134,8 +134,8 @@ class OrderingPractitionerOperationTest {
         clinician(USER, "FAKE-Userson", "Una", "111111", null);
         site.putAll(Map.of("lab_req_provider", " FAKE-Site, Sid ", "lab_req_billing_no", "0000-999999-00"));
 
-        assertThat(order("pair", "user")).isEqualTo(Map.of("name", "FAKE-Site, Sid", "number", "0000-999999-00", "source", "site"));
-        assertThat(order("none", "user")).containsEntry("name", "FAKE-Userson, Una").containsEntry("number", "0000-111111-00");
+        assertThat(order("pair", "user")).isEqualTo(Map.of("name", "FAKE-Site, Sid", "siteNumber", "0000-999999-00", "source", "site"));
+        assertThat(order("none", "user")).containsEntry("name", "FAKE-Userson, Una").containsEntry("billingNumber", "111111");
     }
 
     @ParameterizedTest
@@ -145,7 +145,7 @@ class OrderingPractitionerOperationTest {
         site.putAll(Map.of("lab_req_provider", "", "lab_req_billing_no", " "));
         site.put(filled, value);
 
-        assertThat(order("pair", "user")).containsEntry("name", "FAKE-Userson, Una").containsEntry("number", "0000-111111-00")
+        assertThat(order("pair", "user")).containsEntry("name", "FAKE-Userson, Una").containsEntry("billingNumber", "111111")
                 .containsEntry("siteWarning", "siteSettingIncomplete").doesNotContainKey("warning");
         assertThat(order("none", "user")).doesNotContainKey("siteWarning");
     }
@@ -164,10 +164,10 @@ class OrderingPractitionerOperationTest {
     @ValueSource(strings = {"<xml_p_specialty_code>26", "26</xml_p_specialty_code>", "</xml_p_specialty_code>26<xml_p_specialty_code>",
             "<xml_p_specialty_code> </xml_p_specialty_code>", "<xml_p_specialty_code><b>26</b></xml_p_specialty_code>",
             "<xml_p_specialty_code>26</xml_p_fax>", "plain comment", ""})
-    void shouldUseGeneralSpecialty_whenSpecialtyIsMalformed(String comments) throws Exception {
+    void shouldLeaveSpecialtyMissing_whenItIsMalformed(String comments) throws Exception {
         clinician(USER, "FAKE-Userson", "Una", "111111", comments);
 
-        assertThat(order("none", "user")).containsEntry("number", "0000-111111-00").containsEntry("specialty", "00");
+        assertThat(order("none", "user")).containsEntry("billingNumber", "111111").doesNotContainKey("specialty");
     }
 
     @Test
@@ -234,16 +234,17 @@ class OrderingPractitionerOperationTest {
                         chart.setProviderNo(chartProvider);
                         site.put("lab_req_provider", siteName);
                         site.put("lab_req_billing_no", siteNumber);
-                        var people = List.of(new Person("FAKE-Userson, Una", "0000-111111-26", "26"),
-                                new Person("FAKE-Doctor, Dee", "0000-222222-13", "13"), new Person("FAKE-Site, Sid", "0000-999999-77", null));
+                        var people = List.of(new Person("FAKE-Userson, Una", "111111", "26"),
+                                new Person("FAKE-Doctor, Dee", "222222", "13"), new Person("FAKE-Site, Sid", "0000-999999-77", null));
 
                         var row = order(override, unnumbered);
 
-                        if (row.get("number") == null) {
-                            assertThat(row).containsEntry("warning", "noNumber").doesNotContainKeys("specialty", "billingNumber");
+                        var number = row.getOrDefault("billingNumber", row.get("siteNumber"));
+                        if (number == null) {
+                            assertThat(row).containsEntry("warning", "noNumber").doesNotContainKey("specialty");
                             assertThat(row.get("name")).isIn(null, "FAKE-Userson, Una");
                         } else {
-                            assertThat(people).contains(new Person((String) row.get("name"), (String) row.get("number"), (String) row.get("specialty")));
+                            assertThat(people).contains(new Person((String) row.get("name"), (String) number, (String) row.get("specialty")));
                         }
                         checked++;
                     }

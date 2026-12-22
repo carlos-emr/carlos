@@ -33,13 +33,13 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 
 /**
  * Immunizations and screenings of the chart, also refused ones: the status says which. {@code withExtension} and
- * {@code extensionValue} read only those that carry this detail, for example the ones that belong to one episode; without a
- * value there are none.
+ * {@code extensionValue} read only those that carry this detail, for example the ones that belong to one episode.
  */
 @Component
 class PreventionListOperation extends ClinicalOperation {
@@ -66,7 +66,7 @@ class PreventionListOperation extends ClinicalOperation {
     private record Found(Prevention prevention, String type, ChartDate date, Map<String, String> extensions) { }
 
     @Override
-    List<Map<String, Object>> run(OperationContext context, Input input) {
+    List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         var types = input.texts("types").stream().map(PreventionTypeAliases::current).collect(Collectors.toSet());
         var category = input.word("category", null, "immunization", "screening");
         var status = input.word("status", null, "given", "refused", "ineligible", "external");
@@ -77,7 +77,7 @@ class PreventionListOperation extends ClinicalOperation {
         var stored = preventions.findNotDeletedByDemographicId(context.demographicNo()).stream().distinct()
                 .filter(one -> !input.values().containsKey("types") || types.contains(PreventionTypeAliases.current(one.getPreventionType())))
                 .filter(one -> status == null || status.equals(status(one)))
-                .filter(one -> carries(extensions(one), input)).toList();
+                .filter(carrying(input)).toList();
         var partial = details.partialDates(PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE, stored.stream().map(Prevention::getId).toList());
         var items = new HashMap<String, Map<String, String>>();
         stored.forEach(one -> items.computeIfAbsent(Objects.toString(one.getPreventionType(), ""), catalogue::find));
@@ -119,9 +119,12 @@ class PreventionListOperation extends ClinicalOperation {
         return values;
     }
 
-    /** Whether the prevention has the detail that the input asks for, if it asks for one. */
-    static boolean carries(Map<String, String> extensions, Input input) {
+    /** Those that carry the detail that the package names, or all when it names none. */
+    static Predicate<Prevention> carrying(Input input) throws OperationFailure {
         var key = input.text("withExtension");
-        return key == null || input.text("extensionValue") != null && input.text("extensionValue").equals(extensions.get(key));
+        if (key == null) return _ -> true;
+        var value = input.text("extensionValue");
+        if (value == null) throw OperationFailure.unanswered("extensionValue");
+        return one -> value.equals(extensions(one).get(key));
     }
 }

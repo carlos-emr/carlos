@@ -36,11 +36,10 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class OrderingPractitionerOperation extends ClinicalOperation {
-    private static final String GENERAL_SPECIALTY = "00";
     private static final Pattern SPECIALTY = Pattern.compile("[A-Za-z0-9]{1,4}");
     static final Contract CONTRACT = Contract.of(Kind.READ, "directory.orderingPractitioner@1").needs("_demographic", "r")
             .fixed(ValueType.TEXT, "siteOverride", "unnumbered").option(ValueType.BOOLEAN, "requireChartProvider")
-            .gives(ValueType.TEXT, "name", "number", "billingNumber", "specialty", "source", "warning", "siteWarning").single();
+            .gives(ValueType.TEXT, "name", "billingNumber", "specialty", "siteNumber", "source", "warning", "siteWarning").single();
 
     private final DemographicManager charts;
     private final ProviderDao providers;
@@ -66,7 +65,7 @@ class OrderingPractitionerOperation extends ClinicalOperation {
         if (pair) {
             var site = settings.orderingPractitioner();
             if (site.name() != null && site.number() != null) {
-                return List.of(row.text("name", site.name()).text("number", site.number()).text("source", "site").map());
+                return List.of(row.text("name", site.name()).text("siteNumber", site.number()).text("source", "site").map());
             }
             if (site.name() != null || site.number() != null) row.text("siteWarning", "siteSettingIncomplete");
         }
@@ -84,16 +83,13 @@ class OrderingPractitionerOperation extends ClinicalOperation {
         return provider != null && Row.blankToNull(provider.getOhipNo()) != null;
     }
 
-    /** The number is written as provincial requisitions print it: solo group, billing number, specialty. */
     private static Row describe(Row row, Provider provider) {
-        var number = provider.getOhipNo().strip();
-        var specialty = specialty(provider);
-        return row.text("name", provider.getFormattedName()).text("number", "0000-" + number + "-" + specialty)
-                .text("billingNumber", number).text("specialty", specialty);
+        return row.text("name", provider.getFormattedName()).text("billingNumber", provider.getOhipNo()).text("specialty", specialty(provider));
     }
 
-    static String specialty(Provider provider) {
+    /** Null when none is recorded, or the comments of the provider are damaged. */
+    private static String specialty(Provider provider) {
         var stored = Row.blankToNull(SxmlMisc.getXmlContent(provider.getComments(), "xml_p_specialty_code"));
-        return stored != null && SPECIALTY.matcher(stored).matches() ? stored : GENERAL_SPECIALTY;
+        return stored != null && SPECIALTY.matcher(stored).matches() ? stored : null;
     }
 }

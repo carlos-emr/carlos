@@ -36,7 +36,9 @@ public final class DeclaredOperations {
             MeasurementAppendOperation.CONTRACT, MedicationListOperation.CONTRACT, MedicationReviewOperation.CONTRACT, AllergyListOperation.CONTRACT, IssueListOperation.CONTRACT, NoteByIssueOperation.CONTRACT,
             PreventionListOperation.CONTRACT, PreventionAppendOperation.CONTRACT, PreventionRetireOperation.CONTRACT, EpisodeCurrentOperation.CONTRACT,
             EpisodeAdvanceOperation.CONTRACT, LabResultsOperation.CONTRACT, LinkedReportOperation.CONTRACT, RequisitionLinkOperation.CONTRACT, BillingEmployersOperation.CONTRACT, BillingClaimsOperation.CONTRACT,
-            BillingServicesOperation.CONTRACT, ClaimReportOperation.CONTRACT, FormEarlierOperation.CONTRACT,
+            BillingServicesOperation.CONTRACT, ClaimReportOperation.CONTRACT, ProviderDirectoryOperation.CONTRACT, SpecialistDirectoryOperation.CONTRACT,
+            LetterheadOperation.CONTRACT, CodeSearchOperation.CONTRACT, PresetAnswersOperation.CONTRACT, SettingChoicesOperation.CONTRACT, CareTeamOperation.CONTRACT,
+            EncounterAppendOperation.CONTRACT, FormEarlierOperation.CONTRACT,
             OrderingPractitionerOperation.CONTRACT);
 
     private DeclaredOperations() { }

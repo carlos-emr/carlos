@@ -24,12 +24,11 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Component;
 
-/** Latest reading of each named type, one row per type in the order of {@code types}. */
+/** Latest reading of each named type and instruction, in the order of {@code types}. */
 @Component
 class MeasurementLatestOperation extends MeasurementRead {
     static final Contract CONTRACT = Contract.of(Kind.READ, "measurement.latest@1").needs("_measurement", "r")
@@ -46,12 +45,10 @@ class MeasurementLatestOperation extends MeasurementRead {
     List<Map<String, Object>> run(OperationContext context, Input input) {
         boolean entered = "entered".equals(input.word("by", "observed", "observed", "entered"));
         var limit = input.date("onOrBefore");
-        var latest = new LinkedHashMap<String, Measurement>();
-        input.texts("types").forEach(type -> latest.put(type, null));
-        readings(context, input).stream()
+        var wanted = wanted(input);
+        var newest = readings(context, wanted).stream()
                 .filter(reading -> limit == null || reading.getDateObserved() != null && !Row.day(reading.getDateObserved()).isAfter(limit))
-                .sorted(newestBy(entered ? Measurement::getCreateDate : Measurement::getDateObserved))
-                .forEach(reading -> latest.putIfAbsent(reading.getType(), reading));
-        return rows(latest.values().stream().filter(java.util.Objects::nonNull).toList(), false);
+                .sorted(newestBy(entered ? Measurement::getCreateDate : Measurement::getDateObserved)).toList();
+        return rows(wanted.stream().flatMap(one -> newest.stream().filter(one::fits).limit(1)).distinct().toList(), false);
     }
 }

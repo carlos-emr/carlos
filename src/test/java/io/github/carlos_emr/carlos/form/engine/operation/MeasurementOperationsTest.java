@@ -43,7 +43,7 @@ import io.github.carlos_emr.carlos.commn.model.Validations;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
@@ -51,6 +51,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.test.util.ReflectionTestUtils;
 
@@ -113,7 +114,7 @@ class MeasurementOperationsTest {
         assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", List.of("Waist cm"), "by", "entered")))).containsExactly("90");
         assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "onOrBefore", LocalDate.of(2026, 2, 10))))).containsExactly("91");
         assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "onOrBefore", LocalDate.of(2026, 1, 31))))).isEmpty();
-        assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", Arrays.asList((String) null))))).containsExactly("36");
+        assertThat(values(latest.execute(fixture.reading(), Map.of("types", types, "instructions", List.of(""))))).containsExactly("36");
     }
 
     @Test
@@ -194,7 +195,7 @@ class MeasurementOperationsTest {
 
     private OperationResult save(String type, String value) throws Exception {
         when(measurements.addMeasurementUnlessStored(any(), any())).thenReturn(new Measurement(99));
-        return fixture.write(append, Map.of("type", type, "value", value));
+        return fixture.write(append, Map.of("type", type, "value", value, "date", OperationFixture.TODAY));
     }
 
     @ParameterizedTest
@@ -224,7 +225,7 @@ class MeasurementOperationsTest {
     void shouldStoreConfiguredReading_forUnrelatedUses(String type, String instruction, String value, String comment) throws Exception {
         var configured = type(3, type, instruction, null);
         when(measurements.addMeasurementUnlessStored(any(), any())).thenReturn(new Measurement(12));
-        var input = new java.util.HashMap<String, Object>(Map.of("type", type, "instruction", instruction, "value", value, "date", LocalDate.of(2026, 3, 1)));
+        var input = new HashMap<String, Object>(Map.of("type", type, "instruction", instruction, "value", value, "date", LocalDate.of(2026, 3, 1)));
         input.put("comments", comment);
 
         assertThat(fixture.write(append, input).rows()).containsExactly(Map.of("id", "12"));
@@ -239,15 +240,6 @@ class MeasurementOperationsTest {
         assertThat(reading.getDemographicId()).isEqualTo(OperationFixture.PATIENT);
         assertThat(reading.getAppointmentNo()).isEqualTo(55);
         assertThat(Row.day(reading.getDateObserved())).isEqualTo(LocalDate.of(2026, 3, 1));
-    }
-
-    @Test
-    void shouldUseDayOfTheClinic_withoutDate() throws Exception {
-        type(3, "WT", "in kg", null);
-        save("WT", "80");
-        var stored = ArgumentCaptor.forClass(Measurement.class);
-        verify(measurements).addMeasurementUnlessStored(any(), stored.capture());
-        assertThat(Row.day(stored.getValue().getDateObserved())).isEqualTo(OperationFixture.TODAY);
     }
 
     @Test
@@ -303,5 +295,39 @@ class MeasurementOperationsTest {
                 Map.of("type", "NOTE", "name", "FAKE NOTE"));
         verify(types, times(1)).findAll();
         verify(rules, times(1)).findAll();
+    }
+
+    @Test
+    void shouldKeepEveryInstruction_ofOneType() throws Exception {
+        chart(reading(1, "BP", "120/80", "sitting", "2026-02-01", "2026-02-01"), reading(2, "BP", "110/70", "standing", "2026-02-02", "2026-02-02"),
+                reading(3, "BP", "118/78", "sitting", "2026-02-03", "2026-02-03"), reading(4, "BP", "105/65", "lying", "2026-02-04", "2026-02-04"));
+        var input = Map.<String, Object>of("types", List.of("BP", "BP"), "instructions", List.of("sitting", "standing"));
+
+        assertThat(values(latest.execute(fixture.reading(), input))).containsExactly("118/78", "110/70");
+        assertThat(values(history.execute(fixture.reading(), input))).containsExactly("118/78", "110/70", "120/80");
+        assertThat(values(latest.execute(fixture.reading(), Map.of("types", List.of("BP", "BP"), "instructions", List.of("standing", "")))))
+                .containsExactly("110/70", "105/65");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"onOrBefore", "instructions", "types"})
+    void shouldNotReadUnfiltered_whenBoundInputHasNoValue(String name) {
+        chart(reading(1, "WT", "80", "in kg", "2026-01-05", "2026-01-05"));
+        var input = new HashMap<String, Object>(Map.of("types", List.of("WT")));
+        input.put(name, null);
+
+        assertThatThrownBy(() -> latest.execute(fixture.reading(), input)).isInstanceOf(OperationFailure.class).hasMessage("Not available: " + name + " has no value.");
+        verifyNoInteractions(measurements);
+    }
+
+    @Test
+    void shouldRefuseReading_withoutItsDay() {
+        type(3, "WT", "in kg", null);
+        var input = new HashMap<String, Object>(Map.of("type", "WT", "value", "80"));
+
+        assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("date has no value");
+        input.put("date", null);
+        assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("date has no value");
+        verifyNoInteractions(measurements);
     }
 }

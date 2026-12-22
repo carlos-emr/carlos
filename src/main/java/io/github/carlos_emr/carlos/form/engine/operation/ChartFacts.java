@@ -294,7 +294,7 @@ public class ChartFacts implements FactSource {
         return UtilDateUtilities.calcAgeAtDate(Row.stored(born), Row.stored(reading.context.today()), reading.context.user().getLocale());
     }
 
-    private static String province(CarlosProperties site) {
+    static String province(CarlosProperties site) {
         var region = Row.blankToNull(site.getProperty("billregion"));
         return region == null ? null : region.toUpperCase(java.util.Locale.ROOT);
     }
