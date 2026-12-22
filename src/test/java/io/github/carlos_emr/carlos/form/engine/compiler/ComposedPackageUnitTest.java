@@ -481,6 +481,21 @@ class ComposedPackageUnitTest {
                 "{'earlierLengths': {'load': 'open', 'input': {}}, 'addLength': {'load': 'demand', 'writes': true, 'unavailable': 'The length was not saved.', 'input': {'value': {'item': 'remark'}}}}"));
     }
 
+    /** Otherwise a changed request could name another entry of the chart than the one that the server has read. */
+    @Test
+    @DisplayName("should take a derived value from the page only when it is made of answers")
+    void shouldKeepInput_ofWhatTheServerHasRead() throws SpecException {
+        String write = "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKELEN', 'value': {'derived': '%s'}}}";
+        var behaviour = compile(SamplePackage.of("shape-map")
+                .set("behaviour", "/derived", "{'latest': {'value': {'text': {'at': [{'each': [{'result': 'earlierLengths'}, {'var': 'row', 'field': 'value'}]}, 0]}}},"
+                        + " 'again': {'value': {'upper': {'derived': 'latest'}}}, 'typed': {'value': {'upper': {'item': 'remark'}}}, 'shown': {'value': {'lower': {'derived': 'typed'}}}}")
+                .set("behaviour", "/operations/repeat", write.formatted("again")).set("behaviour", "/operations/add", write.formatted("shown"))).behaviour();
+        assertThat(behaviour.operations().get("repeat").arguments()).isEmpty();
+        assertThat(behaviour.browser().at("/operations/repeat/input")).isEmpty();
+        assertThat(behaviour.operations().get("add").arguments()).containsExactly("value");
+        assertThat(behaviour.browser().at("/operations/add/input")).isEqualTo(SamplePackage.parse("{'value': {'derived': 'shown'}}"));
+    }
+
     @Test
     @DisplayName("should tell the browser on which condition an operation is read at the opening")
     void shouldNameCondition_ofOperationOfTheOpening() throws SpecException {

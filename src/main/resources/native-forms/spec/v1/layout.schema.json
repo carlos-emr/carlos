@@ -71,7 +71,7 @@
           "autoGrow": {"type": "boolean"},
           "newline": {"$comment": "How to start a new line where Enter does something else.", "enum": ["enter", "shift-enter"]},
           "blank": {"$comment": "Text of the empty choice of a select. Absent: no empty choice is offered.", "$ref": "common.schema.json#/$defs/words"},
-          "choices": {"$comment": "Words for the options of a choice on the page, by code. Without an entry the page shows the display of the option, which is what the paper, an export and the stored copy always have.",
+          "choices": {"$comment": "Words for the options of a choice on the page, by code. Without an entry the page shows the display of the option, which marks on a paper, exports and the stored copy always have.",
             "type": "object", "minProperties": 1, "maxProperties": 2000, "additionalProperties": {"$ref": "common.schema.json#/$defs/words"}},
           "suggestions": {"type": "array", "maxItems": 500, "items": {"oneOf": [
             {"type": "string", "maxLength": 1000},
