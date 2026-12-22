@@ -36,6 +36,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -202,7 +203,7 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
         private void resolveChild(String role, Child child) throws StorageMismatch {
             Relation granted = source.relations().get(role);
             if (granted == null && child.optional()) return;
-            require(granted != null && child.owner().equals(granted.owner()) && java.util.Objects.equals(child.patient(), granted.patient())
+            require(granted != null && child.owner().equals(granted.owner()) && Objects.equals(child.patient(), granted.patient())
                     && child.match().entrySet().containsAll(granted.match().entrySet()), role);
             if (child.optional() && tables.find(granted.table()).isEmpty()) return;
             LiveTable table = table(granted.table());

@@ -29,6 +29,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Locale;
@@ -166,7 +167,7 @@ class RevisionDao {
     }
 
     private static List<List<String>> sorted(List<List<String>> rows) {
-        return rows.stream().sorted(java.util.Comparator.comparing(row -> row.get(0) + "\n" + row.get(1))).toList();
+        return rows.stream().sorted(Comparator.comparing(row -> row.get(0) + "\n" + row.get(1))).toList();
     }
 
     private List<List<String>> storedAnswers(int revision, int demographicNo) {

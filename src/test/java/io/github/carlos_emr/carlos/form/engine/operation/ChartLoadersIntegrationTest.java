@@ -22,7 +22,9 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
+import io.github.carlos_emr.carlos.form.engine.operation.BilledServiceLoader.Billed;
 import java.sql.DriverManager;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +38,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 
 /**
- * The queries of this package on MariaDB. The system property names a database with the BC schema, for example
+ * The queries of this package on MariaDB. The system property names a database with the BC schema and the Ontario billing relations, for example
  * {@code jdbc:mariadb://127.0.0.1:3306/fake_bc?user=root}. Everything is rolled back. Never name a database with real charts.
  */
 @Tag("integration")
@@ -146,5 +148,23 @@ class ChartLoadersIntegrationTest {
     void shouldReadNothing_whereTheTablesDoNotExist() throws Exception {
         source.getConnection().setCatalog("information_schema");
         assertThat(new ReportedLabResults(source).read(PATIENT, List.of("INR"))).isEmpty();
+    }
+
+    @Test
+    void shouldReadBilledServices_ofEveryBillingModule() {
+        sql.update("INSERT INTO billing (billing_no, demographic_no, billing_date, status) VALUES (987101, ?, '2020-11-03', 'O'), (987102, ?, '2021-11-03', 'D'), (987103, ?, NULL, 'O'), "
+                + "(987104, ?, '2022-11-03', 'O')", PATIENT, PATIENT, PATIENT, OTHER);
+        sql.update("INSERT INTO billingdetail (billing_no, service_code, status) VALUES (987101, 'FAK1A', 'O'), (987101, 'FAK2A', 'D'), (987102, 'FAK1A', 'O'), (987103, 'FAK1A', NULL), (987104, 'FAK1A', 'O')");
+        sql.update("INSERT INTO billingmaster (billing_no, demographic_no, billing_code, service_date, billingstatus) VALUES (987101, ?, 'FAK2A', '20230405', 'S'), "
+                + "(987101, ?, 'FAK2A', '20230406', 'D'), (987101, ?, 'FAK3A', '20230407', 'S'), (987101, ?, 'FAK1A', '00000000', 'S')", PATIENT, PATIENT, PATIENT, PATIENT);
+        sql.update("INSERT INTO billing_on_cheader1 (id, header_id, demographic_no, provider_no, billing_date, status) VALUES (987201, 0, ?, '101', '2024-10-01', 'B'), (987202, 0, ?, '101', '2024-10-02', 'D')",
+                PATIENT, PATIENT);
+        sql.update("INSERT INTO billing_on_item (ch1_id, service_code, service_date, status) VALUES (987201, 'FAK1A', '2024-09-30', 'B'), (987201, 'FAK2A', NULL, 'B'), (987201, 'FAK1A', '2024-09-29', 'D'), "
+                + "(987202, 'FAK1A', '2024-10-02', 'B')");
+
+        assertThat(new BilledServiceLoader(source).read(PATIENT, List.of("FAK1A", "FAK2A"))).containsExactlyInAnyOrder(new Billed("FAK1A", LocalDate.of(2020, 11, 3)),
+                new Billed("FAK1A", null), new Billed("FAK2A", LocalDate.of(2023, 4, 5)), new Billed("FAK1A", null), new Billed("FAK1A", LocalDate.of(2024, 9, 30)),
+                new Billed("FAK2A", LocalDate.of(2024, 10, 1)));
+        assertThat(new BilledServiceLoader(source).read(PATIENT, List.of())).isEmpty();
     }
 }

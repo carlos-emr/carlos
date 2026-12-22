@@ -1,0 +1,92 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FormLifecycle;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import org.apache.struts2.ActionSupport;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.TypeConverter;
+import org.springframework.beans.factory.NoSuchBeanDefinitionException;
+import org.springframework.beans.factory.config.AutowireCapableBeanFactory;
+import org.springframework.beans.factory.config.DependencyDescriptor;
+import org.springframework.beans.factory.support.DefaultListableBeanFactory;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.core.type.filter.AssignableTypeFilter;
+
+/**
+ * The engine as the application starts it: every component is found by the scan of {@code spring_managers.xml}, and Struts
+ * builds the actions by constructor. Only what lies outside the engine is mocked, so a missing or ambiguous part of the
+ * engine fails here and not at the start of the server.
+ */
+@Tag("unit")
+class EngineWiringUnitTest {
+    private static final String ENGINE = "io.github.carlos_emr.carlos.form.engine";
+
+    private final Map<Class<?>, Object> outside = new java.util.HashMap<>();
+    private final AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(new DefaultListableBeanFactory() {
+        @Override
+        public Object doResolveDependency(DependencyDescriptor descriptor, String beanName, Set<String> autowired, TypeConverter converter) {
+            try {
+                return super.doResolveDependency(descriptor, beanName, autowired, converter);
+            } catch (NoSuchBeanDefinitionException missing) {
+                Class<?> type = descriptor.getDependencyType();
+                if (type.getName().startsWith(ENGINE) || !type.getName().startsWith("io.github.carlos_emr.") && !type.getName().startsWith("javax.sql.")
+                        && !type.getName().startsWith("org.springframework.")) throw missing;
+                return outside.computeIfAbsent(type, found -> mock(found));
+            }
+        }
+    });
+
+    @AfterEach
+    void close() {
+        context.close();
+    }
+
+    @Test
+    void shouldStart_withEveryPartOfTheEngine() throws Exception {
+        context.scan(ENGINE);
+        context.refresh();
+
+        for (Class<?> part : Set.of(FormLifecycle.class, FormCatalog.class, FormHistory.class, FormAudit.class)) assertThat(context.getBeansOfType(part)).as(part.getName()).hasSize(1);
+        // The name in web.xml.
+        assertThat(context.getBean("nativeFormAddresses")).isInstanceOf(NativeFormAddressFilter.class);
+
+        var actions = new ClassPathScanningCandidateComponentProvider(false);
+        actions.addIncludeFilter(new AssignableTypeFilter(ActionSupport.class));
+        var built = new TreeSet<String>();
+        for (var action : actions.findCandidateComponents(ENGINE)) {
+            Object instance = context.getAutowireCapableBeanFactory().autowire(Class.forName(action.getBeanClassName()), AutowireCapableBeanFactory.AUTOWIRE_CONSTRUCTOR, false);
+            built.add(instance.getClass().getSimpleName());
+        }
+        assertThat(built).contains("NativeForm2Action", "NativeFormSave2Action", "NativeFormDraft2Action", "NativeFormInvoke2Action", "NativeFormReport2Action",
+                "NativeFormAsset2Action", "NativeFormExport2Action");
+    }
+}

@@ -16,7 +16,6 @@
 #
 # CARLOS EMR Project
 # https://github.com/carlos-emr/carlos
-# https://github.com/carlos-emr/carlos
 """Write reports.json and its page art from the print layouts of an earlier form.
 
 convert_reports.py PROFILE.json OUTPUT_DIRECTORY

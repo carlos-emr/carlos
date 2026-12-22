@@ -77,8 +77,7 @@ class StoreJdbc {
     }
 
     void insertAll(String statement, List<Object[]> rows) {
-        if (rows.isEmpty()) return;
-        template.batchUpdate(statement, rows);
+        if (!rows.isEmpty()) template.batchUpdate(exact() + statement, rows);
     }
 
     <T> T read(Supplier<T> work) {

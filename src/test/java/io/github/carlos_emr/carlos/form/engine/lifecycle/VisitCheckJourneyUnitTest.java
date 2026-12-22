@@ -19,14 +19,14 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.edit;
-import static io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.row;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
-import io.github.carlos_emr.carlos.form.engine.lifecycle.MemorySite.Edit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
@@ -44,13 +44,13 @@ import org.springframework.transaction.TransactionDefinition;
 @Tag("unit")
 class VisitCheckJourneyUnitTest {
     private static final String FORM = "visit-check";
-    private final MemorySite site = new MemorySite();
+    private final FakeClinic site = new FakeClinic();
 
     @BeforeEach
     void install() {
         site.install(PlanReader.sample(FORM));
         site.facts.put("patient.formattedName", "FAKE-Smith, Anna");
-        site.facts.put("patient.birthDate", MemorySite.date("1980-05-17"));
+        site.facts.put("patient.birthDate", FakeClinic.date("1980-05-17"));
     }
 
     private Edit start() throws FormRefusal {
@@ -343,7 +343,7 @@ class VisitCheckJourneyUnitTest {
     @Test
     void shouldRefuseTheSave_whenThePatientWasLockedSinceOpening() throws FormRefusal {
         Edit edit = start().set("comments", "FAKE");
-        site.forms.locked.add(MemorySite.PATIENT);
+        site.forms.locked.add(FakeClinic.PATIENT);
 
         assertThatThrownBy(() -> site.save(edit)).isInstanceOf(SecurityException.class);
         assertThat(site.records()).isEmpty();
@@ -354,7 +354,7 @@ class VisitCheckJourneyUnitTest {
         site.save(start().set("comments", "FAKE"));
 
         assertThatThrownBy(() -> site.lifecycle.open(site.user, site.session,
-                new OpenRequest(FORM, MemorySite.OTHER_PATIENT, "1", null, null, null, null, Map.of(), false)))
+                new OpenRequest(FORM, FakeClinic.OTHER_PATIENT, "1", null, null, null, null, Map.of(), false)))
                 .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.NOT_FOUND));
     }
 
@@ -364,7 +364,7 @@ class VisitCheckJourneyUnitTest {
 
         assertThatThrownBy(() -> site.lifecycle.save(site.user, new MockHttpSession(), edit.request()))
                 .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.INVALID));
-        assertThatThrownBy(() -> site.lifecycle.save(MemorySite.user("102", 12), site.session, edit.request()))
+        assertThatThrownBy(() -> site.lifecycle.save(FakeClinic.user("102", 12), site.session, edit.request()))
                 .isInstanceOfSatisfying(FormRefusal.class, refusal -> assertThat(refusal.code()).isEqualTo(Code.INVALID));
         assertThat(site.records()).isEmpty();
     }

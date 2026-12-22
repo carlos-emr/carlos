@@ -48,6 +48,12 @@
 /* ---- around the sheet */
 
 /* A long form is saved from its end: whether that worked has to be visible there. */
+/* The page prints this line above the form. It is on paper as well: a printed form has to say whose it is. */
+.native-form-patient {
+    padding: 4px 12px 0;
+    font-size: 0.875rem;
+}
+
 .nf-header {
     position: sticky;
     top: 0;
@@ -685,17 +691,32 @@
 /* ---- paper */
 
 @media print {
-    #native-form {
+    #native-form,
+    .native-form-patient {
         padding: 0;
     }
 
-    .nf-header,
+    /* A designed page brings its own heading. */
+    #native-form:has(.nf-plain) .nf-header,
+    .nf-header .nf-state,
     .nf-notices,
     .nf-problems,
     .nf-suggestions,
     #native-form .nf-sheet :is(.nf-navigation, .nf-actions, .nf-calendar-button, .nf-row-actions, .nf-row-add, .nf-error, .nf-counter, .nf-remark .nf-link),
     #native-form .nf-print-current .nf-away {
         display: none !important;
+    }
+
+    .nf-header {
+        position: static;
+        margin: 0;
+        padding: 0;
+    }
+
+    /* Where the cursor was means nothing on paper. */
+    #native-form :focus {
+        outline: none !important;
+        box-shadow: none !important;
     }
 
     .nf-dirty .nf-print-note {
