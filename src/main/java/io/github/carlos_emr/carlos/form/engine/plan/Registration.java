@@ -20,15 +20,17 @@
 package io.github.carlos_emr.carlos.form.engine.plan;
 
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import io.github.carlos_emr.carlos.form.engine.expression.Values;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** What the chart offers and which original addresses and identities lead to this form. */
 public record Registration(Map<String, String> names, List<Entry> entries, Set<String> aliasNames, Set<String> aliasClasses,
-                           List<PathAlias> aliasPaths, Map<String, Parameter> parameters, int width, int height,
+                           List<PathAlias> aliasPaths, Map<String, Parameter> parameters,
                            Access access, boolean longitudinal, List<Presentation> presentations, Set<String> historySources,
-                           String badgeOperation, String attachableReport, String chartPrintReport) {
+                           String badgeOperation, String attachableReport) {
 
     /** Something a clinician can start. {@code provinces} empty means everywhere. */
     public record Entry(String id, String label, Set<String> provinces, Menu menu, Map<String, Menu> menuByProvince,
@@ -39,7 +41,26 @@ public record Registration(Map<String, String> names, List<Entry> entries, Set<S
     /** Exact original address. {@code patient} and {@code record} name its request parameters. */
     public record PathAlias(String path, Map<String, String> query, String entry, String page, String patient, String record, String view) { }
 
-    public record Parameter(String type, int maxLength, Set<String> values) { }
+    /**
+     * @param maxLength 0 means the longest that an address can carry
+     * @param values the only values it can have, empty for any
+     */
+    public record Parameter(String type, int maxLength, Set<String> values) {
+        private static final Pattern WHOLE = Pattern.compile("-?[0-9]{1,18}");
+        private static final int LONGEST = 4000;
+
+        /** The one rule for a value in the package and in an address. */
+        public boolean accepts(String text) {
+            if (text.codePointCount(0, text.length()) > (maxLength > 0 ? maxLength : LONGEST)) return false;
+            if (!values.isEmpty() && !values.contains(text)) return false;
+            return switch (type) {
+                case "integer" -> WHOLE.matcher(text).matches();
+                case "boolean" -> Set.of("true", "false", "1", "0").contains(text);
+                case "date" -> Values.date(text, "year-first") != null;
+                default -> text.chars().noneMatch(Character::isISOControl);
+            };
+        }
+    }
 
     /** Restrictions on top of {@code _form} and {@code _demographic}. */
     public record Access(List<Privilege> require, Set<String> denyWhenExcluded, boolean authorOnly) { }

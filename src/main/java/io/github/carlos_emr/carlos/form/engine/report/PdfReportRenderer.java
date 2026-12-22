@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.report;
 import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfRenderService;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Place;
@@ -163,12 +164,12 @@ public class PdfReportRenderer implements ReportRenderer {
             Question question = place.question();
             Located rule = unplaced.get(question.linkId());
             String print = rule == null || values.holds(rule, "when", values.context()) != Holds.YES ? "list" : rule.text("print", "list");
-            boolean hidden = "hidden".equals(ReportValues.control(question));
+            boolean hidden = question.isHidden();
             // A package can leave out an answer that the page shows, but not one that nobody would know of.
             if ("omit".equals(print) && !hidden || elsewhere.contains(question.linkId())) continue;
             if ("refuse".equals(print)) continuation.refused.add(question.linkId());
             String label = rule != null && rule.has("label") ? values.message(rule.at("label"), values.context()) : values.label(question);
-            (!hidden ? missing : "details".equals(question.control().source().path("group").asText()) ? details : kept).add(entry(values, printed, label, place));
+            (!hidden ? missing : question.keptGroup() == KeptGroup.DETAILS ? details : kept).add(entry(values, printed, label, place));
         }
         if (!continuation.refused.isEmpty()) {
             String named = continuation.refused.stream().map(id -> values.plan().questions().get(id)).filter(Objects::nonNull)

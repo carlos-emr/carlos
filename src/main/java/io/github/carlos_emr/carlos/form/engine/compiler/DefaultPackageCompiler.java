@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationCatalogue;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan.Page;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.Backend;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.nio.file.Path;
@@ -44,6 +45,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** Compiles the primary Questionnaire and every alternate presentation of a package. */
@@ -95,8 +97,22 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             if (!declared.node().isEmpty() && !operations.containsAll(manifest.at("requires").texts("operations")) || declared.node().size() != operations.size()) {
                 throw declared.error(Code.REFERENCE, "must list exactly the operations that the package uses: " + String.join(", ", operations));
             }
+            requireReadableHistory(primary, plan);
+            for (var alternate : alternates.values()) requireReadableHistory(alternate, plan);
             files.requireAllUsed();
             return plan;
+        }
+
+        /** The chart would list records of any other source, and none of them could be opened. */
+        private static void requireReadableHistory(Source source, FormPlan plan) throws SpecException {
+            var readable = new HashSet<String>();
+            Stream.concat(Stream.of(plan), plan.alternates().values().stream()).map(FormPlan::storage).forEach(storage -> {
+                if (storage.source() != null) readable.add(storage.source());
+                if (storage.backend() == Backend.GENERIC) readable.add(plan.id());
+            });
+            for (var key : source.registration.at("history").at("sources").entries()) {
+                if (!readable.contains(key.text())) throw key.error(Code.REFERENCE, "No presentation of the package stores its records in this source, so none could be opened");
+            }
         }
 
         private void requireSame(Source primary, String name, String value) throws SpecException {

@@ -39,7 +39,7 @@ import java.util.Set;
  * names, so the steps are checked once for every different combination of arguments.
  */
 final class CommandCompiler {
-    private static final Set<String> SIMPLE = Set.of("save", "saveExit", "exit", "print", "nextPage", "previousPage", "refreshChart");
+    private static final Set<String> SIMPLE = Set.of("save", "saveExit", "exit", "print", "nextPage", "previousPage", "refreshChart", "help");
     /** Commands of the row buttons that a page without its own layout has. */
     private static final Set<String> ROWS = Set.of("rowAdd", "rowRemove", "rowUp", "rowDown");
     /** Steps that a record which is only being read can carry out. */

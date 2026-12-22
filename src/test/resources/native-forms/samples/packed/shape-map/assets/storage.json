@@ -26,5 +26,5 @@
     "remark": {"column": "remark", "codec": "text", "cleared": "blank", "unset": "blank"}
   },
   "columns": {"layout_version": {"set": "create", "value": "2", "codec": "text"}},
-  "retained": [{"column": "old_label", "label": "Earlier label", "disclose": true}]
+  "retained": [{"column": "old_label", "label": "Earlier label"}]
 }

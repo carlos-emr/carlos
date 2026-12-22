@@ -53,7 +53,7 @@ Exact arithmetic can differ from binary arithmetic by one unit of the last digit
 
 **Dates and today.** `today` is the clinic's calendar day at the server when the editor was opened, and stays the same until it is saved or reopened. `days`, `age` and `addDays` use calendar days without a time zone.
 
-**Limits.** 200 operators deep, 5,000 parts and 1,000 arguments per operator in one expression, 200,000 evaluated operators and references per request, 1,000,000 characters in one text. Exceeding one of the last two refuses the request.
+**Limits.** The size of an expression, of all expressions of a file and of one evaluation are in the [table of limits](README.md#limits). Exceeding the work of one request refuses the request.
 
 ## Tests
 

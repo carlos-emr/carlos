@@ -27,7 +27,7 @@ import java.util.Set;
 /**
  * Storage mapping. For the generic backend everything except {@code backend} and {@code source} is empty.
  *
- * @param source granted source key; for a generic form the source it continues, or null
+ * @param source granted source key, null for a generic form
  */
 public record Storage(Backend backend, String source, RecordColumns record, Map<String, Child> children,
                       Map<String, Field> fields, Map<String, FixedColumn> columns, List<Retained> retained, boolean xmlArchive) {
@@ -63,5 +63,11 @@ public record Storage(Backend backend, String source, RecordColumns record, Map<
 
     public record FixedColumn(String column, boolean perRevision, Expression value, Codec codec) { }
 
-    public record Retained(String column, Message label, boolean disclose, Set<String> sources, String defaultValue) { }
+    /**
+     * Column without a question. A recorded value that differs from {@code defaultValue} is always shown to the clinician.
+     *
+     * @param group list in which it is shown
+     * @param defaultValue text that means that nothing was recorded, or null
+     */
+    public record Retained(String column, Message label, KeptGroup group, Set<String> sources, String defaultValue) { }
 }

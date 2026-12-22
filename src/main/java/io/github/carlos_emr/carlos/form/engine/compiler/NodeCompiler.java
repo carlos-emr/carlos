@@ -153,6 +153,7 @@ final class NodeCompiler {
     private void field(Cursor node, Place place) throws SpecException {
         var at = node.at("item");
         var question = check.question(at);
+        Styles.question(node);
         if (question.group() != null && !question.group().equals(place.scope.group())) {
             throw at.error(Code.REFERENCE, "\"" + question.linkId() + "\" belongs in a repeat of \"" + question.group() + '"');
         }

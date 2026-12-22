@@ -91,7 +91,7 @@ final class AnswerTables {
             }
             List<Place> places = printed.places(question, null);
             // A hidden answer is listed behind the report, with the others that have no question on the form.
-            if ("hidden".equals(ReportValues.control(question))) continue;
+            if (question.isHidden()) continue;
             if (list == null) list = list();
             entry(list, values.label(question), shown(question, null));
             places.forEach(printed::add);
