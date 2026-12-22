@@ -95,7 +95,7 @@ class ScheduleWorkspaceEventsActionUnitTest {
     }
 
     private static ScheduleRangeDto range(String site) {
-        return new ScheduleRangeDto("day", "2026-12-21", "2026-12-22", "2026-12-21", 15, "08:00:00", "19:00:00",
+        return new ScheduleRangeDto("day", "2026-12-21", "2026-12-22", "2026-12-21", "2026-12-21T14:06:00", 15, "08:00:00", "19:00:00",
                 true, List.of(new ResourceDto(SELF, "FAKE-First FAKE-Doctor", 0, true, List.of(), List.of())),
                 List.of(), List.of(), List.of(), List.of(), new ScheduleRangeDto.SelectionDto(".default", site, null), null,
                 List.of("ticklers"));

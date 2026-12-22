@@ -19,7 +19,9 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @param mode          the view ({@code day}, {@code week}, {@code month} or {@code timeline})
  * @param start         the first date covered, {@code yyyy-MM-dd}
  * @param end           the day after the last date covered
- * @param today         the clinic's current date, for the booking rules and the current-time line
+ * @param today         the clinic's current date, for the booking rules
+ * @param now           the clinic's current time, for the current-time line: the computer's own clock may
+ *                      be wrong or in another time zone
  * @param slotMinutes   the day sheet's slot length
  * @param slotMinTime   the first slot, {@code HH:mm:ss}
  * @param slotMaxTime   the end of the last slot, {@code HH:mm:ss} (may be {@code 24:00:00})
@@ -36,7 +38,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
  * @since 2026-12-21
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record ScheduleRangeDto(String mode, String start, String end, String today, int slotMinutes,
+public record ScheduleRangeDto(String mode, String start, String end, String today, String now, int slotMinutes,
                                String slotMinTime, String slotMaxTime, boolean canEdit,
                                List<ResourceDto> resources, List<AppointmentEventDto> appointments,
                                List<TemplateEventDto> templates, List<ShiftEventDto> shifts,
@@ -48,7 +50,7 @@ public record ScheduleRangeDto(String mode, String start, String end, String tod
      * @return this range with them
      */
     public ScheduleRangeDto withClinicMessages(ClinicMessagesDto messages) {
-        return new ScheduleRangeDto(mode, start, end, today, slotMinutes, slotMinTime, slotMaxTime, canEdit, resources,
+        return new ScheduleRangeDto(mode, start, end, today, now, slotMinutes, slotMinTime, slotMaxTime, canEdit, resources,
                 appointments, templates, shifts, holidays, selection, messages, warnings);
     }
 

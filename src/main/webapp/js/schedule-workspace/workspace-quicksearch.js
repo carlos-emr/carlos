@@ -106,6 +106,7 @@
    *
    * options: config, api, label(key, fallback), today() (the shown date, yyyy-MM-dd),
    *          gotoDate(yyyy-MM-dd) (moves the schedule to a day view of that date),
+   *          tell(text) (an alert that a late answer calls for, once nothing is dragged),
    *          sessionEnded() (says the session has ended)
    */
   function install(options) {
@@ -239,7 +240,7 @@
         }
         if (!slot || !slot.found) {
           restore();
-          root.alert(label('quickSearch.noSlotsAlert', 'No available slots found in the next {0} days.')
+          options.tell(label('quickSearch.noSlotsAlert', 'No available slots found in the next {0} days.')
             .replace('{0}', slot && slot.lookaheadDays ? slot.lookaheadDays : 90));
           return;
         }
@@ -258,7 +259,7 @@
         if (signedOut(failure) || mine !== slotLookup) {
           return;
         }
-        root.alert(label('quickSearch.slotErrorAlert', 'Unable to find an available slot. Please try again.'));
+        options.tell(label('quickSearch.slotErrorAlert', 'Unable to find an available slot. Please try again.'));
       });
       hide();
     }

@@ -38,6 +38,12 @@ body.sw-page {
     flex: 0 0 auto;
 }
 
+/* The page never scrolls sideways, so a menu too long for the window goes on in a second row. */
+.sw-page table#firstTable td#firstMenu ul#navlist {
+    flex-wrap: wrap;
+    white-space: normal;
+}
+
 .sw-main {
     position: relative;
     display: flex;
@@ -531,6 +537,11 @@ body.sw-page {
     pointer-events: none;
 }
 
+/* The line for the current time passes behind the visits: through a name, it would cross it out. */
+.sw-calendar :has(> .sw-now-line) {
+    z-index: 0 !important;
+}
+
 .sw-slot-rows {
     position: absolute;
     inset: 0;
@@ -702,6 +713,16 @@ body.sw-page {
     font-weight: bold;
 }
 
+/* The time and the whole name, for a screen reader (render.spokenNode). */
+.sw-spoken {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}
+
 .sw-appt-age {
     color: #333333;
 }
@@ -746,8 +767,10 @@ body.sw-page {
     color: #555555;
 }
 
+/* In the visit's own colour, which is readable on every status colour. */
 .sw-appt-reason {
-    color: green;
+    font-style: italic;
+    font-weight: bold;
 }
 
 .sw-site-chip,
@@ -1025,6 +1048,12 @@ body.sw-page {
         font-variant-numeric: tabular-nums;
     }
 
+    /* These icons are pure white, for the status colour that paper does not have. */
+    .sw-status-icon[src$="noshow.gif"] {
+        background-color: #595959;
+        print-color-adjust: exact;
+    }
+
     /* Paper is white whether or not the browser prints backgrounds; the cells keep their colours. */
     body.sw-page {
         overflow: visible;
@@ -1039,6 +1068,7 @@ body.sw-page {
     .sw-header,
     .sw-loading,
     .sw-tooltip,
+    .sw-spoken,
     .sw-appt-links,
     .sw-resource-tools,
     .sw-reason-toggle,

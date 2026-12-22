@@ -8,7 +8,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Clock;
-import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.apache.logging.log4j.Logger;
@@ -57,8 +56,6 @@ public class ScheduleWorkspaceViewModelAssembler {
     // Ten hex characters: plenty to tell builds apart, short enough to keep URLs readable.
     private static final int ASSET_TOKEN_LENGTH = 10;
     private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Pattern MARKUP = Pattern.compile("<[^>]*>");
-    private static final Pattern CHARACTER_REFERENCE = Pattern.compile("&(#[xX]([0-9A-Fa-f]{1,6})|#([0-9]{1,7})|(amp|lt|gt|quot|apos|nbsp));");
 
     /**
      * The words the scripts show: name in the page's JSON, message key, and the English text used
@@ -317,8 +314,9 @@ public class ScheduleWorkspaceViewModelAssembler {
 
         Locale locale = request.locale();
         String fullCalendarLocale = fullCalendarLocale(locale);
+        LocalDateTime now = LocalDateTime.now(clock);
         Config config = new Config(page.contextPath(), request.mode().parameter(), request.start().toString(),
-                LocalDate.now(clock).toString(), request.zoomProvider(), zoomProviderName,
+                now.toLocalDate().toString(), ScheduleWallClock.iso(now), request.zoomProvider(), zoomProviderName,
                 request.weekProvider(), request.viewAll(),
                 request.allProviders(), self, canEdit, canDay, canMonth, canSavePreference, settings.startHour(),
                 settings.endHour(), settings.everyMin(), settings.weekendsInWeekView(), settings.showReasonDefault(),
@@ -437,7 +435,7 @@ public class ScheduleWorkspaceViewModelAssembler {
         ScheduleMessages messages = ScheduleMessages.of(locale);
         Map<String, String> labels = new LinkedHashMap<>();
         for (String[] label : LABELS) {
-            labels.put(label[0], plainText(messages.get(label[1], label[2])));
+            labels.put(label[0], messages.get(label[1], label[2]));
         }
         return labels;
     }
@@ -450,54 +448,9 @@ public class ScheduleWorkspaceViewModelAssembler {
         ScheduleMessages messages = ScheduleMessages.of(locale);
         Map<String, String> labels = new LinkedHashMap<>();
         for (String[] label : PAGE_LABELS) {
-            labels.put(label[0], plainText(messages.get(label[0], label[1])));
+            labels.put(label[0], messages.get(label[0], label[1]));
         }
         return Map.copyOf(labels);
-    }
-
-    /**
-     * A bundle message as plain text: tags removed (legacy labels underline their access key,
-     * {@code <u>T</u>oday}) and character references decoded (some translations spell letters as
-     * {@code &#X119;}). The result is text for the scripts' {@code textContent} and for the JSP's
-     * encoder; it is never markup.
-     *
-     * @param message a bundle message
-     * @return the message as plain text
-     */
-    static String plainText(String message) {
-        if (message == null) {
-            return "";
-        }
-        String text = MARKUP.matcher(message).replaceAll("");
-        Matcher reference = CHARACTER_REFERENCE.matcher(text);
-        StringBuilder decoded = new StringBuilder(text.length());
-        while (reference.find()) {
-            reference.appendReplacement(decoded, Matcher.quoteReplacement(decode(reference)));
-        }
-        reference.appendTail(decoded);
-        return decoded.toString();
-    }
-
-    private static String decode(Matcher reference) {
-        if (reference.group(4) != null) {
-            return switch (reference.group(4)) {
-                case "amp" -> "&";
-                case "lt" -> "<";
-                case "gt" -> ">";
-                case "quot" -> "\"";
-                case "apos" -> "'";
-                default -> "\u00a0";
-            };
-        }
-        int codePoint = reference.group(2) != null ? Integer.parseInt(reference.group(2), 16)
-                : Integer.parseInt(reference.group(3));
-        // A reference to nothing printable (a control character, a lone surrogate, past Unicode) is
-        // left as it was rather than decoded into something the page should not hold.
-        if (!Character.isValidCodePoint(codePoint) || Character.isISOControl(codePoint)
-                || (codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE)) {
-            return reference.group();
-        }
-        return new String(Character.toChars(codePoint));
     }
 
     private static String json(Config config) {
@@ -526,7 +479,7 @@ public class ScheduleWorkspaceViewModelAssembler {
      * The settings {@code workspace-*.js} read from the page, as JSON. Only the caller's own
      * settings and rights: nothing about a patient.
      */
-    record Config(String contextPath, String mode, String date, String today, String zoomProvider,
+    record Config(String contextPath, String mode, String date, String today, String now, String zoomProvider,
                   String zoomProviderName, String weekProvider, boolean viewAll, boolean allProviders, String providerNo, boolean canEdit,
                   boolean canDay, boolean canMonth, boolean canSavePreference, int startHour, int endHour,
                   int everyMin, boolean weekends, boolean showReasonDefault, boolean toggleReasonByProvider,

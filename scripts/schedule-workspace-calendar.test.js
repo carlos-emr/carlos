@@ -191,22 +191,23 @@ test('a status click is sent once while the first is unanswered', async () => {
   const page = await shown();
   const dto = appointment();
   const button = statusButton(page, dto);
+  const dragged = {extendedProps: {kind: 'appointment', sw: dto}};
   button.fire('click');
+  assert.equal(page.calendar.options.eventAllow({}, dragged), false, 'nor is it dragged before the answer');
   button.fire('click');
   assert.equal(page.posts.length, 1, 'a double click sends one change');
   page.posts[0].resolve({providerNo: '999998', status: 'H'});
   await page.settle();
   button.fire('click');
   assert.equal(page.posts.length, 1, 'the cell on screen still has the old status: it waits for the new range');
-  const dragged = {extendedProps: {kind: 'appointment', sw: dto}};
   assert.equal(page.calendar.options.eventAllow({}, dragged), false, 'nor can it be dragged with its old version');
 
   const next = appointment({status: 'H', nextStatus: 'P', editVersion: '1766300060000'});
   await page.answer(rangeAnswer({appointments: [next]}));
+  assert.equal(page.calendar.options.eventAllow({}, {extendedProps: {kind: 'appointment', sw: next}}), true);
   statusButton(page, next).fire('click');
   assert.equal(page.posts.length, 2, 'once the schedule has been read again, the next click is sent');
   assert.equal(page.posts[1].fields.currentStatus, 'H');
-  assert.equal(page.calendar.options.eventAllow({}, {extendedProps: {kind: 'appointment', sw: next}}), true);
 });
 
 test('a login that may only see months is never sent to a day', async () => {
@@ -297,7 +298,27 @@ test('the time line follows the clinic setting and the slot title the range\'s s
   const page = startCalendar({config: {displayTimeline: true, everyMin: 15}});
   assert.equal(page.calendar.options.nowIndicator, true);
   await page.answer(rangeAnswer({slotMinutes: 30}));
-  assert.equal(timeCell(page, 9).title, '09:00am - 09:29am');
+  const cell = timeCell(page, 9);
+  assert.equal(cell.title, '09:00am - 09:29am');
+  page.controller.refresh();
+  await page.answer(rangeAnswer({slotMinutes: 10}));
+  assert.equal(cell.title, '09:00am - 09:09am', 'FullCalendar keeps the cell when the slots get another length');
+});
+
+test('the current-time line is at the clinic\'s time, whatever this computer\'s clock says', async () => {
+  const page = startCalendar({config: {now: '2026-12-21T14:06:00'}});
+  const shows = () => {
+    const now = page.calendar.options.now();
+    return [now.getFullYear(), now.getMonth() + 1, now.getDate(), now.getHours(), now.getMinutes()].join(' ');
+  };
+  assert.equal(shows(), '2026 12 21 14 6');
+  page.clock.now += 5 * 60000;
+  assert.equal(shows(), '2026 12 21 14 11', 'it goes on with the time that passes');
+  await page.answer(rangeAnswer({now: '2026-12-21T14:09:30'}));
+  assert.equal(shows(), '2026 12 21 14 9', 'and each read sets it again');
+  page.controller.refresh();
+  await page.answer(rangeAnswer());
+  assert.equal(shows(), '2026 12 21 14 9', 'an answer without the time leaves it');
 });
 
 /** A time of the time column, mounted as FullCalendar mounts it. */
@@ -434,7 +455,7 @@ test('a selection that reaches a reserved or on-call slot asks first, and a refu
   assert.equal(accepted.popups[0].kind, 'own', 'a reserved booking opens in a window of its own, as a click does');
 
   const onCall = await shownWithTemplates([template('2026-12-21T10:00', '2026-12-21T11:00', 'Onc')], {confirm: [false]});
-  onCall.calendar.options.select(selection('2026-12-21T10:30:00', '2026-12-21T10:45:00'));
+  onCall.calendar.options.select(selection('2026-12-21T10:30:00', '2026-12-21T11:00:00'));
   assert.equal(onCall.popups.length, 0, 'an on-call slot not for today asks, and no means no');
 
   const clear = await shownWithTemplates(templates);
@@ -451,12 +472,12 @@ test('a selection that reaches a same-day or same-week slot it may not book is r
   assert.equal(sameDay.alerts.length, 1, 'the refusal is said, not silent');
 
   const sameWeek = await shownWithTemplates([template('2026-12-21T09:00', '2026-12-21T09:15', 'Wk')]);
-  sameWeek.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:15:00'));
+  sameWeek.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:30:00'));
   assert.equal(sameWeek.popups.length, 0);
   assert.equal(sameWeek.alerts.length, 1);
 
   const allowed = await shownWithTemplates([template('2026-12-21T09:00', '2026-12-21T09:15', 'Wk', {allowWeek: true})]);
-  allowed.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:15:00'));
+  allowed.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:30:00'));
   assert.equal(allowed.popups.length, 1, 'within the week, the slot books');
 });
 
@@ -469,6 +490,22 @@ test('a selection over a reserved and an on-call slot names both reasons in one 
   page.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:45:00'));
   assert.deepEqual(page.questions, ['This time slot is reserved. Book it anyway?\n\nThis is an on-call slot. Book it anyway?']);
   assert.equal(page.popups.length, 1);
+});
+
+test('a click whose pointer slips books once, with its template\'s length', async () => {
+  const page = await shownWithTemplates([template('2026-12-21T09:00', '2026-12-21T09:15', '', {duration: 30})]);
+  // FullCalendar reports both for a pointer that travels a few pixels within one step of the grid.
+  page.calendar.options.dateClick({date: new Date(2026, 11, 21, 9, 0), resource: {id: '999998'}});
+  page.calendar.options.select(selection('2026-12-21T09:00:00', '2026-12-21T09:15:00'));
+  assert.equal(page.popups.length, 1);
+  assert.equal(new URL(page.popups[0].url, 'https://clinic.invalid').searchParams.get('duration'), '30');
+
+  const mixed = await tenAndFifteen();
+  const at = (minute) => new Date(2026, 11, 21, 9, minute);
+  mixed.calendar.options.select({start: at(15), end: at(25), resource: {id: '101'}});
+  const query = new URL(mixed.popups[0].url, 'https://clinic.invalid').searchParams;
+  assert.deepEqual(['start_time', 'end_time', 'duration'].map((name) => query.get(name)), ['09:15', '09:29', ''],
+    'two five-minute steps of the axis within one slot of the column: the slot, as a click books it');
 });
 
 test('a click on the first minute of a template follows its rule, and one that has ended does not apply', async () => {
@@ -1438,13 +1475,179 @@ test('a drag passes under the notices until it is let go', async () => {
   const page = await shown();
   const under = () => page.byId('sw-notices').getAttribute('data-sw-under');
   assert.equal(under(), null);
-  page.byId('sw-calendar').fire('pointerdown');
+  page.press();
   assert.equal(under(), 'true');
   page.pageEvent('pointerup');
   assert.equal(under(), null);
-  page.byId('sw-calendar').fire('pointerdown');
+  page.press();
   page.pageEvent('pointercancel');
   assert.equal(under(), null);
+});
+
+test('nothing is replaced from the moment the button goes down on the calendar', async () => {
+  const page = await shown();
+  page.controller.refresh();
+  const adds = page.calendar.sourceAdds;
+  page.press();
+  await page.answer(rangeAnswer({appointments: [appointment({start: '2026-12-21T11:00:00'})]}));
+  assert.equal(page.calendar.sourceAdds, adds, 'FullCalendar has its undo copy by now, and says nothing of a drag yet');
+  page.controller.refresh();
+  assert.equal(page.unanswered().length, 0);
+  page.pageEvent('pointerup');
+  assert.equal(page.unanswered().length, 0, 'the drop, if there is one, comes first');
+  page.soon();
+  assert.equal(page.unanswered().length, 1);
+});
+
+test('a button let go where the page did not see it holds nothing up', async () => {
+  const page = await shown();
+  page.press();
+  page.controller.refresh();
+  page.pageEvent('pointermove', {pointerType: 'mouse', buttons: 1});
+  page.soon();
+  assert.equal(page.unanswered().length, 0, 'still down');
+  page.pageEvent('pointermove', {pointerType: 'mouse', buttons: 0});
+  page.soon();
+  assert.equal(page.unanswered().length, 1);
+
+  page.byId('sw-calendar').fire('pointerdown', {isPrimary: true, button: 2});
+  await page.answer(rangeAnswer());
+  page.controller.refresh();
+  assert.equal(page.unanswered().length, 1, 'the right button drags nothing');
+});
+
+test('a move\'s question names the visit and its new time, and waits for the drag under way', async () => {
+  const page = await shown({confirm: [true]});
+  const dto = appointment({tooltip: [{kind: 'name', text: 'FAKE-PATIENT, Whole Name - 40 years'}]});
+  drop(page, dto, '2026-12-21T10:15:00');
+  page.press();
+  page.posts[0].reject({kind: 'confirm', status: 428, confirm: ['overlap']});
+  await page.settle();
+  assert.deepEqual(page.questions, [], 'a question would take the release of the button for itself');
+  page.calendar.options.eventDragStart();
+  page.letGo();
+  assert.deepEqual(page.questions, [], 'nor before FullCalendar has ended the drag');
+  page.calendar.options.eventDragStop();
+  assert.deepEqual(page.questions, [], 'nor while it is ending it');
+  page.soon();
+  assert.equal(page.questions.length, 1);
+  assert.match(page.questions[0], /^FAKE-PATIENT, Whole Name - 40 years \u2014 2026-12-21 10:15\n\n/);
+  assert.equal(page.posts.length, 2);
+  assert.equal(page.posts[1].fields.acknowledged, 'overlap');
+});
+
+test('a move is asked about by name before it is sent, too', async () => {
+  const page = await shown({config: {confirmRiskyDrag: true, labels: {confirmMoveBilled: 'FAKE billed?'}}, confirm: [false]});
+  assert.deepEqual(drop(page, appointment({billed: true}), '2026-12-21T10:15:00'), ['a-1']);
+  assert.deepEqual(page.questions, ['FAKE-PATIENT \u2014 2026-12-21 10:15\n\nFAKE billed?']);
+  assert.equal(page.posts.length, 0);
+});
+
+test('a late answer changes neither the date nor the view, and says nothing, under a drag', async () => {
+  let search = null;
+  const shortcuts = {install(options) { shortcuts.actions = options.actions; }};
+  const page = await shown({shortcuts, groups: ['999998', '_grp_FAKE'],
+    quickSearch: {install: (options) => { search = options; }, openPending() {}}});
+  const state = page.controller.state;
+  page.press();
+  search.gotoDate('2026-12-28');
+  search.tell('FAKE no slot is free');
+  assert.equal(state().date, '2026-12-21', 'the visit in hand would be stored on the other day');
+  assert.deepEqual(page.alerts, []);
+  page.letGo();
+  assert.equal(state().date, '2026-12-28');
+  assert.deepEqual(page.alerts, ['FAKE no slot is free']);
+  await page.answer(rangeAnswer({start: '2026-12-28', end: '2026-12-29'}));
+
+  page.press();
+  shortcuts.actions.month();
+  page.sandbox.review('0');
+  assert.equal(state().mode, 'day');
+  page.letGo();
+  assert.equal(state().mode, 'day', 'both in the order they were asked for: the month, then the day sheet');
+  assert.match(page.unanswered().at(-1).url, /mode=day/);
+  await page.answer(rangeAnswer({start: '2026-12-28', end: '2026-12-29'}));
+
+  page.press();
+  shortcuts.actions.today();
+  assert.equal(state().date, '2026-12-28');
+  page.letGo();
+  assert.equal(state().date, '2026-12-21');
+});
+
+test('another group or site takes the week away once the drag under way is over', async () => {
+  for (const choose of ['setGroup', 'setSite']) {
+    const page = await shown({config: {mode: 'week', weekProvider: '999998'}, groups: ['999998', '_grp_FAKE']});
+    page.controller[choose]('_grp_FAKE');
+    await page.settle();
+    page.press();
+    page.posts[0].resolve({persisted: true});
+    await page.settle();
+    assert.equal(page.controller.state().mode, 'week', choose);
+    const address = page.sandbox.location.href;
+    page.letGo();
+    assert.equal(page.controller.state().mode, 'day', choose);
+    assert.equal(page.sandbox.location.href !== address, choose === 'setSite', 'another site opens the page again');
+  }
+});
+
+test('a status click waits for the move of the same visit, as the move does for the click', async () => {
+  const page = await shown();
+  const dto = appointment();
+  const button = statusButton(page, dto);
+  drop(page, dto);
+  button.fire('click');
+  assert.equal(page.posts.length, 1, 'sent now, it would name the old provider and time and be refused as stale');
+  page.posts[0].reject({kind: 'network', status: 0});
+  await page.settle();
+  button.fire('click');
+  assert.equal(page.posts.length, 1, 'nor while it is not known where the visit is');
+  await page.answer(rangeAnswer({appointments: [dto]}));
+  button.fire('click');
+  assert.equal(page.posts.length, 2);
+});
+
+test('a session that has ended is said again whenever the page is asked to read', async () => {
+  const page = await shown();
+  page.controller.refresh();
+  await page.refuse({kind: 'session', status: 401});
+  assert.deepEqual(noticesShown(page), ['sessionExpired']);
+  const notice = page.byId('sw-notices').childNodes[0];
+  all(notice, (node) => node.className === 'sw-notice-close')[0].fire('click');
+  assert.deepEqual(noticesShown(page), []);
+  page.controller.step(1);
+  assert.deepEqual(noticesShown(page), ['sessionExpired'], 'an unread day must not pass for a free one');
+  assert.equal(page.unanswered().length, 0);
+});
+
+test('a refused day takes its patients off the screen and still says why', async () => {
+  const page = await shown();
+  page.controller.refresh();
+  await page.refuse({kind: 'forbidden', status: 403});
+  assert.deepEqual(page.calendar.events(), []);
+  assert.deepEqual(noticesShown(page), ['forbidden']);
+  assert.equal(page.unanswered().length, 0);
+});
+
+test('the keyboard shows a visit\'s details as the mouse does, and a mouse click on its controls does not', async () => {
+  const dto = appointment({tooltip: [{kind: 'name', text: 'FAKE-PATIENT, Whole Name'}, {kind: 'time', text: '09:00 - 09:15'}]});
+  const page = startCalendar();
+  await page.answer(rangeAnswer({appointments: [dto]}));
+  const visit = page.visit('aa-1');
+  const button = all(visit, (node) => node.className === 'sw-status')[0];
+  const tooltip = page.byId('sw-tooltip');
+  tooltip.hidden = true;
+  page.keyboard(false);
+  button.focus();
+  assert.equal(tooltip.hidden, true);
+  page.keyboard(true);
+  button.focus();
+  assert.equal(tooltip.hidden, false);
+  assert.match(tooltip.textContent, /FAKE-PATIENT, Whole Name.*09:00 - 09:15/);
+  assert.equal(visit.getAttribute('aria-describedby'), 'sw-tooltip');
+  visit.fire('focusout', {relatedTarget: null});
+  assert.equal(tooltip.hidden, true);
+  assert.equal(visit.getAttribute('aria-describedby'), null);
 });
 
 test('the group\'s session-only note does not move the schedule under a drag', async () => {

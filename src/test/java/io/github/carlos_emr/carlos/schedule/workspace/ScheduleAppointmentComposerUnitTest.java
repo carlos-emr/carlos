@@ -559,7 +559,7 @@ class ScheduleAppointmentComposerUnitTest {
         }
 
         @Test
-        @DisplayName("an unassigned booking shows its own name and offers only the edit link")
+        @DisplayName("an unassigned booking shows its own name, marked as the legacy cell does, and only the edit link")
         void shouldOfferOnlyEdit_forUnassignedBooking() {
             ScheduleWorkspaceSettings.ScreenLinks screen = new ScheduleWorkspaceSettings.ScreenLinks(
                     List.of("FAKE Form"), List.of(), List.of(), 10);
@@ -567,7 +567,9 @@ class ScheduleAppointmentComposerUnitTest {
             AppointmentEventDto event = composer.compose(appointment(0, "t"), false, dayContext(
                     settings().eformInAppointment().screenLinks(screen).build(), ALL_RIGHTS, fullData()));
 
-            assertThat(event.name()).isEqualTo("FAKE-Booking, Name");
+            assertThat(event.name()).isEqualTo(".FAKE-BOOKING, NAME");
+            assertThat(event.tooltip()).filteredOn(line -> "name".equals(line.kind()))
+                    .extracting(ScheduleRangeDto.TooltipLineDto::text).containsExactly("FAKE-Booking, Name");
             assertThat(event.demographicNo()).isZero();
             assertThat(event.age()).isNull();
             assertThat(event.birthday()).isFalse();

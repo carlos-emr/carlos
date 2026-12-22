@@ -7,6 +7,7 @@ package io.github.carlos_emr.carlos.schedule.workspace;
 import io.github.carlos_emr.CarlosProperties;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -124,12 +125,13 @@ public class ScheduleRangeComposer {
         ScheduleWorkspaceSettings settings = settingsLoader.load(request.providerNo()).withMyGroupNo(view.group());
         ScheduleSiteScope sites = resourceResolver.siteScope(loggedInInfo, view.rememberedSite(), settings.multisites());
         requireOffered(request, settings, sites, view.mobile());
-        LocalDate today = LocalDate.now(clock);
+        LocalDateTime now = LocalDateTime.now(clock);
+        LocalDate today = now.toLocalDate();
         boolean canEdit = securityInfoManager.hasPrivilege(loggedInInfo, "_appointment", SecurityInfoManager.WRITE, null);
         String slotMin = String.format("%02d:00:00", settings.startHour());
         String slotMax = String.format("%02d:00:00", settings.endHour() + 1);
         if (request.mode() == ScheduleWorkspaceMode.MONTH) {
-            return month(request, settings, sites, view.mobile(), today, canEdit, slotMin, slotMax);
+            return month(request, settings, sites, view.mobile(), now, canEdit, slotMin, slotMax);
         }
 
         List<LocalDate> dates = dates(request);
@@ -208,13 +210,13 @@ public class ScheduleRangeComposer {
                     days, headerLinks(resource, request, settings, view.contextPath())));
         }
         return new ScheduleRangeDto(request.mode().parameter(), request.start().toString(), request.end().toString(),
-                today.toString(), slotMinutes, slotMin, slotMax, canEdit, resourceDtos, events, templates, List.of(),
+                today.toString(), ScheduleWallClock.iso(now), slotMinutes, slotMin, slotMax, canEdit, resourceDtos, events, templates, List.of(),
                 shiftLoader.holidays(request.start(), request.end()),
                 selection(request, settings, sites, view.mobile(), resources), null, data.warnings());
     }
 
     private ScheduleRangeDto month(ScheduleWorkspaceRequest request, ScheduleWorkspaceSettings settings,
-                                   ScheduleSiteScope sites, boolean mobile, LocalDate today, boolean canEdit,
+                                   ScheduleSiteScope sites, boolean mobile, LocalDateTime now, boolean canEdit,
                                    String slotMin, String slotMax) {
         List<ScheduleResource> resources = resourceResolver.resolveMonth(request, settings, sites);
         Map<Column, ScheduleDate> scheduled = shiftLoader.scheduleDates(providerNos(resources), request.start(),
@@ -230,7 +232,7 @@ public class ScheduleRangeComposer {
         }
         List<ShiftEventDto> shifts = shiftLoader.shifts(scheduled, titles, sites);
         return new ScheduleRangeDto(request.mode().parameter(), request.start().toString(), request.end().toString(),
-                today.toString(), settings.everyMin(), slotMin, slotMax, canEdit, resourceDtos, List.of(), List.of(),
+                now.toLocalDate().toString(), ScheduleWallClock.iso(now), settings.everyMin(), slotMin, slotMax, canEdit, resourceDtos, List.of(), List.of(),
                 shifts, shiftLoader.holidays(request.start(), request.end()),
                 selection(request, settings, sites, mobile, resources), null, List.of());
     }

@@ -396,7 +396,7 @@
       });
       var viewAll = byId('sw-viewall');
       if (viewAll) {
-        viewAll.setAttribute('aria-pressed', state.viewAll ? 'true' : 'false');
+        // The name says what a press does, so there is no pressed state beside it to contradict it.
         viewAll.textContent = state.viewAll ? viewAll.getAttribute('data-label-on')
           : viewAll.getAttribute('data-label-off');
         viewAll.hidden = state.mode === 'month' || state.mode === 'week';
@@ -408,7 +408,6 @@
       }
       showWeekName(state.mode === 'week');
       if (cancelledButton) {
-        cancelledButton.setAttribute('aria-pressed', state.hideCancelled ? 'true' : 'false');
         cancelledButton.title = state.hideCancelled ? cancelledButton.getAttribute('data-title-show')
           : cancelledButton.getAttribute('data-title-hide');
         var icon = byId('toggleCancelledIcon');

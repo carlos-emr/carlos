@@ -114,12 +114,36 @@
   }
 
   /**
+   * The address a link shows while it is only pointed at: a browser writes it at the foot of the window,
+   * where the patient's reason would be read while reasons are hidden, and a health number at any time.
+   */
+  function shownAddress(link, showReason) {
+    if (link.warning) {
+      return '#';
+    }
+    return showReason ? link.url : link.url.replace(/([?&](?:reason|reasonCode)=)[^&#]*/g, '$1');
+  }
+
+  /**
    * The link element for a server link: a real address (so it can be opened in a new tab by hand)
    * whose click the page turns into the legacy popup.
    */
   function linkElement(doc, link, opts) {
     var anchor = el(doc, 'a', 'sw-link sw-link-' + link.kind, link.label || '');
-    anchor.href = link.url;
+    var shown = shownAddress(link, opts.showReason);
+    anchor.href = shown;
+    if (shown !== link.url) {
+      // Opened by hand, with the middle button or from the right one's menu, it is the whole address: the
+      // browser reads it right after these events.
+      ['auxclick', 'contextmenu'].forEach(function (type) {
+        anchor.addEventListener(type, function () {
+          anchor.href = link.url;
+          setTimeout(function () {
+            anchor.href = shown;
+          }, 0);
+        });
+      });
+    }
     anchor.setAttribute('data-sw-control', link.kind + ' ' + (link.label || ''));
     if (link.title) {
       anchor.title = link.title;
@@ -135,9 +159,34 @@
     return ownKeys(anchor);
   }
 
+  /** A line of an appointment's tooltip, or an empty text. */
+  function tooltipText(appointment, kind) {
+    return (appointment.tooltip || []).filter(function (line) {
+      return line.kind === kind;
+    }).map(function (line) {
+      return line.text;
+    }).join(' ');
+  }
+
+  /** The patient's whole name: the cell has it cut to the provider's limit. */
+  function fullName(appointment) {
+    return tooltipText(appointment, 'name') || appointment.name || '';
+  }
+
+  /**
+   * An appointment's time and whole name for a screen reader. The page shows the time only by the place
+   * the appointment is in, and two patients' cut names can be the same.
+   */
+  function spokenNode(doc, appointment, name) {
+    var time = tooltipText(appointment, 'time')
+      || String(appointment.start).slice(11, 16) + '-' + String(appointment.end).slice(11, 16);
+    return el(doc, 'span', 'sw-spoken', time + ' ' + (name ? name + ' ' : ''));
+  }
+
   /** The text a restricted (hidden) appointment shows. */
   function restrictedNodes(doc, appointment, opts) {
     var holder = el(doc, 'div', 'sw-appt sw-appt-restricted');
+    holder.appendChild(spokenNode(doc, appointment, ''));
     holder.appendChild(el(doc, 'span', 'sw-appt-name', opts.label('restricted', 'Occupied (Restricted)')));
     return [holder];
   }
@@ -160,6 +209,7 @@
     holder.setAttribute('data-sw-appointment', String(appointment.id));
     var line = el(doc, 'div', 'sw-appt-line');
     holder.appendChild(line);
+    line.appendChild(spokenNode(doc, appointment, fullName(appointment)));
 
     if (appointment.statusIcon) {
       var icon = el(doc, 'img', 'sw-status-icon');
@@ -216,9 +266,14 @@
       doctor.style.backgroundColor = doctorColour;
       line.appendChild(doctor);
     }
-    line.appendChild(el(doc, 'span', 'sw-appt-name', appointment.name || ''));
+    // Both are in the spoken name (sw-spoken).
+    var name = el(doc, 'span', 'sw-appt-name', appointment.name || '');
+    name.setAttribute('aria-hidden', 'true');
+    line.appendChild(name);
     if (appointment.age) {
-      line.appendChild(el(doc, 'span', 'sw-appt-age', appointment.age));
+      var age = el(doc, 'span', 'sw-appt-age', appointment.age);
+      age.setAttribute('aria-hidden', 'true');
+      line.appendChild(age);
     }
     if (appointment.birthday) {
       line.appendChild(namedIcon(doc, 'sw-birthday fa-solid fa-cake-candles', opts.label('birthday', "Patient's birthday")));
@@ -696,6 +751,7 @@
     clockMinute: clockMinute,
     templateNodes: templateNodes,
     slotNodes: slotNodes,
+    fullName: fullName,
     paperTable: paperTable,
     shiftNodes: shiftNodes,
     miniMonthGrid: miniMonthGrid

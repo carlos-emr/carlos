@@ -29,11 +29,17 @@
  *     to the other is always on the one drawn under it, and "..." opens the rest of a line;
  *   - a notice that goes while an appointment is being dragged moves no row: it is stored at the row it
  *     was let go on;
- *   - after a refresh the keyboard focus is still on the link it was on;
+ *   - while the button is down on the calendar a refresh reads nothing and a move answered 428 asks
+ *     nothing; both follow the release, and the question names the appointment and its new time;
+ *   - the keyboard shows an appointment's details, its time and whole name are there for a screen reader,
+ *     and after a refresh the focus is still on the link it was on;
+ *   - a click whose pointer slips a few pixels opens one booking form;
  *   - dragging over free time opens the booking form for the minutes selected (11:00 to 11:44,
  *     45 minutes), and nothing is booked until that form is saved;
  *   - the template strip has the code on every slot, beside the appointments, described on hover;
- *   - the provider header's * button and the * key hide and show the reasons;
+ *   - the provider header's * button and the * key hide and show the reasons; while they are hidden the
+ *     address of the encounter link has no reason, but a tab opened from it with the middle button does;
+ *   - in a narrow window the main menu goes on in a second row, so that Logout can be reached;
  *   - the week, month and timeline views load, and Alt+N (the legacy month shortcut) opens the month;
  *   - the month is the legacy sheet (ivory days, the date red on yellow) with last month and next
  *     month below it; a week of the strip opens the week view, and the strip leaves with the month;
@@ -82,10 +88,14 @@ const STEP = {
   crowded: 'pointing at one of two visits side by side never covers the other; its hidden links open from "..."',
   move: 'a drag to a free slot stores the new time',
   notice: 'a notice that goes during a drag moves no row: the appointment is stored where it was let go',
-  focus: 'a refresh leaves the keyboard on the link it was on',
+  held: 'while the button is down on the calendar no refresh replaces it and no question comes up; both follow the release',
+  focus: 'a refresh leaves the keyboard on the link it was on, with the details of its visit shown',
+  slipped: 'a click whose pointer slips opens one booking form',
   select: 'dragging over free time opens the booking form for the minutes selected',
   template: 'the template strip names the code of every slot, and its booking rule holds from the first slot to the last',
   reason: 'the * button and the * key hide and show the reasons',
+  address: 'the address of a link pointed at has no reason while reasons are hidden, and a new tab opened by hand has it',
+  narrow: 'a menu too long for the window goes on in a second row, Logout included',
   lostChoice: 'a group choice the server does not confirm leaves the selector on the group shown, and Reload page opens the schedule',
   views: 'the week, month and timeline views load, and Alt+N opens the month',
   month: 'the month is the legacy sheet, with last and next month below it whose weeks open the week view',
@@ -451,6 +461,78 @@ async function workflow(s) {
       await h.screenshot(page, config.screenshotDir, 'schedule-workspace-notice');
     });
 
+    await s.step(STEP.held, async () => {
+      const box = await event(seeded.first).boundingBox();
+      const free = await page.locator('[title^="11:00am - "]').first().boundingBox();
+      const toolbar = await page.locator('#ivoryBar').boundingBox();
+      const press = async () => {
+        await page.mouse.move(box.x + box.width / 2, free.y + 5);
+        await page.mouse.down();
+      };
+      // Off the calendar, so that what the button was held for selects and books nothing.
+      const release = async () => {
+        await page.mouse.move(toolbar.x + toolbar.width / 2, toolbar.y + 3, { steps: 6 });
+        await page.mouse.up();
+      };
+      const reads = [];
+      const count = (request) => {
+        if (new URL(request.url()).pathname.endsWith('/schedule/workspace/events')) reads.push(request);
+      };
+      page.on('request', count);
+      try {
+        await press();
+        await page.evaluate(() => window.refresh());
+        await page.waitForTimeout(300);
+        h.assert(reads.length === 0, 'A refresh read the schedule while the button was down on it');
+        const read = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
+        await release();
+        await read;
+      } finally {
+        page.off('request', count);
+      }
+      await settled(page);
+
+      // The move of the second appointment onto the first is answered once the button is down again.
+      const mark = { responses: recorder.badResponses.length, console: recorder.consoleIssues.length };
+      let answer;
+      const pressed = new Promise(resolve => { answer = resolve; });
+      const route = '**/schedule/workspace/move';
+      await page.route(route, async (request) => {
+        const response = await request.fetch();
+        await pressed;
+        await request.fulfill({ response });
+      });
+      const before = row(seeded.second).join(' ');
+      try {
+        const answered = page.waitForResponse(r => isApi(r, '/schedule/workspace/move', 'POST'));
+        await dragTo(page, event(seeded.second), '09:00am');
+        await press();
+        const early = [];
+        const note = dialog => early.push(dialog.type());
+        page.on('dialog', note);
+        const dialogs = await h.withExpectedDialogs(page, async () => {
+          answer();
+          const response = await answered;
+          await response.finished();
+          await page.waitForTimeout(300);
+          h.assert(early.length === 0, 'The question came up while the button was down');
+          const asked = page.waitForEvent('dialog', { timeout: 15000 });
+          await release();
+          await asked;
+          excuse(recorder, response, 428, mark);
+        }, { accept: false });
+        page.off('dialog', note);
+        h.assert(dialogs.length === 1 && dialogs[0].text.toLowerCase().startsWith(marker.toLowerCase())
+          && dialogs[0].text.includes(`${today} 09:00`),
+        `The question does not name the appointment and its new time: ${JSON.stringify(dialogs.map(d => d.text))}`);
+      } finally {
+        answer();
+        await page.unroute(route);
+      }
+      h.assert(row(seeded.second).join(' ') === before, 'Declining moved the appointment');
+      await settled(page);
+    });
+
     await s.step(STEP.focus, async () => {
       const focused = () => page.evaluate(() => {
         const node = document.activeElement;
@@ -459,7 +541,16 @@ async function workflow(s) {
       });
       const link = cell(seeded.first).locator('.sw-link-encounter');
       const drawn = await link.elementHandle();
-      await link.focus();
+      // From the status icon to the link with the keyboard: only then are the details shown.
+      await cell(seeded.first).locator('.sw-status').focus();
+      while (await page.evaluate(node => document.activeElement !== node, drawn)) await page.keyboard.press('Tab');
+      const details = page.locator('#sw-tooltip');
+      await details.waitFor({ state: 'visible' });
+      h.assert((await details.textContent()).toLowerCase().includes(marker.toLowerCase()),
+        'The details shown for the keyboard do not name the patient');
+      const spoken = (await cell(seeded.first).locator('.sw-spoken').textContent()) || '';
+      h.assert(/\b0?9:00\b/.test(spoken) && spoken.toLowerCase().includes(marker.toLowerCase()),
+        `A screen reader hears "${spoken}", not the time and the whole name`);
       const before = await focused();
       const reload = page.waitForResponse(r => isApi(r, '/schedule/workspace/events', 'GET'));
       await page.evaluate(() => window.refresh());
@@ -468,6 +559,28 @@ async function workflow(s) {
       await settled(page);
       h.assert(before.startsWith(`${seeded.first} `) && await focused() === before,
         `The keyboard was on "${before}" and is on "${await focused()}" after the refresh`);
+    });
+
+    await s.step(STEP.slipped, async () => {
+      const column = await event(seeded.first).boundingBox();
+      const slot = await page.locator('[title^="11:00am - "]').first().boundingBox();
+      const forms = [];
+      const collect = popup => forms.push(popup);
+      context.on('page', collect);
+      try {
+        await page.mouse.move(column.x + column.width / 2, slot.y + 4);
+        await page.mouse.down();
+        await page.mouse.move(column.x + column.width / 2 + 14, slot.y + 8, { steps: 4 });
+        await page.mouse.up();
+        await page.waitForTimeout(1500);
+        h.assert(forms.length === 1, `The click opened ${forms.length} booking forms`);
+        await forms[0].waitForURL(url => new URL(String(url)).pathname.endsWith('/appointment/addappointment'));
+        h.assert(new URL(forms[0].url()).searchParams.get('start_time') === '11:00', 'The form is not for 11:00');
+        await forms[0].waitForLoadState('domcontentloaded');
+      } finally {
+        context.off('page', collect);
+        for (const form of forms) await form.close().catch(() => {});
+      }
     });
 
     await s.step(STEP.select, async () => {
@@ -582,6 +695,51 @@ async function workflow(s) {
         const node = document.querySelector(`[data-sw-appointment="${id}"] .sw-appt-reason`);
         return node && (node.offsetParent !== null) === shown;
       }, [seeded.first, before]);
+    });
+
+    await s.step(STEP.address, async () => {
+      const toggle = page.locator('.sw-reason-toggle').first();
+      const reason = cell(seeded.first).locator('.sw-appt-reason');
+      const wasShown = await reason.isVisible();
+      if (wasShown) await toggle.click();
+      await reason.waitFor({ state: 'hidden' });
+      const link = cell(seeded.first).locator('.sw-link-encounter');
+      const given = async () => new URL(await link.evaluate(node => node.href)).searchParams.get('reason');
+      await link.hover();
+      h.assert(await given() === '', `The address shown for the link has the reason "${await given()}"`);
+      // A tab opened by hand asks for the chart with the reason; only the request is looked at.
+      const asked = context.waitForEvent('request', { predicate: r => r.isNavigationRequest() && /reason=/.test(r.url()) });
+      const opened = context.waitForEvent('page');
+      await link.click({ button: 'middle' });
+      h.assert((new URL((await asked).url()).searchParams.get('reason') || '').includes('first'),
+        'The chart opened in a new tab by hand was not given the reason');
+      const tab = await opened;
+      await tab.waitForLoadState('domcontentloaded');
+      await tab.close();
+      h.assert(await given() === '', 'The reason stayed in the address after the tab was opened');
+      if (wasShown) {
+        await toggle.click();
+        await reason.waitFor({ state: 'visible' });
+        h.assert((await given()).includes('first'), 'With the reasons shown the address still leaves the reason out');
+      }
+    });
+
+    await s.step(STEP.narrow, async () => {
+      await page.setViewportSize({ width: 700, height: VIEWPORT.height });
+      try {
+        const fits = await page.locator('#logoutButton').evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+          return box.width > 0 && box.right <= window.innerWidth && (hit === node || node.contains(hit));
+        });
+        h.assert(fits, 'Logout is cut off or covered in a 700-pixel window');
+        await settled(page);
+        h.assert((await page.locator('#sw-calendar').boundingBox()).height > 300, 'The menu leaves the calendar no room');
+        await h.screenshot(page, config.screenshotDir, 'schedule-workspace-narrow');
+      } finally {
+        await page.setViewportSize(VIEWPORT);
+      }
+      await settled(page);
     });
 
     await s.step(STEP.lostChoice, async () => {

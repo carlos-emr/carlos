@@ -150,6 +150,16 @@
     // beside the reverted one. A load asked for meanwhile runs once both are back to zero.
     var activeDrags = 0;
     var pendingMoves = 0;
+    // The mouse button (or a finger) is down on the calendar. FullCalendar copies what it needs to undo a
+    // drag when the button goes down, and reports the drag only once the pointer has travelled a few
+    // pixels: nothing may be replaced in between either.
+    var pressed = false;
+    // What late answers would do under the pointer (whenStill), in order.
+    var held = [];
+    // How far the clinic's clock is ahead of this computer's, which may be wrong or in another time zone:
+    // the line for the current time is the clinic's, as on the legacy page.
+    var clockAhead = 0;
+    followClock(config.now);
     // Counts the views opened (day, week, month, timeline): a move answered after another was opened
     // is not undone there.
     var viewsShown = 0;
@@ -230,14 +240,28 @@
 
     // The notices lie over the calendar's last rows, so that one that comes or goes moves nothing under
     // the pointer. A drag that starts on the calendar goes on beneath them until it is let go.
-    host.addEventListener('pointerdown', function () {
-      notices.setAttribute('data-sw-under', 'true');
-    });
-    ['pointerup', 'pointercancel'].forEach(function (end) {
-      doc.addEventListener(end, function () {
+    host.addEventListener('pointerdown', function (event) {
+      if (event.isPrimary && event.button === 0) {
+        pressed = true;
+        notices.setAttribute('data-sw-under', 'true');
+      }
+    }, true);
+    doc.addEventListener('pointerup', letGo, true);
+    doc.addEventListener('pointercancel', letGo, true);
+    // Let go where the page did not see it: outside the window, on a scrollbar, over a menu.
+    doc.addEventListener('pointermove', function (event) {
+      if (event.pointerType === 'mouse' && event.buttons === 0) {
+        letGo();
+      }
+    }, true);
+
+    function letGo() {
+      if (pressed) {
+        pressed = false;
         notices.removeAttribute('data-sw-under');
-      });
-    });
+        release();
+      }
+    }
 
     function sessionEnded() {
       stopped = true;
@@ -356,11 +380,13 @@
      * the scheduled ones, as the legacy page's reloads do (syncMenu keeps its key in step).
      */
     root.review = function (key) {
-      if (state.mode !== 'day' && allowed('day')) {
-        changeMode('day');
-        return;
-      }
-      setViewAll(String(key) === '1');
+      whenStill(function () {
+        if (state.mode !== 'day' && allowed('day')) {
+          changeMode('day');
+          return;
+        }
+        setViewAll(String(key) === '1');
+      });
     };
 
     function syncMenu() {
@@ -579,6 +605,10 @@
         var until = toSlot(resourceId, new Date(date.getTime() + selectedMinutes * 60000 - 1), Math.floor);
         date = toSlot(resourceId, date, Math.floor);
         selectedMinutes = Math.round((until - date) / 60000) + slot;
+        if (selectedMinutes === slot) {
+          // Within one slot of a column whose slots are longer than the grid's steps: a click.
+          selectedMinutes = 0;
+        }
       } else {
         date = toSlot(resourceId, date, Math.floor);
       }
@@ -723,12 +753,20 @@
     // click) would send the same change again and come back 409, read as someone else's edit.
     var statusPending = {};
 
+    /**
+     * Whether an appointment has a change the server has not answered, or one that has not been read back:
+     * the next change would be sent with its old version and provider, and refused as someone else's.
+     */
+    function waitsForServer(appointment) {
+      return !!(statusPending[String(appointment.appointmentNo)] || moving[appointment.id] || outdated[appointment.id]);
+    }
+
     function changeStatus(appointment) {
       if (!config.canEdit || !appointment.nextStatus) {
         return;
       }
       var key = String(appointment.appointmentNo);
-      if (statusPending[key]) {
+      if (waitsForServer(appointment)) {
         return;
       }
       statusPending[key] = true;
@@ -773,6 +811,12 @@
       }).join('\n\n');
     }
 
+    /** Asks about one move, naming the visit and the time it would go to. */
+    function askAbout(appointment, begins, question) {
+      return root.confirm(render.fullName(appointment) + ' \u2014 ' + render.isoDate(begins) + ' '
+        + render.hhmm(begins) + '\n\n' + question);
+    }
+
     function move(info) {
       var event = info.event;
       var appointment = event.extendedProps.sw;
@@ -800,12 +844,13 @@
         event.setDates(begins, ends);
       }
       if (config.confirmRiskyDrag) {
-        if (appointment.billed && !root.confirm(label('confirmMoveBilled', 'This appointment is billed. Move it anyway?'))) {
+        if (appointment.billed
+            && !askAbout(appointment, begins, label('confirmMoveBilled', 'This appointment is billed. Move it anyway?'))) {
           info.revert();
           return;
         }
         if (target !== appointment.resourceId
-            && !root.confirm(label('confirmMoveProvider', 'Move this appointment to another provider?'))) {
+            && !askAbout(appointment, begins, label('confirmMoveProvider', 'Move this appointment to another provider?'))) {
           info.revert();
           return;
         }
@@ -866,13 +911,15 @@
             return acknowledged.indexOf(code) < 0;
           }) : [];
           if (asked.length) {
-            if (root.confirm(confirmText(asked))) {
-              send(acknowledged.concat(asked));
-              return;
-            }
-            revert();
-            settled();
-            flushReload();
+            whenStill(function () {
+              if (askAbout(appointment, begins, confirmText(asked))) {
+                send(acknowledged.concat(asked));
+                return;
+              }
+              revert();
+              settled();
+              flushReload();
+            });
             return;
           }
           revert();
@@ -914,7 +961,11 @@
         tooltip.appendChild(node);
       });
       tooltip.hidden = false;
-      var box = info.el.getBoundingClientRect();
+      placeTooltip(info.el);
+    }
+
+    function placeTooltip(visit) {
+      var box = visit.getBoundingClientRect();
       var top = box.bottom + 4;
       var left = Math.max(4, Math.min(box.left, root.innerWidth - tooltip.offsetWidth - 8));
       if (top + tooltip.offsetHeight > root.innerHeight - 4) {
@@ -1090,7 +1141,7 @@
      * to it, and never for the pointer passing over. The line would then cover the visit the pointer is
      * on its way to, and the click would open the wrong patient's.
      */
-    function openableLine(visit) {
+    function openableLine(visit, appointment) {
       var cell = visit.querySelectorAll('[data-sw-appointment]')[0];
       if (!cell) {
         return;
@@ -1115,11 +1166,21 @@
       visit.addEventListener('focusin', function (event) {
         if (event.target.matches(':focus-visible')) {
           open();
+          visit.setAttribute('aria-describedby', 'sw-tooltip');
+          showTooltip({event: appointment, el: visit});
+          root.setTimeout(function () {
+            // The browser scrolls to what has the focus after it has said so.
+            if (visit.contains(doc.activeElement)) {
+              placeTooltip(visit);
+            }
+          }, 0);
         }
       });
       visit.addEventListener('focusout', function (event) {
         if (!visit.contains(event.relatedTarget)) {
           close();
+          visit.removeAttribute('aria-describedby');
+          hideTooltip();
         }
       });
     }
@@ -1233,8 +1294,47 @@
       }
     }
 
+    /** Takes the clinic's time ("2026-12-21T14:06:00") from an answer. */
+    function followClock(now) {
+      var clinic = now ? new Date(now).getTime() : NaN;
+      if (!isNaN(clinic)) {
+        clockAhead = clinic - Date.now();
+      }
+    }
+
     function interacting() {
-      return activeDrags > 0 || pendingMoves > 0;
+      return dragging() || pendingMoves > 0;
+    }
+
+    /** Whether the pointer holds something on the calendar: a visit, or empty time being selected. */
+    function dragging() {
+      return pressed || activeDrags > 0;
+    }
+
+    /**
+     * Runs what a late answer asks for (a question, another date) now, or once nothing is held. A question
+     * takes the button's release for itself, and FullCalendar would go on with the drag at the next
+     * click; another date changes the day the drop is stored on.
+     */
+    function whenStill(action) {
+      if (dragging()) {
+        held.push(action);
+      } else {
+        action();
+      }
+    }
+
+    /**
+     * After the button is let go, once FullCalendar has dealt with that: a drop is a move by then, and a
+     * click has done what it does.
+     */
+    function release() {
+      root.setTimeout(function () {
+        while (held.length && !dragging()) {
+          held.shift()();
+        }
+        flushReload();
+      }, 0);
     }
 
     /** Whether the columns are of the date and view chosen: until they have been read they are empty. */
@@ -1310,6 +1410,10 @@
      */
     function load(poll) {
       if (stopped) {
+        if (!poll) {
+          // Closed, the message would leave an unread day looking like a free one.
+          sessionEnded();
+        }
         return Promise.resolve();
       }
       if (interacting()) {
@@ -1358,6 +1462,7 @@
           return;
         }
         range = answer;
+        followClock(answer.now);
         rangeKey = JSON.stringify(parameters);
         refusedView = false;
         range.slotMaxTime = wholeSlotsEnd();
@@ -1384,7 +1489,7 @@
         if (todayCheck && todayCheck.sequence === mine) {
           todayCheck = null;
         }
-        if (mine === sequence && !(failure.kind === 'forbidden' && leaveRefusedProvider())) {
+        if (mine === sequence && !(failure.kind === 'forbidden' && leaveRefusedView())) {
           report(failure, 'load');
         }
       }).then(function () {
@@ -1713,12 +1818,10 @@
      * A week and a zoomed view name their provider, and the server refuses one that the group or site
      * now in use does not offer: another tab chose it, or an access rule changed. What is on the screen
      * is then a view that is no longer this login's, so every provider's day (or month) takes its
-     * place. Returns false when the refused view named nobody: there is nothing else to show.
+     * place. Returns false when the refused view named nobody: there is nothing else to show, and what the
+     * login may no longer see is taken off the screen.
      */
-    function leaveRefusedProvider() {
-      if (state.mode !== 'week' && !state.zoomProvider) {
-        return false;
-      }
+    function leaveRefusedView() {
       if (interacting()) {
         // Not under a drag or an unanswered move: this is read, and refused, again after it.
         refusedView = true;
@@ -1726,8 +1829,11 @@
         beginWait();
         return true;
       }
-      state.weekProvider = null;
       clearView();
+      if (state.mode !== 'week' && !state.zoomProvider) {
+        return false;
+      }
+      state.weekProvider = null;
       var before = sequence;
       unzoomTo(state.date, state.mode === 'week' ? 'day' : state.mode);
       if (sequence === before) {
@@ -1913,28 +2019,27 @@
             heldLayout = null;
           }
         }
-        state.zoomProvider = null;
-        resourcesKey = '';
-        // A week is one provider's: after another group or site, that provider may not be in the
-        // view (the server would refuse the week), so go back to the day of the new view, as the
-        // legacy page does. A week opened next, from any view, starts from the new view too.
-        state.weekProvider = null;
         if ('site' in fields) {
           reopenDue = true;
-          if (state.mode === 'week') {
-            state.mode = 'day';
-          }
-          return;
         }
-        if (reopenDue) {
-          return;
-        }
-        if (state.mode === 'week') {
-          if (navigateTo(state.date, 'day')) {
+        whenStill(function () {
+          state.zoomProvider = null;
+          resourcesKey = '';
+          // A week is one provider's: after another group or site, that provider may not be in the
+          // view (the server would refuse the week), so go back to the day of the new view, as the
+          // legacy page does. A week opened next, from any view, starts from the new view too.
+          state.weekProvider = null;
+          if (reopenDue) {
+            if (state.mode === 'week') {
+              state.mode = 'day';
+            }
             return;
           }
-        }
-        load();
+          if (state.mode === 'week' && navigateTo(state.date, 'day')) {
+            return;
+          }
+          load();
+        });
       }, function (failure, unknown) {
         if (unknown) {
           // Never answered: the server may be using the new choice or the old one, and the choice may
@@ -1953,9 +2058,11 @@
         report(failure, 'context');
       }).then(function () {
         contextPending--;
-        if (reopenDue && contextPending === 0) {
-          reopenPage();
-        }
+        whenStill(function () {
+          if (reopenDue && contextPending === 0) {
+            reopenPage();
+          }
+        });
       });
     }
 
@@ -2071,8 +2178,11 @@
       return config.canEdit && (state.mode === 'day' || state.mode === 'timeline') ? singleProvider() : null;
     }
 
-    /** Makes a time of the time column a button while it books, for the mouse and the keyboard. */
+    /** A time of the time column: its slot on hover, and a button while it books, for the mouse and the keyboard. */
     function markTime(cell) {
+      // The slot's length is the range's, and FullCalendar keeps a cell whose time stays on the grid.
+      cell.title = render.slotRangeTitle(Number(cell.getAttribute('data-sw-minute')),
+        (range && range.slotMinutes) || Number(config.everyMin) || 15);
       if (timeProvider()) {
         cell.setAttribute('role', 'button');
         cell.setAttribute('tabindex', '0');
@@ -2118,6 +2228,10 @@
       eventTimeFormat: {hour: '2-digit', minute: '2-digit', hour12: false},
       scrollTime: hour(config.startHour, 8),
       nowIndicator: !!config.displayTimeline,
+      nowIndicatorLineClass: 'sw-now-line',
+      now: function () {
+        return new Date(Date.now() + clockAhead);
+      },
       slotEventOverlap: false,
       // The height of one line of a visit: a five-minute one still shows the patient's name.
       eventMinHeight: 24,
@@ -2276,9 +2390,7 @@
       slotHeaderDidMount: function (arg) {
         // The legacy time column: the slot's range on hover, and a click books it when one
         // provider's day is on the screen (each of several had a time column of their own).
-        var start = slotMinute(arg);
-        arg.el.title = render.slotRangeTitle(start, (range && range.slotMinutes) || Number(config.everyMin) || 15);
-        arg.el.setAttribute('data-sw-minute', String(start));
+        arg.el.setAttribute('data-sw-minute', String(slotMinute(arg)));
         markTime(arg.el);
         arg.el.addEventListener('click', function () {
           bookTime(arg.el);
@@ -2298,7 +2410,8 @@
         }
         var resourceId = info.resource ? info.resource.id : state.mode === 'week' ? state.weekProvider : null;
         var minutes = Math.round((info.end.getTime() - info.start.getTime()) / 60000);
-        if (minutes > 0) {
+        // A click that slips a few pixels is a selection of one step, and dateClick reports it too.
+        if (minutes > (range ? snapMinutes() : Number(config.everyMin) || 15)) {
           book(resourceId, info.start, minutes);
         }
       },
@@ -2334,7 +2447,7 @@
         // Not the copy that follows the pointer during a drag.
         if (arg.event.extendedProps.kind === 'appointment' && !arg.isMirror) {
           drawn[arg.event.id] = arg.el;
-          openableLine(arg.el);
+          openableLine(arg.el, arg.event);
         }
       },
       eventWillUnmount: function (arg) {
@@ -2351,6 +2464,7 @@
       eventDragStop: function () {
         activeDrags = Math.max(0, activeDrags - 1);
         flushReload();
+        release();
       },
       eventResizeStart: function () {
         activeDrags++;
@@ -2359,12 +2473,13 @@
       eventResizeStop: function () {
         activeDrags = Math.max(0, activeDrags - 1);
         flushReload();
+        release();
       },
-      // A second drag or resize of an appointment whose move is unanswered, or whose new version
-      // has not been read yet, is not let go.
+      // A second drag or resize of an appointment whose move or status change is unanswered, or whose
+      // new version has not been read yet, is not let go.
       eventAllow: function (span, dragged) {
         var dto = dragged && dragged.extendedProps ? dragged.extendedProps.sw : null;
-        return !(dto && (moving[dto.id] || outdated[dto.id]));
+        return !(dto && waitsForServer(dto));
       },
       eventDrop: move,
       eventResize: move,
@@ -2392,7 +2507,14 @@
           return state.date;
         },
         gotoDate: function (date) {
-          unzoomTo(date, dateMode());
+          whenStill(function () {
+            unzoomTo(date, dateMode());
+          });
+        },
+        tell: function (text) {
+          whenStill(function () {
+            root.alert(text);
+          });
         },
         sessionEnded: sessionEnded
       });
@@ -2406,9 +2528,13 @@
             root.popupPage(425, 430, toolbarModule.calendarPopupUrl(ctx, state));
           },
           month: function () {
-            changeMode('month');
+            whenStill(function () {
+              changeMode('month');
+            });
           },
-          today: controller.today,
+          today: function () {
+            whenStill(controller.today);
+          },
           viewall: function () {
             setViewAll(!state.viewAll);
           },

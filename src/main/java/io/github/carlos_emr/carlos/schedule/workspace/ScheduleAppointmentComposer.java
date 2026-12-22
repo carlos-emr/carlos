@@ -123,6 +123,9 @@ public class ScheduleAppointmentComposer {
         // The cell shows the name cut to the provider's limit, as the legacy day sheet does; the
         // tooltip keeps it whole.
         String cellName = truncate(name, context.nameLength());
+        if (demographicNo == 0) {
+            cellName = unregisteredName(cellName);
+        }
         List<TooltipLineDto> tooltip = new ArrayList<>();
         line(tooltip, "name", demographic != null && age != null ? name + " - " + age : name);
         line(tooltip, "time", timeRange);
@@ -365,6 +368,18 @@ public class ScheduleAppointmentComposer {
             name.append("; ").append(demographic.getPronoun());
         }
         return name.toString();
+    }
+
+    /**
+     * A booking without a patient record as the legacy day sheet marks it, a dot and capitals: the name was
+     * typed by hand, and must not pass for the registered patient of that name.
+     */
+    // FindSecBugs IMPROPER_UNICODE: capitals for display only; the result is compared with nothing and
+    // decides nothing. See docs/static-analysis-workflows.md
+    @SuppressFBWarnings(value = "IMPROPER_UNICODE",
+            justification = "capitals for display only; the result is compared with nothing and decides nothing")
+    private static String unregisteredName(String name) {
+        return "." + name.toUpperCase(Locale.ROOT);
     }
 
     /** The legacy hover line's time range: unpadded hours, padded minutes ({@code 9:00-9:14}). */

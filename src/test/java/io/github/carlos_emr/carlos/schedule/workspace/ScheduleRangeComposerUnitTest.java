@@ -300,8 +300,8 @@ class ScheduleRangeComposerUnitTest {
             ScheduleRangeDto range = composer.compose(day(true), VIEW);
 
             assertThat(event(range, "3").restricted()).isFalse();
-            // The booking's own name, cut to the clinic's long length like a patient's.
-            assertThat(event(range, "3").name()).isEqualTo("FAKE-Booked");
+            // The booking's own name, cut like a patient's and marked as typed by hand.
+            assertThat(event(range, "3").name()).isEqualTo(".FAKE-BOOKED");
             verify(security, never()).hasPrivilegeReadOnly(any(), any(), any(), anyString());
             verify(security, never()).isAllowedAccessToPatientRecord(any(), any());
         }
@@ -583,6 +583,7 @@ class ScheduleRangeComposerUnitTest {
         assertThat(range.start()).isEqualTo("2026-12-21");
         assertThat(range.end()).isEqualTo("2026-12-22");
         assertThat(range.today()).isEqualTo("2026-12-21");
+        assertThat(range.now()).isEqualTo("2026-12-21T12:00:00");
         assertThat(range.slotMinTime()).isEqualTo("07:00:00");
         assertThat(range.slotMaxTime()).isEqualTo("24:00:00");
         assertThat(range.slotMinutes()).isEqualTo(15);

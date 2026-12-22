@@ -250,10 +250,51 @@ test('the reason is in the cell but hidden until shown', () => {
 
 test('a restricted appointment shows only that the time is taken', () => {
   const doc = fakeDocument();
-  const nodes = render.appointmentNodes(doc, appointment({restricted: true}), options().opts);
-  assert.equal(nodes.map(node => node.textContent).join(''), 'Occupied (Restricted)');
+  const nodes = render.appointmentNodes(doc, appointment({restricted: true, start: '2026-12-21T09:00:00',
+    end: '2026-12-21T09:15:00'}), options().opts);
+  assert.equal(nodes.map(node => node.textContent).join(''), '09:00-09:15 Occupied (Restricted)');
   assert.equal(byClass(nodes, 'sw-appt')[0].getAttribute('data-sw-appointment'), null, 'a restricted block names no appointment');
   assert.deepEqual(render.tooltipLines(appointment({restricted: true, tooltip: [{kind: 'name', text: 'FAKE'}]}), true), []);
+});
+
+test('a screen reader hears the time and the whole name, where the cell shows a cut one', () => {
+  const nodes = render.appointmentNodes(fakeDocument(), appointment({name: 'FAKE-Montgo', age: '40 years', tooltip: [
+    {kind: 'name', text: 'FAKE-Montgomery, Alice - 40 years'}, {kind: 'time', text: '09:00 - 09:15'}]}), options().opts);
+  assert.equal(byClass(nodes, 'sw-spoken')[0].textContent, '09:00 - 09:15 FAKE-Montgomery, Alice - 40 years ');
+  for (const name of ['sw-appt-name', 'sw-appt-age']) {
+    assert.equal(byClass(nodes, name)[0].getAttribute('aria-hidden'), 'true', name + ' would be heard twice');
+  }
+});
+
+test('a link pointed at shows neither a hidden reason nor a health number, and opens with both', async () => {
+  const links = [
+    {kind: 'encounter', label: 'E', url: '/carlos/encounter/IncomingEncounter?demographicNo=7&reason=FAKE+reason&reasonCode=17&status=t'},
+    {kind: 'quickLink', label: 'Q', url: 'https://quick.example/?hin=FAKE-HIN', warning: 'FAKE warning'},
+    {kind: 'rx', label: 'Rx', url: '/carlos/oscarRx/choosePatient?demographicNo=7'}
+  ];
+  const address = (nodes, kind) => byClass(nodes, 'sw-link-' + kind)[0];
+  const draw = (showReason) => {
+    const drawn = options();
+    drawn.opts.showReason = showReason;
+    return render.appointmentNodes(fakeDocument(), appointment({links}), drawn.opts);
+  };
+  const hidden = draw(false);
+  assert.equal(address(hidden, 'encounter').href, '/carlos/encounter/IncomingEncounter?demographicNo=7&reason=&reasonCode=&status=t');
+  assert.equal(address(hidden, 'rx').href, links[2].url);
+  const shown = draw(true);
+  assert.equal(address(shown, 'encounter').href, links[0].url, 'it is on the screen already');
+  for (const nodes of [hidden, shown]) assert.equal(address(nodes, 'quickLink').href, '#');
+
+  for (const [kind, url] of [['encounter', links[0].url], ['quickLink', links[1].url]]) {
+    for (const type of ['auxclick', 'contextmenu']) {
+      const anchor = address(hidden, kind);
+      const before = anchor.href;
+      anchor.fire(type, {button: 1});
+      assert.equal(anchor.href, url, 'a new tab opened by hand gets the whole address');
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      assert.equal(anchor.href, before);
+    }
+  }
 });
 
 test('editLink returns the edit address only when it stays in the application', () => {

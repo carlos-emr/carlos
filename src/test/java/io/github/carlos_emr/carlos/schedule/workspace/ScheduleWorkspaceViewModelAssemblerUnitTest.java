@@ -236,34 +236,6 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
         }
     }
 
-    @ParameterizedTest(name = "{0} reads as {1}")
-    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
-            "<u>V</u>oir l'horaire|Voir l'horaire",
-            "Tydzi&#X119;|Tydzi\u0119",
-            "podmiot&#x0f3;w|podmiot\u00f3w",
-            "caf&#233;|caf\u00e9",
-            "Tom &amp; Jerry|Tom & Jerry",
-            "&lt;none&gt;|<none>",
-            "l&apos;heure|l'heure",
-            "a&nbsp;b|a\u00a0b",
-            "&#0;|&#0;",
-            "&#xD800;|&#xD800;",
-            "&#x110000;|&#x110000;",
-            "&bogus;|&bogus;",
-            "&#X0f3|&#X0f3",
-            "plain|plain"})
-    @DisplayName("plainText strips markup and decodes only valid character references")
-    void shouldDecodeOnlyValidReferences_whenReadingPlainText(String raw, String expected) {
-        assertThat(ScheduleWorkspaceViewModelAssembler.plainText(raw)).isEqualTo(expected);
-    }
-
-    @Test
-    @DisplayName("plainText keeps a blank or missing message blank")
-    void shouldReturnBlank_forBlankMessage() {
-        assertThat(ScheduleWorkspaceViewModelAssembler.plainText(null)).isEmpty();
-        assertThat(ScheduleWorkspaceViewModelAssembler.plainText("")).isEmpty();
-    }
-
     @Test
     @DisplayName("a clinic message failure leaves the messages empty, says so, and the page still opens")
     void shouldStillAssemble_whenClinicMessagesFail() {
@@ -360,6 +332,7 @@ class ScheduleWorkspaceViewModelAssemblerUnitTest {
                         || key.contains("hin") || key.contains("name") && !key.equals("zoomprovidername"));
         assertThat(config).containsEntry("contextPath", "/carlos").containsEntry("mode", "day")
                 .containsEntry("date", "2026-12-21").containsEntry("today", "2026-12-21")
+                .containsEntry("now", "2026-12-21T12:00:00")
                 .containsEntry("providerNo", SELF).containsEntry("canEdit", true).containsEntry("canDay", true)
                 .containsEntry("canMonth", false).containsEntry("canSavePreference", false)
                 .containsEntry("startHour", 8).containsEntry("endHour", 18).containsEntry("everyMin", 15)

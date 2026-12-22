@@ -242,6 +242,7 @@ function startCalendar(options = {}) {
     unobserve() {}
   }
   const windowListeners = [];
+  const soon = [];
   const sandbox = {
     addEventListener(type, listener) { windowListeners.push({type, listener}); },
     ResizeObserver: SizeWatcher,
@@ -257,7 +258,11 @@ function startCalendar(options = {}) {
     localStorage: options.storage || {getItem: () => null, setItem() {}},
     sessionStorage: {getItem: () => null, setItem() {}},
     innerWidth: 1400, innerHeight: 900,
-    setTimeout: () => 0, clearTimeout() {}, setInterval: (callback) => timers.push(callback), clearInterval() {},
+    setTimeout: (callback, delay) => {
+      if (!delay) soon.push(callback);
+      return 0;
+    },
+    clearTimeout() {}, setInterval: (callback) => timers.push(callback), clearInterval() {},
     confirm: (question) => {
       questions.push(question);
       return options.confirm ? options.confirm.shift() : true;
@@ -289,7 +294,7 @@ function startCalendar(options = {}) {
         },
         features: (height, width) => 'height=' + height + ',width=' + width
       },
-      quickSearch: null,
+      quickSearch: options.quickSearch || null,
       shortcuts: options.shortcuts || null
     }
   };
@@ -302,7 +307,16 @@ function startCalendar(options = {}) {
     config, doc, byId, sandbox, calendar, requests, posts, popups, alerts, questions, reloads, opened, submitted, settle,
     shownMessages, shownWeek, alertReads, clock,
     /** Something that happens on the page as a whole. */
-    pageEvent: (type) => pageListeners.filter((entry) => entry.type === type).forEach((entry) => entry.listener({})),
+    pageEvent: (type, event = {}) => pageListeners.filter((entry) => entry.type === type)
+      .forEach((entry) => entry.listener(event)),
+    /** The main button goes down on the calendar, and is let go. */
+    press: () => byId('sw-calendar').fire('pointerdown', {isPrimary: true, button: 0}),
+    letGo() {
+      this.pageEvent('pointerup');
+      this.soon();
+    },
+    /** What was put off to right after the browser's current event. */
+    soon: () => soon.splice(0).forEach((callback) => callback()),
     /** What the browser tells the window, printing among it. */
     windowEvent: (type) => windowListeners.filter((entry) => entry.type === type).forEach((entry) => entry.listener({})),
     /** Whether the keyboard put the focus where it is (:focus-visible). */

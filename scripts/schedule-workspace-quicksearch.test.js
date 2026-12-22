@@ -338,7 +338,7 @@ function searchPage(t, slotAnswer, extra = {}) {
     },
     popupPage: (height, width, url) => opened.push(url),
     popupPage2: (url) => opened.push(url),
-    alert: (message) => alerts.push(message)
+    alert: () => assert.fail('a late answer asks the page to say it, which waits for a drag')
   });
   quickSearch.install({
     config: {contextPath: '/carlos', providerNo: '999998', canEdit: extra.canEdit !== false},
@@ -346,6 +346,7 @@ function searchPage(t, slotAnswer, extra = {}) {
     label: (key, fallback) => fallback,
     today: () => '2026-12-21',
     gotoDate: (date) => shownDates.push(date),
+    tell: (message) => alerts.push(message),
     sessionEnded: () => { sessionsEnded++; }
   });
   const settle = async () => {
