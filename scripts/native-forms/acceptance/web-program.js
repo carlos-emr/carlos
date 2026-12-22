@@ -183,8 +183,11 @@ class View {
     /** Uses every print button and returns the documents a clinician would get: the program's PDF or the browser's print. */
     async print(folder, name) {
         const files = [], context = this.page.context();
-        let received = null, busy = 0;
+        let received = null, busy = 0, sent = null;
         const intercept = async route => {
+            // Some print buttons also send the form. The paper shows the page as it was, so the page stays until it is printed.
+            const request = route.request(), hasPrinted = request.isNavigationRequest() && await request.frame().evaluate(() => window.nfAgent && window.nfAgent.prints > 0).catch(() => false);
+            if (hasPrinted) { sent = new URLSearchParams(request.postData() || '').get('submit') || request.method(); return route.abort(); }
             if (!(route.request().isNavigationRequest() || this.program.isReport(route.request())) || !LOCAL.has(new URL(route.request().url()).hostname)) return route.fallback();
             busy++;
             const response = await route.fetch({timeout: 90000 * PATIENCE}).catch(error => ({error}));
@@ -200,7 +203,7 @@ class View {
         await context.route('**/*', intercept);
         try {
             for (const [n, button] of buttons.entries()) {
-                received = null;
+                received = sent = null;
                 const view = n ? await this.program.open(this.workflow, this.patient, this.opened) : this;
                 const target = path.join(folder, `${file(name)}-${n + 1}-${file(button.text.toLowerCase())}.pdf`);
                 await view.agent('press', button.index).catch(() => {});
@@ -218,7 +221,7 @@ class View {
                 }
                 if (kind === 'program PDF') fs.writeFileSync(target, received.body);
                 else if (kind === 'browser print') await paper.pdf({path: target, format: 'Letter', printBackground: true, preferCSSPageSize: true, margin: MARGIN});
-                files.push({button: button.text, does: button.does, kind: kind || 'nothing printed', asked: asked || undefined, reason: received && received.failed || undefined,
+                files.push({button: button.text, does: button.does, kind: kind || 'nothing printed', alsoSends: sent || undefined, asked: asked || undefined, reason: received && received.failed || undefined,
                     styles: kind === 'browser print' ? await paper.evaluate(() => window.nfAgent.printStyles()).catch(() => undefined) : undefined,
                     path: kind && kind !== 'failed' ? target : undefined, dialogs: view.dialogs.slice()});
                 await Promise.all(view.popups.splice(0).map(popup => popup.close().catch(() => {})));

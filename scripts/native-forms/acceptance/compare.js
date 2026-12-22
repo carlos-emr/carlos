@@ -88,10 +88,12 @@ function comparePrints(a, b, folders, pages = []) {
         if (!x || !y) { add(x ? 'only-first' : 'only-second', x ? x.kind : null, y ? y.kind : null); continue; }
         if (!x.wordFile || !y.wordFile) { if (x.kind !== y.kind) add('kind', x.kind, y.kind); continue; }
         prints.push([x, y]);
-        if (x.pageCount !== y.pageCount) add('pages', x.pageCount, y.pageCount);
         const [p, q] = [x, y].map((e, i) => outputs.hostText(outputs.readPdf(path.join(folders[i], e.file), e.kind === 'browser print').words, {kind: e.kind, pages: e.pageCount, statement}));
         host.push({page: x.page, control: x.button, text: [p.host, q.host]});
         if (p.host !== q.host) add('host-text', p.host, q.host);
+        // A last page with nothing but the host's own lines is part of that difference.
+        const [some, others] = p.host !== q.host ? [p, q].map(({words}) => new Set(words.map(w => w.page)).size) : [x.pageCount, y.pageCount];
+        if (some !== others) add('pages', x.pageCount, y.pageCount);
         // The words of a program's PDF have their fixed place, which `moved` compares; a browser lays the page out anew.
         const flows = x.kind === 'browser print', order = flows && outputs.otherOrder(p.words, q.words, answers), look = `${a.scenario}-${x.page}`;
         const compared = outputs.compareWords(p, q, {flows}), {asPage, ...rest} = flows ? outputs.apartFromPage(compared, onPage(look)) : compared, words = flows ? outputs.asWords(rest) : rest;
