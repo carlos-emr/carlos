@@ -76,6 +76,14 @@ const state = page => page.locator('.nf-state');
 const waitForState = (page, text) => page.waitForFunction(wanted => document.querySelector('.nf-state')?.textContent.includes(wanted), text);
 const saved = page => waitForState(page, 'Saved at');
 const fill = async (page, answers) => { for (const [item, text] of Object.entries(answers)) await field(page, item).fill(text); };
+/** Enters several answers in one moment, so that nothing that runs on a timer can come between them. */
+const fillAtOnce = (page, answers) => page.evaluate(all => {
+    for (const [item, text] of Object.entries(all)) {
+        const input = document.querySelector(`#native-form [data-item="${item}"]`);
+        input.value = text;
+        for (const type of ['input', 'change']) input.dispatchEvent(new Event(type, {bubbles: true}));
+    }
+}, answers);
 /** Description of a control as a screen reader gives it. */
 const description = async (page, item) => field(page, item).evaluate(control => (control.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
     .map(id => document.getElementById(id)?.textContent ?? 'MISSING ' + id).join(' '));
@@ -1468,7 +1476,7 @@ describe('what a later save of the same window still knows', () => {
         data.behaviour.lifecycle.autosave.seconds = 1;
         const page = await openData(data, {assets: directory('kite-club')});
         backend.next('nativeSave', waiting({id: 'wind-to-chart', state: 'waiting', on: ['save', 'saveExit'], items: []}));
-        await fill(page, {wind: '8', gust: '9'});
+        await fillAtOnce(page, {wind: '8', gust: '9'});
         await saved(page);
         assert.equal(backend.bodies('nativeSave')[0].timed, true);
         assert.match(await effects(page).textContent(), /wind-to-chart\. This is done with “Save”\./);
@@ -1771,7 +1779,7 @@ describe('drafts and timed saves', () => {
         const data = pageData(directory('kite-club'), KITE);
         data.behaviour.lifecycle.autosave.seconds = 1;
         const page = await openData(data, {assets: directory('kite-club')});
-        await fill(page, {wind: '8', gust: '9'});
+        await fillAtOnce(page, {wind: '8', gust: '9'});
         await saved(page);
         const [body] = backend.bodies('nativeSave');
         assert.deepEqual([body.timed, body.submission, body.accepted, body.set.wind, body.set.gust], [true, 'save', [], '8', '9']);
