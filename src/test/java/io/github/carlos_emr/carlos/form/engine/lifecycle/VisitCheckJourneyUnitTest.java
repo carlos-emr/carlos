@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.row;
+import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
