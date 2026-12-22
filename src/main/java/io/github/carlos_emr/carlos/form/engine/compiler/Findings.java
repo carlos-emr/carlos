@@ -22,23 +22,30 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler.Hint;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Problems and hints of one package. A problem is kept while the rest can still be understood, so that an author sees them
  * all in one run and does not find the next one only after the last one is corrected.
  */
 final class Findings {
+    /** So many missing wordings a hint names. The author adds them and sees the next ones. */
+    private static final int NAMED = 20;
+
     /** The same place can be compiled several times, for example for every use of a command. */
     private final Map<List<Object>, SpecException> problems = new LinkedHashMap<>();
     private final Set<Hint> hints = new LinkedHashSet<>();
     /** Wordings by file and key. */
     private final Set<List<String>> used = new HashSet<>();
+    /** Keys that a locale file lacks, by file. */
+    private final Map<String, Set<String>> missing = new HashMap<>();
     private String user = "";
     private SpecException thrown;
 
@@ -69,8 +76,20 @@ final class Findings {
         used.add(List.of(wording.file(), wording.key()));
     }
 
-    /** @param messages of a locale file, whose wordings the whole package could have used by now */
-    void hintUnused(Cursor messages) {
+    void miss(Cursor messages, String key) {
+        missing.computeIfAbsent(messages.file(), _ -> new LinkedHashSet<>()).add(key);
+    }
+
+    /**
+     * @param messages of a locale file, whose wordings the whole package could have used by now
+     * @param language in which the page shows a wording that the file lacks
+     */
+    void hintWordings(Cursor messages, String language) {
+        var lacks = missing.getOrDefault(messages.file(), Set.of());
+        if (!lacks.isEmpty()) {
+            hint(messages, "lacks " + lacks.size() + " of the texts, which a window in this language shows in " + language + ": "
+                    + lacks.stream().limit(NAMED).map(key -> '"' + key + '"').collect(Collectors.joining(", ")) + (lacks.size() > NAMED ? " and others" : ""));
+        }
         for (var wording : messages.entries()) if (!used.contains(List.of(wording.file(), wording.key()))) hint(wording, "is used nowhere in the package");
     }
 

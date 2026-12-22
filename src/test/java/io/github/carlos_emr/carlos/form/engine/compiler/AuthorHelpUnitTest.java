@@ -100,10 +100,22 @@ class AuthorHelpUnitTest {
         assertThat(hints(SamplePackage.of("visit-check").edit("assets/locale/fr.json", locale -> locale.withObject("/messages").without("byLetter"))
                 .set("assets/locale/fr.json", "/messages/ageAtVisit", "'Age inconnu'").set("assets/locale/en.json", "/messages/forgotten", "'FAKE'")
                 .set("layout", "/pages/0/items/1/items/8/items/0/text/with/today", "{'fact': 'today'}").edit("assets/questionnaire.json", form -> ((ObjectNode) form.at("/item/1/item/3")).remove("text"))))
-                .containsExactlyInAnyOrder("locale/fr.json#/messages: has no \"byLetter\", so a window in this language shows it in en",
+                .containsExactlyInAnyOrder("locale/fr.json#/messages: lacks 1 of the texts, which a window in this language shows in en: \"byLetter\"",
                         "locale/fr.json#/messages/ageAtVisit: does not say {years}, which another language of this wording says", "locale/en.json#/messages/forgotten: is used nowhere in the package",
                         "questionnaire.json!native-layout#/layout/pages/0/items/1/items/8/items/0/text/with/today: is used by no language of \"ageAtVisit\"",
                         "questionnaire.json#/item/1/item/3: has neither \"text\" nor a label, so messages can only call it \"comments\"");
+    }
+
+    /** A translation that was only begun lacks hundreds of texts. */
+    @Test
+    @DisplayName("should name the first missing texts of a translation in one hint")
+    void shouldGiveOneHint_forManyMissingTexts() throws SpecException {
+        var sample = SamplePackage.of("visit-check").edit("assets/locale/en.json", locale -> {
+            for (int i = 1; i <= 25; i++) locale.withObject("/messages").put("more" + i, "FAKE");
+        });
+        for (int i = 1; i <= 25; i++) sample.set("layout", "/pages/0/items/-", "{'kind': 'text', 'text': {'text': 'more" + i + "'}}");
+        assertThat(hints(sample)).singleElement().asString().startsWith("locale/fr.json#/messages: lacks 25 of the texts, which a window in this language shows in en: \"more1\", \"more2\"")
+                .endsWith("\"more20\" and others");
     }
 
     /** A form that is saved on one day and completed on another has no edited answers when it is completed. */
