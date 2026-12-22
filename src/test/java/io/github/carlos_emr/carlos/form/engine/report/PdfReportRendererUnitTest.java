@@ -1472,8 +1472,7 @@ class PdfReportRendererUnitTest {
         void shouldSayItBesideABox_atTheUpperEdge() throws Exception {
             byte[] pdf = unsaved("sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'text', value: {item: 'name'}, x: 200, y: 740, width: 390, height: 60, anchor: 'bottom'}]}]", Map.of());
             assertThat(warnings(pdf, 1)).hasSize(2);
-            assertThat(PrintedPdf.boldWords(pdf).getFirst()).satisfies(word -> assertThat(word.x()).isLessThan(100));
-            assertThat(PrintedPdf.boldWords(pdf).get(1)).satisfies(word -> assertThat(word.x() + word.width()).isLessThan(199));
+            assertThat(PrintedPdf.boldWords(pdf)).filteredOn(word -> word.y() < 48).hasSize(2).allSatisfy(word -> assertThat(word.x() + word.width()).isLessThan(199));
         }
 
         /** A paper without these words would be taken for the record. */

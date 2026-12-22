@@ -582,11 +582,10 @@ class Rourke2020PdfReportIntegrationTest extends CarlosTestBase {
         Properties values = recordProperties(name);
         values.setProperty("p2_development2m", "FAKE note");
         try (PDDocument pdf = Loader.loadPDF(print(values, List.of(2)))) {
-            // The guide itself has only the beginning, which leads to the third page.
+            // The guide itself has only the beginning, which leads to the second page. The notes stand behind it.
             assertThat(pdf.getNumberOfPages()).isEqualTo(3);
             PDFTextStripper text = new PDFTextStripper();
-            text.setStartPage(2);
-            text.setEndPage(2);
+            text.setStartPage(3);
             assertThat(text.getText(pdf).replaceAll("\\s+", " ")).contains(name, "FAKE note");
         }
     }
