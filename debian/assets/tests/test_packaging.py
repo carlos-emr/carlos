@@ -27,6 +27,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 BACKUP = ROOT / "debian" / "assets" / "bin" / "carlos-emr-backup"
@@ -37,7 +38,8 @@ class TestCdsPublishedDocumentMode(unittest.TestCase):
     def test_installed_qualification_accepts_only_shared_group_readable_documents(self):
         spec = importlib.util.spec_from_file_location("packaged_cds_document_gate", ROOT / "scripts/ci/run-cds-performance.py")
         gate = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(gate)
+        with mock.patch.object(sys, "path", [str(ROOT / "scripts/ci"), *sys.path]):  # it imports its neighbours
+            spec.loader.exec_module(gate)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             document = root / "owned-synthetic-report.pdf"
@@ -89,6 +91,40 @@ esac
     "mail": 'printf "%s: " "$2"; cat',
     "curl": 'printf "%s\\n" "$@" >> "${HOME_DIR}/webhook"',
 }
+
+
+class TestLicencesOfTheSources(unittest.TestCase):
+    """debian/copyright names every file whose own header says AGPL-3.0-only; "Files: *" gives it another licence."""
+
+    @staticmethod
+    def attributions():
+        """The paragraphs in their order: the patterns, where "*" also matches "/", and the licence."""
+        for paragraph in re.split(r"\n\s*\n", (ROOT / "debian/copyright").read_text(encoding="utf-8")):
+            files = re.search(r"^Files:((?:.*\n)(?:[ \t]+.*\n)*)", paragraph + "\n", re.M)
+            licence = re.search(r"^License: *(\S+)", paragraph, re.M)
+            if files and licence:
+                patterns = [re.escape(glob).replace(r"\*", ".*").replace(r"\?", ".") for glob in files[1].split()]
+                yield re.compile("(?:" + "|".join(patterns) + r")\Z"), licence[1]
+
+    def test_every_file_with_the_header_is_named(self):
+        attributions = list(self.attributions())
+        self.assertGreater(len(attributions), 3)
+        header, seen, wrong = re.compile(r"SPDX-License-Identifier: *AGPL-3\.0-only\b"), 0, []
+        for top in ("database", "debian", "docs", "scripts", "src"):
+            for directory, folders, names in os.walk(ROOT / top):
+                folders[:] = [name for name in folders if name not in ("node_modules", "__pycache__", "target")]
+                for path in (Path(directory, name) for name in names):
+                    if path.is_symlink() or not path.is_file():
+                        continue
+                    with path.open("rb") as content:
+                        if not header.search(content.read(3000).decode("utf-8", "replace")):
+                            continue
+                    seen, name = seen + 1, path.relative_to(ROOT).as_posix()
+                    given = [licence for patterns, licence in attributions if patterns.match(name)][-1]
+                    if given != "AGPL-3.0-only":
+                        wrong.append(f"{name}: {given}")
+        self.assertGreater(seen, 500)
+        self.assertEqual([], sorted(wrong))
 
 
 class FakeSite(unittest.TestCase):

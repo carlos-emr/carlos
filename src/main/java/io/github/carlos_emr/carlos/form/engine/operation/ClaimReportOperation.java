@@ -84,7 +84,7 @@ class ClaimReportOperation extends ClinicalOperation {
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
         input.choice("kind", "workSafeBc");
         var chart = patients.getDemographic(context.user(), context.demographicNo());
-        var provider = providers.getProvider(input.text("provider"));
+        var provider = providers.getProvider(input.needed("provider"));
         if (chart == null) throw new SecurityException("missing required sec object (_demographic)");
         if (provider == null) throw new OperationFailure("The practitioner of the claim report was not found.");
 

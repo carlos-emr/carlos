@@ -32,8 +32,22 @@ record Input(Map<String, Object> values) {
         return Row.blankToNull((String) values.get(name));
     }
 
+    /** The text of an input that every call must have. {@link Contract#check} has already refused a call without it. */
+    String needed(String name) throws OperationFailure {
+        return present(name, text(name));
+    }
+
     LocalDate date(String name) {
         return (LocalDate) values.get(name);
+    }
+
+    LocalDate neededDate(String name) throws OperationFailure {
+        return present(name, date(name));
+    }
+
+    private static <T> T present(String name, T value) throws OperationFailure {
+        if (value == null) throw OperationFailure.unanswered(name);
+        return value;
     }
 
     boolean flag(String name, boolean absent) {

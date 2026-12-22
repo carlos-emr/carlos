@@ -286,7 +286,7 @@ One row: text `id`.
 
 `status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` with the name in `extension.providerName`. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens. A form that offers several types has one operation for each, with `when`.
 
-Each prevention has either a `date` or a `dateText`. `dateText` is a day `yyyy-MM-dd`, or only what is known of it: a month `yyyy-MM` or a year `yyyy`. `prevention.list` gives the date back in the same way, so a prevention that is corrected keeps what was known.
+Each prevention has either a `date` or a `dateText`. The compiler does not check this: a package that gives neither of them, or both, is refused when it writes, so its tests have to add a prevention once. `dateText` is a day `yyyy-MM-dd`, or only what is known of it: a month `yyyy-MM` or a year `yyyy`. `prevention.list` gives the date back in the same way, so a prevention that is corrected keeps what was known.
 
 `withExtension` names a detail that must have a value. With `episodeType` this value is the `id` of an episode of that type; a prevention is not added to an episode that is closed or of another patient.
 
