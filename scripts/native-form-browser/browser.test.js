@@ -1784,7 +1784,7 @@ describe('words in the language of the reader', () => {
         const found = [];
         for (let width = 60; width < 700; width += 3) {
             element.style.width = width + 'px';
-            for (const box of element.querySelectorAll('input')) {
+            for (const box of element.querySelectorAll('input:is([type="radio"], [type="checkbox"])')) {
                 const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, text => /\S/.test(text.data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
                 texts.currentNode = box;
                 const text = isBefore ? texts.previousNode() : texts.nextNode();
@@ -1814,6 +1814,25 @@ describe('words in the language of the reader', () => {
             assert.deepEqual(await apart(page.locator('.nf-page')), [], media);
         }
         assert.deepEqual(await page.getByRole('radio').evaluateAll(radios => radios.map(({labels}) => labels[0].textContent.trim())), ['Yes', 'No', 'FAKE Gravel', 'FAKE Boards, and in the wood the bare ground']);
+    });
+
+    for (const look of ['carlos', 'plain']) it('begin on the line of their circle in the table of a page that has no design of its own: look ' + look, async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {}, rows: {birds: [{key: '1', values: {birdName: ['VALUE', 'FAKE wren']}}]}}});
+        const options = [{code: 'E', display: 'FAKE Egg shells beside the river'}, {code: 'N', display: 'FAKE Nest'}];
+        Object.assign(data.questions.birdYoung, {type: 'choice', options});
+        data.layout.controls.birdYoung = {control: 'radio'};
+        // As DefaultPages.buttons() writes the answers of a choice into the cell of a row.
+        const cells = data.layout.pages[1].items.find(({tag}) => tag === 'table').items.find(({tag}) => tag === 'tbody').items[0].items[0].items;
+        cells.find(({items}) => items[0].item === 'birdYoung').items = options.map(({code, display}) => ({kind: 'element', tag: 'label', classes: ['nf-option'], items: [{kind: 'field', item: 'birdYoung', option: code}, ' ' + display]}));
+        data.layout.sheet = {...data.layout.sheet, look};
+        const page = await openData(data);
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        const row = page.locator('.nf-rows tbody');
+        assert.deepEqual(await row.getByRole('radio').evaluateAll(radios => radios.map(({labels}) => labels[0].textContent.trim())), options.map(({display}) => display));
+        for (const media of ['screen', 'print']) {
+            await page.emulateMedia({media});
+            assert.deepEqual(await apart(page.locator('.nf-page', {has: page.locator('.nf-rows')})), [], media);
+        }
     });
 
     // How a package holds a box and its own words together: the outer element does not break, the inner one does.
