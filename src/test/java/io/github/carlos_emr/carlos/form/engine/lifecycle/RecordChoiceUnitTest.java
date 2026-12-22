@@ -38,6 +38,8 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -56,8 +58,17 @@ class RecordChoiceUnitTest {
                "operations": {"rate": {"operation": "fake.rate@1", "load": "demand"}, "tell": {"operation": "fake.tell@1", "load": "demand", "input": {}}},
                "lifecycle": {"autosave": {"mode": "draft"}}}}
             """;
+    /** The old program saved its records in a table of its own. The form goes on with it. */
+    private static final String TABLE = """
+            , "storage": {"backend": "mapped", "source": "fakeChoices", "record": {"id": "ID", "patient": "demographic_no"}, "fields": {FIELDS}}}
+            """;
     private final FakeClinic site = new FakeClinic();
     private FormPlan plan;
+
+    private static String inTheOldTable(String form, String... questions) {
+        String fields = Stream.of(questions).map(name -> "\"%1$s\": {\"column\": \"%1$s\"}".formatted(name)).collect(Collectors.joining(", "));
+        return form.strip().replaceFirst("}$", "") + TABLE.replace("FIELDS", fields);
+    }
 
     private void install(String capture) {
         plan = site.install(TEMPLATE.replace("CAPTURE", capture));
@@ -196,16 +207,16 @@ class RecordChoiceUnitTest {
     @ParameterizedTest
     @CsvSource(nullValues = "none", value = {"2,old", "' ',note", "p1,note", "none,note"})
     void shouldChooseTheQuestions_byWhatTheRecordSays(String marker, String question) throws FormRefusal {
-        FormPlan earlier = site.compile("""
+        FormPlan earlier = site.compile(inTheOldTable("""
                 {"id": "fake-choice", "pages": [{"items": [{"id": "old", "type": "text", "text": "FAKE old question"}, {"id": "marker", "type": "string", "text": "FAKE marker"}]}]}
-                """);
-        plan = site.compile("""
+                """, "old", "marker"));
+        plan = site.compile(inTheOldTable("""
                 {"id": "fake-choice", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}, {"id": "marker", "type": "string", "text": "FAKE marker"}]}],
                  "behaviour": {"derived": {"numbered": {"type": "boolean", "value": {"in": [{"item": "marker"}, ["1", "2", "3"]]}}}}}
-                """);
+                """, "note", "marker"));
         plan = site.install(EditorAccessUnitTest.with(plan, earlier, "oscar19", plan.behaviour().derived().get("numbered")));
-        site.inSource(FORM, 1, marker == null ? Map.of() : values("marker", marker));
-        site.forms.saved(new RecordRef(FORM, 1), FORM, null, "2020-01-02T09:00:00", "101");
+        site.inSource("fakeChoices", 1, marker == null ? Map.of() : values("marker", marker));
+        site.forms.row("fakeChoices", 1, "2020-01-02");
 
         assertThat(site.open(FORM, "1").plan().questions()).containsOnlyKeys(question, "marker");
         assertThat(site.open(FORM, "new").plan().questions()).containsOnlyKeys("note", "marker");
@@ -253,10 +264,11 @@ class RecordChoiceUnitTest {
     /** An edit makes a new revision here, and it is still a record of the earlier program, with its questions and words. */
     @Test
     void shouldKeepTheOldWords_afterARecordWasEdited() throws FormRefusal {
-        FormPlan earlier = site.compile("{\"id\": \"fake-choice\", \"pages\": [{\"items\": [{\"id\": \"note\", \"type\": \"text\", \"text\": \"FAKE earlier note\"}]}]}");
+        FormPlan earlier = site.compile(inTheOldTable("{\"id\": \"fake-choice\", \"pages\": [{\"items\": [{\"id\": \"note\", \"type\": \"text\", \"text\": \"FAKE earlier note\"}]}]}", "note"));
+        plan = site.compile(inTheOldTable(TEMPLATE.replace("CAPTURE", "snapshot"), "note", "edition"));
         plan = site.install(EditorAccessUnitTest.with(plan, earlier, "oscar19"));
-        site.inSource(FORM, 1, values("note", "FAKE"));
-        site.forms.saved(new RecordRef(FORM, 1), FORM, null, "2020-01-02T09:00:00", "101");
+        site.inSource("fakeChoices", 1, values("note", "FAKE"));
+        site.forms.row("fakeChoices", 1, "2020-01-02");
 
         OpenedForm old = site.open(FORM, "1");
         assertThat(old.plan().questions()).containsOnlyKeys("note");

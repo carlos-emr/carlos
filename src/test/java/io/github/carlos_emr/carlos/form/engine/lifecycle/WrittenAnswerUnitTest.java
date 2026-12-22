@@ -49,7 +49,7 @@ class WrittenAnswerUnitTest {
                   "calculations": [
                     {"item": "digits", "value": {"length": {"written": "due"}}},
                     {"item": "left", "value": {"days": [{"date": [2026, 3, 1]}, {"item": "due"}]}}],
-                  "checks": [{"id": "noDate", "valid": {"or": [{"missing": {"written": "due"}}, {"answered": {"item": "due"}}]}, "items": ["due"],
+                  "checks": [{"id": "noDate", "valid": {"or": [{"missing": {"written": "due"}}, {"answered": {"item": "due"}}]}, "items": ["due"], "scope": "always",
                     "severity": "confirm", "on": ["save"], "message": "FAKE This is no date."}]}}
                 """);
     }

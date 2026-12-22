@@ -56,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** A site with FAKE forms for tests: catalogue, saved records, privileges, registered forms and merged charts. */
 public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
@@ -246,6 +247,11 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     /** Record that the engine wrote with the numbers of a source. The store lists it with that source and nowhere else. */
     public void savedInSource(RecordRef ref, String form, String manifest, String edited, String author) {
         rows.computeIfAbsent(ref.source() + '/' + CHART, _ -> new ArrayList<>()).add(new RecordSummary(ref, form, day(edited), day(edited), author, manifest, "carlos", true, false));
+    }
+
+    /** Takes back what a transaction has written. */
+    public void undo(Set<RecordRef> records) {
+        Stream.concat(rows.values().stream(), engine.values().stream()).forEach(list -> list.removeIf(record -> records.contains(record.ref())));
     }
 
     public static LocalDateTime day(String date) {
