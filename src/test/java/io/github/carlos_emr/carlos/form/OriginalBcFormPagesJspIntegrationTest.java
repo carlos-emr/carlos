@@ -43,6 +43,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -53,7 +54,11 @@ import org.junit.jupiter.params.provider.ValueSource;
 class OriginalBcFormPagesJspIntegrationTest {
     private static final String PAGES = "/WEB-INF/jsp/form/";
     private static final String BCAR_2003 = PAGES + "formbcarpg1.jsp";
+    private static final String BCAR_2007_VISITS = PAGES + "formbcar2007pg2.jsp";
+    private static final String BCAR_2007_MORE_VISITS = PAGES + "formbcar2007pg3.jsp";
     private static final String BCAR_2012 = PAGES + "formbcar2012pg1.jsp";
+    private static final String BCAR_2012_VISITS = PAGES + "formbcar2012pg2.jsp";
+    private static final String BCAR_2012_MORE_VISITS = PAGES + "formbcar2012pg3.jsp";
     private static final String BCAR_2020 = PAGES + "formBCAR2020pg2.jsp";
     private static final String NEWBORN_2008 = PAGES + "formBCNewBorn2008pg1.jsp";
     private static final String HOSPITAL_SETTING = "BCAR_hospital";
@@ -68,7 +73,7 @@ class OriginalBcFormPagesJspIntegrationTest {
 
     @BeforeAll
     static void startServer() throws Exception {
-        database = new BcFormTables("formBCAR", "formBCAR2012", "formBCNewBorn2008");
+        database = new BcFormTables("formBCAR", "formBCAR2007", "formBCAR2012", "formBCNewBorn2008");
         var demographics = mock(DemographicManager.class);
         when(demographics.getDemographic(any(), any(Integer.class))).thenReturn(patient());
         var settings = mock(PropertyDao.class);
@@ -78,7 +83,7 @@ class OriginalBcFormPagesJspIntegrationTest {
         var records2020 = mock(FormBCAR2020Dao.class);
         when(records2020.find(RECORD)).thenReturn(record2020);
         server = JspRenderServer.builder(directory)
-                .jsp(BCAR_2003, BCAR_2012, BCAR_2020, NEWBORN_2008)
+                .jsp(BCAR_2003, BCAR_2007_VISITS, BCAR_2007_MORE_VISITS, BCAR_2012, BCAR_2012_VISITS, BCAR_2012_MORE_VISITS, BCAR_2020, NEWBORN_2008)
                 .grantRole("doctor", "x")
                 .bean(DataSource.class, database.source)
                 .bean(DemographicManager.class, demographics)
@@ -130,6 +135,25 @@ class OriginalBcFormPagesJspIntegrationTest {
     private static void store(String table, String column, String answer) {
         database.jdbc.update("DELETE FROM " + table);
         database.jdbc.update("INSERT INTO " + table + " (ID, demographic_no, " + column + ") VALUES (?, ?, ?)", RECORD, PATIENT, answer);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            BCAR_2003 + ",             formBCAR,     pg1_disVBAC",
+            BCAR_2007_VISITS + ",      formBCAR2007, ar2_topVBAC",
+            BCAR_2007_VISITS + ",      formBCAR2007, pg2_FM1",
+            BCAR_2007_VISITS + ",      formBCAR2007, pg2_FM16",
+            BCAR_2007_MORE_VISITS + ", formBCAR2007, ar2_topVBAC",
+            BCAR_2012_VISITS + ",      formBCAR2012, ar2_topVBAC",
+            BCAR_2012_MORE_VISITS + ", formBCAR2012, ar2_topVBAC"})
+    void shouldShowAStoredTick_underTheNameOfItsColumn(String page, String table, String column) throws Exception {
+        store(table, column, "1");
+        var box = open(page, RECORD).select("input[type=checkbox][name=" + column + "]");
+        assertThat(box).hasSize(1);
+        assertThat(box.first().hasAttr("checked")).as("stored tick").isTrue();
+
+        store(table, column, "0");
+        assertThat(open(page, RECORD).select("input[name=" + column + "]").first().hasAttr("checked")).as("no tick").isFalse();
     }
 
     private static List<String> deliveryTypes(Document page) {

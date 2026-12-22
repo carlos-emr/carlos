@@ -3130,7 +3130,7 @@
                                 <span class="small9"><fmt:message key="form.bcar.birthPlan"/></span>
                             </td>
                             <td>
-                                <input type="checkbox" name="ar2_topVbac" <%= props.getProperty("ar2_topVbac", "")%>
+                                <input type="checkbox" name="ar2_topVBAC" <%= props.getProperty("ar2_topVBAC", "")%>
                                        @oscar.formDB dbType="tinyint(1)"/>
                             </td>
                             <td>

@@ -21,11 +21,18 @@ import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import javax.sql.DataSource;
 import org.apache.struts2.ServletActionContext;
@@ -189,6 +196,40 @@ class OriginalBcFormSaveIntegrationTest {
         assertThat(ticked(form, second, kept)).isTrue();
         assertThat(ticked(form, second, takenAway)).isFalse();
         assertThat(ticked(form, first, takenAway)).as("the version before").isTrue();
+    }
+
+    /** The save looks for the exact name of the column. A page that wrote other capitals lost the tick without a word. */
+    @ParameterizedTest
+    @CsvSource({
+            "BCAR,          pg1, formbcarpg1",
+            "BCAR,          pg2, formbcarpg2",
+            "BCAR,          pg3, formbcarpg3",
+            "BCAR2007,      pg1, formbcar2007pg1",
+            "BCAR2007,      pg2, formbcar2007pg2",
+            "BCAR2007,      pg3, formbcar2007pg3",
+            "BCAR2012,      pg1, formbcar2012pg1",
+            "BCAR2012,      pg2, formbcar2012pg2",
+            "BCAR2012,      pg3, formbcar2012pg3",
+            "BCNewBorn,     pg1, formbcnewbornpg1",
+            "BCNewBorn,     pg2, formbcnewbornpg2",
+            "BCNewBorn,     pg3, formbcnewbornpg3",
+            "BCNewBorn2008, pg1, formBCNewBorn2008pg1",
+            "BCNewBorn2008, pg2, formBCNewBorn2008pg2",
+            "BCNewBorn2008, pg3, formBCNewBorn2008pg3"})
+    void shouldStoreEveryTick_ofThePage(String form, String page, String file) throws IOException {
+        var ticks = tickBoxes(file);
+
+        int record = save(form, page, 0, with(form, ticks.stream().collect(Collectors.toMap(name -> name, name -> "on"))));
+
+        var columns = row(form, record).keySet().stream().filter(column -> ticks.stream().anyMatch(column::equalsIgnoreCase)).toList();
+        assertThat(columns).as("columns of the tick boxes").hasSizeGreaterThan(20);
+        assertThat(columns).allSatisfy(column -> assertThat(ticked(form, record, column)).as(column).isTrue());
+    }
+
+    private static Set<String> tickBoxes(String file) throws IOException {
+        String source = Files.readString(Path.of(System.getProperty("basedir", "."), "src/main/webapp/WEB-INF/jsp/form", file + ".jsp"), StandardCharsets.UTF_8);
+        return Pattern.compile("<input(?=\\s[^>]*?type=\"checkbox\")\\s[^>]*?name=\"(\\w+)\"").matcher(source).results()
+                .map(found -> found.group(1)).collect(Collectors.toSet());
     }
 
     @Test
