@@ -60,6 +60,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -271,8 +272,9 @@ public class SaveService {
         if (!again.isEmpty()) next = readAgain(user, next, again, receipt);
         var results = new HashMap<>(next.results());
         results.keySet().retainAll(next.renewed());
+        Map<String, Answer> given = given(opening.plan(), decision, saved);
         return new Saved(saved, next, submission.then(), List.copyOf(effects.values()), notices,
-                decision.waiting(), given(opening.plan(), decision, saved), stored(opening.plan(), decision, saved), results, replayed);
+                decision.waiting(), given, stored(opening, request, decision, saved, given.keySet()), results, replayed);
     }
 
     /**
@@ -294,24 +296,34 @@ public class SaveService {
     }
 
     /**
-     * What the record holds in the place of an answer that was sent, such as 0 for a flag that nobody has answered. The window
-     * has to know it: from here on both sides calculate and check with the same answers. A suggestion that was left out is
-     * still what the window shows.
+     * What the record holds in the place of an answer that the window shows, such as 0 for a flag that nobody has answered, or a
+     * result that only the server has calculated. The window has to know it: nobody may store what the clinician cannot see, and
+     * from here on both sides calculate and check with the same answers. A suggestion that was left out is still what the window
+     * shows.
+     *
+     * @param assigned questions whose new answer the reply names by itself
      */
-    private static Answers stored(FormPlan plan, Decision decision, StoredRecord saved) {
+    private static Answers stored(Opening opening, SaveRequest request, Decision decision, StoredRecord saved, Set<String> assigned) {
+        FormPlan plan = opening.plan();
         Answers sent = decision.answers();
-        var values = new LinkedHashMap<String, Answer>();
-        for (Question question : plan.questions().values()) {
-            if (question.group() == null && !decision.held().contains(question.linkId())) different(question.linkId(), sent.values(), saved.answers().values(), values);
-        }
+        Answers shown = opening.shown();
+        var known = new HashSet<>(request.patch().values().keySet());
+        known.addAll(request.refreshItems());
+        known.addAll(assigned);
+        List<String> single = plan.questions().values().stream().filter(question -> question.group() == null).map(Question::linkId).toList();
+        Map<String, Answer> values = different(single, opening, decision, saved.answers().values(), item -> (known.contains(item) ? sent : shown).values());
         var rows = new LinkedHashMap<String, List<Answers.Row>>();
         for (FormPlan.Group group : plan.groups().values()) {
+            Map<String, Map<String, Answer>> edited = byKey(request.patch().rows().get(group.linkId()));
+            Map<String, Map<String, Answer>> opened = byKey(shown.rows().get(group.linkId()));
             List<Answers.Row> before = sent.rows().getOrDefault(group.linkId(), List.of());
             List<Answers.Row> now = saved.answers().rows().getOrDefault(group.linkId(), List.of());
             var changed = new ArrayList<Answers.Row>();
             for (int i = 0; i < now.size(); i++) {
-                var found = new LinkedHashMap<String, Answer>();
-                for (String item : group.items()) different(item, before.get(i).values(), now.get(i).values(), found);
+                Answers.Row row = before.get(i);
+                Set<String> entered = edited.getOrDefault(row.key(), Map.of()).keySet();
+                Map<String, Answer> earlier = opened.getOrDefault(row.key(), Map.of());
+                Map<String, Answer> found = different(group.items(), opening, decision, now.get(i).values(), item -> entered.contains(item) ? row.values() : earlier);
                 if (!found.isEmpty()) changed.add(new Answers.Row(now.get(i).key(), found));
             }
             if (!changed.isEmpty()) rows.put(group.linkId(), changed);
@@ -319,9 +331,20 @@ public class SaveService {
         return new Answers(values, rows);
     }
 
-    private static void different(String item, Map<String, Answer> sent, Map<String, Answer> stored, Map<String, Answer> found) {
-        Answer now = stored.getOrDefault(item, Answer.NULL);
-        if (!AnswerValues.unchanged(sent.get(item), now)) found.put(item, now);
+    private static Map<String, Map<String, Answer>> byKey(List<Answers.Row> rows) {
+        return rows == null ? Map.of() : rows.stream().collect(Collectors.toMap(Answers.Row::key, Answers.Row::values));
+    }
+
+    /** @param shown where to find the answer that the window shows for a question */
+    private static Map<String, Answer> different(Collection<String> items, Opening opening, Decision decision, Map<String, Answer> stored,
+                                                 Function<String, Map<String, Answer>> shown) {
+        var found = new LinkedHashMap<String, Answer>();
+        for (String item : items) {
+            if (decision.held().contains(item) || opening.unavailable().contains(item)) continue;
+            Answer now = stored.getOrDefault(item, Answer.NULL);
+            if (!AnswerValues.unchanged(shown.apply(item).get(item), now)) found.put(item, now);
+        }
+        return found;
     }
 
     /** The record that the clinician edited must be unchanged and still be the one that a reader would find first. */

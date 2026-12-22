@@ -44,7 +44,7 @@
       "type": "array", "maxItems": 5000,
       "items": {"type": "object", "additionalProperties": false, "required": ["item", "value"],
         "properties": {"item": {"$ref": "common.schema.json#/$defs/linkId"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
-          "mode": {"$comment": "Default: automatic.", "enum": ["automatic", "command"]},
+          "mode": {"$comment": "Default: automatic. command needs override allowed: such a result can be older than the answers that it is made of.", "enum": ["automatic", "command"]},
           "override": {"$comment": "locked (default): the server recomputes and refuses another value, and nobody can type one, also without readOnly at the question. allowed: the clinician can type a different value.", "enum": ["locked", "allowed"]},
           "missing": {"$comment": "What happens to a stored result when it can no longer be calculated: not answered (default), an empty text, or unchanged.", "enum": ["clear", "blank", "keep"]}}}
     },

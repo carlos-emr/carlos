@@ -368,7 +368,7 @@ A part is one JSON value of an expression: an object, a list, a text or a number
 
 `LargePackageUnitTest`, `StrictJsonUnitTest` and `ExpressionFixtureUnitTest` check these numbers at the limit and one above.
 
-A result of a calculation with `"mode": "command"` stays as it is when an answer or a chart value behind it changes, such as an age after a corrected date of birth, and the page does not mark it: as on the original pages, the clinician presses the button again.
+A result of a calculation with `"mode": "command"` stays as it is when an answer or a chart value behind it changes, such as an age after a corrected date of birth, and the page does not mark it: as on the original pages, the clinician presses the button again. So such a calculation needs `"override": "allowed"`, and the compiler refuses it without. A locked result has to be what its answers give at the save, and nobody can promise that of one that only a button calculates.
 
 ## Author tools
 

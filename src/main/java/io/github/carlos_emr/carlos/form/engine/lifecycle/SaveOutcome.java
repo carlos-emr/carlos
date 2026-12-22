@@ -37,8 +37,9 @@ import java.util.Set;
  * @param rowKeys keys of all rows of every repeating group as they are stored, in their order; an empty list for a group
  *        without rows
  * @param assigned answers that writes of this save have given, as they are stored now
- * @param stored what the record holds in another form than it was sent, because a column cannot tell the two apart. A row has its
- *        stored key, and only the rows and answers that differ are there
+ * @param stored what the record holds and the window does not show: an answer that has another form there than it was sent, because
+ *        a column cannot tell the two apart, and one that the server has calculated, copied or cleared although the request did not
+ *        contain it. A row has its stored key, and only the rows and answers that differ are there
  * @param results of the operations that were read again because this save has changed what they read. The page puts them in the place
  *        of the earlier ones, and everything that is made of them is calculated again
  * @param links those of the page with the saved record, for this user and at this moment, as in {@link OpenedForm#links}
