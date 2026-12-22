@@ -392,7 +392,9 @@ public class DocumentUploadService {
         }
 
         if (!runPostSaveFollowUp(command, providerUser, docNo, validatedQueueId)) {
-            return new DocumentUploadOutcome.Rejected(bundle.getString("dms.addDocument.errorNoWrite"));
+            // The document and its file are stored. "Not saved" would make the user upload a second copy.
+            return new DocumentUploadOutcome.UploadedNotRouted(
+                    validatedFileName, bytesWritten, bundle.getString("dms.addDocument.warningNotRouted"));
         }
         return new DocumentUploadOutcome.Uploaded(validatedFileName, bytesWritten);
     }

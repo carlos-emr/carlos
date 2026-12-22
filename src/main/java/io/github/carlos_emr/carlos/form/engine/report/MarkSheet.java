@@ -1,0 +1,299 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.report;
+
+import io.github.carlos_emr.carlos.commn.printing.PdfFonts;
+import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
+import io.github.carlos_emr.carlos.form.engine.report.PrintedAnswers.Row;
+import java.text.Bidi;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.openpdf.text.Element;
+import org.openpdf.text.Phrase;
+import org.openpdf.text.pdf.ColumnText;
+import org.openpdf.text.pdf.PdfContentByte;
+import org.openpdf.text.pdf.PdfWriter;
+
+/** One page drawn by coordinates over its page art. */
+final class MarkSheet {
+    /** A drawn line may leave the page by this much before it counts as cut off. */
+    private static final float EDGE = 1;
+    private static final float REFERENCE_SIZE = 7;
+    /** Greatest width of text without a box that is not written level. */
+    private static final float UNLIMITED = 10_000;
+
+    private final ReportValues values;
+    private final PrintedAnswers printed;
+    private final Continuation continuation;
+    private final Artwork artwork;
+    private final Paper paper;
+    private final Located report;
+    private final Located background;
+    private final PdfContentByte canvas;
+    private final float width;
+    private final float height;
+    private final float scaleX;
+    private final float scaleY;
+    private final boolean fromTop;
+
+    /** Starts the page and draws its art. A plot brings its own art to a sheet that has none. */
+    MarkSheet(ReportValues values, PrintedAnswers printed, Continuation continuation, Artwork artwork, Paper paper, Located report, Located sheet) {
+        this.values = values;
+        this.printed = printed;
+        this.continuation = continuation;
+        this.artwork = artwork;
+        this.paper = paper;
+        this.report = report;
+        background = sheet.has("background") ? sheet.at("background") : plotArt(sheet);
+        float[] art = background == null ? new float[] {612, 792} : artwork.size(background);
+        width = sheet.has("size") ? (float) sheet.node().get("size").get(0).asDouble() : art[0];
+        height = sheet.has("size") ? (float) sheet.node().get("size").get(1).asDouble() : art[1];
+        fromTop = "top".equals(report.text("origin", "bottom"));
+        if ("px".equals(report.text("unit", "pt"))) {
+            var grid = background == null ? null : background.node().get("size");
+            scaleX = width / (grid == null ? art[0] : (float) grid.get(0).asDouble());
+            scaleY = height / (grid == null ? art[1] : (float) grid.get(1).asDouble());
+        } else {
+            scaleX = 1;
+            scaleY = 1;
+        }
+        canvas = paper.sheet(width, height, false);
+        if (background != null) artwork.draw(background, paper, width, height);
+    }
+
+    private Located plotArt(Located sheet) {
+        return sheet.at("marks").items().stream().filter(mark -> mark.has("plot")).map(mark -> ChartPlot.source(values, mark.text("plot", "")))
+                .filter(plot -> plot.has("background")).map(plot -> plot.at("background")).findFirst().orElse(null);
+    }
+
+    void draw(Located marks, EvaluationContext scope, Row row, float shift) {
+        for (Located mark : marks.items()) {
+            String kind = mark.text("kind", "");
+            if (!values.holds(mark, "when", scope)) continue;
+            float x = mark.number("x", 0) * scaleX;
+            float y = y(mark.number("y", 0) + shift);
+            switch (kind) {
+                case "text" -> text(mark, scope, row, x, y);
+                case "mark" -> tick(mark, row, x, y);
+                case "caption" -> {
+                    ReportFont font = font(mark, scaleY);
+                    var caption = FittedText.of(values.message(mark.at("text"), scope), font, font.size, font.size, UNLIMITED, UNLIMITED, false);
+                    place(caption, font, mark, x, y, "baseline");
+                }
+                case "line" -> stroke(mark, 1, () -> {
+                    canvas.moveTo(x, y);
+                    canvas.lineTo(mark.number("x2", 0) * scaleX, y(mark.number("y2", 0) + shift));
+                    canvas.stroke();
+                });
+                case "box" -> box(mark, x, y);
+                case "plot" -> plot(mark.text("plot", ""), scope);
+                case "rows" -> rows(mark, scope, shift);
+                default -> throw new IllegalStateException("reports.json " + mark.pointer() + " has an unknown kind");
+            }
+        }
+    }
+
+    private float y(float coordinate) {
+        return fromTop ? height - coordinate * scaleY : coordinate * scaleY;
+    }
+
+    private ReportFont font(Located mark, float scale) {
+        return ReportFont.of(report.node().path("font"), mark.node().path("font"), scale);
+    }
+
+    private void text(Located mark, EvaluationContext scope, Row row, float x, float y) {
+        String complete = values.text(mark.at("value"), scope).replace("\r\n", "\n").replace('\r', '\n').replace('\t', ' ');
+        if (complete.isBlank()) return;
+        ReportFont font = font(mark, scaleY);
+        boolean wrap = mark.flag("wrap", mark.has("height"));
+        String text = wrap ? complete : complete.strip().replace('\n', ' ');
+        float rotate = mark.number("rotate", 0);
+        float room = mark.has("width") ? mark.number("width", 0) * scaleX : rotate == 0 ? toEdge(mark, x) : UNLIMITED;
+        float leading = mark.has("leading") ? mark.number("leading", 0) * scaleY : font.size * 1.2f;
+        float smallest = Math.min(font.size, mark.has("minSize") ? mark.number("minSize", 0) * scaleY : font.size);
+        var fitted = FittedText.of(text, font, smallest, leading, room, mark.has("height") ? mark.number("height", 0) * scaleY : UNLIMITED, wrap);
+        Expression expression = values.expression(mark.at("value"));
+        String overflow = mark.text("overflow", "continue");
+        String anchor = mark.text("anchor", "baseline");
+        if (fitted.fits() || "allow".equals(overflow)) {
+            // Text beyond the edge of the paper is not printed, so it proves nothing and the answer stays missing.
+            if (place(fitted, font, mark, x, y, anchor)) printed.text(mark, expression, text, row);
+            return;
+        }
+        var answers = new java.util.LinkedHashSet<>(printed.declared(mark, row));
+        answers.addAll(printed.read(expression, row));
+        if ("refuse".equals(overflow)) {
+            continuation.refused.addAll(PrintedAnswers.ids(List.copyOf(answers)));
+            if (answers.isEmpty()) continuation.refused.add(mark.pointer());
+            return;
+        }
+        String label = answers.stream().map(place -> values.label(place.question())).distinct().collect(Collectors.joining(" / "));
+        if (row != null) label += " (" + values.word("row", row.number()) + ")";
+        String reference = continuation.keep(label, complete);
+        float size = Math.min(font.size, REFERENCE_SIZE);
+        place(new FittedText(List.of(reference), size, size, font.width(reference) * size, font.ascent(size) + font.descent(size), true), font, mark, x, y, anchor);
+        printed.text(mark, expression, text, row);
+    }
+
+    private float toEdge(Located mark, float x) {
+        return switch (mark.text("align", "left")) {
+            case "right" -> x;
+            case "center" -> 2 * Math.min(x, width - x);
+            default -> width - x;
+        };
+    }
+
+    /** Draws the lines and tells whether all of them are on the paper. */
+    private boolean place(FittedText text, ReportFont font, Located mark, float x, float y, String anchor) {
+        int align = switch (mark.text("align", "left")) {
+            case "right" -> Element.ALIGN_RIGHT;
+            case "center" -> Element.ALIGN_CENTER;
+            default -> Element.ALIGN_LEFT;
+        };
+        float ascent = font.ascent(text.size());
+        float first = switch (anchor) {
+            case "top" -> -ascent;
+            case "bottom" -> text.height() - ascent;
+            case "middle" -> text.height() / 2 - ascent;
+            default -> 0;
+        };
+        double angle = Math.toRadians(mark.number("rotate", 0));
+        float cos = (float) Math.cos(angle);
+        float sin = (float) Math.sin(angle);
+        canvas.saveState();
+        canvas.concatCTM(cos, sin, -sin, cos, x, y);
+        for (int i = 0; i < text.lines().size(); i++) {
+            line(canvas, align, PdfFonts.phrase(text.lines().get(i), font.at(text.size())), text.lines().get(i), first - i * text.leading());
+        }
+        canvas.restoreState();
+        float left = align == Element.ALIGN_LEFT ? 0 : align == Element.ALIGN_RIGHT ? -text.width() : -text.width() / 2;
+        return inside(x, y, cos, sin, left, first) && inside(x, y, cos, sin, left + text.width(), first)
+                && inside(x, y, cos, sin, left, first + ascent - text.height()) && inside(x, y, cos, sin, left + text.width(), first + ascent - text.height());
+    }
+
+    private static void line(PdfContentByte canvas, int align, Phrase phrase, String text, float y) {
+        char[] characters = text.toCharArray();
+        if (Bidi.requiresBidi(characters, 0, characters.length)) ColumnText.showTextAligned(canvas, align, phrase, 0, y, 0, PdfWriter.RUN_DIRECTION_DEFAULT, 0);
+        else ColumnText.showTextAligned(canvas, align, phrase, 0, y, 0);
+    }
+
+    private boolean inside(float x, float y, float cos, float sin, float along, float up) {
+        float pageX = x + along * cos - up * sin;
+        float pageY = y + along * sin + up * cos;
+        return pageX >= -EDGE && pageX <= width + EDGE && pageY >= -EDGE && pageY <= height + EDGE;
+    }
+
+    private void tick(Located mark, Row row, float x, float y) {
+        float size = mark.number("size", 10) * scaleY;
+        String symbol = mark.text("symbol", "check");
+        boolean onPaper;
+        if ("dot".equals(symbol) || "circle".equals(symbol)) {
+            float middle = switch (mark.text("anchor", "baseline")) {
+                case "top" -> y - size / 2;
+                case "middle" -> y;
+                default -> y + size / 2;
+            };
+            float centre = switch (mark.text("align", "left")) {
+                case "right" -> x - size / 2;
+                case "center" -> x;
+                default -> x + size / 2;
+            };
+            canvas.saveState();
+            canvas.setColorFill(ReportFont.colour(mark.text("colour", "#000000")));
+            canvas.setColorStroke(ReportFont.colour(mark.text("colour", "#000000")));
+            canvas.circle(centre, middle, size / 2);
+            if ("dot".equals(symbol)) canvas.fill();
+            else canvas.stroke();
+            canvas.restoreState();
+            onPaper = centre >= 0 && centre <= width && middle >= 0 && middle <= height;
+        } else {
+            String drawn = switch (symbol) {
+                case "cross" -> "\u2715";
+                case "x" -> "X";
+                default -> "\u2713";
+            };
+            var own = com.fasterxml.jackson.databind.node.JsonNodeFactory.instance.objectNode().put("size", mark.number("size", 10))
+                    .put("colour", mark.text("colour", "#000000"));
+            ReportFont font = ReportFont.of(own, own, scaleY);
+            onPaper = place(FittedText.of(drawn, font, size, size, UNLIMITED, UNLIMITED, false), font, mark, x, y, mark.text("anchor", "baseline"));
+        }
+        if (onPaper) printed.tick(mark, values.expression(mark.at("when")), row);
+    }
+
+    private void stroke(Located mark, double weight, Runnable path) {
+        canvas.saveState();
+        canvas.setColorStroke(ReportFont.colour(mark.text("colour", "#000000")));
+        canvas.setLineWidth(mark.number("weight", weight) * scaleY);
+        path.run();
+        canvas.restoreState();
+    }
+
+    /** x and y are the corner nearest to the origin. */
+    private void box(Located mark, float x, float y) {
+        float wide = mark.number("width", 0) * scaleX;
+        float high = mark.number("height", 0) * scaleY;
+        float bottom = fromTop ? y - high : y;
+        if (mark.has("fill")) {
+            canvas.saveState();
+            canvas.setColorFill(ReportFont.colour(mark.text("fill", "")));
+            canvas.rectangle(x, bottom, wide, high);
+            canvas.fill();
+            canvas.restoreState();
+        }
+        if (mark.has("weight") || mark.has("colour") || !mark.has("fill")) stroke(mark, 1, () -> {
+            canvas.rectangle(x, bottom, wide, high);
+            canvas.stroke();
+        });
+    }
+
+    void plot(String id, EvaluationContext scope) {
+        Located source = ChartPlot.source(values, id);
+        float[] art = source.has("background") ? artwork.size(source.at("background")) : new float[] {width, height};
+        var plot = new ChartPlot(values, source, scope);
+        plot.draw(canvas, width / art[0], height / art[1], height);
+        continuation.notOnChart.addAll(plot.notDrawn());
+    }
+
+    @SuppressWarnings("unchecked")
+    private void rows(Located mark, EvaluationContext scope, float shift) {
+        Object found = values.evaluate(mark.at("from"), scope);
+        var rows = found == null ? List.<Map<String, Object>>of() : (List<Map<String, Object>>) found;
+        String group = group(values.expression(mark.at("from")));
+        List<Row> keys = group == null ? List.of() : printed.rows(group, scope.rows(group), rows);
+        int most = mark.node().path("max").asInt(Integer.MAX_VALUE);
+        for (int i = 0; i < rows.size(); i++) {
+            EvaluationContext inside = group == null ? new RowContext(scope, "row", rows.get(i)) : scope.at(rows.get(i));
+            if (i < most) draw(mark.at("marks"), inside, group == null ? null : keys.get(i), shift + i * mark.number("step", 0));
+            else if ("refuse".equals(mark.text("overflow", "continue"))) continuation.refused.add(group == null ? mark.pointer() : group);
+            // A row of answers that has no line on the paper is found missing in the end; a row of an operation is kept here.
+            else if (group == null) continuation.keep(values.word("row", i + 1), mark.at("marks").items().stream()
+                    .filter(inner -> "text".equals(inner.text("kind", "")) && values.holds(inner, "when", inside))
+                    .map(inner -> values.text(inner.at("value"), inside)).filter(text -> !text.isBlank()).collect(Collectors.joining(" \u00b7 ")));
+        }
+    }
+
+    /** The repeating group that an expression lists, or null when the rows come from an operation. */
+    static String group(Expression from) {
+        return from.references().stream().filter(reference -> reference.kind() == Kind.GROUP).map(Expression.Reference::name).findFirst().orElse(null);
+    }
+}

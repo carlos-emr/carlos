@@ -494,7 +494,7 @@ class ChartHistoryUnitTest {
             assertThat(labels(site.chart())).containsExactly("FAKE one");
             site.province = "BC";
             assertThat(labels(site.chart())).containsExactly("FAKE three", "FAKE two", "FAKE one");
-            assertThat(site.chart().offered().getLast().url()).isEqualTo("/form/native?form=note&entry=one&demographic_no=7&formId=0");
+            assertThat(site.chart().offered().getLast().url()).isEqualTo("/form/native?form=note&entry=one&demographic_no=7&formId=new");
         }
 
         @Test
@@ -504,7 +504,7 @@ class ChartHistoryUnitTest {
             site.register("FAKE shown", "../form/two?x=1&demographic_no=", null, 8);
 
             assertThat(site.chart().offered()).containsExactly(
-                    new ChartForms.Offer("note", "two", "FAKE shown", 8, "/form/native?form=note&entry=two&demographic_no=7&formId=0"));
+                    new ChartForms.Offer("note", "two", "FAKE shown", 8, "/form/native?form=note&entry=two&demographic_no=7&formId=new"));
         }
 
         @Test

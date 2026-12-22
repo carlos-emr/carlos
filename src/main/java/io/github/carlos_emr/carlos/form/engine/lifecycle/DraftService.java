@@ -77,6 +77,7 @@ public class DraftService {
             if (opening.draft() != null) drafts.discard(editor.securityNo(), opening.demographicNo(), plan.id(), opening.draft().base());
             return;
         }
+        if ("off".equals(plan.behaviour().lifecycle().autosave())) throw new FormRefusal(Code.INVALID, messages.engine(opening.language(), "refusal.invalid"));
         // A late draft must not come back after its answers were saved.
         if (editor.superseded()) throw new FormRefusal(Code.STALE, messages.engine(opening.language(), "refusal.stale"));
         boolean known = patch.values().keySet().stream().allMatch(item -> plan.questions().containsKey(item) && plan.questions().get(item).group() == null)

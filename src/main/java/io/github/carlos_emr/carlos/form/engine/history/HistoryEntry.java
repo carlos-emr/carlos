@@ -21,6 +21,8 @@ package io.github.carlos_emr.carlos.form.engine.history;
 
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 
 /**
@@ -34,4 +36,16 @@ import java.time.LocalDateTime;
  * @param url address relative to the context path that opens it or explains why it cannot be opened
  */
 public record HistoryEntry(RecordRef ref, int demographicNo, String formId, String label, LocalDateTime created, LocalDateTime edited,
-                           String author, boolean latest, Boolean complete, HandlerProblem problem, String url) { }
+                           String author, boolean latest, Boolean complete, HandlerProblem problem, String url) {
+    /** Key that is the same for all records which a clinician knows as one form. */
+    public String form() {
+        return formId != null ? formId : problem != null && problem.formId() != null ? problem.formId() : ref.source();
+    }
+
+    /** Address for a list that stays on the screen: a revision that is saved in the meantime is opened instead of this one. */
+    public String latestUrl() {
+        if (!latest || problem != null) return url;
+        return formId == null ? url.replaceFirst("[0-9]+$", "latest")
+                : "/form/native?form=" + URLEncoder.encode(formId, StandardCharsets.UTF_8) + "&demographic_no=" + demographicNo + "&formId=latest";
+    }
+}

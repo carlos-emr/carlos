@@ -1,0 +1,315 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.catalog;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.google.common.base.Supplier;
+import com.google.common.base.Suppliers;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.spec.JsonSchema;
+import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
+import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
+import io.github.carlos_emr.carlos.form.engine.spec.StrictJson;
+import io.github.carlos_emr.carlos.utility.PathValidationUtils;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Stream;
+
+/**
+ * One generation: the decisions of its policy, the compiled packages, and why others cannot be used. Nothing changes after
+ * {@link #compile}, except that a package kept for history is compiled when a record first needs it.
+ */
+final class Generation {
+    /** Nothing is installed. */
+    static final Generation NONE = new Generation("", null, List.of());
+
+    private final String name;
+    private final JsonNode inventory;
+    private final List<Installation> installations;
+
+    private Generation(String name, JsonNode inventory, List<Installation> installations) {
+        this.name = name;
+        this.inventory = inventory;
+        this.installations = installations;
+    }
+
+    /**
+     * Why a package cannot be used.
+     *
+     * @param rule stable code of the broken rule for tools
+     */
+    record Fault(HandlerState state, String rule, String file, String pointer, String message) {
+        static Fault of(SpecException failure) {
+            var state = switch (failure.code()) {
+                case UNREADABLE -> HandlerState.UNREADABLE;
+                case UNSUPPORTED -> HandlerState.UNSUPPORTED;
+                default -> HandlerState.INVALID;
+            };
+            return new Fault(state, failure.code().name(), failure.file(), failure.pointer(), failure.getMessage());
+        }
+
+        String detail() {
+            return rule + ' ' + file + (pointer.isEmpty() ? "" : '#' + pointer) + ": " + message;
+        }
+    }
+
+    /** One package line of the policy with what became of it. */
+    static final class Installation {
+        private final int line;
+        private final JsonNode policy;
+        private final Path directory;
+        private final Object stamp;
+        private Supplier<Result> result = () -> new Result(null, null);
+
+        /** The plan is known although the fault forbids to use it, unless compiling failed. */
+        record Result(FormPlan plan, Fault fault) { }
+
+        private Installation(int line, JsonNode policy, Path directory) {
+            this.line = line;
+            this.policy = policy;
+            this.directory = directory;
+            this.stamp = stamp(directory);
+        }
+
+        String formId() {
+            return policy.get("id").textValue();
+        }
+
+        String release() {
+            return policy.get("release").textValue();
+        }
+
+        String manifest() {
+            return policy.get("manifest").textValue();
+        }
+
+        String state() {
+            return policy.get("state").textValue();
+        }
+
+        boolean isActive() {
+            return state().equals("active");
+        }
+
+        boolean isRequired() {
+            return policy.path("required").asBoolean();
+        }
+
+        Set<String> texts(String list) {
+            var result = new LinkedHashSet<String>();
+            policy.path(list).forEach(entry -> result.add(entry.textValue()));
+            return result;
+        }
+
+        FormPlan plan() {
+            return result.get().fault == null ? result.get().plan : null;
+        }
+
+        Fault fault() {
+            return result.get().fault;
+        }
+
+        HandlerProblem problem() {
+            var fault = fault();
+            return fault == null ? null : HandlerProblem.of(fault.state, formId(), label(), fault.detail());
+        }
+
+        private String label() {
+            if (result.get().plan != null) return result.get().plan.title();
+            try {
+                return StrictJson.read(Files.readAllBytes(directory.resolve("manifest.json")), "manifest.json").path("title").textValue();
+            } catch (IOException | SpecException _) {
+                return null;
+            }
+        }
+
+        private Fault refused(HandlerState state, String message) {
+            return new Fault(state, state.name(), "policy.json", "/packages/" + line, message);
+        }
+
+        /** Two packages claim the same thing, so neither can have it. */
+        private void conflict(String message) {
+            result = Suppliers.ofInstance(new Result(result.get().plan, refused(HandlerState.INVALID, message)));
+        }
+
+        private Result compile(PackageCompiler compiler) {
+            if (state().equals("revoked")) return new Result(null, refused(HandlerState.REVOKED, "The site has withdrawn this release"));
+            if (!Files.isDirectory(directory, LinkOption.NOFOLLOW_LINKS)) {
+                return new Result(null, refused(isActive() ? HandlerState.MISSING : HandlerState.RELEASE_MISSING, "The package directory does not exist"));
+            }
+            FormPlan plan;
+            try {
+                plan = compiler.compile(directory);
+            } catch (SpecException failure) {
+                return new Result(null, Fault.of(failure));
+            } catch (RuntimeException | StackOverflowError failure) {
+                return new Result(null, refused(HandlerState.INVALID, "The package cannot be compiled: " + failure.getClass().getSimpleName()));
+            }
+            if (!plan.manifest().equals(manifest())) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The manifest is not the approved one"));
+            if (!plan.id().equals(formId()) || !plan.release().equals(release())) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The manifest names another form or release"));
+            var operations = new TreeSet<>(plan.operations());
+            operations.removeAll(texts("operations"));
+            if (!operations.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not approved the operations " + String.join(", ", operations)));
+            var sources = claimedSources(plan);
+            sources.removeAll(texts("sources"));
+            if (!sources.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not granted the sources " + String.join(", ", sources)));
+            return new Result(plan, null);
+        }
+
+        private static Object stamp(Path directory) {
+            try {
+                var attributes = Files.readAttributes(directory.resolve("manifest.json"), BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+                return List.of(attributes.lastModifiedTime(), attributes.size(), String.valueOf(attributes.fileKey()));
+            } catch (IOException _) {
+                return "missing";
+            }
+        }
+    }
+
+    /** Sources of earlier records that a package opens or writes, in any presentation. */
+    private static Set<String> claimedSources(FormPlan plan) {
+        var result = new TreeSet<String>();
+        Stream.concat(Stream.of(plan), plan.alternates().values().stream()).forEach(presentation -> {
+            result.addAll(presentation.registration().historySources());
+            if (presentation.storage().source() != null) result.add(presentation.storage().source());
+        });
+        return result;
+    }
+
+    // ---- loading
+
+    /**
+     * Reads the decisions of a generation. No package is opened yet.
+     *
+     * @throws SpecException when the generation as a whole cannot be used
+     */
+    static Generation read(Path directory) throws SpecException {
+        var policy = json(directory, "policy");
+        var installations = new ArrayList<Installation>();
+        for (var line : policy.get("packages")) {
+            Path path = directory.resolve(line.get("path").textValue());
+            contained(path, directory);
+            installations.add(new Installation(installations.size(), line, path));
+        }
+        // A site without earlier records can leave the inventory out.
+        boolean described = Files.exists(directory.resolve("inventory.json"), LinkOption.NOFOLLOW_LINKS);
+        return new Generation(policy.get("generation").textValue(), described ? json(directory, "inventory") : null, List.copyOf(installations));
+    }
+
+    private static JsonNode json(Path directory, String name) throws SpecException {
+        String file = name + ".json";
+        Path path = directory.resolve(file);
+        contained(path, directory);
+        byte[] bytes;
+        try (var input = Files.newInputStream(path, LinkOption.NOFOLLOW_LINKS)) {
+            bytes = input.readNBytes(StrictJson.MAX_BYTES + 1);
+        } catch (IOException _) {
+            throw new SpecException(Code.UNREADABLE, file, "", "cannot be read");
+        }
+        var value = StrictJson.read(bytes, file);
+        JsonSchema.of(name).check(value, file);
+        return value;
+    }
+
+    /** A link could lead to files that nobody approved. */
+    private static void contained(Path path, Path directory) throws SpecException {
+        try {
+            PathValidationUtils.validateExistingPath(path.toFile(), directory.toFile());
+        } catch (SecurityException _) {
+            throw new SpecException(Code.UNREADABLE, directory.relativize(path).toString(), "", "leads outside the generation");
+        }
+    }
+
+    /** Compiles every active package now and every other one when it is needed. */
+    Generation compile(PackageCompiler compiler) {
+        for (var installation : installations) {
+            installation.result = Suppliers.memoize(() -> installation.compile(compiler));
+        }
+        installations.stream().filter(Installation::isActive).parallel().forEach(installation -> installation.result.get());
+        findConflicts();
+        return this;
+    }
+
+    private void findConflicts() {
+        var owners = new LinkedHashMap<String, Set<Installation>>();
+        for (var installation : installations) {
+            owners.computeIfAbsent("manifest " + installation.manifest(), _ -> new LinkedHashSet<>()).add(installation);
+            if (!installation.isActive()) continue;
+            var claims = new ArrayList<>(List.of("form " + installation.formId()));
+            var plan = installation.plan();
+            if (plan != null) {
+                var registration = plan.registration();
+                Stream.concat(registration.aliasNames().stream(), registration.aliasClasses().stream()).forEach(alias -> claims.add("name \"" + alias + '"'));
+                registration.aliasPaths().forEach(alias -> claims.add("address " + alias.path() + (alias.query().isEmpty() ? "" : " " + alias.query())));
+                claimedSources(plan).forEach(source -> claims.add("source " + source));
+            }
+            for (var claim : claims) owners.computeIfAbsent(claim, _ -> new LinkedHashSet<>()).add(installation);
+        }
+        var conflicts = new HashMap<Installation, String>();
+        owners.forEach((claim, claimants) -> {
+            if (claimants.size() < 2) return;
+            var packages = claimants.stream().map(claimant -> claimant.formId() + ' ' + claimant.release()).toList();
+            for (var claimant : claimants) conflicts.putIfAbsent(claimant, "The " + claim + " belongs to several packages: " + String.join(", ", packages));
+        });
+        conflicts.forEach(Installation::conflict);
+    }
+
+    // ---- answers
+
+    String name() {
+        return name;
+    }
+
+    /** Null when the site has none. */
+    JsonNode inventory() {
+        return inventory;
+    }
+
+    List<Installation> installations() {
+        return installations;
+    }
+
+    /** Whether every manifest still has its time and size. Its content is only compared when the generation is loaded. */
+    boolean isUnchanged() {
+        return installations.stream().allMatch(installation -> installation.stamp.equals(Installation.stamp(installation.directory)));
+    }
+
+    /** Source keys that the inventory describes. */
+    Set<String> describedSources() {
+        var result = new HashSet<String>();
+        if (inventory != null) inventory.get("sources").forEach(source -> result.add(source.get("key").textValue()));
+        return result;
+    }
+}

@@ -58,6 +58,7 @@ public class NoteDisplayNonNote implements NoteDisplay {
     private boolean isEncounterForm = false;
     private boolean isInvoice = false;
     private String linkInfo;
+    private String problem;
     private Date created;
 
     @Override
@@ -89,6 +90,7 @@ public class NoteDisplayNonNote implements NoteDisplay {
         note = patientForm.formName;
         noteId = patientForm.formId;
         linkInfo = patientForm.jsp;
+        problem = patientForm.problem;
         isEncounterForm = true;
     }
 
@@ -280,6 +282,11 @@ public class NoteDisplayNonNote implements NoteDisplay {
 
     public String getLinkInfo() {
         return linkInfo;
+    }
+
+    /** Why the form cannot be opened, for the clinician; null when it can. */
+    public String getProblem() {
+        return problem;
     }
 
     @Override
