@@ -148,6 +148,7 @@ The published Stable WAR supplies the maps for N01, N05, N06 and N07. For N01 th
 | D53 · Vascular tracker, words at the top of the page | Stable shows “(draft) (Miles server is not available)” behind “Vascular Data Entry Template” (`formVTForm.jsp` 603). The second part comes when the clinic has no address of that server. Behind the age it shows “years”. Original CARLOS shows none of these words (`formVTForm.jsp` 696), and the new form follows it (`layout.json` 244). The notes were about the program and not about the patient. No correction. |
 | D54 · Vascular tracker, size of the print | Printed from the browser, the page of original CARLOS is smaller: one sheet and one line, in Stable one sheet and a fifth. By the report of a second reviewer every word and every box is on both papers and nothing is cut; some labels of the laboratory results break at another place. We looked at the picture of the first sheet of both. No correction. The print of the new form is still to be compared. |
 | D55 · Annual exam V2, words of a few captions | Original CARLOS writes “Weight”, “Height”, “B.P”, “Alcohol” and “Allergies & Drug Reactions” where Stable has “Wt:”, “Ht:”, “BP:”, “ETOH:” and “Allergies:”. On the page for women it has “LIFESTYLE REVIEW:” in capitals. Some captions have no colon there, for example “Medications”. The meaning is the same. The longer words make the left block at the top of the page about 82 pixels wider and the right block as much narrower. Outside these two blocks no cell differs by more than two pixels. We looked at pictures of both new pages, for women and for men (Ontario, original CARLOS 1f6b9fb1c55): the boxes and their order are the same, and nothing is covered or cut. The paper has the words of its page; for the size of the print see D13. No correction, and the original pages of CARLOS keep their words. The new form has the words of Stable in English, and in the other languages the translations of original CARLOS. The numbers of the headings are COR-206. |
+| D56 · Counseling, and Rourke 2009, 2017 and 2020: name of the patient | When the chart has an alias, original CARLOS writes it in brackets behind the name (`Demographic.java` 1600–1608). Stable and OSCAR Pro write the last name and the first name only (Stable 1154–1156, OSCAR Pro 955–957). These four forms take the name from there. The three Rourke editions of the new forms have the alias as original CARLOS does. The new form of counseling leaves it out until now; by its author's report this is corrected and not published yet. Read in the source, not run. It is the same patient, and no answer changes. No correction. |
 
 ### Legacy CARLOS corrections
 
@@ -222,7 +223,7 @@ Each numbered column counts opening screens. “Size” counts a dimension misma
 | chart-checklist | 0 | 1 | 0 | No specific finding recorded |
 | chf | 0 | 1 | 0 | D04, D15 |
 | cost-questionnaire | 0 | 3 | 0 | No specific finding recorded |
-| counseling | 0 | 1 | 0 | D21, D26 |
+| counseling | 0 | 1 | 0 | D21, D26, D56 |
 | falls-history | — | — | — | Separate trial · S01 · 7 unchecked |
 | fdi-disability | 4 | 2 | 0 | S04 |
 | fdi-function | 0 | 9 | 0 | S04 |
@@ -251,9 +252,9 @@ Each numbered column counts opening screens. “Size” counts a dimension misma
 | risk-assessment | — | — | — | Separate trial · S01, D10 · 18 unchecked |
 | rourke-2000 | 0 | 0 | 3 | A06, D51, C05 |
 | rourke-2006 | 0 | 0 | 4 | D47, D50, D51, C08–C10, C13 |
-| rourke-2009 | — | — | — | Separate trial · R01–R05, R08, D47, D50, D51, C09, C10, C12, C13 |
-| rourke-2017 | — | — | — | Separate trial · R06, R07, C01, C03, A05, D03, D09, D31–D33, D46, D51, C09, C10 |
-| rourke-2020 | — | — | — | D08, D09, D36, D46, C02, C03, C09, C10, P01–P05 · No Stable native equivalent |
+| rourke-2009 | — | — | — | Separate trial · R01–R05, R08, D47, D50, D51, D56, C09, C10, C12, C13 |
+| rourke-2017 | — | — | — | Separate trial · R06, R07, C01, C03, A05, D03, D09, D31–D33, D46, D51, D56, C09, C10 |
+| rourke-2020 | — | — | — | D08, D09, D36, D46, D56, C02, C03, C09, C10, P01–P05 · No Stable native equivalent |
 | satisfaction-scale | — | — | — | Separate trial · S01 · 6 unchecked |
 | self-assessment | 1 | 0 | 0 | No specific finding recorded |
 | self-efficacy | 8 | 0 | 0 | No specific finding recorded |
