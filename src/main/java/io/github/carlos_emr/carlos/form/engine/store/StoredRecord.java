@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A saved revision as it is stored.
@@ -33,24 +34,28 @@ import java.util.List;
  * @param complete whether it was saved as a completed form; null when the source does not tell
  * @param beginning release that wrote the first revision behind this one
  * @param page id of the page on which it was saved last, null when the source does not keep it or names no page of this definition
+ * @param unreadable questions whose stored text is damaged. They have no answer here, which is not the same as unanswered. The text itself
+ *                   is in {@code undisplayed}, and the record is read-only
  */
 public record StoredRecord(RecordRef ref, int demographicNo, String author, LocalDateTime created, LocalDateTime edited,
                            String manifest, String origin, Answers answers, List<Undisplayed> undisplayed, String fingerprint,
-                           boolean latest, boolean readOnly, Boolean complete, Beginning beginning, String page) {
+                           boolean latest, boolean readOnly, Boolean complete, Beginning beginning, String page,
+                           Set<String> unreadable) {
     public StoredRecord {
         undisplayed = List.copyOf(undisplayed);
+        unreadable = Set.copyOf(unreadable);
     }
 
-    /** A record of a source that does not keep the page of the last save. */
+    /** A record that was read completely, of a source that does not keep the page of the last save. */
     public StoredRecord(RecordRef ref, int demographicNo, String author, LocalDateTime created, LocalDateTime edited, String manifest, String origin, Answers answers,
                         List<Undisplayed> undisplayed, String fingerprint, boolean latest, boolean readOnly, Boolean complete, Beginning beginning) {
-        this(ref, demographicNo, author, created, edited, manifest, origin, answers, undisplayed, fingerprint, latest, readOnly, complete, beginning, null);
+        this(ref, demographicNo, author, created, edited, manifest, origin, answers, undisplayed, fingerprint, latest, readOnly, complete, beginning, null, Set.of());
     }
 
     /** A record whose beginning was not read, for example in a test. */
     public StoredRecord(RecordRef ref, int demographicNo, String author, LocalDateTime created, LocalDateTime edited, String manifest, String origin, Answers answers,
                         List<Undisplayed> undisplayed, String fingerprint, boolean latest, boolean readOnly, Boolean complete) {
-        this(ref, demographicNo, author, created, edited, manifest, origin, answers, undisplayed, fingerprint, latest, readOnly, complete, null, null);
+        this(ref, demographicNo, author, created, edited, manifest, origin, answers, undisplayed, fingerprint, latest, readOnly, complete, null);
     }
 
     /** @throws IllegalStateException when it was not read. That must never look like a record of the earlier program */

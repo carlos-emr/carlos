@@ -72,6 +72,12 @@ class HostileNamesUnitTest {
         assertRefused(place);
     }
 
+    @Test
+    void shouldRefusePackage_forHostileNameOfList() {
+        FakePlans.listSample().set("storage", "/children/list/column", "'" + HOSTILE + "'").write(directory);
+        assertRefused("/children/list/column");
+    }
+
     /** Relations are named by the site alone. A package has no place for one, not even for a harmless one. */
     @ParameterizedTest
     @ValueSource(strings = {"/table", "/record/table", "/children/cells/table", "/fields/area/table"})

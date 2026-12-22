@@ -223,7 +223,8 @@ class RecordDirectoryDao implements RecordDirectory {
                     row.author(), pin.map(FormLedgerDao.Pin::manifest).orElse(null), pin.map(FormLedgerDao.Pin::origin).orElse("unknown"), null, false));
         }
         continued.forEach(revision -> records.add(revision.summary()));
-        records.sort(NEWEST_FIRST);
+        // A frozen source takes no more rows, so the records of this engine are newer than all of them, whatever date an old row has.
+        records.sort(Comparator.comparing((RecordSummary record) -> source.write() != Write.FROZEN || record.ref().id() < source.firstNewId()).thenComparing(NEWEST_FIRST));
         // A damaged ledger row cannot say what is newest. The records stay in the list, but none of them is called the latest.
         var damaged = pins.stream().filter(pin -> pin.base() >= pin.record()).map(FormLedgerDao.Pin::record).collect(Collectors.toSet());
         superseded.addAll(damaged);

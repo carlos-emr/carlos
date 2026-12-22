@@ -132,6 +132,39 @@ final class FakePlans {
         fields.put(question.linkId(), field(question.linkId(), codec, cleared, unset));
     }
 
+    /** The visit check as a form whose old records hold their medicines as a list in the column {@code drugs}. */
+    static FormPlan withList(Path directory) {
+        return compile(listSample(), directory);
+    }
+
+    static SamplePackage listSample() {
+        var sample = SamplePackage.of("visit-check");
+        var fields = new StringBuilder();
+        for (var page : sample.json(SamplePackage.QUESTIONNAIRE).get("item")) {
+            for (var item : page.get("item")) if (!item.has("item")) fields.append("'%1$s': {'column': '%1$s'},".formatted(item.get("linkId").textValue()));
+        }
+        // The questions of a list are texts.
+        for (int question : new int[] {2, 3}) sample.set("questionnaire", "/item/1/item/0/item/" + question + "/type", "'string'");
+        return sample.edit("assets/storage.json", storage -> storage.put("backend", "continued").put("source", "fakeVisits"))
+                .set("storage", "/record", "{'id': 'ID', 'patient': 'demographic_no'}")
+                .set("storage", "/children", "{'list': {'kind': 'list', 'column': 'drugs', 'group': 'medicines', 'at': 'entries'}}")
+                .set("storage", "/fields", "{" + fields + """
+                        'medicineName': {'child': 'list', 'key': ['what']}, 'medicineDose': {'child': 'list', 'key': ['how much']},
+                        'medicineStart': {'child': 'list', 'key': ['since']}, 'medicineDaily': {'child': 'list', 'key': ['daily']}}""");
+    }
+
+    /** Its old relation. Like the first forms with such lists it knows only the day of a save. */
+    static String listTable(FormPlan plan, String type) {
+        var columns = plan.questions().values().stream().filter(question -> question.group() == null).map(question -> question.linkId() + switch (question.type()) {
+            case BOOLEAN -> " tinyint(1)";
+            case DECIMAL -> " decimal(10,2)";
+            case DATE -> " date";
+            default -> " varchar(500)";
+        } + " DEFAULT NULL,").toList();
+        return "CREATE TABLE formFakeVisits (ID int(11) NOT NULL AUTO_INCREMENT PRIMARY KEY, demographic_no int(10) NOT NULL, provider_no int(10) NOT NULL, formCreated date DEFAULT NULL, "
+                + "formEdited date DEFAULT NULL, " + String.join(" ", columns) + " drugs " + type + " DEFAULT NULL) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+    }
+
     static final String WIDE_TABLE = """
             CREATE TABLE formFakeWide (
               ID int(10) NOT NULL AUTO_INCREMENT PRIMARY KEY, demographic_no int(10) NOT NULL DEFAULT 0, provider_no int(10) DEFAULT NULL, formCreated date DEFAULT NULL,

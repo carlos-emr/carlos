@@ -216,13 +216,16 @@ class ContinuedStoreIntegrationTest {
     }
 
     @Test
-    void shouldFindNewestEdit_acrossSourceAndContinuation() {
+    void shouldFindNewestSave_acrossSourceAndContinuation() throws Exception {
         // The other row has the higher number, but this one was edited later.
         assertThat(database.continued.latest(plan, PATIENT).orElseThrow().ref().id()).isEqualTo(old);
 
+        // The source takes no more rows, so this save came after both of them, although the date in the other row says something else.
         var continued = save(read(last), Map.of("remark", Answer.of("early")), LocalDateTime.of(2014, 5, 5, 0, 0));
-        assertThat(database.continued.latest(plan, PATIENT).orElseThrow().ref().id()).isEqualTo(old);
+        assertThat(database.continued.latest(plan, PATIENT).orElseThrow()).isEqualTo(continued);
         assertThat(continued.latest()).isTrue();
+        assertThat(database.directory.sourceRecords(database.directory.source("fakeShapes").orElseThrow(), PATIENT)).first()
+                .satisfies(record -> assertThat(record.ref()).isEqualTo(continued.ref()), record -> assertThat(record.latest()).isTrue());
         var added = save(null, Map.of("remark", Answer.of("new")), NOW);
 
         assertThat(added.ref().id()).isEqualTo(last + 2);

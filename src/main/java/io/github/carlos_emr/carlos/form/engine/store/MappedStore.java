@@ -211,7 +211,7 @@ class MappedStore implements FormBackend {
             var beginning = revision.base() == null ? new Beginning(plan.manifest(), plan.release())
                     : ledger.chain(layout.record().table().name(), revision.demographicNo()).beginning(revision.base().ref().id());
             return new StoredRecord(stored.ref(), stored.demographicNo(), stored.author(), stored.created(), stored.edited(), plan.manifest(), "carlos", stored.answers(), stored.undisplayed(),
-                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete(), beginning, stored.page());
+                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete(), beginning, stored.page(), stored.unreadable());
         });
     }
 
