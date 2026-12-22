@@ -205,6 +205,8 @@ public class OperationRunner {
             if (!unreadable.details().isEmpty()) texts.add(messages.engine(language, "operation.lacks", messages.entry(context.known().plan(), language, unreadable.details())));
             return new OperationResult(result.state(), result.rows(), String.join(" ", texts), remark);
         } catch (SecurityException _) {
+            // Otherwise the clinician would have been asked before the save, and only the entry would be left out.
+            MiscUtils.getLogger().warn("Form operation {} needs a right that it does not state", id);
             throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
         } catch (OperationFailure failure) {
             throw new FormRefusal(FormRefusal.Code.CHECK,
