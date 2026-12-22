@@ -52,7 +52,7 @@ class LabResultsOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "lab.results@1").needs("_lab", "r")
             .fixed(ValueType.TEXTS, "codes").optional(ValueType.DATE, "since", "until")
             .option(ValueType.TEXT, "origin").option(ValueType.BOOLEAN, "numeric", "onePerDay").option(ValueType.DECIMAL, "limit")
-            .gives(ValueType.TEXT, "id", "code", "value", "unit", "range", "abnormal", "status", "statusText", "labId", "origin", "issue")
+            .givesNumber(ValueType.TEXT, "code").gives(ValueType.TEXT, "id", "value", "unit", "range", "abnormal", "status", "statusText", "labId", "origin", "issue")
             .gives(ValueType.DATE, "date").gives(ValueType.BOOLEAN, "more").rows();
     private static final Pattern NUMBER = Pattern.compile("[<>]?\\d+(?:\\.\\d+)?");
     private static final String UNKNOWN = "unknown";

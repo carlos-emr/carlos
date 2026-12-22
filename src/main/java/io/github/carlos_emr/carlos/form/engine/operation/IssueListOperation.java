@@ -38,7 +38,7 @@ import org.springframework.stereotype.Component;
 class IssueListOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "issue.list@1").needs("_eChart", "r").needs("_casemgmt.issues", "r")
             .optional(ValueType.TEXTS, "codes").option(ValueType.BOOLEAN, "resolved")
-            .gives(ValueType.TEXT, "code", "system", "description").gives(ValueType.DATE, "date")
+            .givesNumber(ValueType.TEXT, "code").gives(ValueType.TEXT, "system", "description").gives(ValueType.DATE, "date")
             .gives(ValueType.BOOLEAN, "resolved", "acute", "certain", "major", WITHHELD).rows();
 
     private final ChartNoteReader chart;

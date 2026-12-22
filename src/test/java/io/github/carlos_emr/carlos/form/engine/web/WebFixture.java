@@ -106,7 +106,7 @@ final class WebFixture {
                 Map.of("recent", new Behaviour.OperationUse("recent", "fake.recent@1", Map.of(), true, null, null)), List.of(), Map.of(), null,
                 Map.of("chart", new Behaviour.Link("chart", Map.of(), null, 800, 600), "site", new Behaviour.Link("site", Map.of(), null, 0, 0),
                         "view", new Behaviour.Link("form.view", Map.of(), null, 0, 0)), List.of(),
-                json("{'checks':[]}"));
+                json("{'checks':[]}"), List.of());
         var report = json("{'title':{'text':'printTitle'},'selections':{'all':{'label':'All','sheets':['a'],'when':{'isNew':true}},'one':{'label':{'text':'printOne'},'sheets':['a']}}}");
         var reports = new Reports(Map.of("sheet", new Reports.Report("sheet", new Message(null, "printTitle", null, Map.of()), "fake-sheet", true, report, Map.of())),
                 json("{'plot':{}}"), Map.of());

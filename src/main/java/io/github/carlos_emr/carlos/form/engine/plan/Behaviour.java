@@ -30,12 +30,18 @@ import java.util.Set;
  *
  * @param order link ids of calculations and {@code derived:name} entries in evaluation order
  * @param browser the parts of the file that the browser interprets
+ * @param lookups what commands take from the rows of an operation for answers that nobody can type
  */
 public record Behaviour(List<Prefill> prefill, Map<String, Expression> live, ChartRefresh chartRefresh,
                         Map<String, Expression> derived, Map<String, Calculation> calculations, List<Choice> choices,
                         List<Dependency> dependencies, List<Copy> copies, List<Check> checks,
                         Map<String, OperationUse> operations, List<Effect> effects, Map<String, Submission> submissions,
-                        Lifecycle lifecycle, Map<String, Link> links, List<String> order, JsonNode browser) {
+                        Lifecycle lifecycle, Map<String, Link> links, List<String> order, JsonNode browser, List<Lookup> lookups) {
+    public Behaviour with(List<Lookup> lookups) {
+        return new Behaviour(prefill, live, chartRefresh, derived, calculations, choices, dependencies, copies, checks, operations, effects, submissions,
+                lifecycle, links, order, browser, lookups);
+    }
+
     public record Prefill(String item, Expression value, Expression when, String record, String overflow, Message missing) { }
 
     public record ChartRefresh(String mode, Message message, List<RefreshItem> items) { }
@@ -46,6 +52,17 @@ public record Behaviour(List<Prefill> prefill, Map<String, Expression> live, Cha
     public record Calculation(String item, Expression value, boolean automatic, boolean locked, String missing) { }
 
     public record Choice(List<String> members, boolean mirror, boolean required, Message label) { }
+
+    /**
+     * Answers that nobody can type and that one step of a command takes together from one row, for example the letterhead that is chosen
+     * from a list. The rows are loaded with the page, so the server knows every combination that is possible. A step is only here when
+     * nothing else changes these answers after the opening, except a chart refresh.
+     *
+     * @param operation name of the operation use whose rows can be chosen
+     * @param variable name of the row in the expressions, which read nothing else
+     * @param values value of each answer
+     */
+    public record Lookup(String operation, String variable, Map<String, Expression> values) { }
 
     public record Dependency(List<String> items, Expression when, Effects effect, boolean clear, Set<String> on, Message message) {
         /** What the condition controls. */
