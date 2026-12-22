@@ -145,7 +145,10 @@ common/V1.0.59.80__add_clinical_programs.sql
 common/V1.0.59.81__fix_hibernate_schema_drift.sql
 common/V1.0.59.82__account_mfa_attempts.sql
 common/V1.0.59.83__appointment_search.sql
-common/V1.0.59.84__widen_patient_alert.sql
+# bc/V1.0.59.84 shipped in 2026.08.0-beta11 and keeps that number. Before that was recorded here, it was
+# numbered 1.0.59.92 and the unreleased patient alert was common/V1.0.59.84; the two have swapped back.
+# A development database built from this branch in between needs a rebuild.
+bc/V1.0.59.84__align_wcb_provider_no.sql
 common/V1.0.59.85__mobile_authorizations.sql
 on/V1.0.59.86__oneid_identity_and_gateway_foundation.sql
 on/V1.0.59.87__cms_and_dhdr_pcoi_foundation.sql
@@ -153,4 +156,4 @@ on/V1.0.59.88__hrm_sftp_transport_and_audit.sql
 on/V1.0.59.89__olis_integration_and_audit.sql
 on/V1.0.59.90__smart_ereferral_econsult_foundation.sql
 on/V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
-bc/V1.0.59.92__align_wcb_provider_no.sql
+common/V1.0.59.92__widen_patient_alert.sql

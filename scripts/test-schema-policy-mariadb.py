@@ -19,7 +19,7 @@ ROSTER_INDEX = (ROOT / "database/mysql/migration/common/V1.0.59.50.2__ensure_his
 OHIP_FILE_INDEXES = (ROOT / "database/mysql/migration/on/V1.0.59.50.3__index_ohip_billing_file_owners.sql").read_text()
 FORM_DETAILS = (ROOT / "database/mysql/migration/common/V1.0.59.76__preserve_legacy_form_patient_details.sql").read_text()
 PROVIDER_IDS = (ROOT / "database/mysql/migration/common/V1.0.59.81__fix_hibernate_schema_drift.sql").read_text()
-WCB_PROVIDER_ID = (ROOT / "database/mysql/migration/bc/V1.0.59.92__align_wcb_provider_no.sql").read_text()
+WCB_PROVIDER_ID = (ROOT / "database/mysql/migration/bc/V1.0.59.84__align_wcb_provider_no.sql").read_text()
 CONNECTION = ["--no-defaults", "-h", os.environ.get("MYSQL_HOST", "localhost"), "-u", os.environ.get("MYSQL_USER", "root")]
 
 
