@@ -127,6 +127,9 @@ class ReleaseWorkflowTest(unittest.TestCase):
         target.chmod(0o555)
         self.addCleanup(target.chmod, 0o755)
         (self.folder / "debian").symlink_to(ROOT / "debian", target_is_directory=True)
+        # The step reads the pinned Maven download list before the container build.
+        for tree in ("scripts", ".mvn"):
+            (self.folder / tree).symlink_to(ROOT / tree, target_is_directory=True)
         (self.folder / "pom.xml").write_text(
             f'<project xmlns="http://maven.apache.org/POM/4.0.0"><version>{tag}</version></project>')
 
