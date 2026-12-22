@@ -594,6 +594,18 @@ describe('commands of a package', () => {
         await fill(page, {gust: '95', wind: '90'});
         await eventually(async () => assert.match(await plot.textContent(), /Not on the chart: .*This flight/));
     });
+
+    it('draws a point under a condition when an answer makes it true, and names it nowhere before', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        const [plot] = Object.values(data.plots);
+        plot.series = [{points: [{x: {item: 'wind'}, y: {item: 'gust'}, label: 'FAKE point', when: {eq: [{item: 'line1'}, 'draw']}}]}];
+        const page = await openData(data, {assets: directory('kite-club')});
+        await fill(page, {wind: '50', gust: '60'});
+        assert.doesNotMatch(await page.locator('.nf-plot').textContent(), /FAKE point/);
+        await fill(page, {line1: 'draw'});
+        await eventually(async () => assert.equal(await page.locator('.nf-plot-point').count(), 1));
+        assert.match(await page.locator('.nf-plot').textContent(), /FAKE point/);
+    });
 });
 
 describe('saving', () => {
@@ -1552,6 +1564,12 @@ describe('chart information that is not available', () => {
         const page = await openKite({results: {earlier: FAILED, drag: DRAG}});
         assert.match(await page.locator('.nf-plot').innerText(), /not available/);
         assert.doesNotMatch(await page.locator('.nf-plot').innerText(), /no value/i);
+        const data = pageData(directory('kite-club'), {...KITE, results: {earlier: FAILED, drag: DRAG}});
+        const [plot] = Object.values(data.plots);
+        plot.series = [{points: [{x: 1, y: 1, label: 'FAKE point', when: {eq: [{countRows: {result: 'earlier'}}, 0]}}]}];
+        const other = await openData(data, {assets: directory('kite-club')});
+        assert.match(await other.locator('.nf-plot').innerText(), /not available/, 'nobody knows whether the point belongs here');
+        assert.equal(await other.locator('.nf-plot-point').count(), 0);
     });
 
     it('takes nothing from an operation that failed: no answer, no choice of nothing, no unknown condition', async () => {
