@@ -1,0 +1,186 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.report;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.MissingNode;
+import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Collection;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.BiConsumer;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
+
+/**
+ * Which answers the paper repeats when it shows the value of an expression or draws a tick for a condition: the answer itself,
+ * alone or unchanged beside other text. A total, a part, a comparison of several answers or a choice between two texts repeats
+ * nothing, because the reader could not write the answers down again from the paper.
+ *
+ * <p>The compiler asks which questions can be repeated at all, without a context. The renderer asks for one record.
+ */
+public final class RepeatedAnswers {
+    /** A date can stand in three boxes. It is complete when all three parts are on the paper. */
+    enum Part { YEAR, MONTH, DAY }
+
+    static final Set<Part> WHOLE = Set.copyOf(EnumSet.allOf(Part.class));
+
+    private final EvaluationContext scope;
+    private final BiConsumer<String, Set<Part>> found;
+
+    private RepeatedAnswers(EvaluationContext scope, BiConsumer<String, Set<Part>> found) {
+        this.scope = scope;
+        this.found = found;
+    }
+
+    /** Questions that these values can repeat, one value alone or several together. */
+    public static Set<String> ofValues(Collection<JsonNode> values) {
+        var found = new HashMap<String, Set<Part>>();
+        var walk = new RepeatedAnswers(null, (question, parts) -> found.computeIfAbsent(question, _ -> EnumSet.noneOf(Part.class)).addAll(parts));
+        values.forEach(walk::value);
+        found.values().removeIf(parts -> !parts.containsAll(WHOLE));
+        return found.keySet();
+    }
+
+    /** Questions whose answer is certain where this condition holds. Only for a condition that reads a single question. */
+    public static Set<String> ofCondition(JsonNode condition) {
+        var questions = new HashSet<String>();
+        ofCondition(condition, questions::add);
+        return questions;
+    }
+
+    static void ofValue(JsonNode value, EvaluationContext scope, BiConsumer<String, Set<Part>> found) {
+        new RepeatedAnswers(scope, found).value(value);
+    }
+
+    private void value(JsonNode node) {
+        if (!node.isObject() || node.isEmpty()) return;
+        String operator = node.fieldNames().next();
+        List<JsonNode> arguments = arguments(node.get(operator));
+        switch (operator) {
+            case "item" -> item(node.get(operator).asText(), WHOLE);
+            // A list leaves out what it cannot express, so it is certain only when it has every row.
+            case "column" -> {
+                if (scope == null || !scope.column(node.get(operator).asText()).contains(null)) found.accept(node.get(operator).asText(), WHOLE);
+            }
+            case "items" -> arguments.forEach(id -> item(id.asText(), WHOLE));
+            case "concat", "join", "text", "trim" -> arguments.forEach(this::value);
+            case "first" -> first(arguments);
+            case "if" -> chosen(arguments);
+            case "format" -> format(arguments);
+            case "fixed", "round" -> rounded(arguments);
+            case "map" -> wording(arguments);
+            default -> { }
+        }
+    }
+
+    private void item(String question, Set<Part> parts) {
+        if (scope == null || scope.item(question) != null) found.accept(question, parts);
+    }
+
+    private static List<JsonNode> arguments(JsonNode operand) {
+        return operand.isArray() ? StreamSupport.stream(operand.spliterator(), false).toList() : List.of(operand);
+    }
+
+    /** Only the entry that was chosen is on the paper. Behind an entry that may or may not be missing nothing is certain. */
+    private void first(List<JsonNode> entries) {
+        for (JsonNode entry : entries) {
+            boolean last = entry == entries.getLast();
+            JsonNode item = entry.path("item");
+            if (scope == null || last) value(entry);
+            else if (!item.isTextual()) return;
+            else if (scope.item(item.asText()) != null) {
+                value(entry);
+                return;
+            }
+        }
+    }
+
+    /** Words around an answer that is not always there: only a condition that asks for one answer can be decided here. */
+    private void chosen(List<JsonNode> arguments) {
+        JsonNode item = arguments.getFirst().path("answered").path("item");
+        if (scope == null) arguments.stream().skip(1).forEach(this::value);
+        else if (item.isTextual()) value(arguments.get(scope.item(item.asText()) != null ? 1 : 2));
+    }
+
+    /** Two digits of a year do not tell the century. */
+    private void format(List<JsonNode> arguments) {
+        JsonNode item = arguments.getFirst().path("item");
+        if (!item.isTextual()) return;
+        String pattern = arguments.getLast().asText();
+        var parts = EnumSet.noneOf(Part.class);
+        if (pattern.contains("yyyy")) parts.add(Part.YEAR);
+        if (pattern.contains("M")) parts.add(Part.MONTH);
+        if (pattern.contains("d")) parts.add(Part.DAY);
+        item(item.asText(), parts);
+    }
+
+    private void rounded(List<JsonNode> arguments) {
+        JsonNode item = arguments.getFirst().path("item");
+        if (!item.isTextual() || !arguments.getLast().isInt()) return;
+        if (scope == null || scope.item(item.asText()) instanceof BigDecimal number
+                && number.setScale(arguments.getLast().asInt(), RoundingMode.HALF_UP).compareTo(number) == 0) item(item.asText(), WHOLE);
+    }
+
+    /** The package may word a code differently, as long as no other code gets the same words. */
+    private void wording(List<JsonNode> arguments) {
+        JsonNode item = arguments.getFirst().path("item");
+        if (!item.isTextual() || arguments.size() < 2) return;
+        if (scope == null) {
+            item(item.asText(), WHOLE);
+            return;
+        }
+        JsonNode codes = arguments.get(1);
+        JsonNode other = arguments.size() > 2 ? arguments.get(2) : MissingNode.getInstance();
+        String code = String.valueOf(scope.item(item.asText()));
+        // An unlisted code can be printed as it is.
+        String words = codes.has(code) ? codes.get(code).asText() : item.equals(other.path("item")) ? code : "";
+        long equal = Stream.concat(StreamSupport.stream(codes.spliterator(), false), Stream.of(other)).filter(each -> words.equals(each.asText())).count();
+        if (!words.isBlank() && equal == (codes.has(code) ? 1 : 0)) item(item.asText(), WHOLE);
+    }
+
+    /** The parts of an {@code and} all hold when it holds. Whoever asks has made sure that it reads one answer only. */
+    private static void ofCondition(JsonNode condition, Consumer<String> found) {
+        if (!condition.isObject() || condition.isEmpty()) return;
+        String operator = condition.fieldNames().next();
+        List<JsonNode> arguments = arguments(condition.get(operator));
+        switch (operator) {
+            case "item" -> found.accept(condition.get(operator).asText());
+            case "and" -> arguments.forEach(part -> ofCondition(part, found));
+            case "eq" -> {
+                JsonNode one = arguments.getFirst();
+                JsonNode other = arguments.getLast();
+                if (one.path("item").isTextual() && other.isValueNode()) found.accept(one.get("item").asText());
+                if (other.path("item").isTextual() && one.isValueNode()) found.accept(other.get("item").asText());
+            }
+            case "in" -> {
+                JsonNode codes = arguments.getLast();
+                if (arguments.getFirst().path("item").isTextual() && codes.isArray() && codes.size() == 1 && codes.get(0).isValueNode()) found.accept(arguments.getFirst().get("item").asText());
+            }
+            default -> { }
+        }
+    }
+}

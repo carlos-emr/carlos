@@ -22,13 +22,13 @@ package io.github.carlos_emr.carlos.form.engine.plan;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * List in which the page, the printed record and the export show a stored value that has no visible place in the form. A
- * package chooses one of the two but can never hide such a value.
+ * List that shows a stored value without a visible place in the form. A package chooses one of the two but can never hide such
+ * a value from the page, the history and the export.
  */
 public enum KeptGroup {
-    /** Shown with the record. This is what happens unless a package states something else. */
+    /** With the record, also on paper. This is what happens unless a package states something else. */
     ANSWERS,
-    /** Folded in the page and last on paper: values that only repeat patient, clinic, clinician or technical details. */
+    /** Folded, and not on paper: copies of patient, clinic, clinician or technical details that nobody could type. */
     DETAILS;
 
     /** @param declaration checked JSON object of a retained column or of a control */

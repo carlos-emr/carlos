@@ -192,6 +192,9 @@ final class Generation {
             var operations = new TreeSet<>(plan.operations());
             operations.removeAll(texts("operations"));
             if (!operations.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not approved the operations " + String.join(", ", operations)));
+            var settings = new TreeSet<>(plan.settings());
+            settings.removeAll(texts("settings"));
+            if (!settings.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not approved the settings " + String.join(", ", settings)));
             var sources = claimedSources(plan);
             sources.removeAll(texts("sources"));
             if (!sources.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not granted the sources " + String.join(", ", sources)));
@@ -295,6 +298,8 @@ final class Generation {
                 Stream.concat(registration.aliasNames().stream(), registration.aliasClasses().stream()).forEach(alias -> claims.add("name \"" + alias + '"'));
                 registration.aliasPaths().forEach(alias -> claims.add("address " + alias.path() + (alias.query().isEmpty() ? "" : " " + alias.query())));
                 claimedSources(plan).forEach(source -> claims.add("source " + source));
+                // An attachment holds the number of a record and not its source, so the records of a second form could be taken for the first one's.
+                if (registration.attachableReport() != null) claims.add("right to attach records");
             }
             for (var claim : claims) owners.computeIfAbsent(claim, _ -> new LinkedHashSet<>()).add(installation);
         }

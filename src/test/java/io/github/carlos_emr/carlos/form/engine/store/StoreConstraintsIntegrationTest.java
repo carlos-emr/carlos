@@ -32,11 +32,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 
 /** The tables refuse a damaged or foreign row also when a statement does not come from the engine. */
 @Tag("integration")
-@EnabledIfSystemProperty(named = StoreDatabase.PROPERTY, matches = ".+")
 class StoreConstraintsIntegrationTest {
     private static final String REVISION = "INSERT INTO native_form_revision (instance_id, demographic_no, revision_no, previous_no, release_id, provider_no, security_no, recorded_at, submission, "
             + "is_complete, language_tag, snapshot, snapshot_sha256, lastUpdateUser) SELECT instance_id, %s, %s, %s, release_id, provider_no, security_no, recorded_at, submission, "
@@ -54,6 +52,7 @@ class StoreConstraintsIntegrationTest {
 
     @AfterEach
     void close() throws Exception {
+        if (database == null) return;
         database.close();
     }
 

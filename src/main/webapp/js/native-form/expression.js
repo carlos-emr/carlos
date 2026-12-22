@@ -29,7 +29,9 @@
  * The context has the methods item(id), column(id), stored(id), fact(name), derived(name), result(operation, field)
  * (without field: all rows), parameter(name), variable(name), record(name), submission(), rows(group) and at(row) (the
  * same context with the answers of one row in front), and the properties zone (IANA identifier) and locale. An optional
- * property work, {left: NODES}, is shared by the evaluations that count as one request.
+ * property work, {left: NODES}, is shared by the evaluations that count as one request. record('firstRelease') is the
+ * release that saved the first revision, which for a new record is the release of the package itself. It is an empty text
+ * for the earlier program, and null when it could not be read.
  */
 
 /** Evaluated nodes per request. */
@@ -613,6 +615,15 @@ function valuesOf(runs, frame) {
     return values;
 }
 
+/** The parts of a release: three whole numbers without leading zeros, or null. */
+const partsOf = release => /^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$/.exec(release)?.slice(1) ?? null;
+
+/** The first part that differs decides, so that 1.10.0 follows 1.9.12. Of two parts without leading zeros the longer one is greater. */
+function isBefore(parts, than) {
+    const at = parts.findIndex((part, i) => part !== than[i]);
+    return at >= 0 && (parts[at].length === than[at].length ? parts[at] < than[at] : parts[at].length < than[at].length);
+}
+
 /** Finds the one type that several arguments share. An unknown type (no scope given) fits everywhere. */
 class Unifier {
     type = MISSING;
@@ -644,13 +655,15 @@ class Compilation {
         this.count(pointer);
         if (!isObject(source)) return this.literal(source, pointer);
         check(depth < MAXIMUM_DEPTH, null, pointer, 'An expression can be ' + MAXIMUM_DEPTH + ' operators deep');
-        const names = Object.keys(source).filter(name => name !== 'field');
+        const names = Object.keys(source).filter(name => name !== 'field' && name !== 'release');
         check(names.length === 1, null, pointer, 'An expression has exactly one operator');
         const [name] = names;
         const at = pointer + '/' + escape(name);
         const field = Object.hasOwn(source, 'field') ? source.field : null;
         check(field === null ? !Object.hasOwn(source, 'field') : typeof field === 'string' && ['result', 'var'].includes(name),
             null, pointer + '/field', 'Only result and var have a field, which is a name');
+        if (name === 'record' && source.record === 'savedBefore') return this.savedBefore(source.release, site, pointer + '/release');
+        check(!Object.hasOwn(source, 'release'), null, pointer + '/release', 'Only the record value savedBefore has a release');
         return this.reference(name, source[name], field, site, at) ?? this.operator(name, source[name], site, at, depth + 1);
     }
 
@@ -687,6 +700,22 @@ class Compilation {
             default:
                 return null;
         }
+    }
+
+    /** True for a saved record whose first revision was saved by the earlier program or by a release before this one. */
+    savedBefore(value, site, at) {
+        const release = typeof value === 'string' ? partsOf(value) : null;
+        check(release, null, at, 'savedBefore needs a release, such as 1.2.0');
+        const own = partsOf(site.scope?.release?.() ?? '');
+        check(!own || !isBefore(own, release), null, at, 'is higher than the release of the package');
+        this.refer('record', 'savedBefore');
+        return {type: 'boolean', run: frame => {
+            spend(frame);
+            const first = frame.context.record('firstRelease');
+            if (first === '') return true;
+            const parts = partsOf(first ?? '');
+            return parts && isBefore(parts, release);
+        }};
     }
 
     named(kind, name, field, site, at, typeOf, source) {

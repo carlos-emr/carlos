@@ -49,7 +49,11 @@ public interface FormOperation {
     List<Privilege> privileges();
 
     /**
-     * A read or lookup answers {@code DENIED} or {@code FAILED} without rows. A write throws, so that the save it belongs to
+     * An input that the package gives but that has no value, such as an unanswered question, is an entry with the value null.
+     * It is never the same as an input that the package does not give: a filter without a value must not read everything, and
+     * a write must not turn a missing answer into a statement.
+     *
+     * <p>A read or lookup answers {@code DENIED} or {@code FAILED} without rows. A write throws, so that the save it belongs to
      * is rolled back: {@link SecurityException} without the privilege, {@link OperationFailure} when it is refused.
      *
      * @throws OperationFailure with a message for the clinician that contains no patient data

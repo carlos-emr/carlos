@@ -1,6 +1,7 @@
 /* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only */
 'use strict';
 const assert = require('node:assert/strict');
+const {createHash} = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const {before, describe, it} = require('node:test');
@@ -37,7 +38,7 @@ describe('typed answers', () => {
         assert.equal(typed({type: 'string', control}, '3-2-2026'), '03/02/2026');
         assert.equal(typed({type: 'string', control}, 'soon'), 'INVALID');
         assert.equal(typed({type: 'string', control: {date: {...control.date, accept: 'text'}}}, 'soon'), 'soon');
-        for (const [text, result] of [['2026', '2026'], ['2026-02', '2026-02'], ['2026-13', 'INVALID'], ['02', 'INVALID']])
+        for (const [text, result] of [['2026', '2026'], ['2026-02', '2026-02'], ['2026/2', '2026/2'], ['2026-13', 'INVALID'], ['02', 'INVALID'], ['03/2024', 'INVALID']])
             assert.equal(typed({type: 'string', control: {date: {accept: 'partial'}}}, text), result, text);
     });
 
@@ -46,6 +47,17 @@ describe('typed answers', () => {
         for (const [text, result] of [['1.5', '1.5'], ['20', '20'], ['0', 'INVALID'], ['-1', 'INVALID'], ['20.1', 'INVALID'], ['1.25', 'INVALID'], ['100', 'INVALID'], ['1,5', 'INVALID'], ['1e1', 'INVALID'], [' 7 ', '7']])
             assert.equal(typed({type: 'decimal', control: {number}}, text), result, text);
         assert.equal(typed({type: 'string', control: {number: {accept: 'text'}}}, 'about 5'), 'about 5');
+    });
+
+    it('sends a number in a text question as it was typed, unless the server knows it only in full', () => {
+        for (const [text, result] of [['.5', '0.5'], ['5.', '5'], ['+.5', '0.5'], ['-.50', '-0.50'], ['07.50', '07.50'], ['+3', '+3'], ['.', 'INVALID']])
+            assert.equal(typed({type: 'string', control: {number: {}}}, text), result, text);
+    });
+
+    it('finds the month that a text names, for the calendar', () => {
+        const at = (...given) => { const day = controls.monthNamed(...given); return day && String(day); };
+        assert.deepEqual([at('Mar 2001', 'MMM yyyy', 'en'), at('mars 2001', 'MMMM yyyy', 'fr'), at('2001/03', undefined, 'en'), at('2001', 'yyyy/MM', 'en')], ['2001-03-01', '2001-03-01', '2001-03-01', '2001-01-01']);
+        assert.deepEqual([at('spring 2001', 'MMM yyyy', 'en'), at('', 'yyyy', 'en'), at('0000', 'yyyy', 'en')], [null, null, null]);
     });
 
     it('reads times with and without a colon', () => {
@@ -79,6 +91,29 @@ describe('appearance of a package', () => {
             assert.throws(() => appearance.setStyle(target, {[name]: value}), /Unknown style/, name + ' ' + value);
     });
 
+    it('refuses what would hide an answer without announcing it', () => {
+        const element = {style: {setProperty() { }}, classList: {add() { }}, setAttribute() { }};
+        const style = {'opacity': '0.65', 'width': '0.5em', 'height': '10px', 'transform': 'scale(0.9)', 'font-size': '10px'};
+        appearance.dressControl(element, {style, attributes: {tabindex: '3', size: '4'}, classes: ['wide']});
+        assert.throws(() => appearance.dressControl(element, {attributes: {type: 'hidden'}}), /Unknown attribute type/);
+        for (const [name, value] of [['opacity', '0'], ['opacity', '.0'], ['opacity', '0%'], ['transform', 'scale(0)'], ['transform', 'rotate(1deg) scaleX( 0.0 )'], ['transform', 'scale(1, 0)']])
+            assert.throws(() => appearance.setStyle(element, {[name]: value}), /Unknown style/, name + ' ' + value);
+        for (const [name, value] of [['width', '0'], ['height', '0px'], ['max-height', '.0em'], ['font-size', '0'], ['display', 'none'], ['visibility', 'hidden']])
+            assert.throws(() => appearance.dressControl(element, {style: {[name]: value}}), /Unknown style/, name + ' ' + value);
+    });
+
+    it('accepts and refuses the same styles as the compiler', () => {
+        const {cases} = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/test/resources/native-forms/style-cases.json'), 'utf8'));
+        const element = () => ({style: {setProperty() { }}, classList: {add() { }}, setAttribute() { }});
+        // A rule writes its declarations with the same function; its style sheet exists only in a browser.
+        const use = {any: style => appearance.setStyle(element(), style), rule: style => appearance.setStyle(element(), style, true), question: style => appearance.dressControl(element(), {style})};
+        for (const {where, name, value, accepted} of cases) {
+            const check = () => use[where]({[name]: value});
+            if (accepted) assert.doesNotThrow(check, [where, name, value].join(' '));
+            else assert.throws(check, /Unknown style/, [where, name, value].join(' '));
+        }
+    });
+
     it('accepts and refuses the same style values as the schema', () => {
         const {pattern, not} = JSON.parse(fs.readFileSync(RESOURCES + 'native-forms/spec/v1/layout.schema.json', 'utf8')).$defs.style.additionalProperties;
         const [allowed, refused] = [new RegExp(pattern), new RegExp(not.pattern.replace('(?i:', '(?:'), 'i')];
@@ -92,6 +127,16 @@ describe('appearance of a package', () => {
                 assert.equal(isAccepted, !/url|src|image|cross|element|paint|var|env|attr|expression|xcalc|calc-x/.test(value), value);
             }
         }
+    });
+});
+
+describe('the page of native forms', () => {
+    it('names the digest of every file of the runtime, because the browser refuses one that has changed', () => {
+        const webapp = path.join(__dirname, '../src/main/webapp/');
+        const page = fs.readFileSync(webapp + 'WEB-INF/jsp/form/engine/form.jsp', 'utf8');
+        const pinned = Object.fromEntries([...page.matchAll(/(?:src|href)="[^"]*?\}\/((?:js|css)\/native-form\/[\w.-]+)" integrity="([^"]*)"/g)].map(([, file, digest]) => [file, digest]));
+        const files = ['js', 'css'].flatMap(type => fs.readdirSync(webapp + type + '/native-form').map(name => type + '/native-form/' + name)).filter(name => /\.(?:js|css)$/.test(name));
+        assert.deepEqual(pinned, Object.fromEntries(files.map(file => [file, 'sha384-' + createHash('sha384').update(fs.readFileSync(webapp + file)).digest('base64')])));
     });
 });
 

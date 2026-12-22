@@ -12,7 +12,7 @@
     "release": {"type": "string", "pattern": "^(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)$"},
     "language": {"type": "string", "pattern": "^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$"},
     "province": {"type": "string", "pattern": "^[A-Z]{2}$"},
-    "keptGroup": {"$comment": "A package cannot hide a stored value. answers, when the key is missing: a stored value without a visible place is listed with the record. details: it is in a second, folded list, for a value that only repeats patient, clinic, clinician or technical details.", "enum": ["answers", "details"]},
+    "keptGroup": {"$comment": "A package cannot hide a stored value. answers, when the key is missing: a stored value without a visible place is listed with the record, also on paper. details: it is in a second, folded list and not on paper, for a copy of patient, clinic, clinician or technical details that the original never printed and nobody could type.", "enum": ["answers", "details"]},
     "address": {"$comment": "Path inside CARLOS without the context path.", "type": "string", "pattern": "^/[A-Za-z0-9_./-]{1,250}$", "not": {"pattern": "[.][.]"}},
     "assetPath": {"type": "string", "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*){0,3}$"},
     "message": {

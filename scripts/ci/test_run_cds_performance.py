@@ -550,7 +550,7 @@ class PerformanceEvidenceTest(unittest.TestCase):
             [["OVERFLOW", shape, "OTHER", "1", "0"]],
             [[key, shape, "SELECT private", "1", "0"]],
             [[key, shape, "OTHER", "-1", "0"]],
-            [[key, shape, "OTHER", "1", "0"]] * 4097,
+            [[key, shape, "OTHER", "1", "0"]] * (GATE.SERVER_DIGESTS_SIZE + 1),
             [[key, shape, "OTHER", "1", "0"]] * 2,
         ):
             with self.subTest(bad=str(bad)[:100]):
@@ -563,6 +563,34 @@ class PerformanceEvidenceTest(unittest.TestCase):
         ):
             with self.assertRaises(RuntimeError):
                 GATE.statement_digest_delta(before, changed)
+
+    def test_digest_inventory_is_accepted_at_the_size_the_server_was_started_with_and_refused_above(
+        self,
+    ):
+        # A harness that reads fewer digests than its own server keeps refuses a complete
+        # inventory; one that reads more would not notice that the server had dropped some.
+        size = GATE.SERVER_DIGESTS_SIZE
+        rows = [
+            [f"{number:032x}", "b" * 64, "OTHER", "1", "0"] for number in range(size + 1)
+        ]
+        self.assertEqual(len(GATE.statement_digest_snapshot(rows[:size])), size)
+        with self.assertRaisesRegex(RuntimeError, "inventory capacity exceeded"):
+            GATE.statement_digest_snapshot(rows)
+        self.assertTrue(
+            GATE.STATEMENT_DIGEST_SQL.endswith(f" ORDER BY DIGEST LIMIT {size + 1}")
+        )
+        self.assertEqual(CI.SERVER_DIGESTS_SIZE, size)
+        self.assertIn(
+            '"--performance-schema-digests-size=" + str(SERVER_DIGESTS_SIZE)',
+            Path(CI.__file__).read_text(),
+        )
+
+    def test_metric_client_output_bound_holds_a_full_inventory_of_the_longest_rows(self):
+        longest = ["f" * 64, "f" * 64, max(GATE.STATEMENT_CLASSES, key=len), "9" * 20, "9" * 20]
+        self.assertEqual(len(GATE.statement_digest_snapshot([longest])), 1)
+        self.assertLessEqual(
+            len("\t".join(longest) + "\n") * GATE.SERVER_DIGESTS_SIZE, GATE.METRIC_OUTPUT_BYTES
+        )
 
     def test_only_finite_nonnegative_query_budget_comparison_may_defer_to_later_verified_cases(
         self,

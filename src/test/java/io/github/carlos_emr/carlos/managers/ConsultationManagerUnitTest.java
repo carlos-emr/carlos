@@ -698,6 +698,13 @@ public class ConsultationManagerUnitTest extends CarlosUnitTestBase {
         }
 
         @Test
+        void shouldNotReadForms_whenNoneIsAttached() {
+            assertThat(consultationManager.getAttachedForms(mockLoggedInInfo, TEST_REQUEST_ID, TEST_DEMOGRAPHIC_NO, List.of())).isEmpty();
+
+            Mockito.verifyNoInteractions(mockFormsManager);
+        }
+
+        @Test
         void shouldSkipHrmLoader_whenNoReportsAreAttached() {
             try (MockedStatic<HRMUtil> loader = Mockito.mockStatic(HRMUtil.class)) {
                 assertThat(consultationManager.getAttachedHRMDocuments(mockLoggedInInfo,

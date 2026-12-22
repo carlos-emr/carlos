@@ -29,7 +29,6 @@ import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
 import io.github.carlos_emr.carlos.commn.dao.ProviderExtDao;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
-import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
 import io.github.carlos_emr.carlos.commn.model.Appointment;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
@@ -52,6 +51,8 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -71,6 +72,7 @@ public class ChartFacts implements FactSource {
     private static final Map<String, BiFunction<Reading, String, Object>> FAMILIES = Map.of(
             "patient.extension", (reading, key) -> reading.extensions.get().get(key),
             "site.setting", Reading::site,
+            "site.settingList", Reading::siteList,
             "user.setting", Reading::preference);
 
     static {
@@ -85,7 +87,6 @@ public class ChartFacts implements FactSource {
         appointment("appointment.reason", ValueType.TEXT, Appointment::getReason);
         appointment("appointment.location", ValueType.TEXT, Appointment::getLocation);
         text("site.province", _ -> province(CarlosProperties.getInstance()));
-        text("enrolment.studyId", Reading::studyId);
     }
 
     private final SecurityInfoManager security;
@@ -96,12 +97,11 @@ public class ChartFacts implements FactSource {
     private final UserPropertyDAO preferences;
     private final ClinicDAO clinics;
     private final AppointmentManager appointments;
-    private final RehabStudyFormDao enrolments;
-    private final PublishedSettings settings;
+    private final SiteSettings settings;
 
     public ChartFacts(SecurityInfoManager security, DemographicManager charts, DemographicExtDao extensions, ProviderDao providers,
                       ProviderExtDao signatures, UserPropertyDAO preferences, ClinicDAO clinics, AppointmentManager appointments,
-                      RehabStudyFormDao enrolments, PublishedSettings settings) {
+                      SiteSettings settings) {
         this.security = security;
         this.charts = charts;
         this.extensions = extensions;
@@ -110,7 +110,6 @@ public class ChartFacts implements FactSource {
         this.preferences = preferences;
         this.clinics = clinics;
         this.appointments = appointments;
-        this.enrolments = enrolments;
         this.settings = settings;
     }
 
@@ -119,12 +118,18 @@ public class ChartFacts implements FactSource {
         return declared(name);
     }
 
-    /** Type of a fact, or null when it does not exist or its setting is not published. */
+    /** Type of a fact, or null when it does not exist or its setting is not readable. */
     static ValueType declared(String name) {
         var fact = FACTS.get(name);
         if (fact != null) return fact.type();
         var family = family(name);
-        return family != null && published(family, name.substring(family.length() + 1)) ? ValueType.TEXT : null;
+        if (family == null || FactSource.isSetting(name) && !SiteSettings.isReadable(name.substring(family.length() + 1))) return null;
+        return "site.settingList".equals(family) ? ValueType.TEXTS : ValueType.TEXT;
+    }
+
+    /** All facts. The name of a family ends with {@code <key>}. */
+    static Set<String> names() {
+        return Stream.concat(FACTS.keySet().stream(), FAMILIES.keySet().stream().map(family -> family + ".<key>")).collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
@@ -145,14 +150,6 @@ public class ChartFacts implements FactSource {
     private static String family(String name) {
         return FAMILIES.keySet().stream().filter(prefix -> name.startsWith(prefix + ".") && name.length() > prefix.length() + 1)
                 .findFirst().orElse(null);
-    }
-
-    private static boolean published(String family, String key) {
-        return switch (family) {
-            case "site.setting" -> PublishedSettings.hasSite(key);
-            case "user.setting" -> PublishedSettings.hasUser(key);
-            default -> true;
-        };
     }
 
     private static void fact(String name, ValueType type, Function<Reading, Object> value) {
@@ -294,7 +291,7 @@ public class ChartFacts implements FactSource {
         return UtilDateUtilities.calcAgeAtDate(Row.stored(born), Row.stored(reading.context.today()), reading.context.user().getLocale());
     }
 
-    private static String province(CarlosProperties site) {
+    static String province(CarlosProperties site) {
         var region = Row.blankToNull(site.getProperty("billregion"));
         return region == null ? null : region.toUpperCase(java.util.Locale.ROOT);
     }
@@ -324,8 +321,9 @@ public class ChartFacts implements FactSource {
             return settings.user(context.user().getLoggedInProviderNo(), key);
         }
 
-        private String studyId() {
-            return enrolments.findStudyId(chart.get().getDemographicNo()).orElse(null);
+        private List<String> siteList(String key) {
+            var entries = settings.list(key);
+            return entries.isEmpty() ? null : entries;
         }
 
         private Demographic chart() {

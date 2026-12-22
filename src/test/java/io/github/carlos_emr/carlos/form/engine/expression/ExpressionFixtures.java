@@ -82,6 +82,11 @@ final class ExpressionFixtures {
         }
 
         @Override
+        public String release() {
+            return types.path("release").textValue();
+        }
+
+        @Override
         public boolean isGroup(String name) {
             return types.path("group").has(name);
         }

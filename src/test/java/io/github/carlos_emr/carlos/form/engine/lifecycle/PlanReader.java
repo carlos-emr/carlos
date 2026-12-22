@@ -264,7 +264,7 @@ final class PlanReader {
             columns.put(entry.getKey(), new Storage.FixedColumn(entry.getKey(), entry.getValue().path("perRevision").asBoolean(true),
                     expression(entry.getValue().path("value"), scope), Storage.Codec.TEXT));
         }
-        return new Storage(Storage.Backend.GENERIC, null, null, Map.of(), Map.of(), columns, List.of(), false);
+        return new Storage(Storage.Backend.valueOf(file.path("backend").asText("GENERIC")), file.path("source").textValue(), null, Map.of(), Map.of(), columns, List.of(), false);
     }
 
     private static Reports reports(JsonNode file) {

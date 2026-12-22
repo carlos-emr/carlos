@@ -22,6 +22,8 @@
           "font": {"$ref": "#/$defs/font"},
           "checks": {"$comment": "Reasons to refuse the report.", "type": "array", "maxItems": 100, "items": {"type": "object", "additionalProperties": false, "required": ["refuseWhen", "message"],
             "properties": {"refuseWhen": {"$ref": "common.schema.json#/$defs/expression"}, "message": {"$ref": "common.schema.json#/$defs/message"}}}},
+          "requires": {"$comment": "Operations without whose result the report is refused. Where another operation could not be read, the paper says so.",
+            "type": "array", "maxItems": 100, "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/id"}},
           "sheets": {
             "type": "array", "minItems": 1, "maxItems": 64,
             "items": {
@@ -32,6 +34,8 @@
                 "background": {"type": "object", "additionalProperties": false, "required": ["asset"],
                   "properties": {"asset": {"$ref": "common.schema.json#/$defs/assetPath"}, "page": {"type": "integer", "minimum": 1, "maximum": 100},
                                  "size": {"$comment": "Coordinate size of an image background.", "type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "minimum": 1, "maximum": 100000}}}},
+                "foot": {"$comment": "Place of the page number and the note about a following page, where the background has text at the lower edge. Usually centred there.",
+                  "type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "align": {"enum": ["left", "center", "right"]}}},
                 "when": {"$ref": "common.schema.json#/$defs/expression"},
                 "marks": {"$ref": "#/$defs/marks"},
                 "body": {"$comment": "A document sheet: the page tree of the layout vocabulary, printed with the recorded answers over as many pages as it needs. A sheet with neither marks nor body lists every question with its answer.", "$ref": "layout.schema.json#/$defs/nodes"},
@@ -48,10 +52,11 @@
           "continuation": {"$comment": "Extra page for text that does not fit and for recorded answers without a place on the paper.", "type": "object", "additionalProperties": false,
             "properties": {"title": {"$ref": "common.schema.json#/$defs/message"}, "header": {"type": "array", "maxItems": 20, "items": {"type": "object", "additionalProperties": false, "required": ["label", "value"],
               "properties": {"label": {"$ref": "common.schema.json#/$defs/message"}, "value": {"$ref": "common.schema.json#/$defs/expression"}}}}}},
-          "unplaced": {"$comment": "Questions without a place on the paper. A recorded answer is then listed on the continuation page, or the report is refused.",
+          "unplaced": {"$comment": "Questions that no sheet repeats: they have no place, or only a total, a part or a condition is made of them. A recorded answer is then listed on the continuation page, or the report is refused.",
             "type": "array", "maxItems": 10000, "items": {"type": "object", "additionalProperties": false, "required": ["item"],
               "properties": {"item": {"$ref": "common.schema.json#/$defs/linkId"}, "label": {"$ref": "common.schema.json#/$defs/message"},
                              "print": {"$comment": "list: continuation page. refuse: no report. omit: the reason is recorded here and accepted in review.", "enum": ["list", "refuse", "omit"]}, "reason": {"type": "string", "maxLength": 1000},
+                             "when": {"$comment": "\"print\" applies only then; otherwise the answer is listed. An answer can be left out because the paper says the same in other words, for example.", "$ref": "common.schema.json#/$defs/expression"},
                 "sheets": {"$comment": "Sheets that the question belongs to: its answer is listed or refused only when one of them is printed. Without this, always.", "type": "array", "minItems": 1, "items": {"$ref": "common.schema.json#/$defs/id"}}}}},
           "sampleMark": {"type": "boolean"}
         }
@@ -83,9 +88,9 @@
   },
   "$defs": {
     "font": {"type": "object", "additionalProperties": false,
-      "properties": {"family": {"enum": ["sans", "serif", "mono", "symbol"]}, "size": {"type": "number", "minimum": 3, "maximum": 72},
+      "properties": {"family": {"enum": ["sans", "serif", "mono"]}, "size": {"type": "number", "minimum": 3, "maximum": 72},
                      "bold": {"type": "boolean"}, "italic": {"type": "boolean"}, "colour": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}}},
-    "coordinate": {"$comment": "A value of an axis. A date axis takes a date; a number there counts days since 1970-01-01.", "oneOf": [{"type": "number"}, {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}]},
+    "coordinate": {"$comment": "A value of an axis: a date on a date axis, a number on any other.", "oneOf": [{"type": "number"}, {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}]},
     "axis": {"type": "object", "additionalProperties": false, "required": ["min", "max", "from", "to"],
       "properties": {"min": {"$ref": "#/$defs/coordinate"}, "max": {"$ref": "#/$defs/coordinate"}, "from": {"$comment": "Position in points from the left or the upper edge of the background, or of the page without one.", "type": "number"}, "to": {"type": "number"},
                      "type": {"enum": ["decimal", "date"]}, "label": {"$ref": "common.schema.json#/$defs/message"}}},
@@ -95,7 +100,7 @@
         "type": "object", "required": ["kind"],
         "oneOf": [
           {"additionalProperties": false, "required": ["kind", "value", "x", "y"], "properties": {"kind": {"const": "text"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
-            "item": {"$comment": "Question this text accounts for, when the value is not simply that question.", "type": "array", "items": {"$ref": "common.schema.json#/$defs/linkId"}},
+            "item": {"$comment": "Question that this text is about, when the value is not simply that question. An answer that the text does not repeat as it is is still listed on the continuation page.", "type": "array", "items": {"$ref": "common.schema.json#/$defs/linkId"}},
             "x": {"type": "number"}, "y": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"}, "align": {"enum": ["left", "center", "right"]}, "anchor": {"$comment": "y is the baseline of the first line, or the top or the bottom of the box.", "enum": ["baseline", "top", "bottom", "middle"]},
             "leading": {"type": "number"}, "wrap": {"type": "boolean"}, "minSize": {"type": "number"}, "rotate": {"type": "number"},
             "overflow": {"$comment": "After shrinking to minSize. continue: complete text on the continuation page.", "enum": ["refuse", "continue", "allow"]},
@@ -105,6 +110,8 @@
             "x": {"type": "number"}, "y": {"type": "number"}, "size": {"type": "number"}, "symbol": {"enum": ["check", "cross", "x", "dot", "circle"]}, "align": {"enum": ["left", "center", "right"]}, "anchor": {"enum": ["baseline", "top", "bottom", "middle"]}, "colour": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}}},
           {"additionalProperties": false, "required": ["kind", "text", "x", "y"], "properties": {"kind": {"const": "caption"}, "text": {"$ref": "common.schema.json#/$defs/message"},
             "x": {"type": "number"}, "y": {"type": "number"}, "align": {"enum": ["left", "center", "right"]}, "rotate": {"type": "number"}, "font": {"$ref": "#/$defs/font"}, "when": {"$ref": "common.schema.json#/$defs/expression"}}},
+          {"additionalProperties": false, "required": ["kind", "text", "x", "y"], "properties": {"kind": {"const": "note", "$comment": "A small sign at the place; the words stand on the continuation page. For what the paper has to say beside a mark and has no room for."},
+            "text": {"$ref": "common.schema.json#/$defs/message"}, "x": {"type": "number"}, "y": {"type": "number"}, "size": {"type": "number", "minimum": 3, "maximum": 72}, "align": {"enum": ["left", "center", "right"]}, "anchor": {"enum": ["baseline", "top", "bottom", "middle"]}, "when": {"$ref": "common.schema.json#/$defs/expression"}}},
           {"additionalProperties": false, "required": ["kind", "x", "y", "x2", "y2"], "properties": {"kind": {"const": "line"}, "x": {"type": "number"}, "y": {"type": "number"}, "x2": {"type": "number"}, "y2": {"type": "number"}, "weight": {"type": "number"}, "colour": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}, "when": {"$ref": "common.schema.json#/$defs/expression"}}},
           {"additionalProperties": false, "required": ["kind", "x", "y", "width", "height"], "properties": {"kind": {"const": "box"}, "x": {"type": "number"}, "y": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"}, "fill": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}, "weight": {"type": "number"}, "colour": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"}, "when": {"$ref": "common.schema.json#/$defs/expression"}}},
           {"additionalProperties": false, "required": ["kind", "plot"], "properties": {"kind": {"const": "plot"}, "plot": {"$ref": "common.schema.json#/$defs/id"}, "when": {"$ref": "common.schema.json#/$defs/expression"}}},

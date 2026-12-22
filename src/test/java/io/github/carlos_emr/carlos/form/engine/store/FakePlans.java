@@ -69,6 +69,12 @@ final class FakePlans {
                 plan.layout(), plan.layoutExpressions(), plan.registration(), plan.behaviour(), storage, plan.reports(), plan.locales(), plan.alternates(), plan.operations(), plan.assets());
     }
 
+    /** The sample as another release of the same form. */
+    static FormPlan release(String sample, String release, Path directory) {
+        return compile(SamplePackage.of(sample).edit("manifest.json", manifest -> manifest.put("release", release))
+                .edit(SamplePackage.QUESTIONNAIRE, questionnaire -> questionnaire.put("version", release)), directory.resolve(sample + release));
+    }
+
     /** One record relation with a question for each conversion, many plain texts, and columns that have no question. */
     static FormPlan wide() {
         var questions = new ArrayList<Question>();
@@ -97,7 +103,7 @@ final class FakePlans {
         add(questions, fields, question("w_opaque", Type.STRING), Codec.OPAQUE, "null", "null");
         for (String filler : fillers()) add(questions, fields, question(filler, Type.STRING), Codec.TEXT, "blank", "null");
         var record = new Storage.RecordColumns("ID", "demographic_no", "provider_no", true, new Storage.Moment("formCreated", "date", false, false, null),
-                new Storage.Moment("formEdited", "timestamp", true, true, null), null, Set.of());
+                new Storage.Moment("formEdited", "timestamp", true, true, null), null, Set.of(), null);
         var storage = new Storage(Storage.Backend.MAPPED, "fakeWide", record, Map.of(), fields, Map.of(), List.of(new Storage.Retained("x_note", Message.of("FAKE note"), KeptGroup.ANSWERS, Set.of(), null),
                 new Storage.Retained("x_hidden", Message.of("FAKE hidden"), KeptGroup.DETAILS, Set.of(), null)), false);
         return with(SamplePackage.plan("shape-map"), "cd".repeat(32), questions, storage);

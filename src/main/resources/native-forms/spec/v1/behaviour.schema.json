@@ -65,7 +65,7 @@
           "when": {"$ref": "common.schema.json#/$defs/expression"},
           "effect": {"enum": ["enable", "show", "require", "lock"]},
           "otherwise": {"$comment": "What the clinician's own change does to answers that no longer apply. History is never cleared by opening it.", "enum": ["keep", "clear"]},
-          "on": {"$comment": "When a requirement is checked.", "type": "array", "uniqueItems": true, "items": {"enum": ["save", "complete", "print", "leavePage"]}},
+          "on": {"$comment": "When a requirement is checked. leavePage: before any other page opens. nextPage: only when the clinician goes on with Next.", "type": "array", "uniqueItems": true, "items": {"enum": ["save", "complete", "print", "leavePage", "nextPage"]}},
           "message": {"$ref": "common.schema.json#/$defs/message"}}}
     },
     "copies": {
@@ -82,7 +82,7 @@
           "valid": {"$comment": "Checked when it is false. A missing value counts as valid unless the expression says otherwise.", "$ref": "common.schema.json#/$defs/expression"},
           "items": {"type": "array", "maxItems": 200, "items": {"$ref": "common.schema.json#/$defs/linkId"}},
           "severity": {"$comment": "error refuses, confirm asks, warning informs.", "enum": ["error", "confirm", "warning"]},
-          "on": {"type": "array", "uniqueItems": true, "items": {"enum": ["change", "save", "complete", "print", "leavePage", "open"]}},
+          "on": {"$comment": "leavePage: before any other page opens. nextPage: only when the clinician goes on with Next.", "type": "array", "uniqueItems": true, "items": {"enum": ["change", "save", "complete", "print", "leavePage", "nextPage", "open"]}},
           "scope": {"$comment": "edited: only when one of the items was changed in this editor, so old answers never block a save.", "enum": ["edited", "always"]},
           "message": {"$ref": "common.schema.json#/$defs/message"}}}
     },
@@ -141,7 +141,8 @@
           "properties": {"mode": {"$comment": "draft: private until saved. revision: each timed save is chart history.", "enum": ["off", "draft", "revision"]},
                          "seconds": {"type": "integer", "minimum": 5, "maximum": 3600}}},
         "saveWhen": {"$comment": "changed: Save is offered after a change. always: also without one.", "enum": ["changed", "always"]},
-        "confirmSave": {"$ref": "common.schema.json#/$defs/message"},
+        "confirmSave": {"$comment": "Question before a submission is saved. A submission without an entry is saved at once.", "type": "object", "minProperties": 1, "maxProperties": 18,
+          "propertyNames": {"$ref": "common.schema.json#/$defs/id"}, "additionalProperties": {"$ref": "common.schema.json#/$defs/message"}},
         "readOnlyAfterSave": {"$comment": "A saved record is never edited again. A change starts a new record.", "type": "boolean"},
         "encounterText": {"$comment": "Text offered to the open encounter note when the form is completed.", "$ref": "common.schema.json#/$defs/message"},
         "enterSaves": {"type": "boolean"},
@@ -199,7 +200,9 @@
         {"required": ["group", "action"], "properties": {"do": {"const": "rows"}, "when": true, "group": {"$ref": "common.schema.json#/$defs/linkId"}, "action": {"enum": ["add", "remove", "up", "down", "fill"]},
            "from": {"$ref": "common.schema.json#/$defs/expression"}, "assign": {"type": "object", "additionalProperties": {"$ref": "common.schema.json#/$defs/expression"}}}, "additionalProperties": false},
         {"required": ["title"], "properties": {"do": {"const": "help"}, "when": true, "title": {"$ref": "common.schema.json#/$defs/message"}, "items": {"$ref": "layout.schema.json#/$defs/nodes"},
-           "asset": {"$ref": "common.schema.json#/$defs/assetPath"}}, "additionalProperties": false}
+           "asset": {"$ref": "common.schema.json#/$defs/assetPath"},
+           "window": {"$comment": "Show it in a window of its own that stays open beside the form.", "type": "object", "additionalProperties": false, "required": ["width", "height"],
+             "properties": {"width": {"type": "integer", "minimum": 200, "maximum": 4000}, "height": {"type": "integer", "minimum": 200, "maximum": 4000}}}}, "additionalProperties": false}
       ]
     }
   }

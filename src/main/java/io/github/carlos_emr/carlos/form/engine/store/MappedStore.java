@@ -20,22 +20,30 @@
 package io.github.carlos_emr.carlos.form.engine.store;
 
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Backend;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource.Write;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
 import io.github.carlos_emr.carlos.form.engine.store.MappedRowLoader.Rows;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch.Reason;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord.Beginning;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntPredicate;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** Every revision is a complete new row, with its child rows, in the relations that the original form used. */
 @Component
 class MappedStore implements FormBackend {
+    /** Two revisions of a patient cannot have the same second in some relations. The later one then gets the next free second. */
+    private static final int LATER_SECONDS = MappedRowPersister.CLOCK_TOLERANCE_SECONDS + 1;
     private final StoreJdbc jdbc;
     private final LiveTableLoader tables;
     private final SourceInventory inventory;
@@ -135,6 +143,7 @@ class MappedStore implements FormBackend {
     /** The record that was edited last. A revision that the engine has continued is never the latest, whatever its clock said. */
     Optional<Integer> latestId(MappedLayout layout, int demographicNo) {
         var table = layout.record().table();
+        ledger.chain(table.name(), demographicNo).requireOrder();
         var record = layout.storage().record();
         var granted = layout.source().relations().get("record");
         String name = record.edited() == null ? granted.edited() : record.edited().item() == null ? record.edited().column() : null;
@@ -180,7 +189,7 @@ class MappedStore implements FormBackend {
 
     private int newestId(FormPlan plan, MappedLayout layout, int demographicNo, int id) {
         if (plan.registration().longitudinal()) return latestId(layout, demographicNo).orElse(id);
-        return ledger.successor(layout.record().table().name(), demographicNo, id);
+        return ledger.chain(layout.record().table().name(), demographicNo).newest(id);
     }
 
     @Override
@@ -199,8 +208,10 @@ class MappedStore implements FormBackend {
                 throw new StoreRefusal(Code.UNAVAILABLE, "The stored record is not read-only after " + submission.name());
             }
             // The caller writes the ledger row in this transaction. The record is the one that a later read gives.
+            var beginning = revision.base() == null ? new Beginning(plan.manifest(), plan.release())
+                    : ledger.chain(layout.record().table().name(), revision.demographicNo()).beginning(revision.base().ref().id());
             return new StoredRecord(stored.ref(), stored.demographicNo(), stored.author(), stored.created(), stored.edited(), plan.manifest(), "carlos", stored.answers(), stored.undisplayed(),
-                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete());
+                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete(), beginning);
         });
     }
 
@@ -212,6 +223,45 @@ class MappedStore implements FormBackend {
         for (LiveTable table : readable(plan).tables()) jdbc.sql("SELECT 1 FROM " + table.quoted() + " LIMIT 0").query(Integer.class).list();
         tables.refresh(inventory.find(plan.storage().source()).orElseThrow().relations().values().stream().map(HistorySource.Relation::table).toList());
         return readable(plan);
+    }
+
+    @Override
+    public String supported(FormPlan plan, String linkId, String text) {
+        String supported = text;
+        for (AnswerColumn column : columns(plan, jdbc.read(() -> readable(plan)), linkId).toList()) supported = column.supported(supported);
+        return supported;
+    }
+
+    @Override
+    public List<Difference> unexplained(FormPlan plan, Revision revision, List<Difference> differences) {
+        return differences.isEmpty() ? differences : unexplained(plan, jdbc.read(() -> readable(plan)), revision, differences);
+    }
+
+    static List<Difference> unexplained(FormPlan plan, MappedLayout layout, Revision revision, List<Difference> differences) {
+        return differences.stream().filter(difference -> !isStamped(layout.storage().record(), revision, difference)
+                && columns(plan, layout, difference.linkId()).noneMatch(column -> column.makes(difference.sent(), difference.stored(), difference.isNew()))).toList();
+    }
+
+    /** The day of a new record is the moment of its save when the clinician left it empty. A record that is edited keeps its day. */
+    private static boolean isStamped(Storage.RecordColumns record, Revision revision, Difference difference) {
+        if (revision.base() != null || difference.sent() != null && difference.sent().state() == Answer.State.VALUE || difference.stored() == null) return false;
+        return isMoment(record.created(), difference, revision.recorded(), 0) || isMoment(record.edited(), difference, revision.recorded(), LATER_SECONDS);
+    }
+
+    private static boolean isMoment(Storage.Moment moment, Difference difference, LocalDateTime recorded, int laterSeconds) {
+        LocalDateTime stored = AnswerText.moment(difference.stored().text());
+        if (moment == null || stored == null || !difference.linkId().equals(moment.item())) return false;
+        LocalDateTime first = recorded.truncatedTo(ChronoUnit.SECONDS);
+        LocalDateTime last = first.plusSeconds(laterSeconds);
+        boolean isDay = difference.stored().text().length() == 10 || "date".equals(moment.codec()) && stored.toLocalTime().equals(LocalTime.MIDNIGHT);
+        if (!isDay) return !stored.isBefore(first) && !stored.isAfter(last);
+        return stored.toLocalDate().equals(first.toLocalDate()) || stored.toLocalDate().equals(last.toLocalDate());
+    }
+
+    private static Stream<AnswerColumn> columns(FormPlan plan, MappedLayout layout, String linkId) {
+        String group = plan.questions().get(linkId).group();
+        if (group != null) return layout.groups().containsKey(group) ? Stream.ofNullable(layout.groups().get(group).columns().get(linkId)) : Stream.empty();
+        return layout.cells().containsKey(linkId) ? layout.cells().get(linkId).columns().values().stream() : Stream.ofNullable(layout.answers().get(linkId));
     }
 
     /** The base rows as they are now, under a lock. */

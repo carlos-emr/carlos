@@ -85,7 +85,7 @@ public class FormPageAssembler {
                 .put("entry", opened.entry());
         data.putObject("chart").put("demographicNo", Integer.toString(opened.demographicNo()));
         data.set("record", opened.record() == null ? newRecord(opened) : openRecord(opened));
-        data.putObject("editor").put("token", opened.token());
+        data.putObject("editor").put("token", opened.token()).put("readingToken", opened.readingToken());
         data.set("urls", urls(plan, opened.record(), opened.demographicNo(), context));
         data.set("questions", questions(plan));
         data.set("groups", groups(plan));
@@ -97,6 +97,11 @@ public class FormPageAssembler {
         else data.set("answers", AnswerCodec.answers(opened.record().answers()));
         data.withObjectProperty("answers").withObjectProperty("rows");
         data.set("initial", AnswerCodec.values(opened.initial()));
+        data.set("waiting", texts(opened.waiting()));
+        ArrayNode outdated = data.putArray("outdated");
+        opened.outdated().forEach(place -> outdated.addObject().put("item", place.item()).put("row", place.row()));
+        ArrayNode unavailable = data.putArray("unavailable");
+        opened.unavailable().stream().sorted().forEach(unavailable::add);
         data.set("facts", value(opened.facts()));
         ObjectNode results = data.putObject("results");
         opened.results().forEach((name, result) -> results.set(name, result(result)));
@@ -105,18 +110,27 @@ public class FormPageAssembler {
         data.set("links", links(opened, context));
         ArrayNode refresh = data.putArray("chartRefresh");
         opened.chartRefresh().forEach(change -> refresh.addObject().put("item", change.item()).put("label", change.label())
-                .put("stored", change.stored()).put("chart", change.chart()));
+                .put("stored", change.stored()).put("chart", change.chart()).set("answer", AnswerCodec.values(Map.of(change.item(), change.answer())).get(change.item())));
         ArrayNode undisplayed = data.putArray("undisplayed");
         if (opened.record() != null) {
-            opened.record().undisplayed().forEach(kept -> undisplayed.addObject().put("label", kept.label()).put("text", kept.text()));
+            String noDate = PageTexts.bundle(Locale.forLanguageTag(opened.language())).getString("form.engine.value.noDate");
+            opened.record().undisplayed().forEach(kept -> undisplayed.addObject().put("label", kept.label())
+                    .put("text", kept.noDate() ? noDate.replace("{0}", kept.text()) : kept.text()).put("group", kept.group().name().toLowerCase(Locale.ROOT)));
         }
         data.set("notices", FormRouteAction.notices(opened.notices()));
-        if (opened.draft() == null) data.putNull("draft");
-        else data.set("draft", AnswerCodec.changes(opened.draft()).put("saved", (String) null).put("page", (String) null));
+        OpenedForm.OfferedDraft draft = opened.draft();
+        if (draft == null) data.putNull("draft");
+        else data.set("draft", AnswerCodec.changes(draft.patch()).put("saved", moment(draft.saved())).put("page", draft.page()).put("isOlder", draft.isOlder()));
         ObjectNode messages = data.putObject("messages");
         messages(plan, opened.language(), messages);
         data.putObject("clinic").put("today", opened.today().toString()).put("timeZone", opened.zone().getId());
         return data;
+    }
+
+    static ObjectNode texts(Map<String, String> texts) {
+        ObjectNode node = JSON.objectNode();
+        texts.forEach(node::put);
+        return node;
     }
 
     static String title(FormPlan plan, String language) {
@@ -125,7 +139,8 @@ public class FormPageAssembler {
 
     private static ObjectNode newRecord(OpenedForm opened) {
         ObjectNode node = JSON.objectNode().putNull("id").put("isNew", true).put("isReadOnly", opened.token() == null).put("isLatest", true);
-        return node.putNull("created").putNull("edited").putNull("author").put("origin", "carlos").putNull("complete").put("page", opened.page());
+        return node.putNull("created").putNull("edited").putNull("author").put("origin", "carlos").putNull("complete").put("page", opened.page())
+                .put("firstRelease", opened.plan().release());
     }
 
     private static ObjectNode openRecord(OpenedForm opened) {
@@ -137,7 +152,8 @@ public class FormPageAssembler {
     static ObjectNode record(StoredRecord record, String page) {
         return JSON.objectNode().put("id", Integer.toString(record.ref().id())).put("isNew", false).put("isReadOnly", record.readOnly())
                 .put("isLatest", record.latest()).put("created", moment(record.created())).put("edited", moment(record.edited()))
-                .put("author", record.author()).put("origin", record.origin()).put("complete", record.complete()).put("page", page);
+                .put("author", record.author()).put("origin", record.origin()).put("complete", record.complete()).put("page", page)
+                .put("firstRelease", record.beginning().release());
     }
 
     /** Every address that the page uses, with the patient and form that the request log and the audit need. */

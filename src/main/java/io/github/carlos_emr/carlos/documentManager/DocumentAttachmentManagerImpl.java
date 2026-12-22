@@ -230,6 +230,8 @@ public class DocumentAttachmentManagerImpl implements DocumentAttachmentManager 
 
         List<EctFormData.PatientForm> attachedForms = new ArrayList<>();
         List<String> attachedFormIds = getEFormAttachments(loggedInInfo, fdid, documentType, demographicNo);
+        // Forms that cannot be read stop only an eForm that has some attached.
+        if (attachedFormIds.isEmpty()) return attachedForms;
         List<EctFormData.PatientForm> allForms = formsManager.getEncounterFormsbyDemographicNumber(loggedInInfo, demographicNo, true, true);
         for (String formId : attachedFormIds) {
             for (EctFormData.PatientForm form : allForms) {
