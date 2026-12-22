@@ -155,7 +155,7 @@ class Backend {
         if ((body.page ?? null) !== null && !data.layout.pages.some(({id}) => id === body.page)) throw door.invalid('page ' + body.page);
         const isComplete = own?.complete ?? (lifecycle.completeOn ?? ['saveExit']).includes(body.submission);
         const {wrong, isEdited, pages} = door.answers(form, body);
-        if (body.timed && (isComplete || lifecycle.autosave?.mode !== 'revision')) throw door.invalid('a timed save that the form does not have');
+        if (body.timed && (isComplete || lifecycle.autosave.mode !== 'revision')) throw door.invalid('a timed save that the form does not have');
         if (body.timed && !isEdited) throw door.invalid('a timed save without a change');
         if (wrong.length) throw new door.Refused(422, 'check', wrong.map(({item}) => item).join(), wrong);
         const unasked = body.accepted.filter(id => !id.includes(':') && !form.asked.has(id) && !checks.some(check => check.id === id));
@@ -180,7 +180,7 @@ class Backend {
         this.writer(form, body.token);
         const isEmpty = body.action === 'discard' || !Object.keys(body.set).length && !Object.keys(body.rows).length;
         if (!isEmpty) {
-            if ((form.data.behaviour.lifecycle?.autosave?.mode ?? 'off') === 'off') throw door.invalid('a draft that the form does not have');
+            if (form.data.behaviour.lifecycle.autosave.mode === 'off') throw door.invalid('a draft that the form does not have');
             // A draft is not checked, but it may only name what the form has.
             door.answers(form, body);
         }

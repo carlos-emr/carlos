@@ -3023,15 +3023,82 @@ describe('drafts and timed saves', () => {
             await eventually(async () => assert.deepEqual(kept()[2], ['keep', {guide: 'FAKE wrong field'}]), 4000);
         });
 
-        it('is removed when the clinician leaves before that, also when it was one of an earlier window', async () => {
-            const page = await inTime(60, {draft: {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: false, set: {guide: 'FAKE wrong field'}, rows: {}}});
+        for (const way of ['Exit', 'Save and exit']) it('is removed when the clinician leaves before that with “' + way + '”, also when it was one of an earlier window', async () => {
+            const page = await inTime(60, {draft: {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: false, set: {guide: 'FAKE wrong field'}, rows: {}},
+                answers: {values: {guide: ['VALUE', 'FAKE old'], hours: ['VALUE', '4'], distance: ['VALUE', '10'], walkDate: ['VALUE', '2026-06-14'], bootsLow: ['VALUE', 'true']}, rows: {}}});
             await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
             await button(page, 'Use them').click();
             await eventualValue(page, 'guide', 'FAKE wrong field');
             await fill(page, {guide: 'FAKE old'});
-            await button(page, 'Exit').click();
+            await button(page, way).click();
+            if (way !== 'Exit') await answer(page, 'OK');
             await page.waitForSelector('body[data-closed]');
             await eventually(async () => assert.deepEqual(kept(), [['discard', {}]]));
+            assert.deepEqual(backend.bodies('nativeSave'), []);
+        });
+    });
+
+    describe('of a package that says nothing about them', () => {
+        /** The walk without a word about drafts. The compiled package has the default; only the time is shorter here. */
+        const silent = async (more, change = () => {}) => {
+            const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {guide: ['VALUE', 'FAKE old'], hours: ['VALUE', '4'], distance: ['VALUE', '10'], walkDate: ['VALUE', '2026-06-14'], bootsLow: ['VALUE', 'true']}, rows: {}}, ...more});
+            data.behaviour.lifecycle.autosave = {seconds: 1};
+            change(data);
+            const page = await openData(data, {assets: directory('river-walk')});
+            await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
+            return page;
+        };
+        const kept = () => backend.bodies('nativeDraft').map(({action}) => action);
+        const hide = page => page.evaluate(() => {
+            Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        for (const [way, leave] of [
+            ['the button for leaving', async page => {
+                await button(page, 'Exit').click();
+                await answer(page, 'Leave without saving');
+            }],
+            ['a command of the package', async page => {
+                await button(page, 'FAKE away').click();
+                await answer(page, 'Leave without saving');
+            }]
+        ]) it('keeps answers after a while, and nothing of them after ' + way, async () => {
+            const page = await silent({}, data => {
+                data.behaviour.commands = {...data.behaviour.commands, away: {readOnly: true, steps: [{do: 'exit'}]}};
+                data.layout.actions = {items: [{kind: 'button', command: 'exit'}, {kind: 'button', command: 'away', label: 'FAKE away'}]};
+            });
+            await fill(page, {guide: 'FAKE new'});
+            await waitForState(page, 'kept privately');
+            await leave(page);
+            await page.waitForSelector('body[data-closed]');
+            await eventually(() => assert.equal(kept().at(-1), 'discard'));
+            const {length} = backend.requests;
+            await hide(page);
+            await page.waitForTimeout(1300);
+            assert.deepEqual([backend.requests.length, backend.bodies('nativeSave')], [length, []], 'nothing is sent after that');
+        });
+
+        it('sends none for a form that was only read, whatever it shows by itself', async () => {
+            const suggested = {record: {}, answers: undefined, initial: {guide: ['VALUE', 'FAKE prefilled'], homeTown: ['VALUE', 'FAKE suggested'], summary: ['VALUE', 'FAKE suggested']}, waiting: {homeTown: 'notes'}};
+            for (const more of [{}, suggested]) {
+                const page = await silent(more, data => {
+                    if (more === suggested) data.behaviour.calculations = [...data.behaviour.calculations ?? [], {item: 'summary', value: {item: 'homeTown'}}];
+                });
+                for (const name of ['Birds', 'Notes', 'Walk']) await page.getByRole('tab', {name, exact: true}).click();
+                await page.waitForTimeout(1300);
+                await hide(page);
+                await page.waitForTimeout(300);
+                await page.goto('about:blank');
+                assert.deepEqual(backend.requests, []);
+            }
+        });
+
+        it('sends none for a record that has no editor', async () => {
+            const page = await silent({record: {id: '7', isNew: false, isReadOnly: true}, editor: {token: null}});
+            await page.waitForTimeout(1300);
+            await hide(page);
+            await page.waitForTimeout(300);
+            assert.deepEqual(backend.requests, []);
         });
     });
 
@@ -3615,7 +3682,7 @@ function largeForm(size) {
     const data = pageData(directory('river-walk'));
     const types = ['string', 'boolean', 'decimal', 'date', 'choice', 'text'];
     Object.assign(data, {questions: {}, groups: {}});
-    const behaviour = data.behaviour = {format: 1, calculations: [], dependencies: [], checks: [], choices: []};
+    const behaviour = data.behaviour = {format: 1, calculations: [], dependencies: [], checks: [], choices: [], lifecycle: data.behaviour.lifecycle};
     const controls = {};
     const pages = [];
     for (let index = 0; index < size; index++) {
@@ -3684,6 +3751,41 @@ describe('large forms', () => {
         context2.diagnostic(`not checked, clock: first render ${clocked.toFixed(0)} ms, median edit ${waited.toFixed(1)} ms, slowest ${waits.at(-1).toFixed(1)} ms; load ${os.loadavg()[0].toFixed(1)} on ${os.cpus().length} processors`);
         assert.ok(opening < 1000, 'first render took ' + opening);
         assert.ok(typical < 50, 'an edit took ' + typical);
+    });
+
+    it('keeps 2,000 changed answers as a draft in less than 50 ms of work, so that nobody who types notices it', async context2 => {
+        const page = await openData(largeForm(1));
+        const session = await context.newCDPSession(page);
+        await session.send('Performance.enable', {timeDomain: 'threadTicks'});
+        const read = async () => (await session.send('Performance.getMetrics')).metrics.find(({name}) => name === 'TaskDuration').value * 1000;
+        // The timer of the drafts is started by hand, so that its work can be told from all other work.
+        await page.addInitScript(() => {
+            const start = window.setInterval;
+            window.setInterval = (action, time) => {
+                if (time === 60000) window.keepNow = action;
+                return start(action, time);
+            };
+        });
+        const data = largeForm(2000);
+        const all = Object.entries(data.questions).filter(([, {readOnly}]) => !readOnly).map(([id, {type}]) => [id, {boolean: true, decimal: '5', date: '2026-06-01', choice: 'a'}[type] ?? 'FAKE answer of ' + id]);
+        data.draft = {saved: '2026-06-15T10:20:30', page: null, isOlder: false, set: Object.fromEntries(all), rows: {}};
+        await page.goto(server.origin + backend.add(data));
+        await button(page, 'Use them').click();
+        await page.waitForFunction(() => window.keepNow && document.querySelector('.nf-state').textContent.startsWith('Unsaved'));
+        const works = [];
+        for (let index = 0; index < 15; index++) {
+            await fill(page, {[all[0][0]]: 'FAKE ' + index});
+            const before = await read();
+            await page.evaluate(() => window.keepNow());
+            await eventually(() => assert.equal(backend.bodies('nativeDraft').length, index + 1));
+            await page.waitForTimeout(50);
+            works.push(await read() - before);
+        }
+        const body = backend.bodies('nativeDraft').at(-1);
+        assert.ok(Object.keys(body.set).length >= all.length, 'every changed answer is in it');
+        const typical = works.sort((one, other) => one - other)[Math.floor(works.length / 2)];
+        context2.diagnostic(`processor time of a draft with ${Object.keys(body.set).length} answers, ${JSON.stringify(body).length} characters: median ${typical.toFixed(1)} ms, slowest ${works.at(-1).toFixed(1)} ms`);
+        assert.ok(typical < 50, 'a draft took ' + typical);
     });
 });
 

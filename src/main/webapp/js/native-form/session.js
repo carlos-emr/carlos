@@ -659,6 +659,8 @@ export class Session {
      */
     #leave() {
         if (this.#unread.size) return this.#hold();
+        // What was given up, or taken back after it was kept, would be offered as unsaved work at the next opening.
+        if (this.#hasDraft && (this.#isDiscarded || !this.model.isDirty)) void this.#keep('discard', true);
         this.#isLeaving = true;
         window.close();
         setTimeout(() => {
@@ -705,9 +707,7 @@ export class Session {
         const {model} = this;
         if (model.readOnly || this.#isDiscarded) return this.#leave();
         if (!model.isDirty && !this.#attempt) {
-            if (!await this.#mayLeave()) return false;
-            if (this.#hasDraft && !this.#unread.size) this.#keep('discard', true);
-            return this.#leave();
+            return await this.#mayLeave() && this.#leave();
         }
         const wanted = await showDialog({title: say('exit.title'), body: [say('exit.message'), ...this.#waiting.length ? [this.#waitingText()] : []], buttons: [{label: say('exit.stay'), value: null, focus: true},
             {label: say('exit.discard'), value: 'discard'}, {label: say('action.saveExit'), value: 'save', primary: true}]});
@@ -720,7 +720,6 @@ export class Session {
     /** Nothing of this window is saved or kept from now on, also when the browser leaves it open. */
     #discard() {
         const {view} = this;
-        if (this.#hasDraft) this.#keep('discard', true);
         this.#isStopped = true;
         this.#isDiscarded = true;
         view.sheet.inert = true;
@@ -779,8 +778,11 @@ export class Session {
 
     // ---- drafts and timed saves
 
+    /** A package that says nothing about it keeps unsaved answers as a draft. */
+    get #autosave() { return {mode: 'draft', seconds: 60, ...this.lifecycle.autosave}; }
+
     #watchDrafts() {
-        const {mode = 'off', seconds = 60} = this.lifecycle.autosave ?? {};
+        const {mode, seconds} = this.#autosave;
         if (!['off', 'draft', 'revision'].includes(mode)) throw new Error('Unknown autosave ' + mode);
         if (mode === 'off') return;
         setInterval(() => { if (!isDialogOpen()) this.commands.start('timed', () => this.#saveTimed(mode)); }, seconds * 1000);
@@ -876,7 +878,7 @@ export class Session {
         const {data: {draft}, view} = this;
         if (!draft) return;
         this.#isUndecided = true;
-        const hasTimer = (this.lifecycle.autosave?.mode ?? 'off') !== 'off';
+        const hasTimer = this.#autosave.mode !== 'off';
         view.notice('draft', {severity: 'warning', text: say('draft.found', {time: draft.saved ? dateTime(draft.saved) : '?'}), canClose: false,
             more: hasTimer ? [el('p', {text: say('draft.undecided')})] : [], actions: [
                 {label: say('draft.restore'), run: () => this.#restoreDraft(draft)},

@@ -105,6 +105,8 @@ function pageData(directory, {facts = {}, results = {}, answers, record = {}, ty
     behaviour.operations = Object.fromEntries(Object.entries(behaviour.operations ?? {}).map(([name, {operation, load = 'open', when, unavailable, input = {}}]) => [name, {load,
         ...load === 'open' && when !== undefined ? {when} : {}, ...WRITES.has(operation) ? {writes: true, unavailable} : {},
         input: Object.fromEntries(Object.entries(input).filter(([, value]) => isOfAnswers(value)))}]));
+    // The compiled package says it always, also where the author has said nothing.
+    behaviour.lifecycle = {...behaviour.lifecycle, autosave: {mode: 'draft', ...behaviour.lifecycle?.autosave}};
     const isSaved = Boolean(record.id);
     const urls = Object.fromEntries(['save', 'draft', 'invoke', 'report', 'window', 'asset', 'history', 'form', 'latest', 'export']
         .map(name => [name, name === 'export' && !isSaved ? null : '/carlos/form/native' + name[0].toUpperCase() + name.slice(1)]));
