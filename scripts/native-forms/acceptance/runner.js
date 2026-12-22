@@ -199,10 +199,11 @@ class Runner {
             if (entry.saved.status >= 400) findings.push({check: 'saved', control: name, kind: 'error-after-storing', expected: 'an answer that confirms the save', actual: `HTTP ${entry.saved.status}`});
             if (entry.saved.added) notes.push({check: 'stored', kind: 'several-rows', expected: 1, actual: entry.saved.added.length});
             const saved = program.savedRow(workflow, entry.saved.id);
-            findings.push(...checks.checkStored(entry.controls, entry.shown, saved).map(f => ({...f, page: name})));
+            const number = this.pages.indexOf(page) + 1;
+            findings.push(...checks.checkStored(entry.controls, entry.shown, saved, number).map(f => ({...f, page: name})));
             if (previous) {
                 // An unticked box sends nothing, so a control of the page counts as answered whether or not it was sent.
-                const posted = new Set([...entry.saved.posted, ...entry.controls.map(c => c.name)].map(name => (workflow.columns || {})[name] || name)), prefix = saved.children.map(c => c.table + '.');
+                const posted = new Set([...entry.saved.posted, ...entry.controls.map(c => c.name)].flatMap(name => checks.placesOf((workflow.columns || {})[name] || name, number))), prefix = saved.children.map(c => c.table + '.');
                 const carried = checks.checkSame('carried', previous, saved, column => !posted.has(column) && !prefix.some(p => column.startsWith(p) && posted.has(column.slice(p.length)))).map(f => ({...f, page: name}));
                 // Nothing and an empty text are the same missing answer; the row in the evidence still shows which of the two it is.
                 const none = f => !f.expected && !f.actual;
@@ -247,12 +248,12 @@ class Runner {
             if (!entry.saved.id) return {status: entry.saved.unchanged ? 'absent' : 'blocked', reason: `${name} was not saved: ${entry.saved.reason}`, proof: 'the answer of the opened page to Save', findings, steps, files};
             saves.push(program.savedRow(workflow, entry.saved.id));
             entered.push(entry);
-            const wrong = checks.checkStored(entry.controls, entry.shown, saves.at(-1)).map(f => ({...f, page: name}));
+            const wrong = checks.checkStored(entry.controls, entry.shown, saves.at(-1), 1).map(f => ({...f, page: name}));
             findings.push(...wrong);
             // What the page itself shows at Save, for example a sum, is an answer too, as long as it was stored like that.
             for (const c of entry.controls) if (c.key in entry.inputs || entry.shown[c.key] && !wrong.some(f => f.control === c.key)) touched.add(c.name);
         }
-        const columns = new Set([...touched].map(control => (workflow.columns || {})[control] || control));
+        const columns = new Set([...touched].flatMap(control => checks.placesOf((workflow.columns || {})[control] || control, 1)));
         findings.push(...checks.checkUntouched(...saves, column => columns.has(column) || columns.has(column.replace(/^[^.]*\./, ''))));
         for (const page of this.pages) {
             const at = page || 'form', view = await program.open(workflow, patient, {record: saves[1].id, page});

@@ -72,11 +72,11 @@ class Database {
 
     row(table, id) { return this.query(`SELECT * FROM ${identifier(table)} WHERE ${identifier(this.idColumn(table))} = ${Number(id)}`)[0] || null; }
 
-    /** Values that a form keeps one per row elsewhere: {field: value}. */
-    child({table, owner, match = {}, field, value}, id) {
+    /** Values that a form keeps one per row elsewhere: {field: value}, or {"page/field": value} if the same question stands on several pages. */
+    child({table, owner, match = {}, field, value, page}, id) {
         if (!Object.keys(this.columns(table)).length) return {};
         const where = Object.entries({...match, [owner]: Number(id)}).map(([c, v]) => `${identifier(c)} = ${literal(v)}`).join(' AND ');
-        return Object.fromEntries(this.query(`SELECT ${identifier(field)} f, ${identifier(value)} v FROM ${identifier(table)} WHERE ${where} ORDER BY 1`).map(r => [r.f, r.v]));
+        return Object.fromEntries(this.query(`SELECT ${page ? `CONCAT(${identifier(page)}, '/', ${identifier(field)})` : identifier(field)} f, ${identifier(value)} v FROM ${identifier(table)} WHERE ${where} ORDER BY 1`).map(r => [r.f, r.v]));
     }
 }
 

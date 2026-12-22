@@ -91,6 +91,14 @@ test('a second control of the same name that holds another answer is reported, b
     assert.deepEqual(checks.checkStored(twice, {note: 'a', 'note#2': 'a'}, saved), []);
 });
 
+test('a question that stands on two pages is checked on its own page', () => {
+    const name = [{key: 'signed', name: 'signed', type: 'text'}, {key: 'city', name: 'city', type: 'text'}], shown = {signed: 'FAKE new', city: 'FAKE Town'};
+    const saved = {columns: {}, row: {}, children: [{table: 'formFakeData', type: 'text', values: {'0/city': 'FAKE Town', '2/signed': 'FAKE new', '3/signed': 'FAKE old'}}]};
+    assert.deepEqual(checks.checkStored(name, shown, saved, 2), []);
+    assert.deepEqual(only(checks.checkStored(name, shown, saved, 3)), ['stored signed changed']);
+    assert.deepEqual(only(checks.checkStored(name, shown, saved, 4)), ['stored signed lost']);
+});
+
 test('reopening reports what is lost and notes a date in another notation', () => {
     const {findings, notes} = checks.checkShown('reopened', controls, shown, {...shown, note: 'É', seen: '2026/04/03', weight: undefined});
     assert.deepEqual(only(findings), ['reopened weight control-missing', 'reopened note truncated']);

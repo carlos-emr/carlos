@@ -70,22 +70,25 @@ function difference(control, shown, type, stored) {
     return want.startsWith(got) ? 'truncated' : 'changed';
 }
 
+/** Names under which a form may keep an answer of its page 1, 2...: by the page, on page 0 for what all pages share, or without a page. */
+const placesOf = (name, page) => [...page ? [`${page}/${name}`, `0/${name}`] : [], name];
+
 /** Where the answers of a control name are kept: a column of the form's row or a row of its child relations. */
-function storedValue(control, record) {
+function storedValue(control, record, page) {
     const name = record.aliases && record.aliases[control] || control;
     if (name in record.columns) return {type: record.columns[name], value: record.row[name]};
-    for (const child of record.children || []) {
-        if (name in child.values) return {type: child.type, value: child.values[name]};
+    for (const place of placesOf(name, page)) {
+        for (const child of record.children || []) if (place in child.values) return {type: child.type, value: child.values[place]};
     }
     return record.children && record.children.length ? {type: record.children[0].type, value: null, child: true} : null;
 }
 
 /** Every answer on the screen at the moment of saving is in the saved record, under its own name, and nothing else is. */
-function checkStored(controls, shown, record) {
+function checkStored(controls, shown, record, page) {
     const findings = [], first = new Map();
     for (const control of controls) {
         if (control.type === 'hidden' || !(control.key in shown) || control.disabled) continue;
-        const value = shown[control.key], place = storedValue(control.name, record);
+        const value = shown[control.key], place = storedValue(control.name, record, page);
         if (first.has(control.name)) {
             if (first.get(control.name) !== value) findings.push({check: 'stored', control: control.key, kind: 'shadowed', expected: value, actual: first.get(control.name)});
             continue;
@@ -152,7 +155,7 @@ function checkUntouched(older, newer, touched) {
  * On a page that nobody opened before the save, the stored value takes the place of the screen. apart: kinds of findings that do not count.
  */
 function heldAsTyped({pages = {}, findings = [], record}, check, name, apart = []) {
-    const control = name.replace(/^[^.]*\./, ''), own = check === 'row' ? 'stored' : check, all = Object.values(pages);
+    const control = name.replace(/^[^.]*\.(?:\d+\/)?/, ''), own = check === 'row' ? 'stored' : check, all = Object.values(pages);
     if (findings.some(f => f.check === own && (f.control || f.column) === control && !apart.includes(f.kind))) return false;
     if (all.some(p => p.shown && control in p.shown)) return true;
     const again = all.find(p => p.reopened && control in p.reopened), stored = record?.row?.[control];
@@ -182,4 +185,4 @@ function checkPrograms(a, b) {
     return findings;
 }
 
-module.exports = {spacesKind, heldAsTyped, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkUntouched, checkPrograms};
+module.exports = {placesOf, spacesKind, heldAsTyped, REVISION_COLUMNS, isoDate, difference, storedValue, checkStored, checkShown, checkSame, checkUntouched, checkPrograms};
