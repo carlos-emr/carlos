@@ -732,8 +732,8 @@ class ScheduleAppointmentComposerUnitTest {
     }
 
     @Test
-    @DisplayName("a birth date that is not a number is no birthday")
-    void shouldNotMarkBirthday_whenBirthDateMalformed() {
+    @DisplayName("a visit whose patient's stored birth date is not a date is still drawn, without age or birthday")
+    void shouldComposeWithoutAge_whenBirthDateMalformed() {
         Demographic patient = patient();
         patient.setMonthOfBirth("FAKE");
         patient.setDateOfBirth("21");
@@ -742,6 +742,8 @@ class ScheduleAppointmentComposerUnitTest {
                 NO_RIGHTS, new ScheduleDayData(Map.of(PATIENT, patient), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
                         List.of())));
 
+        assertThat(event.name()).startsWith("Fake Patient");
+        assertThat(event.age()).isNull();
         assertThat(event.birthday()).isFalse();
     }
 }

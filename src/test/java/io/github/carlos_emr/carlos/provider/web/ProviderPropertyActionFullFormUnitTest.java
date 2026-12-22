@@ -39,6 +39,7 @@ import io.github.carlos_emr.carlos.commn.dao.ChartSpaceStoredLayoutDao;
 import io.github.carlos_emr.carlos.commn.dao.SystemPreferencesDao;
 import io.github.carlos_emr.carlos.encounter.display.EchartDisplayPreferencePersister;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleViewRoute;
+import jakarta.persistence.PersistenceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -52,6 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -231,6 +233,34 @@ class ProviderPropertyActionFullFormUnitTest {
 
         verify(dao).saveProp("999998", ChartSpaceLayoutService.PROVIDER_PROPERTY, "eyeCare");
         verify(storedLayouts).deleteProvider("999998");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {UserProperty.SCHEDULE_WEEK_VIEW_WEEKENDS, UserProperty.SCHEDULE_WORKSPACE_ENABLED,
+            UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, UserProperty.SCHEDULE_NAVIGATION_MODE, UserProperty.DEFAULT_SEX,
+            UserProperty.STALE_NOTEDATE, UserProperty.LAB_ACK_COMMENT, UserProperty.PREVENTION_SSO_WARNING})
+    @DisplayName("a preference that cannot be saved fails the save instead of looking saved")
+    void shouldPassOnFailure_whenPreferenceCannotBeSaved(String property) {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, "true");
+        request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "true");
+        request.setParameter(UserProperty.SCHEDULE_NAVIGATION_MODE, UserProperty.SCHEDULE_NAVIGATION_MODE_TAB);
+        request.setParameter("default_sex", "F");
+        request.setParameter("cme_note_date", "6");
+        request.setParameter("prevention_sso_warning", "on");
+        PersistenceException refused = new PersistenceException("FAKE database refusal");
+        doThrow(refused).when(dao).saveProp(eq("999998"), eq(property), anyString());
+
+        assertThatThrownBy(this::save).isSameAs(refused);
+    }
+
+    @Test
+    @DisplayName("nothing is saved for a session without a login")
+    void shouldRefuse_whenSessionHasNoLogin() {
+        assertThatThrownBy(() -> ProviderPropertyAction.updateOrCreateProviderProperties(
+                new MockHttpServletRequest("POST", "/carlos/provider/ViewProviderUpdatePreference")))
+                .isInstanceOf(SecurityException.class);
+        verifyNoInteractions(dao);
     }
 
     @Test

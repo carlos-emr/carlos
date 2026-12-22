@@ -110,8 +110,7 @@ public class ScheduleAppointmentComposer {
 
         String name = name(appointment, demographic);
         // The page's today, as every other date of the range, rather than the server's clock again.
-        String age = demographic == null ? null
-                : demographic.getAgeAsOf(ScheduleWallClock.date(context.today()), locale(context));
+        String age = demographic == null ? null : age(demographic, context);
         String timeRange = range(startTime, endTime);
         List<String> ticklers = demographicNo == 0 ? List.of()
                 : data.ticklers().getOrDefault(new TicklerKey(demographicNo, date), List.of());
@@ -402,6 +401,18 @@ public class ScheduleAppointmentComposer {
             return new BadgeDto("notRostered", "#", title);
         }
         return null;
+    }
+
+    /**
+     * The patient's age, or {@code null} when the stored birth date is not a date: one such record must
+     * not keep everyone else's schedule from loading.
+     */
+    private static String age(Demographic demographic, CellContext context) {
+        try {
+            return demographic.getAgeAsOf(ScheduleWallClock.date(context.today()), locale(context));
+        } catch (NumberFormatException notANumber) {
+            return null;
+        }
     }
 
     private static boolean birthday(Demographic demographic, LocalDate date) {
