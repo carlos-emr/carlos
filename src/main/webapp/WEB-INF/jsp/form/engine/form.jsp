@@ -39,7 +39,7 @@
     <title><carlos:encode value="${requestScope.nativeForm.title()}"/></title>
     <link rel="icon" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/images/favicon.ico">
     <%@ include file="/WEB-INF/jsp/includes/global-head.jspf" %>
-    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/native-form/form.css" integrity="sha384-ApF9rjee9f/QLx9oQe1uHjT9LQDfX0s1Yf4jczccKOFWAyVkhKMrUGDJHzEOvLmL">
+    <link rel="stylesheet" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/css/native-form/form.css" integrity="sha384-DC2LKhA/5QXRGn4O5BE3CG/Y7sZ4b8XM+sdO41V/BtHS0hcLVFrbnG3RM52ZJM1h">
     <script defer src="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/form/form-completion.js?v=3" integrity="sha384-vU0vntY7QfcnOlPBu5SXKj/K3ERd1w+gde/tcIlsWRuB1IJmFPKYNXUkgLKaRDrg"></script>
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/appearance.js" integrity="sha384-LtTuO9wTw400M/eUITn8q8EZoWKH56NwGYXbHR88hwhD50f0DV9s5c8ZXUa3rpfU">
     <link rel="modulepreload" href="${carlos:forHtmlAttribute(pageContext.request.contextPath)}/js/native-form/commands.js" integrity="sha384-3bRJ1b/YZRq1CRfbWRAkO1r7qEcSvAeJyHOCYI03v3f/LtHCNjIgltcQHxXC6AZg">

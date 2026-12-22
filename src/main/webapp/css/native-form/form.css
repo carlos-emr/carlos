@@ -748,6 +748,11 @@
         box-shadow: none !important;
     }
 
+    /* The handle in the corner of a text area is for a mouse. */
+    #native-form textarea {
+        resize: none !important;
+    }
+
     .nf-print-note:not(:empty) {
         display: block;
         font-weight: bold;
