@@ -1,6 +1,6 @@
 # CARLOS 2026.08 release notes
 
-## Installing after Beta 11
+## Beta 12
 
 CARLOS no longer requires ModSecurity 3.0.17. The usual three `.deb` files
 (`carlos-emr`, `carlos-emr-drugref`, `carlos-ctl`) install on Ubuntu 26.04 again.
