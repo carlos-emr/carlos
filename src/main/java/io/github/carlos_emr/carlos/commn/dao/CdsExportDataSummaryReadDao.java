@@ -321,7 +321,6 @@ public class CdsExportDataSummaryReadDao {
      * can. The answers of that record may then belong to either of the two.
      */
     // Identifiers come only from the pinned catalogue plan; source and patient are bound.
-    @SuppressWarnings("java:S2077")
     public boolean continuesAnotherChart(Plan plan, int patient) {
         patient(patient);
         if (!plan.table().equals("native_form_revision") || engine(CONTINUED) == null) return false;
