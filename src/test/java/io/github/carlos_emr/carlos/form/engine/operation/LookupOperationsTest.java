@@ -280,6 +280,28 @@ class LookupOperationsTest {
         }
 
         @Test
+        void shouldReadNumberOfProvider_asText() throws Exception {
+            team(member(1, DemographicContact.TYPE_PROVIDER, "007", "Family Physician"));
+            var seven = OperationFixture.provider("7", "FAKE-Seven", "Sue", null);
+            var padded = OperationFixture.provider("007", "FAKE-Padded", "Pat", null);
+            when(providers.getProvider("7")).thenReturn(seven);
+            when(providers.getProvider("007")).thenReturn(padded);
+
+            assertThat(member.execute(fixture.reading(), Map.of("role", "family physician")).rows()).extracting(row -> row.get("name")).containsExactly("FAKE-Padded, Pat");
+        }
+
+        @Test
+        void shouldNameNobody_whenThePersonIsNotFound() throws Exception {
+            team(member(1, DemographicContact.TYPE_PROVIDER, "404", "Family Physician"), member(2, DemographicContact.TYPE_PROVIDER, "gone", "Family Physician"),
+                    member(3, DemographicContact.TYPE_CONTACT, "404", "Family Physician"), member(4, DemographicContact.TYPE_PROFESSIONALSPECIALIST, "404", "Family Physician"),
+                    member(5, DemographicContact.TYPE_PROVIDER, null, "Family Physician"));
+
+            var result = member.execute(fixture.reading(), Map.of("role", "family physician"));
+            assertThat(result.state()).isEqualTo(OperationResult.State.OK);
+            assertThat(result.rows()).isEmpty();
+        }
+
+        @Test
         void shouldReadLabelsOfTheChartNote_whenTheTeamNamesNobody() throws Exception {
             team();
             note("<unotes>Family Physician: Dr. FAKE Note, P: 555-0142, F: , Pharmacy: FAKE Drugs</unotes>");

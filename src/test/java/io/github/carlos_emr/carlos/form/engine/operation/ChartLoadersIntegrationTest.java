@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.BilledServiceLoader.Bil
 import java.sql.DriverManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -183,15 +184,44 @@ class ChartLoadersIntegrationTest {
         assertThat(new BilledServiceLoader(source).read(PATIENT, List.of())).isEmpty();
     }
 
-    /** The original page reads only the old relations, in which an Ontario claim never is. */
-    @Test
-    void shouldFindFluShot_inAnOntarioClaim() {
-        assumeTrue(has("billing_on_item"), "Only the schema of Ontario has these claims");
-        sql.update("INSERT INTO billing_on_cheader1 (id, header_id, demographic_no, provider_no, billing_date, status) VALUES (987301, 0, ?, '101', '2025-10-20', 'B'), (987302, 0, ?, '101', '2025-10-21', 'B')",
-                PATIENT, OTHER);
-        sql.update("INSERT INTO billing_on_item (ch1_id, service_code, service_date, status) VALUES (987301, 'G590A', '2025-10-20', 'B'), (987301, 'A007A', '2025-10-20', 'B'), (987302, 'G591A', '2025-10-21', 'B')");
+    private void oldClaim(int number, int patient, String code, String date, String status) {
+        sql.update("INSERT INTO billing (billing_no, demographic_no, billing_date, status) VALUES (?, ?, ?, ?)", number, patient, date, status);
+        sql.update("INSERT INTO billingdetail (billing_no, service_code, status) VALUES (?, ?, ?)", number, code, status);
+    }
 
-        assertThat(sql.queryForObject("SELECT COUNT(*) FROM billing b JOIN billingdetail d ON d.billing_no = b.billing_no WHERE b.demographic_no = ? AND d.service_code = 'G590A'", Integer.class, PATIENT)).isZero();
-        assertThat(new BilledServiceLoader(source).read(PATIENT, List.of("G590A", "G591A"))).containsExactly(new Billed("G590A", LocalDate.of(2025, 10, 20)));
+    /** The claim has a later day than its item: the day of the service counts. */
+    private void newClaim(int number, int patient, String code, String date, String status, String itemStatus) {
+        sql.update("INSERT INTO billing_on_cheader1 (id, header_id, demographic_no, provider_no, billing_date, status) VALUES (?, 0, ?, '101', DATE_ADD(?, INTERVAL 2 DAY), ?)", number, patient, date, status);
+        sql.update("INSERT INTO billing_on_item (ch1_id, service_code, service_date, status) VALUES (?, ?, ?, ?)", number, code, date, itemStatus);
+    }
+
+    private List<Object> fluShots() throws Exception {
+        var fixture = new OperationFixture();
+        var context = new OperationContext(fixture.user, "example", PATIENT, null, OperationFixture.TODAY, ZoneId.systemDefault(), null, null);
+        return new BillingServicesOperation(fixture.security, new BilledServiceLoader(source)).execute(context, Map.of("codes", List.of("G590A", "G591A")))
+                .rows().stream().map(row -> row.get("date")).toList();
+    }
+
+    /** The original page reads only the old relations. The page for flu shots still writes there, every other claim of Ontario is in the new ones. */
+    @Test
+    void shouldFindFluShots_ofOldAndNewClaims() throws Exception {
+        assumeTrue(has("billing_on_item"), "Only the schema of Ontario has the new claims");
+        newClaim(987_301, OTHER, "G590A", "2026-12-01", "B", "B");
+        newClaim(987_302, PATIENT, "A007A", "2026-12-02", "B", "B");
+        assertThat(fluShots()).as("nothing billed for this patient").isEmpty();
+
+        oldClaim(987_303, PATIENT, "G590A", "2025-10-01", "O");
+        assertThat(fluShots()).as("only old").containsExactly(LocalDate.of(2025, 10, 1));
+
+        newClaim(987_304, PATIENT, "G590A", "2026-11-01", "D", "B");
+        newClaim(987_305, PATIENT, "G591A", "2026-11-02", "B", "D");
+        oldClaim(987_306, PATIENT, "G591A", "2026-11-03", "D");
+        assertThat(fluShots()).as("deleted claims and items").containsExactly(LocalDate.of(2025, 10, 1));
+
+        newClaim(987_307, PATIENT, "G591A", "2026-10-20", "B", "B");
+        assertThat(fluShots()).as("both, the later one first").containsExactly(LocalDate.of(2026, 10, 20), LocalDate.of(2025, 10, 1));
+
+        sql.update("UPDATE billing SET status = 'D' WHERE billing_no = 987303");
+        assertThat(fluShots()).as("only new").containsExactly(LocalDate.of(2026, 10, 20));
     }
 }

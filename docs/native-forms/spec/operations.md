@@ -151,7 +151,7 @@ Laboratory reports of the patient (`kind` is `labReport`), newest first, and whi
 In: `=role: text`, `=noteName?: text`, `=notePhone?: text`, `=noteFax?: text`.
 Rows: text `name` `phone` `fax` `source`.
 
-Members of the care team who have the role, the one added last first (`source` is `team`). When the team names nobody, the labels in the note of the chart are read, as in "Role: name, P: phone, F: fax" (`source` is `note`).
+Members of the care team who have the role, the one added last first (`source` is `team`). The number of a member belongs to a provider, a specialist or an external contact, and is only looked up in that directory. A member whom it does not name gives no row. When the team names nobody, the labels in the note of the chart are read, as in "Role: name, P: phone, F: fax" (`source` is `note`).
 
 ### `directory.orderingPractitioner@1` (read, `_demographic` r)
 
@@ -174,7 +174,7 @@ Clinician in whose name a new order is made. All values describe one person. The
 In: `=codes: texts`, `since?: date`, `=limit?: decimal`.
 Rows: text `code`; date `date`.
 
-When services with one of the fee codes were billed, newest first and undated ones last. `limit` is 1 to 500, by default 100.
+When services with one of the fee codes were billed: the day of the service, or of its claim. Every place in which the provinces keep claims is read. Deleted claims and items do not count. Newest first and undated ones last. `limit` is 1 to 500, by default 100.
 
 ### `billing.claims@1` (read, `_billing` r)
 
