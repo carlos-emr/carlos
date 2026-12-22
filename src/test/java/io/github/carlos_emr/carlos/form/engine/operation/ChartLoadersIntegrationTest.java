@@ -49,7 +49,7 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
  * <p>Every test has to run in at least one province, so the class needs one run on each:</p>
  * <ul>
  *   <li>only Ontario: {@code shouldFindFluShots_ofOldAndNewClaims}</li>
- *   <li>only British Columbia: {@code shouldReadFinalResults_ofThisPatientOnly}, {@code shouldMarkReport_thatIsAlsoInAnotherChart}</li>
+ *   <li>only British Columbia: {@code shouldReadResultsWithTheirStatus_ofThisPatientOnly}, {@code shouldMarkReport_thatIsAlsoInAnotherChart}</li>
  *   <li>both: all others. {@code shouldReadBilledServices_ofEveryBillingModule} also reads the claims of its province.</li>
  * </ul>
  * <p>The history of the migrations tells the province, not the relations: when one is missing where it has to be, the test fails.</p>
@@ -158,7 +158,7 @@ class ChartLoadersIntegrationTest {
     }
 
     @Test
-    void shouldReadFinalResults_ofThisPatientOnly() {
+    void shouldReadResultsWithTheirStatus_ofThisPatientOnly() {
         assumeFalse(isOntario(), "Only British Columbia has these reports");
         report(987_001, PATIENT, "6301-6^INR^LN", "F", "2026-01-02 08:15:00", "2.4");
         report(987_002, PATIENT, "inr", "F", "2026-01-01 08:00:00", "2.1");
@@ -167,15 +167,19 @@ class ChartLoadersIntegrationTest {
         report(987_005, PATIENT, "INR^PT", "F", "2026-01-03 08:00:00", "2.3");
         report(987_006, OTHER, "X^INR", "F", "2026-01-03 08:00:00", "2.9");
         report(987_007, PATIENT, "X^INR", "F", null, "2.6");
+        report(987_008, PATIENT, "X^INR", "C", "2026-01-04 08:00:00", "2.9 corrected");
+        report(987_009, PATIENT, "X^INR", "", "2026-01-05 08:00:00", "3.1");
 
         var found = new ReportedLabResults(source).read(PATIENT, List.of("inr"));
 
-        assertThat(found).extracting(ReportedLabResults.Reported::value).containsExactly("2.6", "2.1", "2.4");
+        // The operation decides what a status means, so nothing is left out here.
+        assertThat(found).extracting(ReportedLabResults.Reported::value).containsExactly("2.6", "2.1", "2.4", "2.2", "2.9 corrected", "3.1");
+        assertThat(found).extracting(ReportedLabResults.Reported::status).containsExactly("F", "F", "F", "P", "C", "");
         assertThat(found).extracting(ReportedLabResults.Reported::shared).containsOnly(false);
-        assertThat(found.getLast()).returns(LocalDateTime.parse("2026-01-02T08:15"), ReportedLabResults.Reported::time)
+        assertThat(found.get(2)).returns(LocalDateTime.parse("2026-01-02T08:15"), ReportedLabResults.Reported::time)
                 .returns("INR", ReportedLabResults.Reported::code).returns("987001", ReportedLabResults.Reported::report).returns("ratio", ReportedLabResults.Reported::unit);
         assertThat(found.getFirst().time()).isNull();
-        assertThat(new ReportedLabResults(source).read(PATIENT, List.of("pt", "INR"))).hasSize(4);
+        assertThat(new ReportedLabResults(source).read(PATIENT, List.of("pt", "INR"))).hasSize(7);
         assertThat(new ReportedLabResults(source).read(PATIENT, List.of())).isEmpty();
     }
 

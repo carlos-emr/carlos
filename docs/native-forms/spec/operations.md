@@ -79,9 +79,9 @@ Dated readings. `order` is `newest` (default) or `oldest`. `limit` is 1 to 1000,
 ### `lab.results@1` (read, `_lab` r)
 
 In: `=codes: texts`, `since?: date`, `until?: date`, `=origin?: text`, `=numeric?: boolean`, `=onePerDay?: boolean`, `=limit?: decimal`.
-Rows: text `id` `code` `value` `unit` `range` `abnormal` `labId` `origin` `issue`; date `date`; boolean `more`.
+Rows: text `id` `code` `value` `unit` `range` `abnormal` `status` `statusText` `labId` `origin` `issue`; date `date`; boolean `more`.
 
-Final results of the named tests, oldest first. `origin` restricts to `reports` or `measurements`. `limit` is 1 to 1000, by default 200. A result that somebody has to look up in the report has an `issue` and no value: `unverified` (the report is also in another chart), `blocked`, `date`, `value` (not a number although `numeric` is asked for) or `several` (one day has different results).
+Finished results of the named tests, oldest first. `status` is `final`, `corrected` or `unknown`. Results that are pending, preliminary, not verified, partial, cancelled or wrong are left out. Several laboratories file no status: the value is then given with `unknown`. `origin` restricts to `reports` or `measurements`. `limit` is 1 to 1000, by default 200. A result that somebody has to look up in the report has an `issue` and no value: `unverified` (the report is also in another chart), `blocked`, `status` (its status is not known, `statusText` has the stored text), `date`, `value` (not a number although `numeric` is asked for) or `several` (one day has different results).
 
 ### `medication.list@1` (read, `_rx` r)
 
