@@ -935,7 +935,7 @@
                                     <option value="Forceps" <%=props.getProperty("Section4DeliveryType", "").equals("Forceps") ? "selected" : ""%>>
                                         Forceps
                                     </option>
-                                    <option value="Vacuum and Forceps" <%=props.getProperty("Section4DeliveryType", "Vacuum and Forceps").equals("") ? "selected" : ""%>>
+                                    <option value="Vacuum and Forceps" <%=props.getProperty("Section4DeliveryType", "").equals("Vacuum and Forceps") ? "selected" : ""%>>
                                         Vacuum and Forceps
                                     </option>
                                     <option value="Forceps Trial and C-section" <%=props.getProperty("Section4DeliveryType", "").equals("Forceps Trial and C-section") ? "selected" : ""%>>

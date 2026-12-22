@@ -1028,7 +1028,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType1" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType1", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -1077,7 +1077,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType2" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType2", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -1126,7 +1126,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType3" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType3", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -1173,7 +1173,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType4" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType4", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -1220,7 +1220,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType5" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType5", "")) %>" @oscar.formDB/>
                 </td>
 

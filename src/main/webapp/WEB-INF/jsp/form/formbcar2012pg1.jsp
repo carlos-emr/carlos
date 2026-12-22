@@ -1469,7 +1469,7 @@
 
                 <td><input type="text" name="pg1_deliType1" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType1", "")) %>" @oscar.formDB/>
                 </td>
 

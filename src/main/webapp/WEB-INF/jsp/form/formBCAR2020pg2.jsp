@@ -74,6 +74,15 @@
 
     FrmBCAR2020Record rec = (FrmBCAR2020Record) (new FrmRecordFactory()).factory(formClass);
     Properties props = rec.getFormRecord(LoggedInInfo.getLoggedInInfoFromSession(request), demoNo, formId, pageNo);
+
+    // The setting fills the box only while no hospital is stored. An earlier version of this page wrote a missing setting as the
+    // word "null" into the record: that is not the name of a hospital.
+    String referralHospital = props.getProperty("t_plannedBirthReferralHospital", "");
+    if (referralHospital.isEmpty()) {
+        referralHospital = CarlosProperties.getInstance().getProperty("BCAR_hospital", "");
+    } else if ("null".equals(referralHospital)) {
+        referralHospital = "";
+    }
 %>
 <!DOCTYPE HTML>
 <html>
@@ -263,7 +272,7 @@
                                     <td style="border-left: 1px solid black;border-right: 1px solid black;">
                                         <input type="text" name="t_plannedBirthReferralHospital" class="text-style"
                                                size="60" maxlength="150"
-                                               value="<%= UtilMisc.htmlEscape(props.getProperty("t_plannedBirthReferralHospital", "")) == null || UtilMisc.htmlEscape(props.getProperty("t_plannedBirthReferralHospital", "")) == "" ? CarlosProperties.getInstance().getProperty("BCAR_hospital") : ""  %>"/>
+                                               value="<carlos:encode value='<%= referralHospital %>' context="htmlAttribute"/>"/>
                                     </td>
                                 </tr>
                                 <tr>
