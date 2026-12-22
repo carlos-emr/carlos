@@ -637,7 +637,7 @@ class MeasurementOperationsTest {
         laboratory("1 3.0 2026-01-03T08:00 P 400 1", "2 4.1 2026-02-03T08:00 F 500 4", "3 4.1 2026-02-03T08:00 W 501 5", "4 5.0 2026-02-04T08:00 D 502 6", "5 9.9 - D 503 7");
         assertThat(latest.execute(fixture.reading(), LDL)).satisfies(result -> {
             assertThat(values(result)).containsExactly("3.0");
-            assertThat(told(result)).isEqualTo("LDL 3.0 from 2026-01-03: This laboratory result is not final (\"preliminary\"). Not offered: a result from 2026-02-04 (the laboratory marked it as"
+            assertThat(told(result)).isEqualTo("LDL 3.0 from 2026-01-03: This laboratory result is not final (\"preliminary\"). Also in the chart, but not offered: a result from 2026-02-04 (the laboratory marked it as"
                     + " \"deleted\"), a result from 2026-02-03 (the laboratory marked it as \"wrong\"), 4.1 from 2026-02-03 (the laboratory later marked it as \"wrong\").");
         });
         laboratory("1 9.9 - D 503 7");
