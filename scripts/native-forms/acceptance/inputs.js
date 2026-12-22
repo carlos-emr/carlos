@@ -64,7 +64,8 @@ function numberFor(control, scenario, column, size, {scale: places}) {
     const whole = /int\b/.test(column || '');
     let value;
     if (places) return scenario === 'zero' ? (0).toFixed(places) : (scenario === 'limits' ? 9999.9 : 10 + control.order % 90 + 0.5).toFixed(places);
-    if (scenario === 'zero') value = control.order % 2 ? '' : '0';
+    // Where a page calculates with a number, a blank beside a zero is a case of its own; `blank` covers blanks.
+    if (scenario === 'zero') value = control.order % 2 && !control.isNumber ? '' : '0';
     else if (control.max !== undefined) value = String(scenario === 'limits' ? control.max : control.min + (1 + control.order) % (control.max - control.min + 1));
     else if (scenario === 'limits' && /^tinyint/.test(column || '')) value = '127';
     else if (scenario === 'limits' && whole) value = '9'.repeat(Math.min(Number(digits) || 4, 9, size));
@@ -110,9 +111,10 @@ function scenariosFor(controls, columnsOf = () => []) {
  */
 function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
     if (scenario === 'blank') return {};
+    const demandsNumber = c => c.isNumber || rules.numbers && new RegExp(`^(?:${rules.numbers})$`).test(c.name);
     if (scenario === 'too-long') {
-        const lengths = controls.map(c => [c, !c.isNumber && !kinds[c.key] && overflow(c, columnsOf(c.name))]).filter(([, length]) => length);
-        return Object.fromEntries(lengths.map(([c, length]) => [c.key, (`${code(c.name, scenario)} FAKE ${c.name} ` + '0123456789'.repeat(30)).slice(0, length + 15)]));
+        const lengths = controls.map(c => [c, !demandsNumber(c) && !kinds[c.key] && overflow(c, columnsOf(c.name))]).filter(([, length]) => length);
+        return Object.assign(planInputs(controls, 'first', columnsOf, kinds, rules), Object.fromEntries(lengths.map(([c, length]) => [c.key, (`${code(c.name, scenario)} FAKE ${c.name} ` + '0123456789'.repeat(30)).slice(0, length + 15)])));
     }
     const plan = {}, step = SCENARIOS.indexOf(scenario) - 1;
     const option = scenario.startsWith('option-') ? Number(scenario.slice(7)) - 1 : step;
@@ -129,7 +131,7 @@ function planInputs(controls, scenario, columnsOf, kinds = {}, rules = {}) {
             if (control.options.length) plan[control.key] = control.options[option % control.options.length].value;
         } else if (option === step && (!control.readOnly || control.dateFormat)) {
             const types = columnsOf(control.name), size = capacity(control, types.map(columnLength));
-            const kind = kinds[control.key] || (control.isNumber || rules.numbers && new RegExp(`^(?:${rules.numbers})$`).test(control.name) ? 'number' : kindOf(control, types[0]));
+            const kind = kinds[control.key] || (demandsNumber(control) ? 'number' : kindOf(control, types[0]));
             plan[control.key] = kind === 'skip' ? '' : kind === 'date' ? dateFor(control, scenario, rules.datesRequired) :
                 kind === 'number' ? numberFor(control, scenario, types[0], size, rules) : textFor(control, scenario, size);
         }
