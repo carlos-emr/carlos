@@ -28,6 +28,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Item;
@@ -149,8 +150,8 @@ class MappedStoreIntegrationTest {
                 new StoredRecord.Undisplayed("x_blob", null, "[2 bytes]"), new StoredRecord.Undisplayed("x_bits", null, "21"));
         assertThat(undisplayed).extracting(StoredRecord.Undisplayed::column).doesNotContain("x_required", "w_int", "provider_no", "ID");
         // A package cannot hide what is stored.
-        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_hidden", "FAKE hidden", "FAKE hidden"));
-        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_zero", null, "0000-00-00 00:00:00", true));
+        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_hidden", "FAKE hidden", "FAKE hidden", false, KeptGroup.DETAILS));
+        assertThat(undisplayed).contains(new StoredRecord.Undisplayed("x_zero", null, "0000-00-00 00:00:00", true, KeptGroup.ANSWERS));
     }
 
     @Test
@@ -451,7 +452,7 @@ class MappedStoreIntegrationTest {
         database.tables.forget();
         int id = legacyShape(PATIENT);
         database.sql("UPDATE formFakeShapes SET formEdited = formEdited, x_score = 0, x_box = 0, x_declared = 0 WHERE ID = ?", id);
-        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/retained/-", "{'column':'x_declared','label':'Box','disclose':true,'default':'0'}"), directory);
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/retained/-", "{'column':'x_declared','label':'Box','default':'0'}"), directory);
 
         assertThat(read(plan, id).undisplayed()).filteredOn(value -> value.column().startsWith("x_"))
                 .containsExactly(new StoredRecord.Undisplayed("x_score", null, "0"), new StoredRecord.Undisplayed("x_box", null, "0"));
@@ -468,15 +469,15 @@ class MappedStoreIntegrationTest {
         int id = legacyShape(PATIENT);
         database.sql("SET STATEMENT sql_mode='ALLOW_INVALID_DATES' FOR UPDATE formFakeShapes SET formEdited = formEdited, x_seen = '0000-00-00', x_moment = '0000-00-00 00:00:00', "
                 + "x_odd = '2020-02-31', x_fine = '2020-02-29' WHERE ID = ?", id);
-        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/retained/-", "{'column':'x_day','label':'Day','disclose':true,'default':'0000-00-00'}")
-                .set("storage", "/retained/-", "{'column':'x_time','label':'Time','disclose':true,'default':'0000-00-00 00:00:00'}"), directory);
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/retained/-", "{'column':'x_day','label':'Day','default':'0000-00-00'}")
+                .set("storage", "/retained/-", "{'column':'x_time','label':'Time','default':'0000-00-00 00:00:00'}"), directory);
 
-        assertThat(read(plan, id).undisplayed()).filteredOn(value -> value.column().startsWith("x_")).containsExactly(new StoredRecord.Undisplayed("x_seen", null, "0000-00-00", true),
-                new StoredRecord.Undisplayed("x_moment", null, "0000-00-00 00:00:00", true), new StoredRecord.Undisplayed("x_odd", null, "2020-02-31", true),
+        assertThat(read(plan, id).undisplayed()).filteredOn(value -> value.column().startsWith("x_")).containsExactly(new StoredRecord.Undisplayed("x_seen", null, "0000-00-00", true, KeptGroup.ANSWERS),
+                new StoredRecord.Undisplayed("x_moment", null, "0000-00-00 00:00:00", true, KeptGroup.ANSWERS), new StoredRecord.Undisplayed("x_odd", null, "2020-02-31", true, KeptGroup.ANSWERS),
                 new StoredRecord.Undisplayed("x_fine", null, "2020-02-29"));
         // The same columns without a declaration.
-        assertThat(read(SamplePackage.plan("shape-map"), id).undisplayed()).contains(new StoredRecord.Undisplayed("x_day", null, "0000-00-00", true),
-                new StoredRecord.Undisplayed("x_time", null, "0000-00-00 00:00:00", true));
+        assertThat(read(SamplePackage.plan("shape-map"), id).undisplayed()).contains(new StoredRecord.Undisplayed("x_day", null, "0000-00-00", true, KeptGroup.ANSWERS),
+                new StoredRecord.Undisplayed("x_time", null, "0000-00-00 00:00:00", true, KeptGroup.ANSWERS));
     }
 
     @Test

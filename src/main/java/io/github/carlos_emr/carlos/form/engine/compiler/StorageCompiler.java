@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import io.github.carlos_emr.carlos.form.engine.plan.Question.Type;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage;
@@ -209,7 +210,7 @@ final class StorageCompiler {
             boolean owned = owners.getOrDefault(name, List.of()).stream()
                     .anyMatch(field -> field.sources().isEmpty() || sources.isEmpty() || !Collections.disjoint(field.sources(), sources));
             if (reserved.contains(name) || owned) throw column.at("column").error(Code.REFERENCE, "\"" + name + "\" has another purpose already");
-            result.add(new Retained(name, check.message(column.at("label"), check.scope()), column.flag("disclose", false), sources, column.text("default", null)));
+            result.add(new Retained(name, check.message(column.at("label"), check.scope()), KeptGroup.of(column.node()), sources, column.text("default", null)));
         }
         return List.copyOf(result);
     }

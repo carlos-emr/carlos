@@ -68,6 +68,15 @@ The snapshot is the clinical record; answers are derived from it in the same tra
 
 **Mapped** (`append`): every revision inserts a complete new row and its child rows in the existing relations, so all existing readers continue to work. The interpreter reads the live column list, copies every column of the locked base row byte for byte, replaces only the columns of edited answers, `columns`, `record.author` and `record.edited`, inserts, and compares. **Continued** (`frozen`): the source relation is never written. The first edit of a source record starts an instance with that source record as its origin; new identifiers continue above the high-water mark, and history shows both as one list.
 
+**Nothing that is stored is hidden.** A stored value has no visible place if its column has no question, its question belongs to another shape of the source, or the control of its question is `hidden`. Such a value is listed with the record on the page, on paper and in the export when it holds something: it is not NULL or blank and differs from the `default` that the package declares for the column. A package gives a column its label and default under `storage.retained`, and chooses the list:
+
+| `group` in `storage.retained[]`, or in `layout.controls.<id>` with the control `hidden` | Shown |
+|---|---|
+| `answers`, also when the key is missing | With the record |
+| `details` | Folded on the page and last on paper: values that only repeat patient, clinic, clinician or technical details |
+
+A column that the package does not name at all is in `answers` under its own name.
+
 A package names a source key. The key of a relation that already exists is its table name, because the migration registers every form table of the site under that name; the inventory refuses a second key for rows that a source already has, and says which key to use. The relation and its identifying columns come from `native_form_source`, are checked against `information_schema`, and only then quoted. A column name from a package is used only if the granted relation has a column with exactly that name.
 
 ## HTTP
@@ -108,7 +117,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
  "links": {"name": {"url": "", "width": 800, "height": 600}},
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": ""}],
- "undisplayed": [{"label": "", "text": ""}],
+ "undisplayed": [{"label": "", "text": "", "group": "answers"}],
  "notices": [{"severity": "info", "text": ""}],
  "draft": null, "messages": {}, "clinic": {"today": "2026-01-31", "timeZone": "America/Toronto"}}
 ```

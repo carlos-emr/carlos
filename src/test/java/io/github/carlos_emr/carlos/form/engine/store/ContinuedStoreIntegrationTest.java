@@ -29,6 +29,7 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.SamplePackage;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
 import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal.Code;
 import java.nio.file.Path;
@@ -145,7 +146,7 @@ class ContinuedStoreIntegrationTest {
         // The columns were there when the record was opened. A column that comes later is a change of the record and is refused.
         database.tables.forget();
         plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/backend", "'continued'")
-                .set("storage", "/retained/-", "{'column':'x_hidden','label':'Hidden','disclose':false}"), directory.resolve("hidden"));
+                .set("storage", "/retained/-", "{'column':'x_hidden','label':'Hidden','group':'details'}"), directory.resolve("hidden"));
 
         var first = save(read(old), Map.of("remark", Answer.of("edited")), NOW);
         var second = save(first, Map.of("remark", Answer.of("again")), NOW.plusDays(1));
@@ -161,6 +162,7 @@ class ContinuedStoreIntegrationTest {
             assertThat(kept).containsEntry("cells[9, 9, 9]", "FAKE far").containsEntry("cells[1, 1, 1]", "one+two").containsEntry("marks[gone]", "1");
             assertThat(record.answers().values()).containsEntry("edgeTop", new Answer(State.UNREPRESENTED, "one | two"));
             assertThat(record.undisplayed()).extracting(StoredRecord.Undisplayed::text).containsExactlyInAnyOrder("FAKE old", "FAKE hidden ", "0", "[2 bytes]", "0000-00-00", "1", "FAKE far");
+            assertThat(record.undisplayed()).filteredOn(value -> value.group() == KeptGroup.DETAILS).containsExactly(new StoredRecord.Undisplayed("x_hidden", "Hidden", "FAKE hidden ", false, KeptGroup.DETAILS));
         }
     }
 

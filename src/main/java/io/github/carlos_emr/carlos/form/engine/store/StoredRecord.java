@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.store;
 
+import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -71,10 +72,11 @@ public record StoredRecord(RecordRef ref, int demographicNo, String author, Loca
      * @param column identifies it for an administrator
      * @param label null when the package has no wording for it
      * @param noDate a date column holds a text that is no date. The clinician has to read that no valid date is stored, together with the text
+     * @param group list in which the page, the paper and the export show it
      */
-    public record Undisplayed(String column, String label, String text, boolean noDate) {
+    public record Undisplayed(String column, String label, String text, boolean noDate, KeptGroup group) {
         public Undisplayed(String column, String label, String text) {
-            this(column, label, text, false);
+            this(column, label, text, false, KeptGroup.ANSWERS);
         }
 
         @Override
