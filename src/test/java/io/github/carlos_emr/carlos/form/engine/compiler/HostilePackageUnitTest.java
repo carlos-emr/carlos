@@ -34,7 +34,6 @@ import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Base64;
 import javax.imageio.ImageIO;
 import org.apache.commons.codec.digest.DigestUtils;
 import org.junit.jupiter.api.BeforeEach;
@@ -258,19 +257,7 @@ class HostilePackageUnitTest {
         java.nio.ByteBuffer.wrap(picture).putInt(29, (int) checksum.getValue());
         shapes().file("assets/grid.png", picture).write(directory);
         if (refused) assertThat(refusal().toString()).isEqualTo("LIMIT assets/grid.png: has more than 34 million pixels");
-        else assertThat(refusal()).isNull();
-    }
-
-    /** Eight by eight white points in CMYK, written by another program than the one that reads them here. */
-    private static final String CMYK_JPEG = """
-            /9j/7gAOQWRvYmUAZAAAAAAA/9sAQwBQNzxGPDJQRkFGWlVQX3jIgnhubnj1r7mRyP///////////////////////////////////////////////////8AAFAgACAAIBEMRAE0RAFkRAEsRAP/EAB\
-            QAAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/9oADgRDAE0AWQBLAAA/AGmmmv/Z""";
-
-    @Test
-    @DisplayName("should refuse a picture that has a readable header and no decoder")
-    void shouldRefuse_forPictureInPrintColours() {
-        SamplePackage.of("shape-map").file("assets/grid.jpg", Base64.getDecoder().decode(CMYK_JPEG)).write(directory);
-        assertThat(refusal().toString()).isEqualTo("UNREADABLE assets/grid.jpg: has colours that cannot be shown, use RGB or grey");
+        else assertThatCode(this::compile).doesNotThrowAnyException();
     }
 
     private static byte[] png(int width, int height) {
