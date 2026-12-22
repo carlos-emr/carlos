@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const {readFileSync} = require('node:fs');
 const path = require('node:path');
-const {before, describe, it} = require('node:test');
+const {afterEach, before, describe, it} = require('node:test');
 
 const MODULES = path.join(__dirname, '../src/main/webapp/js/native-form/');
 let model;
@@ -12,7 +12,7 @@ let messages;
 before(async () => { [model, plot, messages] = await Promise.all(['model', 'plot', 'messages'].map(name => import(MODULES + name + '.js'))); });
 
 /** Page data of an invented form; questions are given as {id: type} or {id: {type, …}}. */
-function open({questions = {}, groups = {}, values = {}, rows = {}, initial, controls = {}, pages = [{id: 'p'}], behaviour = {}, results = {}, record, facts = {}, types = {}, waiting, unavailable, outdated, token = 'token-0'}) {
+function open({questions = {}, groups = {}, values = {}, rows = {}, initial, controls = {}, pages = [{id: 'p'}], behaviour = {}, results = {}, record, facts = {}, types = {}, waiting, unavailable, outdated, clinic = {}, token = 'token-0'}) {
     const all = {};
     const add = (id, question, group = null) => { all[id] = {text: 'Question ' + id, page: 'p', options: [], maxLength: null, group, ...typeof question === 'string' ? {type: question} : question}; };
     for (const [id, question] of Object.entries(questions)) add(id, question);
@@ -21,7 +21,7 @@ function open({questions = {}, groups = {}, values = {}, rows = {}, initial, con
         return [id, {text: id, page: 'p', items: Object.keys(items), min: 0, max: 3, ...more}];
     }));
     return new model.FormModel({view: 'edit', form: {language: 'en'}, record: {id: '9', isNew: false, isReadOnly: false, ...record}, editor: {token}, questions: all, groups: made,
-        layout: {controls, pages}, answers: {values, rows}, initial, waiting, behaviour, results, facts, types, unavailable, outdated, parameters: {}, clinic: {timeZone: 'America/Toronto'}});
+        layout: {controls, pages}, answers: {values, rows}, initial, waiting, behaviour, results, facts, types, unavailable, outdated, parameters: {}, clinic: {timeZone: 'America/Toronto', ...clinic}});
 }
 
 const VALUE = text => ['VALUE', text];
@@ -937,5 +937,51 @@ describe('the points of a plot', () => {
         const corner = [['2026-02-01', 0], ['2026-04-01', 0], ['2026-04-01', 50], ['2026-02-01', 50]];
         assert.deepEqual(pointsOf(form, day, shared.y, series, [{area: corner}]).map(({at}) => at), [null, [100, 300]], 'an area of a date axis has days for corners');
         assert.deepEqual(pointsOf(form, shared.x, shared.y, series).map(({at}) => at), [null, null], 'a day has no place among numbers');
+    });
+});
+
+describe('the clock of the clinic', () => {
+    const HOUR = 60 * 60 * 1000;
+    const real = Date.now;
+    afterEach(() => { Date.now = real; });
+    /** A form opened on 21 December at 23:30 in Toronto, looked at after some hours. The clock of the computer says something else. */
+    const after = (hours, clinic) => {
+        let clock = Date.UTC(2031, 0, 5, 3);
+        Date.now = () => clock;
+        const form = open({questions: {day: 'date', passed: {type: 'decimal', readOnly: true}}, record: {isNew: true}, facts: {today: '2026-12-21'}, types: {facts: {today: 'date'}},
+            clinic: {today: '2026-12-21', now: '2026-12-22T04:30:00Z', ...clinic},
+            behaviour: {calculations: [{item: 'passed', value: {days: [{item: 'day'}, {fact: 'today'}]}}],
+                checks: [{id: 'notLater', on: ['save'], severity: 'error', valid: {le: [{item: 'day'}, {fact: 'today'}]}, items: ['day'], message: 'Not later than today.'}]}});
+        clock += hours * HOUR;
+        return form;
+    };
+
+    it('is that of the server at the opening and what has passed since, in the time zone of the clinic', () => {
+        assert.deepEqual([0, 0.4, 0.5, 24, 24.5, 24 * 11].map(hours => after(hours).today), ['2026-12-21', '2026-12-21', '2026-12-22', '2026-12-22', '2026-12-23', '2027-01-01']);
+        assert.equal(after(0, {timeZone: 'America/Regina'}).moment['now.time'], '22:30');
+        assert.equal(after(1).moment['now.time'], '00:30');
+    });
+
+    it('never goes back to a day before the opening', () => {
+        assert.equal(after(-100).today, '2026-12-21');
+        assert.equal(after(0, {now: '2026-12-21T04:59:59Z'}).today, '2026-12-21');
+    });
+
+    it('stands still where the page does not know the time of the server, and is refused at the opening when nobody can read it', () => {
+        const form = after(48, {now: undefined});
+        assert.equal(form.today, '2026-12-21');
+        assert.equal(form.value({eq: [{fact: 'today'}, {date: [2026, 12, 21]}]}, {moment: form.moment}), true);
+        assert.throws(() => after(0, {now: 'soon'}), /Unknown time soon/);
+    });
+
+    it('moves for a check, and not for a calculation', () => {
+        const look = hours => {
+            const form = after(hours);
+            enter(form, 'day', '2026-12-22');
+            return [kinds(form, ['save']), shown(form, 'passed')];
+        };
+        const [, passed] = look(0);
+        assert.match(passed, /^-?1$/);
+        assert.deepEqual([look(0), look(1)], [[['check notLater'], passed], [[], passed]]);
     });
 });

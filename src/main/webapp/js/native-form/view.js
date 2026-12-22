@@ -127,7 +127,6 @@ export class FormView {
         this.data = data;
         this.model = model;
         this.main = main;
-        this.today = data.clinic?.today;
         this.layout = known(data.layout, LAYOUT, 'layout');
         this.sheetOptions = known(this.layout.sheet, ['style', 'print', 'look'], 'sheet');
         this.look = this.sheetOptions.look ?? 'carlos';
@@ -741,9 +740,9 @@ export class FormView {
     }
 
     /** Text of a finding of the model for people. */
-    textOf({kind, message, text, params, row, cells, submission, reason}) {
+    textOf({kind, message, text, params, row, cells, submission, moment, reason}) {
         if (kind === 'invalid') return text;
-        if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission});
+        if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission, moment});
         if (kind === 'stale') return say(isRecorded(cells[0].answer) ? 'problem.stale' : 'problem.uncalculated',
             {question: this.nameOf(cells[0]), value: answerText(cells[0], cells[0].answer)});
         if (kind === 'unknown' || kind === 'unchecked') {

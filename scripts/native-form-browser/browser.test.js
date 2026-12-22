@@ -1985,6 +1985,43 @@ describe('chart information that arrives after the opening', () => {
     });
 });
 
+describe('the day of the clinic in a window that stays open past midnight', () => {
+    const later = (page, hours) => page.evaluate(ms => {
+        const now = Date.now;
+        Date.now = () => now() + ms;
+    }, hours * 60 * 60 * 1000);
+
+    it('is the day of the moment in a command, in the calendar and in a check, and the day of the opening on the page', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, facts: {today: '2026-12-21'}, clinic: {today: '2026-12-21', now: '2026-12-22T04:30:00Z', timeZone: 'America/Toronto'}});
+        const {behaviour, layout} = data;
+        const today = {fact: 'today'};
+        behaviour.commands.stamp = {arguments: {target: 'item'}, steps: [{do: 'assign', assign: [{item: {var: 'target'}, value: today}]}]};
+        behaviour.events.push({on: 'doubleClick', items: ['flownOn'], command: {name: 'stamp', with: {target: 'flownOn'}}});
+        behaviour.checks = [{id: 'notLater', on: ['save'], severity: 'error', valid: {le: [{item: 'flownOn'}, today]}, items: ['flownOn'],
+            message: {value: {concat: ['FAKE Not after ', {format: [today, 'yyyy-MM-dd']}]}}}];
+        layout.pages[0].items.push({kind: 'element', tag: 'p', region: 'opened', items: ['Opened on ', {kind: 'value', value: {format: [today, 'yyyy-MM-dd']}}]});
+        const page = await openData(data, {assets: directory('kite-club')});
+        const flown = field(page, 'flownOn');
+        await flown.dblclick();
+        await eventualValue(page, 'flownOn', '12-21-2026');
+        await fill(page, {flownOn: '12-22-2026'});
+        await button(page, 'Save').click();
+        await page.getByText('FAKE Not after 2026-12-21').first().waitFor();
+        assert.equal(backend.bodies('nativeSave').length, 0);
+        await later(page, 1);
+        await button(page, 'Save').click();
+        await saved(page);
+        await later(page, 24);
+        await flown.dblclick();
+        await eventualValue(page, 'flownOn', '12-23-2026');
+        await fill(page, {flownOn: ''});
+        await button(page, 'Choose a date: Flown on').click();
+        await dialog(page).getByRole('button', {name: 'Today'}).click();
+        await eventualValue(page, 'flownOn', '12-23-2026');
+        assert.equal(await page.locator('p', {hasText: 'Opened on 2026-12-21'}).count(), 1, 'the page itself keeps its day');
+    });
+});
+
 describe('chart information that is not available', () => {
     // The server answers with the words of the operation.
     const DENIED = {state: 'denied', rows: [], message: 'The drag cannot be read.'};
