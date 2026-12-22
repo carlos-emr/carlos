@@ -28,7 +28,7 @@ const checks = require('./native-forms/acceptance/checks');
 const evidence = require('./native-forms/acceptance/evidence');
 const inputs = require('./native-forms/acceptance/inputs');
 const {parseRows, identifier} = require('./native-forms/acceptance/database');
-const {parseWords, compareWords, withoutHostLine, otherOrder} = require('./native-forms/acceptance/outputs');
+const {parseWords, compareWords, hostText, otherOrder} = require('./native-forms/acceptance/outputs');
 const {compare, settingsUnderTest} = require('./native-forms/acceptance/compare');
 const {comparePages} = require('./native-forms/acceptance/measure');
 const {expectedCases, select} = require('./native-forms/acceptance/run');
@@ -161,10 +161,22 @@ test('every box with a column of limited length gets a longer text, with the req
     assert.ok(!inputs.scenariosFor([control()], () => ['text']).includes('too-long'));
 });
 
-test('the closing line of the program is no answer of a form, and another order of words is reported', () => {
+test('text of the program around a form is told apart from the form, and its absence is reported', () => {
+    const page = (text, number = 1) => text.split(' ').map((text, i) => ({page: number, x: i, y: 0, text})), statement = 'Personal Health Information: CONFIDENTIAL';
+    const browser = text => { const {words, host} = hostText(page(text), {kind: 'browser print', pages: 1, statement}); return [words.map(w => w.text).join(' '), host]; };
+    assert.deepEqual(browser(`Weight 12 ${statement} END/FIN`), ['Weight 12', 'complete']);
+    assert.deepEqual(browser(`Weight 12 ${statement} END OF PRINTED DOCUMENT`), ['Weight 12', 'complete']);
+    assert.deepEqual(browser('Weight 12 END/FIN'), ['Weight 12', 'closing line']);
+    assert.deepEqual(browser('Weight 12'), ['Weight 12', 'none']);
+    const pdf = (...texts) => { const {words, host} = hostText(texts.flatMap((text, i) => page(text, i + 1)), {kind: 'program PDF', pages: texts.length, statement}); return [words.map(w => w.text).join(' '), host]; };
+    assert.deepEqual(pdf(`Weight Page 1 of 2 ${statement}`, `Height Page 2 of 2 ${statement}`), ['Weight Height', 'complete']);
+    assert.deepEqual(pdf(`Weight Page 1 of 2 ${statement}`, 'Height Page 2 of 2'), ['Weight Height', 'statement on 1 and number on 2 of 2 pages']);
+    assert.deepEqual(pdf(`Weight Page 1 of 1 Created by: OSCAR The EMR www.example.org 2026-12-22 ${statement}`), ['Weight', 'complete']);
+    assert.deepEqual(pdf('Weight'), ['Weight', 'none']);
+});
+
+test('another order of the same words is reported', () => {
     const page = text => text.split(' ').map((text, i) => ({page: 1, x: i, y: 0, text}));
-    assert.deepEqual(withoutHostLine(page('Weight 12 END/FIN')), {words: page('Weight 12'), hostLine: 'END/FIN'});
-    assert.equal(withoutHostLine(page('Weight END OF PRINTED DOCUMENT')).words.length, 1);
     assert.equal(otherOrder(page('Weight 12 Height 80'), page('Weight 12 Height 80')), null);
     assert.equal(otherOrder(page('Weight 12 Height 80'), page('Weight 80 Height 12')).at, 1);
 });

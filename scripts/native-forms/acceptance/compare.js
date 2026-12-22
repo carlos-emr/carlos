@@ -39,7 +39,6 @@ function settingsUnderTest(a, b) {
     return [...new Set([...Object.keys(a.settings), ...Object.keys(b.settings)])].filter(name => a.settings[name] !== b.settings[name]);
 }
 
-/** Findings of two inventories: controls, types, options and starting values that differ. */
 /** Controls that were given another answer in the second program, which says nothing about the programs. */
 function otherInputs(a, b) {
     return Object.entries(a.pages || {}).flatMap(([page, {inputs: x = {}}]) => {
@@ -48,6 +47,7 @@ function otherInputs(a, b) {
     });
 }
 
+/** Findings of two inventories: controls, types, options and starting values that differ. */
 function compareInventories(a, b) {
     const findings = [];
     for (const page of new Set([...Object.keys(a.pages), ...Object.keys(b.pages)])) {
@@ -69,7 +69,9 @@ function compareInventories(a, b) {
 }
 
 function comparePrints(a, b, folders) {
-    const findings = [], prints = [], hostLines = [];
+    const findings = [], prints = [], host = [];
+    // Evidence made before the text was recorded names only the version of the statement.
+    const statement = [a, b].map(e => e.settings?.confidentialityStatement).find(text => / /.test(text || ''));
     const list = e => new Map((e.prints || []).map(p => [`${p.page} ${p.button} ${(e.prints || []).filter(q => q.page === p.page && q.button === p.button).indexOf(p)}`, p]));
     const [left, right] = [list(a), list(b)];
     for (const key of new Set([...left.keys(), ...right.keys()])) {
@@ -79,15 +81,16 @@ function comparePrints(a, b, folders) {
         if (!x.wordFile || !y.wordFile) { if (x.kind !== y.kind) add('kind', x.kind, y.kind); continue; }
         prints.push([x, y]);
         if (x.pageCount !== y.pageCount) add('pages', x.pageCount, y.pageCount);
-        const [p, q] = [x, y].map((e, i) => outputs.withoutHostLine(load(path.join(folders[i], e.wordFile))));
-        if (p.hostLine !== q.hostLine) hostLines.push({page: x.page, control: x.button, lines: [p.hostLine, q.hostLine]});
+        const [p, q] = [x, y].map((e, i) => outputs.hostText(load(path.join(folders[i], e.wordFile)), {kind: e.kind, pages: e.pageCount, statement}));
+        host.push({page: x.page, control: x.button, text: [p.host, q.host]});
+        if (p.host !== q.host) add('host-text', p.host, q.host);
         const words = outputs.compareWords(p, q), order = outputs.otherOrder(p.words, q.words);
         if (order) add('words-order', order.first, order.second);
         for (const kind of ['missing', 'extra', 'moved']) {
             if (words[kind].length) add(`words-${kind}`, `${p.words.length} words`, {count: words[kind].length, words: words[kind].slice(0, LISTED)});
         }
     }
-    return {findings, prints, hostLines};
+    return {findings, prints, host};
 }
 
 /** Whether every opened page is the same page in both programs, and how its controls and cells differ in size and style. */
@@ -158,7 +161,7 @@ function compare(root, workflow, region, variant, first, second, {harness, allow
             };
             for (const image of screens[0]) if (screens[1].includes(image)) picture(image, image, image.replace(/\.png$/, ''));
             for (const [x, y] of reports.prints) x.images.forEach((image, i) => { if (y.images[i]) picture(image, y.images[i], `print "${x.button}" page ${i + 1}`); });
-            result = {findings, compared, looks: look.looks, hostLines: reports.hostLines, pictures: views};
+            result = {findings, compared, looks: look.looks, hostText: reports.host, pictures: views};
         }
         // A correction excuses a difference only if the second program holds the answer itself, not just something else than the first.
         for (const f of result.findings) if (f.check === 'row' || f.check === 'reopened') f.asTyped = checks.heldAsTyped(b, f.check, f.control);

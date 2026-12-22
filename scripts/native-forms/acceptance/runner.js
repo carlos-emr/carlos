@@ -198,6 +198,8 @@ class Runner {
         const saved = program.savedRow(workflow, record);
         if (RESAVED.has(scenario)) findings.push(...await this.resave(record, saved));
         const prints = this.print && PRINTED.has(scenario) ? await this.prints(scenario, record, files) : undefined;
+        // The statement and the page numbers are demanded of the new forms whatever the originals did (COR-94).
+        if (program.printsHostText) findings.push(...(prints || []).filter(p => p.file && p.hostText !== 'complete').map(p => ({check: 'print', page: p.page, control: p.button, kind: 'host-text-missing', expected: 'complete', actual: p.hostText})));
         return {findings, notes, pages, base: base || null, record: recordOf(saved), prints, browser: program.noise(), files};
     }
 
@@ -234,10 +236,10 @@ class Runner {
         for (const made of await view.print(this.folder, `${name}-print`)) {
             const entry = {page, button: made.button, does: made.does, kind: made.kind, styles: made.styles, reason: made.reason, dialogs: made.dialogs};
             if (made.path) {
-                const document = outputs.readPdf(made.path), words = made.path.replace(/\.pdf$/, '.words.json');
+                const document = outputs.readPdf(made.path), {host} = outputs.hostText(document.words, {kind: made.kind, pages: document.pages, statement: this.program.settings.confidentialityStatement}), words = made.path.replace(/\.pdf$/, '.words.json');
                 fs.writeFileSync(words, JSON.stringify(document.words) + '\n');
                 const images = outputs.pictures(made.path);
-                Object.assign(entry, {file: path.basename(made.path), pageCount: document.pages, words: document.words.length, wordFile: path.basename(words), images: images.map(f => path.basename(f))});
+                Object.assign(entry, {file: path.basename(made.path), pageCount: document.pages, words: document.words.length, hostText: host, wordFile: path.basename(words), images: images.map(f => path.basename(f))});
                 files.push(made.path, words, ...images);
             }
             result.push(entry);

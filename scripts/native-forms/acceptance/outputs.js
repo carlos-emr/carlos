@@ -64,15 +64,28 @@ function compareWords(a, b, tolerance = 3) {
     return result;
 }
 
-/** Closing line that the program itself, not a form, appends to a browser print: OSCAR 19 and CARLOS word it differently. */
-const HOST_LINES = ['END/FIN', 'END OF PRINTED DOCUMENT'];
-function withoutHostLine(words) {
-    const texts = words.map(w => w.text);
-    for (const line of HOST_LINES.map(l => l.split(' '))) {
-        const at = texts.findLastIndex((_, i) => line.every((word, n) => texts[i + n] === word));
-        if (at >= 0) return {words: [...words.slice(0, at), ...words.slice(at + line.length)], hostLine: line.join(' ')};
+/**
+ * Text that the program, not the form, adds to every document: the clinic's confidentiality statement, "Page n of m" in the foot of a PDF and a
+ * closing line under a browser print. OSCAR 19 and CARLOS word the closing line differently. OSCAR 19 also names itself in the foot of a PDF.
+ * Returns the words of the form alone, and in one phrase what there was of the rest; "complete" is what COR-94 asks for.
+ */
+const CLOSING = ['END/FIN', 'END OF PRINTED DOCUMENT'], NUMBERS = /^Page \d+ of \d+$/, OWN_NAME = /^Created by: OSCAR .* \d{4}-\d\d-\d\d$/;
+function hostText(words, {kind, pages, statement}) {
+    const taken = new Set(), last = Math.max(0, ...words.map(w => w.page)), texts = words.map(w => w.text);
+    const take = (from, count) => { for (let i = from; i < from + count; i++) taken.add(i); };
+    /** Takes the last such line of a page and says whether there was one. */
+    const line = (page, wanted, matches) => {
+        for (let i = words.length - wanted; i >= 0; i--) if (words[i].page === page && words[i + wanted - 1].page === page && matches(texts.slice(i, i + wanted).join(' '))) { take(i, wanted); return true; }
+        return false;
+    };
+    const has = (page, text) => Boolean(text) && line(page, text.split(' ').length, found => found === text);
+    if (kind === 'browser print') {
+        const closed = CLOSING.some(text => has(last, text)), stated = has(last, statement);
+        return {words: words.filter((_, i) => !taken.has(i)), host: closed && stated ? 'complete' : [stated && 'statement', closed && 'closing line'].filter(Boolean).join(' and ') || 'none'};
     }
-    return {words, hostLine: null};
+    const all = Array.from({length: pages}, (_, i) => i + 1), stated = all.filter(page => has(page, statement)).length, numbered = all.filter(page => line(page, 4, text => NUMBERS.test(text))).length;
+    for (const page of all) for (let count = 4; count < 16; count++) if (line(page, count, text => OWN_NAME.test(text))) break;
+    return {words: words.filter((_, i) => !taken.has(i)), host: stated === pages && numbered === pages ? 'complete' : stated + numbered ? `statement on ${stated} and number on ${numbered} of ${pages} pages` : 'none'};
 }
 
 /** First place where the words that both documents have come in another order, or null. */
@@ -109,4 +122,4 @@ function sideBySide(panels, target) {
     return {changedPixels, sizes};
 }
 
-module.exports = {parseWords, readPdf, pictures, compareWords, withoutHostLine, otherOrder, sideBySide};
+module.exports = {parseWords, readPdf, pictures, compareWords, hostText, otherOrder, sideBySide};

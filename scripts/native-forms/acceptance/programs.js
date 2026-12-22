@@ -139,7 +139,7 @@ class NativeView extends View {
  * and saves by JSON request. The configuration names the folder with the installed generations as site.forms.
  */
 class NativeEngine extends StockCarlos {
-    constructor(id, config, region) { super(id, config, region); this.saveTimeout = 10000; this.sheet = '.nf-sheet'; }
+    constructor(id, config, region) { super(id, config, region); this.saveTimeout = 10000; this.sheet = '.nf-sheet'; this.printsHostText = true; }
 
     /** Folder of the release that new records of a form use, or null if the installed generation has none. */
     installed(workflow) {
