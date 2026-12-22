@@ -1493,7 +1493,7 @@ class PdfReportRendererUnitTest {
         @CsvSource({"0, 2", "260, 1"})
         void shouldSayItBesideTheNumber_whereThePackageHasThatAtTheTop(int box, int times) throws Exception {
             String mark = box == 0 ? "" : "{kind: 'text', value: {item: 'name'}, x: 0, y: 740, width: " + box + ", height: 60, anchor: 'bottom'}";
-            byte[] pdf = unsaved("sheets: [{id: 'a', size: [600, 800], foot: {x: 590, y: 784, align: 'right'}, marks: [" + mark + "]}]", Map.of());
+            byte[] pdf = unsaved("sheets: [{id: 'a', size: [600, 800], foot: {x: 590, y: 790, align: 'right'}, marks: [" + mark + "]}]", Map.of());
             assertThat(warnings(pdf, 1)).hasSize(times).allSatisfy(top -> assertThat(top).isLessThan(48));
             var words = PrintedPdf.boldWords(pdf);
             for (Run one : words) {
