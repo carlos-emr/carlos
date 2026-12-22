@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -33,7 +34,6 @@ import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.PMmodule.model.Program;
 import io.github.carlos_emr.carlos.commn.dao.ClinicDAO;
 import io.github.carlos_emr.carlos.commn.dao.ProfessionalSpecialistDao;
-import io.github.carlos_emr.carlos.commn.dao.QueryPage;
 import io.github.carlos_emr.carlos.commn.dao.UserPropertyDAO;
 import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
@@ -43,6 +43,7 @@ import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -87,6 +88,15 @@ class DirectoryOperationsTest {
         void shouldListActivePeopleByName_forAReferralForm() throws Exception {
             assertThat(all(directory.execute(fixture.reading(), Map.of()), "number")).containsExactly("101", "202", "303");
             assertThat(all(directory.execute(fixture.reading(), Map.of("active", false, "type", "doctor")), "number")).containsExactly("101", "202", "404");
+        }
+
+        @ParameterizedTest
+        @CsvSource({"_billing, _billing, OK", "_billing, _form, DENIED", "_form, _form, OK", "_form, _billing, DENIED"})
+        void shouldListPeople_withTheRightOfTheOpenForm(String held, String opens, OperationResult.State state) throws Exception {
+            fixture.allowOnly(held);
+            var found = directory.execute(fixture.reading(opens), Map.of("type", "nurse"));
+            assertThat(found.state()).isEqualTo(state);
+            assertThat(found.rows()).hasSize(state == OperationResult.State.OK ? 1 : 0);
         }
 
         @Test
@@ -177,10 +187,24 @@ class DirectoryOperationsTest {
             return one;
         }
 
+        private ProfessionalSpecialist office(int id, String number, String address, boolean isHidden) {
+            var one = specialist(id, "FAKE-Li", "Lea");
+            one.setReferralNo(number);
+            one.setStreetAddress(address);
+            one.setPhoneNumber("555-0100");
+            one.setHideFromView(isHidden);
+            return one;
+        }
+
+        private Map<String, Object> withNumber(ProfessionalSpecialist... found) throws Exception {
+            when(specialists.findByReferralNumbers(anyList(), anyInt())).thenReturn(List.of(found));
+            return assertThat(directory.execute(fixture.reading(), Map.of("number", "012345")).rows()).singleElement().actual();
+        }
+
         @Test
         void shouldFindSpecialist_byNumberHoweverItIsWritten() throws Exception {
             var found = specialist(9, "FAKE-Heart", null);
-            when(specialists.findActiveReferralCandidates(List.of("12345", "012345", "0012345", "00012345", "000012345", "0000012345"))).thenReturn(List.of(found));
+            when(specialists.findByReferralNumbers(List.of("12345", "012345", "0012345", "00012345", "000012345", "0000012345"), 200)).thenReturn(List.of(found));
 
             assertThat(directory.execute(fixture.reading(), Map.of("number", "012345")).rows()).containsExactly(Map.of("id", "9", "number", "012345",
                     "lastName", "FAKE-Heart", "formattedName", "FAKE-Heart", "specialty", "Cardiology"));
@@ -188,30 +212,54 @@ class DirectoryOperationsTest {
 
         @Test
         void shouldNameNobodyButSayWhy_whenSeveralHaveTheSameNumber() throws Exception {
-            when(specialists.findActiveReferralCandidates(anyList())).thenReturn(List.of(specialist(9, "FAKE-Heart", "Hal"), specialist(10, "FAKE-Heart", "Ida")));
+            when(specialists.findByReferralNumbers(anyList(), anyInt())).thenReturn(List.of(specialist(9, "FAKE-Heart", "Hal"), specialist(10, "FAKE-Heart", "Ida")));
             assertThat(directory.execute(fixture.reading(), Map.of("number", "12345")).rows()).containsExactly(Map.of("number", "12345", "warning", "sharedNumber"));
         }
 
         @Test
         void shouldGiveNoRow_whenNobodyHasTheNumber() throws Exception {
-            when(specialists.findActiveReferralCandidates(anyList())).thenReturn(List.of());
+            when(specialists.findByReferralNumbers(anyList(), anyInt())).thenReturn(List.of());
             assertThat(directory.execute(fixture.reading(), Map.of("number", "12345")).rows()).isEmpty();
         }
 
+        /** An old address that the clinic has hidden must not make the present one ambiguous. */
         @Test
-        void shouldSearchByNameOrSpecialty_oneDirectoryPageAtATime() throws Exception {
-            when(specialists.findDirectoryPage(null, "FAKE-H", "i", null, null, false, 0)).thenReturn(new QueryPage<>(List.of(specialist(10, "FAKE-Heart", "Ida")), 1, 0, 15));
-            when(specialists.findDirectoryPage(null, "", "", "Cardiology", null, false, 0)).thenReturn(new QueryPage<>(List.of(specialist(10, "FAKE-Heart", "Ida")), 16, 0, 15));
-
-            assertThat(directory.execute(fixture.reading(), Map.of("query", "FAKE-H, i")).rows()).singleElement().satisfies(row -> assertThat(row).doesNotContainKey("more"));
-            assertThat(directory.execute(fixture.reading(), Map.of("specialty", "Cardiology")).rows()).singleElement()
-                    .satisfies(row -> assertThat(row).containsEntry("more", true).containsEntry("formattedName", "FAKE-Heart, Ida"));
+        void shouldTakeHiddenEntry_onlyWhenNoOtherHasTheNumber() throws Exception {
+            var hidden = office(9, "012345", "1 Old St", true);
+            assertThat(withNumber(hidden, office(10, "012345", "2 New St", false))).containsEntry("id", "10").containsEntry("address", "2 New St").doesNotContainKey("warning");
+            assertThat(withNumber(hidden, office(10, "12345", "2 New St", false))).containsEntry("id", "10").doesNotContainKey("warning");
+            assertThat(withNumber(hidden)).containsEntry("id", "9").doesNotContainKey("warning");
         }
 
         @Test
-        void shouldAskForNothing_withoutAnyCriterion() throws Exception {
-            assertThat(directory.execute(fixture.reading(), Map.of()).rows()).isEmpty();
-            verifyNoInteractions(specialists);
+        void shouldPreferExactText_toANumberWithOtherZeros() throws Exception {
+            assertThat(withNumber(office(9, "12345", "1 Other St", false), office(10, "012345", "2 New St", false))).containsEntry("id", "10").doesNotContainKey("warning");
+        }
+
+        @Test
+        void shouldLeaveOnlyTheAddressToChoose_whenTheEntriesAreOnePerson() throws Exception {
+            assertThat(withNumber(office(9, "012345", "1 Ville St", false), office(10, "012345", "2 Town St", false))).isEqualTo(Map.of("number", "012345", "lastName", "FAKE-Li",
+                    "firstName", "Lea", "formattedName", "FAKE-Li, Lea", "specialty", "Cardiology", "phone", "555-0100", "warning", "severalEntries"));
+            assertThat(withNumber(office(9, "012345", "1 Ville St", false), office(10, "012345", null, false))).containsEntry("warning", "severalEntries").doesNotContainKey("address");
+            assertThat(withNumber(office(9, "012345", "1 Ville St", false), office(10, "012345", "1 Ville St", false))).as("entered twice").containsEntry("id", "9").doesNotContainKey("warning");
+        }
+
+        /** One box for everything: a name as it is written in the directory, or words of the name, the specialty or the number. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', nullValues = "none", value = {"FAKE-H, i|FAKE-H|i|''", "FAKE-H,|FAKE-H|''|''", "cardio  li|''|''|cardio li", "0123|''|''|0123", "none|''|''|''", "' '|''|''|''"})
+        void shouldSearchWholeDirectory_byNameOrAnyWord(String query, String last, String first, String words) throws Exception {
+            when(specialists.searchDirectory(last, first, "", words.isEmpty() ? List.of() : List.of(words.split(" ")), 201)).thenReturn(List.of(specialist(10, "FAKE-Heart", "Ida")));
+            var input = new HashMap<String, Object>();
+            input.put("query", query);
+            assertThat(directory.execute(fixture.reading(), input).rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("formattedName", "FAKE-Heart, Ida").doesNotContainKey("more"));
+        }
+
+        @Test
+        void shouldSayThatThereAreMore_whenTheDirectoryIsLonger() throws Exception {
+            var many = IntStream.rangeClosed(1, 201).mapToObj(id -> specialist(id, "FAKE-Heart", "Ida")).toList();
+            when(specialists.searchDirectory("", "", "Cardiology", List.of(), 201)).thenReturn(many, many.subList(0, 200));
+            assertThat(directory.execute(fixture.reading(), Map.of("specialty", "Cardiology")).rows()).hasSize(200).allMatch(row -> Boolean.TRUE.equals(row.get("more")));
+            assertThat(directory.execute(fixture.reading(), Map.of("specialty", "Cardiology")).rows()).hasSize(200).noneMatch(row -> row.containsKey("more"));
         }
     }
 

@@ -71,6 +71,7 @@ import org.springframework.stereotype.Component;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -79,6 +80,9 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
  */
 @Component
 public class DefaultNoteService implements NoteService {
+
+    /** Says that saved forms could not be read. It passes every range of dates, because one of them could lie in it. */
+    private static final String FORM_GAP = "form_gap";
 
     private static Logger logger = MiscUtils.getLogger();
 
@@ -189,13 +193,13 @@ public class DefaultNoteService implements NoteService {
         logger.debug("FETCHED " + eForms.size() + " EFORMS META IN " + (System.currentTimeMillis() - intTime) + "ms");
         intTime = System.currentTimeMillis();
 
-        ArrayList<PatientForm> allPatientForms = securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", demoNo)
+        ArrayList<PatientForm> allPatientForms = FormAccess.mayOpenSome(securityInfoManager, loggedInInfo, demoNo)
                 ? EctFormData.getGroupedPatientFormsFromAllTables(loggedInInfo, demographicId) : new ArrayList<>();
         for (PatientForm patientForm : allPatientForms) {
             EChartNoteEntry e = new EChartNoteEntry();
             e.setId(new String[]{patientForm.getFormName(), patientForm.getFormId()});
             e.setDate(patientForm.edited != null ? patientForm.edited : patientForm.created);
-            e.setType("encounter_form");
+            e.setType(patientForm.isGap() ? FORM_GAP : "encounter_form");
             entries.add(e);
         }
 
@@ -344,7 +348,7 @@ public class DefaultNoteService implements NoteService {
                             pageIssues.getOrDefault(noteId, List.of())));
                 } else if (entry.getType().equals("eform")) {
                     notesToDisplay.add(new NoteDisplayNonNote(findEform((String) entry.getId(), eForms)));
-                } else if (entry.getType().equals("encounter_form")) {
+                } else if (entry.getType().equals("encounter_form") || entry.getType().equals(FORM_GAP)) {
                     notesToDisplay
                             .add(new NoteDisplayNonNote(findPatientForm((String[]) entry.getId(), allPatientForms)));
                 } else if (entry.getType().equals("invoice")) {
@@ -526,7 +530,7 @@ public class DefaultNoteService implements NoteService {
         for (Iterator<EChartNoteEntry> iter = notes.iterator(); iter.hasNext(); ) {
             EChartNoteEntry note = iter.next();
             if (!note.getType().equals("local_note") && !note.getType().equals("eform")
-                    && !note.getType().equals("encounter_form") && !note.getType().equals("invoice")) {
+                    && !note.getType().equals("encounter_form") && !note.getType().equals(FORM_GAP) && !note.getType().equals("invoice")) {
                 filteredNotes.add(note);
                 continue;
             }
@@ -576,7 +580,8 @@ public class DefaultNoteService implements NoteService {
         List<EChartNoteEntry> filteredNotes = new ArrayList<>();
         for (EChartNoteEntry note : notes) {
             Date date = note.getDate();
-            if (date != null && (startDate == null || date.after(startDate)) && (endDate == null || date.before(endDate))) {
+            if (note.getType().equals(FORM_GAP)
+                    || date != null && (startDate == null || date.after(startDate)) && (endDate == null || date.before(endDate))) {
                 filteredNotes.add(note);
             }
         }

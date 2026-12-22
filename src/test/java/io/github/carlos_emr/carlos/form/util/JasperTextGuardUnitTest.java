@@ -19,22 +19,31 @@
  */
 package io.github.carlos_emr.carlos.form.util;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 import net.sf.jasperreports.engine.DefaultJasperReportsContext;
 import net.sf.jasperreports.engine.JRPrintFrame;
 import net.sf.jasperreports.engine.JRPrintPage;
 import net.sf.jasperreports.engine.JRPrintText;
+import net.sf.jasperreports.engine.JRTextField;
 import net.sf.jasperreports.engine.JasperPrint;
 import net.sf.jasperreports.engine.JasperReportsContext;
 import net.sf.jasperreports.engine.fonts.FontFace;
 import net.sf.jasperreports.engine.fonts.FontFamily;
 import net.sf.jasperreports.engine.fonts.FontInfo;
 import net.sf.jasperreports.engine.fonts.FontUtil;
+import net.sf.jasperreports.engine.util.JRElementsVisitor;
+import net.sf.jasperreports.engine.util.JRVisitorSupport;
+import net.sf.jasperreports.engine.xml.JRXmlLoader;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -73,7 +82,7 @@ class JasperTextGuardUnitTest {
     private static void refused(JasperReportsContext context) {
         assertThatThrownBy(() -> JasperTextGuard.fontFamily(context))
                 .isInstanceOfSatisfying(JasperTextGuard.RenderingFailure.class, failure ->
-                        org.assertj.core.api.Assertions.assertThat(failure.reason())
+                        assertThat(failure.reason())
                                 .isEqualTo(JasperTextGuard.Reason.FONT_UNAVAILABLE))
                 .hasMessage("FONT_UNAVAILABLE");
     }
@@ -108,5 +117,23 @@ class JasperTextGuardUnitTest {
         when(text.getTextTruncateIndex()).thenReturn(null);
         when(text.getOriginalText()).thenReturn("Subject 月");
         assertThatThrownBy(() -> JasperTextGuard.check(print, family, 8)).hasMessage("UNSUPPORTED_CHARACTER");
+    }
+
+    /** A long text is replaced by its sign through the identifier of the box. A box that shares it would lose its own answer. */
+    @ParameterizedTest
+    @CsvSource({"bcar2020/BCAR2020_pg, 6", "rourke2017/page, 4", "rourke2020/page, 4"})
+    void shouldGiveEveryTextBox_anIdentifierOfItsOwn(String form, int pages) throws Exception {
+        for (int page = 1; page <= pages; page++) {
+            var boxes = new ArrayList<UUID>();
+            try (var template = JasperTextGuard.class.getResourceAsStream("/oscar/form/" + form + page + ".jrxml")) {
+                JRElementsVisitor.visitReport(JRXmlLoader.load(DefaultJasperReportsContext.getInstance(), template), new JRVisitorSupport() {
+                    @Override
+                    public void visitTextField(JRTextField text) {
+                        boxes.add(text.getUUID());
+                    }
+                });
+            }
+            assertThat(boxes).as("%s%d", form, page).hasSizeGreaterThan(10).doesNotHaveDuplicates();
+        }
     }
 }

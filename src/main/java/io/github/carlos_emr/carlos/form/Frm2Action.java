@@ -564,10 +564,6 @@ public final class Frm2Action extends ActionSupport {
 
     }
 
-    /**
-     * Whether {@code submit} names a view that only reads the form record: the growth graph and the print-all views.
-     * Every other submission saves.
-     */
     /** The form that took this page over was removed. What was typed is not saved, but still in the window. */
     private boolean isExplained(Exception failure, String formClassName) {
         if (!(failure instanceof IOException)) return false;
@@ -579,6 +575,10 @@ public final class Frm2Action extends ActionSupport {
         }
     }
 
+    /**
+     * Whether {@code submit} names a view that only reads the form record: the growth graph and the print-all views.
+     * Every other submission saves.
+     */
     private static boolean isReadOnlySubmit(String submit) {
         return "graph".equals(submit) || "printAll".equals(submit) || "printAllJasperReport".equals(submit);
     }

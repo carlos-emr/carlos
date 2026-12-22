@@ -46,7 +46,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class LetterheadOperation extends ClinicalOperation {
-    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "directory.letterhead@1").needs("_form", "r")
+    static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "directory.letterhead@1").needsOpenForm("r")
             .option(ValueType.TEXTS, "kinds")
             .gives(ValueType.TEXT, "code", "kind", "name", "address", "city", "province", "postal", "fullAddress", "phone", "fax").rows();
     private static final String CLINIC = "clinic";

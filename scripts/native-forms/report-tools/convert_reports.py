@@ -118,19 +118,22 @@ class Conversion:
         return {key: source[key] for key in order if key in source}
 
     def marks(self, place, stamps, settings, rules):
-        used = set()
+        used, kept = set(), []
         for stamp in stamps:
             rule = {}
             for index, entry in enumerate(rules):
                 if stamp['key'] is not None and re.fullmatch(entry['match'], stamp['key']):
                     rule.update(entry)
                     used.add(index)
-            if rule.get('omit') or 'setting' in stamp and 'omit' not in rule and stamp['setting'] == '':
-                continue
+            if not (rule.get('omit') or 'setting' in stamp and 'omit' not in rule and stamp['setting'] == ''):
+                kept.append((stamp, rule))
+        # What is not printed takes no room from the text beside it.
+        printed = [stamp for stamp, _ in kept if 'setting' not in stamp]
+        for stamp, rule in kept:
             if 'setting' in stamp:
                 self.findings.append(f'{place}: {stamp["key"]} is neither a place nor omitted')
                 continue
-            mark = self.mark(place, stamp, stamps, settings, rule)
+            mark = self.mark(place, stamp, printed, settings, rule)
             if mark:
                 yield mark
         for index, entry in enumerate(rules):

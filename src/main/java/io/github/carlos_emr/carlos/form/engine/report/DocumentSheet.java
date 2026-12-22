@@ -58,6 +58,8 @@ final class DocumentSheet {
     private static final Set<HtmlPdfRenderDegradation> UNFAITHFUL = EnumSet.of(HtmlPdfRenderDegradation.IMAGE_UNAVAILABLE,
             HtmlPdfRenderDegradation.IMAGES_OMITTED_FOR_MEMORY, HtmlPdfRenderDegradation.FALLBACK_FONT_UNAVAILABLE,
             HtmlPdfRenderDegradation.SAFE_MODE, HtmlPdfRenderDegradation.TEXT_ONLY);
+    /** Help for the screen. Their words can come from a locale file, and paper shows none of them. */
+    private static final Set<String> SCREEN_ATTRIBUTES = Set.of("title", "placeholder", "aria-label");
     private static final Set<String> EMPTY_ELEMENTS = Set.of("br", "hr", "col");
     private static final String CHECKED = "\u2612";
     private static final String UNCHECKED = "\u2610";
@@ -162,8 +164,11 @@ final class DocumentSheet {
                 }
                 List<Map<String, Object>> rows = scope.rows(node.text("group", ""));
                 List<Row> keys = printed.rows(node.text("group", ""));
-                if (rows.isEmpty()) nodes(node.at("empty"), scope, row);
-                for (int i = 0; i < rows.size(); i++) nodes(node.at("items"), scope.at(rows.get(i)), keys.get(i));
+                if (rows.isEmpty()) {
+                    nodes(node.at("empty"), scope, row);
+                    printed.remarked(node.text("group", "")).forEach(question -> say(values.label(question) + printed.remark(question, null)));
+                }
+                for (int i = 0; i < rows.size(); i++) nodes(node.at("items"), scope.at(rows.get(i)), keys.get(i).inside(row));
             }
             case "each" -> each(node, scope, row);
             case "plot" -> plots.add(node.text("plot", ""));
@@ -190,9 +195,14 @@ final class DocumentSheet {
         rows.forEach(entry -> nodes(node.at("items"), scope.with(node.text("as", "row"), entry), row));
     }
 
-    /** Says at the place itself that something could not be read, in an element that may stand there. */
+    /** Says at the place itself that something could not be read. */
     private void unread() {
-        String text = values.word("unread");
+        say(values.word("unread"));
+    }
+
+    /** Words of the engine in an element that may stand here. */
+    private void say(String text) {
+        expect(text, null);
         String around = switch (parent) {
             case "table", "thead", "tbody", "tfoot" -> "<tr><td>%s</td></tr>";
             case "tr" -> "<td>%s</td>";
@@ -200,7 +210,6 @@ final class DocumentSheet {
             default -> "<span>%s</span>";
         };
         html.append(around.formatted(SafeEncode.forHtmlContent(text)));
-        expect(text, null);
     }
 
     /** Wording. In an element of its own it is drawn between the boxes beside it and not before them. */
@@ -217,7 +226,7 @@ final class DocumentSheet {
 
     private void open(String tag, Located node, ReportContext scope, String more) {
         html.append('<').append(tag);
-        for (var attribute : node.node().path("attributes").properties()) attribute(attribute.getKey(), attribute.getValue().asText());
+        for (var attribute : node.node().path("attributes").properties()) if (!SCREEN_ATTRIBUTES.contains(attribute.getKey())) attribute(attribute.getKey(), attribute.getValue().asText());
         var classes = new ArrayList<String>();
         if ("textarea".equals(tag)) classes.add("nf-answer");
         node.node().path("classes").forEach(name -> classes.add(name.asText()));
@@ -251,7 +260,7 @@ final class DocumentSheet {
     private void field(Located node, ReportContext scope, Row row) {
         Question question = Objects.requireNonNull(values.plan().questions().get(node.text("item", "")), "Unknown question in a report");
         // Outside its group a question of a group has no single answer; the rows are listed instead.
-        List<Place> places = question.group() != null && (row == null || !question.group().equals(row.group())) ? List.of() : printed.places(question, row);
+        List<Place> places = question.group() != null && Row.of(question.group(), row) == null ? List.of() : printed.places(question, row);
         Place place = places.isEmpty() ? null : places.getFirst();
         Answer answer = place == null ? Answer.NULL : place.answer();
         // The paper can have a box that the page on the screen dropped. A sheet that names a hidden question means it.
@@ -272,13 +281,19 @@ final class DocumentSheet {
                 else if (option != null) tick(node, scope, "radio", plain && option.equals(answer.text()), place);
                 else for (Question.Option choice : question.options()) {
                     tick(node, scope, "radio", plain && choice.code().equals(answer.text()), place);
-                    text(" " + Objects.requireNonNullElse(choice.display(), choice.code()) + " ");
+                    text(" " + words(question, choice.code(), Objects.requireNonNullElse(choice.display(), choice.code()), scope) + " ");
                 }
             }
-            default -> written(node, scope, question, place, values.shown(question, answer));
+            default -> written(node, scope, question, place, plain ? words(question, answer.text(), values.shown(question, answer), scope) : values.shown(question, answer));
         }
         // Each choice of a question can be a field of its own; the words follow every one of them.
         text(printed.remark(question, row));
+    }
+
+    /** A document is the page on paper, so an option has the words of the page, which the package can give it for this control. */
+    private String words(Question question, String code, String otherwise, ReportContext scope) {
+        JsonNode words = question.control().source().path("choices").path(code);
+        return words.isMissingNode() ? otherwise : values.message(new Located(words, ""), scope);
     }
 
     private void tick(Located node, ReportContext scope, String type, boolean on, Place place) {

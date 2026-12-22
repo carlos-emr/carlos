@@ -21,7 +21,6 @@ package io.github.carlos_emr.carlos.form.engine.report;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
-import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.report.ReportValues.Holds;
 import java.awt.Color;
 import java.math.BigDecimal;
@@ -119,20 +118,26 @@ final class ChartPlot {
         String text = switch (value) {
             case null -> values.word(recorded(point.at(name), scope) ? "unusable" : "missing");
             // A calculation may end in many digits. A recorded number is shown as it is.
-            case BigDecimal number when number.scale() > 2 && answers(point.at(name)).stream().noneMatch(item -> number.equals(scope.item(item))) -> values.text(number.setScale(2, RoundingMode.HALF_UP));
+            case BigDecimal number when number.scale() > 2 && !isRecorded(number, point.at(name), scope) -> values.text(number.setScale(2, RoundingMode.HALF_UP));
             default -> values.text(value);
         };
         return (label.isBlank() ? name : label) + " " + text;
     }
 
+    /** The value counts and not its zeros: 0.1250 that somebody wrote comes out of a calculation as 0.125 and is still not rounded. */
+    private boolean isRecorded(BigDecimal number, Located coordinate, ReportContext scope) {
+        return answers(coordinate).stream().map(scope::item)
+                .anyMatch(answer -> answer instanceof BigDecimal recorded && recorded.compareTo(number) == 0);
+    }
+
     /** Whether every answer that a coordinate needs is recorded, though it may give no place on the chart, like the word "unknown" for a weight. */
     private boolean recorded(Located coordinate, ReportContext scope) {
         var answers = answers(coordinate);
-        return !answers.isEmpty() && answers.stream().allMatch(name -> scope.item(name) != null || scope.stored(name) != null);
+        return !answers.isEmpty() && answers.stream().allMatch(name -> scope.item(name) != null || scope.written(name) != null || scope.stored(name) != null);
     }
 
     private List<String> answers(Located coordinate) {
-        return values.expression(coordinate).references().stream().filter(reference -> reference.kind() == Kind.ITEM).map(Expression.Reference::name).toList();
+        return values.expression(coordinate).references().stream().filter(reference -> PrintedAnswers.ANSWERS.contains(reference.kind())).map(Expression.Reference::name).toList();
     }
 
     /** Position in the values of the axis, or null when the value is missing or beyond the axis. */

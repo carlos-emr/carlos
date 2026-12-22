@@ -90,7 +90,7 @@ public class InvocationService {
     }
 
     OperationRunner.Answered read(LoggedInInfo user, Opening opening, Behaviour.OperationUse use, Map<String, Object> arguments) throws FormRefusal {
-        records.requireAccess(user, opening.demographicNo(), "r");
+        records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "r");
         if (!records.mayRead(user, opening.demographicNo(), opening.plan(), opening.record())) throw refusal(opening, Code.DENIED, "refusal.denied");
         records.requireUsable(opening.plan(), user, opening.language());
         LocalDate today = opening.today(clock);
@@ -112,7 +112,7 @@ public class InvocationService {
         Opening opening = editor.opening();
         String command = CommandDigest.of(opening, use.name(), arguments);
         ledger.lockPatient(opening.demographicNo());
-        records.requireAccess(user, opening.demographicNo(), "w");
+        records.requireAccess(user, opening.demographicNo(), opening.plan().right(), "w");
         if (!records.mayWrite(user, opening.demographicNo(), opening.plan(), opening.record())) throw refusal(opening, Code.DENIED, "refusal.denied");
         if (opening.readOnly()) throw refusal(opening, Code.DENIED, "refusal.readOnly");
         List<Delivery> known = deliveries.find(receipt);
@@ -151,7 +151,7 @@ public class InvocationService {
         Opening opening = editor.opening();
         for (Delivery first : known) {
             if (first.securityNo() != editor.securityNo() || !first.providerNo().equals(editor.providerNo()) || first.demographicNo() != opening.demographicNo()) {
-                throw new SecurityException("missing required sec object (_form)");
+                throw new SecurityException("missing required sec object (" + opening.plan().right() + ")");
             }
             if (first.effect().equals(use.name()) && command.equals(first.command())) {
                 return new OperationResult(OperationResult.State.OK, rows(first.result()), Remarks.of(known).stream().findFirst().orElse(null));

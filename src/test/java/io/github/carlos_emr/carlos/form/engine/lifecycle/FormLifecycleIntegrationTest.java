@@ -276,9 +276,7 @@ class FormLifecycleIntegrationTest {
     @Test
     void shouldKeepTheWordsOfAnOldVisit_afterItWasEdited() throws Exception {
         FormPlan today = site.forms.active.get(FORM);
-        FormPlan earlier = compile(SamplePackage.of(FORM), "earlier");
-        site.forms.granted.put(earlier.manifest(), Set.of("fakeShapes"));
-        site.install(EditorAccessUnitTest.with(today, earlier, "unknown"));
+        FormPlan earlier = site.install(EditorAccessUnitTest.with(today, compile(SamplePackage.of(FORM), "earlier"), "unknown")).alternates().get("earlier");
         int id = legacy();
         OpenedForm old = open(id);
         assertThat(old.plan()).isSameAs(earlier);

@@ -41,7 +41,7 @@ function page(data) {
 <link rel="stylesheet" href="${CONTEXT}/css/native-form/form.css">
 <script defer src="${CONTEXT}/form/form-completion.js"></script>
 <script type="module" src="${CONTEXT}/js/native-form/runtime.js"></script></head>
-<body class="native-form-page"><input type="hidden" name="CSRF-TOKEN" value="${CSRF}"><header class="native-form-patient" id="native-form-patient">FAKE-Moss, FAKE-Robin</header><main id="native-form"></main><script type="application/json" id="native-form-data">${json}</script></body></html>`;
+<body class="native-form-page"><input type="hidden" name="CSRF-TOKEN" value="${CSRF}"><header class="native-form-patient${data.layout.patientLine === 'screen' ? ' d-print-none' : ''}" id="native-form-patient">FAKE-Moss, FAKE-Robin</header><main id="native-form"></main><script type="application/json" id="native-form-data">${json}</script></body></html>`;
 }
 
 /**
@@ -66,6 +66,7 @@ class Backend {
         this.isForgetful = false;
         this.isOut = false;
         this.faults = [];
+        this.earlier = this.forms.size;
     }
 
     /** The end of a session is also the end of its editors: they do not come back with the next one. */
@@ -153,7 +154,7 @@ class Backend {
         if (!own && !['save', 'saveExit'].includes(body.submission)) throw door.invalid('submission ' + body.submission);
         if ((body.page ?? null) !== null && !data.layout.pages.some(({id}) => id === body.page)) throw door.invalid('page ' + body.page);
         const isComplete = own?.complete ?? (lifecycle.completeOn ?? ['saveExit']).includes(body.submission);
-        const {wrong, isEdited} = door.answers(form, body);
+        const {wrong, isEdited, pages} = door.answers(form, body);
         if (body.timed && (isComplete || lifecycle.autosave?.mode !== 'revision')) throw door.invalid('a timed save that the form does not have');
         if (body.timed && !isEdited) throw door.invalid('a timed save without a change');
         if (wrong.length) throw new door.Refused(422, 'check', wrong.map(({item}) => item).join(), wrong);
@@ -164,7 +165,7 @@ class Backend {
         door.store(form, body, () => String(form.nextKey++));
         // A store can give every row of a new revision a new key, as the mapped tables of older forms do.
         if (this.isRenumbering) for (const rows of Object.values(form.answers.rows)) for (const row of rows) row.key = String(form.nextKey++);
-        for (const [item, page] of Object.entries(form.waiting)) if (item in body.set || page && (!body.page || page === body.page)) delete form.waiting[item];
+        for (const [item, page] of Object.entries(form.waiting)) if (item in body.set || page && (!body.page || page === body.page || pages.has(page))) delete form.waiting[item];
         const {then = body.submission === 'saveExit' ? 'exit' : 'stay', readOnlyAfter} = own ?? {};
         form.record = {id: String(500 + form.revision), isNew: false, isReadOnly: readOnlyAfter === true, isLatest: true, created: '2026-06-15T09:00:00', edited: '2026-06-15T10:00:00',
             author: 'FAKE Author', origin: 'carlos', complete: isComplete, page: body.page};
@@ -243,6 +244,8 @@ class Backend {
             return fs.existsSync(file) ? send(200, TYPES[path.extname(file)] ?? 'application/octet-stream', fs.readFileSync(file)) : send(404, 'text/plain', '');
         }
         if (request.method === 'POST' && form) {
+            // What a window sends while it closes can arrive when the test that opened it is over.
+            if (Number(form.key.slice(1)) <= this.earlier) return send(204, 'text/plain', '');
             const chunks = [];
             for await (const chunk of request) chunks.push(chunk);
             const kind = route.replace('form/', '');

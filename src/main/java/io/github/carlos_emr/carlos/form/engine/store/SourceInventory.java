@@ -212,7 +212,11 @@ public class SourceInventory {
         var row = new Row(given.get("label").asText(), JSON.valueToTree(names), given.path("origin").asText(old.origin()), relations,
                 given.has("access") ? given.get("access") : old.access(), given.path("counts").asText(old.counts()), given.path("listed").asText(old.listed()),
                 write, highWater, next);
-        if (row.equals(old)) return;
+        if (row.equals(old)) {
+            // Also a clinic that repeats what CARLOS had decided has made a choice of its own, see siteKeys.
+            jdbc.sql("UPDATE native_form_source SET lastUpdateUser = 'inventory' WHERE source_key = ? AND lastUpdateUser <> 'inventory'").param(key).update();
+            return;
+        }
         jdbc.sql("""
                 INSERT INTO native_form_source (label, form_names, origin, relations, access_policy, counts, listed, write_mode, high_water_id, next_id, lastUpdateUser, source_key)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'inventory', ?)

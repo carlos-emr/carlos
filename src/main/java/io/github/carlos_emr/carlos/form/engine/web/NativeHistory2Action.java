@@ -60,8 +60,9 @@ public class NativeHistory2Action extends ActionSupport {
         try {
             address = FormAddress.of(request).requirePatientAndForm();
             // This check also locks the session of somebody who tries the chart of a blocked patient.
-            if (!security.hasPrivilege(user, "_form", SecurityInfoManager.READ, address.patient())) {
-                throw new SecurityException("missing required sec object (_form)");
+            String right = pages.right(address);
+            if (!security.hasPrivilege(user, right, SecurityInfoManager.READ, address.patient())) {
+                throw new SecurityException("missing required sec object (" + right + ")");
             }
             Integer page = FormAddress.positive(request, "page");
             request.setAttribute(ATTRIBUTE, pages.page(user, locale, address.patient(), address.form(), page == null ? 1 : page));

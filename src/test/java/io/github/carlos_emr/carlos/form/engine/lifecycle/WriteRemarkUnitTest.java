@@ -55,7 +55,7 @@ class WriteRemarkUnitTest {
     void install() {
         file = site.writes("fake.file@1", Map.of("value", port(ValueType.DECIMAL, true), "date", port(ValueType.DATE, false), "comment", port(ValueType.TEXT, false)));
         plan = site.install("""
-                {"id": "fake-readings", "pages": [{"items": [{"id": "pulse", "type": "decimal", "text": "FAKE pulse"}, {"id": "taken", "type": "date", "text": "FAKE taken"},
+                {"id": "fake-readings", "messages": {"heading": "FAKE readings"}, "french": {"heading": "FAKE mesures"}, "pages": [{"items": [{"id": "pulse", "type": "decimal", "text": "FAKE pulse"}, {"id": "taken", "type": "date", "text": "FAKE taken"},
                     {"id": "comment", "type": "string", "text": "FAKE comment"}, {"id": "note", "type": "text", "text": "FAKE note"},
                     {"id": "more", "type": "group", "text": "FAKE more", "items": [{"id": "reading", "type": "decimal", "text": "FAKE reading"}]}]}],
                  "behaviour": {
@@ -142,6 +142,7 @@ class WriteRemarkUnitTest {
         assertThat(site.open(FORM, Integer.toString(saved.record().ref().id())).notices()).isEmpty();
     }
 
+    /** The form has French words, so CARLOS speaks French in it as well. */
     @Test
     void shouldTell_inTheLanguageOfTheUser() throws FormRefusal {
         removed();

@@ -72,6 +72,22 @@ class ReportCompilerUnitTest {
                 .extracting(SpecException::pointer).isEqualTo("/reports/map/defaultSelection");
     }
 
+    /** A row of the chart is no answer of the form, so nobody would miss its tick behind the form. */
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', delimiter = '|', value = {
+        "{'kind': 'mark', 'when': {'eq': [{'var': 'row', 'field': 'value'}, '1']}, 'x': 60, 'y': 50} | ",
+        "{'kind': 'box', 'when': {'eq': [{'var': 'row', 'field': 'value'}, '1']}, 'x': 60, 'y': 50, 'width': 9, 'height': 9} | ",
+        "{'kind': 'caption', 'text': 'high', 'when': {'eq': [{'var': 'row', 'field': 'value'}, '1']}, 'x': 60, 'y': 50} | accepted",
+        "{'kind': 'line', 'x': 60, 'y': 50, 'x2': 69, 'y2': 50} | accepted",
+    })
+    void shouldRefuseTickOfARow_thatCanGoOnBehindTheForm(String mark, String accepted) throws Exception {
+        String rows = "{'kind': 'rows', 'from': {'result': 'earlierLengths'}, 'step': 9, %s'marks': [{'kind': 'text', 'value': {'var': 'row', 'field': 'value'}, 'x': 9, 'y': 50}, " + mark + "]}";
+        var goesOn = SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/0", rows.formatted(""));
+        if (accepted == null) assertThat(refused(goesOn)).hasMessageContaining("overflow").extracting(SpecException::pointer).isEqualTo("/reports/map/sheets/0/marks/0/marks/1");
+        else compile(goesOn);
+        compile(SamplePackage.of("shape-map").set("reports", "/reports/map/sheets/0/marks/0", rows.formatted("'overflow': 'refuse', ")));
+    }
+
     @Test
     void shouldAcceptDates_onADateAxis() throws Exception {
         compile(plot("date", "'2026-01-01'", "'2026-12-31'", "'2026-02-28'"));

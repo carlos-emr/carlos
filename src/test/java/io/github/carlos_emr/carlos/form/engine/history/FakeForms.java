@@ -56,6 +56,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Stream;
 
 /** A site with FAKE forms for tests: catalogue, saved records, privileges, registered forms and merged charts. */
 public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
@@ -164,12 +165,20 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
 
     /** A form that is continued rather than repeated. */
     public void continued(String id) {
-        activate(plan(id, "m-" + id, null, FREE, true, null, entry(id, "FAKE " + id, true, 10)));
+        activate(plan(id, "m-" + id, null, FREE, true, null, Registration.FORM, entry(id, "FAKE " + id, true, 10)));
     }
 
     /** A form whose records can be attached with this report. */
     public void attachable(String id, String report) {
-        activate(plan(id, "m-" + id, null, FREE, false, report, entry(id, "FAKE " + id, true, 10)));
+        activate(plan(id, "m-" + id, null, FREE, false, report, Registration.FORM, entry(id, "FAKE " + id, true, 10)));
+    }
+
+    /** A form that another right opens. {@code source} is null for a generic one. */
+    public FormPlan installFor(String right, String id, String source) {
+        FormPlan plan = plan(id, "m-" + id, source, FREE, false, null, right, entry(id, "FAKE " + id, true, 10));
+        activate(plan);
+        if (source != null) granted.put(plan.manifest(), Set.of(source));
+        return plan;
     }
 
     private void activate(FormPlan plan) {
@@ -182,13 +191,13 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     }
 
     public static FormPlan plan(String id, String manifest, String source, Registration.Access access, Registration.Entry... entries) {
-        return plan(id, manifest, source, access, false, null, entries);
+        return plan(id, manifest, source, access, false, null, Registration.FORM, entries);
     }
 
     private static FormPlan plan(String id, String manifest, String source, Registration.Access access, boolean continued,
-                                 String attachable, Registration.Entry... entries) {
+                                 String attachable, String right, Registration.Entry... entries) {
         Registration registration = new Registration(Map.of("en", "FAKE " + id), List.of(entries), Set.of(id + "-alias"), Set.of(), List.of(), Map.of(),
-                access, continued, List.of(), source == null ? Set.of() : Set.of(source), null, attachable);
+                access, continued, List.of(), source == null ? Set.of() : Set.of(source), null, attachable, right);
         Storage storage = new Storage(source == null ? Storage.Backend.GENERIC : Storage.Backend.MAPPED, source, null, Map.of(), Map.of(), Map.of(),
                 List.of(), false);
         return new FormPlan(id, "1", "1.0.0", "1.0.0", "FAKE " + id, "en", null, manifest, Map.of(), Map.of(), List.of(), null, Map.of(), registration,
@@ -238,6 +247,11 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     /** Record that the engine wrote with the numbers of a source. The store lists it with that source and nowhere else. */
     public void savedInSource(RecordRef ref, String form, String manifest, String edited, String author) {
         rows.computeIfAbsent(ref.source() + '/' + CHART, _ -> new ArrayList<>()).add(new RecordSummary(ref, form, day(edited), day(edited), author, manifest, "carlos", true, false));
+    }
+
+    /** Takes back what a transaction has written. */
+    public void undo(Set<RecordRef> records) {
+        Stream.concat(rows.values().stream(), engine.values().stream()).forEach(list -> list.removeIf(record -> records.contains(record.ref())));
     }
 
     public static LocalDateTime day(String date) {

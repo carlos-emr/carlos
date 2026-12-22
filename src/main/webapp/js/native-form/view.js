@@ -20,8 +20,9 @@
 import {className, dress, dressControl, packageStyles, paperStyles, paperWidth, scopedSelector, TAGS} from './appearance.js';
 import {answerText, calendarButton, Control, staleText, Suggestions} from './controls.js';
 import {el, freeId, icon, listOf} from './dom.js';
+import {isAnswer} from './expression.js';
 import {fill, say, show, wording} from './messages.js';
-import {expression, isRecorded, lengthOf} from './model.js';
+import {expression, isAnswered, isRecorded, lengthOf} from './model.js';
 import {Pages} from './pages.js';
 import {drawPlot} from './plot.js';
 
@@ -40,7 +41,7 @@ const NODES = {
     each: ['from', 'as', 'items', 'empty'],
     plot: ['plot', ...DRESS]
 };
-const LAYOUT = ['sheet', 'styles', 'navigation', 'actions', 'controls', 'pages'];
+const LAYOUT = ['sheet', 'patientLine', 'styles', 'navigation', 'actions', 'controls', 'pages'];
 const ACTIONS = ['save', 'saveExit', 'print', 'exit'].map(command => ({kind: 'button', command}));
 
 export function known(value, names, what) {
@@ -99,6 +100,8 @@ export class FormView {
     /** For each button of a command, whether this user can use it now. */
     #offers = new Set();
     #controls = new Map();
+    /** For each question the values of the package that are made of its answer. */
+    #values = new Map();
     #controlOf = new WeakMap();
     #labels = new Map();
     #reasons = new WeakMap();
@@ -353,6 +356,10 @@ export class FormView {
         const isPlain = !lines && !style && !classes && !attributes;
         const target = isPlain ? document.createTextNode('') : dress(el('span', {class: lines ? 'nf-lines' : ''}), node);
         const sources = [value, when, ...typeof empty === 'object' ? Object.values(empty.with ?? {value: empty.value}) : []];
+        for (const key of expression(value).keys) {
+            const cell = key.startsWith('item:') ? this.model.cell(key.slice(5), place.row) : null;
+            if (cell) this.#remember(this.#values, cell, target, place.owner);
+        }
         this.#watchExpressions(sources, () => {
             const isShown = this.model.holds(when, place);
             target.textContent = isShown ? this.textAt(value, place) || this.wording(empty, place) : '';
@@ -422,8 +429,8 @@ export class FormView {
         this.#shape(button, {when: node.when}, place);
         if (isText) return button;
         const offer = this.commands.offer(command, place);
-        // A save can leave a record that is only read.
-        const show = () => this.hide(button, 'offer', !this.commands.isUsable(command));
+        // A save can leave a record that is only read, and it gives other addresses.
+        const show = () => this.hide(button, 'offer', !this.commands.isUsable(command) || this.commands.endsNowhere(command));
         this.#offers.add(show);
         place.owner.add(() => this.#offers.delete(show));
         this.watch(new Set(['record', ...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]), () => {
@@ -612,7 +619,7 @@ export class FormView {
     #makeButton(element, command, place) {
         const offer = this.commands.offer(command, place);
         if (!offer.isOffered) return;
-        if (this.commands.leadsNowhere(command)) {
+        if (this.commands.endsNowhere(command)) {
             // The package can call the element a button itself, and dress it as a link.
             for (const name of ['role', 'tabindex']) element.removeAttribute(name);
             element.classList.add('nf-no-link');
@@ -984,7 +991,7 @@ export class FormView {
         this.#isMoved = false;
         const hidden = [];
         for (const [cell, controls] of this.#controls) {
-            if (!isRecorded(cell.answer) || this.#hiddenAtOpening.has(cell)) continue;
+            if (!isAnswered(cell.answer) || this.#hiddenAtOpening.has(cell)) continue;
             if (isUnticked(cell, controls)) continue;
             const places = this.#placesOf(cell);
             if (places.length && places.every(({root}) => root.closest('[hidden]'))) hidden.push(cell);
@@ -1011,20 +1018,30 @@ export class FormView {
     /**
      * In words, what is recorded and has no control that could show it. The package puts into {@code details} what only
      * repeats patient, clinic, clinician or technical details; everything else belongs beside the answers.
+     *
+     * @param counts test for the questions that matter
+     * @param isSeen whether what stands in this element can be read, here or on paper
      */
-    withoutControl(counts = () => true) {
+    withoutControl(counts = () => true, isSeen = element => !element.closest('[hidden]')) {
         const lists = {answers: [], details: []};
         const add = (group, text) => lists[group === 'details' ? 'details' : 'answers'].push(text);
-        for (const cell of this.#withoutPlace(counts)) add(cell.question.control.group, this.sentenceOf(cell));
-        for (const {label, text, group} of this.data.undisplayed ?? []) add(group, label + ': ' + text);
+        for (const cell of this.#withoutPlace(counts, isSeen)) add(cell.question.control.group, this.sentenceOf(cell));
+        for (const {label, text, group} of this.data.undisplayed ?? []) if (isAnswer(text)) add(group, label + ': ' + text);
         return lists;
     }
 
-    /** Recorded answers whose question has no visible control anywhere. */
-    #withoutPlace(counts) {
+    /** Whether a value of the package stands where it can be read, with exactly the answer of the question. */
+    #isValue(cell, isSeen) {
+        const texts = [cell.answer.text, answerText(cell, cell.answer)].map(text => text.trim());
+        return (this.#values.get(cell) ?? []).some(target => texts.includes(target.textContent.trim()) && isSeen(target.closest ? target : target.parentElement));
+    }
+
+    /** Recorded answers whose question has no visible control anywhere, and that no value on the page shows. */
+    #withoutPlace(counts, isSeen) {
         // A hidden question can have an answer that every record holds and nobody gave. The package names it.
         const isDefault = ({answer: {text}, question: {control}}) => control.default !== undefined && text === String(control.default);
-        return [...this.model.everyCell()].filter(cell => isRecorded(cell.answer) && !isDefault(cell) && counts(cell) && this.controlsOf(cell).every(({kind}) => kind === 'hidden'));
+        return [...this.model.everyCell()].filter(cell => isAnswered(cell.answer) && !isDefault(cell) && counts(cell) && this.controlsOf(cell).every(({kind}) => kind === 'hidden') &&
+            !this.#isValue(cell, isSeen));
     }
 
     // ---- measuring and printing
@@ -1125,9 +1142,11 @@ export class FormView {
         const isWide = !style.getPropertyValue('width') && !own;
         sheet.classList.add('nf-measuring');
         if (isWide) style.setProperty('max-width', paperWidth(this.sheetOptions.print));
+        // White space around a text would move it, make its field higher, or push what follows to the next page.
+        const isPadded = main => main.value !== main.value.trim() && (main.localName === 'textarea' || isAnswer(main.value));
         const long = [...this.#controls.values()].flat().filter(({isEntry, main}) => isEntry && main.value && !this.#isPaperless(main)).map(({main}) => main).filter(main =>
-            isCut(main) || main.localName === 'textarea' && (this.#growing.has(main) || main.offsetHeight > TALL)).map(main => [main, this.#copyOf(main)]);
-        const {unprinted, isIncomplete} = this.#findUnprinted();
+            isPadded(main) || isCut(main) && isAnswer(main.value) || main.localName === 'textarea' && (this.#growing.has(main) || main.offsetHeight > TALL)).map(main => [main, this.#copyOf(main)]);
+        const {unprinted, contradictions, isIncomplete} = this.#findUnprinted();
         if (isWide) style.removeProperty('max-width');
         sheet.classList.remove('nf-measuring');
         for (const [input, copy] of long) {
@@ -1137,7 +1156,8 @@ export class FormView {
         const note = (title, values, ...more) => el('div', {class: 'nf-print-list'}, el('p', {text: say(title, values)}), ...more);
         // Without a word the page would look like the whole form.
         const page = isIncomplete ? this.layout.pages.find(({id}) => id === this.pages.current) : null;
-        sheet.after(...page ? [note('print.part', {page: this.wording(page.label, {}) || page.id})] : [], ...unprinted.length ? [note('print.unshown', {count: unprinted.length}, listOf(unprinted))] : []);
+        sheet.after(...page ? [note('print.part', {page: this.wording(page.label, {}) || page.id})] : [], ...unprinted.length ? [note('print.unshown', {count: unprinted.length}, listOf(unprinted))] : [],
+            ...contradictions.length ? [note('print.contradiction', {}, listOf(contradictions))] : []);
     }
 
     get #isPart() { return this.sheet.classList.contains('nf-print-current') && !this.pages.isCombined && this.pages.arrangement === 'one'; }
@@ -1147,7 +1167,7 @@ export class FormView {
      * classes and styles of the field, so that it looks like the field also where the package has other rules for paper.
      */
     #copyOf(main) {
-        const copy = el('span', {class: main.className + ' nf-print-copy nf-copy-' + main.localName, type: main.getAttribute('type'), 'aria-hidden': 'true', text: main.value});
+        const copy = el('span', {class: main.className + ' nf-print-copy nf-copy-' + main.localName, type: main.getAttribute('type'), 'aria-hidden': 'true', text: main.value.trim()});
         copy.style.cssText = main.style.cssText;
         const seen = getComputedStyle(main);
         for (const name of ['border', 'box-sizing', 'font', 'padding', 'text-align', 'width']) copy.style.setProperty('--nf-' + name, seen.getPropertyValue(name));
@@ -1166,20 +1186,25 @@ export class FormView {
 
     /**
      * unprinted: in words, every recorded answer that belongs to the printed pages and has no visible place on them.
+     * contradictions: for each choice with several answers that are yes, which ones. Two marks alone look like a slip of the pen.
      * isIncomplete: whether the pages that are not printed have an answer that is not on the paper either.
      */
     #findUnprinted() {
         const isPart = this.#isPart;
         const isPrinted = cell => !isPart || cell.question.page === this.pages.current;
-        const isOnPaper = ({root}) => root.getClientRects().length > 0 && !this.#isPaperless(root);
+        const isPrintedPart = element => element.getClientRects().length > 0 && !this.#isPaperless(element);
+        const isOnPaper = ({root}) => isPrintedPart(root);
+        // The bar with the buttons stays on the screen, with everything in it.
+        const isSeen = element => isPrintedPart(element) && !element.closest('.nf-actions');
         const missing = [];
         for (const [cell, controls] of this.#controls) {
             const places = this.#placesOf(cell);
-            if (isRecorded(cell.answer) && places.length && !isUnticked(cell, controls) && !places.some(isOnPaper)) missing.push(cell);
+            if (isAnswered(cell.answer) && places.length && !isUnticked(cell, controls) && !places.some(isOnPaper)) missing.push(cell);
         }
-        const others = this.#withoutPlace(cell => !isPrinted(cell)).some(({question}) => question.control.group !== 'details');
+        const others = this.#withoutPlace(cell => !isPrinted(cell), isSeen).some(({question}) => question.control.group !== 'details');
         // Mere details, such as an internal number, stay on the screen: they do not belong on a letter or an order.
-        return {unprinted: [...missing.filter(isPrinted).map(cell => this.sentenceOf(cell)), ...this.withoutControl(isPrinted).answers],
+        return {unprinted: [...missing.filter(isPrinted).map(cell => this.sentenceOf(cell)), ...this.withoutControl(isPrinted, isSeen).answers],
+            contradictions: this.model.contradictions().filter(cells => cells.some(isPrinted)).map(cells => cells.map(cell => this.nameOf(cell)).join(', ')),
             isIncomplete: others || missing.some(cell => !isPrinted(cell))};
     }
 }

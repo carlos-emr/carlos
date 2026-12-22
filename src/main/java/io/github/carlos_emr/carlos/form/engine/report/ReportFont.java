@@ -67,6 +67,10 @@ final class ReportFont {
         return plain(size, Color.BLACK);
     }
 
+    ReportFont sized(float points) {
+        return new ReportFont(face, points, colour);
+    }
+
     private static JsonNode setting(JsonNode report, JsonNode mark, String name) {
         return mark.has(name) ? mark.get(name) : report.path(name);
     }
@@ -104,6 +108,9 @@ final class ReportFont {
                 .map(Chunk.class::cast).mapToDouble(chunk -> chunk.getFont().getBaseFont().getWidthPoint(chunk.getContent(), 1)).sum());
     }
 
+    /** Longer than any word or value: a line of dashes or a web address. It must not make the text around it small. */
+    private static final int LONGEST_WORD = 30;
+
     /** Where a line may end. */
     enum Break { SPACE, HYPHEN, ANYWHERE }
 
@@ -121,7 +128,7 @@ final class ReportFont {
         for (int i = 0, point; i < paragraph.length(); i += Character.charCount(point)) {
             point = paragraph.codePointAt(i);
             width += width(point);
-            if (width > available && i > start && point != ' ' && (next > start || at == Break.ANYWHERE)) {
+            if (width > available && i > start && point != ' ' && (next > start || at == Break.ANYWHERE || word(paragraph, i) > LONGEST_WORD)) {
                 int end = next > start ? next : i;
                 lines.add(paragraph.substring(start, end).stripTrailing());
                 start = end;
@@ -131,6 +138,12 @@ final class ReportFont {
         }
         lines.add(paragraph.substring(start).stripTrailing());
         return lines;
+    }
+
+    /** Length of the word around a place. */
+    private static int word(String text, int at) {
+        int end = text.indexOf(' ', at);
+        return (end < 0 ? text.length() : end) - text.lastIndexOf(' ', at) - 1;
     }
 
     /** Between two letters or digits, so that a sign before a number stays with it. */

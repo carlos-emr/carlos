@@ -59,14 +59,22 @@ class PlacementFiles(Folder):
         self.assertEqual('a', list(legacy_layouts.properties(path))[3], 'the last declaration also decides the order')
 
     def test_every_length_of_a_line_has_its_meaning(self):
-        path = self.file('a.txt', 'name : right, 10, 20, 90, BaseFont.HELVETICA_BOLD, 8\nbox : left, 1, 2, 0, BaseFont.ZAPFDINGBATS, 7, X\n'
+        path = self.file('a.txt', 'name : right, 10, 20, 90, BaseFont.HELVETICA;bold, 8\nbox : left, 1, 2, 0, BaseFont.ZAPFDINGBATS, 7, X\n'
                                   'fit : left, 1, 2, 0, BaseFont.COURIER, 7, _, 50\narea : center, 10, 90, 0, BaseFont.TIMES_ITALIC, 9, _, 110, 130, 10\n')
         _, stamps = legacy_layouts.placement(path, 792)
         self.assertEqual([
             {'key': 'name', 'x': 10, 'y': 20, 'align': 'right', 'rotate': 90, 'font': {'family': 'sans', 'bold': True, 'size': 8}},
             {'key': 'box', 'x': 1, 'y': 2, 'literal': 'X', 'font': {'family': 'symbol', 'size': 7}},
             {'key': 'fit', 'x': 1, 'y': 2, 'right': 50, 'font': {'family': 'mono', 'size': 7}},
-            {'key': 'area', 'x': 10, 'y': 90, 'align': 'center', 'right': 110, 'bottom': 130, 'leading': 10, 'font': {'family': 'serif', 'italic': True, 'size': 9}}], stamps)
+            {'key': 'area', 'x': 10, 'y': 90, 'align': 'center', 'right': 110, 'bottom': 130, 'leading': 10, 'font': {'family': 'mono', 'size': 9}}], stamps)
+
+    def test_a_font_that_the_old_program_did_not_know_is_its_fixed_font(self):
+        names = ('HELVETICA', 'HELVETICA_OBLIQUE', 'HELVETICA_BOLD', 'TIMES_ROMAN', 'TIMES_ROMAN;bold', 'COURIER_BOLD')
+        names = [f'BaseFont.{name}' for name in names] + ['BaseFone.HELVETICA']
+        path = self.file('a.txt', ''.join(f'a{at} : left, 1, 2, 0, {name}, 8\n' for at, name in enumerate(names)))
+        _, stamps = legacy_layouts.placement(path, 792)
+        self.assertEqual([{'family': 'sans', 'size': 8}, {'family': 'sans', 'italic': True, 'size': 8}, {'family': 'mono', 'size': 8}, {'family': 'mono', 'size': 8},
+                          {'family': 'mono', 'bold': True, 'size': 8}, {'family': 'mono', 'size': 8}, {'family': 'mono', 'size': 8}], [stamp['font'] for stamp in stamps])
 
     def test_lines_and_rectangles_are_measured_from_the_bottom(self):
         drawn, _ = legacy_layouts.placement(self.file('a.txt', '__$line1 : 10, 700, 60, 700, 0.5\n__$rectangle1 : 20, 100, 70, 130, 0\n'), 792)
@@ -74,7 +82,7 @@ class PlacementFiles(Folder):
                           {'kind': 'line', 'x': 10, 'y': 92, 'x2': 60, 'y2': 92, 'weight': 0.5}], drawn)
 
     def test_unknown_directives_are_refused(self):
-        for line in ('a : left, 1, 2, 0, BaseFont.HELVETICA, 8, _, 1, 2', 'a : middle, 1, 2, 0, BaseFont.HELVETICA, 8', 'a : left, 1, 2, 0, Wingdings, 8', '__$line : 1, 2, 3'):
+        for line in ('a : left, 1, 2, 0, BaseFont.HELVETICA, 8, _, 1, 2', 'a : middle, 1, 2, 0, BaseFont.HELVETICA, 8', '__$line : 1, 2, 3'):
             with self.subTest(line), self.assertRaises(Unreadable):
                 legacy_layouts.placement(self.file('a.txt', line + '\n'), 792)
 
@@ -137,6 +145,14 @@ class Conversions(Folder):
         self.assertEqual({'family': 'sans', 'size': 8}, report['font'], 'the common font stands once')
         self.assertEqual([{'item': 'spare_1', 'label': 'Spare 1'}, {'item': 'age'}, {'item': 'height'}], report['unplaced'])
         self.assertEqual([], self.conversion.findings)
+
+    def test_a_place_that_is_left_out_takes_no_room(self):
+        layout = 'name : left, 120, 440, 0, BaseFont.HELVETICA, 8\nheight : left, 121, 441, 0, BaseFont.HELVETICA, 8\nage : left, 300, 440, 0, BaseFont.HELVETICA, 8\n'
+        near = {'edge': 602, 'line': {'within': 4, 'gap': 5}}
+        self.assertEqual(175, self.convert(layout, settings=near, rules=[{'match': 'height', 'omit': True}])['sheets'][0]['marks'][0]['width'], 'up to the age, less the gap')
+        self.assertEqual([], self.conversion.findings)
+        self.convert(layout, settings=near)
+        self.assertIn('no room at 120,440', self.conversion.findings[0], 'a place that is printed still does')
 
     def test_nothing_is_lost_without_a_word(self):
         self.convert('gone : left, 1, 2, 0, BaseFont.HELVETICA, 8\npage : 2\n', rules=[{'match': 'other', 'omit': True}])

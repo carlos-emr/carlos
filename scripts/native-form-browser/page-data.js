@@ -3,7 +3,9 @@
 
 /**
  * Page data of a native form from an authoring directory (form.json, layout.json, behaviour.json, reports.json, locale),
- * for the browser harness. It does what the server does for the browser part, without its checks.
+ * for the browser harness. It does what the server does for the browser part, without its checks. The result is held
+ * against what the assembler of the server has written about its own (PageDataFixtureUnitTest), so that no test can pass
+ * with data that the server never sends. A test that needs such data changes them after pageData().
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -12,6 +14,34 @@ const read = (directory, name) => {
     const file = path.join(directory, name);
     return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
 };
+const FIXTURE = JSON.parse(fs.readFileSync(path.join(__dirname, '../fixtures/native-form/page-data.json'), 'utf8'));
+/** What the package or the record decides: the fixture says only that it is there. */
+const FREE = /^(layout|behaviour|plots|messages|facts|parameters|types|initial|waiting|answers\.values|answers\.rows\.\*\[\]\.values|draft\.(set|rows)|results\.\*\.rows|chartRefresh\[\]\.answer)$/;
+const NAMED = /^(questions|groups|reports|results|links|answers\.rows)$/;
+const kindOf = value => value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+
+/** Refuses a key that the server does not send, one that is missing, and a value of a kind that it never has there. */
+function checkAgainstServer(data) {
+    const known = FIXTURE[data.record.id === null ? 'new' : 'saved'];
+    const inside = Map.groupBy(Object.keys(known).filter(place => /\.[^.*[\]]+$/.test(place)), place => place.slice(0, place.lastIndexOf('.')));
+    const fail = (place, problem) => { throw new Error('Page data that the server never sends: ' + place + ' ' + problem); };
+    const check = (value, place, name) => {
+        const kinds = known[place] ?? fail(name, 'is unknown');
+        if (kinds.includes('any')) return;
+        if (!kinds.includes(kindOf(value))) fail(name, 'is ' + kindOf(value) + ' instead of ' + kinds.filter(kind => kind !== 'absent').join(' or '));
+        if (FREE.test(place) || value === null || typeof value !== 'object') return;
+        if (Array.isArray(value)) value.forEach((entry, index) => check(entry, place + '[]', name + '[' + index + ']'));
+        else descend(value, place, name + '.');
+    };
+    const descend = (value, place, prefix) => {
+        for (const [key, entry] of Object.entries(value)) if (entry !== undefined) check(entry, NAMED.test(place) ? place + '.*' : place ? place + '.' + key : key, prefix + key);
+        const needed = place ? inside.get(place) ?? [] : Object.keys(known).filter(each => /^\w+$/.test(each));
+        for (const each of needed) if (!known[each].includes('absent') && value[each.slice(each.lastIndexOf('.') + 1)] === undefined) fail(prefix + each.slice(each.lastIndexOf('.') + 1), 'is missing');
+    };
+    descend(data, '', '');
+    return data;
+}
+
 const element = (tag, style, items) => ({kind: 'element', tag, ...style ? {classes: [style]} : {}, items});
 
 /** Names of the operations that write, as the server knows them. */
@@ -44,7 +74,7 @@ function defaultPage(items, controls) {
     return items.flatMap(item => item.type === 'group' ? table(item) : [single(item)]);
 }
 
-function pageData(directory, {facts = {}, results = {}, answers, record = {}, types = {}, ...more} = {}) {
+function pageData(directory, {facts = {}, results = {}, answers, record = {}, types = {}, editor = {}, clinic = {}, ...more} = {}) {
     const form = read(directory, 'form.json');
     const layout = read(directory, 'layout.json');
     const {prefill, effects, ...behaviour} = read(directory, 'behaviour.json') ?? {format: 1};
@@ -75,18 +105,22 @@ function pageData(directory, {facts = {}, results = {}, answers, record = {}, ty
     behaviour.operations = Object.fromEntries(Object.entries(behaviour.operations ?? {}).map(([name, {operation, load = 'open', when, unavailable, input = {}}]) => [name, {load,
         ...load === 'open' && when !== undefined ? {when} : {}, ...WRITES.has(operation) ? {writes: true, unavailable} : {},
         input: Object.fromEntries(Object.entries(input).filter(([, value]) => isOfAnswers(value)))}]));
-    return {
+    const isSaved = Boolean(record.id);
+    const urls = Object.fromEntries(['save', 'draft', 'invoke', 'report', 'window', 'asset', 'history', 'form', 'latest', 'export']
+        .map(name => [name, name === 'export' && !isSaved ? null : '/carlos/form/native' + name[0].toUpperCase() + name.slice(1)]));
+    return checkAgainstServer({
         contract: 1, view: 'edit',
         form: {id: form.id, edition: form.edition, release: form.release, title: form.title, language: form.language, manifest: '0'.repeat(64), entry: form.id},
         chart: {demographicNo: '1'},
-        record: {id: null, isNew: true, isReadOnly: false, isLatest: true, created: null, edited: null, author: null, origin: 'carlos', complete: null, page: null, ...record},
-        editor: {token: 'token-0'}, questions, groups, layout, behaviour, plots,
+        record: {...FIXTURE.newRecord, ...record},
+        editor: {token: 'token-0', readingToken: null, ...editor}, urls, questions, groups, layout, behaviour, plots,
         reports: Object.fromEntries(Object.entries(reports).map(([id, {title, shows = 'saved', selections = {}}]) =>
             [id, {title, shows, selections: Object.entries(selections).map(([key, {label, when}]) => ({id: key, label, ...when ? {when} : {}}))}])),
         answers: answers ?? {values: {}, rows: {}}, initial: {}, waiting: {}, facts: {today: '2026-06-15', ...facts}, results, parameters: {},
         types: {facts: {today: 'date'}, results: {}, parameters: {}, ...types}, links: {}, chartRefresh: [], undisplayed: [], notices: [], draft: null,
-        messages: {...read(directory, 'locale/' + form.language + '.json')?.messages}, clinic: {today: '2026-06-15', timeZone: 'America/Toronto'}, ...more
-    };
+        outdated: [], unavailable: [], unreadable: [], denied: [], messages: {...read(directory, 'locale/' + form.language + '.json')?.messages},
+        clinic: {today: '2026-06-15', now: '2026-06-15T16:00:00Z', timeZone: 'America/Toronto', ...clinic}, ...more
+    });
 }
 
 module.exports = {pageData};

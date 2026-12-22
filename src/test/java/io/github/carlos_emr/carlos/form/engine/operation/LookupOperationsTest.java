@@ -180,6 +180,24 @@ class LookupOperationsTest {
             assertThat(search.execute(fixture.reading(), Map.of("system", "injurySide", "query", "r")).rows()).containsExactly(Map.of("code", "R", "description", "Right"));
         }
 
+        /** Roles with the right of billing alone fill in the claim report, but no other form. */
+        @ParameterizedTest
+        @CsvSource({"_billing, _billing, OK", "_billing, _form, DENIED", "_form, _form, OK", "_form, _billing, DENIED"})
+        void shouldSearch_withTheRightOfTheOpenForm(String held, String opens, OperationResult.State state) throws Exception {
+            fixture.allowOnly(held);
+            var nail = new WcbBpCode();
+            ReflectionTestUtils.setField(nail, "code", "34000");
+            ReflectionTestUtils.setField(nail, "level3", "FAKE FINGERNAIL");
+            when(bodyParts.findByCodeOrAnyLevel("%nail%")).thenReturn(List.of(nail));
+            when(diagnoses.search("cough")).thenReturn(List.of(diagnosis("786", "FAKE cough", region)));
+
+            for (var input : List.of(Map.<String, Object>of("system", "bodyPart", "query", "nail"), Map.<String, Object>of("system", "diagnosis", "query", "cough"))) {
+                var found = search.execute(fixture.reading(opens), input);
+                assertThat(found.state()).isEqualTo(state);
+                assertThat(found.rows()).hasSize(state == OperationResult.State.OK ? 1 : 0);
+            }
+        }
+
         @ParameterizedTest
         @CsvSource({"icd9, a", "fee, %", "diagnosis, _%"})
         void shouldSearchNothing_forTooShortWords(String system, String query) throws Exception {
@@ -208,6 +226,20 @@ class LookupOperationsTest {
             assertThat(operation.execute(fixture.reading(), Map.of("name", "ANNUAL")).rows()).containsExactly(
                     Map.of("question", "b_glucose", "value", "checked='checked'", "checked", true), Map.of("question", "b_tsh", "value", "off", "checked", false),
                     Map.of("question", "diagnosis", "value", "FAKE check-up"));
+        }
+
+        /** The rows of one question, as different people of the clinic have written them. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', nullValues = "none", value = {"checked/checked=\"checked\"/on|true|none", "off/0/|false|none", "checked/off|none|conflict", "checked/yes|none|conflict"})
+        void shouldCompareWhatTheRowsMean_beforeItReportsAContradiction(String values, Boolean checked, String issue) throws Exception {
+            var rows = List.of(values.split("/", -1)).stream().map(value -> preset("b_glucose", value)).toList();
+            when(presets.findActiveByLabType("OWN")).thenReturn(rows);
+
+            assertThat(operation.execute(fixture.reading(), Map.of("name", "OWN")).rows()).singleElement().satisfies(row -> {
+                assertThat(row.get("checked")).isEqualTo(checked);
+                assertThat(row.get("issue")).isEqualTo(issue);
+                assertThat(row.containsKey("value")).isEqualTo(issue == null);
+            });
         }
 
         @Test

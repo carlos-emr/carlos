@@ -33,6 +33,8 @@ import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
@@ -117,6 +119,30 @@ class EctFormDataHistoryUnitTest extends CarlosUnitTestBase {
 
         assertThatThrownBy(this::records).isInstanceOf(HistoryUnavailable.class);
         assertThat(EctFormData.completion(site.user, "7", "formVisit")).isEqualTo(Completion.UNREADABLE);
+    }
+
+    /** A timeline without a word about it would look complete. A form that only cannot be opened leaves no gap in it. */
+    @Test
+    void shouldSayWhatIsMissingInTheTimeline_whenSomeRecordsCannotBeRead() {
+        Instant before = Instant.now();
+        site.describe("other");
+        site.row("other", 5, "2021-01-01");
+        site.failures.put("formVisit", new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "FAKE"));
+        site.register("FAKE closed", "/form/closed", "form_other", 11);
+        site.sourceProblems.put("other", HandlerProblem.of(HandlerState.INVALID, "closed", "FAKE closed", "FAKE"));
+        site.engineFails = true;
+
+        List<PatientForm> lines = EctFormData.getGroupedPatientFormsFromAllTables(site.user, 7);
+
+        assertThat(lines.getFirst().isGap()).isFalse();
+        List<PatientForm> gaps = lines.stream().filter(PatientForm::isGap).toList();
+        assertThat(gaps).extracting(line -> line.formId).doesNotHaveDuplicates().hasSize(2);
+        assertThat(gaps).extracting(line -> line.formName).allMatch(text -> text.contains("There may be records that are not listed."))
+                .filteredOn(text -> text.startsWith("FAKE visit: ")).hasSize(1);
+        assertThat(gaps).allSatisfy(line -> {
+            assertThat(line.jsp).isEqualTo("/encounter/ViewFormlist?demographic_no=7");
+            assertThat(line.edited.toInstant()).isAfterOrEqualTo(before.truncatedTo(ChronoUnit.MILLIS));
+        });
     }
 
     @Test

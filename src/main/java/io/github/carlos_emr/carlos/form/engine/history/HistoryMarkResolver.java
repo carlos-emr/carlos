@@ -91,6 +91,11 @@ public class HistoryMarkResolver {
         }
 
         @Override
+        public String written(String linkId) {
+            return null;
+        }
+
+        @Override
         public Object stored(String linkId) {
             return null;
         }

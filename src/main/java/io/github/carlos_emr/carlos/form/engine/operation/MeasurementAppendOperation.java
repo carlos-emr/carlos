@@ -66,11 +66,11 @@ class MeasurementAppendOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
-        var value = input.text("value");
-        var definition = MeasurementDefinition.find(input, input.text("type"), input.text("instruction"));
+        var value = input.needed("value");
+        var definition = MeasurementDefinition.find(input, input.needed("type"), input.text("instruction"));
         boolean isMissing = definition != null && !rules.has(definition.measurement());
         if (!isMissing && definition != null && !definition.replaces()) definition = null;
-        var type = definition == null ? rules.type(input.text("type"), input.text("instruction")) : definition.measurement();
+        var type = definition == null ? rules.type(input.needed("type"), input.text("instruction")) : definition.measurement();
         // The clinic's rule must not change between the check and the reading that it allowed.
         if (definition == null) types.lockForMeasurementEntry(type.getId());
         rules.check(type, definition == null ? rules.rule(type) : definition.rule(), value);
@@ -78,7 +78,7 @@ class MeasurementAppendOperation extends ClinicalOperation {
         if (comments.length() > Measurement.COMMENTS_MAX_LENGTH) {
             throw new OperationFailure("A comment to a measurement is longer than " + Measurement.COMMENTS_MAX_LENGTH + " characters.");
         }
-        var date = input.date("date");
+        var date = input.neededDate("date");
         if (date.getYear() < 1900 || date.getYear() > 9999) throw new OperationFailure("The date of a measurement is not valid.");
 
         var reading = new Measurement();

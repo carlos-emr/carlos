@@ -70,6 +70,39 @@ final class PrintedPdf {
         }
     }
 
+    /** Every word with the start of its baseline from the top left corner, as a person measures on the paper. */
+    static List<Run> words(byte[] pdf) {
+        try (var document = Loader.loadPDF(pdf)) {
+            var words = new ArrayList<Run>();
+            var stripper = new PDFTextStripper() {
+                @Override
+                protected void writeString(String text, List<TextPosition> places) {
+                    var word = new StringBuilder();
+                    TextPosition first = null;
+                    for (TextPosition place : places) {
+                        if (place.getUnicode().isBlank()) {
+                            end(word, first);
+                            first = null;
+                        } else {
+                            if (first == null) first = place;
+                            word.append(place.getUnicode());
+                        }
+                    }
+                    end(word, first);
+                }
+
+                private void end(StringBuilder word, TextPosition first) {
+                    if (first != null) words.add(new Run(getCurrentPageNo(), word.toString(), first.getXDirAdj(), first.getYDirAdj(), first.getFontSizeInPt(), 0));
+                    word.setLength(0);
+                }
+            };
+            stripper.getText(document);
+            return words;
+        } catch (IOException error) {
+            throw new UncheckedIOException(error);
+        }
+    }
+
     /** Without the line of the engine at the foot. */
     static List<Run> form(byte[] pdf) {
         return runs(pdf).stream().filter(run -> !run.text().contains("printed 2026-12-22")).toList();

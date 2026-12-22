@@ -31,6 +31,7 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextInfoDao;
@@ -418,6 +419,13 @@ class RecordOperationsTest {
                 store.verify(() -> LabRequestReportLink.update(anyLong(), anyString(), anyLong(), anyString()), never());
                 audit.verify(() -> LogAction.addLogStrict(any(), any(), any(), any(), any(), any(), any()), times(1));
             }
+        }
+
+        @Test
+        void shouldLinkNothing_whenNoReportIsNamed() {
+            assertThatThrownBy(() -> fixture.write(link, Map.of("report", " ", "requested", OperationFixture.TODAY)))
+                    .isInstanceOf(OperationFailure.class).hasMessageContaining("report has no value");
+            verifyNoInteractions(routing, links);
         }
 
         @Test

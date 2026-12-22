@@ -22,7 +22,7 @@ import {button, el, freeId, isKey, isTextEntry} from './dom.js';
 import {equal, formatValue, parseDate, parseDecimal} from './expression.js';
 import {lookUp, openEmptyWindow, openWindow} from './lookup.js';
 import {say, show} from './messages.js';
-import {expression, isRecorded, NULL, textOf} from './model.js';
+import {expression, isAnswered, NULL, same, textOf} from './model.js';
 import {canonicalAnswer, staleText} from './controls.js';
 import {EntryWindow} from './entries.js';
 import {known, Owner} from './view.js';
@@ -129,6 +129,16 @@ export class Commands {
         const {links, behaviour} = this.data;
         const steps = this.#definition(command)?.steps ?? [];
         return steps.length > 0 && steps.every(({do: name, link}) => name === 'open' && behaviour.links?.[link]?.to === 'reference' && !links?.[link]?.url);
+    }
+
+    /**
+     * Whether the last thing that a command does is to open a link for which the server gave no address: the site does not
+     * have what it leads to, or this user may not open it. What the command says before would be a promise that nobody keeps.
+     */
+    endsNowhere(command) {
+        const last = this.#definition(command)?.steps?.at(-1);
+        // Under a condition it is not always the last step, and an address that names the record is there after the first save.
+        return last?.do === 'open' && last.when === undefined && !(last.saved && !this.session.record.id) && !this.data.links?.[last.link]?.url;
     }
 
     /** Wording of a built-in command for a button without its own. */
@@ -314,13 +324,15 @@ export class Commands {
     }
 
     /** Applies values that a command calculated as one edit of the clinician. */
-    #assign(changes) {
+    #assign(changes, {isOpening} = {}) {
         const {model, view} = this;
         const edits = [];
         const locked = [];
         for (const {cell, value} of changes.filter(({lack}) => !lack)) {
             const text = textOf(cell.question, value);
             const next = text === null ? NULL : canonicalAnswer(cell, text);
+            // To choose again what is there ends a contradiction of the record, and that takes a clinician.
+            if (isOpening && same(next, cell.answer)) continue;
             if (!model.isLockedByRule(cell)) edits.push([cell, next]);
             else if (next.text !== cell.answer.text) locked.push(cell);
         }
@@ -335,10 +347,10 @@ export class Commands {
         // Every value is calculated from the answers before the step, whatever the order of the entries.
         const changes = assign.filter(entry => this.model.isTrue(entry.when, scope) || this.model.lack(entry.when, scope))
             .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {lack: 'unavailable', isTold: this.#isTold(when, scope)} : {}}))
-            .filter(({cell, ifEmpty}) => !ifEmpty || !isRecorded(cell.answer));
-        const replaces = ({cell, value, lack}) => !lack && isRecorded(cell.answer) && cell.answer.text !== textOf(cell.question, value);
+            .filter(({cell, ifEmpty}) => !ifEmpty || !isAnswered(cell.answer));
+        const replaces = ({cell, value, lack}) => !lack && isAnswered(cell.answer) && cell.answer.text !== textOf(cell.question, value);
         if (confirmReplace !== undefined && changes.some(replaces) && !await confirm(this.view.wording(confirmReplace, scope))) return false;
-        await this.#assign(changes);
+        await this.#assign(changes, scope);
         return true;
     }
 
@@ -581,7 +593,7 @@ export class Commands {
                 const wanted = pages.saveOnLeave === 'always' ? 'save' : await showDialog({
                     title: say('page.leaveChanged'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('page.leave'), value: 'leave'},
                         {label: say('action.save'), value: 'save', primary: true, focus: true}]});
-                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true, already: isSaving ? already : []})) return false;
+                if (!wanted || wanted === 'save' && !await session.save('save', {isStep: true, already: isSaving ? already : undefined})) return false;
             }
         }
         pages.show(id, true);
@@ -594,10 +606,13 @@ export class Commands {
         if (!model.readOnly) {
             const wrong = model.problems();
             // CARLOS would refuse to save them, and the paper would wait for it in vain.
-            const isSaving = !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+            const isDeclared = !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+            const wanted = isDeclared || wrong.length ? null : await session.askToSave(say('action.print'));
+            if (wanted === undefined) return false;
+            const isSaving = isDeclared || wanted === 'save';
             const already = await session.examine(['print'], {title: say('problem.print'), isSaving});
             if (!already || wrong.length && !isAsked && !await session.askToPrint(wrong, say('action.print'))) return false;
-            if (isSaving && !await session.save('save', {isStep: true, already})) return false;
+            if (isSaving && !await session.save('save', {isStep: true, isAsking: !isDeclared, already})) return false;
         }
         const wanted = pages !== 'ask' || view.layout.pages.length < 2 ? pages : await showDialog({
             title: say('print.pages'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.current'), value: 'current'},

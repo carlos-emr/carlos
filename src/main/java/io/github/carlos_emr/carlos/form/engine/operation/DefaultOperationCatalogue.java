@@ -19,6 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.history.SiteForms;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.util.Collections;
 import java.util.List;
@@ -27,6 +30,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 /** Operations and links of the running application. */
@@ -35,11 +39,15 @@ public class DefaultOperationCatalogue implements OperationCatalogue {
     private final Map<String, FormOperation> operations = new TreeMap<>();
     private final SecurityInfoManager security;
     private final SiteSettings settings;
+    private final EncounterFormDao registry;
+    private final FormCatalog packages;
 
     /** @throws IllegalStateException when the application does not have exactly the declared operations */
-    public DefaultOperationCatalogue(List<FormOperation> operations, SecurityInfoManager security, SiteSettings settings) {
+    public DefaultOperationCatalogue(List<FormOperation> operations, SecurityInfoManager security, SiteSettings settings, EncounterFormDao registry, @Lazy FormCatalog packages) {
         this.security = security;
         this.settings = settings;
+        this.registry = registry;
+        this.packages = packages;
         for (var operation : operations) {
             if (this.operations.putIfAbsent(operation.id(), operation) != null) {
                 throw new IllegalStateException("Two form operations are named " + operation.id());
@@ -70,6 +78,11 @@ public class DefaultOperationCatalogue implements OperationCatalogue {
         return DeclaredOperations.link(target);
     }
 
+    /** Looks where the address of the link will look. A site can have renamed or removed a form, and each province has its own list. */
+    private boolean isKnown(String form) {
+        return new SiteForms(registry.findAll()).named(form).isPresent() || packages.byName(form).isPresent() || packages.nameProblem(form).isPresent();
+    }
+
     /** The address of an asset depends on the installed package, so the page host builds it and none is given here. */
     @Override
     public Optional<String> url(String target, Map<String, Object> parameters, OperationContext context) {
@@ -85,8 +98,9 @@ public class DefaultOperationCatalogue implements OperationCatalogue {
         boolean incomplete = parameters.values().stream().anyMatch(value -> value == null || value instanceof String text && text.isBlank())
                 || link.parameters().entrySet().stream().anyMatch(port -> port.getValue().required() && !parameters.containsKey(port.getKey()));
         var input = new Input(parameters);
-        boolean allowed = link.needs().stream().allMatch(needed -> security.hasPrivilege(context.user(), needed.object(), needed.right(), context.demographicNo()));
+        boolean allowed = link.needs(context.right()).stream().allMatch(needed -> security.hasPrivilege(context.user(), needed.object(), needed.right(), context.demographicNo()));
         if (incomplete || !allowed) return Optional.empty();
+        if (Links.FORM.equals(target) && !isKnown(input.text("name"))) return Optional.empty();
         if (Links.REFERENCE.equals(target)) return settings.reference(input.text("name"), input.text("topic"));
         return link.address() == null ? Optional.empty() : Optional.of(link.address().apply(context, input));
     }

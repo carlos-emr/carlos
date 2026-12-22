@@ -60,6 +60,11 @@ public interface FormOperation {
     /** Checked on every call in addition to {@code _form} and {@code _demographic}. */
     List<Privilege> privileges();
 
+    /** What a call from a form with this right needs. A lookup that only serves the open form asks for the right of that form. */
+    default List<Privilege> privileges(String right) {
+        return privileges();
+    }
+
     /**
      * An input that the package gives but that has no value, such as an unanswered question, is an entry with the value null.
      * It is never the same as an input that the package does not give: a filter without a value must not read everything, and

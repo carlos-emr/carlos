@@ -22,12 +22,22 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDaoImpl;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.PreventionExtDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
+import io.github.carlos_emr.carlos.log.LogAction;
+import io.github.carlos_emr.carlos.managers.PreventionManagerImpl;
+import java.time.LocalDate;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -35,9 +45,9 @@ import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/** States of preventions as old programs and imports left them in the table. Everything is rolled back. */
+/** States and dates of preventions as old programs, imports and the original screens leave them in the tables. Everything is rolled back. */
 @Tag("integration")
-@DisplayName("States of preventions on MariaDB")
+@DisplayName("Preventions on MariaDB")
 @EnabledIfSystemProperty(named = ChartLoadersIntegrationTest.PROPERTY, matches = "jdbc:mariadb:.+")
 class PreventionStatesIntegrationTest {
     private final OperationFixture fixture = new OperationFixture();
@@ -46,7 +56,7 @@ class PreventionStatesIntegrationTest {
     @ParameterizedTest
     @CsvSource(nullValues = "NULL", value = {"0, given, NULL", "1, refused, NULL", "3, external, NULL", "4, unknown, 4", "yes, unknown, y", "'', unknown, NULL", "NULL, unknown, NULL"})
     void shouldNeverSayGiven_whenTheStoredStateIsUnknown(String stored, String status, String text) throws Exception {
-        try (var chart = new MappedChart(Prevention.class, PreventionExt.class)) {
+        try (var chart = new MappedChart(Prevention.class, PreventionExt.class, PartialDate.class)) {
             chart.sql.update("INSERT INTO preventions (id, demographic_no, creation_date, prevention_date, provider_no, prevention_type, deleted, refused, never) "
                     + "VALUES (987654401, ?, '2026-01-02 08:00:00', '2026-01-02 08:00:00', '-1', 'FAKE-vaccine', '0', ?, ?)", OperationFixture.PATIENT, stored, stored);
             var catalogue = mock(PreventionCatalogue.class);
@@ -61,6 +71,41 @@ class PreventionStatesIntegrationTest {
                 assertThat(row.get("statusText")).isEqualTo(text);
                 assertThat(row.get("never")).isEqualTo("0".equals(stored) ? Boolean.FALSE : "1".equals(stored) ? Boolean.TRUE : null);
             });
+            assertThat(chart.connect(new PreventionDaoImpl()).findPreventionDTOsByDemographicId(OperationFixture.PATIENT)).singleElement()
+                    .satisfies(row -> assertThat(row.isActive()).isEqualTo("0".equals(stored)));
+        }
+    }
+
+    /** What one package adds, a package reads, and gives back when somebody corrects another detail of it. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"2015, 2015-01-01 00:00:00, YYYY", "2015-03, 2015-03-01 00:00:00, YYYY-MM", "2015-03-01, 2015-03-01 00:00:00, none"})
+    void shouldKeepWhatIsKnownOfTheDate_whenAPreventionIsCorrected(String text, String day, String format) throws Exception {
+        try (var chart = new MappedChart(Prevention.class, PreventionExt.class, PartialDate.class); var audit = mockStatic(LogAction.class)) {
+            var preventions = chart.connect(new PreventionDaoImpl());
+            var catalogue = mock(PreventionCatalogue.class);
+            when(catalogue.find(any())).thenReturn(null);
+            var list = new PreventionListOperation(fixture.security, preventions, catalogue, mock(ProviderDao.class), new ChartDetailLoader(chart.sql.getDataSource()));
+            var append = new PreventionAppendOperation(fixture.security, new PreventionManagerImpl(preventions, chart.connect(new PreventionExtDaoImpl()), null, null, null, fixture.security),
+                    catalogue, mock(ProviderDao.class), mock(WorkFlowDao.class), chart.connect(new PartialDateDaoImpl()),
+                    mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class));
+            var retire = new PreventionRetireOperation(fixture.security, preventions, mock(WorkFlowDao.class), mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class));
+            var input = new HashMap<String, Object>(Map.of("type", "FAKE-partial", "unlisted", true, "status", "given", "provider", "-1", "extension.providerName", "FAKE Nurse", "dateText", text));
+
+            for (int round = 1; round <= 2; round++) {
+                fixture.write(append, input);
+                chart.entities.flush();
+                chart.entities.clear();
+                var row = list.execute(fixture.reading(), Map.of("types", List.of("FAKE-partial"))).rows().getFirst();
+                assertThat(row).containsEntry("dateText", text);
+                assertThat(row.get("date")).isEqualTo(format == null ? LocalDate.of(2015, 3, 1) : null);
+                assertThat(chart.sql.queryForMap("SELECT CAST(p.prevention_date AS CHAR) AS day, d.format FROM preventions p "
+                        + "LEFT JOIN partial_date d ON d.table_name = 4 AND d.field_name = 7 AND d.table_id = p.id WHERE p.id = ?", row.get("id")))
+                        .containsEntry("day", day).containsEntry("format", format);
+                input.putAll(Map.of("dateText", row.get("dateText"), "extension.lot", "FAKE-" + round));
+                fixture.write(retire, Map.of("id", row.get("id"), "types", List.of("FAKE-partial")));
+                chart.entities.flush();
+            }
+            assertThat(list.execute(fixture.reading(), Map.of("types", List.of("FAKE-partial"))).rows()).isEmpty();
         }
     }
 }

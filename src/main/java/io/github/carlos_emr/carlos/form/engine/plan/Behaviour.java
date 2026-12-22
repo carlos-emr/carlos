@@ -24,6 +24,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Server view of the behaviour file. The browser receives {@link #browser()}.
@@ -36,6 +37,23 @@ public record Behaviour(List<Prefill> prefill, Map<String, Expression> live, Cha
                         List<Dependency> dependencies, List<Copy> copies, List<Check> checks,
                         Map<String, OperationUse> operations, List<Effect> effects, Map<String, Submission> submissions,
                         Lifecycle lifecycle, Map<String, Link> links, List<String> order, JsonNode browser) {
+    /** Last part of the names of facts, and of results of a directory, that are the number of a person, a practice or a telephone. */
+    private static final Pattern NUMBER = Pattern.compile("(?:.*\\.)?(?:hin|chartNo|\\w*[nN]umber|phone\\w*|fax\\w*)");
+
+    /**
+     * Whether a value reads such a number, also through a derived value. A part of it is the number of somebody else, so it is
+     * never shortened to the length of a question: it is there completely or not at all.
+     *
+     * @param derived compiled derived values by name
+     */
+    public static boolean readsNumber(Expression value, Map<String, Expression> derived) {
+        return value.references().stream().anyMatch(reference -> switch (reference.kind()) {
+            case FACT -> NUMBER.matcher(reference.name()).matches();
+            case RESULT -> reference.field() != null && NUMBER.matcher(reference.field()).matches();
+            case DERIVED -> readsNumber(derived.get(reference.name()), derived);
+            default -> false;
+        });
+    }
 
     public record Prefill(String item, Expression value, Expression when, String record, String overflow, Message missing) { }
 
