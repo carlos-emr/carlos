@@ -601,10 +601,12 @@ export class FormModel {
             .map(({id, when}) => [id, {when, keys: expression(when).keys, isOpen: true}]));
         this.checks = list(behaviour.checks).map(source => {
             if (![undefined, 'error', 'confirm', 'warning'].includes(source.severity)) throw new Error('Unknown severity ' + source.severity);
+            // The compiler decides it for every check. A default of the page could only be another one than that of the server.
+            if (!['always', 'edited'].includes(source.scope)) throw new Error('Unknown scope ' + source.scope);
             const items = list(source.items);
             // Beside a question outside of the rows a check cannot mean one row. Then it is made once, about all of them.
             const groups = new Set(items.map(item => this.question(item).group ?? null));
-            return {...source, items, severity: source.severity ?? 'error', on: source.on ?? ['save'], always: source.scope === 'always' || !items.length,
+            return {...source, items, severity: source.severity ?? 'error', on: source.on ?? ['save'], always: source.scope === 'always',
                 group: groups.size === 1 ? [...groups][0] : null};
         });
     }

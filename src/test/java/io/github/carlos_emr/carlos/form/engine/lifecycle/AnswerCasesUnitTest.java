@@ -26,13 +26,17 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.FakeOperation;
+import io.github.carlos_emr.carlos.form.engine.operation.FormOperation;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,23 +55,52 @@ import org.junit.jupiter.params.provider.MethodSource;
 @Tag("unit")
 class AnswerCasesUnitTest {
     private static final String FORM = "fake-case";
+    /** What the server says about a number that breaks a limit of the control. */
+    private static final Map<String, List<String>> BROKEN = Map.of("fractionDigits", List.of("decimals", "whole"), "integerDigits", List.of("wholeDigits"),
+            "min", List.of("minimum", "above"), "max", List.of("maximum"), "signed", List.of("negative"));
     private final FakeClinic site = new FakeClinic();
 
     static Stream<Arguments> cases() throws IOException {
-        return read("cases");
+        return read("answer-cases", "cases");
     }
 
     static Stream<Arguments> suggestions() throws IOException {
-        return read("suggestions");
+        return read("answer-cases", "suggestions");
     }
 
     static Stream<Arguments> saves() throws IOException {
-        return read("saves");
+        return read("answer-cases", "saves");
     }
 
-    private static Stream<Arguments> read(String name) throws IOException {
-        try (var file = AnswerCasesUnitTest.class.getResourceAsStream("/native-forms/answer-cases.json")) {
-            return StreamSupport.stream(AuthoredForm.JSON.readTree(file).path(name).spliterator(), false).map(each -> Arguments.of(each.path("name").asText(), each));
+    static Stream<Arguments> numbers() throws IOException {
+        return read("number-cases", "cases");
+    }
+
+    private static Stream<Arguments> read(String file, String name) throws IOException {
+        try (var cases = AnswerCasesUnitTest.class.getResourceAsStream("/native-forms/" + file + ".json")) {
+            return StreamSupport.stream(AuthoredForm.JSON.readTree(cases).path(name).spliterator(), false)
+                    .map(each -> Arguments.of(each.path("name").asText(each.path("typed").asText() + " with " + each.path("number")), each));
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("numbers")
+    void shouldAcceptTheSameNumbers_asTheBrowser(String name, JsonNode each) throws FormRefusal {
+        String number = each.path("number").toString();
+        FormPlan plan = site.install("""
+                {"id": "fake-case", "pages": [{"items": [{"id": "size", "type": "decimal"}, {"id": "note", "type": "string"}]}], "controls": {"size": {"number": %s}, "note": {"number": %s}}}
+                """.formatted(number, number));
+        Answer typed = Answer.of(each.path("typed").asText());
+        for (String item : List.of("size", "note")) {
+            AnswerValues.Broken broken = AnswerValues.broken(plan.questions().get(item), typed);
+            Edit edit = edit(site.open(FORM, "new").token()).set(item, typed.text());
+            if (each.has("broken")) {
+                assertThat(broken.key()).as(item).isIn(BROKEN.get(each.path("broken").asText()));
+                assertThat(site.refused(edit).issues()).extracting(FormRefusal.Issue::item).containsExactly(item);
+            } else {
+                assertThat(broken).as(item).isNull();
+                assertThat(site.save(edit).record().answers().values()).containsEntry(item, typed);
+            }
         }
     }
 
@@ -156,16 +189,33 @@ class AnswerCasesUnitTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("saves")
     void shouldRefuseAndAskLikeTheBrowser_forSavesOfOneWindow(String name, JsonNode each) throws FormRefusal {
-        each.path("behaviour").path("operations").properties().forEach(use -> site.reads(use.getValue().path("operation").asText(), (_, _) -> {
-            if (texts(each.path("unavailable")).contains(use.getKey())) throw new OperationFailure("FAKE failure");
-            return OperationResult.ok(List.of());
-        }, Map.of()).lists(Map.of("name", ValueType.TEXT)));
+        var answers = new HashMap<String, JsonNode>();
+        each.path("behaviour").path("operations").properties().forEach(use -> {
+            var ports = new HashMap<String, FormOperation.Port>();
+            use.getValue().path("input").fieldNames().forEachRemaining(port -> ports.put(port, FakeClinic.port(ValueType.TEXT, false)));
+            FakeOperation operation = site.reads(use.getValue().path("operation").asText(), (_, _) -> {
+                JsonNode answer = answers.get(use.getKey());
+                if (answer == null ? texts(each.path("unavailable")).contains(use.getKey()) : !answer.has("gives")) throw new OperationFailure("FAKE failure");
+                return OperationResult.ok(answer == null ? List.of() : List.of(Map.of("dose", new BigDecimal(answer.get("gives").asText()))));
+            }, ports);
+            if (ports.isEmpty()) operation.lists(Map.of("name", ValueType.TEXT));
+            else operation.gives(Map.of("dose", ValueType.DECIMAL));
+        });
+        each.path("stores").properties().forEach(entry -> site.storedAs.put(entry.getKey(), entry.getValue().asText()));
         String token = opened(site.install(form(each).toString()), each);
 
         var entries = new LinkedHashMap<String, JsonNode>();
         for (JsonNode step : each.path("steps")) {
             // What a refused save would have stored is still in the window.
             step.path("edits").properties().forEach(entry -> entries.put(entry.getKey(), entry.getValue()));
+            for (JsonNode lookup : step.path("lookups")) {
+                answers.put(lookup.path("operation").asText(), lookup);
+                var arguments = new HashMap<String, Object>();
+                lookup.path("input").properties().forEach(entry -> arguments.put(entry.getKey(), entry.getValue().asText()));
+                var found = site.lifecycle.invoke(site.user, site.session, token, lookup.path("operation").asText(), arguments, null);
+                assertThat(found.result().state()).isEqualTo(lookup.has("gives") ? OperationResult.State.OK : OperationResult.State.FAILED);
+                assertThat(found.isRenewed()).as(lookup.toString()).isEqualTo(lookup.path("renewed").asBoolean());
+            }
             var first = filled(token, step, entries);
             List<String> refused = texts(step.path("refused"));
             List<String> asks = texts(step.path("asks"));
@@ -176,15 +226,32 @@ class AnswerCasesUnitTest {
             if (!asks.isEmpty()) {
                 assertThat(site.refused(first).issues()).allMatch(FormRefusal.Issue::confirmable).extracting(FormRefusal.Issue::check).containsExactlyInAnyOrderElementsOf(asks);
             }
-            token = site.save(filled(token, step, entries).accept(asks.toArray(String[]::new))).token();
+            SaveOutcome saved = site.save(filled(token, step, entries).accept(asks.toArray(String[]::new)));
+            Answers recorded = saved.record().answers();
+            step.path("shown").properties().forEach(entry -> {
+                if (!entry.getValue().isObject()) assertThat(recorded.values().getOrDefault(entry.getKey(), Answer.NULL)).as(entry.getKey()).isEqualTo(stored(entry.getValue()));
+                else entry.getValue().fieldNames().forEachRemaining(row -> assertThat(recorded.rows().get(entry.getKey()).get(Integer.parseInt(row) - 1).values())
+                        .as("row " + row).containsAllEntriesOf(texts(entry.getValue(), row)));
+            });
+            token = saved.token();
             entries.clear();
         }
     }
 
     private static Edit filled(String token, JsonNode step, Map<String, JsonNode> entries) {
         Edit edit = edit(token);
-        entries.forEach((item, value) -> edit.set(item, value.isNull() ? null : value.asText()));
+        entries.forEach((item, value) -> {
+            if (!value.isObject()) edit.set(item, value.isNull() ? null : value.asText());
+            else if (!step.path("rows").has(item)) edit.rows(item, row(value, "1"), row(value, "2"));
+        });
+        // All rows of a group are named in their order. What is not entered in a row is not sent.
+        step.path("rows").properties().forEach(group -> edit.rows(group.getKey(), texts(group.getValue()).stream()
+                .map(key -> row(step.path("edits").path(group.getKey()), key)).toArray(Answers.Row[]::new)));
         return step.path("submission").asText().equals("saveExit") ? edit.complete() : edit;
+    }
+
+    private static Answers.Row row(JsonNode rows, String key) {
+        return new Answers.Row(key, texts(rows, key));
     }
 
     private Edit filled(FormPlan plan, JsonNode each, Map<String, JsonNode> patch) throws FormRefusal {
@@ -198,11 +265,18 @@ class AnswerCasesUnitTest {
         if (!each.has("stored")) return site.open(FORM, "new").token();
         var values = new LinkedHashMap<String, Answer>();
         each.path("stored").properties().forEach(entry -> values.put(entry.getKey(), stored(entry.getValue())));
-        return site.open(FORM, Integer.toString(site.existing(plan, values, Map.of()).id())).token();
+        var rows = new LinkedHashMap<String, List<Answers.Row>>();
+        each.path("storedRows").properties().forEach(group -> {
+            var list = new ArrayList<Answers.Row>();
+            for (JsonNode row : group.getValue()) list.add(new Answers.Row(Integer.toString(list.size() + 1), texts(AuthoredForm.JSON.createObjectNode().set("row", row), "row")));
+            rows.put(group.getKey(), list);
+        });
+        return site.open(FORM, Integer.toString(site.existing(plan, values, rows).id())).token();
     }
 
     /** A text, or a state with its text as in the page data. */
     private static Answer stored(JsonNode answer) {
+        if (answer.isNull()) return Answer.NULL;
         return answer.isArray() ? new Answer(Answer.State.valueOf(answer.path(0).asText()), answer.path(1).asText()) : Answer.of(answer.asText());
     }
 

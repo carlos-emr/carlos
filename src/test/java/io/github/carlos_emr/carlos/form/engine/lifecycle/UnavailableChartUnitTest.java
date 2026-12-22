@@ -208,11 +208,11 @@ class UnavailableChartUnitTest {
         unavailable(true);
         Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
 
-        assertThat(site.refused(edit).issues()).containsExactly(new Issue(null, null, "effect:task",
-                "An entry in the chart that belongs to this step (task) cannot be made, because information that it needs is not available to you. Confirm to save the form without it.", true));
+        assertThat(site.refused(edit).issues()).containsExactly(new Issue("note", null, "effect:task",
+                "An entry in the chart that belongs to this step (FAKE note) cannot be made, because information that it needs is not available to you. Confirm to save the form without it.", true));
 
         SaveOutcome saved = site.save(edit.accept("effect:task"));
-        assertThat(saved.effects()).containsExactly(new SaveOutcome.EffectState("task", "skipped"));
+        assertThat(saved.effects()).containsExactly(new SaveOutcome.EffectState("task", "FAKE note", "skipped"));
         assertThat(site.chart()).isEmpty();
         assertThat(site.deliveries()).singleElement().satisfies(entry -> assertThat(entry.result()).isEqualTo("[{\"check\":\"effect:task\"}]"));
     }

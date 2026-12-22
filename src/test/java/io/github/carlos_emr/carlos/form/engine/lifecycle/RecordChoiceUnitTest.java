@@ -314,7 +314,7 @@ class RecordChoiceUnitTest {
         String token = opened.readingToken();
         site.forms.grants.add("_form:w");
 
-        assertThat(site.lifecycle.invoke(site.user, site.session, token, "rate", Map.of(), null).rows()).hasSize(1);
+        assertThat(site.lifecycle.invoke(site.user, site.session, token, "rate", Map.of(), null).result().rows()).hasSize(1);
         assertThat(refusal(() -> site.lifecycle.invoke(site.user, site.session, token, "tell", Map.of(), "7b0f8f3e-2f0e-4c61-9f3a-0d3c1f0a9b11")).code()).isEqualTo(Code.DENIED);
         assertThat(site.refused(edit(token).set("note", "FAKE two")).code()).isEqualTo(Code.DENIED);
         assertThat(refusal(() -> site.lifecycle.draft(site.user, site.session, token, new AnswerPatch(values("note", "FAKE"), Map.of()))).code()).isEqualTo(Code.DENIED);

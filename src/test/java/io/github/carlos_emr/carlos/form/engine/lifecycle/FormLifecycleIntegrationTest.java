@@ -141,8 +141,7 @@ class FormLifecycleIntegrationTest {
                 .set("behaviour", "/calculations/-", "{'item': 'area', 'value': {'mul': [{'item': 'edgeTop'}, {'result': 'rate', 'field': 'value'}]}}")
                 .set("behaviour", "/operations/orderer", "{'operation': 'directory.orderingPractitioner@1', 'load': 'open'}")
                 .set("behaviour", "/operations/rate", "{'operation': 'fake.rate@1', 'load': 'open'}")
-                .set("behaviour", "/operations/measureNow", "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKENOW', 'value': {'item': 'remark'}}}")
-                .set("behaviour", "/lifecycle", "{'autosave': {'mode': 'draft', 'seconds': 60}}"), "order");
+                .set("behaviour", "/operations/measureNow", "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKENOW', 'value': {'item': 'remark'}}}"), "order");
         site.forms.granted.put(plan.manifest(), Set.of("fakeShapes"));
     }
 
@@ -322,6 +321,28 @@ class FormLifecycleIntegrationTest {
         assertThat(count("native_form_draft")).isZero();
     }
 
+    /** The session has ended, by time or because the browser was closed, and nothing was saved. The package says nothing about unsaved work. */
+    @ParameterizedTest
+    @ValueSource(strings = {"new", "saved"})
+    void shouldOfferTheKeptDraft_afterTheSameUserHasSignedInAgain(String kind) throws Exception {
+        String record = "new".equals(kind) ? "new" : Integer.toString(order().record().ref().id());
+        String ended = site.open(FORM, record).token();
+        var typed = new AnswerPatch(values("remark", "FAKE caf\u00E9 \u2013 \u20AC\nsecond line", "edgeLeft", "7"), Map.of());
+        site.lifecycle.draft(site.user, site.session, ended, typed);
+        Object stored = everything();
+        site.session.invalidate();
+
+        var session = new MockHttpSession();
+        OpenedForm again = site.lifecycle.open(FakeClinic.user("101", 11), session, request(record));
+        OpenedForm other = site.lifecycle.open(FakeClinic.user("202", 22), new MockHttpSession(), request(record));
+
+        assertThat(again.draft().patch()).isEqualTo(typed);
+        assertThat(again.initial()).doesNotContainKey("edgeLeft");
+        assertThat(other.draft()).isNull();
+        assertThat(catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.save(site.user, session, edit(ended).set("edgeLeft", "8").request())).code()).isEqualTo(Code.INVALID);
+        assertThat(everything()).isEqualTo(stored);
+    }
+
     // 2. One submission gives one record
 
     @Test
@@ -361,12 +382,12 @@ class FormLifecycleIntegrationTest {
     @Test
     void shouldMakeTheChartEntry_whenSaveIsFollowedBySaveAndExit() throws Exception {
         SaveOutcome saved = site.save(start().set("edgeTop", "3"));
-        assertThat(saved.effects()).containsExactly(new EffectState("recordLength", "waiting", Set.of("saveExit"), List.of("edgeTop")));
+        assertThat(saved.effects()).extracting(EffectState::id, EffectState::state, EffectState::on, EffectState::items).containsExactly(tuple("recordLength", "waiting", Set.of("saveExit"), List.of("edgeTop")));
         assertThat(count(CHART)).isZero();
 
         SaveOutcome left = site.save(edit(saved.token()).complete());
 
-        assertThat(left.effects()).containsExactly(new EffectState("recordLength", "done"));
+        assertThat(left.effects()).extracting(EffectState::id, EffectState::state).containsExactly(tuple("recordLength", "done"));
         assertThat(database.rows("SELECT record_id, type, content FROM " + CHART)).containsExactly(Map.of("record_id", Integer.toString(left.record().ref().id()),
                 "type", "FAKELEN", "content", "3"));
         assertThat(changedColumns(saved.record().ref().id(), left.record().ref().id())).isSubsetOf("ID", "formEdited");

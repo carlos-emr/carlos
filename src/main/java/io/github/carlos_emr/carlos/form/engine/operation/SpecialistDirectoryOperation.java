@@ -42,7 +42,7 @@ import org.springframework.stereotype.Component;
 class SpecialistDirectoryOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "directory.specialist@1").needsOpenForm("r")
             .detail(ValueType.TEXT, "query").optional(ValueType.TEXT, "number", "specialty")
-            .gives(ValueType.TEXT, "id", "number", "lastName", "firstName", "formattedName", "title", "address", "phone", "fax", "specialty", "warning").gives(ValueType.BOOLEAN, "more").rows();
+            .gives(ValueType.TEXT, "id", "lastName", "firstName", "formattedName", "title", "address", "specialty", "warning").givesNumber(ValueType.TEXT, "number", "phone", "fax").gives(ValueType.BOOLEAN, "more").rows();
     private static final int WIDEST_NUMBER = 10;
     private static final int MOST = 200;
 

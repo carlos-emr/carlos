@@ -52,45 +52,51 @@ final class Evaluation {
     private final Set<String> renewed;
     /** Results that did not belong to the answers beside them when the record was opened. */
     private final Map<Place, Missing> outdated;
+    private final Map<Place, Answer> given;
     private final boolean fresh;
 
     /**
      * @param submitted answers that the browser sent; they are already part of {@code current}
-     * @param renewed operations that were read again while the editor was open and gave another result
+     * @param renewed operations whose results count as new, see {@link Opening#isRenewed}
      * @param outdated results of the saved record that were not calculated from the answers beside them
      */
     Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, Map<Place, Missing> outdated) {
-        this(opened, current, submitted, renewed, outdated, false);
+        this(opened, current, submitted, renewed, outdated, Map.of(), false);
     }
 
     private Evaluation(FormContext opened, FormContext current, Map<Place, Answer> submitted, Set<String> renewed, Map<Place, Missing> outdated,
-                       boolean fresh) {
+                       Map<Place, Answer> given, boolean fresh) {
         this.opened = opened;
         this.current = current;
         this.submitted = submitted;
         this.renewed = renewed;
         this.outdated = outdated;
+        this.given = given;
         this.fresh = fresh;
     }
 
     /** A new record is being filled: every automatic result is calculated, also one without any answer behind it. */
     static Evaluation ofNewRecord(FormContext empty, FormContext prefilled) {
-        return new Evaluation(empty, prefilled, Map.of(), Set.of(), Map.of(), true);
+        return new Evaluation(empty, prefilled, Map.of(), Set.of(), Map.of(), Map.of(), true);
     }
 
     /** Nothing was edited: for reading conditions only. */
     static Evaluation of(FormContext context) {
-        return new Evaluation(context, context, Map.of(), Set.of(), Map.of(), false);
+        return new Evaluation(context, context, Map.of(), Set.of(), Map.of(), Map.of(), false);
     }
 
-    /** The same answers compared with earlier ones, for rules about what was edited since then. */
-    Evaluation since(Answers earlier) {
-        return new Evaluation(new FormContext(opened.known(), new AnswerState(earlier)), current, submitted, renewed, Map.of(), false);
+    /**
+     * The same answers compared with earlier ones, for rules about what was edited since then.
+     *
+     * @param ownAnswers what the record holds by itself in rows that were not there yet
+     */
+    Evaluation since(Answers earlier, Map<Place, Answer> ownAnswers) {
+        return new Evaluation(new FormContext(opened.known(), new AnswerState(earlier)), current, submitted, renewed, Map.of(), ownAnswers, false);
     }
 
     /** Other contents for the same edits, with everything that was found out about the results. */
     Evaluation with(FormContext otherOpened, FormContext otherCurrent) {
-        var other = new Evaluation(otherOpened, otherCurrent, submitted, renewed, outdated, false);
+        var other = new Evaluation(otherOpened, otherCurrent, submitted, renewed, outdated, Map.of(), false);
         other.decided.putAll(decided);
         other.calculated.addAll(calculated);
         other.unresolved.putAll(unresolved);
@@ -206,7 +212,8 @@ final class Evaluation {
             case ITEM -> !AnswerValues.same(scope(opened, place).item(source.name()), scope(current, place).item(source.name()));
             case WRITTEN -> !Objects.equals(opened.written(source.name()), current.written(source.name()));
             case COLUMN -> !AnswerValues.same(opened.column(source.name()), current.column(source.name()));
-            case GROUP -> !AnswerValues.same(opened.rows(source.name()), current.rows(source.name()));
+            // Only the rows themselves. Each column that a rule reads is a source of its own.
+            case GROUP -> !keys(opened, source.name()).equals(keys(current, source.name()));
             case RESULT -> renewed.contains(source.name());
             default -> false;
         });
@@ -246,7 +253,7 @@ final class Evaluation {
     }
 
     Answer before(Place place) {
-        return answer(opened, place);
+        return given.containsKey(place) && isNewRow(place) ? given.get(place) : answer(opened, place);
     }
 
     Answer now(Place place) {
@@ -277,9 +284,9 @@ final class Evaluation {
         Question question = plan().questions().get(item);
         if (question != null && question.group() == null) return isChanged(Place.of(item));
         String group = question == null ? item : question.group();
+        if (!keys(opened, group).equals(keys(current, group))) return true;
         List<Answers.Row> before = opened.answers().rows(group);
         List<Answers.Row> now = current.answers().rows(group);
-        if (!before.stream().map(Answers.Row::key).toList().equals(now.stream().map(Answers.Row::key).toList())) return true;
         for (int i = 0; i < now.size(); i++) {
             for (String each : question == null ? plan().groups().get(group).items() : List.of(item)) {
                 if (!AnswerValues.unchanged(before.get(i).values().get(each), now.get(i).values().get(each))) return true;
@@ -294,9 +301,12 @@ final class Evaluation {
                 || plan().groups().keySet().stream().anyMatch(this::isChanged);
     }
 
+    private static List<String> keys(FormContext context, String group) {
+        return context.answers().rows(group).stream().map(Answers.Row::key).toList();
+    }
+
     /** Number of a row for the clinician, 0 outside a repeating group. */
     int number(Place place) {
-        return place.row() == null ? 0
-                : current.answers().rows(question(place).group()).stream().map(Answers.Row::key).toList().indexOf(place.row()) + 1;
+        return place.row() == null ? 0 : keys(current, question(place).group()).indexOf(place.row()) + 1;
     }
 }

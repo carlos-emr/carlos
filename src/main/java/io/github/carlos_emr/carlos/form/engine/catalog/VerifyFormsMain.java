@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.Generation.Fault;
 import io.github.carlos_emr.carlos.form.engine.compiler.DefaultPackageCompiler;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler;
+import io.github.carlos_emr.carlos.form.engine.compiler.PackageCompiler.Hint;
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
 import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
@@ -34,6 +35,7 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.TreeSet;
@@ -45,8 +47,9 @@ import java.util.TreeSet;
  * verify &lt;generation directory&gt; [--json]
  * check &lt;package directory&gt;... [--json]
  * </pre>
- * With {@code --json}, standard output holds exactly one JSON object. The exit status is 0 when every package can be used,
- * 1 when the output lists problems, and 2 when nothing could be checked.
+ * {@code check} is for authors: it lists every problem that it can find, names the files as in an authoring directory, and gives
+ * hints about what is allowed and hardly meant. With {@code --json}, standard output holds exactly one JSON object. The exit status
+ * is 0 when every package can be used, also with hints, 1 when the output lists problems, and 2 when nothing could be checked.
  */
 public final class VerifyFormsMain {
     private static final String USAGE = "Usage: verify <generation directory> [--json] | check <package directory>... [--json]";
@@ -55,6 +58,8 @@ public final class VerifyFormsMain {
     private final ObjectNode result = new ObjectMapper().createObjectNode().put("format", 1).put("generation", (String) null);
     private final ArrayNode packages = result.putArray("packages");
     private final ArrayNode problems = result.putArray("problems");
+    private final ArrayNode hints = result.putArray("hints");
+    private final StringBuilder text = new StringBuilder();
 
     VerifyFormsMain(PackageCompiler compiler) {
         this.compiler = compiler;
@@ -78,7 +83,7 @@ public final class VerifyFormsMain {
         if (verify) verify(directories.getFirst().toAbsolutePath().normalize());
         else check(directories);
         try {
-            output.write((words.size() == arguments.length ? text() : result.toString() + '\n').getBytes(StandardCharsets.UTF_8));
+            output.write((words.size() == arguments.length ? text.toString() : result.toString() + '\n').getBytes(StandardCharsets.UTF_8));
             output.flush();
         } catch (IOException failure) {
             return impossible("The result cannot be written");
@@ -96,7 +101,9 @@ public final class VerifyFormsMain {
         try {
             generation = Generation.read(directory).compile(compiler);
         } catch (SpecException failure) {
-            problem(Fault.of(failure), null, null);
+            var fault = Fault.of(failure);
+            problem(fault, null, null);
+            text.append(fault.rule()).append(' ').append(fault.file()).append(": ").append(fault.message()).append('\n');
             return;
         }
         result.put("generation", generation.name());
@@ -114,18 +121,40 @@ public final class VerifyFormsMain {
 
     private void check(List<Path> directories) {
         for (var directory : directories) {
+            var name = String.valueOf(directory.getFileName());
             try {
-                var plan = compiler.compile(directory);
+                var found = new ArrayList<Hint>();
+                var plan = compiler.compile(directory, found::add);
                 entry(plan.id(), plan.release(), plan.manifest(), null);
+                for (var hint : found) place(hints, "HINT", hint.file(), hint.pointer(), hint.message(), plan.id());
             } catch (SpecException failure) {
-                entry(String.valueOf(directory.getFileName()), null, null, Fault.of(failure));
+                var fault = Fault.of(failure);
+                listed(name, null, null, fault);
+                text.append(fault.state()).append(' ').append(name).append('\n');
+                for (var each : failure.all()) {
+                    place(problems, each.code().name(), each.file(), each.pointer(), each.getMessage(), name).put("rule", each.code().name()).put("manifest", (String) null);
+                }
             }
         }
     }
 
-    private void entry(String id, String release, String manifest, Fault fault) {
+    private ObjectNode place(ArrayNode list, String word, String file, String pointer, String message, String id) {
+        String source = AuthorPlace.of(file, pointer);
+        text.append("  ").append(word).append(' ').append(source == null ? pointer.isEmpty() ? file : file + '#' + pointer : source).append(": ").append(message).append('\n');
+        return list.addObject().put("file", file).put("pointer", pointer).put("source", source).put("message", message).put("id", id);
+    }
+
+    private void listed(String id, String release, String manifest, Fault fault) {
         packages.addObject().put("id", id).put("release", release).put("manifest", manifest)
                 .put("state", (fault == null ? HandlerState.AVAILABLE : fault.state()).name()).put("detail", fault == null ? null : fault.detail());
+    }
+
+    private void entry(String id, String release, String manifest, Fault fault) {
+        listed(id, release, manifest, fault);
+        text.append((fault == null ? HandlerState.AVAILABLE : fault.state()).name()).append(' ').append(id);
+        if (release != null) text.append(' ').append(release);
+        if (fault != null) text.append(": ").append(fault.detail());
+        text.append('\n');
         // The site itself withdrew a revoked release, so nothing has to be corrected.
         if (fault != null && fault.state() != HandlerState.REVOKED) problem(fault, id, manifest);
     }
@@ -133,19 +162,5 @@ public final class VerifyFormsMain {
     private void problem(Fault fault, String id, String manifest) {
         problems.addObject().put("file", fault.file()).put("pointer", fault.pointer()).put("rule", fault.rule()).put("message", fault.message())
                 .put("id", id).put("manifest", manifest);
-    }
-
-    private String text() {
-        var text = new StringBuilder();
-        for (var entry : packages) {
-            text.append(entry.get("state").textValue()).append(' ').append(entry.get("id").textValue());
-            if (entry.get("release").isTextual()) text.append(' ').append(entry.get("release").textValue());
-            if (entry.get("detail").isTextual()) text.append(": ").append(entry.get("detail").textValue());
-            text.append('\n');
-        }
-        for (var problem : problems) {
-            if (problem.get("id").isNull()) text.append(problem.get("rule").textValue()).append(' ').append(problem.get("file").textValue()).append(": ").append(problem.get("message").textValue()).append('\n');
-        }
-        return text.toString();
     }
 }

@@ -1,5 +1,5 @@
 {
-  "comment": "What an edit does to the answers, in the browser (scripts/native-form-model.test.js) and on the server (AnswerCasesUnitTest). 'stored' is the record that is opened, none for a new one. 'edits' are the entries of the clinician in their order. 'sent' is what the browser saves, 'answers' is what is stored, 'locked' are the questions that a rule closes, 'refused' are the questions that prevent the save, 'asks' the ids that the clinician is asked to confirm at the save. A stored answer that its question cannot express is written as in the page data, for example [\"UNREPRESENTED\", \"7\"]. 'saves' are forms that are saved several times in one window: each step has its entries, the submission ('save' without a name), the questions that refuse it and the ids that the clinician is asked to confirm; a step that nothing refuses is saved. 'unavailable' names operations whose read failed. 'suggestions' are forms that are saved once while 'page' is open: 'initial' is what the form shows at the opening beside the record, 'waiting' the page with which a suggestion is saved ('' for one that is only offered), 'accepted' are suggestions that the clinician takes over as they are, an entry with the id of a group gives the rows that are added, and 'left' names in alphabetical order what the save leaves out.",
+  "comment": "What an edit does to the answers, in the browser (scripts/native-form-model.test.js) and on the server (AnswerCasesUnitTest). 'stored' is the record that is opened, none for a new one. 'edits' are the entries of the clinician in their order. 'sent' is what the browser saves, 'answers' is what is stored, 'locked' are the questions that a rule closes, 'refused' are the questions that prevent the save, 'asks' the ids that the clinician is asked to confirm at the save. A stored answer that its question cannot express is written as in the page data, for example [\"UNREPRESENTED\", \"7\"]. 'saves' are forms that are saved several times in one window: each step has its entries, the submission ('save' without a name), the questions that refuse it and the ids that the clinician is asked to confirm; a step that nothing refuses is saved. 'unavailable' names operations whose read failed, 'storedRows' the rows of the opened record, whose keys are 1, 2 and so on, and 'stores' what the record holds for a question that nobody answered. An entry with the id of a group names a row by its key. 'shown' is what the page and the record hold after a step was saved, null for no answer. 'suggestions' are forms that are saved once while 'page' is open: 'initial' is what the form shows at the opening beside the record, 'waiting' the page with which a suggestion is saved ('' for one that is only offered), 'accepted' are suggestions that the clinician takes over as they are, an entry with the id of a group gives the rows that are added, and 'left' names in alphabetical order what the save leaves out. A step can name 'rows', all rows of a group in their order afterwards ('new-1' is an added one), and 'lookups': what the page asks an operation before the edits, with the dose that it 'gives' (none: it fails) and whether the result counts as 'renewed', which the server says in its reply.",
   "cases": [
     {
       "name": "a length counts characters, also those outside the basic plane",
@@ -382,16 +382,23 @@
     {
       "name": "an old answer never prevents a save",
       "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
-      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "on": ["complete"], "message": "FAKE too high"}]},
+      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "scope": "edited", "on": ["complete"], "message": "FAKE too high"}]},
       "stored": {"x": "12"},
       "steps": [{"edits": {"y": "FAKE"}, "submission": "saveExit"}]
     },
     {
       "name": "an answer that is again the one of the opening is an old one, also after a save",
       "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
-      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "on": ["complete"], "message": "FAKE too high"}]},
+      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "scope": "edited", "on": ["complete"], "message": "FAKE too high"}]},
       "stored": {"x": "12"},
       "steps": [{"edits": {"x": "9"}}, {"edits": {"x": "12"}, "submission": "saveExit"}]
+    },
+    {
+      "name": "a check of the whole form refuses an old answer when the form is completed",
+      "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
+      "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "scope": "always", "on": ["complete"], "message": "FAKE too high"}]},
+      "stored": {"x": "12"},
+      "steps": [{"edits": {"y": "FAKE"}}, {"edits": {}, "submission": "saveExit", "refused": ["x"]}]
     },
     {
       "name": "a check that asks finds the same answer again at the next save",
@@ -504,6 +511,174 @@
       },
       "unavailable": ["allergies"],
       "steps": [{"edits": {"from": "FAKE a"}, "submission": "saveExit", "refused": ["to"]}, {"edits": {"from": "FAKE a", "to": "FAKE b"}, "submission": "saveExit"}]
+    },
+    {
+      "name": "a No that only the record says answers the next check, and the next calculation reads it",
+      "pages": [{"items": [{"id": "smokes", "type": "boolean"}, {"id": "note", "type": "string"}, {"id": "asked", "type": "string", "readOnly": true}]}],
+      "behaviour": {
+        "calculations": [{"item": "asked", "value": {"if": [{"missing": {"item": "smokes"}}, "FAKE not asked", {"join": ["", {"item": "note"}, {"text": {"item": "smokes"}}]}]}}],
+        "checks": [{"id": "smokes-asked", "items": ["smokes", "note"], "valid": {"answered": {"item": "smokes"}}, "on": ["save"], "severity": "confirm", "message": "FAKE nobody asked"}]
+      },
+      "stores": {"smokes": "false"},
+      "steps": [
+        {"edits": {"note": "FAKE one"}, "asks": ["smokes-asked"], "shown": {"smokes": "false", "asked": "FAKE not asked"}},
+        {"edits": {"note": "FAKE two"}, "shown": {"smokes": "false", "asked": "FAKE twofalse"}},
+        {"edits": {"smokes": "true"}, "shown": {"smokes": "true", "asked": "FAKE twotrue"}},
+        {"edits": {"smokes": null}, "asks": ["smokes-asked"], "shown": {"smokes": "false", "asked": "FAKE not asked"}}
+      ]
+    },
+    {
+      "name": "a No that only the record says is no entry of the clinician",
+      "pages": [{"items": [{"id": "smokes", "type": "boolean"}, {"id": "note", "type": "string"}]}],
+      "behaviour": {"checks": [{"id": "smokes-entered", "items": ["smokes"], "valid": {"missing": {"item": "smokes"}}, "on": ["save"], "message": "FAKE entered"}]},
+      "stores": {"smokes": "false"},
+      "steps": [{"edits": {"note": "FAKE one"}, "shown": {"smokes": "false"}}, {"edits": {"note": "FAKE two"}, "shown": {"smokes": "false"}}]
+    },
+    {
+      "name": "a Yes that the clinician empties stays an entry when the record holds it as No",
+      "pages": [{"items": [{"id": "smokes", "type": "boolean"}, {"id": "note", "type": "string"}]}],
+      "stored": {"smokes": "true"},
+      "behaviour": {"checks": [{"id": "smokes-entered", "items": ["smokes"], "valid": {"missing": {"item": "smokes"}}, "on": ["save"], "message": "FAKE entered"}]},
+      "stores": {"smokes": "false"},
+      "steps": [{"edits": {"smokes": null}, "shown": {"smokes": "false"}}, {"edits": {"note": "FAKE two"}, "refused": ["smokes"]}]
+    },
+    {
+      "name": "a No that only the record says counts in the rows as well",
+      "pages": [{"items": [{"id": "open", "type": "decimal", "readOnly": true}, {"id": "visits", "type": "group", "items": [{"id": "done", "type": "boolean"}, {"id": "word", "type": "string"}]}]}],
+      "stored": {"open": "2"},
+      "storedRows": {"visits": [{"word": "FAKE one"}, {"word": "FAKE two"}]},
+      "behaviour": {"calculations": [{"item": "open", "value": {"countRows": ["visits", {"missing": {"var": "row", "field": "done"}}]}}]},
+      "stores": {"done": "false"},
+      "steps": [{"edits": {"visits": {"1": {"word": "FAKE three"}}}, "shown": {"open": "2"}}, {"edits": {"visits": {"1": {"done": "true"}}}, "shown": {"open": "0"}}]
+    },
+    {
+      "name": "a count that was typed over stays when a column is edited that it does not read",
+      "pages": [{"items": [{"id": "many", "type": "decimal"}, {"id": "visits", "type": "group", "items": [{"id": "size", "type": "decimal"}, {"id": "word", "type": "string"}]}]}],
+      "stored": {"many": "5"},
+      "storedRows": {"visits": [{"size": "2", "word": "FAKE one"}, {"size": "7", "word": "FAKE two"}]},
+      "behaviour": {"calculations": [{"item": "many", "value": {"countRows": ["visits", {"gt": [{"var": "row", "field": "size"}, 3]}]}, "override": "allowed"}]},
+      "steps": [{"edits": {"visits": {"2": {"word": "FAKE three"}}}, "shown": {"many": "5"}}, {"edits": {"visits": {"1": {"size": "9"}}}, "shown": {"many": "2"}}]
+    },
+    {
+      "name": "a locked count over rows does the same",
+      "pages": [{"items": [{"id": "many", "type": "decimal", "readOnly": true}, {"id": "visits", "type": "group", "items": [{"id": "word", "type": "string"}]}]}],
+      "stored": {"many": "5"},
+      "storedRows": {"visits": [{"word": "FAKE one"}, {"word": "FAKE two"}]},
+      "behaviour": {"calculations": [{"item": "many", "value": {"countRows": ["visits"]}}]},
+      "steps": [{"edits": {"visits": {"2": {"word": "FAKE three"}}}, "shown": {"many": "5"}}]
+    },
+    {
+      "name": "a count that was typed over is made again when a row is added",
+      "pages": [{"items": [{"id": "many", "type": "decimal"}, {"id": "visits", "type": "group", "max": 3, "items": [{"id": "word", "type": "string"}]}]}],
+      "stored": {"many": "5"},
+      "storedRows": {"visits": [{"word": "FAKE one"}, {"word": "FAKE two"}]},
+      "behaviour": {"calculations": [{"item": "many", "value": {"countRows": ["visits"]}, "override": "allowed"}]},
+      "steps": [{"rows": {"visits": ["1", "2", "new-1"]}, "edits": {"visits": {"new-1": {"word": "FAKE three"}}}, "shown": {"many": "3"}}]
+    },
+    {
+      "name": "a count that was typed over is made again when a row is removed",
+      "pages": [{"items": [{"id": "many", "type": "decimal"}, {"id": "visits", "type": "group", "max": 3, "items": [{"id": "word", "type": "string"}]}]}],
+      "stored": {"many": "5"},
+      "storedRows": {"visits": [{"word": "FAKE one"}, {"word": "FAKE two"}]},
+      "behaviour": {"calculations": [{"item": "many", "value": {"countRows": ["visits"]}, "override": "allowed"}]},
+      "steps": [{"rows": {"visits": ["2"]}, "shown": {"many": "1"}}]
+    },
+    {
+      "name": "a count that was typed over is made again when a row is moved",
+      "pages": [{"items": [{"id": "many", "type": "decimal"}, {"id": "visits", "type": "group", "max": 3, "items": [{"id": "word", "type": "string"}]}]}],
+      "stored": {"many": "5"},
+      "storedRows": {"visits": [{"word": "FAKE one"}, {"word": "FAKE two"}]},
+      "behaviour": {"calculations": [{"item": "many", "value": {"countRows": ["visits"]}, "override": "allowed"}]},
+      "steps": [{"rows": {"visits": ["2", "1"]}, "shown": {"many": "2"}}]
+    },
+    {
+      "name": "a total follows the answers of each row also while the results of the rows stay the same",
+      "pages": [{"items": [{"id": "total", "type": "decimal", "readOnly": true}, {"id": "word", "type": "string"},
+        {"id": "visits", "type": "group", "items": [{"id": "count", "type": "decimal"}, {"id": "price", "type": "decimal"}, {"id": "cost", "type": "decimal", "readOnly": true}]}]}],
+      "stored": {"total": "99"},
+      "storedRows": {"visits": [{"count": "2", "price": "3", "cost": "6"}, {"count": "1", "price": "4", "cost": "4"}]},
+      "behaviour": {"calculations": [{"item": "cost", "value": {"mul": [{"item": "count"}, {"item": "price"}]}}, {"item": "total", "value": {"sumOf": [{"column": "cost"}]}}]},
+      "steps": [{"edits": {"word": "FAKE"}, "shown": {"total": "99"}}, {"edits": {"visits": {"1": {"count": "3", "price": "2"}}}, "shown": {"total": "10"}}]
+    },
+    {
+      "name": "a share of a row follows the same question of every other row",
+      "pages": [{"items": [{"id": "visits", "type": "group", "items": [{"id": "count", "type": "decimal"}, {"id": "share", "type": "decimal", "readOnly": true}]}]}],
+      "stored": {},
+      "storedRows": {"visits": [{"count": "1", "share": "0.5"}, {"count": "1", "share": "0.5"}]},
+      "behaviour": {"calculations": [{"item": "share", "value": {"div": [{"item": "count"}, {"sumOf": [{"column": "count"}]}]}}]},
+      "steps": [{"edits": {"visits": {"2": {"count": "3"}}}, "shown": {"visits": {"1": {"share": "0.25"}, "2": {"share": "0.75"}}}}]
+    },
+    {
+      "name": "a recorded result stays when the lookup that had failed succeeds later",
+      "pages": [{"items": [{"id": "drug", "type": "string"}, {"id": "factor", "type": "decimal"}, {"id": "limit", "type": "decimal", "readOnly": true}, {"id": "note", "type": "string"}]}],
+      "stored": {"drug": "FAKE-A", "factor": "2", "limit": "99"}, "unavailable": ["highest"],
+      "behaviour": {"operations": {"highest": {"operation": "fake.highest@1", "load": "open", "input": {"drug": {"item": "drug"}}}},
+        "calculations": [{"item": "limit", "value": {"mul": [{"item": "factor"}, {"result": "highest", "field": "dose"}]}}]},
+      "steps": [{"lookups": [{"operation": "highest", "input": {"drug": "FAKE-A"}, "gives": "6", "renewed": false}], "edits": {"note": "FAKE"}, "shown": {"limit": "99"}}]
+    },
+    {
+      "name": "it stays however many tries that takes",
+      "pages": [{"items": [{"id": "drug", "type": "string"}, {"id": "factor", "type": "decimal"}, {"id": "limit", "type": "decimal", "readOnly": true}, {"id": "note", "type": "string"}]}],
+      "stored": {"drug": "FAKE-A", "factor": "2", "limit": "99"}, "unavailable": ["highest"],
+      "behaviour": {"operations": {"highest": {"operation": "fake.highest@1", "load": "open", "input": {"drug": {"item": "drug"}}}},
+        "calculations": [{"item": "limit", "value": {"mul": [{"item": "factor"}, {"result": "highest", "field": "dose"}]}}]},
+      "steps": [{"lookups": [{"operation": "highest", "input": {"drug": "FAKE-A"}, "renewed": false}, {"operation": "highest", "input": {"drug": "FAKE-A"}, "gives": "6", "renewed": false}], "edits": {"note": "FAKE"}, "shown": {"limit": "99"}}]
+    },
+    {
+      "name": "a lookup of something else gives a new result",
+      "pages": [{"items": [{"id": "drug", "type": "string"}, {"id": "factor", "type": "decimal"}, {"id": "limit", "type": "decimal", "readOnly": true}, {"id": "note", "type": "string"}]}],
+      "stored": {"drug": "FAKE-A", "factor": "2", "limit": "99"}, "unavailable": ["highest"],
+      "behaviour": {"operations": {"highest": {"operation": "fake.highest@1", "load": "open", "input": {"drug": {"item": "drug"}}}},
+        "calculations": [{"item": "limit", "value": {"mul": [{"item": "factor"}, {"result": "highest", "field": "dose"}]}}]},
+      "steps": [{"lookups": [{"operation": "highest", "input": {"drug": "FAKE-BB"}, "gives": "7", "renewed": true}], "edits": {"drug": "FAKE-BB"}, "shown": {"limit": "14"}}]
+    },
+    {
+      "name": "so it does when it succeeds only at the second try",
+      "pages": [{"items": [{"id": "drug", "type": "string"}, {"id": "factor", "type": "decimal"}, {"id": "limit", "type": "decimal", "readOnly": true}, {"id": "note", "type": "string"}]}],
+      "stored": {"drug": "FAKE-A", "factor": "2", "limit": "99"}, "unavailable": ["highest"],
+      "behaviour": {"operations": {"highest": {"operation": "fake.highest@1", "load": "open", "input": {"drug": {"item": "drug"}}}},
+        "calculations": [{"item": "limit", "value": {"mul": [{"item": "factor"}, {"result": "highest", "field": "dose"}]}}]},
+      "steps": [{"lookups": [{"operation": "highest", "input": {"drug": "FAKE-BB"}, "renewed": true}, {"operation": "highest", "input": {"drug": "FAKE-BB"}, "gives": "7", "renewed": true}], "edits": {"drug": "FAKE-BB"}, "shown": {"limit": "14"}}]
+    },
+    {
+      "name": "a lookup of something else that fails is asked about",
+      "pages": [{"items": [{"id": "drug", "type": "string"}, {"id": "factor", "type": "decimal"}, {"id": "limit", "type": "decimal", "readOnly": true}, {"id": "note", "type": "string"}]}],
+      "stored": {"drug": "FAKE-A", "factor": "2", "limit": "99"}, "unavailable": ["highest"],
+      "behaviour": {"operations": {"highest": {"operation": "fake.highest@1", "load": "open", "input": {"drug": {"item": "drug"}}}},
+        "calculations": [{"item": "limit", "value": {"mul": [{"item": "factor"}, {"result": "highest", "field": "dose"}]}}]},
+      "steps": [{"lookups": [{"operation": "highest", "input": {"drug": "FAKE-BB"}, "renewed": true}], "edits": {"drug": "FAKE-BB"}, "asks": ["calculation:limit"], "shown": {"limit": "99"}}]
+    },
+    {
+      "name": "back at the first question the recorded result counts again",
+      "pages": [{"items": [{"id": "drug", "type": "string"}, {"id": "factor", "type": "decimal"}, {"id": "limit", "type": "decimal", "readOnly": true}, {"id": "note", "type": "string"}]}],
+      "stored": {"drug": "FAKE-A", "factor": "2", "limit": "99"}, "unavailable": ["highest"],
+      "behaviour": {"operations": {"highest": {"operation": "fake.highest@1", "load": "open", "input": {"drug": {"item": "drug"}}}},
+        "calculations": [{"item": "limit", "value": {"mul": [{"item": "factor"}, {"result": "highest", "field": "dose"}]}}]},
+      "steps": [{"lookups": [{"operation": "highest", "input": {"drug": "FAKE-BB"}, "gives": "7", "renewed": true}, {"operation": "highest", "input": {"drug": "FAKE-A"}, "gives": "6", "renewed": false}], "edits": {"note": "FAKE"}, "shown": {"limit": "99"}}]
+    },
+    {
+      "name": "a lookup that had an answer at the opening gives a new result",
+      "pages": [{"items": [{"id": "drug", "type": "string"}, {"id": "factor", "type": "decimal"}, {"id": "limit", "type": "decimal", "readOnly": true}, {"id": "note", "type": "string"}]}],
+      "stored": {"drug": "FAKE-A", "factor": "2", "limit": "99"}, 
+      "behaviour": {"operations": {"highest": {"operation": "fake.highest@1", "load": "open", "input": {"drug": {"item": "drug"}}}},
+        "calculations": [{"item": "limit", "value": {"mul": [{"item": "factor"}, {"result": "highest", "field": "dose"}]}}]},
+      "steps": [{"lookups": [{"operation": "highest", "input": {"drug": "FAKE-A"}, "gives": "6", "renewed": true}], "edits": {"note": "FAKE"}, "shown": {"limit": "12"}}]
+    },
+    {
+      "name": "a new record takes the first answer",
+      "pages": [{"items": [{"id": "drug", "type": "string"}, {"id": "factor", "type": "decimal"}, {"id": "limit", "type": "decimal", "readOnly": true}, {"id": "note", "type": "string"}]}],
+      "unavailable": ["highest"],
+      "behaviour": {"operations": {"highest": {"operation": "fake.highest@1", "load": "open", "input": {"drug": {"item": "drug"}}}},
+        "calculations": [{"item": "limit", "value": {"mul": [{"item": "factor"}, {"result": "highest", "field": "dose"}]}}]},
+      "steps": [{"lookups": [{"operation": "highest", "input": {"drug": "FAKE-A"}, "gives": "6", "renewed": true}], "edits": {"drug": "FAKE-A", "factor": "2"}, "shown": {"limit": "12"}}]
+    },
+    {
+      "name": "after a save the question before it is the one that counts",
+      "pages": [{"items": [{"id": "drug", "type": "string"}, {"id": "factor", "type": "decimal"}, {"id": "limit", "type": "decimal", "readOnly": true}, {"id": "note", "type": "string"}]}],
+      "stored": {"drug": "FAKE-A", "factor": "2", "limit": "99"}, "unavailable": ["highest"],
+      "behaviour": {"operations": {"highest": {"operation": "fake.highest@1", "load": "open", "input": {"drug": {"item": "drug"}}}},
+        "calculations": [{"item": "limit", "value": {"mul": [{"item": "factor"}, {"result": "highest", "field": "dose"}]}}]},
+      "steps": [{"lookups": [{"operation": "highest", "input": {"drug": "FAKE-BB"}, "renewed": true}], "edits": {"drug": "FAKE-BB"}, "asks": ["calculation:limit"], "shown": {"limit": "99"}}, {"lookups": [{"operation": "highest", "input": {"drug": "FAKE-BB"}, "gives": "7", "renewed": false}], "edits": {"note": "FAKE"}, "shown": {"limit": "99"}}, {"lookups": [{"operation": "highest", "input": {"drug": "FAKE-A"}, "gives": "6", "renewed": true}], "edits": {"note": "FAKE two"}, "shown": {"limit": "12"}}]
     }
   ],
   "suggestions": [

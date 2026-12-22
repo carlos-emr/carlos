@@ -5,6 +5,8 @@ const {readFileSync} = require('node:fs');
 const path = require('node:path');
 const {afterEach, before, describe, it} = require('node:test');
 
+const {withScope} = require('./native-form-browser/page-data.js');
+
 const MODULES = path.join(__dirname, '../src/main/webapp/js/native-form/');
 let model;
 let plot;
@@ -21,7 +23,7 @@ function open({questions = {}, groups = {}, values = {}, rows = {}, initial, con
         return [id, {text: id, page: 'p', items: Object.keys(items), min: 0, max: 3, ...more}];
     }));
     return new model.FormModel({view: 'edit', form: {language: 'en'}, record: {id: '9', isNew: false, isReadOnly: false, ...record}, editor: {token}, questions: all, groups: made,
-        layout: {controls, pages}, answers: {values, rows}, initial, waiting, behaviour, results, facts, types, unavailable, outdated, parameters: {}, clinic: {timeZone: 'America/Toronto', ...clinic}});
+        layout: {controls, pages}, answers: {values, rows}, initial, waiting, behaviour: {...behaviour, checks: behaviour.checks?.map(withScope)}, results, facts, types, unavailable, outdated, parameters: {}, clinic: {timeZone: 'America/Toronto', ...clinic}});
 }
 
 const VALUE = text => ['VALUE', text];
@@ -63,17 +65,49 @@ describe('answers in the browser and on the server', () => {
         assert.deepEqual(items.map(({id}) => id).filter(id => form.gate(form.cell(id)).locked), locked);
     });
 
-    for (const {name, pages, behaviour, stored, unavailable = [], steps} of saves) it(name, () => {
+    /** The part of a save response that concerns the answers: what the record holds for the questions without one. */
+    const reply = (form, stores) => {
+        const texts = cells => Object.fromEntries([...cells].filter(({id, answer}) => id in stores && !model.isRecorded(answer)).map(({id}) => [id, VALUE(stores[id])]));
+        const rows = [...form.groups.keys()].map(id => [id, form.rows(id)]);
+        const changed = rows.map(([id, list]) => [id, list.map(row => ({key: row.key, values: texts(row.cells.values())})).filter(({values}) => Object.keys(values).length)]);
+        return {rowKeys: Object.fromEntries(rows.map(([id, list]) => [id, list.map(({key}) => key)])), waiting: {},
+            stored: {values: texts(form.single.values()), rows: Object.fromEntries(changed.filter(([, list]) => list.length))}};
+    };
+
+    /** Adds, removes and moves rows until these are there in this order. */
+    const arrange = (form, id, keys) => {
+        for (const row of form.rows(id).filter(({key}) => !keys.includes(key))) form.removeRow(row);
+        for (let more = keys.length - form.rows(id).length; more > 0; more--) form.addRow(id);
+        keys.forEach((key, place) => {
+            while (form.rows(id)[place].key !== key) form.moveRow(form.rows(id).find(row => row.key === key), -1);
+        });
+    };
+
+    for (const {name, pages, behaviour, stored, storedRows = {}, stores = {}, unavailable = [], steps} of saves) it(name, () => {
         const results = Object.fromEntries(Object.keys(behaviour.operations ?? {}).map(id => [id, {state: unavailable.includes(id) ? 'failed' : 'ok', rows: []}]));
-        const form = open({questions: Object.fromEntries(pages.flatMap(({id: page = 'p', items}) => items.map(({id, ...question}) => [id, {page, ...question}]))),
-            pages: pages.map(({id = 'p', when}) => ({id, when})), behaviour, results, record: {isNew: !stored}, values: texts(stored)});
-        steps.forEach(({edits = {}, submission = 'save', refused = [], asks = []}, index) => {
-            put(form, edits);
+        const all = pages.flatMap(({id: page = 'p', items}) => items.map(({id, ...question}) => [id, {page, ...question}]));
+        const groups = Object.fromEntries(all.filter(([, {type}]) => type === 'group').map(([id, {items, page}]) => [id, {page, items: Object.fromEntries(items.map(({id: item, ...question}) => [item, question]))}]));
+        const rows = Object.fromEntries(Object.entries(storedRows).map(([id, list]) => [id, list.map((values, index) => ({key: String(index + 1), values: texts(values)}))]));
+        const form = open({questions: Object.fromEntries(all.filter(([, {type}]) => type !== 'group')), groups, rows,
+            pages: pages.map(({id = 'p', when}) => ({id, when})), behaviour, results, types: {results: Object.fromEntries(Object.keys(results).map(id => [id, {dose: 'decimal'}]))}, record: {isNew: !stored}, values: texts(stored)});
+        steps.forEach(({edits = {}, rows: order = {}, lookups = [], submission = 'save', refused = [], asks = [], shown: expected = {}}, index) => {
+            for (const {operation, gives, renewed} of lookups)
+                form.setResult(operation, form.typedResult(operation, gives ? {state: 'ok', rows: [{dose: gives}]} : {state: 'failed', rows: [], message: null}), renewed);
+            for (const [id, keys] of Object.entries(order)) arrange(form, id, keys);
+            for (const [id, given] of Object.entries(edits)) {
+                if (!groups[id]) enter(form, id, given);
+                else for (const [key, values] of Object.entries(given)) for (const [item, text] of Object.entries(values)) enter(form, item, text, form.rows(id).find(row => row.key === key));
+            }
             const found = form.findings(submission === 'save' ? ['save'] : ['save', 'complete'], {submission});
             const of = severity => found.filter(finding => finding.severity === severity);
             assert.deepEqual(of('error').map(({cells}) => cells[0].id), refused, 'refused in step ' + index);
             assert.deepEqual(of('confirm').map(({id}) => id), refused.length ? [] : asks, 'asked in step ' + index);
-            if (!refused.length) form.saved(form.snapshot(), SAVED);
+            if (refused.length) return;
+            form.saved(form.snapshot(), reply(form, stores));
+            for (const [id, value] of Object.entries(expected)) {
+                if (!groups[id]) assert.equal(shown(form, id) ?? null, value, id + ' after step ' + index);
+                else for (const [number, values] of Object.entries(value)) for (const [item, text] of Object.entries(values)) assert.equal(shown(form, item, form.rows(id)[number - 1]), text, item + ' of row ' + number);
+            }
         });
     });
 
@@ -113,8 +147,8 @@ describe('answers in the browser and on the server', () => {
     });
 
     it('still checks a row that was added in this window after a save gave it another key', () => {
-        const checks = [{id: 'high', items: ['weight'], valid: {le: [{item: 'weight'}, 10]}, on: ['complete'], message: 'm'},
-            {id: 'few', items: ['weight', 'size'], valid: {gt: [{countRows: ['visits']}, 5]}, on: ['complete'], message: 'm'}];
+        const checks = [{id: 'high', items: ['weight'], valid: {le: [{item: 'weight'}, 10]}, on: ['complete'], scope: 'edited', message: 'm'},
+            {id: 'few', items: ['weight', 'size'], valid: {gt: [{countRows: ['visits']}, 5]}, on: ['complete'], scope: 'edited', message: 'm'}];
         const form = open({questions: {other: 'string'}, groups: {visits: {items: {weight: 'decimal'}}, boxes: {items: {size: 'decimal'}}}, rows: {visits: [{key: '1', values: {weight: VALUE('30')}}, {key: '2', values: {weight: VALUE('5')}}]}, behaviour: {checks}});
         enter(form, 'other', 'x');
         assert.deepEqual(kinds(form, ['complete']), [], 'an old row prevents nothing');
@@ -746,7 +780,7 @@ describe('answers that a save has set', () => {
         const NO = {flag: VALUE('false')};
         const make = more => open({questions: {flag: 'boolean', note: 'string', said: 'string', other: 'string'}, groups: {visits: {items: {done: 'boolean', name: 'string'}}}, record: {isNew: true},
             behaviour: {calculations: [{item: 'said', value: {if: [{missing: {item: 'flag'}}, 'not asked', {text: {concat: ['asked ', {item: 'note'}]}}]}}],
-                checks: [{id: 'asked', items: ['flag'], valid: {answered: {item: 'flag'}}, on: ['save'], message: 'm'}, {id: 'touched', items: ['flag'], valid: {eq: [{item: 'flag'}, true]}, on: ['complete'], message: 'm'}],
+                checks: [{id: 'asked', items: ['flag'], valid: {answered: {item: 'flag'}}, on: ['save'], message: 'm'}, {id: 'touched', items: ['flag'], valid: {eq: [{item: 'flag'}, true]}, on: ['complete'], scope: 'edited', message: 'm'}],
                 dependencies: [{items: ['other'], when: {missing: {item: 'flag'}}, effect: 'show', otherwise: 'clear'}]}, ...more});
         const form = make();
         enter(form, 'note', 'a');

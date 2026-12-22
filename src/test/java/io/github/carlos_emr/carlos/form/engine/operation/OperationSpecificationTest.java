@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,7 +30,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -49,6 +52,54 @@ class OperationSpecificationTest {
     /** How the page names the right with which the calling form is opened. */
     private static final String FORM = "right of the open form";
     private static final Pattern NAME = Pattern.compile("`([^`]+)`");
+
+    /**
+     * Texts that are not the number of a person, a practice, a claim or a telephone: words, codes of a list and identifiers of a
+     * record. A new text stands here or among the numbers of its contract, so that nobody forgets to decide.
+     */
+    private static final Map<String, String> HARMLESS = """
+            facts: now.time patient.lastName patient.firstName patient.middleNames patient.preferredName patient.aliases patient.pronoun patient.title patient.fullName
+              patient.formattedName patient.birthYear patient.birthMonth patient.birthDay patient.ageText patient.sex patient.gender patient.hinType patient.hinProvince
+              patient.rosterStatus patient.patientStatus patient.language patient.spokenLanguage patient.address patient.city patient.province patient.postal
+              patient.familyDoctor.name patient.familyDoctor.lastName patient.familyDoctor.firstName
+              patient.familyPhysician.name patient.familyPhysician.lastName patient.familyPhysician.firstName
+              provider.lastName provider.firstName provider.formattedName provider.title provider.signature provider.specialty provider.specialtyCode
+              mrp.lastName mrp.firstName mrp.formattedName mrp.title mrp.signature mrp.specialty mrp.specialtyCode
+              clinic.name clinic.address clinic.city clinic.province clinic.postal appointment.reason appointment.location site.province
+            measurement.latest@1: type value unit instruction comments id
+            measurement.history@1: type value unit instruction comments id
+            lab.results@1: id code value unit range abnormal status statusText labId origin issue
+            medication.list@1: id name summary instructions dose schedule frequency route startText atc provider product directions reason minimumOnly maximumOnly
+              writtenQuantity chartQuantity writtenRepeats chartRepeats version listVersion
+            allergy.list@1: id description type typeCode reaction severity severityCode startText summary listVersion
+            issue.list@1: code system description
+            note.byIssue@1: issue text provider
+            prevention.list@1: id type name category dateText status statusText provider
+            form.earlier@1: id row author origin
+            form.recorded@1: id
+            episode.current@1: id state
+            episode.list@1: id state
+            document.linked@1: id name status
+            careTeam.member@1: name source
+            directory.orderingPractitioner@1: name specialty source warning siteWarning
+            billing.services@1: code
+            billing.claims@1: diagnosis bodyPart side natureOfInjury employer employerAddress employerCity
+            billing.employers@1: name address city
+            measurement.type@1: type name description instruction rule
+            directory.provider@1: lastName firstName formattedName title type specialty
+            directory.specialist@1: id lastName firstName formattedName title address specialty warning
+            directory.letterhead@1: code kind name address city province postal fullAddress
+            code.search@1: code description group note
+            preset.answers@1: question issue
+            measurement.append@1: id leftOut
+            prevention.append@1: id
+            prevention.retire@1: id
+            episode.advance@1: id state
+            encounter.append@1: text
+            medication.review@1: id
+            requisition.link@1: id
+            billing.claimReport@1: id
+            """.replaceAll("\\n +", " ").lines().map(line -> line.split(": ", 2)).collect(Collectors.toMap(line -> line[0], line -> line[1]));
 
     private final String page = read();
 
@@ -97,6 +148,46 @@ class OperationSpecificationTest {
         ChartFacts.names().forEach(name -> declared.put(name, lower(ChartFacts.declared(name.replace("<key>", "example")))));
 
         assertThat(written).isEqualTo(declared);
+    }
+
+    /** The compiler refuses to shorten what is marked here, so a name that nobody has decided about could be cut unnoticed. */
+    @Test
+    void shouldDecideOfEveryText_whetherItIsTheNumberOfSomebody() {
+        var numbers = numbers();
+        var decided = new TreeMap<String, Set<String>>();
+        HARMLESS.forEach((entry, names) -> assertThat(decided.computeIfAbsent(entry, _ -> new TreeSet<>()).addAll(List.of(names.split(" +")))).isTrue());
+        numbers.forEach((entry, names) -> names.forEach(name -> assertThat(decided.computeIfAbsent(entry, _ -> new TreeSet<>()).add(name)).as(entry + ' ' + name).isTrue()));
+
+        var texts = new TreeMap<String, Set<String>>();
+        texts.put("facts", ChartFacts.names().stream().filter(name -> isText(ChartFacts.declared(name.replace("<key>", "example")))).collect(Collectors.toCollection(TreeSet::new)));
+        for (var contract : DeclaredOperations.CONTRACTS) {
+            var names = contract.output().entrySet().stream().filter(output -> isText(output.getValue())).map(Map.Entry::getKey).collect(Collectors.toCollection(TreeSet::new));
+            if (!names.isEmpty()) texts.put(contract.id(), names);
+        }
+        assertThat(decided).isEqualTo(texts);
+    }
+
+    /** An author reads on the page why the compiler refuses a slice. */
+    @Test
+    void shouldListTheNumbers_asTheProgramMarksThem() {
+        var written = new TreeMap<String, Set<String>>();
+        for (var line : page.substring(page.indexOf("\n## Numbers of somebody\n")).split("\n## ")[1].lines().filter(line -> line.startsWith("| ") && !line.startsWith("| Fact or ")).toList()) {
+            var cells = line.split("\\|");
+            var names = NAME.matcher(cells[2]).results().map(name -> name.group(1)).toList();
+            assertThat(written.computeIfAbsent(cells[1].startsWith(" Facts ") ? "facts" : cells[1].strip().replace("`", ""), _ -> new TreeSet<>()).addAll(names)).as(line).isTrue();
+        }
+        assertThat(written).isEqualTo(numbers());
+    }
+
+    private static Map<String, Set<String>> numbers() {
+        var result = new TreeMap<String, Set<String>>();
+        result.put("facts", ChartFacts.names().stream().filter(name -> ChartFacts.declaredNumber(name.replace("<key>", "example"))).collect(Collectors.toCollection(TreeSet::new)));
+        for (var contract : DeclaredOperations.CONTRACTS) if (!contract.numbers().isEmpty()) result.put(contract.id(), new TreeSet<>(contract.numbers()));
+        return result;
+    }
+
+    private static boolean isText(ValueType type) {
+        return type == ValueType.TEXT || type == ValueType.TEXTS;
     }
 
     /** A remark is found by its key only when it is needed, so a missing text would be noticed too late. */

@@ -759,7 +759,7 @@ describe('what a message calls a question and whose words it has', () => {
     it('tells a warning from an error by its colour, its sign and its frame', async () => {
         const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}});
         data.behaviour.checks = ['warning', 'confirm', 'error'].map((severity, index) =>
-            ({id: severity, items: [['guide', 'startTime', 'homeTown'][index]], valid: {ne: [{item: ['guide', 'startTime', 'homeTown'][index]}, '10:00']}, on: ['change'], severity, message: 'FAKE ' + severity}));
+            ({id: severity, items: [['guide', 'startTime', 'homeTown'][index]], valid: {ne: [{item: ['guide', 'startTime', 'homeTown'][index]}, '10:00']}, on: ['change'], scope: 'edited', severity, message: 'FAKE ' + severity}));
         const page = await openData(data);
         const look = item => field(page, item).evaluate(input => {
             const mark = document.getElementById(input.getAttribute('aria-describedby'));
@@ -775,7 +775,7 @@ describe('what a message calls a question and whose words it has', () => {
     });
 
     describe('of a calculated question', () => {
-        const FAST = {id: 'fast', items: ['speed'], valid: {le: [{item: 'speed'}, 7]}, on: ['change', 'save'], severity: 'warning', message: 'FAKE That is running.'};
+        const FAST = {id: 'fast', items: ['speed'], valid: {le: [{item: 'speed'}, 7]}, on: ['change', 'save'], scope: 'edited', severity: 'warning', message: 'FAKE That is running.'};
         const opened = async change => {
             const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {distance: ['VALUE', '10'], hours: ['VALUE', '1'], speed: ['VALUE', '10.0']}, rows: {}}});
             data.behaviour.checks = [FAST];
@@ -2884,7 +2884,7 @@ describe('what a later save of the same window still knows', () => {
         data.layout.pages.forEach(page => { delete page.when; });
         data.behaviour.events = [];
         data.layout.actions = {items: ['nextPage', 'previousPage'].map(command => ({kind: 'button', command}))};
-        const range = item => ({id: item + '-range', items: [item], valid: {or: [{missing: {item}}, {le: [{item}, 10]}]}, on: ['nextPage', 'save'], severity: 'error', message: 'FAKE between 0 and 10'});
+        const range = item => ({id: item + '-range', items: [item], valid: {or: [{missing: {item}}, {le: [{item}, 10]}]}, on: ['nextPage', 'save'], scope: 'edited', severity: 'error', message: 'FAKE between 0 and 10'});
         data.behaviour.checks = [range('wind')];
         const page = await openData(data, {assets: directory('kite-club')});
         const isAt = id => eventually(async () => assert.deepEqual(await visible(page), [id]));
@@ -3530,7 +3530,7 @@ describe('the day of the clinic in a window that stays open past midnight', () =
         const today = {fact: 'today'};
         behaviour.commands.stamp = {arguments: {target: 'item'}, steps: [{do: 'assign', assign: [{item: {var: 'target'}, value: today}]}]};
         behaviour.events.push({on: 'doubleClick', items: ['flownOn'], command: {name: 'stamp', with: {target: 'flownOn'}}});
-        behaviour.checks = [{id: 'notLater', on: ['save'], severity: 'error', valid: {le: [{item: 'flownOn'}, today]}, items: ['flownOn'],
+        behaviour.checks = [{id: 'notLater', on: ['save'], scope: 'edited', severity: 'error', valid: {le: [{item: 'flownOn'}, today]}, items: ['flownOn'],
             message: {value: {concat: ['FAKE Not after ', {format: [today, 'yyyy-MM-dd']}]}}}];
         layout.pages[0].items.push({kind: 'element', tag: 'p', region: 'opened', items: ['Opened on ', {kind: 'value', value: {format: [today, 'yyyy-MM-dd']}}]});
         const page = await openData(data, {assets: directory('kite-club')});
@@ -3612,7 +3612,7 @@ describe('chart information that is not available', () => {
     it('asks when a check cannot be made, and keeps a question open whose condition is unknown', async () => {
         const data = pageData(directory('kite-club'), {answers: {values: {remark: ['VALUE', 'FAKE old']}, rows: {}}, record, results: {earlier: EARLIER, drag: FAILED}, types: KITE.types});
         const none = {eq: [{countRows: [{result: 'drag'}]}, 0]};
-        data.behaviour.checks = [{id: 'noDrag', items: ['wind'], valid: none, on: ['save'], severity: 'error', message: 'FAKE there is a drag'}];
+        data.behaviour.checks = [{id: 'noDrag', items: ['wind'], valid: none, on: ['save'], scope: 'edited', severity: 'error', message: 'FAKE there is a drag'}];
         data.behaviour.dependencies = [{items: ['remark'], when: {not: none}, effect: 'show', otherwise: 'clear'}];
         const page = await openData(data, {assets: directory('kite-club')});
         await fill(page, {wind: '8'});
@@ -3973,7 +3973,7 @@ function largeForm(size) {
             controls[id] = {control: 'readout'};
         }
         if (index % 10 === 7) behaviour.dependencies.push({items: [id], when: {answered: {item: 'q' + (index - 1)}}, effect: 'enable'});
-        if (type === 'decimal') behaviour.checks.push({id: 'c' + index, valid: {ge: [{item: id}, 0]}, items: [id], severity: 'error', on: ['change', 'save'], message: 'Not below zero.'});
+        if (type === 'decimal') behaviour.checks.push({id: 'c' + index, valid: {ge: [{item: id}, 0]}, items: [id], severity: 'error', on: ['change', 'save'], scope: 'edited', message: 'Not below zero.'});
         if (pages.at(-1)?.id !== page) pages.push({id: page, label: 'Page ' + (pages.length + 1), items: []});
         pages.at(-1).items.push({kind: 'element', tag: 'div', classes: ['nf-question'], items: [{kind: 'element', tag: 'label', for: id, items: ['Question ' + index]}, {kind: 'field', item: id,
             styleWhen: [{when: {answered: {item: id}}, classes: ['marker']}]}]});

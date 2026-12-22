@@ -39,7 +39,7 @@ class OrderingPractitionerOperation extends ClinicalOperation {
     private static final Pattern SPECIALTY = Pattern.compile("[A-Za-z0-9]{1,4}");
     static final Contract CONTRACT = Contract.of(Kind.READ, "directory.orderingPractitioner@1").needs("_demographic", "r")
             .fixed(ValueType.TEXT, "siteOverride", "unnumbered").option(ValueType.BOOLEAN, "requireChartProvider")
-            .gives(ValueType.TEXT, "name", "billingNumber", "specialty", "siteNumber", "source", "warning", "siteWarning").single();
+            .gives(ValueType.TEXT, "name", "specialty", "source", "warning", "siteWarning").givesNumber(ValueType.TEXT, "billingNumber", "siteNumber").single();
 
     private final DemographicManager charts;
     private final ProviderDao providers;

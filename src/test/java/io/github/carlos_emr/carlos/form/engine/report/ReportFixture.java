@@ -186,7 +186,8 @@ final class ReportFixture {
 
     ReportRequest request(String report, String selection, Map<String, Object> answers, List<ReportRequest.Kept> undisplayed, boolean unsaved, String language) {
         Answers stored = answers(answers);
-        return new ReportRequest(plan, report, selection, stored, new Context(stored, null), undisplayed, unavailable, remarks, unsaved, language);
+        return new ReportRequest(plan, report, selection, stored, new Context(stored, null), undisplayed, unavailable, remarks,
+                unsaved ? plan.questions().keySet() : Set.of(), Set.of(), language);
     }
 
     /** Reads the answers as the engine does: a blank, null or unrepresented answer is missing. */
@@ -348,6 +349,11 @@ final class ReportFixture {
         @Override
         public ValueType variable(String name, String field) {
             return field == null ? null : ValueType.TEXT;
+        }
+
+        @Override
+        public boolean isNumber(Expression.Reference reference) {
+            return false;
         }
 
         @Override
