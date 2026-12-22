@@ -1157,7 +1157,7 @@ WHERE 15 IN (CHAR_LENGTH(pg1_deliType1), CHAR_LENGTH(pg1_deliType2), CHAR_LENGTH
 * **The corrected pages in a running CARLOS,** by the report of a tester, with a made-up child: BC in the state with commit 33ce2cc2505, Ontario in the state before it. The boxes for free text got quotation marks, apostrophes, the signs “<”, “>” and “&”, “&amp;”, an accented letter and, in large boxes, a line break. The other boxes got numbers and dates, and a third of the ticks was set. Then the visit was saved, opened, saved again without a change and opened again.
   * Rourke 2006: 102 texts and 514 ticks on the four guides, 118 of the ticks on guide II. All are in the record and on the screen as they were typed, also after the second save.
   * Rourke 2009: 137 texts and 1,075 ticks, with the same result. Two things are as before the correction and no fault of it: in two large boxes the browser adds line breaks (D47), and the box for the postal code always takes that of the chart.
-  * Paper: every large text that has a place in the print list is whole. In 2009 these are 39 of 74. The other 35 large boxes have no place in the print list of any of the three programs (counted by script), so their texts are not on the original paper; see D03.
+  * Paper: every large text that has a place in the print list is whole. In 2009 these are 39 of 74. The other 35 large boxes have no place in the print list of any of the three programs (counted by script), so their texts are not on the original paper; see RCOR-40 and D03.
   * The first two growth charts of each edition open.
   * We read the list of results. For Ontario, guide II of both editions will be tried again with commit 33ce2cc2505.
 
