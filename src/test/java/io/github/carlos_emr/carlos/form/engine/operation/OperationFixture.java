@@ -48,6 +48,7 @@ final class OperationFixture {
     OperationFixture() {
         user.setLoggedInProvider(provider(USER, "FAKE-Userson", "Una", null));
         when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(security.hasPrivilege(any(), anyString(), anyString(), anyString())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), anyInt())).thenReturn(true);
     }
 
