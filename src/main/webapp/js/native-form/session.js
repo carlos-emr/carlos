@@ -52,6 +52,10 @@ export class Session {
     #seen = new Set();
     /** For each operation whose rows are in use the values with which it was asked, as text. */
     #asked = new Map();
+    /** Warnings that the clinician was shown before a save, as text: the server repeats them after it. */
+    #told = new Set();
+    /** What the last save has to say and the clinician cannot have read yet: {severity, text} by the id of the notice. */
+    #unread = new Map();
     /** Requests to write in the chart whose answer nobody has, by operation and values, as text. */
     #unconfirmed = new Map();
 
@@ -172,6 +176,7 @@ export class Session {
         const questions = of('confirm');
         const open = questions.filter(finding => !already.includes(finding.id) && isOpen(finding));
         if (open.length && !await this.#askAnyway(this.#sentences(open), open.flatMap(({cells}) => cells))) return null;
+        for (const finding of of('warning')) this.#told.add(view.textOf(finding));
         for (const finding of [...warnings, ...questions]) if (finding.kind !== 'stale') this.#seen.add(this.#mark(finding, events));
         return [...new Set(questions.map(({id}) => id))];
     }
@@ -313,6 +318,7 @@ export class Session {
         const {model, view} = this;
         const wasNew = this.record.isNew;
         this.token = reply.token;
+        this.#tellSaved(reply, attempt.body.timed);
         attempt.refresh.forEach(item => this.#refreshed.delete(item));
         model.setRecord({...this.record, ...reply.record});
         const address = new URL(location.href);
@@ -330,10 +336,6 @@ export class Session {
         this.#kept = null;
         this.#hasSaved = true;
         view.clearIssues();
-        for (const [index, {severity, text}] of (reply.notices ?? []).entries()) view.notice('saved-' + index, {severity, text});
-        for (const {id, state, message} of reply.effects ?? []) {
-            if (Object.hasOwn(EFFECTS, state)) view.notice('effect-' + id, {severity: EFFECTS[state], text: say('save.effect.' + state, {name: message || id})});
-        }
         this.#waiting = (reply.effects ?? []).filter(({state}) => state === 'waiting');
         view.notice('effects', this.#waiting.length ? {severity: 'warning', text: this.#waitingText(), canClose: false} : undefined);
         if (wasNew || !attempt.body.timed) this.#refreshChartWindow();
@@ -343,6 +345,31 @@ export class Session {
         if (!this.token) this.#close();
         return true;
     }
+
+    /** What the server says about a save. Until the clinician presses something after it, nobody can have read it. */
+    #tellSaved({notices = [], effects = []}, isTimed) {
+        const {view} = this;
+        const unread = this.#unread;
+        // A save that nobody asked for must not take away the words of the one before.
+        if (!isTimed) {
+            view.notice('unread');
+            for (const {dataset: {notice: id}} of view.notices.querySelectorAll('[data-notice^="saved-"]')) if (!unread.has(id)) view.notice(id);
+        }
+        const tell = (id, severity, text, isUrgent) => {
+            view.notice(id, {severity, text});
+            if (isUrgent) unread.set(id, {severity, text});
+        };
+        for (const {severity, text} of notices) tell('saved-' + text, severity, text, ['warning', 'error'].includes(severity) && !this.#told.has(text));
+        for (const {id, state, message} of effects) {
+            const own = 'effect-' + id;
+            view.notice(own);
+            unread.delete(own);
+            if (Object.hasOwn(EFFECTS, state)) tell(own, EFFECTS[state], say('save.effect.' + state, {name: message || id}), true);
+        }
+    }
+
+    /** The clinician pressed something while these notices were on the page. */
+    noticesSeen() { this.#unread.clear(); }
 
     /** The saved answers that are not in the chart yet, and the way to get them there. */
     #waitingText() {
@@ -387,7 +414,7 @@ export class Session {
         const {model, view} = this;
         view.setState(say('state.closed'));
         if (model.isDirty) return view.notice('save', {severity: 'warning', text: say('state.closed') + ' ' + say('save.later'), more: [this.#changes()], canClose: false});
-        if (this.#waiting.length) return view.notice('save', {severity: 'warning', text: say('state.closed'), canClose: false});
+        if (this.#waiting.length || this.#unread.size) return view.notice('save', {severity: 'warning', text: say('state.closed'), canClose: false});
         this.#isLeaving = true;
         location.replace(location.href);
     }
@@ -404,17 +431,22 @@ export class Session {
         const {view, lifecycle: {encounterText}} = this;
         const text = isComplete && encounterText !== undefined ? view.wording(encounterText, {}) : '';
         if (!text || !window.completeEncounterForm) return this.#leave();
-        this.#isLeaving = true;
         const note = el('textarea', {id: 'encounterFormReference', class: 'form-control form-control-sm', rows: 3, readonly: true, 'aria-label': say('encounter.copy')});
         const recovery = el('div', {id: 'encounterFormRecovery', class: 'nf-notice alert alert-warning', role: 'alert', hidden: true}, el('p', {text: say('encounter.copy')}), note);
         view.notices.append(recovery);
-        window.completeEncounterForm(window, this.data.chart?.demographicNo, text, this.encounter);
-        setTimeout(() => { if (recovery.hidden) this.#leave(); }, 1500);
+        // The note gets the text at once, also when this window has a reason to stay: it can be closed in more ways than one.
+        const own = {opener: window.opener, document, close: () => this.#leave()};
+        window.completeEncounterForm(own, this.data.chart?.demographicNo, text, this.encounter);
+        if (!recovery.hidden && this.#unread.size) this.#hold();
         return true;
     }
 
-    /** Closes the window; where the browser does not allow it, says that it can be closed. */
+    /**
+     * Closes the window; where the browser does not allow it, says that it can be closed. A window that closes takes the
+     * words of the last save with it, so it stays when nobody can have read them.
+     */
     #leave() {
+        if (this.#unread.size) return this.#hold();
         this.#isLeaving = true;
         window.close();
         setTimeout(() => {
@@ -423,6 +455,26 @@ export class Session {
             this.view.notice('exit', {severity: 'success', text: say('exit.close')});
         }, 400);
         return true;
+    }
+
+    /** Shows first of all what has to be read. The form is saved, so the button only closes the window. */
+    #hold() {
+        const {view} = this;
+        const texts = [...this.#unread.values()];
+        for (const id of this.#unread.keys()) view.notice(id);
+        const notice = view.notice('unread', {severity: texts.some(({severity}) => severity === 'error') ? 'error' : 'warning', text: say('exit.unread'),
+            more: [el('ul', {}, ...texts.map(({text}) => el('li', {text})))], canClose: false,
+            actions: [{label: say('dialog.close'), run: async () => {
+                this.noticesSeen();
+                let isLeft = false;
+                await this.commands.start(notice, async () => { isLeft = await (this.model.isDirty ? this.exit() : this.#leave()); });
+                return isLeft;
+            }}]});
+        view.notices.prepend(notice);
+        notice.tabIndex = -1;
+        notice.focus({preventScroll: true});
+        view.reveal(notice);
+        return false;
     }
 
     /** Leaving ends what this window knows about entries in the chart that are still to be made. */

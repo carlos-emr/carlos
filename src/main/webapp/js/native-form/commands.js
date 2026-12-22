@@ -152,7 +152,10 @@ export class Commands {
         return names.every(name => (definition ? LOCAL_STEPS : LOCAL).has(name) && (this.isPagingLocal || !['page', 'nextPage', 'previousPage'].includes(name)));
     }
 
-    press(command, place, source) { return this.start(source, () => this.execute(command, place), this.#isLocal(command)); }
+    press(command, place, source) {
+        this.session.noticesSeen();
+        return this.start(source, () => this.execute(command, place), this.#isLocal(command));
+    }
 
     /** Runs the commands of an event at a question, and its checks after a change. */
     happen(type, control, event) {

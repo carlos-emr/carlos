@@ -152,6 +152,7 @@ export const ENGLISH = Object.freeze({
     'exit.anyway': 'Leave anyway',
     'exit.stay': 'Stay',
     'exit.close': 'You can close this window now.',
+    'exit.unread': 'The form is saved. Please read this before you close the window.',
     'encounter.copy': 'The form is saved. The note could not take this text. Copy it into the encounter note:',
     'encounter.refresh': 'The form is saved. The chart behind this window still shows the earlier list. Reload the chart.',
     'draft.found': 'You have unsaved answers from {time}.',
