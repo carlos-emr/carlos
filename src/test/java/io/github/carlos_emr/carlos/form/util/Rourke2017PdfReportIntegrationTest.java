@@ -21,7 +21,9 @@ package io.github.carlos_emr.carlos.form.util;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.rendering.PDFRenderer;
+import org.apache.pdfbox.text.PDFTextStripper;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -78,6 +80,25 @@ class Rourke2017PdfReportIntegrationTest {
         for (var answer : sheet.untouched()) {
             assertThat(answer.pixels(check)).as(answer.field()).isEqualTo(answer.pixels(blank));
             assertThat(answer.pixels(cross)).as(answer.field()).isEqualTo(answer.pixels(blank));
+        }
+    }
+
+    /** The column holds 60 letters. The name of the chart cannot be edited on the form, so it must never stop a print. */
+    @Test
+    void shouldPrintTheCompleteName_whenItFillsItsColumn() throws Exception {
+        String name = "FAKE-WOLFESCHLEGELSTEINHAUSENBERGERDORFF, MARGARET WILHELMINA".substring(0, 60);
+        var properties = new Properties();
+        properties.setProperty("c_pName", name);
+        var bytes = new ByteArrayOutputStream();
+        Rourke2017PdfReport.write(bytes, properties, List.of(1, 2, 3, 4));
+        try (var pdf = Loader.loadPDF(bytes.toByteArray())) {
+            assertThat(pdf.getNumberOfPages()).isEqualTo(4);
+            for (int page = 1; page <= 4; page++) {
+                var text = new PDFTextStripper();
+                text.setStartPage(page);
+                text.setEndPage(page);
+                assertThat(text.getText(pdf)).as("page %s", page).contains(name);
+            }
         }
     }
 

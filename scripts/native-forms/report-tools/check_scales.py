@@ -90,7 +90,7 @@ def rows(numbers):
 def check(name, plot, sheet, folder, images=None):
     """Yields one line of words for each axis, and whether it fits."""
     image, numbers = art(folder, plot.get('background') or sheet['background'])
-    width, height = (image.width / PIXELS, image.height / PIXELS) if 'background' in plot else sheet['size']
+    width, height = (image.width / PIXELS, image.height / PIXELS) if 'background' in plot else sheet['background'].get('size', sheet['size'])  # with the unit px, places are pixels of the background
     numbers = [(value, x * width, y * height) for value, x, y in numbers]
     scale = {'x': image.width / width, 'y': image.height / height}
     corner = {axis: sorted((plot[axis]['from'], plot[axis]['to'])) for axis in 'xy'}

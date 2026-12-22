@@ -29,12 +29,16 @@ import io.github.carlos_emr.carlos.documentManager.htmlpdf.service.HtmlPdfTestSe
 import io.github.carlos_emr.carlos.form.engine.report.PrintedPdf.Run;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRequest.Cell;
 import io.github.carlos_emr.carlos.form.engine.report.ReportRequest.Kept;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +67,9 @@ class PdfReportRendererUnitTest {
              drug: {text: 'Drug', group: 'drugs'}, dose: {type: 'decimal', text: 'Dose', group: 'drugs'}, rate: {type: 'decimal', text: 'Rate'}}""";
     @TempDir
     private Path folder;
-    private final PdfReportRenderer renderer = new PdfReportRenderer(HtmlPdfTestServices.newService());
+    private static final String FOOT = "Page 1 of 1 \u00b7 printed 2026-12-22";
+    private String statement;
+    private final PdfReportRenderer renderer = new PdfReportRenderer(HtmlPdfTestServices.newService(), () -> statement, Clock.fixed(Instant.parse("2026-12-22T17:00:00Z"), ZoneOffset.UTC));
 
     private ReportFixture sheet(String marks) {
         return report("sheets: [{id: 'a', size: [600, 800], marks: [" + marks + "]}]");
@@ -103,6 +109,111 @@ class PdfReportRendererUnitTest {
             var bytes = new ByteArrayOutputStream();
             document.save(bytes);
             return bytes.toByteArray();
+        }
+    }
+
+    /** Stable stamps every page of a form with the statement of the clinic, the day of printing and the number of the page. */
+    @Nested
+    class Foot {
+        private static final String LONG_STATEMENT = "The information transmitted is intended only for the person to whom it is addressed and may contain confidential, proprietary and/or privileged material. "
+                + "Any unauthorized review, distribution or other use of or the taking of any action in reliance upon this information is prohibited. The contents of this message may be subject to privilege "
+                + "and all rights to that privilege are expressly claimed and not waived. If you receive this in error, please contact the sender  and delete or destroy this message and any copies. Thank you";
+        private static final String PAGES = "sheets: [{id: 'a', size: [600, 800], marks: []}, {id: 'b'}, {id: 'c', body: [{kind: 'element', tag: 'p', items: ['FAKE ']}]}, {id: 'd', size: [600, 800], marks: []}]";
+
+        /** Letter page that is black from this height up. */
+        private static byte[] art(int from) throws IOException {
+            try (var document = new PDDocument()) {
+                var page = new PDPage(PDRectangle.LETTER);
+                document.addPage(page);
+                try (var content = new PDPageContentStream(document, page)) {
+                    content.addRect(0, from, 612, 792);
+                    content.fill();
+                }
+                var bytes = new ByteArrayOutputStream();
+                document.save(bytes);
+                return bytes.toByteArray();
+            }
+        }
+
+        private ReportFixture over(byte[] art, String marks) {
+            return report("sheets: [{id: 'full', background: {asset: 'assets/a.pdf'}, marks: [" + marks + "]}]", Map.of("assets/a.pdf", art));
+        }
+
+        private static List<Run> foot(byte[] pdf, int page) {
+            return PrintedPdf.runs(pdf).stream().filter(run -> run.page() == page && run.y() < 48).toList();
+        }
+
+        @Test
+        void shouldStandOnEveryPage_ofEveryKind() throws Exception {
+            statement = " FAKE Clinic: \n CONFIDENTIAL ";
+            var pages = PrintedPdf.pages(print(report(PAGES.replace("{id: 'd',", "{id: 'd', background: {asset: 'assets/p.png'},"), Map.of("assets/p.png", png(60, 80, Color.RED))),
+                    Map.of("name", "FAKE-Doe", "note", "FAKE ".repeat(9000))));
+            assertThat(pages).hasSizeGreaterThan(5);
+            for (int i = 0; i < pages.size(); i++) assertThat(pages.get(i)).as("page %s", i + 1).contains("FAKE Clinic: CONFIDENTIAL", "Page " + (i + 1) + " of " + pages.size(), "printed 2026-12-22");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", " \n"})
+        void shouldNumberPages_withoutAStatement(String nothing) throws Exception {
+            statement = nothing.isEmpty() ? null : nothing;
+            assertThat(PrintedPdf.pages(print(sheet(""), Map.of()))).singleElement().asString().isEqualToIgnoringWhitespace(FOOT);
+        }
+
+        @Test
+        void shouldWrapLongStatement_insideThePage() throws Exception {
+            statement = LONG_STATEMENT;
+            byte[] pdf = print(sheet(""), Map.of());
+            assertThat(PrintedPdf.pages(pdf)).singleElement().asString().isEqualToIgnoringWhitespace(LONG_STATEMENT + " \u00b7 " + FOOT);
+            assertThat(foot(pdf, 1)).hasSizeBetween(3, 5).allSatisfy(run -> {
+                assertThat(run.x()).isGreaterThan(17);
+                assertThat(run.x() + run.width()).isLessThan(583);
+                assertThat(run.size()).isEqualTo(6.5f);
+            });
+        }
+
+        @ParameterizedTest
+        @CsvSource({"40, 6.5", "22, 6.5", "17, 5"})
+        void shouldGetSmaller_untilItFitsBelowTheForm(int free, float size) throws Exception {
+            statement = LONG_STATEMENT;
+            byte[] pdf = print(over(art(free), ""), Map.of());
+            assertThat(PrintedPdf.pages(pdf)).singleElement().asString().contains("confidential", "Thank you", FOOT);
+            assertThat(foot(pdf, 1)).allSatisfy(run -> {
+                assertThat(run.size()).isLessThanOrEqualTo(size).isGreaterThanOrEqualTo(4.5f);
+                assertThat(run.y() + 0.7f * run.size()).isLessThan(free);
+                assertThat(run.y()).isGreaterThan(2);
+            });
+        }
+
+        @Test
+        void shouldSayWhichSheet_hasNoRoomForTheStatement() throws Exception {
+            statement = LONG_STATEMENT;
+            try (var log = LogCapture.forLogger(PdfReportRenderer.class)) {
+                byte[] pdf = print(over(art(9), ""), Map.of("name", "FAKE-Doe"));
+                var pages = PrintedPdf.pages(pdf);
+                assertThat(pages).hasSize(2);
+                assertThat(pages.getFirst()).doesNotContain("intended").contains("Page 1 of 2");
+                assertThat(pages.getLast()).contains("intended only", "Thank you", "Page 2 of 2");
+                assertThat(log.messages()).anySatisfy(message -> assertThat(message).contains("full").doesNotContain("FAKE-Doe"));
+            }
+        }
+
+        @Test
+        void shouldNotStand_whereAnAnswerIsPrinted() throws Exception {
+            statement = "FAKE Clinic: CONFIDENTIAL";
+            byte[] pdf = print(sheet("{kind: 'text', value: {item: 'name'}, x: 300, y: 14, align: 'center', font: {size: 9}}, {kind: 'line', x: 0, y: 30, x2: 600, y2: 30}"), Map.of("name", "FAKE-Doe"));
+            Run answer = PrintedPdf.run(pdf, "FAKE-Doe");
+            assertThat(foot(pdf, 1)).hasSize(2).filteredOn(run -> !run.equals(answer)).singleElement().satisfies(run -> {
+                assertThat(run.text()).isEqualTo("FAKE Clinic: CONFIDENTIAL \u00b7 " + FOOT);
+                assertThat(run.x() + run.width() < answer.x() || run.x() > answer.x() + answer.width() || run.y() + 0.7f * run.size() < answer.y() - 2).isTrue();
+                assertThat(run.y()).isLessThan(28);
+            });
+        }
+
+        /** An empty line of the form is a place to write, not its margin. */
+        @Test
+        void shouldNotStand_betweenTheLinesOfTheForm() throws Exception {
+            byte[] pdf = print(sheet("{kind: 'line', x: 0, y: 10, x2: 600, y2: 10}, {kind: 'line', x: 0, y: 40, x2: 600, y2: 40}"), Map.of());
+            assertThat(foot(pdf, 1)).singleElement().satisfies(run -> assertThat(run.y() + 0.7f * run.size()).isLessThan(10));
         }
     }
 
@@ -249,7 +360,7 @@ class PdfReportRendererUnitTest {
                     Map.of("note", "FAKE first\n\nsecond line that is wider than the box\nPneumonoultramicroscopicsilicovolcanoconiosis"));
             assertThat(PrintedPdf.pages(pdf)).hasSize(1);
             assertThat(PrintedAnswers.compact(PrintedPdf.pages(pdf).getFirst())).contains("FAKEfirstsecondlinethatiswiderthantheboxPneumonoultramicroscopicsilicovolcanoconiosis");
-            assertThat(PrintedPdf.runs(pdf)).allSatisfy(run -> assertThat(run.x() + run.width()).isLessThanOrEqualTo(170.1f));
+            assertThat(PrintedPdf.form(pdf)).allSatisfy(run -> assertThat(run.x() + run.width()).isLessThanOrEqualTo(170.1f));
             // An empty line keeps its height.
             assertThat(PrintedPdf.run(pdf, "FAKE first").y() - PrintedPdf.runs(pdf).get(1).y()).isCloseTo(24f, within(0.01f));
         }
@@ -257,7 +368,7 @@ class PdfReportRendererUnitTest {
         @Test
         void shouldFitExactly_atTheBoundary() throws Exception {
             // Two lines need ascent + descent + one leading; a box lower by one point holds only one.
-            float two = PrintedPdf.runs(print(sheet("{kind: 'text', value: {item: 'note'}, x: 50, y: 700, width: 100, height: 24, leading: 12}"), Map.of("note", "a\nb"))).size();
+            float two = PrintedPdf.form(print(sheet("{kind: 'text', value: {item: 'note'}, x: 50, y: 700, width: 100, height: 24, leading: 12}"), Map.of("note", "a\nb"))).size();
             assertThat(two).isEqualTo(2);
             assertThat(PrintedPdf.pages(print(sheet("{kind: 'text', value: {item: 'note'}, x: 50, y: 700, width: 100, height: 20, leading: 12}"), Map.of("note", "a\nb")))).hasSize(2);
         }
@@ -408,6 +519,26 @@ class PdfReportRendererUnitTest {
             assertThat(PrintedPdf.pages(print(form, Map.of("name", "FAKE-Doe", "well", "true")))).hasSize(2).last().asString().contains("Name FAKE-Doe", "Well Yes");
         }
 
+        /** An earlier program printed the boxes from the full name, also for records without the two parts. */
+        @Test
+        void shouldPrintPartsOfTheFullName_whenTheirOwnAnswersAreMissing() throws Exception {
+            String last = "{at: [{split: [{item: 'full'}, ',']}, 0]}";
+            String first = "{slice: [{item: 'full'}, {add: [{length: [" + last + "]}, 1]}]}";
+            var form = new ReportFixture("{last: {text: 'Last'}, first: {text: 'First'}, full: {text: 'Full name'}}", "{format: 1, reports: {r: {title: 'FAKE', "
+                    + "unplaced: [{item: 'full', print: 'omit', reason: 'FAKE', when: {eq: [{replace: [{item: 'full'}, ' ', '']}, {concat: [{first: [{item: 'last'}, {trim: " + last + "}]}, ',', {first: [{item: 'first'}, {trim: "
+                    + first + "}]}]}]}}], sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'text', value: {first: [{item: 'last'}, {trim: " + last + "}]}, x: 50, y: 700}, "
+                    + "{kind: 'text', value: {first: [{item: 'first'}, {trim: " + first + "}]}, x: 50, y: 650}]}]}}}", Map.of(), folder);
+            for (Map<String, Object> answers : List.<Map<String, Object>>of(Map.of("full", "FAKE-Doe, Jane"), Map.of("full", "FAKE-Doe, Jane", "last", "", "first", ""),
+                    Map.of("full", "FAKE-Doe, Jane", "last", "FAKE-Doe"), Map.of("full", "FAKE-Doe, Jane", "last", "FAKE-Doe", "first", "Jane"))) {
+                byte[] pdf = print(form, answers);
+                assertThat(PrintedPdf.pages(pdf)).as("%s", answers.keySet()).hasSize(1);
+                assertThat(PrintedPdf.run(pdf, "FAKE-Doe").y()).isEqualTo(700f);
+                assertThat(PrintedPdf.run(pdf, "Jane").y()).isEqualTo(650f);
+            }
+            byte[] different = print(form, Map.of("full", "FAKE-Doe, Jane", "last", "FAKE-Roe", "first", "Jane"));
+            assertThat(PrintedPdf.pages(different)).hasSize(2).last().asString().contains("Full name FAKE-Doe, Jane");
+        }
+
         @Test
         void shouldAcceptWording_ofExactlyThisCode() throws Exception {
             var form = sheet("{kind: 'text', value: {map: [{item: 'level'}, {'1': 'mild'}, 'other']}, x: 50, y: 700}");
@@ -491,7 +622,7 @@ class PdfReportRendererUnitTest {
             String sheet = "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [%s]}], unplaced: [%s]}}}";
             var details = Map.<String, Object>of("clinic", "FAKE-B");
             var quiet = new ReportFixture(questions, sheet.formatted("", ""), Map.of(), folder);
-            assertThat(PrintedPdf.pages(renderer.render(quiet.request("r", null, details, List.of(new Kept("ref", "FAKE-D", true)), false, "en")))).hasSize(1).first().asString().isBlank();
+            assertThat(PrintedPdf.pages(renderer.render(quiet.request("r", null, details, List.of(new Kept("ref", "FAKE-D", true)), false, "en")))).hasSize(1).first().asString().isEqualToIgnoringWhitespace(FOOT);
             assertThat(PrintedPdf.pages(print(quiet, Map.of("clinic", "FAKE-B", "origin", "FAKE-A")))).hasSize(2).last().asString().contains("Origin FAKE-A").doesNotContain("FAKE-B");
             var placed = new ReportFixture(questions, sheet.formatted("{kind: 'text', value: {item: 'clinic'}, x: 50, y: 700}", ""), Map.of(), folder);
             assertThat(PrintedPdf.pages(print(placed, details))).hasSize(1).first().asString().contains("FAKE-B");
@@ -547,7 +678,7 @@ class PdfReportRendererUnitTest {
                 "{kind: 'mark', when: {gt: [{countRows: [{result: 'list'}]}, 0]}, x: 50, y: 700}"})
         void shouldSayIt_atThePlaceOfAMark(String mark) throws Exception {
             List<String> pages = PrintedPdf.pages(failed(sheet(mark), Map.of()));
-            assertThat(pages.getFirst()).contains(WORDS).doesNotContain("No known", "0");
+            assertThat(pages.getFirst().lines().toList()).contains(WORDS).noneSatisfy(line -> assertThat(line).containsAnyOf("No known FAKE", "0").doesNotContain("printed"));
             assertThat(pages).hasSize(2).last().asString().contains("Information that could not be read when this was printed", REASON);
             assertThat(PrintedPdf.run(failed(sheet(mark), Map.of()), WORDS)).extracting(Run::x, Run::y).containsExactly(50f, 700f);
         }
@@ -624,7 +755,7 @@ class PdfReportRendererUnitTest {
             assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.text().equals("\u2020") && run.page() == 1).extracting(Run::x, Run::y)
                     .containsExactlyInAnyOrder(tuple(90f, 700f), tuple(58f, 600f));
             assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Notes about answers").containsOnlyOnce("Well \u2013 answered as: FAKE");
-            assertThat(PrintedPdf.pages(print(form, Map.of("well", "false")))).as("An empty box says No").hasSize(1).first().asString().isBlank();
+            assertThat(PrintedPdf.pages(print(form, Map.of("well", "false")))).as("An empty box says No").hasSize(1).first().asString().isEqualToIgnoringWhitespace(FOOT);
         }
     }
 
