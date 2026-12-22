@@ -138,6 +138,10 @@ class PackageRulesUnitTest {
             /pages/0/items/3               | {'kind': 'image', 'asset': '../../secret.png', 'alt': 'x'} | SCHEMA | /layout/pages/0/items/3/asset | must match
             /pages/0/items/3               | {'kind': 'plot', 'plot': 'gone'} | REFERENCE | /layout/pages/0/items/3/plot | Unknown plot
             /pages/0/items/3               | {'kind': 'repeat', 'group': 'gone', 'items': []} | REFERENCE | /layout/pages/0/items/3/group | Unknown repeating group
+            /pages/0/items/2/items/2/commands/doubleClick | {'with': {}}      | SCHEMA    | /layout/pages/0/items/2/items/2/commands/doubleClick | needs "name"
+            /pages/0/items/2/items/2/commands/doubleClick | ''                | SCHEMA    | /layout/pages/0/items/2/items/2/commands/doubleClick | must match
+            /pages/0/items/3               | {'kind': 'each', 'items': []}    | SCHEMA    | | needs "from"
+            /pages/0/items/3               | {'kind': 'each', 'from': null, 'items': []} | TYPE | /layout/pages/0/items/3/from | needs the rows
             /pages/0/items/3               | {'kind': 'each', 'from': {'item': 'visitDate'}, 'items': []} | TYPE | /layout/pages/0/items/3/from | rows
             /pages/0/items/2/items/3/calendar | 'patientName'                 | TYPE      | | not a question for a date
             /pages/0/items/0/style         | {'behavior': 'x'}                | REFERENCE | /layout/pages/0/items/0/style/behavior | not an allowed style property
@@ -205,6 +209,12 @@ class PackageRulesUnitTest {
             /commands/a                    | {'steps': [{'do': 'rows', 'group': 'medicines', 'action': 'remove'}]} | REFERENCE | /commands/a/steps/0/group | needs a row of "medicines"
             /commands/a                    | {'steps': [{'do': 'invoke', 'operation': 'gone'}]} | REFERENCE | /commands/a/steps/0/operation | Unknown operation
             /commands/a                    | {'steps': [{'do': 'choose', 'as': 'c', 'options': ['a', {'value': 1, 'label': 'one'}]}]} | TYPE | /commands/a/steps/0/options/1/value | another type
+            /commands/a                    | {'steps': [{'do': 'choose', 'as': 'c', 'from': null, 'label': 'x'}]} | TYPE | /commands/a/steps/0/from | needs the rows
+            /commands/a                    | {'steps': [{'do': 'rows', 'group': 'medicines', 'action': 'fill', 'from': null}]} | TYPE | /commands/a/steps/0/from | needs the rows
+            /commands/a                    | {'steps': [{'do': 'assign', 'assign': [{'item': 'comments'}]}]} | SCHEMA | /commands/a/steps/0/assign/0 | "value"
+            /prefill/0                     | {'item': 'patientName'}          | SCHEMA      | | "value"
+            /events                        | [{'on': 'open'}]                 | SCHEMA      | /events/0 | "command"
+            /events                        | [{'on': 'open', 'command': {'with': {}}}] | SCHEMA | /events/0/command | needs "name"
             /events                        | [{'on': 'click', 'command': 'save'}] | SCHEMA  | /events/0 | needs "items"
             /events                        | [{'on': 'open', 'items': ['comments'], 'command': 'save'}] | SCHEMA | /events/0 | cannot have "items"
             /operations                    | {'a': {'operation': 'measurement.history@9'}} | UNSUPPORTED | /operations/a/operation | has no operation measurement.history@9
@@ -279,6 +289,7 @@ class PackageRulesUnitTest {
             /reports/map/sheets/0/marks/2/when         | {'item': 'gone'}                     | REFERENCE | /reports/map/sheets/0/marks/2/when/item | gone
             /reports/map/sheets/0/marks/2/item/0       | 'gone'                               | REFERENCE | | Unknown question
             /reports/map/sheets/0/marks/0              | {'kind': 'plot', 'plot': 'gone'} | REFERENCE | /reports/map/sheets/0/marks/0/plot | Unknown plot
+            /reports/map/sheets/0/marks/0              | {'kind': 'rows', 'from': null, 'marks': [{'kind': 'text', 'value': {'var': 'row', 'field': 'x'}, 'x': 10, 'y': 10}], 'step': 10} | TYPE | /reports/map/sheets/0/marks/0/from | needs the rows
             /reports/map/sheets/0/background/asset     | 'assets/gone.pdf'                    | REFERENCE | | Unknown asset
             /reports/map/sheets/0/background/page      | 1                                    | TYPE      | | belongs to a PDF file
             /reports/map/sheets/-                      | {'id': 'front'}                      | REFERENCE | /reports/map/sheets/1/id | is used by two sheets
