@@ -271,6 +271,11 @@ class DefaultOperationCatalogueTest {
             "//example.org/care|none|none",
             "https://example.org/care?patient=1|none|none",
             "https://user@example.org/|none|none",
+            "https://example.org:8443/care|none|https://example.org:8443/care",
+            "https://example.org:65536/care|none|none",
+            "https://example.org/care#part|none|none",
+            "https://example.org/a%2Fb|none|none",
+            "https://exam ple.org/care|none|none",
             "https://example.org/a/../b|none|none",
             "javascript:alert(1)|none|none",
             "https://example.org/care|../other|none"})

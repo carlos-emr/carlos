@@ -44,8 +44,8 @@ public interface FormOperation {
     Map<String, ValueType> output();
 
     /**
-     * Names of {@link #output()} whose value is, or can be, the number of a person, a practice, a claim or a telephone. A part of it is the
-     * number of somebody else, so a package cannot shorten it.
+     * Names of {@link #output()} whose value is, or can be, the number of a person, a practice, a claim or a telephone, or a code of a
+     * list. A part of it is the number of somebody else or another code, so a package cannot shorten it.
      */
     Set<String> numbers();
 

@@ -188,7 +188,7 @@ record Contract(String id, Kind kind, Map<String, Port> input, Set<String> detai
             return this;
         }
 
-        /** Texts that are the number of a person, a practice, a claim or a telephone, or whose content nobody knows here. */
+        /** Texts that are the number of a person, a practice, a claim or a telephone, a code of a list, or whose content nobody knows here. */
         Builder givesNumber(ValueType type, String... names) {
             numbers.addAll(List.of(names));
             return gives(type, names);

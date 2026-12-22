@@ -54,7 +54,7 @@ class OperationSpecificationTest {
     private static final Pattern NAME = Pattern.compile("`([^`]+)`");
 
     /**
-     * Texts that are not the number of a person, a practice, a claim or a telephone: words, codes of a list and identifiers of a
+     * Texts that are neither the number of a person, a practice, a claim or a telephone nor a code of a list: words and identifiers of a
      * record. A new text stands here or among the numbers of its contract, so that nobody forgets to decide.
      */
     private static final Map<String, String> HARMLESS = """
@@ -63,19 +63,19 @@ class OperationSpecificationTest {
               patient.rosterStatus patient.patientStatus patient.language patient.spokenLanguage patient.address patient.city patient.province patient.postal
               patient.familyDoctor.name patient.familyDoctor.lastName patient.familyDoctor.firstName
               patient.familyPhysician.name patient.familyPhysician.lastName patient.familyPhysician.firstName
-              provider.lastName provider.firstName provider.formattedName provider.title provider.signature provider.specialty provider.specialtyCode
-              mrp.lastName mrp.firstName mrp.formattedName mrp.title mrp.signature mrp.specialty mrp.specialtyCode
+              provider.lastName provider.firstName provider.formattedName provider.title provider.signature provider.specialty
+              mrp.lastName mrp.firstName mrp.formattedName mrp.title mrp.signature mrp.specialty
               clinic.name clinic.address clinic.city clinic.province clinic.postal appointment.reason appointment.location site.province
-            measurement.latest@1: type value unit instruction comments id time
-            measurement.history@1: type value unit instruction comments id time
-            lab.results@1: id code value unit range abnormal status statusText labId origin issue
-            medication.list@1: id name summary instructions dose schedule frequency route startText atc provider product directions reason minimumOnly maximumOnly
-              writtenQuantity chartQuantity writtenRepeats chartRepeats version listVersion duration durationUnit quantity repeats
+            measurement.latest@1: value unit instruction comments id time
+            measurement.history@1: value unit instruction comments id time
+            lab.results@1: id value unit range abnormal status statusText labId origin issue
+            medication.list@1: id name summary instructions dose schedule frequency route startText provider product directions reason minimumOnly maximumOnly
+              writtenQuantity chartQuantity writtenRepeats chartRepeats version listVersion duration quantity repeats
             medication.writtenRepeats@1: prescription repeats written
-            allergy.list@1: id description type typeCode reaction severity severityCode startText summary listVersion
-            issue.list@1: code system description
-            note.byIssue@1: issue text provider
-            prevention.list@1: id type name category dateText status statusText provider
+            allergy.list@1: id description type reaction severity startText summary listVersion
+            issue.list@1: system description
+            note.byIssue@1: text provider
+            prevention.list@1: id name category dateText status statusText provider
             form.earlier@1: id row author origin
             form.recorded@1: id
             episode.current@1: id state
@@ -83,14 +83,13 @@ class OperationSpecificationTest {
             document.linked@1: id name status
             careTeam.member@1: name source
             directory.orderingPractitioner@1: name specialty source warning siteWarning
-            billing.services@1: code
-            billing.claims@1: diagnosis bodyPart side natureOfInjury employer employerAddress employerCity
+            billing.claims@1: employer employerAddress employerCity
             billing.employers@1: name address city
-            measurement.type@1: type name description instruction rule
+            measurement.type@1: name description instruction rule
             directory.provider@1: lastName firstName formattedName title type specialty
             directory.specialist@1: id lastName firstName formattedName title address specialty warning
-            directory.letterhead@1: code kind name address city province postal fullAddress
-            code.search@1: code description group note
+            directory.letterhead@1: kind name address city province postal fullAddress
+            code.search@1: description group note
             preset.answers@1: question issue
             measurement.append@1: id leftOut
             prevention.append@1: id
@@ -153,7 +152,7 @@ class OperationSpecificationTest {
 
     /** The compiler refuses to shorten what is marked here, so a name that nobody has decided about could be cut unnoticed. */
     @Test
-    void shouldDecideOfEveryText_whetherItIsTheNumberOfSomebody() {
+    void shouldDecideOfEveryText_whetherItIsANumberOrACode() {
         var numbers = numbers();
         var decided = new TreeMap<String, Set<String>>();
         HARMLESS.forEach((entry, names) -> assertThat(decided.computeIfAbsent(entry, _ -> new TreeSet<>()).addAll(List.of(names.split(" +")))).isTrue());
@@ -172,7 +171,7 @@ class OperationSpecificationTest {
     @Test
     void shouldListTheNumbers_asTheProgramMarksThem() {
         var written = new TreeMap<String, Set<String>>();
-        for (var line : page.substring(page.indexOf("\n## Numbers of somebody\n")).split("\n## ")[1].lines().filter(line -> line.startsWith("| ") && !line.startsWith("| Fact or ")).toList()) {
+        for (var line : page.substring(page.indexOf("\n## Numbers and codes\n")).split("\n## ")[1].lines().filter(line -> line.startsWith("| ") && !line.startsWith("| Fact or ")).toList()) {
             var cells = line.split("\\|");
             var names = NAME.matcher(cells[2]).results().map(name -> name.group(1)).toList();
             assertThat(written.computeIfAbsent(cells[1].startsWith(" Facts ") ? "facts" : cells[1].strip().replace("`", ""), _ -> new TreeSet<>()).addAll(names)).as(line).isTrue();

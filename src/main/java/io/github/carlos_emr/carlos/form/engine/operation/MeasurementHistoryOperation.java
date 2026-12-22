@@ -35,7 +35,7 @@ class MeasurementHistoryOperation extends MeasurementRead {
             .required(ValueType.TEXTS, "types", INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions)
             .explaining(fixed -> leavesUnitOpen(fixed) ? Map.of("value", "instruction") : Map.of()).optional(ValueType.DATE, "since", "until")
             .option(ValueType.DECIMAL, "limit").option(ValueType.TEXT, "order").option(ValueType.ROWS, WORDINGS)
-            .gives(ValueType.TEXT, "type", "value", "unit", "instruction", "comments", "id", "time").gives(ValueType.DATE, "date", "entered")
+            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", "unit", "instruction", "comments", "id", "time").gives(ValueType.DATE, "date", "entered")
             .gives(ValueType.BOOLEAN, "more").rows();
 
     MeasurementHistoryOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details) {

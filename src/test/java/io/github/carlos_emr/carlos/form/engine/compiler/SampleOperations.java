@@ -44,6 +44,7 @@ public record SampleOperations(Map<String, FormOperation> operations) implements
                         Map.of(), false),
                 new Declared("directory.provider@1", FormOperation.Kind.LOOKUP, Map.of("query", new FormOperation.Port(ValueType.TEXT, false, false)),
                         Map.of("number", ValueType.TEXT, "formattedName", ValueType.TEXT), true),
+                new Declared("medication.list@1", FormOperation.Kind.READ, Map.of(), Map.of("name", ValueType.TEXT, "atc", ValueType.TEXT), true),
                 new Declared("episode.list@1", FormOperation.Kind.READ, Map.of("type", new FormOperation.Port(ValueType.TEXT, true, true)),
                         Map.of("id", ValueType.TEXT, "state", ValueType.TEXT, "dueDate", ValueType.DATE), true),
                 new Declared("episode.advance@1", FormOperation.Kind.WRITE,
@@ -71,7 +72,7 @@ public record SampleOperations(Map<String, FormOperation> operations) implements
         /** As the operation of the same name in the application has them. */
         @Override
         public Set<String> numbers() {
-            return id.startsWith("directory.") ? Set.of("number") : Set.of();
+            return id.startsWith("directory.") ? Set.of("number") : id.startsWith("medication.") ? Set.of("atc") : Set.of();
         }
 
         @Override

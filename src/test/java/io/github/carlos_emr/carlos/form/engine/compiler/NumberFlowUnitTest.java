@@ -35,13 +35,13 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
- * A part of the number of a person, a practice or a telephone is the number of somebody else. The compiler follows such a number
- * by its value and not by the name that a package gives to it.
+ * A part of the number of a person, a practice or a telephone is the number of somebody else, and a shortened code is another code. The
+ * compiler follows it by its value and not by the name that a package gives to it.
  */
 @Tag("unit")
-@DisplayName("Numbers of somebody")
+@DisplayName("Numbers of somebody and codes")
 class NumberFlowUnitTest {
-    private static final String SHORTENED = "shortens the number of a person, a practice or a telephone";
+    private static final String SHORTENED = "shortens a number of somebody or a code";
 
     @TempDir
     private Path directory;
@@ -58,8 +58,8 @@ class NumberFlowUnitTest {
     }
 
     private static SamplePackage visit() {
-        return SamplePackage.of("visit-check").set("behaviour", "/operations", "{'doctors': {'operation': 'directory.provider@1'}}")
-                .set("manifest.json", "/requires/operations", "['directory.provider@1']").set("behaviour", "/derived/card", "{'value': {'fact': 'patient.hin'}}");
+        return SamplePackage.of("visit-check").set("behaviour", "/operations", "{'doctors': {'operation': 'directory.provider@1'}, 'medicines': {'operation': 'medication.list@1'}}")
+                .set("manifest.json", "/requires/operations", "['directory.provider@1', 'medication.list@1']").set("behaviour", "/derived/card", "{'value': {'fact': 'patient.hin'}}");
     }
 
     /** Every expression ends in a place where somebody reads the result. The last column is the place of the slice. */
@@ -77,6 +77,8 @@ class NumberFlowUnitTest {
             {'slice': [{'first': [{'fact': 'patient.lastName'}, {'fact': 'patient.phoneCell'}]}, 0, 12]}        | /slice
             {'slice': [{'replace': [{'trim': {'fact': 'clinic.fax'}}, '-', '']}, 0, 10]}                        | /slice
             {'slice': [{'at': [{'fact': 'clinic.phones'}, 0]}, 0, 12]}                                          | /slice
+            {'slice': [{'fact': 'mrp.specialtyCode'}, 0, 2]}                                                    | /slice
+            {'join': [', ', {'each': [{'result': 'medicines'}, {'slice': [{'var': 'row', 'field': 'atc'}, 0, 5]}]}]} | /join/1/each/1/slice
             {'slice': [{'at': [{'each': [{'result': 'doctors'}, {'var': 'row', 'field': 'number'}]}, 0]}, 0, 5]} | /slice
             {'join': [', ', {'each': [{'result': 'doctors'}, {'slice': [{'var': 'row', 'field': 'number'}, 0, 5]}]}]} | /join/1/each/1/slice
             {'slice': [{'first': [{'each': [{'where': [{'result': 'doctors'}, {'eq': [{'var': 'row', 'field': 'formattedName'}, 'x']}]}, {'var': 'row', 'field': 'number'}]}]}, 0, 5]} | /slice
@@ -96,6 +98,9 @@ class NumberFlowUnitTest {
         "{'slice': [{'if': [{'answered': {'fact': 'patient.hin'}}, {'fact': 'patient.lastName'}, 'none']}, 0, 5]}",
         "{'slice': [{'at': [{'each': [{'result': 'doctors'}, {'var': 'row', 'field': 'formattedName'}]}, 0]}, 0, 5]}",
         "{'slice': [{'fact': 'patient.fullName'}, 0, 5]}",
+        "{'slice': [{'join': [', ', {'each': [{'result': 'medicines'}, {'var': 'row', 'field': 'name'}]}]}, 0, 50]}",
+        "{'if': [{'gt': [{'countRows': [{'result': 'medicines'}, {'eq': [{'slice': [{'var': 'row', 'field': 'atc'}, 0, 5]}, 'N02BE']}]}, 0]}, 'yes', 'no']}",
+        "{'join': [', ', {'each': [{'result': 'medicines'}, {'part': [{'var': 'row', 'field': 'atc'}, 0, 5]}]}]}",
         "{'part': [{'fact': 'patient.phone'}, 0, 3]}",
         "{'join': ['-', {'part': [{'derived': 'card'}, 0, 4]}, {'part': [{'derived': 'card'}, 4, 7]}, {'part': [{'derived': 'card'}, 7]}]}"})
     @DisplayName("should accept a comparison, a word and a part that is meant")

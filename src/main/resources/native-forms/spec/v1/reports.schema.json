@@ -16,7 +16,7 @@
         "properties": {
           "title": {"$ref": "common.schema.json#/$defs/message"},
           "file": {"$comment": "File name without identifiers.", "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,80}$"},
-          "shows": {"$comment": "saved: only the stored revision can be printed. current: unsaved answers of the open editor are printed and marked as unsaved.", "enum": ["saved", "current"]},
+          "shows": {"$comment": "saved (default): only the stored revision can be printed. current: unsaved answers of the open editor are printed and marked as unsaved.", "enum": ["saved", "current"]},
           "unit": {"enum": ["pt", "px"]},
           "origin": {"$comment": "Corner from which coordinates are measured.", "enum": ["bottom", "top"]},
           "font": {"$ref": "#/$defs/font"},
@@ -38,13 +38,13 @@
                   "type": "object", "additionalProperties": false, "required": ["x", "y"], "properties": {"x": {"type": "number"}, "y": {"type": "number"}, "align": {"enum": ["left", "center", "right"]}}},
                 "when": {"$ref": "common.schema.json#/$defs/expression"},
                 "marks": {"$ref": "#/$defs/marks"},
-                "body": {"$comment": "A document sheet: the page tree of the layout vocabulary, printed with the recorded answers over as many pages as it needs. A sheet with neither marks nor body lists every question with its answer.", "$ref": "layout.schema.json#/$defs/nodes"},
+                "body": {"$comment": "A document sheet: the page tree of the layout vocabulary, printed with the recorded answers over as many pages as it needs. field and mirror print the answer with the words of the page, radio buttons with all options, no answer as an empty box; value prints the value itself, for a choice its code. A sheet with neither marks nor body lists every question with its answer.", "$ref": "layout.schema.json#/$defs/nodes"},
                 "styles": {"$ref": "layout.schema.json#/properties/styles"}
               }
             }
           },
           "selections": {
-            "$comment": "Sheets that can be printed on their own. A request names one of them, or several with a comma between the ids.",
+            "$comment": "Sheets that can be printed on their own. A request names one of them, or several with a comma between the ids. An answer that has its place on another sheet of the report is neither listed nor mentioned when only this selection is printed.",
             "type": "object", "maxProperties": 64, "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
             "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["label", "sheets"],
               "properties": {"label": {"$ref": "common.schema.json#/$defs/message"}, "sheets": {"type": "array", "minItems": 1, "items": {"$ref": "common.schema.json#/$defs/id"}},
@@ -57,7 +57,7 @@
           "unplaced": {"$comment": "Questions that no sheet repeats: they have no place, or only a total, a part or a condition is made of them. A recorded answer is then listed on the continuation page, or the report is refused.",
             "type": "array", "maxItems": 10000, "items": {"type": "object", "additionalProperties": false, "required": ["item"],
               "properties": {"item": {"$ref": "common.schema.json#/$defs/linkId"}, "label": {"$ref": "common.schema.json#/$defs/message"},
-                             "print": {"$comment": "list: continuation page. refuse: no report. omit: the reason is recorded here and accepted in review.", "enum": ["list", "refuse", "omit"]}, "reason": {"type": "string", "maxLength": 1000},
+                             "print": {"$comment": "list (default): continuation page. refuse: no report. omit: the reason is recorded here and accepted in review.", "enum": ["list", "refuse", "omit"]}, "reason": {"type": "string", "maxLength": 1000},
                              "when": {"$comment": "\"print\" applies only then; otherwise the answer is listed. An answer can be left out because the paper says the same in other words, for example.", "$ref": "common.schema.json#/$defs/expression"},
                 "sheets": {"$comment": "Sheets that the question belongs to: its answer is listed or refused only when one of them is printed. Without this, always.", "type": "array", "minItems": 1, "items": {"$ref": "common.schema.json#/$defs/id"}}}}},
           "sampleMark": {"type": "boolean"}
@@ -95,7 +95,7 @@
     "coordinate": {"$comment": "A value of an axis: a date on a date axis, a number on any other.", "oneOf": [{"type": "number"}, {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}]},
     "axis": {"type": "object", "additionalProperties": false, "required": ["min", "max", "from", "to"],
       "properties": {"min": {"$ref": "#/$defs/coordinate"}, "max": {"$ref": "#/$defs/coordinate"}, "from": {"$comment": "Position in points from the left or the upper edge of the background, or of the page without one.", "type": "number"}, "to": {"type": "number"},
-                     "type": {"enum": ["decimal", "date"]}, "label": {"$ref": "common.schema.json#/$defs/message"}}},
+                     "type": {"$comment": "Default: decimal.", "enum": ["decimal", "date"]}, "label": {"$ref": "common.schema.json#/$defs/message"}}},
     "marks": {
       "type": "array", "maxItems": 20000,
       "items": {
@@ -105,7 +105,7 @@
             "item": {"$comment": "Question that this text is about, when the value is not simply that question. An answer that the text does not repeat as it is is still listed on the continuation page.", "type": "array", "items": {"$ref": "common.schema.json#/$defs/linkId"}},
             "x": {"type": "number"}, "y": {"type": "number"}, "width": {"type": "number"}, "height": {"type": "number"}, "align": {"enum": ["left", "center", "right"]}, "anchor": {"$comment": "y is the baseline of the first line, or the top or the bottom of the box.", "enum": ["baseline", "top", "bottom", "middle"]},
             "leading": {"type": "number"}, "wrap": {"type": "boolean"}, "minSize": {"type": "number"}, "rotate": {"type": "number"},
-            "overflow": {"$comment": "After shrinking to minSize. continue: complete text on the continuation page.", "enum": ["refuse", "continue", "allow"]},
+            "overflow": {"$comment": "After shrinking to minSize. continue (default): complete text on the continuation page.", "enum": ["refuse", "continue", "allow"]},
             "font": {"$ref": "#/$defs/font"}, "when": {"$ref": "common.schema.json#/$defs/expression"}}},
           {"additionalProperties": false, "required": ["kind", "when", "x", "y"], "properties": {"kind": {"const": "mark"}, "when": {"$ref": "common.schema.json#/$defs/expression"},
             "item": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/linkId"}},

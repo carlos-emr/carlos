@@ -40,13 +40,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /** Checks and compiles the parts that all files share: expressions, wording, and references to questions and media. */
 final class Checker {
     /** Parts of all expressions of one file. A form of this size can be evaluated several times within the limit of one request. */
     private static final int MAX_PARTS = 20_000;
+    private static final Pattern BLANKS = Pattern.compile("\\s+");
     private static final Pattern PLACE = Pattern.compile("\\{([A-Za-z][A-Za-z0-9_.-]*)}");
 
     private final ExpressionCompiler expressions;
@@ -229,6 +233,33 @@ final class Checker {
             }
         }
         return new Message(null, key, null, values);
+    }
+
+    /** Languages in which the package has words, the one of its questions among them. */
+    Set<String> languages() {
+        var all = new TreeSet<>(locales.keySet());
+        all.add(language);
+        return all;
+    }
+
+    /** Language of the questions. */
+    String language() {
+        return language;
+    }
+
+    /** What a message says in one language. A message with values stands for itself, because nobody knows yet what they are. */
+    String wording(JsonNode message, String language) {
+        if (message.isTextual()) return message.textValue();
+        String key = message.path("text").textValue();
+        if (key == null || message.has("with")) return message.toString();
+        return Stream.of(language, this.language).filter(locales::containsKey).map(locale -> words(locale).text(key, null)).filter(Objects::nonNull).findFirst().orElse(key);
+    }
+
+    /** What a message, the history and a report call the question. Every other space is left out. */
+    String name(Question question, String language) {
+        var label = question.control().source().path("label");
+        String name = question.text() != null && !question.text().isBlank() ? question.text() : label.isMissingNode() ? question.linkId() : wording(label, language);
+        return BLANKS.matcher(name.strip()).replaceAll(" ");
     }
 
     private Cursor words(String locale) {
