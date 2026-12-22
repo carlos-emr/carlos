@@ -46,7 +46,7 @@ class PreventionAppendOperation extends ClinicalOperation {
             .fixed(ValueType.TEXT, "type").required(ValueType.TEXT, "status", "provider").optional(ValueType.DATE, "date").optional(ValueType.TEXT, "dateText").detail(ValueType.TEXT, "extension.*")
             .detail(ValueType.DATE, "nextDate").detail(ValueType.BOOLEAN, "never").option(ValueType.BOOLEAN, "unlisted")
             .option(ValueType.TEXT, "withExtension", "episodeType").together("episodeType", "withExtension")
-            .gives(ValueType.TEXT, "id").single();
+            .gives(ValueType.TEXT, "id").changes("prevention.list@1").single();
     /** Length of the column that names a detail. */
     private static final int LONGEST_KEY = 20;
 
@@ -104,9 +104,7 @@ class PreventionAppendOperation extends ClinicalOperation {
         var episode = input.text("episodeType");
         if (episode != null) EpisodeCurrentOperation.open(episodes, context, episode, details.get(carried));
         var provider = input.needed("provider");
-        if (PreventionListOperation.OTHER_PROVIDER.equals(provider)) {
-            if (!details.containsKey("providerName")) throw new OperationFailure("The name of the person who gave this prevention is missing.");
-        } else if (providers.getProvider(provider) == null) {
+        if (!PreventionListOperation.OTHER_PROVIDER.equals(provider) && providers.getProvider(provider) == null) {
             throw new OperationFailure("The provider of this prevention is not in the clinic's directory.");
         }
 

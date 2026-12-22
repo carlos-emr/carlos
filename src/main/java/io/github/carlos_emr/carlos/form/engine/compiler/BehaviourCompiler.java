@@ -26,6 +26,7 @@ import com.fasterxml.jackson.databind.node.BooleanNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.TextNode;
+import com.google.common.collect.Iterables;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Variable;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
@@ -512,6 +513,22 @@ final class BehaviourCompiler {
         }
         var order = EvaluationOrder.of(needs);
         for (var use : uses.keySet()) if (!order.contains(use)) throw behaviour.at("operations").at(use).error(Code.CYCLE, "depends on its own result");
+    }
+
+    /** A field that says too little alone must not stand anywhere without the one that explains it. Everything else is compiled by now. */
+    void requireExplained(Map<String, OperationUse> uses) {
+        uses.values().forEach(use -> check.attempt(null, () -> requireExplained(use)));
+    }
+
+    private void requireExplained(OperationUse use) throws SpecException {
+        var operation = scope.names().operations().get(use.name());
+        var fixed = Checker.plain(use.input());
+        for (var field : Iterables.concat(operation.explained(fixed).entrySet(), operation.reasons(fixed).entrySet())) {
+            if (scope.names().read().lacks(use.name(), field.getKey(), field.getValue())) {
+                throw behaviour.at("operations").at(use.name()).at("input").error(Code.COVERAGE, "leaves open what \"" + field.getKey()
+                        + "\" means, so the package has to read \"" + field.getValue() + "\" as well");
+            }
+        }
     }
 
     private static Set<String> results(Expression expression) {

@@ -41,11 +41,15 @@ function identifier(name) {
 const literal = value => value === null ? 'NULL' : typeof value === 'number' ? String(value) : `'${String(value).replace(/\\/g, '\\\\').replace(/'/g, "''")}'`;
 
 class Database {
-    constructor({container, name}) { this.container = container; this.name = name; this.shapes = new Map(); identifier(name); }
+    /** @param client command of a client that is already signed in, as a list; without it the one inside the container is used, which starts slowly */
+    constructor({container, name, client}) {
+        Object.assign(this, {name, client: client || ['docker', 'exec', '-i', container, 'mariadb', '-uroot'], shapes: new Map()});
+        identifier(name);
+    }
 
     run(sql, ...options) {
-        return execFileSync('docker', ['exec', '-i', this.container, 'mariadb', '-uroot', '--default-character-set=utf8mb4', ...options, this.name],
-            {input: sql, encoding: 'utf8', maxBuffer: 1 << 28});
+        const [command, ...first] = this.client;
+        return execFileSync(command, [...first, '--default-character-set=utf8mb4', ...options, this.name], {input: sql, encoding: 'utf8', maxBuffer: 1 << 28});
     }
 
     query(sql) { return parseRows(this.run(sql, '--xml')); }
@@ -68,11 +72,11 @@ class Database {
 
     row(table, id) { return this.query(`SELECT * FROM ${identifier(table)} WHERE ${identifier(this.idColumn(table))} = ${Number(id)}`)[0] || null; }
 
-    /** Values that a form keeps one per row elsewhere: {field: value}. */
-    child({table, owner, match = {}, field, value}, id) {
+    /** Values that a form keeps one per row elsewhere: {field: value}, or {"page/field": value} if the same question stands on several pages. */
+    child({table, owner, match = {}, field, value, page}, id) {
         if (!Object.keys(this.columns(table)).length) return {};
         const where = Object.entries({...match, [owner]: Number(id)}).map(([c, v]) => `${identifier(c)} = ${literal(v)}`).join(' AND ');
-        return Object.fromEntries(this.query(`SELECT ${identifier(field)} f, ${identifier(value)} v FROM ${identifier(table)} WHERE ${where} ORDER BY 1`).map(r => [r.f, r.v]));
+        return Object.fromEntries(this.query(`SELECT ${page ? `CONCAT(${identifier(page)}, '/', ${identifier(field)})` : identifier(field)} f, ${identifier(value)} v FROM ${identifier(table)} WHERE ${where} ORDER BY 1`).map(r => [r.f, r.v]));
     }
 }
 

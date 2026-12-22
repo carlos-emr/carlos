@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
@@ -38,11 +39,13 @@ import java.util.Set;
  * @param assigned answers that writes of this save have given, as they are stored now
  * @param stored what the record holds in another form than it was sent, because a column cannot tell the two apart. A row has its
  *        stored key, and only the rows and answers that differ are there
+ * @param results of the operations that were read again because this save has changed what they read. The page puts them in the place
+ *        of the earlier ones, and everything that is made of them is calculated again
  * @param links those of the page with the saved record, for this user and at this moment, as in {@link OpenedForm#links}
  * @param replayed the receipt had already been saved; nothing was written now
  */
 public record SaveOutcome(FormPlan plan, StoredRecord record, String token, String then, List<EffectState> effects, List<OpenedForm.Notice> notices,
-                          Map<String, String> waiting, Map<String, List<String>> rowKeys, Map<String, Answer> assigned, Answers stored,
+                          Map<String, String> waiting, Map<String, List<String>> rowKeys, Map<String, Answer> assigned, Answers stored, Map<String, OperationResult> results,
                           Map<String, String> links, boolean replayed) {
     /**
      * @param text what the entry is called, in the language of the form

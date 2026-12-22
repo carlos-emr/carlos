@@ -34,6 +34,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -50,11 +51,14 @@ import java.util.function.Consumer;
  * @param commandTargets questions that a command of the package can change
  * @param sources for each calculated question, everything that can give it another value: the answers, groups and
  *        operation results behind it, through derived values, copies and other calculations
+ * @param loaded operations that are loaded with the record, in the order of the package, each with the operations whose results its
+ *        condition and its input read
+ * @param deciding those of them behind the condition or the contents of an entry in the chart
  * @param givenByTheForm questions that can have a recorded answer although nobody has seen their page: values of the chart that
  *        every save writes, prefilled answers of a new record, results and copies
  */
 record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> results, Set<String> commandTargets, Map<String, Set<Reference>> sources,
-                 Set<String> givenByTheForm) {
+                 Map<String, Set<String>> loaded, Set<String> deciding, Set<String> givenByTheForm) {
     // Compares plans by identity: the hash of a plan would read the whole package.
     private static final Cache<FormPlan, PlanIndex> KNOWN = Caffeine.newBuilder().weakKeys().build();
     private static final Set<String> CHANGING_STEPS = Set.of("assign", "clear", "calculate", "rows");
@@ -99,8 +103,50 @@ record PlanIndex(Set<String> facts, Set<String> browserFacts, Set<String> result
         given.addAll(behaviour.calculations().keySet());
         behaviour.copies().forEach(copy -> given.add(copy.to()));
         behaviour.prefill().stream().filter(prefill -> "always".equals(prefill.record())).forEach(prefill -> given.add(prefill.item()));
+        var loaded = new LinkedHashMap<String, Set<String>>();
+        behaviour.operations().values().stream().filter(Behaviour.OperationUse::onOpen).forEach(use -> loaded.put(use.name(), results(behaviour, use.when(), use.input())));
+        var deciding = new HashSet<String>();
+        behaviour.effects().forEach(effect -> results(behaviour, effect.when(), effect.input()).forEach(name -> addWithSources(name, loaded, deciding)));
         return new PlanIndex(Set.copyOf(facts), Set.copyOf(browserFacts), Set.copyOf(results), Set.copyOf(targets), Collections.unmodifiableMap(byItem),
-                Set.copyOf(given));
+                Collections.unmodifiableMap(loaded), Set.copyOf(deciding), Set.copyOf(given));
+    }
+
+    private static void addWithSources(String name, Map<String, Set<String>> loaded, Set<String> found) {
+        if (loaded.containsKey(name) && found.add(name)) loaded.get(name).forEach(behind -> addWithSources(behind, loaded, found));
+    }
+
+    /** Operations whose results a condition and an input read, also through derived values. */
+    private static Set<String> results(Behaviour behaviour, Expression when, Map<String, Object> input) {
+        var expressions = new ArrayList<Expression>();
+        if (when != null) expressions.add(when);
+        nested(input, expressions);
+        var found = new LinkedHashSet<String>();
+        // The compiler has refused cycles, so this ends.
+        for (int i = 0; i < expressions.size(); i++) {
+            for (Reference reference : expressions.get(i).references()) {
+                if (reference.kind() == Kind.RESULT) found.add(reference.name());
+                if (reference.kind() == Kind.DERIVED) expressions.add(behaviour.derived().get(reference.name()));
+            }
+        }
+        return found;
+    }
+
+    /**
+     * What has to be read again before the next save when other results of these operations have to be expected.
+     *
+     * @param operations operations of the catalogue
+     * @return those that an entry in the chart depends on, and everything loaded that depends on them
+     */
+    Set<String> decidingWith(FormPlan plan, Set<String> operations) {
+        var found = new LinkedHashSet<String>();
+        deciding.stream().filter(name -> operations.contains(plan.behaviour().operations().get(name).operation())).forEach(found::add);
+        for (int before = -1; before < found.size(); ) {
+            before = found.size();
+            loaded.forEach((name, behind) -> {
+                if (!Collections.disjoint(behind, found)) found.add(name);
+            });
+        }
+        return found;
     }
 
     /** The compiler has refused cycles. The entry is made first all the same, so that a fault cannot end in an endless recursion. */

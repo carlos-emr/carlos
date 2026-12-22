@@ -32,10 +32,11 @@ import org.springframework.stereotype.Component;
 @Component
 class MeasurementHistoryOperation extends MeasurementRead {
     static final Contract CONTRACT = Contract.of(Kind.READ, "measurement.history@1").needs("_measurement", "r")
-            .required(ValueType.TEXTS, "types").optional(ValueType.TEXTS, "instructions").optional(ValueType.DATE, "since", "until")
-            .option(ValueType.DECIMAL, "limit").option(ValueType.TEXT, "order")
-            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", "unit", "instruction", "comments", "id").gives(ValueType.DATE, "date", "entered")
-            .gives(ValueType.BOOLEAN, "more").rows();
+            .required(ValueType.TEXTS, "types", INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions).agreeing(MeasurementRead::requireUnits)
+            .explaining(MeasurementRead::explanations).reasoning(MeasurementRead::reasons).optional(ValueType.DATE, "since", "until")
+            .option(ValueType.TEXTS, UNITS).option(ValueType.DECIMAL, "limit").option(ValueType.TEXT, "order").option(ValueType.ROWS, WORDINGS)
+            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", OTHER_UNIT, READING, "unit", "instruction", "comments", "id", "time")
+            .gives(ValueType.DATE, "date", "entered").gives(ValueType.BOOLEAN, "more").rows();
 
     MeasurementHistoryOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details) {
         super(CONTRACT, security, measurements, details);
@@ -47,11 +48,12 @@ class MeasurementHistoryOperation extends MeasurementRead {
         boolean oldestFirst = "oldest".equals(input.word("order", "newest", "newest", "oldest"));
         var since = input.date("since");
         var until = input.date("until");
-        var found = readings(context, wanted(input)).stream().filter(reading -> {
+        var wanted = wanted(input);
+        var found = readings(context, wanted).stream().filter(reading -> {
             var day = Row.day(reading.getDateObserved());
             return day != null && (since == null || !day.isBefore(since)) && (until == null || !day.isAfter(until));
         }).sorted(newestBy(Measurement::getDateObserved)).toList();
         var newest = found.subList(0, Math.min(limit, found.size()));
-        return rows(oldestFirst ? newest.reversed() : newest, found.size() > limit);
+        return rows(wanted, oldestFirst ? newest.reversed() : newest, found.size() > limit);
     }
 }

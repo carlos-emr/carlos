@@ -6,14 +6,14 @@
   ],
   "operations": {
     "earlierLengths": {
-      "operation": "measurement.history@1", "input": {"types": ["FAKELEN"], "limit": 5}, "load": "open",
+      "operation": "measurement.history@1", "input": {"types": ["FAKELEN"], "instructions": ["in cm"], "limit": 5}, "load": "open",
       "unavailable": "Earlier lengths cannot be shown."
     }
   },
   "effects": [
     {
       "id": "recordLength", "operation": "measurement.append@1", "on": ["saveExit"], "when": {"answered": {"item": "edgeTop"}}, "edited": ["edgeTop"],
-      "input": {"type": "FAKELEN", "value": {"text": {"item": "edgeTop"}}, "date": {"item": "measuredOn"}}
+      "input": {"type": "FAKELEN", "instruction": "in cm", "value": {"text": {"item": "edgeTop"}}, "date": {"item": "measuredOn"}}
     }
   ],
   "commands": {"printMap": {"readOnly": true, "steps": [{"do": "print", "report": "map", "save": "changed"}]}}

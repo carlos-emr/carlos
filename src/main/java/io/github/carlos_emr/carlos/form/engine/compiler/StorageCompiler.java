@@ -37,6 +37,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Storage.SavedPage;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -93,6 +94,7 @@ final class StorageCompiler {
         }
         var fields = fields(record, reserved);
         var columns = new LinkedHashMap<String, FixedColumn>();
+        if (backend == Backend.CONTINUED && storage.at("columns").exists()) throw storage.at("columns").error(Code.UNSUPPORTED, "needs the backend \"mapped\"");
         check.each(storage.at("columns"), column -> {
             if (!reserved.add(column.key()) || owners.containsKey(column.key())) throw column.error(Code.REFERENCE, "\"" + column.key() + "\" has another purpose already");
             var value = check.shown(column.at("value"), check.scope());
@@ -163,13 +165,31 @@ final class StorageCompiler {
             codes.put(code.key(), code.text());
         }
         var item = page.at("item");
-        if (item.exists()) {
-            var question = check.question(item);
-            if (question.group() != null) throw item.error(Code.REFERENCE, "is in a repeating group");
-            if (question.type() == Type.BOOLEAN || question.valueType() != ValueType.TEXT) throw item.error(Code.TYPE, "is not a question with a text");
-            if (question.isEditable()) throw item.error(Code.REFERENCE, "can be entered by the clinician, but every save writes the code of its page");
-        }
+        if (item.exists()) requireReadOut(item, check.question(item), "every save writes the code of its page");
         return new SavedPage(page.text("column", null), Collections.unmodifiableMap(codes), item.text());
+    }
+
+    /** A question that shows a stored text as it is, and that nobody can enter. */
+    private static void requireReadOut(Cursor item, Question question, String reason) throws SpecException {
+        if (question.group() != null) throw item.error(Code.REFERENCE, "is in a repeating group");
+        if (question.type() == Type.BOOLEAN || question.valueType() != ValueType.TEXT) throw item.error(Code.TYPE, "is not a question with a text");
+        if (question.isEditable()) throw item.error(Code.REFERENCE, "can be entered by the clinician, but " + reason);
+    }
+
+    /** Questions on the properties around a list. A question of another presentation of the package is left out, as in the fields. */
+    private Map<String, String> beside(Cursor child) throws SpecException {
+        var result = new LinkedHashMap<String, String>();
+        for (var entry : child.at("beside").entries()) {
+            if (!child.at("at").exists()) throw child.at("beside").error(Code.SCHEMA, "needs \"at\", because only an object has other properties");
+            var question = check.scope().names().questions().get(entry.key());
+            if (question == null && otherQuestions.contains(entry.key())) continue;
+            if (question == null) throw entry.error(Code.REFERENCE, "Unknown question \"" + entry.key() + '"');
+            requireReadOut(entry, question, "nothing writes the list in which it stands");
+            if (entry.text().equals(child.text("at", null))) throw entry.error(Code.REFERENCE, "\"" + entry.text() + "\" holds the list");
+            if (result.containsValue(entry.text())) throw entry.error(Code.COVERAGE, "\"" + entry.text() + "\" is read by another question already");
+            result.put(entry.key(), entry.text());
+        }
+        return Collections.unmodifiableMap(result);
     }
 
     private Moment moment(Cursor moment, boolean perRevision) throws SpecException {
@@ -205,7 +225,7 @@ final class StorageCompiler {
         return new Child(child.key(), kind, child.text("owner", null), child.text("patient", null), Collections.unmodifiableMap(match),
                 List.copyOf(child.texts("key")), child.text("value", null), child.text("id", null), child.text("order", null), group.text(),
                 child.text("author", null), child.text("edited", null), child.at("limit").number("characters", 0), child.at("limit").number("bytes", 0),
-                child.text("longer", null), child.flag("optional", false), child.text("column", null), child.text("at", null));
+                child.text("longer", null), child.flag("optional", false), child.text("column", null), child.text("at", null), beside(child));
     }
 
     // ---- answers
@@ -217,6 +237,7 @@ final class StorageCompiler {
             var question = questions.get(entry.key());
             if (question == null && otherQuestions.contains(entry.key())) return;
             if (question == null) throw entry.unknown("question");
+            if (isBeside(question.linkId())) throw entry.error(Code.REFERENCE, "\"" + question.linkId() + "\" is read beside a list already");
             var field = field(entry, question);
             if (field.column() != null && reserved.contains(field.column()) && !isMoment(record, field)) throw entry.error(Code.REFERENCE, "\"" + field.column() + "\" has another purpose already");
             var place = field.child() == null ? field.column() : field.child() + '\n' + String.join("\n", field.key());
@@ -231,11 +252,15 @@ final class StorageCompiler {
         });
         for (var question : questions.values()) {
             if (!storage.at("fields").at(question.linkId()).exists() && !isMoment(record.created(), question.linkId()) && !isMoment(record.edited(), question.linkId())
-                    && (record.page() == null || !question.linkId().equals(record.page().item()))) {
+                    && (record.page() == null || !question.linkId().equals(record.page().item())) && !isBeside(question.linkId())) {
                 throw storage.at("fields").error(Code.COVERAGE, "\"" + question.linkId() + "\" has no field");
             }
         }
         return result;
+    }
+
+    private boolean isBeside(String linkId) {
+        return children.values().stream().anyMatch(child -> child.beside().containsKey(linkId));
     }
 
     private static boolean isMoment(Moment moment, String linkId) {
@@ -260,6 +285,10 @@ final class StorageCompiler {
         if (question.group() == null ? group != null : !question.group().equals(group)) {
             throw field.error(Code.REFERENCE, question.group() == null ? "is not repeated and cannot be stored in rows" : "belongs in the rows of \"" + question.group() + '"');
         }
+        if (target != null && target.kind() == Child.Kind.ROWS && isOwnColumn(target, key.getFirst())) {
+            // The save numbers the rows and says to whom they belong, so an answer in such a column would be replaced.
+            throw field.at("key").error(Code.REFERENCE, "\"" + key.getFirst() + "\" has another purpose already");
+        }
         if (target != null && target.kind() == Child.Kind.FLAGS && question.type() != Type.BOOLEAN) throw field.error(Code.TYPE, "is not a yes or no question");
         if (target != null && target.kind() == Child.Kind.LIST) requireText(field, question);
         var codec = codec(field);
@@ -271,7 +300,24 @@ final class StorageCompiler {
         if (codec == Codec.FLAG_TEXT && !field.at("yes").exists()) throw field.error(Code.SCHEMA, "needs \"yes\", the stored text of a chosen answer");
         return new Field(question.linkId(), field.text("column", null), child.text(), List.copyOf(key), codec, field.text("yes", null), field.text("no", null),
                 field.text("cleared", null), field.text("unset", null), field.text("format", null), field.flag("ignoreCase", false),
-                Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false), readAsYes(field, codec));
+                Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false), readAsYes(field, codec), oneDigit(field, question, codec));
+    }
+
+    /** 1/6/2026 is a day only where the package names the order. The page shows the stored text beside it, and there is one place for that per question. */
+    private boolean oneDigit(Cursor field, Question question, Codec codec) throws SpecException {
+        if (!field.flag("oneDigit", false)) return false;
+        var option = field.at("oneDigit");
+        if (codec != Codec.DATE_TEXT || question.type() != Type.DATE || field.text("format", "typed").equals("typed")) {
+            throw option.error(Code.SCHEMA, "needs a date question, the codec dateText and a format with the order of day, month and year");
+        }
+        if (question.group() != null || !storage.text("backend", "").equals("mapped")) {
+            throw option.error(Code.UNSUPPORTED, "needs a question outside repeating groups and the backend \"mapped\"");
+        }
+        return true;
+    }
+
+    private static boolean isOwnColumn(Child child, String column) {
+        return child.match().containsKey(column) || Arrays.asList(child.owner(), child.patient(), child.id(), child.order(), child.author(), child.edited()).contains(column);
     }
 
     /** Other programs wrote other words for a chosen box. A word with two meanings would change the answer. */
@@ -335,9 +381,8 @@ final class StorageCompiler {
         return List.copyOf(result);
     }
 
-    /** Stored text of a value that is the same in every record and therefore says nothing about one, null for every other value. */
+    /** Text of a value that is the same in every record and therefore says nothing about one, null for every other value. */
     private static String constant(JsonNode value) {
-        if (value.isBoolean()) return value.booleanValue() ? "1" : "0";
         return value.isValueNode() && !value.isNull() ? value.asText() : null;
     }
 }

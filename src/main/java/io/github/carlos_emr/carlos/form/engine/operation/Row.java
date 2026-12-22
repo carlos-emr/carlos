@@ -22,9 +22,11 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.Collections;
 import java.util.Date;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -33,6 +35,7 @@ import org.apache.commons.text.WordUtils;
 /** One result row. A missing or blank value gets no entry, so it can never be taken for an answer. */
 final class Row {
     private static final Pattern BREAK = Pattern.compile("\\R");
+    private static final DateTimeFormatter SECOND = DateTimeFormatter.ofPattern("HH:mm:ss", Locale.ROOT);
     private final Map<String, Object> values = new LinkedHashMap<>();
 
     Row put(String name, Object value) {
@@ -73,6 +76,11 @@ final class Row {
     static LocalDate day(Date value) {
         if (value == null) return null;
         return value instanceof java.sql.Date day ? day.toLocalDate() : value.toInstant().atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
+    /** Time of day of a stored moment. The tables keep whole seconds. */
+    static String time(Date value) {
+        return value == null ? null : SECOND.format(value.toInstant().atZone(ZoneId.systemDefault()));
     }
 
     static Date stored(LocalDate day) {

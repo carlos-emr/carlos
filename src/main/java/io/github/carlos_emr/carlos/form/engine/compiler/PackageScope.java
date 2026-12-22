@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
@@ -50,10 +51,12 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
      * @param operations operations of {@code behaviour.operations} by the name that the package gave them
      * @param numberFacts whether a fact is a number of somebody or a code
      * @param numbers questions and derived values that hold such a number
+     * @param read output fields that the package reads. They are entered while its expressions are compiled
      * @param release release of the package
      */
     record Names(Map<String, Question> questions, Map<String, Group> groups, Function<String, ValueType> facts, Predicate<String> numberFacts,
-                 Map<String, ValueType> derived, Numbers numbers, Map<String, FormOperation> operations, Map<String, ValueType> parameters, String release) { }
+                 Map<String, ValueType> derived, Numbers numbers, Map<String, FormOperation> operations, Reads read,
+                 Map<String, ValueType> parameters, String release) { }
 
     /**
      * Questions, by link id, and derived values that hold a number of somebody or a code, because something gives them one.
@@ -80,6 +83,35 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
         }
     }
 
+    /** Output fields of operations that expressions read, by the name that the package gave the operation. */
+    static final class Reads {
+        private final Map<String, Set<String>> all = new HashMap<>();
+        private final Map<String, Set<String>> inCommand = new HashMap<>();
+
+        private void add(String operation, String field) {
+            for (var read : List.of(all, inCommand)) read.computeIfAbsent(operation, _ -> new HashSet<>()).add(field);
+        }
+
+        void startCommand() {
+            inCommand.clear();
+        }
+
+        /** Whether the package reads {@code field} without ever reading {@code other}. */
+        boolean lacks(String operation, String field, String other) {
+            return lacks(all, operation, field, other);
+        }
+
+        /** The same for what was read since the command started. */
+        boolean commandLacks(String operation, String field, String other) {
+            return lacks(inCommand, operation, field, other);
+        }
+
+        private static boolean lacks(Map<String, Set<String>> read, String operation, String field, String other) {
+            var fields = read.getOrDefault(operation, Set.of());
+            return fields.contains(field) && !fields.contains(other);
+        }
+    }
+
     /**
      * A command argument, a step result or a row.
      *
@@ -100,10 +132,6 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
             return new Variable(null, fields, numbers, null);
         }
 
-        static Variable rows(FormOperation operation) {
-            return row(operation).asRows();
-        }
-
         static Variable row(FormOperation operation) {
             return row(field -> FormOperation.named(operation.output(), field), field -> field != null && operation.isNumber(field));
         }
@@ -111,6 +139,15 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
         Variable asRows() {
             return new Variable(ValueType.ROWS, fields, numbers, null);
         }
+    }
+
+    /** What a step of a command gets from an operation. */
+    Variable resultOf(String operation) {
+        return rowOf(operation).asRows();
+    }
+
+    private Variable rowOf(String operation) {
+        return Variable.row(field -> result(operation, field), Variable.row(names.operations.get(operation)).numbers());
     }
 
     PackageScope with(String name, Variable variable) {
@@ -123,7 +160,7 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
     Variable rowOf(Expression rows) {
         for (var reference : rows.references()) {
             switch (reference.kind()) {
-                case RESULT -> { return Variable.row(names.operations.get(reference.name())); }
+                case RESULT -> { return rowOf(reference.name()); }
                 case VARIABLE -> {
                     var rowsOfStep = variables.get(reference.name());
                     return Variable.row(rowsOfStep.fields(), rowsOfStep.numbers());
@@ -164,7 +201,9 @@ record PackageScope(Names names, String group, Map<String, Variable> variables) 
     public ValueType result(String operation, String field) {
         var used = names.operations.get(operation);
         if (used == null) return null;
-        return field == null ? ValueType.ROWS : FormOperation.named(used.output(), field);
+        if (field == null) return ValueType.ROWS;
+        names.read.add(operation, field);
+        return FormOperation.named(used.output(), field);
     }
 
     @Override

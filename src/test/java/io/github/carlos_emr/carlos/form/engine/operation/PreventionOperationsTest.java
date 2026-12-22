@@ -253,6 +253,19 @@ class PreventionOperationsTest {
         verify(warnings).removePrevention("4711");
     }
 
+    /** As the screens of the chart do. Whoever reads the prevention sees that nobody is named. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "none", value = {"FAKE Nurse, FAKE Nurse", "' ', none", "none, none"})
+    void shouldAddPrevention_ofSomebodyOutsideTheClinic(String name, String stored) throws Exception {
+        var input = new HashMap<String, Object>(Map.of("type", "Inf", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "-1"));
+        input.put("extension.providerName", name);
+
+        fixture.write(append, input);
+
+        assertThat(added().getProviderNo()).isEqualTo("-1");
+        verify(manager).addPreventionWithExts(any(), eq(stored == null ? new HashMap<>() : new HashMap<>(Map.of("providerName", stored))));
+    }
+
     @Test
     void shouldAddRefusedScreening_fromAScreeningProgramme() throws Exception {
         fixture.write(append, Map.of("type", "PAP", "date", LocalDate.of(2026, 3, 1), "status", "refused", "provider", "202", "never", true,
@@ -310,7 +323,7 @@ class PreventionOperationsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"status, perhaps, given or refused", "provider, 999, directory", "provider, -1, name of the person"})
+    @CsvSource({"status, perhaps, given or refused", "provider, 999, directory"})
     void shouldRefusePrevention_whenAnswersAreIncomplete(String name, String value, String message) {
         var input = new HashMap<String, Object>(Map.of("type", "Inf", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101"));
         input.put(name, value);

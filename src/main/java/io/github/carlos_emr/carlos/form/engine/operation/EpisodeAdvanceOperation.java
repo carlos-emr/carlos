@@ -43,7 +43,7 @@ class EpisodeAdvanceOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "episode.advance@1").needs("_form", "w")
             .fixed(ValueType.TEXT, "type").fixed(ValueType.TEXTS, "states").required(ValueType.TEXT, "state")
             .optional(ValueType.TEXT, "id").detail(ValueType.TEXT, "readState").detail(ValueType.DATE, "dueDate").option(ValueType.BOOLEAN, "setsDueDate")
-            .gives(ValueType.TEXT, "id", "state").single();
+            .gives(ValueType.TEXT, "id", "state").changes("episode.current@1", "episode.list@1").single();
 
     private final WorkFlowDao episodes;
 

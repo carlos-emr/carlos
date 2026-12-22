@@ -845,6 +845,16 @@ export class FormModel {
         }
     }
 
+    /**
+     * Whether the answer is the one with which the package begins every new record, for example "not discussed". It says nothing
+     * about the patient until somebody chooses another one, and nobody can tell later who gave it.
+     */
+    isDefault(cell) {
+        if (cell.row || cell.value === null) return false;
+        const mirrors = this.#others(cell).filter(({relation}) => relation === 'mirror').flatMap(({others}) => others);
+        return list(this.data.behaviour?.prefill).some(({item, value}) => [cell, ...mirrors].some(({id}) => id === item) && sameValue(cell.value, cell.valueOf(answer(textOf(cell.question, this.value(value))))));
+    }
+
     /** The other answers of every choice of a question, in the same row. */
     #others(cell) {
         return list(this.choices.get(cell.id)).map(({relation, members}) =>
@@ -992,8 +1002,14 @@ export class FormModel {
             return;
         }
         this.#mark(cell, false, seen);
+        const isUnedited = !cell.isEdited;
         this.#replace(cell, this.#resultOf(node, cell), seen);
+        // As at an opening, the value of the chart in a live question is no edit, unless an answer has changed it. The next save stores it with the rest.
+        if (isUnedited && cell.isChanged && this.#isLive(cell) && this.#hasOldAnswers(node.sources, row)) cell.reset(cell.answer);
     }
+
+    /** Whether the question always shows the value of the chart. Which value that is, only the server knows. */
+    #isLive(cell) { return list(this.data.behaviour?.live).some(({item}) => item === cell.id); }
 
     /** What the calculation gives now. */
     #resultOf(node, cell) {

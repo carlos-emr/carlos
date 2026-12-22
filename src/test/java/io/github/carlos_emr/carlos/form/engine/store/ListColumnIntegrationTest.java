@@ -219,6 +219,62 @@ class ListColumnIntegrationTest {
         assertThat(medicines(read(id))).isEqualTo(rows);
     }
 
+    /** The old programs wrote the exact number of the clinician only into the text, and a whole number into the column. */
+    @Test
+    void shouldReadProperty_besideTheList() throws Exception {
+        plan = FakePlans.withBeside(directory);
+        int exact = row(STORED.replace("\"007\"", "\"0123\""));
+        int number = row(STORED.replace("\"007\"", "12"));
+        int structure = row(STORED.replace("\"007\"", "[ 7 ]"));
+        int nothing = row(STORED.replace("\"007\"", "null"));
+        int without = row("{\"entries\": []}");
+        int bare = row("[{\"what\":\"FAKE\"}]");
+        int empty = row((String) null);
+        int damaged = row("{\"providerNo\": \"0123\", \"entries\": [");
+        freeze();
+        database.continued.verify(plan);
+
+        assertThat(read(exact).answers().values()).containsEntry("patientName", Answer.of("0123"));
+        assertThat(read(number).answers().values()).containsEntry("patientName", Answer.of("12"));
+        assertThat(read(structure).answers().values()).containsEntry("patientName", new Answer(State.UNREPRESENTED, "[ 7 ]"));
+        assertThat(read(nothing).answers().values()).containsEntry("patientName", Answer.NULL);
+        for (int id : new int[] {without, bare, empty, damaged}) assertThat(read(id).answers().values()).doesNotContainKey("patientName");
+        // It is on the page once, and the other properties stay listed.
+        assertThat(read(exact).undisplayed()).extracting(Undisplayed::column).contains("list.version").doesNotContain("list.providerNo");
+        assertThat(read(bare).unreadable()).isEmpty();
+        assertThat(read(damaged).unreadable()).containsExactlyInAnyOrder("medicineName", "medicineDose", "medicineStart", "medicineDaily", "patientName");
+        assertThat(database.continued.excerpts(plan, PATIENT, List.of(read(exact).ref(), read(damaged).ref()), Set.of("patientName"))).containsOnlyKeys(read(exact).ref());
+    }
+
+    @Test
+    void shouldLeaveProperty_withTheOldRecord() {
+        plan = FakePlans.withBeside(directory);
+        int id = row(STORED.replace("\"007\"", "\"0123\""));
+        freeze();
+        var before = source();
+        var base = read(id);
+
+        var first = save(base, "FAKE edited", medicines(base), NOW);
+        var second = save(first, "FAKE again", medicines(first), NOW.plusDays(1));
+
+        // The author of the continuation is another one, and the old number is still readable.
+        for (var continuation : List.of(first, second)) {
+            assertThat(continuation.answers().values()).doesNotContainKey("patientName").containsKey("comments");
+            assertThat(continuation.undisplayed()).contains(new Undisplayed("list.providerNo", null, "0123"));
+            assertThat(read(continuation.ref().id())).isEqualTo(continuation);
+        }
+        assertThat(read(id)).isEqualTo(base);
+        assertThat(source()).isEqualTo(before);
+
+        // The save compares what was sent with what is stored. Only this one difference has an explanation.
+        var sent = new FormBackend.Difference("patientName", Answer.of("0123"), null, false);
+        var other = new FormBackend.Difference("comments", Answer.of("FAKE comment"), null, false);
+        var changed = new FormBackend.Difference("patientName", Answer.of("0124"), null, false);
+        var revision = StoreDatabase.revision(base, base.answers(), Map.of(), NOW);
+        assertThat(database.continued.unexplained(plan, revision, List.of(sent, other, changed))).containsExactly(other, changed);
+        assertThat(database.continued.unexplained(plan, StoreDatabase.revision(null, base.answers(), Map.of(), NOW), List.of(sent))).containsExactly(sent);
+    }
+
     @Test
     void shouldStartRecord_forPatientWithOldRows() throws Exception {
         int first = row(STORED);

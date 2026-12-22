@@ -49,7 +49,7 @@ class ClaimReportOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "billing.claimReport@1").needs("_billing", "w")
             .fixed(ValueType.TEXT, "kind").required(ValueType.TEXT, "provider").required(ValueType.DATE, "serviceDate", "injuryDate")
             .detail(ValueType.DATE, "returnDate", "estimateDate").detail(ValueType.BOOLEAN, "needed").detail(ValueType.TEXT, "field.*")
-            .gives(ValueType.TEXT, "id").single();
+            .gives(ValueType.TEXT, "id").changes("billing.claims@1", "billing.employers@1").single();
     private static final int YEAR_FROM = 1900;
     private static final int YEAR_TO = 3100;
     /** Codes of the teleplan specification. */

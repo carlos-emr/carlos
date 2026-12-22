@@ -370,7 +370,7 @@ export class Commands {
             await inform([say('replace.locked'), names(locked, cell => view.nameOf(cell))]);
             return false;
         }
-        const isAnswer = cell => cell.value !== false || !model.isOption(cell) && !view.isUnticked(cell);
+        const isAnswer = cell => !model.isDefault(cell) && (cell.value !== false || !model.isOption(cell) && !view.isUnticked(cell));
         const replaced = new Set(effects.flatMap(effect => effect.replaced).filter(isAnswer));
         return !replaced.size || await confirm([view.wording(message, scope), say('replace.answers', {count: replaced.size}), names(replaced, cell => view.sentenceOf(cell))],
             {accept: say('answer.yes'), refuse: say('answer.no')});
@@ -399,7 +399,7 @@ export class Commands {
         // Every value is calculated from the answers before the step, whatever the order of the entries.
         const changes = assign.filter(entry => this.model.isTrue(entry.when, scope) || this.model.lack(entry.when, scope))
             .map(({item, value, ifEmpty, when}) => ({...this.#valueFor(this.#target(item, scope), value, scope), ifEmpty, ...this.model.lack(when, scope) ? {lack: 'unavailable', isTold: this.#isTold(when, scope)} : {}}))
-            .filter(({cell, ifEmpty}) => !ifEmpty || !isAnswered(cell.answer));
+            .filter(({cell, ifEmpty}) => !ifEmpty || cell.answer.state !== 'INVALID' && !isAnswered(cell.answer));
         if (confirmReplace !== undefined && !await this.#mayReplace(changes, confirmReplace, scope)) return false;
         await this.#assign(changes, scope);
         return true;
@@ -651,19 +651,20 @@ export class Commands {
         return true;
     }
 
-    /** The browser's own print of the pages. @param isAsked the clinician knows already which answers cannot be saved */
+    /** The browser's own print of the pages. @param isAsked everything was checked, and the clinician knows which answers cannot be saved */
     async printScreen({pages = this.view.sheetOptions.print?.pages ?? 'all', save = 'never', isAsked = false} = {}) {
         const {model, session, view} = this;
-        if (!model.readOnly) {
-            const wrong = model.problems();
+        if (!model.readOnly && !isAsked) {
+            const isDue = save === 'always' || save === 'changed' && model.isDirty;
             // CARLOS would refuse to save them, and the paper would wait for it in vain.
-            const isDeclared = !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+            const wrong = session.refusals(isDue);
+            const isDeclared = !wrong.length && isDue;
             const wanted = isDeclared || wrong.length ? null : await session.askToSave(say('action.print'));
             if (wanted === undefined) return false;
             const isSaving = isDeclared || wanted === 'save';
             const already = await session.examine(['print'], {title: say('problem.print'), isSaving});
-            if (!already || wrong.length && !isAsked && !await session.askToPrint(wrong, say('action.print'))) return false;
-            if (isSaving && !await session.save('save', {isStep: true, isAsking: !isDeclared, already})) return false;
+            if (!already || wrong.length && !await session.askToPrint(wrong, say('action.print'))) return false;
+            if (isSaving && !await session.save('save', {isStep: true, isAsking: !isDeclared, already}) && !await session.askAfterRefusal(say('action.print'))) return false;
         }
         const wanted = pages !== 'ask' || view.layout.pages.length < 2 ? pages : await showDialog({
             title: say('print.pages'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.current'), value: 'current'},
@@ -681,7 +682,10 @@ export class Commands {
         const body = view.render(items ?? [], {...scope, owner});
         if (asset) {
             const address = view.asset(asset);
-            body.push(/\.pdf$/i.test(asset) ? el('iframe', {class: 'nf-document', src: address, title: heading}) : el('img', {class: 'nf-help-image', src: address, alt: heading}));
+            const isDocument = /\.pdf$/i.test(asset);
+            const page = isDocument ? el('iframe', {class: 'nf-document', src: address, title: heading}) : el('img', {class: 'nf-help-image', src: address, alt: heading});
+            if (!isDocument) view.needPicture(page, heading, owner);
+            body.push(page);
         }
         const earlier = this.#beside.get(step);
         const isOpen = earlier !== undefined && !earlier.window.closed;
