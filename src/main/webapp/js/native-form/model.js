@@ -135,6 +135,10 @@ class Cell {
     }
 }
 
+/** The row that an object with the values of a row was made from, so that what is drawn for each row can read its questions. */
+const origins = new WeakMap();
+export const rowOf = values => origins.get(values);
+
 /** One occurrence of a repeating group. The object stays the same when the server gives a new row its key. */
 class Row {
     constructor(key, group, values, isNew) {
@@ -147,7 +151,9 @@ class Row {
     }
 
     get values() {
-        return Object.fromEntries([...this.cells].map(([id, cell]) => [id, cell.value]));
+        const values = Object.fromEntries([...this.cells].map(([id, cell]) => [id, cell.value]));
+        origins.set(values, this);
+        return values;
     }
 
     get isEmpty() {

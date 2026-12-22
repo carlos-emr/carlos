@@ -7,7 +7,9 @@ const {before, describe, it} = require('node:test');
 
 const MODULES = path.join(__dirname, '../src/main/webapp/js/native-form/');
 let model;
-before(async () => { model = await import(MODULES + 'model.js'); });
+let plot;
+let messages;
+before(async () => { [model, plot, messages] = await Promise.all(['model', 'plot', 'messages'].map(name => import(MODULES + name + '.js'))); });
 
 /** Page data of an invented form; questions are given as {id: type} or {id: {type, …}}. */
 function open({questions = {}, groups = {}, values = {}, rows = {}, initial, controls = {}, pages = [{id: 'p'}], behaviour = {}, results = {}, record, facts = {}, types = {}, waiting, token = 'token-0'}) {
@@ -643,5 +645,46 @@ describe('results that need chart information which is not available', () => {
             assert.equal(opened.lack({item: 'risk'}), 'stale', 'an earlier result is not a current one');
         }
         for (const json of needs) assert.equal(make('ok').lack(json), null, 'an empty answer of a read that worked is an answer');
+    });
+});
+
+describe('the points of a plot', () => {
+    const {questions, cases, ...shared} = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/plots.json'), 'utf8'));
+    const texts = values => Object.fromEntries(Object.entries(values).map(([id, text]) => [id, VALUE(text)]));
+
+    function pointsOf(form, x, y, series, outside) {
+        const view = {model: form, wording: message => messages.wording(message, json => messages.show(form.value(json))), textAt: (json, place) => messages.show(form.value(json, place))};
+        return plot.pointsOf(view, {title: 'FAKE', x, y, series, outside}, {});
+    }
+
+    for (const {name, x = shared.x, y = shared.y, series, outside, answers, places, notDrawn} of cases) it('are the ones of the paper: ' + name, () => {
+        const single = Object.entries(questions).filter(([, {group}]) => !group);
+        const items = Object.fromEntries(Object.entries(questions).filter(([, {group}]) => group).map(([id, {type, text}]) => [id, {type, text}]));
+        const {visits = [], ...values} = answers;
+        const form = open({questions: Object.fromEntries(single), groups: {visits: {items, max: 9}}, values: texts(values), rows: {visits: visits.map((row, index) => ({key: String(index), values: texts(row)}))}});
+        const points = pointsOf(form, x, y, series, outside);
+        const round = place => place && place.map(value => Math.round(value * 1000) / 1000);
+        assert.deepEqual(series.map((_, index) => points.filter(point => point.series === index).map(({at}) => round(at))), places);
+        assert.equal(points.filter(({at, words}) => !at && words !== null).length, notDrawn);
+    });
+
+    it('that cannot be drawn are named with what is recorded', () => {
+        const form = open({questions: {day: 'string', weight: 'string'}, controls: {weight: {number: {accept: 'text'}}}, values: {weight: VALUE('unknown')}});
+        const given = (x, y) => pointsOf(form, {min: 0, max: 10, from: 0, to: 100, label: 'Age'}, {min: 0, max: 10, from: 0, to: 100}, [{label: 'FAKE', points: [{x, y}]}]).map(({at, words}) => [at, words]);
+        assert.deepEqual(given(3, {item: 'weight'}), [[null, 'FAKE: Age 3, unknown']]);
+        assert.deepEqual(given({item: 'weight'}, 4), [[null, 'FAKE: Age unknown, 4']]);
+        assert.deepEqual(given({item: 'day'}, 4), [[null, 'FAKE: Age Not answered, 4']]);
+        assert.deepEqual(given(3, {item: 'day'}), [[null, null]], 'without any answer there is nothing to name');
+    });
+
+    it('have no place where the definition gives none', () => {
+        const day = {type: 'date', min: '2026-01-01', max: '2026-04-11', from: 100, to: 300};
+        assert.equal(plot.position({min: undefined, max: 10, from: 0, to: 100}, 5), null);
+        assert.equal(plot.position({min: 10, max: 0, from: 0, to: 100}, 4), 60);
+        const form = open({questions: {day: 'date', other: 'date'}, values: {day: VALUE('2026-03-02'), other: VALUE('2026-01-01')}});
+        const series = [{points: [{x: {item: 'day'}, y: 25}, {x: {item: 'other'}, y: 25}]}];
+        const corner = [['2026-02-01', 0], ['2026-04-01', 0], ['2026-04-01', 50], ['2026-02-01', 50]];
+        assert.deepEqual(pointsOf(form, day, shared.y, series, [{area: corner}]).map(({at}) => at), [null, [100, 300]], 'an area of a date axis has days for corners');
+        assert.deepEqual(pointsOf(form, shared.x, shared.y, series).map(({at}) => at), [null, null], 'a day has no place among numbers');
     });
 });
