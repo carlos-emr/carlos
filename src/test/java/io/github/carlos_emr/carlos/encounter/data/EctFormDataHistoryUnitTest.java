@@ -24,6 +24,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.Completion;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
@@ -39,6 +41,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
@@ -85,6 +88,16 @@ class EctFormDataHistoryUnitTest extends CarlosUnitTestBase {
 
         assertThat(records()).isEmpty();
         assertThat(EctFormData.completion(site.user, "7", "formVisit")).isEqualTo(Completion.NO);
+    }
+
+    /** A page that only links to the records keeps its link: the rows are there, whatever is wrong with the package. */
+    @ParameterizedTest
+    @EnumSource(value = HandlerState.class, names = {"MISSING", "INVALID", "UNREADABLE", "NOT_APPROVED"})
+    void shouldStillListRecords_whenTheirPackageCannotBeUsed(HandlerState state) {
+        if (state != HandlerState.MISSING) site.sourceProblems.put("formVisit", HandlerProblem.of(state, "visit", "FAKE visit", "FAKE two packages claim it"));
+
+        assertThat(records()).extracting(form -> form.formId).containsExactly(21, 20);
+        assertThat(EctFormData.completion(site.user, "7", "formVisit")).isEqualTo(Completion.YES);
     }
 
     @Test

@@ -26,6 +26,8 @@ import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
@@ -363,6 +365,16 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         when(prior.load(null, 7, 21)).thenReturn(visit("5.4"));
 
         assertThat(lengthGraph().getGraph(null, 7, 42)).containsEntry("date_1", "15/03/2020").containsEntry("weight_1", "5.4");
+    }
+
+    @Test
+    void shouldPlotEarlierRecords_whenTheirPackageCannotBeUsed() {
+        var prior = createAndRegisterMock(Growth0To36FormService.class);
+        when(prior.load(null, 7, 20)).thenReturn(visit("5.4"));
+        site.row(GROWTH, 20, "2021-01-15");
+        site.sourceProblems.put(GROWTH, HandlerProblem.of(HandlerState.INVALID, "growth", null, "FAKE two packages claim it"));
+
+        assertThat(lengthGraph().getGraph(null, 7, 42)).containsEntry("weight_1", "5.4");
     }
 
     @Test
