@@ -104,9 +104,7 @@ class PreventionAppendOperation extends ClinicalOperation {
         var episode = input.text("episodeType");
         if (episode != null) EpisodeCurrentOperation.open(episodes, context, episode, details.get(carried));
         var provider = input.needed("provider");
-        if (PreventionListOperation.OTHER_PROVIDER.equals(provider)) {
-            if (!details.containsKey("providerName")) throw new OperationFailure("The name of the person who gave this prevention is missing.");
-        } else if (providers.getProvider(provider) == null) {
+        if (!PreventionListOperation.OTHER_PROVIDER.equals(provider) && providers.getProvider(provider) == null) {
             throw new OperationFailure("The provider of this prevention is not in the clinic's directory.");
         }
 

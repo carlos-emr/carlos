@@ -136,9 +136,9 @@ Finished results of the named tests, oldest first. `status` is `final`, `correct
 ### `medication.list@1` (read, `_rx` r)
 
 In: `=scope: text`, `=order?: text`, `=inEffect?: boolean`, `=capitals?: boolean`, `=review?: boolean`.
-Rows: text `id` `name` `summary` `instructions` `dose` `schedule` `frequency` `route` `startText` `atc` `provider` `product` `directions` `reason` `minimumOnly` `maximumOnly` `writtenQuantity` `chartQuantity` `writtenRepeats` `chartRepeats` `version` `listVersion`; date `startDate` `endDate`; boolean `longTerm` `prn` `inEffect` `unitUnconfirmed`.
+Rows: text `id` `name` `summary` `instructions` `dose` `schedule` `frequency` `route` `startText` `atc` `provider` `duration` `durationUnit` `quantity` `repeats` `product` `directions` `reason` `minimumOnly` `maximumOnly` `writtenQuantity` `chartQuantity` `writtenRepeats` `chartRepeats` `version` `listVersion`; date `startDate` `endDate`; boolean `longTerm` `prn` `noSubs` `imported` `inEffect` `unitUnconfirmed`.
 
-`scope` is `current`, `longTerm` or `all`. `order` is `position` (default), `positionDescending` or `newest`. `inEffect` is false for a stopped medication, and missing when an imported one says that it is not known. With `review`, each row has the texts and versions that `medication.review@1` asks for.
+`scope` is `current`, `longTerm` or `all`. `order` is `position` (default), `positionDescending` or `newest`. `inEffect` is false for a stopped medication, and missing when an imported one says that it is not known. `duration`, `durationUnit` (`D`, `W` or `M`), `quantity` and `repeats` are as they are stored, and missing when nothing is. `noSubs` says that the pharmacy may not substitute, and is missing when an import did not say. `imported` medications come from a transfer; their fields can be incomplete, so a form shows `instructions` for them. With `review`, each row has the texts and versions that `medication.review@1` asks for.
 
 ### `allergy.list@1` (read, `_allergy` r)
 
@@ -299,6 +299,13 @@ Rows: text `question` `value` `issue`; texts `values`; boolean `checked`.
 
 Answers that the clinic keeps under a name. A question with two different values has the `issue` `conflict`, no `value`, and all its `values` in the order in which they were entered. Texts that all mean ticked, or all mean not ticked, are no contradiction: `checked` says it, and `value` is the first of them.
 
+### `medication.writtenRepeats@1` (lookup, right of the open form r)
+
+In: `prescriptions!: texts`, `repeats!: texts`.
+Rows: text `prescription` `repeats` `written`.
+
+Compares the repeats that are written in the text of a prescription (`Qty:30 Repeats:2`, also in the other languages, `none` or `no refills`) with the recorded number, by the rule of the prescription module. The two lists are columns of one group, and entries can be missing. Each entry whose text says something else gives a row with its two texts, unchanged, and what is `written`. An entry without a recorded number gives none. It is for medications that a form has saved: with `review`, `medication.list` says the same of those in the chart.
+
 ## Write operations
 
 A write in `behaviour.operations` needs `"load": "demand"`, and the command that invokes it needs a `confirm` step before it.
@@ -344,7 +351,7 @@ In: `=type: text`, `status: text`, `provider: text`, `date?: date`, `dateText?: 
 One row: text `id`.
 Changes: `prevention.list@1`.
 
-`status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` with the name in `extension.providerName`. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens. A form that offers several types has one operation for each, with `when`.
+`status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` for somebody else, with the name in `extension.providerName`. Without a name the prevention is stored as the screens of the chart store it, and nobody can tell from it who gave it. A form that does not ask for the name therefore says so to the clinician. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens. A form that offers several types has one operation for each, with `when`.
 
 Each prevention has either a `date` or a `dateText`. The compiler does not check this: a package that gives neither of them, or both, is refused when it writes, so its tests have to add a prevention once. `dateText` is a day `yyyy-MM-dd`, or only what is known of it: a month `yyyy-MM` or a year `yyyy`. `prevention.list` gives the date back in the same way, so a prevention that is corrected keeps what was known.
 

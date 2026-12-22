@@ -31,9 +31,9 @@ class MedicationListOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "medication.list@1").needs("_rx", "r")
             .fixed(ValueType.TEXT, "scope").option(ValueType.TEXT, "order").option(ValueType.BOOLEAN, "inEffect", "capitals", "review")
             .gives(ValueType.TEXT, "id", "name", "summary", "instructions", "dose", "schedule", "frequency", "route", "startText", "atc", "provider",
-                    "product", "directions", "reason", "minimumOnly", "maximumOnly", "writtenQuantity", "chartQuantity", "writtenRepeats", "chartRepeats",
+                    "duration", "durationUnit", "quantity", "repeats", "product", "directions", "reason", "minimumOnly", "maximumOnly", "writtenQuantity", "chartQuantity", "writtenRepeats", "chartRepeats",
                     "version", "listVersion")
-            .gives(ValueType.DATE, "startDate", "endDate").gives(ValueType.BOOLEAN, "longTerm", "prn", "inEffect", "unitUnconfirmed").rows();
+            .gives(ValueType.DATE, "startDate", "endDate").gives(ValueType.BOOLEAN, "longTerm", "prn", "noSubs", "imported", "inEffect", "unitUnconfirmed").rows();
 
     private final MedicationReader medications;
 

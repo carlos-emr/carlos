@@ -70,7 +70,8 @@ class OperationSpecificationTest {
             measurement.history@1: type value unit instruction comments id time
             lab.results@1: id code value unit range abnormal status statusText labId origin issue
             medication.list@1: id name summary instructions dose schedule frequency route startText atc provider product directions reason minimumOnly maximumOnly
-              writtenQuantity chartQuantity writtenRepeats chartRepeats version listVersion
+              writtenQuantity chartQuantity writtenRepeats chartRepeats version listVersion duration durationUnit quantity repeats
+            medication.writtenRepeats@1: prescription repeats written
             allergy.list@1: id description type typeCode reaction severity severityCode startText summary listVersion
             issue.list@1: code system description
             note.byIssue@1: issue text provider
