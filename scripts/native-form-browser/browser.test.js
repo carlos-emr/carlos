@@ -4947,6 +4947,94 @@ describe('printing and reports', () => {
         assert.equal(await focused(stopped), 'wind');
     });
 
+    describe('of answers that a check of the save refuses', () => {
+        const opened = async ({shows = 'saved', report = 'walk', save = 'changed', guide = 'FAKE nobody', change = () => {}, ...more} = {}) => {
+            const data = pageData(directory('river-walk'), {reports: {walk: {title: 'FAKE walk', shows, selections: []}}, ...more});
+            data.behaviour.checks = [...data.behaviour.checks ?? [], {id: 'named', on: ['save'], scope: 'edited', items: ['guide'], severity: 'error', valid: {ne: [{item: 'guide'}, 'FAKE nobody']}, message: 'FAKE Who leads the walk?'}];
+            data.behaviour.commands = {...data.behaviour.commands, paper: {steps: [{do: 'print', ...report && {report}, save}]}};
+            data.layout.actions = {items: [{kind: 'button', command: 'paper', label: 'FAKE paper'}]};
+            change(data);
+            const page = await openData(data);
+            await page.evaluate(() => { window.print = () => { dispatchEvent(new Event('beforeprint')); document.body.dataset.printed = 'yes'; }; });
+            if (guide) await fill(page, {guide});
+            await button(page, 'FAKE paper').click();
+            return page;
+        };
+        const asked = async page => {
+            await dialog(page).waitFor();
+            return [await dialog(page).locator('p').allTextContents(), await dialog(page).getByRole('listitem').allTextContents(), await dialog(page).getByRole('button').allTextContents()];
+        };
+        const isPrinted = async page => await page.locator('body[data-printed]').count() === 1;
+        const CANNOT = ['This report cannot show these answers before they are corrected.'];
+        const CAN = ['These answers have to be corrected before the form can be saved. You can print the form as it is.'];
+
+        for (const save of ['changed', 'always']) it('prints the pages of a new form, which say that they are not saved, when the report shows only what is saved: save ' + save, async () => {
+            const page = await opened({save});
+            const [words, [wrong], buttons] = await asked(page);
+            assert.deepEqual([words, buttons], [CANNOT, ['Cancel', 'Print the pages as they are']]);
+            assert.match(wrong, /FAKE Who leads the walk\?/);
+            await answer(page, 'Print the pages as they are');
+            await page.waitForSelector('body[data-printed]');
+            await page.emulateMedia({media: 'print'});
+            assert.equal(await field(page, 'guide').inputValue(), 'FAKE nobody');
+            assert.match(await page.locator('.nf-print-note:visible').textContent(), /Not saved/);
+            assert.deepEqual([backend.bodies('nativeSave'), backend.bodies('nativeReport'), await dialog(page).count()], [[], [], 0]);
+        });
+
+        it('prints the saved record on request, or goes back to the answer', async () => {
+            const page = await opened({record});
+            assert.deepEqual((await asked(page))[2], ['Cancel', 'Print the saved record', 'Print the pages as they are']);
+            await answer(page, 'Cancel');
+            assert.deepEqual([await focused(page), await isPrinted(page)], ['guide', false]);
+            await button(page, 'FAKE paper').click();
+            await answer(page, 'Print the saved record');
+            await dialog(page).locator('iframe').waitFor();
+            assert.deepEqual(backend.bodies('nativeReport').map(body => [body.token, body.record, body.set]), [[null, '7', {}]]);
+            assert.deepEqual(backend.bodies('nativeSave'), []);
+        });
+
+        it('makes the report of the answers in the window when it can show them', async () => {
+            const page = await opened({shows: 'current', record});
+            const [words, , buttons] = await asked(page);
+            assert.deepEqual([words, buttons], [CAN, ['Cancel', 'Print the saved record', 'Print as it is']]);
+            await answer(page, 'Print as it is');
+            await dialog(page).locator('iframe').waitFor();
+            assert.deepEqual(backend.bodies('nativeReport').map(body => [body.token, body.record, body.set]), [['token-0', null, {guide: 'FAKE nobody'}]]);
+            assert.deepEqual([backend.bodies('nativeSave'), await isPrinted(page)], [[], false]);
+            await answer(page, 'Close');
+            assert.equal(await state(page).textContent(), 'Unsaved changes');
+        });
+
+        it('prints the pages from there when an entry beside it is no answer at all', async () => {
+            const page = await opened({shows: 'current', guide: null});
+            await answer(page, 'Close');
+            await fill(page, {guide: 'FAKE nobody', walkDate: '31/02/2026'});
+            await button(page, 'FAKE paper').click();
+            const [words, wrong, buttons] = await asked(page);
+            assert.deepEqual([words, wrong.length, buttons], [CANNOT, 2, ['Cancel', 'Print the pages as they are']]);
+            await answer(page, 'Print the pages as they are');
+            await page.waitForSelector('body[data-printed]');
+        });
+
+        it('says the same before the pages themselves are printed, and saves first as soon as nothing is wrong', async () => {
+            const page = await opened({report: null, save: 'always'});
+            assert.deepEqual((await asked(page)).toSpliced(1, 1), [CAN, ['Cancel', 'Print as it is']]);
+            await answer(page, 'Print as it is');
+            await page.waitForSelector('body[data-printed]');
+            await page.evaluate(() => delete document.body.dataset.printed);
+            await fill(page, {guide: 'FAKE Ash'});
+            await button(page, 'FAKE paper').click();
+            await page.waitForSelector('body[data-printed]');
+            assert.deepEqual([backend.bodies('nativeSave').map(({set}) => set), await dialog(page).count()], [[{guide: 'FAKE Ash'}], 0]);
+        });
+
+        it('asks nothing about a record that nobody has changed, because nothing has to be saved', async () => {
+            const page = await opened({record, guide: null, answers: {values: {guide: ['VALUE', 'FAKE nobody']}, rows: {}}, change: data => { data.behaviour.checks.at(-1).scope = 'always'; }});
+            await dialog(page).locator('iframe').waitFor();
+            assert.deepEqual(backend.bodies('nativeReport').map(body => body.record), ['7']);
+        });
+    });
+
     it('sends the answers of the window for a report of the current answers', async () => {
         const page = await openKite();
         await fill(page, {wind: '3', gust: '4'});
