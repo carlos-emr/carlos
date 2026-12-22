@@ -120,6 +120,8 @@ Rows: text `id` `type` `name` `category` `dateText` `status` `statusText` `provi
 
 Immunizations and screenings. `category` is `immunization` or `screening`; `status` is `given`, `refused`, `ineligible`, `external` (completed elsewhere) or `unknown`; `statusText` then has the stored text. The clinic's list has entries that ask for a history, such as smoking. Their `status` is `yes`, `no`, `previous` or `unknown`. As an input, `status` keeps one of these. `order` is `oldest` (default) or `newest`. `withExtension` and `extensionValue` keep only those that carry this detail, for example those of one episode.
 
+`dateText` is what is known of the date: `yyyy-MM-dd`, `yyyy-MM` or `yyyy`. `date` has a value only when the whole day is known, so a calculation says nothing instead of something wrong. In the order, a month or a year stands where it begins.
+
 ### `form.earlier@1` (read, `_form` r)
 
 In: `=form: text`, `=fields: texts`, `=group?: text`, `=distinctBy?: text`, `=changes?: boolean`, `=limit?: decimal`.
@@ -279,10 +281,12 @@ An entry has at most one kind of limit. Without one it accepts every text of up 
 
 ### `prevention.append@1` (write, `_prevention` w)
 
-In: `=type: text`, `status: text`, `provider: text`, `date: date`, `nextDate~: date`, `never~: boolean`, `extension.*~: text`, `=unlisted?: boolean`, `=withExtension?: text`, `=episodeType?: text`.
+In: `=type: text`, `status: text`, `provider: text`, `date?: date`, `dateText?: text`, `nextDate~: date`, `never~: boolean`, `extension.*~: text`, `=unlisted?: boolean`, `=withExtension?: text`, `=episodeType?: text`.
 One row: text `id`.
 
 `status` is `given`, `refused`, `ineligible` or `external`. `provider` is a provider number, or `-1` with the name in `extension.providerName`. The type must be in the clinic's prevention list unless `unlisted` says that it has its own screens. A form that offers several types has one operation for each, with `when`.
+
+Each prevention has either a `date` or a `dateText`. `dateText` is a day `yyyy-MM-dd`, or only what is known of it: a month `yyyy-MM` or a year `yyyy`. `prevention.list` gives the date back in the same way, so a prevention that is corrected keeps what was known.
 
 `withExtension` names a detail that must have a value. With `episodeType` this value is the `id` of an episode of that type; a prevention is not added to an episode that is closed or of another patient.
 

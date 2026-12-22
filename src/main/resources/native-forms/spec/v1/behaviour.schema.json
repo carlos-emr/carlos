@@ -173,7 +173,7 @@
       "properties": {
         "id": {"$ref": "common.schema.json#/$defs/id"},
         "label": {"$ref": "common.schema.json#/$defs/message"},
-        "type": {"enum": ["text", "decimal", "date", "boolean", "choice"]},
+        "type": {"$comment": "partialDate: a text that is yyyy-MM-dd, yyyy-MM or yyyy.", "enum": ["text", "decimal", "date", "partialDate", "boolean", "choice"]},
         "value": {"$comment": "What the field holds when the window opens.", "$ref": "common.schema.json#/$defs/expression"},
         "required": {"type": "boolean"},
         "when": {"$comment": "The field is offered only then, and has no value otherwise. It can read the fields before it.", "$ref": "common.schema.json#/$defs/expression"},

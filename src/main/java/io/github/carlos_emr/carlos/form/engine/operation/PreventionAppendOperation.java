@@ -20,13 +20,16 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.commn.dao.PartialDateDao;
 import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
+import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,7 +43,7 @@ import org.springframework.stereotype.Component;
 @Component
 class PreventionAppendOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "prevention.append@1").needs("_prevention", "w")
-            .fixed(ValueType.TEXT, "type").required(ValueType.TEXT, "status", "provider").required(ValueType.DATE, "date").detail(ValueType.TEXT, "extension.*")
+            .fixed(ValueType.TEXT, "type").required(ValueType.TEXT, "status", "provider").optional(ValueType.DATE, "date").optional(ValueType.TEXT, "dateText").detail(ValueType.TEXT, "extension.*")
             .detail(ValueType.DATE, "nextDate").detail(ValueType.BOOLEAN, "never").option(ValueType.BOOLEAN, "unlisted")
             .option(ValueType.TEXT, "withExtension", "episodeType").together("episodeType", "withExtension")
             .gives(ValueType.TEXT, "id").single();
@@ -51,16 +54,43 @@ class PreventionAppendOperation extends ClinicalOperation {
     private final PreventionCatalogue catalogue;
     private final ProviderDao providers;
     private final WorkFlowDao episodes;
+    private final PartialDateDao partialDates;
     private final io.github.carlos_emr.carlos.provider.model.PreventionManager warnings;
 
     PreventionAppendOperation(SecurityInfoManager security, PreventionManager preventions, PreventionCatalogue catalogue, ProviderDao providers, WorkFlowDao episodes,
-                              io.github.carlos_emr.carlos.provider.model.PreventionManager warnings) {
+                              PartialDateDao partialDates, io.github.carlos_emr.carlos.provider.model.PreventionManager warnings) {
         super(CONTRACT, security);
         this.preventions = preventions;
         this.catalogue = catalogue;
         this.providers = providers;
         this.episodes = episodes;
+        this.partialDates = partialDates;
         this.warnings = warnings;
+    }
+
+    /**
+     * When it was. Of an event long ago only the month or the year can be known; the original screens then store the first day of it.
+     *
+     * @param format how much of the day is known, see {@link PartialDate}; null for all of it
+     */
+    private record When(LocalDate day, String format) {
+        static When of(Input input) throws OperationFailure {
+            var text = input.text("dateText");
+            var day = input.date("date");
+            if (text == null && day == null) throw OperationFailure.unanswered("date");
+            if (text != null && day != null) throw new IllegalArgumentException("A prevention has either date or dateText");
+            if (day != null) return new When(day, null);
+            var format = switch (text.length()) {
+                case 4 -> PartialDate.YEARONLY;
+                case 7 -> PartialDate.YEARMONTH;
+                default -> null;
+            };
+            try {
+                return new When(LocalDate.parse(format == null ? text : (text + "-01-01").substring(0, 10)), format);
+            } catch (DateTimeParseException _) {
+                throw new OperationFailure("The date of a prevention has to be a day, a year and a month, or a year.");
+            }
+        }
     }
 
     @Override
@@ -80,13 +110,14 @@ class PreventionAppendOperation extends ClinicalOperation {
             throw new OperationFailure("The provider of this prevention is not in the clinic's directory.");
         }
 
+        var when = When.of(input);
         var prevention = new Prevention();
         prevention.setDemographicId(context.demographicNo());
         prevention.setCreatorProviderNo(context.user().getLoggedInProviderNo());
         prevention.setProviderNo(provider);
         prevention.setPreventionType(type);
-        prevention.setPreventionDate(Row.stored(date(input, "date")));
-        if (input.date("nextDate") != null) prevention.setNextDate(Row.stored(date(input, "nextDate")));
+        prevention.setPreventionDate(Row.stored(valid(when.day())));
+        if (input.date("nextDate") != null) prevention.setNextDate(Row.stored(valid(input.date("nextDate"))));
         prevention.setNever(input.flag("never", false));
         switch (input.text("status")) {
             case "given" -> { }
@@ -96,13 +127,13 @@ class PreventionAppendOperation extends ClinicalOperation {
             default -> throw new OperationFailure("Say whether this prevention was given or refused.");
         }
         preventions.addPreventionWithExts(prevention, details);
+        if (when.format() != null) partialDates.persist(new PartialDate(PartialDate.PREVENTION, prevention.getId(), PartialDate.PREVENTION_PREVENTIONDATE, when.format()));
         audit(context, LogConst.ADD, LogConst.CON_PREVENTION, prevention.getId());
         afterSave(() -> warnings.removePrevention(Integer.toString(context.demographicNo())));
         return List.of(new Row().text("id", prevention.getId().toString()).map());
     }
 
-    private static LocalDate date(Input input, String name) throws OperationFailure {
-        var date = input.date(name);
+    private static LocalDate valid(LocalDate date) throws OperationFailure {
         if (date.getYear() < 1900 || date.getYear() > 9999) throw new OperationFailure("The date of a prevention is not valid.");
         return date;
     }
