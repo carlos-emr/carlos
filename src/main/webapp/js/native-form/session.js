@@ -170,11 +170,26 @@ export class Session {
 
     /** Chart information that a form needs and did not get. */
     #tellUnavailable() {
-        for (const [operation, {state, message}] of this.model.results) {
-            const isMissing = state === 'denied' || state === 'failed';
-            this.#remember(operation, this.commands.inputOf(operation, {}, {}), isMissing ? {} : {message});
-            if (isMissing) this.#tellMissing(operation, state, message, 'invoke.' + state);
-        }
+        for (const operation of this.model.results.keys()) this.#tellResult(operation, this.commands.inputOf(operation, {}, {}));
+    }
+
+    /** What the server has read by itself, at the opening or at a save. */
+    #tellResult(operation, input) {
+        const {state, message} = this.model.results.get(operation);
+        const isMissing = state === 'denied' || state === 'failed';
+        this.#remember(operation, input, isMissing ? {} : {message});
+        if (isMissing) this.#tellMissing(operation, state, message, 'invoke.' + state);
+    }
+
+    /**
+     * What the entries of a save have changed in the chart, as the server has read it after them. When it could not be read
+     * nobody knows it, so nothing stays of what was read before. The question was asked with the saved answers: what was
+     * entered during the save makes it another one.
+     */
+    #takeResults(results = {}) {
+        const {commands, model} = this;
+        for (const [operation, result] of Object.entries(results)) model.setResult(operation, model.typedResult(operation, result));
+        for (const operation of Object.keys(results)) this.#tellResult(operation, commands.inputOf(operation, {}, {moment: model.moment, isUntouched: true}));
     }
 
     /** What was asked last. A message with the rows says what the list does not have, such as entries that this user may not read. */
@@ -490,6 +505,7 @@ export class Session {
         try {
             // Later edits can put a question back to the value that it had before the save. That is a change again.
             model.saved(attempt.snapshot, reply);
+            this.#takeResults(reply.results);
         } catch (error) {
             return this.#endAfterSave(attempt, error);
         }

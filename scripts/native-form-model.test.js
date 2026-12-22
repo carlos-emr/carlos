@@ -31,6 +31,20 @@ const enter = (form, id, text, row) => form.edit([[form.cell(id, row), model.ans
 const shown = (form, id, row) => form.cell(id, row).answer.text;
 const kinds = (form, events, options) => form.findings(events, options).map(({kind, id, cells}) => [kind, id ?? cells[0]?.id].join(' '));
 
+describe('an expression', () => {
+    it('can be made of the answers of the record, whatever was entered since', () => {
+        const form = open({questions: {a: 'decimal', word: 'string'}, groups: {list: {items: {n: 'decimal'}}}, values: {a: VALUE('1'), word: VALUE('FAKE old')},
+            rows: {list: [{key: '1', values: {n: VALUE('5')}}, {key: '2', values: {n: VALUE('6')}}]}, behaviour: {derived: {twice: {value: {mul: [{item: 'a'}, 2]}}}}});
+        const expressions = [{item: 'a'}, {written: 'word'}, {derived: 'twice'}, {sum: [{column: 'n'}]}, {countRows: [{rows: 'list'}, {gt: [{item: 'n'}, 5]}]}];
+        const values = scope => expressions.map(json => { const value = form.value(json, scope); return typeof value === 'string' ? value : Number(String(value)); });
+        enter(form, 'a', '3');
+        enter(form, 'word', 'FAKE new');
+        enter(form, 'n', '9', form.rows('list')[0]);
+        form.removeRow(form.rows('list')[1]);
+        assert.deepEqual([values(), values({isUntouched: true})], [[3, 'FAKE new', 6, 9, 1], [1, 'FAKE old', 2, 11, 1]]);
+    });
+});
+
 describe('answers in the browser and on the server', () => {
     const {cases, saves, suggestions} = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/answer-cases.json'), 'utf8'));
     const texts = values => Object.fromEntries(Object.entries(values ?? {}).map(([id, text]) => [id, Array.isArray(text) ? text : VALUE(text)]));
