@@ -54,7 +54,8 @@ public class FormAvailability {
     /**
      * What opens a form or record.
      *
-     * @param plan definition to use, null when nothing opens it
+     * @param plan definition concerned, null when none is known. With a problem it must not be used, but its access rules
+     *             still apply
      * @param problem null when {@code plan} can be used
      */
     public record Handler(FormPlan plan, HandlerProblem problem) {
@@ -112,7 +113,7 @@ public class FormAvailability {
         }
         Optional<HandlerProblem> problem = catalog.sourceProblem(source).or(() -> formKey == null ? Optional.empty() : catalog.problem(formKey));
         if (problem.isPresent()) return new Handler(null, problem.get());
-        return new Handler(null, claimed == null
+        return new Handler(claimed, claimed == null
                 ? HandlerProblem.of(HandlerState.MISSING, formKey, null, "no installed package for source " + source)
                 : HandlerProblem.of(HandlerState.NOT_APPROVED, claimed.id(), claimed.title(), "source " + source + " is not granted to the package"));
     }
@@ -133,7 +134,7 @@ public class FormAvailability {
             checked.values().removeIf(entry -> !entry.until().isAfter(now));
             checked.put(plan.manifest(), last);
         }
-        return new Handler(last.problem() == null ? plan : null, last.problem());
+        return new Handler(plan, last.problem());
     }
 
     private HandlerProblem verify(FormPlan plan) {
