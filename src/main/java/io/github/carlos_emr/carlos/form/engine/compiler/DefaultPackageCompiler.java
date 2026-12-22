@@ -180,11 +180,13 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var pages = layout(source.layout, layoutCheck, nodes);
 
             boolean primary = alternates.values().stream().noneMatch(alternate -> alternate == source);
-            var registration = new RegistrationCompiler(layoutCheck.another(), source.registration, pageIds,
-                    primary ? alternates.keySet() : keys(manifest.at("alternates")), keys(source.reports.at("reports"))).compile();
+            var registrations = new RegistrationCompiler(layoutCheck.another(), source.registration, pageIds,
+                    primary ? alternates.keySet() : keys(manifest.at("alternates")), keys(source.reports.at("reports")));
+            var registration = registrations.compile();
             var behaviour = new BehaviourCompiler(behaviourCheck, source.behaviour, catalogue);
             behaviour.events(commands);
             var rules = behaviour.compile(derived, submissions);
+            registrations.requireSettled(registration, definition.questions(), rules, alternatePlans.values());
             var storage = new StorageCompiler(layoutCheck.another(), source.storage, linkIds, pageIds).compile();
             var reports = new ReportCompiler(layoutCheck.another(), source.reports, commands).compile();
             commands.finish(nodes);

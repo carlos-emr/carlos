@@ -387,17 +387,18 @@ final class BehaviourCompiler {
             Checker.requireInputs(entry, operation.input(), input.keySet());
             Checker.requireAgreement(entry, operation, input);
             result.add(new Effect(entry.text("id", null), operation.id(), entry.texts("on"), check.condition(entry.at("when"), place), Set.copyOf(edited),
-                    Collections.unmodifiableMap(input), assign(entry, operation, assigned)));
+                    Collections.unmodifiableMap(input), assign(entry, operation, edited, assigned)));
         }
         return List.copyOf(result);
     }
 
     /** Answers that take the result of a write. What a clinician can enter is never replaced by it. */
-    private Map<String, Expression> assign(Cursor effect, FormOperation operation, Set<String> assigned) throws SpecException {
+    private Map<String, Expression> assign(Cursor effect, FormOperation operation, List<String> edited, Set<String> assigned) throws SpecException {
         var assign = effect.at("assign");
         var result = new LinkedHashMap<String, Expression>();
         if (!assign.exists()) return result;
         if (operation.rows()) throw assign.error(Code.REFERENCE, "needs a write that gives a single result");
+        if (edited.stream().anyMatch(item -> scope.names().questions().get(item).group() != null)) throw assign.error(Code.REFERENCE, "cannot be used, because this effect runs once for each edited row");
         if (operation.needsRecord()) throw assign.error(Code.REFERENCE, "cannot be used, because " + operation.id() + " needs the saved record");
         var gives = scope.with("row", Variable.row(field -> FormOperation.named(operation.output(), field)));
         for (var value : assign.entries()) {
@@ -406,9 +407,19 @@ final class BehaviourCompiler {
             if (question.group() != null) throw value.error(Code.REFERENCE, "is in a repeating group");
             if (question.isEditable()) throw value.error(Code.REFERENCE, "can be entered by the clinician, so a write must not replace it");
             if (!assigned.add(value.key())) throw value.error(Code.REFERENCE, "is assigned by another effect already");
+            for (var reader : inputs.keySet()) {
+                if (!reader.startsWith(DERIVED) && !reader.equals(value.key()) && isReadBy(value.key(), reader, new HashSet<>())) {
+                    throw value.error(Code.REFERENCE, "is read by the calculation or copy of \"" + reader + "\", which has run before this write");
+                }
+            }
             result.put(value.key(), check.answer(value, gives, question));
         }
         return Collections.unmodifiableMap(result);
+    }
+
+    /** Also through derived values and other calculations. */
+    private boolean isReadBy(String source, String result, Set<String> seen) {
+        return seen.add(result) && inputs.getOrDefault(result, Set.of()).stream().anyMatch(read -> read.equals(source) || isReadBy(source, read, seen));
     }
 
     static SpecException unknownOperation(Cursor use) {

@@ -121,7 +121,7 @@ def entered(answers):
 # ---- operator vectors: expression, expected value
 
 TYPES = {
-    "item": {"n": "decimal", "m": "decimal", "s": "text", "t": "text", "b": "boolean", "c": "boolean", "d": "date", "e": "date"},
+    "item": {"n": "decimal", "m": "decimal", "s": "text", "t": "text", "b": "boolean", "c": "boolean", "d": "date", "e": "date", "v": "date", "w": "date"},
     "fact": {"patient.birthDate": "date", "patient.names": "text[]"},
     "derived": {"score": "decimal"},
     "parameter": {"mode": "text"},
@@ -136,7 +136,7 @@ CONTEXT = {
     "locale": "en",
     "item": {"n": "7.50", "s": "Abc", "b": "true", "c": "false", "d": "2026-01-31", "t": ""},
     # The text of the same answers. That of "e" is no date, so the answer itself is missing.
-    "written": {"n": "7.50", "s": "Abc", "t": "", "e": "2020-00-15"},
+    "written": {"n": "7.50", "s": "Abc", "t": "", "e": "2020-00-15", "v": "0000-00-00", "w": "0000-00-00 00:00:00.0"},
     "stored": {"n": "7", "s": ""},
     "fact": {"patient.birthDate": "1980-02-29", "patient.names": ["Ann", "", "Bo"]},
     "derived": {"score": "12"},
@@ -163,7 +163,7 @@ VECTORS = [
     # references
     (item("n"), "7.50"), (item("m"), MISSING), (item("t"), MISSING), (item("b"), "true"), (item("d"), "2026-01-31"),
     ({"items": ["n", "m"]}, ["7.50", MISSING]), ({"items": ["s", "t"]}, ["Abc", MISSING]),
-    ({"written": "n"}, "7.50"), ({"written": "e"}, "2020-00-15"), ({"written": "t"}, MISSING), ({"written": "m"}, MISSING),
+    ({"written": "n"}, "7.50"), ({"written": "e"}, "2020-00-15"), ({"written": "t"}, MISSING), ({"written": "m"}, MISSING), ({"written": "v"}, MISSING), ({"written": "w"}, MISSING),
     (op.and_(op.missing(item("e")), op.answered({"written": "e"})), "true"), (op.gt(op.length({"written": "e"}), 9), "true"),
     ({"stored": "n"}, "7"), ({"stored": "s"}, MISSING), ({"stored": "d"}, MISSING),
     ({"fact": "patient.birthDate"}, "1980-02-29"), ({"fact": "patient.names"}, ["Ann", MISSING, "Bo"]),
