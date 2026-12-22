@@ -111,7 +111,9 @@ public class MessageComposer {
     String answer(Question question, String language, Answer answer) {
         if (!AnswerValues.isRecorded(answer)) return engine(language, "value.none");
         if (question.type() == Question.Type.BOOLEAN && answer.state() == Answer.State.VALUE) {
-            return engine(language, Answer.YES.equals(answer) ? "value.yes" : "value.no");
+            // "Smoker: No" for a box that nobody has ticked would be an answer that nobody gave.
+            if (question.isTick()) return engine(language, answer.equals(Answer.YES) ? "answer.ticked" : "answer.unticked");
+            return engine(language, answer.equals(Answer.YES) ? "value.yes" : "value.no");
         }
         return question.options().stream().filter(option -> option.code().equals(answer.text())).map(Question.Option::display).findFirst().orElse(answer.text());
     }

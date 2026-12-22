@@ -46,7 +46,7 @@ import java.util.stream.Collectors;
  *
  * @param readOnly nothing can be saved from here
  * @param record saved revision, null for a new record
- * @param newest newest revision of that record, or of a longitudinal form, when it was opened; null when there was none
+ * @param newest newest revision of that record, or for a new one the newest record of the form, when it was opened; null when there was none
  * @param outdated results of the saved revision that were not calculated from the answers beside them, with the reason
  * @param unavailable questions without a place for an answer at this site, and those whose stored text is damaged
  * @param initial answers that are shown and not stored yet

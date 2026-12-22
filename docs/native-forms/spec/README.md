@@ -248,7 +248,9 @@ The window lists every selection whose `when` is true. The one that has the id o
 
 `save` says what the step does with answers that are not saved: `changed` saves them first, `always` saves in every case, `never` saves nothing by itself. What the page asks before it prints an answer that is not saved, and what stands on such a paper, is in [Paper](runtime.md#paper).
 
-A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask`, `enter` or a choice of pages ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. With `confirmReplace`, which is a question for the clinician, `assign` asks once before it replaces other answers, also those in another box of an exclusive choice. The page adds their number and names. An answer that equals the constant with which `prefill` begins every new record, such as "not discussed", does not count, in a saved record either. After "No", or when one of the questions is locked, the step changes nothing and the command ends. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
+With `confirmReplace`, which is a question for the clinician, `assign` asks once before it replaces other answers, also those in another box of an exclusive choice. The page adds their number and names. An answer that equals the constant with which `prefill` begins every new record, such as "not discussed", does not count, in a saved record either. After "No", or when one of the questions is locked, the step changes nothing and the command ends.
+
+A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask`, `enter` or a choice of pages ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
 
 ## Copies
 

@@ -60,28 +60,28 @@ final class FormContext implements EvaluationContext {
      * @param submission name of the submission that is checked, null everywhere else
      * @param unavailable questions without a place for an answer at this site. Nothing can be concluded from them
      * @param today day of the request that this belongs to, null where the day of the opening counts
-     * @param given result of a write, for the answers that take it; null everywhere else
+     * @param variables rows with a name: the result of a write for the answers that take it, or a row of a lookup
      */
     record Known(FormPlan plan, Answers opened, Map<String, Object> facts, Map<String, OperationResult> results, Map<String, String> parameters,
                  Map<String, Object> record, String submission, ZoneId zone, String language, Set<String> unavailable,
-                 WorkLimit work, LocalDate today, Map<String, Object> given) {
+                 WorkLimit work, LocalDate today, Map<String, Map<String, Object>> variables) {
         Known(FormPlan plan, Answers opened, Map<String, Object> facts, Map<String, OperationResult> results, Map<String, String> parameters,
               Map<String, Object> record, String submission, ZoneId zone, String language, Set<String> unavailable, WorkLimit work) {
-            this(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, null, null);
+            this(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, null, Map.of());
         }
 
         /** For the checks and the entries of one submission. Nothing that decides an answer knows it, because the browser cannot know it earlier. */
         Known submitted(String name) {
-            return new Known(plan, opened, facts, results, parameters, record, name, zone, language, unavailable, work, today, given);
+            return new Known(plan, opened, facts, results, parameters, record, name, zone, language, unavailable, work, today, variables);
         }
 
         /** For what a request does. What the page shows keeps the day on which it was opened. */
         Known on(LocalDate day) {
-            return new Known(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, day, given);
+            return new Known(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, day, variables);
         }
 
-        Known giving(Map<String, Object> result) {
-            return new Known(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, today, result);
+        Known with(String variable, Map<String, Object> row) {
+            return new Known(plan, opened, facts, results, parameters, record, submission, zone, language, unavailable, work, today, Map.of(variable, row));
         }
     }
 
@@ -264,7 +264,7 @@ final class FormContext implements EvaluationContext {
 
     @Override
     public Object variable(String name) {
-        return "row".equals(name) ? known.given : null;
+        return known.variables.get(name);
     }
 
     @Override

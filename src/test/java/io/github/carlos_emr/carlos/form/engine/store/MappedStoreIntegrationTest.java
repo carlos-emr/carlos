@@ -1331,6 +1331,7 @@ class MappedStoreIntegrationTest {
         assertThat(database.mapped.read(plan, PATIENT, ref)).isEmpty();
         assertThat(database.<Object>commit(() -> database.mapped.lock(plan, PATIENT, ref))).isEqualTo(java.util.Optional.empty());
         assertThat(database.mapped.latest(plan, PATIENT)).isEmpty();
+        assertThat(database.mapped.latestRef(plan, PATIENT)).isEmpty();
         assertThat(database.mapped.read(plan, OTHER_PATIENT, new RecordRef("other", id))).isEmpty();
         var theirs = database.mapped.read(plan, OTHER_PATIENT, ref).orElseThrow();
         var mixed = new Revision(PATIENT, theirs, theirs.answers(), AnswerPatch.NONE, Map.of(), PROVIDER, 128, null, NOW, "save", false, "en");
@@ -1370,6 +1371,7 @@ class MappedStoreIntegrationTest {
         var second = database.save(database.mapped, plan, StoreDatabase.revision(first, first.answers(), VERSION, LocalDateTime.of(2010, 1, 1, 0, 0)));
 
         assertThat(database.mapped.latest(plan, PATIENT).orElseThrow().ref()).isEqualTo(second.ref());
+        assertThat(database.mapped.latestRef(plan, PATIENT)).contains(second.ref());
         assertThat(database.mapped.newest(plan, PATIENT, first.ref())).isEqualTo(second.ref());
         assertThat(database.mapped.newest(plan, PATIENT, second.ref())).isEqualTo(second.ref());
         assertThat(read(plan, first.ref().id()).latest()).isFalse();
