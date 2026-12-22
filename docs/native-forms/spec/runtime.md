@@ -177,7 +177,7 @@ A package names a source key. The key of a relation that already exists is its t
 
 ## HTTP
 
-All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_form` r and `_demographic` r for the patient, saves `_form` w, plus the package's own restrictions.
+All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_form` r and `_demographic` r for the patient, saves `_form` w, plus the package's own restrictions. A package with another [`right`](README.md) has that one in the place of `_form`.
 
 | Route | Method | Purpose |
 |---|---|---|
@@ -187,7 +187,7 @@ All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_f
 | `form/nativeInvoke` | POST JSON | Read, lookup or confirmed write operation |
 | `form/nativeWindow` | POST JSON | `token`, `open`: the page is still open, or was closed |
 | `form/nativeReport` | POST JSON | `report`, `selection` (absent: what the report prints when nobody chooses; one id, or several with a comma between them), and `record` or `token` with the changes. PDF of a saved record, or of unsaved answers when the report allows it. The response is `application/pdf` |
-| `form/nativeAsset` | GET | `manifest`, `path`. Immutable, only an asset of an approved package, only for a signed-in user with `_form` r |
+| `form/nativeAsset` | GET | `manifest`, `path`. Immutable, only an asset of an approved package, only for a signed-in user with the right of this form, r |
 | `form/nativeExport` | GET | One saved record as FHIR R4 QuestionnaireResponse JSON that names the exact Questionnaire version |
 | `form/nativeHistory` | GET | History list of one form and patient |
 | `form/nativeHandlers` | GET | Administration report (`_admin` or `_admin.eform` … read) |

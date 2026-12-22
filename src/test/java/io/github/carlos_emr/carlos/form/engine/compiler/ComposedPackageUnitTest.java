@@ -164,6 +164,29 @@ class ComposedPackageUnitTest {
     }
 
     @Test
+    @DisplayName("should open a form with the usual right, or with the one of billing when the package says so")
+    void shouldCarryRight_ofTheForm() throws SpecException {
+        assertThat(SamplePackage.plan("shape-map").right()).isEqualTo("_form");
+        var content = SamplePackage.of("shape-map").set("registration", "/right", "'_billing'");
+        assertThat(compile(content).right()).isEqualTo("_billing");
+        assertThat(compile(content.set("registration", "/right", "'_form'")).right()).isEqualTo("_form");
+    }
+
+    /** Otherwise the origin of a record would decide who can read it. */
+    @Test
+    @DisplayName("should refuse two presentations of one form with different rights")
+    void shouldRefuseRight_thatDependsOnThePresentation() throws SpecException {
+        var content = SamplePackage.of("shape-map").set("registration", "/right", "'_billing'").set("registration", "/presentations", PRESENTED).alternate("earlier", _ -> { });
+        var plan = compile(content);
+        assertThat(plan.alternates().get("earlier").right()).isEqualTo("_billing");
+        var usual = (ObjectNode) content.json("assets/registration.json");
+        usual.remove("right");
+        content.file("assets/registration-earlier.json", usual.toString().getBytes(StandardCharsets.UTF_8))
+                .attachment("assets/questionnaire-earlier.json", root -> root.withObject("/companions/registration").put("path", "assets/registration-earlier.json"));
+        assertThat(refusal(content)).startsWith("REFERENCE assets/registration-earlier.json#/right: differs from the first presentation");
+    }
+
+    @Test
     @DisplayName("should refuse operations that need the result of each other, also through a derived value")
     void shouldRefuseOperations_withCycle() {
         var direct = SamplePackage.of("shape-map").set("behaviour", "/operations/earlierLengths/when", "{'answered': {'result': 'earlierLengths', 'field': 'value'}}");

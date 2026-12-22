@@ -126,11 +126,13 @@ A copy moves the exact text, and nobody can correct the locked question. So the 
 7. Identity copied into a record stays as it was recorded. `live` and `chartRefresh` declare anything else.
 8. A failed print, export or lookup is never reported as a failed save, and a failed read is never shown as "no records".
 9. Server messages name the question and the rule in the form language, never only "invalid request".
-10. A package can only restrict access. It cannot grant a privilege, name a table, run SQL, call an address or load code.
+10. A package can only restrict access, except that `right` can name `_billing` for a form that belongs to billing (see below). It cannot grant a privilege, name a table, run SQL, call an address or load code.
 
 ## Registration
 
 `entries[0]` is the form. More entries are presets of it: they share its history and differ in `parameters`. `offerNew` and `order` are defaults that the site's Select Forms screen overrides. `aliases.names`, `classes` and `paths` are the original identities. They are matched exactly, must be unique across the installed generation, and select a definition; they never select a file. An address alias states which request parameter carries the patient and the record if they are not `demographic_no` and `formId`.
+
+**The right of a form.** A form is opened with `_form` and `_demographic`: read to see, print and export a record, write to save one, both for the patient. `"right": "_billing"` in `registration.json` puts `_billing` in the place of `_form`, for a form that was always part of billing. It holds for everything of this form: opening, saving, drafts, paper, export, its pictures and its rows in every list and count. So a user who has only `_billing` sees the records of such forms and no others. There is no third value. Every operation keeps its own rights, and `access` can add limits to either right. All presentations of a package have the same right, and a record whose package is not installed needs `_form`.
 
 **Addresses and names need a grant.** The compiler cannot know whether an address belongs to a page that CARLOS itself still serves. So the site's [`policy.json`](runtime.md#installed-generation) lists in `addresses` every `aliases.paths[].path` and in `names` every entry of `aliases.names` and `aliases.classes`, like the `operations`, `settings` and `sources`. Without a grant the package is `NOT_APPROVED` and the message names what is missing.
 

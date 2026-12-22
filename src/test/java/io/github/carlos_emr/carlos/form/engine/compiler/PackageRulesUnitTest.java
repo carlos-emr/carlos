@@ -469,6 +469,10 @@ class PackageRulesUnitTest {
             /history/sources/-             | 'shapes2019'                     | REFERENCE | /history/sources/1 | No presentation of the package stores its records in this source
             /window                        | {'width': 800, 'height': 600}    | SCHEMA    | | unknown entry
             /chartPrint                    | 'map'                            | SCHEMA    | | unknown entry
+            /right                         | '_admin'                         | SCHEMA    | | must be one of
+            /right                         | '_billing$1'                     | SCHEMA    | | must be one of
+            /right                         | ['_form', '_billing']            | SCHEMA    | | must be one of
+            /right                         | null                             | SCHEMA    | | must be one of
             /history/badge                 | {'operation': 'gone'}            | REFERENCE | /history/badge/operation | Unknown operation
             /presentations                 | [{'alternate': 'gone', 'origins': ['unknown']}] | REFERENCE | /presentations/0/alternate | Unknown alternate
             /presentations                 | [{'alternate': 'a', 'origins': ['oscar19', 'unmarked']}] | SCHEMA | /presentations/0/origins/1 | must be one of

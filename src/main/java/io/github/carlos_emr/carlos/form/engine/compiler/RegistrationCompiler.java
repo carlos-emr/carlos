@@ -139,7 +139,7 @@ final class RegistrationCompiler {
                 Collections.unmodifiableSet(aliases.texts("classes")), paths(aliases.at("paths"), entries), Collections.unmodifiableMap(parameters),
                 access(registration.at("access")),
                 "longitudinal".equals(registration.text("capture", "snapshot")), presentations(), Collections.unmodifiableSet(history.texts("sources")),
-                badge.text(), attachable.text());
+                badge.text(), attachable.text(), registration.text("right", Registration.FORM));
     }
 
     private List<Entry> entries(Map<String, Parameter> parameters) throws SpecException {
