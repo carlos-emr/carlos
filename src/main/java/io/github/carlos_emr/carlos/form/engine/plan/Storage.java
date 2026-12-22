@@ -27,7 +27,7 @@ import java.util.Set;
 /**
  * Storage mapping. For the generic backend everything except {@code backend} and {@code source} is empty.
  *
- * @param source granted source key; for a generic form the source it continues, or null
+ * @param source granted source key, null for a generic form
  */
 public record Storage(Backend backend, String source, RecordColumns record, Map<String, Child> children,
                       Map<String, Field> fields, Map<String, FixedColumn> columns, List<Retained> retained, boolean xmlArchive) {

@@ -23,9 +23,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.function.IntFunction;
@@ -87,7 +90,12 @@ class LargePackageUnitTest {
         return content;
     }
 
-    private static com.fasterxml.jackson.databind.node.ArrayNode element(com.fasterxml.jackson.databind.node.ObjectNode node, String tag) {
+    private static void removeConditions(JsonNode node) {
+        if (node instanceof ObjectNode object) object.remove("when");
+        node.forEach(LargePackageUnitTest::removeConditions);
+    }
+
+    private static ArrayNode element(ObjectNode node, String tag) {
         return node.put("kind", "element").put("tag", tag).putArray("items");
     }
 
@@ -117,14 +125,106 @@ class LargePackageUnitTest {
         assertThat(Duration.ofNanos(best)).isLessThan(Duration.ofSeconds(1));
     }
 
+    private SpecException refusal(SamplePackage content) {
+        content.write(directory);
+        return catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory));
+    }
+
     @Test
-    @DisplayName("should refuse more questions, pages or nodes than the specification allows")
-    void shouldRefuse_aboveLimits() {
-        for (int[] size : new int[][] {{64, 160}, {65, 2}}) {
-            form(size[0], size[1]).write(directory);
-            var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory));
-            assertThat(refusal).as("%d pages of %d questions", size[0], size[1]).isNotNull();
-            assertThat(refusal.code()).isIn(SpecException.Code.LIMIT, SpecException.Code.SCHEMA);
+    @DisplayName("should accept 64 pages and refuse 65")
+    void shouldRefusePages_aboveLimit() {
+        assertThat(refusal(form(64, 2))).isNull();
+        assertThat(refusal(form(65, 2)).toString()).startsWith("SCHEMA").contains("/pages").contains("at most 64");
+    }
+
+    @Test
+    @DisplayName("should accept 10000 questions and refuse one more")
+    void shouldRefuseQuestions_aboveLimit() {
+        // A condition for each question would reach the limit for expressions first.
+        assertThat(refusal(form(50, 200).layout(LargePackageUnitTest::removeConditions))).isNull();
+        var more = form(50, 200).edit(SamplePackage.QUESTIONNAIRE, root -> ((ArrayNode) root.at("/item/49/item")).addObject().put("linkId", "more").put("type", "string"));
+        assertThat(refusal(more).toString()).isEqualTo("LIMIT assets/questionnaire.json#/item/49/item/200: A form can have 10000 questions");
+    }
+
+    @Test
+    @DisplayName("should accept 100000 layout nodes and refuse one more")
+    void shouldRefuseLayout_aboveLimit() {
+        assertThat(refusal(nodes(100_000))).isNull();
+        assertThat(refusal(nodes(100_001)).toString()).startsWith("LIMIT").contains("A form can have 100000 layout nodes");
+    }
+
+    /** One page with this many nodes: a field, and lists of texts. */
+    private static SamplePackage nodes(int count) {
+        return SamplePackage.of("visit-check").edit(SamplePackage.QUESTIONNAIRE, root -> {
+            var item = root.putArray("item").addObject().put("linkId", "page-1").put("type", "group").put("text", "Page").putArray("item");
+            item.addObject().put("linkId", "q").put("type", "string").put("text", "Question");
+        }).layout(layout -> {
+            layout.removeAll();
+            var body = layout.putArray("pages").addObject().put("id", "p").put("label", "Page").putArray("items");
+            body.addObject().put("kind", "field").put("item", "q");
+            for (int left = count - 1; left > 0; ) {
+                int texts = Math.min(left - 1, 10_000);
+                var part = element(body.addObject(), "div");
+                for (int i = 0; i < texts; i++) part.add("x");
+                left -= texts + 1;
+            }
+        }).edit("assets/behaviour.json", behaviour -> {
+            behaviour.removeAll();
+            behaviour.put("format", 1);
+        });
+    }
+
+    /** Each value is a sum of 998 numbers, which are 1000 parts with the operator and its list. */
+    @Test
+    @DisplayName("should accept 20000 expression parts in a file and refuse one more")
+    void shouldRefuseExpressions_aboveLimit() {
+        assertThat(refusal(expressions(20_000))).isNull();
+        assertThat(refusal(expressions(20_001)).toString()).startsWith("LIMIT assets/behaviour.json#/derived/").contains("All expressions of a file together can have 20000 parts");
+    }
+
+    private static SamplePackage expressions(int parts) {
+        return nodes(1).edit("assets/behaviour.json", behaviour -> {
+            var derived = behaviour.putObject("derived");
+            for (int left = parts; left > 0; left -= 1000) {
+                // The object of the operator and its list are two parts.
+                var sum = derived.putObject("d" + left).putObject("value").putArray("add");
+                for (int i = 2; i < Math.min(left, 1000); i++) sum.add(1);
+            }
+        });
+    }
+
+    /** Of the 60 levels of a file, a calculation starts on the fourth and each operator takes two. */
+    @Test
+    @DisplayName("should accept 28 nested operators in a calculation and refuse 29")
+    void shouldRefuseNesting_aboveLimit() {
+        assertThat(refusal(nested(28))).isNull();
+        assertThat(refusal(nested(29)).toString()).startsWith("LIMIT assets/behaviour.json");
+    }
+
+    private static SamplePackage nested(int depth) {
+        return SamplePackage.of("visit-check").set("behaviour", "/calculations/0/value", "{'abs': [".repeat(depth) + "{'item': 'comfortScore'}" + "]}".repeat(depth));
+    }
+
+    @Test
+    @DisplayName("should accept 64 MiB of files and refuse one byte more")
+    void shouldRefuseBytes_aboveLimit() throws Exception {
+        for (int more : new int[] {0, 1}) {
+            Path target = directory.resolve("size" + more);
+            var content = SamplePackage.of("visit-check");
+            content.write(target);
+            long size;
+            try (var files = Files.walk(target)) {
+                size = files.filter(Files::isRegularFile).mapToLong(file -> file.toFile().length()).sum();
+            }
+            long left = (64L << 20) + more - size;
+            for (int i = 0; left > 0; i++) {
+                int part = (int) Math.min(left, 16 << 20);
+                Files.write(target.resolve("assets/fill" + i + ".png"), new byte[part]);
+                left -= part;
+            }
+            var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(target));
+            // At the limit only the missing entry of the manifest is wrong.
+            assertThat(refusal.code() == SpecException.Code.LIMIT).as("%d bytes more: %s", more, refusal).isEqualTo(more == 1);
         }
     }
 }

@@ -40,8 +40,6 @@ import java.util.Set;
 
 /** Checks the registration file: chart entries, original addresses, launch parameters and presentations. */
 final class RegistrationCompiler {
-    private static final int WINDOW_WIDTH = 1000;
-    private static final int WINDOW_HEIGHT = 800;
     private static final int PARAMETER_LENGTH = 255;
 
     private final Checker check;
@@ -86,18 +84,13 @@ final class RegistrationCompiler {
         var history = registration.at("history");
         var badge = history.at("badge").at("operation");
         if (badge.exists() && !check.scope().names().operations().containsKey(badge.text())) throw badge.unknown("operation");
-        var window = registration.at("window");
+        var attachable = registration.at("attachable");
+        if (attachable.exists() && !reports.contains(attachable.text())) throw attachable.unknown("report");
         return new Registration(Collections.unmodifiableMap(names), entries, Collections.unmodifiableSet(aliases.texts("names")),
                 Collections.unmodifiableSet(aliases.texts("classes")), paths(aliases.at("paths"), entries), Collections.unmodifiableMap(parameters),
-                window.number("width", WINDOW_WIDTH), window.number("height", WINDOW_HEIGHT), access(registration.at("access")),
+                access(registration.at("access")),
                 "longitudinal".equals(registration.text("capture", "snapshot")), presentations(), Collections.unmodifiableSet(history.texts("sources")),
-                badge.text(), report("attachable"), report("chartPrint"));
-    }
-
-    private String report(String use) throws SpecException {
-        var name = registration.at(use);
-        if (name.exists() && !reports.contains(name.text())) throw name.unknown("report");
-        return name.text();
+                badge.text(), attachable.text());
     }
 
     private List<Entry> entries(Map<String, Parameter> parameters) throws SpecException {
@@ -110,7 +103,7 @@ final class RegistrationCompiler {
             for (var value : entry.at("parameters").entries()) {
                 var parameter = parameters.get(value.key());
                 if (parameter == null) throw value.error(Code.REFERENCE, "Unknown parameter \"" + value.key() + '"');
-                if (value.text().length() > parameter.maxLength() || !parameter.values().isEmpty() && !parameter.values().contains(value.text())) {
+                if (!parameter.accepts(value.text())) {
                     throw value.error(Code.REFERENCE, "is not a value of the parameter");
                 }
                 values.put(value.key(), value.text());

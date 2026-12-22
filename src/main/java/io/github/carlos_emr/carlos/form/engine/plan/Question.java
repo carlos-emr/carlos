@@ -25,6 +25,7 @@ import java.util.List;
 /**
  * One question of the Questionnaire.
  *
+ * @param text wording, null when the Questionnaire has none and the label of the control has to be resolved in the language of the reader
  * @param group link id of its repeating group, null for a single answer
  * @param maxLength greatest number of characters, 0 when the Questionnaire has none
  */

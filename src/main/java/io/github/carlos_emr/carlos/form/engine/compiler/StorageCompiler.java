@@ -63,7 +63,7 @@ final class StorageCompiler {
     Storage compile() throws SpecException {
         var backend = Backend.valueOf(storage.text("backend", "").toUpperCase(Locale.ROOT));
         if (backend == Backend.GENERIC) {
-            return new Storage(backend, storage.text("continues", null), null, Map.of(), Map.of(), Map.of(), List.of(), false);
+            return new Storage(backend, null, null, Map.of(), Map.of(), Map.of(), List.of(), false);
         }
         var record = record(storage.at("record"));
         for (var child : storage.at("children").entries()) children.put(child.key(), child(child));

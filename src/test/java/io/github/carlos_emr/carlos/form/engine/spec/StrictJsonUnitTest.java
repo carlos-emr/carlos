@@ -88,9 +88,14 @@ class StrictJsonUnitTest {
     }
 
     @Test
-    @DisplayName("should refuse a file above the size limit before parsing it")
-    void shouldRefuse_whenTooLarge() {
-        assertThat(refusal(new byte[StrictJson.MAX_BYTES + 1]).code()).isEqualTo(Code.LIMIT);
+    @DisplayName("should accept a file of 16 MiB and refuse one byte more")
+    void shouldRefuse_whenTooLarge() throws Exception {
+        byte[] largest = " ".repeat(16 * 1024 * 1024).getBytes(StandardCharsets.UTF_8);
+        largest[0] = '1';
+        assertThat(StrictJson.read(largest, "a.json").intValue()).isEqualTo(1);
+        byte[] larger = java.util.Arrays.copyOf(largest, largest.length + 1);
+        larger[largest.length] = ' ';
+        assertThat(refusal(larger).code()).isEqualTo(Code.LIMIT);
     }
 
     @Test
