@@ -215,6 +215,12 @@ final class ReportFixture {
         }
 
         @Override
+        public String written(String linkId) {
+            Answer answer = answers.values().get(linkId);
+            return answer != null && answer.isRecorded() ? answer.text() : null;
+        }
+
+        @Override
         public List<Object> column(String linkId) {
             return rows(plan.questions().get(linkId).group()).stream().map(cells -> cells.get(linkId)).toList();
         }

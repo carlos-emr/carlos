@@ -539,6 +539,27 @@ class PdfReportRendererUnitTest {
             assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Weight 72,5 kg", "Well maybe");
         }
 
+        /** The place of a question can take the text of an old record that is no date. Then nothing has to be added. */
+        @ParameterizedTest
+        @ValueSource(strings = {"{written: 'seen'}", "{first: [{format: [{item: 'seen'}, 'yyyy/MM/dd']}, {written: 'seen'}]}", "{concat: ['Seen ', {written: 'seen'}]}",
+                "{if: [{missing: {item: 'seen'}}, {written: 'seen'}, {text: {item: 'seen'}}]}", "{if: [{answered: {written: 'seen'}}, {written: 'seen'}, 'none']}"})
+        void shouldCountText_thatIsNoValueOfTheQuestion(String value) throws Exception {
+            var form = sheet("{kind: 'text', value: " + value + ", x: 50, y: 700}");
+            assertThat(PrintedPdf.pages(print(form, Map.of("seen", "raw:spring 2020")))).singleElement().asString().contains("spring 2020");
+            assertThat(PrintedPdf.pages(print(form, Map.of("seen", "raw: \t")))).as("white space is no answer").hasSize(1);
+            assertThat(PrintedPdf.pages(print(form, Map.of("seen", "2020-03-04")))).as("the date itself has its place").hasSize(1);
+            // A database date without a day is nothing for an expression, so it did not reach the place.
+            assertThat(PrintedPdf.pages(print(form, Map.of("seen", "raw:0000-00-00")))).hasSize(2).last().asString().contains("Seen on 0000-00-00");
+        }
+
+        @Test
+        void shouldCountTick_forACodeAsItIsStored() throws Exception {
+            var form = sheet("{kind: 'mark', when: {eq: [{written: 'level'}, '9']}, x: 50, y: 700}, {kind: 'text', value: {map: [{written: 'level'}, {'8': 'Highest'}]}, x: 90, y: 700}");
+            assertThat(PrintedPdf.pages(print(form, Map.of("level", "raw:9")))).hasSize(1);
+            assertThat(PrintedPdf.pages(print(form, Map.of("level", "raw:8")))).singleElement().asString().contains("Highest");
+            assertThat(PrintedPdf.pages(print(form, Map.of("level", "raw:7")))).hasSize(2).last().asString().contains("Level 7");
+        }
+
         @Test
         void shouldNotTrustMark_beyondTheEdge() throws Exception {
             byte[] pdf = print(sheet("{kind: 'text', value: {item: 'name'}, x: 50, y: 851}, {kind: 'mark', when: {item: 'well'}, x: 700, y: 500}"), Map.of("name", "FAKE-Doe", "well", "true"));
@@ -995,6 +1016,28 @@ class PdfReportRendererUnitTest {
             assertThat(pages).last().asString().contains(REASON);
         }
 
+        /** The text of the answer is there, so an expression that shows only this text lacks nothing. */
+        @Test
+        void shouldPrintText_ofAnAnswerThatIsNoValue() throws Exception {
+            var form = report("sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'text', value: {written: 'weight'}, x: 50, y: 700}]}]");
+            form.unavailable.put(ReportRequest.stored("weight"), REASON);
+            assertThat(PrintedPdf.pages(print(form, Map.of("weight", "raw:72,5 kg")))).singleElement().asString().contains("72,5 kg").doesNotContain(WORDS);
+            assertThat(PrintedPdf.pages(print(form, Map.of()))).hasSize(2).first().asString().contains(WORDS);
+        }
+
+        /** One line for the list, not one for each of its questions as well. */
+        @Test
+        void shouldSayOnce_thatAListIsDamaged() throws Exception {
+            var form = report("sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'rows', from: {rows: 'drugs'}, step: -20, marks: [{kind: 'text', value: {item: 'drug'}, x: 50, y: 700}]}]}]");
+            form.unavailable.put(ReportRequest.stored("drugs"), REASON);
+            for (String question : List.of("drug", "dose")) form.remarks.put(new Cell(question, null), "FAKE damaged");
+            assertThat(PrintedPdf.pages(print(form, Map.of()))).last().asString().contains(REASON).doesNotContain("FAKE damaged");
+            var elsewhere = report("sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'text', value: {item: 'name'}, x: 50, y: 700}]}]");
+            elsewhere.unavailable.putAll(form.unavailable);
+            elsewhere.remarks.putAll(form.remarks);
+            assertThat(PrintedPdf.pages(print(elsewhere, Map.of()))).as("no place on the form asks for it").last().asString().contains("Drug FAKE damaged");
+        }
+
         @Test
         void shouldRefuse_whenACheckNeedsADamagedAnswer() {
             for (String condition : List.of("{gt: [{countRows: [{rows: 'drugs'}]}, 3]}", "{answered: {item: 'weight'}}")) {
@@ -1345,6 +1388,23 @@ class PdfReportRendererUnitTest {
             assertThat(PrintedPdf.pages(print(form, Map.of("older", "false")))).singleElement().asString().contains("\u2610 Box");
         }
 
+        /** The page can have shorter words for an option than the definition, and help that only a screen shows. */
+        @Test
+        void shouldUseTheWordsOfThePage_forAnOption() throws Exception {
+            var questions = "{level: {type: 'choice', text: 'Level', options: {'1': 'Low', '2': 'High', '3': 'Other'}, control: '%s', source: {choices: {'1': 'not much', '2': {text: 'page.much'}}}}}";
+            var body = "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a', body: [{kind: 'element', tag: 'p', attributes: {title: {text: 'page.help'}, 'aria-label': 'FAKE label'}, items: ['Level: ', {kind: 'field', item: 'level'}]}]}]}}}";
+            var locales = Map.of("en", Map.of("page.much", "very much", "page.help", "FAKE help"));
+            var radio = new ReportFixture(questions.formatted("radio"), body, Map.of(), folder, locales);
+            assertThat(PrintedPdf.pages(print(radio, Map.of("level", "2")))).singleElement().asString().contains("\u25cb not much", "\u25c9 very much", "\u25cb Other").doesNotContain("FAKE help", "FAKE label", "High");
+            var select = new ReportFixture(questions.formatted("select"), body, Map.of(), folder, locales);
+            for (var shown : Map.of("1", "Level: not much", "2", "Level: very much", "3", "Level: Other", "raw:9", "Level: 9").entrySet()) {
+                assertThat(PrintedPdf.pages(print(select, Map.of("level", shown.getKey())))).singleElement().asString().contains(shown.getValue());
+            }
+            // The list of all answers has the wording of the definition, as the export and the history.
+            var list = new ReportFixture(questions.formatted("select"), "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a'}]}}}", Map.of(), folder, locales);
+            assertThat(PrintedPdf.pages(print(list, Map.of("level", "2")))).singleElement().asString().contains("Level High");
+        }
+
         @Test
         void shouldListAnswer_thatAStyleHides() throws Exception {
             byte[] pdf = body("{kind: 'element', tag: 'p', classes: ['gone'], items: [{kind: 'field', item: 'name'}]}, {kind: 'field', item: 'weight'}",
@@ -1509,6 +1569,8 @@ class PdfReportRendererUnitTest {
         void shouldDisclosePoint_whenItsAnswerIsNoNumber() throws Exception {
             var form = plot(AXES + ", series: [{label: 'Height', points: [{x: 5, y: {number: {item: 'name'}}}]}]");
             assertThat(PrintedPdf.pages(print(form, Map.of("name", "about 40")))).last().asString().contains("Week 5, Height not usable here");
+            assertThat(PrintedPdf.pages(print(plot(AXES + ", series: [{label: 'Height', points: [{x: 5, y: {item: 'weight'}}]}]"), Map.of("weight", "raw:about 40")))).last().asString()
+                    .contains("Week 5, Height not usable here", "Weight about 40");
             assertThat(PrintedPdf.pages(print(form, Map.of()))).hasSize(1);
         }
 

@@ -132,11 +132,11 @@ final class ChartPlot {
     /** Whether every answer that a coordinate needs is recorded, though it may give no place on the chart, like the word "unknown" for a weight. */
     private boolean recorded(Located coordinate, ReportContext scope) {
         var answers = answers(coordinate);
-        return !answers.isEmpty() && answers.stream().allMatch(name -> scope.item(name) != null || scope.stored(name) != null);
+        return !answers.isEmpty() && answers.stream().allMatch(name -> scope.item(name) != null || scope.written(name) != null || scope.stored(name) != null);
     }
 
     private List<String> answers(Located coordinate) {
-        return values.expression(coordinate).references().stream().filter(reference -> reference.kind() == Kind.ITEM).map(Expression.Reference::name).toList();
+        return values.expression(coordinate).references().stream().filter(reference -> PrintedAnswers.ANSWERS.contains(reference.kind())).map(Expression.Reference::name).toList();
     }
 
     /** Position in the values of the axis, or null when the value is missing or beyond the axis. */

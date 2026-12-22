@@ -48,6 +48,8 @@ import java.util.stream.StreamSupport;
 final class PrintedAnswers {
     /** Sign where a mark sheet has no room for a remark. The words stand on the last page. */
     static final String REMARK = "\u2020";
+    /** References of an expression that show an answer. */
+    static final Set<Kind> ANSWERS = Set.copyOf(EnumSet.of(Kind.ITEM, Kind.WRITTEN, Kind.COLUMN));
 
     /**
      * An occurrence of a repeating group, or null for the single answers of the record.
@@ -144,7 +146,7 @@ final class PrintedAnswers {
     }
 
     private List<Question> reads(Expression expression) {
-        return expression.references().stream().filter(reference -> reference.kind() == Kind.ITEM || reference.kind() == Kind.COLUMN)
+        return expression.references().stream().filter(reference -> ANSWERS.contains(reference.kind()))
                 .map(reference -> plan.questions().get(reference.name())).filter(Objects::nonNull).distinct().toList();
     }
 
@@ -206,7 +208,7 @@ final class PrintedAnswers {
             Question question = plan.questions().get(linkId);
             if (question == null) return;
             for (Place place : places(question, row)) {
-                if (place.answer().state() != Answer.State.VALUE) continue;
+                if (!place.answer().isRecorded()) continue;
                 Set<Part> shown = this.parts.computeIfAbsent(key(place), key -> EnumSet.noneOf(Part.class));
                 shown.addAll(parts);
                 if (shown.containsAll(RepeatedAnswers.WHOLE)) add(place);
@@ -218,7 +220,7 @@ final class PrintedAnswers {
     void tick(JsonNode condition, Expression compiled, Row row) {
         if (reads(compiled).size() != 1 && !isForAll(condition)) return;
         for (String linkId : RepeatedAnswers.ofCondition(condition)) {
-            places(plan.questions().get(linkId), row).stream().filter(place -> place.answer().state() == Answer.State.VALUE).forEach(this::add);
+            places(plan.questions().get(linkId), row).stream().filter(place -> place.answer().isRecorded()).forEach(this::add);
         }
     }
 

@@ -146,12 +146,25 @@ public class ReportService {
         List<ReportRequest.Kept> undisplayed = record == null ? List.of() : record.undisplayed().stream().map(each -> kept(each, opening.language())).toList();
         FormPlan plan = opening.plan();
         try {
-            return renderer.render(new ReportRequest(plan, report.id(), selection, context.answers().answers(), context, undisplayed, unavailable(plan, context), remarks,
+            Map<String, String> unavailable = unavailable(plan, context);
+            if (record != null) unavailable.putAll(damaged(plan, record.unreadable(), opening.language()));
+            return renderer.render(new ReportRequest(plan, report.id(), selection, context.answers().answers(), context, undisplayed, unavailable, remarks,
                     unsaved, opening.language()));
         } catch (ReportRefused refused) {
             throw new FormRefusal(Code.REPORT, refused.getMessage(), refused.items().stream()
                     .map(item -> new Issue(item, null, messages.question(plan, opening.language(), item, 0), false)).toList());
         }
+    }
+
+    /** A list whose text is damaged has no rows, which a condition or a check must not take for "none". */
+    private Map<String, String> damaged(FormPlan plan, Set<String> questions, String language) {
+        var reasons = new HashMap<String, String>();
+        for (String item : questions) {
+            String group = plan.questions().get(item).group();
+            String place = group == null ? item : group;
+            reasons.computeIfAbsent(ReportRequest.stored(place), _ -> messages.question(plan, language, place, 0) + ": " + messages.engine(language, "value.damaged"));
+        }
+        return reasons;
     }
 
     /** Paper has no place for "press to read": an operation that waits for a command and was not run is unavailable as well. */

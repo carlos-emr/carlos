@@ -29,6 +29,7 @@ import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRequest;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
@@ -246,6 +247,8 @@ class RecordChoiceUnitTest {
         assertThat(opened.unavailable()).containsExactly("drug");
         site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, "1", null, null, null, "print", null));
         assertThat(site.printed.getLast().remarks().values()).containsOnly("The stored text cannot be read. It is listed with the other recorded values.");
+        // Under the name of the list, so that a condition of the paper does not take it for an empty one.
+        assertThat(site.printed.getLast().unavailable()).isEqualTo(Map.of(ReportRequest.stored("drugs"), "FAKE drugs: The stored text cannot be read. It is listed with the other recorded values."));
     }
 
     // The words of the program that a record comes from

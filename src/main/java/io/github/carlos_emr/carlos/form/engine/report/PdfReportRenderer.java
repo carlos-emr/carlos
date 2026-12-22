@@ -213,6 +213,8 @@ public class PdfReportRenderer implements ReportRenderer {
         printed.openRemarks().forEach((cell, words) -> {
             Question question = values.plan().questions().get(cell.item());
             if (elsewhere.contains(cell.item())) return;
+            // A list that cannot be read has one line for all its questions.
+            if (question.group() != null && cell.row() == null && values.context().unread().isAsked(ReportRequest.stored(question.group()))) return;
             Row row = cell.row() == null ? null : printed.rows(question.group()).stream().filter(own -> own.key().equals(cell.row())).findFirst().orElseThrow();
             // A remark about a question in every row has no single answer beside it.
             String text = question.group() != null && row == null ? "" : printed.places(question, row).stream().map(place -> values.shown(question, place.answer())).findFirst().orElse("");
@@ -274,7 +276,7 @@ public class PdfReportRenderer implements ReportRenderer {
     private static List<String> items(ReportValues values, String pointer) {
         var items = new LinkedHashSet<String>();
         values.plan().reports().expressions().forEach((key, expression) -> {
-            if (key.startsWith(pointer + "/")) expression.references().stream().filter(reference -> reference.kind() == Kind.ITEM || reference.kind() == Kind.COLUMN).map(reference -> reference.name()).sorted().forEach(items::add);
+            if (key.startsWith(pointer + "/")) expression.references().stream().filter(reference -> PrintedAnswers.ANSWERS.contains(reference.kind())).map(reference -> reference.name()).sorted().forEach(items::add);
         });
         return List.copyOf(items);
     }
