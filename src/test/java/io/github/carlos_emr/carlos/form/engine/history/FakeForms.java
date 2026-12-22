@@ -143,10 +143,24 @@ public final class FakeForms implements FormCatalog, RecordDirectory, FormBacken
     /** {@code source} is null for a generic form. */
     public FormPlan install(String id, String source, Registration.Access access, Registration.Entry... entries) {
         FormPlan plan = plan(id, "m-" + id, source, access, entries);
-        active.put(id, plan);
-        releases.put(plan.manifest(), plan);
+        activate(plan);
         if (source != null) granted.put(plan.manifest(), Set.of(source));
         return plan;
+    }
+
+    /** A form that is continued rather than repeated. */
+    public void continued(String id) {
+        activate(plan(id, "m-" + id, null, FREE, true, null, entry(id, "FAKE " + id, true, 10)));
+    }
+
+    /** A form whose records can be attached with this report. */
+    public void attachable(String id, String report) {
+        activate(plan(id, "m-" + id, null, FREE, false, report, entry(id, "FAKE " + id, true, 10)));
+    }
+
+    private void activate(FormPlan plan) {
+        active.put(plan.id(), plan);
+        releases.put(plan.manifest(), plan);
     }
 
     public static Registration.Entry entry(String id, String label, boolean offerNew, int order) {
@@ -154,8 +168,13 @@ public final class FakeForms implements FormCatalog, RecordDirectory, FormBacken
     }
 
     public static FormPlan plan(String id, String manifest, String source, Registration.Access access, Registration.Entry... entries) {
+        return plan(id, manifest, source, access, false, null, entries);
+    }
+
+    private static FormPlan plan(String id, String manifest, String source, Registration.Access access, boolean continued,
+                                 String attachable, Registration.Entry... entries) {
         Registration registration = new Registration(Map.of("en", "FAKE " + id), List.of(entries), Set.of(id + "-alias"), Set.of(), List.of(), Map.of(),
-                800, 600, access, false, List.of(), source == null ? Set.of() : Set.of(source), null, null, null);
+                800, 600, access, continued, List.of(), source == null ? Set.of() : Set.of(source), null, attachable, null);
         Storage storage = new Storage(source == null ? Storage.Backend.GENERIC : Storage.Backend.MAPPED, source, null, Map.of(), Map.of(), Map.of(),
                 List.of(), false);
         return new FormPlan(id, "1", "1.0.0", "1.0.0", "FAKE " + id, "en", null, manifest, Map.of(), Map.of(), List.of(), null, Map.of(), registration,

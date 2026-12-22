@@ -276,15 +276,9 @@ public class ChartHistory implements FormHistory {
         /** In order, with the newest record of each form marked. */
         private List<HistoryEntry> records() {
             Set<String> seen = new HashSet<>();
-            return found.values().stream().sorted(NEWEST_FIRST).map(entry -> !seen.add(group(entry)) ? entry
+            return found.values().stream().sorted(NEWEST_FIRST).map(entry -> !seen.add(entry.form()) ? entry
                     : new HistoryEntry(entry.ref(), entry.demographicNo(), entry.formId(), entry.label(), entry.created(), entry.edited(), entry.author(),
                             true, entry.complete(), entry.problem(), entry.url())).toList();
-        }
-
-        /** Records that a clinician knows as one form. */
-        private static String group(HistoryEntry entry) {
-            return entry.formId() != null ? entry.formId()
-                    : entry.problem() != null && entry.problem().formId() != null ? entry.problem().formId() : entry.ref().source();
         }
 
         private List<ChartForms.Offer> offers() {
@@ -301,7 +295,7 @@ public class ChartHistory implements FormHistory {
                     Registration.Menu menu = row != null ? new Registration.Menu(row.order() > 0, row.order()) : entry.menuByProvince().getOrDefault(here, entry.menu());
                     if (menu != null && !menu.offerNew()) continue;
                     entries.add(new ChartForms.Offer(plan.id(), entry.id(), row != null ? row.name() : entry.label(), menu == null ? 0 : menu.order(),
-                            "/form/native?form=" + encoded(plan.id()) + "&entry=" + encoded(entry.id()) + "&demographic_no=" + demographicNo + "&formId=0"));
+                            "/form/native?form=" + encoded(plan.id()) + "&entry=" + encoded(entry.id()) + "&demographic_no=" + demographicNo + "&formId=new"));
                 }
                 HandlerProblem problem = entries.isEmpty() ? null : availability.toStart(plan.id()).problem();
                 if (problem == null) offers.addAll(entries);
