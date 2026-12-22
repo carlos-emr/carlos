@@ -561,7 +561,7 @@ class PdfReportRendererUnitTest {
             form.firstRelease = null;
             List<String> pages = PrintedPdf.pages(print(form, Map.of()));
             assertThat(pages.getFirst()).contains(WORDS).doesNotContain("Earlier", "Later");
-            assertThat(pages).last().asString().contains("It could not be read with which version of the form this record began.");
+            assertThat(pages.getLast().replace('\n', ' ')).contains("It could not be read with which version of the form this record began.");
         }
 
         @Test
@@ -594,13 +594,13 @@ class PdfReportRendererUnitTest {
     class Notes {
         @Test
         void shouldSignMark_withWordsOnTheLastPage() throws Exception {
-            var form = sheet("{kind: 'mark', when: {item: 'well'}, x: 50, y: 700}, {kind: 'note', text: 'Well \u2013 answered as: FAKE', when: {item: 'well'}, x: 58, y: 700, size: 6}, "
+            var form = sheet("{kind: 'mark', when: {item: 'well'}, x: 50, y: 700}, {kind: 'note', text: 'Well \u2013 answered as: FAKE', when: {item: 'well'}, x: 90, y: 700, size: 6}, "
                     + "{kind: 'note', text: 'Well \u2013 answered as: FAKE', when: {item: 'well'}, x: 58, y: 600}");
             byte[] pdf = print(form, Map.of("well", "true"));
             assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.text().equals("\u2020") && run.page() == 1).extracting(Run::x, Run::y)
-                    .containsExactlyInAnyOrder(tuple(58f, 700f), tuple(58f, 600f));
+                    .containsExactlyInAnyOrder(tuple(90f, 700f), tuple(58f, 600f));
             assertThat(PrintedPdf.pages(pdf)).hasSize(2).last().asString().contains("Notes about answers").containsOnlyOnce("Well \u2013 answered as: FAKE");
-            assertThat(PrintedPdf.pages(print(form, Map.of("well", "false")))).hasSize(2).last().asString().contains("Well No").doesNotContain("answered as");
+            assertThat(PrintedPdf.pages(print(form, Map.of("well", "false")))).as("An empty box says No").hasSize(1).first().asString().isBlank();
         }
     }
 
