@@ -284,6 +284,10 @@
                             entry.uploaded = true;
                             entry.statusText = "Uploaded (" + String(item.name || entry.file.name) + ")";
                             msgUEl.textContent = String(item.name || entry.file.name);
+                            if (item.warning) {
+                                entry.statusText += ". " + String(item.warning);
+                                msgEl.textContent = String(item.warning);
+                            }
                         }
                     } else {
                         entry.statusText = MSG_UPLOAD_FAILED;

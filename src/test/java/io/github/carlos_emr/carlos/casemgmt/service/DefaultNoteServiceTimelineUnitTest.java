@@ -128,7 +128,7 @@ class DefaultNoteServiceTimelineUnitTest extends CarlosUnitTestBase {
         try (var settings = mockStatic(CarlosProperties.class); var patientForms = mockStatic(EctFormData.class);
                 var eformData = mockStatic(EFormUtil.class)) {
             settings.when(CarlosProperties::getInstance).thenReturn(config);
-            patientForms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(PATIENT))
+            patientForms.when(() -> EctFormData.getGroupedPatientFormsFromAllTables(user, PATIENT))
                     .thenAnswer(call -> new ArrayList<>(forms));
             eformData.when(() -> EFormUtil.listPatientEFormsNoData(user, "101"))
                     .thenAnswer(call -> new ArrayList<>(eforms));

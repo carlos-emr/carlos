@@ -34,12 +34,6 @@ public record Question(String linkId, Type type, String text, String page, Strin
         options = List.copyOf(options);
     }
 
-    /** Questionnaire item type. */
-    public enum Type { BOOLEAN, STRING, TEXT, DATE, DECIMAL, CHOICE }
-
-    /** One coded answer. The code is stored. */
-    public record Option(String system, String code, String display) { }
-
     /** Type of the answer in expressions. A text column that normally holds a number or a date is read as one. */
     public ValueType valueType() {
         return switch (type) {
@@ -47,7 +41,14 @@ public record Question(String linkId, Type type, String text, String page, Strin
             case DATE -> ValueType.DATE;
             case DECIMAL -> ValueType.DECIMAL;
             case CHOICE -> ValueType.TEXT;
-            case STRING, TEXT -> control.source().has("number") ? ValueType.DECIMAL : control.source().has("date") ? ValueType.DATE : ValueType.TEXT;
+            case STRING, TEXT -> control.source().has("number") ? ValueType.DECIMAL
+                    : control.source().has("date") ? ValueType.DATE : ValueType.TEXT;
         };
     }
+
+    /** Questionnaire item type. */
+    public enum Type { BOOLEAN, STRING, TEXT, DATE, DECIMAL, CHOICE }
+
+    /** One coded answer. The code is stored. */
+    public record Option(String system, String code, String display) { }
 }

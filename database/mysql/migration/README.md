@@ -119,8 +119,8 @@ migration/
            V1.0.59.83__appointment_search.sql
            V1.0.59.84__widen_patient_alert.sql
            V1.0.59.85__mobile_authorizations.sql
-           V1.0.59.90__native_form_ledger.sql
-           V1.0.59.92__preserve_optional_invoice_history.sql
+           V1.0.59.100__native_form_ledger.sql
+           V1.0.59.102__preserve_optional_invoice_history.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -137,7 +137,9 @@ migration/
            V1.0.59.87__cms_and_dhdr_pcoi_foundation.sql
            V1.0.59.88__hrm_sftp_transport_and_audit.sql
            V1.0.59.89__olis_integration_and_audit.sql
-           V1.0.59.91__preserve_labreq07_order_fields.sql
+           V1.0.59.90__smart_ereferral_econsult_foundation.sql
+           V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
+           V1.0.59.101__preserve_labreq07_order_fields.sql
            V1.0.59.103__preserve_antenatal_2020_history.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
@@ -203,8 +205,8 @@ archive copy) becomes TEXT in `common/V1.0.59.84` (#6264, first numbered `V1.0.5
 It was renumbered from the unpublished `V1.0.59.84` after #6264. #7219 shares this migration.
 Ontario uses `V1.0.59.86` and `V1.0.59.87` for ONE ID, CMS and DHDR. Ontario
 scripts also include HRM transport and audit at `V1.0.59.88` and OLIS integration
-and audit at `V1.0.59.89`. The four unreleased native form migrations follow
-these changes. Discard and rebuild disposable
+and audit at `V1.0.59.89`. eReferral uses `V1.0.59.90` and `V1.0.59.91`. The
+four unreleased native form migrations start at `V1.0.59.100`. Discard and rebuild disposable
 trial databases that used the earlier draft numbering. Never repair a live
 migration history to accept a different script at an existing version.
 
@@ -231,7 +233,7 @@ See [OSCAR history and recovery](../../../docs/native-forms/import-validation.md
 Run the isolated regression with
 `python3 scripts/test-native-form-history-migrations.py` on a disposable local server.
 
-The next available version is `V1.0.59.94`.
+The next available version is `V1.0.59.104`.
 
 Verify a backup before upgrading. Keep the service stopped if the conversion fails.
 Check `sudo carlos-ctl db-info`, fix the cause and confirm that only the failed
