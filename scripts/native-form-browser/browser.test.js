@@ -1774,6 +1774,7 @@ describe('printing and reports', () => {
         assert.equal(await shown('.nf-print-note'), 1, 'paper says that answers are not saved');
         assert.match(await page.locator('.nf-print-copy').last().textContent(), /line 11/);
         assert.equal(await field(page, 'summary').isVisible(), false);
+        assert.deepEqual(await page.locator('textarea').evaluateAll(areas => [...new Set(areas.map(area => getComputedStyle(area).resize))]), ['none']);
         const pdf = await page.pdf({preferCSSPageSize: true});
         assert.ok(pdf.subarray(0, 4).toString() === '%PDF');
     });
