@@ -148,3 +148,5 @@ common/V1.0.59.85__mobile_authorizations.sql
 on/V1.0.59.86__oneid_identity_and_gateway_foundation.sql
 on/V1.0.59.87__cms_and_dhdr_pcoi_foundation.sql
 on/V1.0.59.88__hrm_sftp_transport_and_audit.sql
+on/V1.0.59.89__olis_integration_and_audit.sql
+on/V1.0.59.90__smart_ereferral_econsult_foundation.sql

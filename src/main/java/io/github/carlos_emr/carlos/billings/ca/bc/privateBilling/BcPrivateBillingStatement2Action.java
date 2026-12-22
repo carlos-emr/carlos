@@ -138,6 +138,9 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
         List<BcPrivateBillingSummary> rawSummaries = statementRepository.findUnpaidSummaries(normalizedProviderId);
         List<BcPrivateBillingSummary> enrichedSummaries = new ArrayList<>(rawSummaries.size());
         for (BcPrivateBillingSummary summary : rawSummaries) {
+            if (!securityInfoManager.isAllowedAccessToPatientRecord(loggedInInfo, summary.demographicNo())) {
+                continue;
+            }
             String providerName = resolveProviderDisplayName(summary.providerNo(), providerNames);
             enrichedSummaries.add(new BcPrivateBillingSummary(
                     summary.demographicNo(),
@@ -216,7 +219,8 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
                         item.received()));
             }
 
-            BcPrivateBillingRecipient recipient = resolveRecipient(ref.recipientId(), demographic);
+            BcPrivateBillingRecipient recipient =
+                    resolveRecipient(ref.recipientId(), ref.demographicNumber(), demographic);
             BcPrivateBillingTotals totals = BcPrivateBillingTotals.fromLineItems(enrichedItems);
 
             String payeeProviderNo = !primaryProviderNo.isEmpty()
@@ -360,10 +364,11 @@ public class BcPrivateBillingStatement2Action extends ActionSupport {
         }
     }
 
-    private BcPrivateBillingRecipient resolveRecipient(String recipientId, Demographic demographic) {
+    private BcPrivateBillingRecipient resolveRecipient(
+            String recipientId, int demographicNumber, Demographic demographic) {
         if (recipientId != null && !recipientId.isBlank()) {
             Optional<BcPrivateBillingRecipient> found =
-                    statementRepository.findRecipientById(Integer.parseInt(recipientId));
+                    statementRepository.findRecipientById(Integer.parseInt(recipientId), demographicNumber);
             if (found.isPresent()) {
                 return found.get();
             }

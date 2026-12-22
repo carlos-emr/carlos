@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The age and sex eligibility of the prevention reminders (issue #5279 section 9), as prevention.drl DOCUMENTS it.
  *

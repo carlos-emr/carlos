@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Shared, verified Flyway distribution for schema and OSCAR reference CI.
 set -euo pipefail
 destination="${1:?usage: fetch-flyway.sh DESTINATION [ARCHIVE]}"

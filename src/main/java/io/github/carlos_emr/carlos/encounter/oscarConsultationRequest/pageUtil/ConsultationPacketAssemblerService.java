@@ -275,17 +275,21 @@ public class ConsultationPacketAssemblerService {
     }
 
     /**
-     * Resolves {@code reqId} from request attribute, overriding with request parameter ONLY
-     * when the parameter is non-null and non-blank (so blank parameters never shadow a
-     * server-set attribute).
+     * Resolves {@code reqId} with fail-closed anti-IDOR precedence: server-set request
+     * attribute takes precedence over client parameters, and a non-blank mismatch between
+     * attribute and parameter is rejected with {@link SecurityException}.
      */
     static String resolveRequestId(HttpServletRequest request) {
-        String param = request.getParameter("reqId");
-        if (param != null && !param.isBlank()) {
-            return param.trim();
-        }
         Object attr = request.getAttribute("reqId");
-        return attr == null ? null : attr.toString().trim();
+        String attrVal = attr == null ? null : attr.toString().trim();
+        String param = request.getParameter("reqId");
+        String paramVal = param == null ? null : param.trim();
+        boolean hasAttr = attrVal != null && !attrVal.isEmpty();
+        boolean hasParam = paramVal != null && !paramVal.isEmpty();
+        if (hasAttr && hasParam && !attrVal.equals(paramVal)) {
+            throw new SecurityException("Conflicting consultation request identifier");
+        }
+        return hasAttr ? attrVal : (hasParam ? paramVal : null);
     }
 
     private static Integer parseConsultationRequestId(String raw) {
@@ -363,8 +367,7 @@ public class ConsultationPacketAssemblerService {
             File validatedFile;
             try {
                 validatedFileName = PathValidationUtils.validatePathComponent(doc.getFileName(), "document filename");
-                validatedFile = PathValidationUtils.validateExistingPath(
-                        new File(verifiedDocDir, validatedFileName), verifiedDocDir);
+                validatedFile = PathValidationUtils.validatePath(validatedFileName, verifiedDocDir);
             } catch (SecurityException | IllegalArgumentException e) {
                 throw new IOException("Attached document path failed validation");
             }
@@ -389,11 +392,15 @@ public class ConsultationPacketAssemblerService {
         if (configured == null || configured.isBlank()) {
             throw new IOException("DOCUMENT_DIR is not configured");
         }
-        File dir = new File(configured.trim());
-        if (!dir.isDirectory()) {
-            throw new IOException("Configured DOCUMENT_DIR does not exist or is not a directory");
+        try {
+            File dir = PathValidationUtils.resolveConfiguredDirectory(configured, "DOCUMENT_DIR");
+            if (!dir.isDirectory()) {
+                throw new IOException("Configured DOCUMENT_DIR does not exist or is not a directory");
+            }
+            return dir;
+        } catch (SecurityException e) {
+            throw new IOException("Configured DOCUMENT_DIR is invalid", e);
         }
-        return dir;
     }
 
     private void appendAttachedLabs(

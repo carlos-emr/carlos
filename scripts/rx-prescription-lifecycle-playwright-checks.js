@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * rx-prescription-lifecycle — one drug through the Rx module the way a prescriber handles it:
  * allergy warning, write, print, change the dose, stop.

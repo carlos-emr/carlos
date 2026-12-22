@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/commn/model/EmailAttachment.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 44,
+    "lines": 79.55,
+    "instructions": 82.24,
+    "branches": 100.0,
+    "sourceBlob": "d57636de49a3d7ea44e0aab90245700346a32420"
+  },
+  "evidenceSha256": "41181b479bd0e6a367233c0f58a81c9e247dff75fe67000f13265c2d5f511b7c"
+}

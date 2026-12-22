@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/login/OAuthData.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 20,
+    "lines": 80.0,
+    "instructions": 82.35,
+    "branches": 100.0,
+    "sourceBlob": "69f2c381598d1cacd4616b2a9ee2ea883b818464"
+  },
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
+}

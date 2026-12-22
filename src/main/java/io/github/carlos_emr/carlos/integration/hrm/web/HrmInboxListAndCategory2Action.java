@@ -25,6 +25,7 @@ package io.github.carlos_emr.carlos.integration.hrm.web;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportAccess;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMCategoryDao;
 import io.github.carlos_emr.carlos.hospitalReportManager.dao.HRMDocumentDao;
@@ -228,22 +229,35 @@ public class HrmInboxListAndCategory2Action extends ActionSupport {
             return NONE;
         }
 
-        if (!HRMReportAccess.mayReadReport(
-                securityInfoManager, hrmDocumentToDemographicDao, loggedInInfo, hrmDocumentId)) {
-            // Return the same 200 {} response as a missing document to avoid a locked-patient existence oracle.
-            writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
-            return NONE;
-        }
-
-        HRMDocument doc = hrmDocumentDao.find(hrmDocumentId.intValue());
+        io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService mutationService =
+                optionalBean(io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationService.class);
         HRMCategory category = hrmCategoryDao.find(categoryId.intValue());
-        if (doc == null || category == null) {
+        if (category == null) {
             writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
             return NONE;
         }
-
-        doc.setHrmCategoryId(category.getId());
-        hrmDocumentDao.merge(doc);
+        if (mutationService != null) {
+            io.github.carlos_emr.carlos.hospitalReportManager.service.HrmReportMutationOutcome outcome =
+                    mutationService.updateCategory(loggedInInfo, String.valueOf(hrmDocumentId), String.valueOf(categoryId));
+            if (outcome == null || !outcome.success()) {
+                // Return the same 200 {} response as a missing document to avoid a locked-patient existence oracle.
+                writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
+                return NONE;
+            }
+        } else {
+            if (!HRMReportAccess.mayReadReport(
+                    securityInfoManager, hrmDocumentToDemographicDao, loggedInInfo, hrmDocumentId)) {
+                writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
+                return NONE;
+            }
+            HRMDocument doc = hrmDocumentDao.find(hrmDocumentId.intValue());
+            if (doc == null) {
+                writeJson(response, HttpServletResponse.SC_OK, JSON.createObjectNode());
+                return NONE;
+            }
+            doc.setHrmCategoryId(category.getId());
+            hrmDocumentDao.merge(doc);
+        }
 
         LogAction.addLogSynchronous(
                 loggedInInfo,
@@ -755,6 +769,9 @@ public class HrmInboxListAndCategory2Action extends ActionSupport {
         writeJson(response, status, node);
     }
 
+    @SuppressFBWarnings(
+            value = "XSS_SERVLET",
+            justification = "response is application/json serialized by Jackson ObjectMapper, not an HTML XSS sink")
     private static void writeJson(HttpServletResponse response, int status, ObjectNode body) throws IOException {
         response.setStatus(status);
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());

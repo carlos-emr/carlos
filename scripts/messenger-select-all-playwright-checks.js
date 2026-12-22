@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Msg > search owned subjects > Select All > Read, or Archive > Archived >
 // Select All > Unarchive. Fixtures are self-deliveries, never messages to people.
 const h=require('./lib/playwright-harness');

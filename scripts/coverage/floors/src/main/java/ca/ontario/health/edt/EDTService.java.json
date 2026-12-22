@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/ca/ontario/health/edt/EDTService.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 17,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 100.0,
+    "sourceBlob": "50d5d320ada2819051e94728ba8dd2e4135c72ba"
+  },
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
+}

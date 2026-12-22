@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // rx-represcribe-long-term: the Rx page's "Represcribe Long Term Meds" link (#cmdRePrescribe, SearchDrug3.jsp).
 // It posts rx/rePrescribe2 method=repcbAllLongTerm, which stages a copy of each of the patient's current long-term
 // drugs; Save Only (rx/WriteScript updateSaveAllDrugs) stores the copies and archives each original as

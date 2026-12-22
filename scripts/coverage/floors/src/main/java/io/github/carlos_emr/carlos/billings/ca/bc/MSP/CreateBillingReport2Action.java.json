@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/MSP/CreateBillingReport2Action.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 263,
+    "lines": 60.0,
+    "instructions": 49.3801652892562,
+    "branches": 28.75,
+    "sourceBlob": "d5e4ee2ace1867261da43c8ab2b4ecd6d058be46"
+  },
+  "evidenceSha256": "41181b479bd0e6a367233c0f58a81c9e247dff75fe67000f13265c2d5f511b7c"
+}

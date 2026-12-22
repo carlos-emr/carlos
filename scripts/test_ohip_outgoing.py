@@ -1,5 +1,5 @@
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Run from the repository with python3 scripts/test_ohip_outgoing.py."""
 import json
 from pathlib import Path

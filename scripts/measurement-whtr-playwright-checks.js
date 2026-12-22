@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Issue #5152 / PR #5153: the measurement-entry popup converts a waist typed in inches to cm on
 // double click and calculates the waist-to-height ratio (WHtR) from WAIS and HT.
 //

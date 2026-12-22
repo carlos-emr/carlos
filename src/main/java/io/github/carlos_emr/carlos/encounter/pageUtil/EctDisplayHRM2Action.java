@@ -95,12 +95,15 @@ public class EctDisplayHRM2Action extends EctDisplayAction {
      */
     @Override
     public boolean getInfo(EctSessionBean bean, HttpServletRequest request, NavBarDisplayDAO dao) {
+        if (request == null) {
+            return true;
+        }
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
         if (!securityInfoManager.hasPrivilege(loggedInInfo, "_hrm", "r", null)) {
             return true;
         }
 
-        String safeContextPath = safeUrlPathPrefix(request != null ? request.getContextPath() : null);
+        String safeContextPath = safeUrlPathPrefix(request.getContextPath());
         String demographicNo = bean != null ? bean.demographicNo : null;
         String safeDemo = isPositiveAsciiDigits(demographicNo) ? demographicNo : "";
 

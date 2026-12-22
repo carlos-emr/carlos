@@ -1,0 +1,15 @@
+{
+  "cleanBaseSha": "01d94e4ffd22039420d3772879011042eefddb1a",
+  "cleanBaseManifestSha256": "21fa55ae91ee2ff589cea39d1580064201ef733cf233d0923a69a3b87ca7d6f7",
+  "seals": [
+    {
+      "stem": "batch-11a"
+    },
+    {
+      "stem": "batch-11b"
+    },
+    {
+      "stem": "batch-11c"
+    }
+  ]
+}

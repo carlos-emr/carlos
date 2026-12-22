@@ -23,8 +23,9 @@ LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.co
 SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
 # Declarations added after 2026.08.0-beta11 shipped carlos-emr-site-http.conf.
 ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
+SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
 # Every http-level file the package installs in /etc/nginx/conf.d.
-HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP)
+HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP)
 
 # The zones carlos-emr-limits.conf declared in the last published release
 # (2026.08.0-beta10). The file is a conffile: an operator who edited it keeps
@@ -127,6 +128,7 @@ class TestWsRateLimits(unittest.TestCase):
         # nginx uses the last of two maps for one variable: the new file must be
         # read after a kept limits file that still carries a stale copy.
         self.assertGreater(SITE_HTTP.name, LIMITS.name)
+        self.assertGreater(SMART_HTTP.name, SITE_HTTP.name)
 
     def test_issue_4429_routes_are_throttled(self):
         for path in (

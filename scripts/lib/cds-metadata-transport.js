@@ -1,7 +1,7 @@
 /*
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
- * SPDX-License-Identifier: GPL-3.0-or-later
- * Distributed under the GNU General Public License, version 3 or any later version.
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Distributed under the GNU Affero General Public License, version 3 or any later version.
  */
 'use strict';
 

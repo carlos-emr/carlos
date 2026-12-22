@@ -260,100 +260,182 @@ public class HrmIngestionPipelineService {
         template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         template.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
 
-        CommittedPersistence result = template.execute(status -> {
-            // Case A: Exact duplicate (full-document MD5 match).
-            List<Integer> exactMatches = hrmDocumentDao.findByHash(digests.fullReportMd5());
-            if (exactMatches != null && !exactMatches.isEmpty()) {
-                Integer existingId = exactMatches.get(0);
-                HRMDocument existing = hrmDocumentDao.findForUpdate(existingId.intValue());
-                if (existing != null) {
-                    int currentCount = existing.getNumDuplicatesReceived() == null
-                            ? 0 : existing.getNumDuplicatesReceived().intValue();
-                    existing.setNumDuplicatesReceived(Integer.valueOf(currentCount + 1));
-                    hrmDocumentDao.merge(existing);
-                    return new CommittedPersistence(Outcome.DUPLICATE_EXACT, existingId);
-                }
-            }
-
-            // Case B: Same clinical report addressed to another clinic recipient (transaction-free MD5 match).
-            List<HRMDocument> txFreeMatches = hrmDocumentDao.findByTransactionFreeHash(digests.transactionFreeMd5());
-            if (txFreeMatches != null && !txFreeMatches.isEmpty()) {
-                HRMDocument existing = txFreeMatches.get(0);
-                Integer existingId = existing.getId();
-                boolean routed = hrmRoutingService.deliverToProviders(existingId, report);
-                if (!routed) {
-                    recordUnmatchedRecipient(existing, report);
-                }
-                return new CommittedPersistence(Outcome.ROUTED_EXISTING, existingId);
-            }
-
-            // Case C: Same report with changed demographics (demographic-free MD5 match).
-            Integer parentReportId = resolveParentReportId(report, digests);
-
-            // Durable atomic write to DOCUMENT_DIR immediately prior to persisting the new HRMDocument row.
-            File storedFile;
-            try {
-                storedFile = storageHelper.writeValidatedXmlAtomically(decryptedXmlBytes);
-            } catch (IOException e) {
-                throw new UncheckedIOException(e);
-            }
-            writtenFileRef.set(storedFile);
-
-            Date now = Date.from(clock.instant());
-            HRMDocument document = buildDocumentEntity(report, digests, storedFile.getName(), parentReportId, now);
-            hrmDocumentDao.persist(document);
-            hrmDocumentDao.flush();
-
-            Integer documentId = document.getId();
-            hrmRoutingService.persistSubClasses(documentId, report);
-
-            Demographic matchedDemo = hrmRoutingService.matchDemographic(report);
-            if (matchedDemo != null && matchedDemo.getDemographicNo() != null) {
-                HRMDocumentToDemographic link = new HRMDocumentToDemographic();
-                link.setHrmDocumentId(documentId);
-                link.setDemographicNo(matchedDemo.getDemographicNo());
-                link.setTimeAssigned(now);
-                hrmDocumentToDemographicDao.persist(link);
-            }
-
-            boolean routed = hrmRoutingService.deliverToProviders(documentId, report);
-            if (routed) {
-                List<HRMDocumentToProvider> routes = hrmDocumentToProviderDao.findByHrmDocumentId(documentId);
-                if (routes != null) {
-                    for (HRMDocumentToProvider route : routes) {
-                        if (route != null
-                                && route.getProviderNo() != null
-                                && !UNCLAIMED_PROVIDER_NO.equals(route.getProviderNo())) {
-                            document.setRecipientProviderNo(truncate(route.getProviderNo(), 25));
-                            hrmDocumentDao.merge(document);
-                            break;
-                        }
-                    }
-                }
-            } else {
-                recordUnmatchedRecipient(document, report);
-                List<HRMDocumentToProvider> existingRoutes = hrmDocumentToProviderDao.findByHrmDocumentId(documentId);
-                if (existingRoutes == null || existingRoutes.isEmpty()) {
-                    HRMDocumentToProvider unclaimed = new HRMDocumentToProvider();
-                    unclaimed.setHrmDocumentId(documentId);
-                    unclaimed.setProviderNo(UNCLAIMED_PROVIDER_NO);
-                    unclaimed.setSignedOff(Integer.valueOf(0));
-                    unclaimed.setViewed(Integer.valueOf(0));
-                    unclaimed.setMrpDemographicNo(null);
-                    hrmDocumentToProviderDao.persist(unclaimed);
-                }
-            }
-
-            return new CommittedPersistence(Outcome.INGESTED, documentId);
-        });
-
-        if (result == null) {
-            throw new IllegalStateException("HRM persistence transaction returned null outcome");
-        }
-        return result;
+        return java.util.Objects.requireNonNull(
+                template.execute(status -> persistWithinTransaction(report, decryptedXmlBytes, digests, writtenFileRef)),
+                "HRM persistence transaction returned null outcome");
     }
 
-    private Integer resolveParentReportId(HRMReport report, HrmReportDigests digests) {
+    private CommittedPersistence persistWithinTransaction(
+            HRMReport report,
+            byte[] decryptedXmlBytes,
+            HrmReportDigests digests,
+            AtomicReference<File> writtenFileRef) {
+        // Case A: Exact duplicate (full-document MD5 match).
+        CommittedPersistence exactDuplicate = handleExactDuplicateIfPresent(digests);
+        if (exactDuplicate != null) {
+            return exactDuplicate;
+        }
+
+        // Case B: Same clinical report addressed to another clinic recipient (transaction-free MD5 match).
+        CommittedPersistence routedExisting = handleTransactionFreeDuplicateIfPresent(report, digests);
+        if (routedExisting != null) {
+            return routedExisting;
+        }
+
+        // Resolve patient demographic before version-chain lookup so parent matching is patient-scoped.
+        Demographic matchedDemo = hrmRoutingService.matchDemographic(report);
+        Integer parentReportId = resolveParentReportId(report, digests, matchedDemo);
+
+        // Durable atomic write to DOCUMENT_DIR immediately prior to persisting the new HRMDocument row.
+        File storedFile;
+        try {
+            storedFile = storageHelper.writeValidatedXmlAtomically(decryptedXmlBytes);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        writtenFileRef.set(storedFile);
+
+        Date now = Date.from(clock.instant());
+        HRMDocument document = buildDocumentEntity(report, digests, storedFile.getName(), parentReportId, now);
+        hrmDocumentDao.persist(document);
+        hrmDocumentDao.flush();
+
+        Integer documentId = document.getId();
+        hrmRoutingService.persistSubClasses(documentId, report);
+        linkMatchedDemographic(documentId, parentReportId, matchedDemo, now);
+        deliverAndRecordRecipient(document, documentId, report);
+
+        if (parentReportId != null) {
+            reopenParentForUnsignedReview(parentReportId, report);
+        }
+
+        return new CommittedPersistence(Outcome.INGESTED, documentId);
+    }
+
+    private CommittedPersistence handleExactDuplicateIfPresent(HrmReportDigests digests) {
+        List<Integer> exactMatches = hrmDocumentDao.findByHash(digests.fullReportMd5());
+        if (exactMatches == null || exactMatches.isEmpty()) {
+            return null;
+        }
+        Integer existingId = exactMatches.get(0);
+        HRMDocument existing = hrmDocumentDao.findForUpdate(existingId.intValue());
+        if (existing == null) {
+            return null;
+        }
+        int currentCount = existing.getNumDuplicatesReceived() == null
+                ? 0 : existing.getNumDuplicatesReceived().intValue();
+        existing.setNumDuplicatesReceived(Integer.valueOf(currentCount + 1));
+        hrmDocumentDao.merge(existing);
+        return new CommittedPersistence(Outcome.DUPLICATE_EXACT, existingId);
+    }
+
+    private CommittedPersistence handleTransactionFreeDuplicateIfPresent(
+            HRMReport report, HrmReportDigests digests) {
+        List<HRMDocument> txFreeMatches = hrmDocumentDao.findByTransactionFreeHash(digests.transactionFreeMd5());
+        if (txFreeMatches == null || txFreeMatches.isEmpty()) {
+            return null;
+        }
+        HRMDocument existing = txFreeMatches.get(0);
+        Integer existingId = existing.getId();
+        boolean routed = hrmRoutingService.deliverToProviders(existingId, report);
+        // When the matched report is an amended child version, also route the new recipient on
+        // the root document so the report appears in the second recipient's root-grouped inbox.
+        Integer rootId = rootIdOf(existing);
+        if (rootId != null && !rootId.equals(existingId)) {
+            boolean rootRouted = hrmRoutingService.deliverToProviders(rootId, report);
+            routed = routed || rootRouted;
+        }
+        if (!routed) {
+            recordUnmatchedRecipient(existing, report);
+        }
+        return new CommittedPersistence(Outcome.ROUTED_EXISTING, existingId);
+    }
+
+    private void linkMatchedDemographic(
+            Integer documentId, Integer parentReportId, Demographic matchedDemo, Date now) {
+        if (matchedDemo == null || matchedDemo.getDemographicNo() == null) {
+            return;
+        }
+        Integer demoNo = matchedDemo.getDemographicNo();
+        HRMDocumentToDemographic link = new HRMDocumentToDemographic();
+        link.setHrmDocumentId(documentId);
+        link.setDemographicNo(demoNo);
+        link.setTimeAssigned(now);
+        hrmDocumentToDemographicDao.persist(link);
+
+        // If this is a corrected-demographic child and the root report is still unmatched,
+        // propagate the patient link to the root so it surfaces matched in the inbox.
+        if (parentReportId != null && !parentReportId.equals(documentId)) {
+            List<HRMDocumentToDemographic> rootLinks =
+                    hrmDocumentToDemographicDao.findByHrmDocumentId(parentReportId);
+            if (rootLinks == null || rootLinks.isEmpty()) {
+                HRMDocumentToDemographic rootLink = new HRMDocumentToDemographic();
+                rootLink.setHrmDocumentId(parentReportId);
+                rootLink.setDemographicNo(demoNo);
+                rootLink.setTimeAssigned(now);
+                hrmDocumentToDemographicDao.persist(rootLink);
+            }
+        }
+    }
+
+    private void deliverAndRecordRecipient(HRMDocument document, Integer documentId, HRMReport report) {
+        boolean routed = hrmRoutingService.deliverToProviders(documentId, report);
+        if (routed) {
+            List<HRMDocumentToProvider> routes = hrmDocumentToProviderDao.findByHrmDocumentId(documentId);
+            if (routes != null) {
+                for (HRMDocumentToProvider route : routes) {
+                    if (route != null
+                            && route.getProviderNo() != null
+                            && !UNCLAIMED_PROVIDER_NO.equals(route.getProviderNo())) {
+                        document.setRecipientProviderNo(truncate(route.getProviderNo(), 25));
+                        hrmDocumentDao.merge(document);
+                        break;
+                    }
+                }
+            }
+        } else {
+            recordUnmatchedRecipient(document, report);
+            List<HRMDocumentToProvider> existingRoutes = hrmDocumentToProviderDao.findByHrmDocumentId(documentId);
+            if (existingRoutes == null || existingRoutes.isEmpty()) {
+                HRMDocumentToProvider unclaimed = new HRMDocumentToProvider();
+                unclaimed.setHrmDocumentId(documentId);
+                unclaimed.setProviderNo(UNCLAIMED_PROVIDER_NO);
+                unclaimed.setSignedOff(Integer.valueOf(0));
+                unclaimed.setViewed(Integer.valueOf(0));
+                unclaimed.setMrpDemographicNo(null);
+                hrmDocumentToProviderDao.persist(unclaimed);
+            }
+        }
+    }
+
+    /**
+     * Ensures that when an amended, cancelled, or updated-demographic child version is linked to
+     * an existing root report, the root report's inbox routing rows are reopened as unsigned so
+     * clinical changes always resurface in {@code HRMDocumentDao}'s unsigned inbox query (which
+     * groups on root rows where {@code parentReport IS NULL}).
+     */
+    private void reopenParentForUnsignedReview(Integer parentReportId, HRMReport report) {
+        List<HRMDocumentToProvider> parentRoutes = hrmDocumentToProviderDao.findByHrmDocumentId(parentReportId);
+        if (parentRoutes != null) {
+            for (HRMDocumentToProvider parentRoute : parentRoutes) {
+                if (parentRoute == null) {
+                    continue;
+                }
+                if (Integer.valueOf(1).equals(parentRoute.getSignedOff())
+                        || Integer.valueOf(1).equals(parentRoute.getViewed())) {
+                    parentRoute.setSignedOff(Integer.valueOf(0));
+                    parentRoute.setSignedOffTimestamp(null);
+                    parentRoute.setViewed(Integer.valueOf(0));
+                    hrmDocumentToProviderDao.merge(parentRoute);
+                }
+            }
+        }
+        // Also deliver to the child report's addressed provider on the root if not already routed.
+        hrmRoutingService.deliverToProviders(parentReportId, report);
+    }
+
+    private Integer resolveParentReportId(
+            HRMReport report, HrmReportDigests digests, Demographic matchedDemo) {
         // Check changed-demographic parent linkage first.
         List<HRMDocument> nonDemoMatches = hrmDocumentDao.findByNonDemographicHash(digests.demographicFreeMd5());
         if (nonDemoMatches != null && !nonDemoMatches.isEmpty()) {
@@ -364,27 +446,95 @@ public class HrmIngestionPipelineService {
             return rootIdOf(nonDemoMatches.get(0));
         }
 
-        // Check amended/cancelled version linkage sharing facility + facility report number + report date.
-        Date reportDate = resolveReportDate(report);
+        // Check amended/cancelled version linkage sharing facility + facility report number,
+        // scoped to the same patient (matching exact reportDate first, then tolerating reportDate drift).
         if (report.getSendingFacilityId() != null
                 && !report.getSendingFacilityId().isBlank()
                 && report.getSendingFacilityReportNo() != null
-                && !report.getSendingFacilityReportNo().isBlank()
-                && reportDate != null) {
-            List<HRMDocument> versionMatches = hrmDocumentDao.findByFacilityReportKey(
-                    report.getSendingFacilityId(),
-                    report.getSendingFacilityReportNo(),
-                    reportDate);
-            if (versionMatches != null && !versionMatches.isEmpty()) {
-                for (HRMDocument candidate : versionMatches) {
-                    if (candidate.getParentReport() == null || candidate.getParentReport().intValue() <= 0) {
-                        return candidate.getId();
-                    }
+                && !report.getSendingFacilityReportNo().isBlank()) {
+            Date reportDate = resolveReportDate(report);
+            if (reportDate != null) {
+                Integer exactDateParent = selectPatientScopedParent(
+                        hrmDocumentDao.findByFacilityReportKey(
+                                report.getSendingFacilityId(),
+                                report.getSendingFacilityReportNo(),
+                                reportDate),
+                        report,
+                        matchedDemo,
+                        false);
+                if (exactDateParent != null) {
+                    return exactDateParent;
                 }
-                return rootIdOf(versionMatches.get(0));
             }
+            return selectPatientScopedParent(
+                    hrmDocumentDao.findByFacilityAndReportNo(
+                            report.getSendingFacilityId(),
+                            report.getSendingFacilityReportNo()),
+                    report,
+                    matchedDemo,
+                    true);
         }
         return null;
+    }
+
+    private Integer selectPatientScopedParent(
+            List<HRMDocument> candidates, HRMReport report, Demographic matchedDemo, boolean requirePatientEvidence) {
+        if (candidates == null || candidates.isEmpty()) {
+            return null;
+        }
+        HRMDocument firstMatched = null;
+        for (HRMDocument candidate : candidates) {
+            if (!matchesCandidatePatient(candidate, report, matchedDemo, requirePatientEvidence)) {
+                continue;
+            }
+            if (candidate.getParentReport() == null || candidate.getParentReport().intValue() <= 0) {
+                return candidate.getId();
+            }
+            if (firstMatched == null) {
+                firstMatched = candidate;
+            }
+        }
+        return firstMatched == null ? null : rootIdOf(firstMatched);
+    }
+
+    private boolean matchesCandidatePatient(
+            HRMDocument candidate, HRMReport report, Demographic matchedDemo, boolean requirePatientEvidence) {
+        if (candidate == null || candidate.getId() == null) {
+            return false;
+        }
+        if (matchedDemo != null && matchedDemo.getDemographicNo() != null) {
+            List<HRMDocumentToDemographic> links =
+                    hrmDocumentToDemographicDao.findByHrmDocumentId(candidate.getId());
+            if (links != null && !links.isEmpty()) {
+                for (HRMDocumentToDemographic link : links) {
+                    if (link != null && matchedDemo.getDemographicNo().equals(link.getDemographicNo())) {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+        String reportDob = normalizeToken(report.getDateOfBirthAsString());
+        String candDob = normalizeToken(candidate.getDob());
+        if (!reportDob.isEmpty() && !candDob.isEmpty() && !reportDob.equals(candDob)) {
+            return false;
+        }
+        String reportName = normalizeToken(report.getLegalName());
+        String candName = normalizeToken(candidate.getFormattedName());
+        if (!reportName.isEmpty() && !candName.isEmpty()) {
+            return reportName.equals(candName);
+        }
+        if (!reportDob.isEmpty() && !candDob.isEmpty()) {
+            return true;
+        }
+        return !requirePatientEvidence;
+    }
+
+    private static String normalizeToken(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return raw.replaceAll("[^A-Za-z0-9]", "").toUpperCase(java.util.Locale.ROOT);
     }
 
     private static Integer rootIdOf(HRMDocument doc) {

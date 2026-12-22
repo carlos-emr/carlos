@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: AGPL-3.0-or-later
 // Run the real editor JS and local workers in Chromium with fixture REST responses.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

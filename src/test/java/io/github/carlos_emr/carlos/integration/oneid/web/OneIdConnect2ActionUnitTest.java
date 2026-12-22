@@ -90,8 +90,12 @@ class OneIdConnect2ActionUnitTest {
                     eq(OneIdAuthorizationFlowService.FLOW_UAO_SWITCH),
                     eq(OneIdActionScenario.SECURITY_NO), eq(OneIdActionScenario.PROVIDER_NO),
                     eq(OneIdReturnDestination.DHDR_RESUME), eq(ORG_A), any());
-            assertThat(scenario.response.getStatus()).isEqualTo(303);
-            assertThat(scenario.response.getHeader("Location")).isEqualTo(AUTHORIZE_URL);
+            assertThat(scenario.response.getStatus()).isEqualTo(200);
+            assertThat(scenario.response.getContentType()).startsWith("text/html");
+            assertThat(scenario.response.getHeader("Content-Security-Policy")).contains("default-src 'none'");
+            assertThat(scenario.response.getContentAsString())
+                    .contains("http-equiv=\"refresh\"")
+                    .contains(io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(AUTHORIZE_URL));
         }
     }
 

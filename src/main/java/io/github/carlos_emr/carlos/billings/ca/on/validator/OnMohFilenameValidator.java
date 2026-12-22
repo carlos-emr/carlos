@@ -76,4 +76,22 @@ public class OnMohFilenameValidator {
                 && candidate.length() > 4
                 && candidate.toLowerCase(Locale.ROOT).endsWith(".zip");
     }
+
+    /**
+     * Validates that {@code candidate} is a safe Ontario MOH L-report filename (never a shell
+     * script such as {@code .sh}, and matching an XML or L-report naming pattern).
+     *
+     * @param candidate String report filename to validate
+     * @return boolean {@code true} when safe and permitted for {@code OnMohLReport2Action}
+     */
+    public boolean isValidLReportFilename(String candidate) {
+        if (!isValidFilename(candidate)) {
+            return false;
+        }
+        String lower = candidate.trim().toLowerCase(Locale.ROOT);
+        if (lower.endsWith(".sh")) {
+            return false;
+        }
+        return lower.endsWith(".xml") || (candidate.length() >= 4 && candidate.charAt(0) == 'L');
+    }
 }

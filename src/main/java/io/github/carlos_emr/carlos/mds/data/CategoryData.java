@@ -236,8 +236,12 @@ public class CategoryData {
             int nextUnmatchedLabs = 0;
             int nextUnmatchedHrm = 0;
             if (!patientSearch) {
-                nextUnmatchedDocs = dao.count(filter, Operation.DOCUMENT_UNMATCHED, null).total();
-                nextUnmatchedLabs = dao.count(filter, Operation.LAB_UNMATCHED, null).total();
+                nextUnmatchedDocs = (patientFilter != null
+                        ? dao.count(filter, Operation.DOCUMENT_UNMATCHED, null, patientFilter::prepareDocuments)
+                        : dao.count(filter, Operation.DOCUMENT_UNMATCHED, null)).total();
+                nextUnmatchedLabs = (patientFilter != null
+                        ? dao.count(filter, Operation.LAB_UNMATCHED, null, patientFilter::prepareLabs)
+                        : dao.count(filter, Operation.LAB_UNMATCHED, null)).total();
                 if (!skipHrm) {
                     nextUnmatchedHrm = dao.count(filter, Operation.HRM_UNMATCHED, null).total();
                 }
@@ -362,7 +366,7 @@ public class CategoryData {
         if (!populated) {
             return 0;
         }
-        return totalLabs - getAbnormalCount();
+        return Math.max(0, totalLabs - getAbnormalCount());
     }
 
     /**
@@ -505,9 +509,13 @@ public class CategoryData {
             Filter filter = buildFilter(resolveOrReuseDateSearchType());
             InboxCategoryDao dao = resolveCategoryDao();
             Counts counts;
-            if (operation == Operation.DOCUMENT_PATIENT && patientFilter != null) {
+            if ((operation == Operation.DOCUMENT_PATIENT || operation == Operation.DOCUMENT_UNMATCHED)
+                    && patientFilter != null) {
                 counts = dao.count(filter, operation, demographicNo, patientFilter::prepareDocuments);
-            } else if (operation == Operation.LAB_PATIENT && patientFilter != null) {
+            } else if ((operation == Operation.LAB_PATIENT
+                    || operation == Operation.LAB_UNMATCHED
+                    || operation == Operation.ABNORMAL
+                    || operation == Operation.NORMAL) && patientFilter != null) {
                 counts = dao.count(filter, operation, demographicNo, patientFilter::prepareLabs);
             } else {
                 counts = dao.count(filter, operation, demographicNo);

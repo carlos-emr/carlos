@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Browser check for unified RBAC precedence, NORIGHTS enforcement, canonical patient IDs,
  * and live mid-session role revocation (#6859: #6601, #6609, #6610, #6611, #6636, #6816).

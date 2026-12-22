@@ -294,21 +294,21 @@ public class HrmSftpPollingOrchestrator {
                     "LEASE_HELD", "Another HRM SFTP poll currently holds the distributed poll lease", auditUser);
         }
 
-        HrmPollRun run = inNewTransaction(() -> {
-            HrmPollRun r = new HrmPollRun();
-            r.setTriggerType(triggerType.name());
-            r.setTriggeredByProvider(triggeredByProvider);
-            r.setStartedAt(startedAt);
-            r.setStatus(RunStatus.RUNNING.name());
-            r.setLastUpdateUser(auditUser);
-            r.setLastUpdateDate(startedAt);
-            pollRunDao.persist(r);
-            pollRunDao.flush();
-            return r;
-        });
-
+        HrmPollRun run = null;
         try {
-            return runUnderLease(run, auditUser);
+            run = inNewTransaction(() -> {
+                HrmPollRun r = new HrmPollRun();
+                r.setTriggerType(triggerType.name());
+                r.setTriggeredByProvider(triggeredByProvider);
+                r.setStartedAt(startedAt);
+                r.setStatus(RunStatus.RUNNING.name());
+                r.setLastUpdateUser(auditUser);
+                r.setLastUpdateDate(startedAt);
+                pollRunDao.persist(r);
+                pollRunDao.flush();
+                return r;
+            });
+            return runUnderLease(run, leaseToken, auditUser);
         } finally {
             Instant releaseTime = clock.instant();
             try {
@@ -316,7 +316,7 @@ public class HrmSftpPollingOrchestrator {
                         pollLockDao.releaseLease(HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, releaseTime, auditUser)));
             } catch (RuntimeException releaseEx) {
                 logger.warn("Unable to release HRM SFTP poll lease for run={}; lease will expire automatically",
-                        run.getId());
+                        run != null ? run.getId() : null);
             }
         }
     }
@@ -328,7 +328,7 @@ public class HrmSftpPollingOrchestrator {
         return prefix + suffix;
     }
 
-    private HrmPollRun runUnderLease(HrmPollRun run, String auditUser) {
+    private HrmPollRun runUnderLease(HrmPollRun run, String leaseToken, String auditUser) {
         HrmDecryptedCredentials credentials;
         try {
             credentials = credentialVaultService.loadDecryptedCredentials();
@@ -337,6 +337,14 @@ public class HrmSftpPollingOrchestrator {
                     run, "VAULT_ERROR", "HRM credential vault failed to load active transport credentials",
                     false, auditUser);
         }
+
+        int discovered = 0;
+        int ingested = 0;
+        int duplicate = 0;
+        int failed = 0;
+        int transientFailed = 0;
+        boolean ackFailureOccurred = false;
+        boolean leaseLost = false;
 
         try (HrmDecryptedCredentials creds = credentials;
              HrmSftpClient sftpClient = sftpClientFactory.create()) {
@@ -363,10 +371,13 @@ public class HrmSftpPollingOrchestrator {
                 }
             }
 
+            java.util.Set<String> skipHashes = loadSkippedFilenameHashes(creds.isDeleteRemoteAfterCommit());
             List<HrmRemoteFile> remoteFiles;
             try {
                 sftpClient.connect(spec);
-                remoteFiles = sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll);
+                remoteFiles = skipHashes.isEmpty()
+                        ? sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll)
+                        : sftpClient.listFiles(creds.getRemoteDirectory(), maxFilesPerPoll, skipHashes);
             } catch (HrmSftpException sftpEx) {
                 boolean hostKeyMismatch = sftpEx.getCategory() == Category.HOST_KEY_MISMATCH;
                 return recordPollConnectionFailure(
@@ -381,14 +392,21 @@ public class HrmSftpPollingOrchestrator {
                 spec.clearSecrets();
             }
 
-            int discovered = remoteFiles.size();
-            int ingested = 0;
-            int duplicate = 0;
-            int failed = 0;
-            boolean ackFailureOccurred = false;
+            discovered = remoteFiles.size();
 
-            // Process every discovered file independently: never abort remaining files on one bad report.
+            // Process every discovered file independently: renew the distributed lease across
+            // long batches and stop immediately if ownership is lost to prevent overlap.
             for (HrmRemoteFile remoteFile : remoteFiles) {
+                Instant renewNow = clock.instant();
+                boolean stillOwned = Boolean.TRUE.equals(inNewTransaction(() -> Boolean.valueOf(
+                        pollLockDao.renewLease(
+                                HrmPollLock.DEFAULT_LOCK_NAME, leaseToken, renewNow, leaseDuration, auditUser))));
+                if (!stillOwned) {
+                    leaseLost = true;
+                    logger.warn("Lost HRM SFTP poll lease mid-batch for run={}; halting remaining files", run.getId());
+                    break;
+                }
+
                 HrmIngestionResult itemResult = ingestionPipelineService.ingestRemoteFile(
                         sftpClient,
                         creds.getRemoteDirectory(),
@@ -419,21 +437,59 @@ public class HrmSftpPollingOrchestrator {
                         break;
                     case DECRYPT_FAILED:
                     case SCHEMA_INVALID:
+                        failed++;
+                        break;
                     case STORAGE_FAILED:
                     case PERSIST_FAILED:
                     default:
                         failed++;
+                        if (!isTerminalPoisonErrorCode(itemResult.errorCode())) {
+                            transientFailed++;
+                        }
                         break;
                 }
             }
 
-            return finalizeCompletedRun(run, discovered, ingested, duplicate, failed, ackFailureOccurred, auditUser);
+            if (leaseLost) {
+                return finalizeCompletedRun(
+                        run, discovered, ingested, duplicate, failed + 1, transientFailed + 1,
+                        true, true, auditUser);
+            }
+            return finalizeCompletedRun(
+                    run, discovered, ingested, duplicate, failed, transientFailed,
+                    ackFailureOccurred, false, auditUser);
         } catch (RuntimeException unexpected) {
             logger.warn("Unexpected error during HRM poll run={}", run.getId());
+            if (discovered > 0 || ingested > 0 || duplicate > 0 || failed > 0) {
+                return finalizeCompletedRun(
+                        run, discovered, ingested, duplicate, failed + 1, transientFailed + 1,
+                        ackFailureOccurred, false, auditUser);
+            }
             return recordPollConnectionFailure(
                     run, "UNEXPECTED_ERROR", "HRM poll cycle encountered an unexpected internal error",
                     false, auditUser);
         }
+    }
+
+    private static boolean isTerminalPoisonErrorCode(String errorCode) {
+        return "FILE_TOO_LARGE".equals(errorCode) || "INVALID_FILENAME".equals(errorCode);
+    }
+
+    private java.util.Set<String> loadSkippedFilenameHashes(boolean deleteRemoteAfterCommit) {
+        java.util.LinkedHashSet<String> skipped = new java.util.LinkedHashSet<>();
+        if (!deleteRemoteAfterCommit) {
+            List<String> retained = inNewReadOnlyTransaction(
+                    () -> pollItemDao.findRetainedProcessedFilenameHashes(0));
+            if (retained != null) {
+                skipped.addAll(retained);
+            }
+        }
+        List<String> poisoned = inNewReadOnlyTransaction(
+                () -> pollItemDao.findQuarantinedPoisonFilenameHashes(0));
+        if (poisoned != null) {
+            skipped.addAll(poisoned);
+        }
+        return skipped.isEmpty() ? java.util.Collections.emptySet() : java.util.Set.copyOf(skipped);
     }
 
     private void recordPollItemAndAlerts(Long pollRunId, HrmIngestionResult itemResult, String auditUser) {
@@ -455,12 +511,12 @@ public class HrmSftpPollingOrchestrator {
             switch (itemResult.outcome()) {
                 case DECRYPT_FAILED:
                     persistAlert(AlertType.DECRYPT_FAILURE, Severity.WARNING, pollRunId,
-                            "HRM report failed AES decryption; remote file retained for operator review",
+                            "HRM report failed AES decryption; remote file quarantined for operator review",
                             auditUser, now);
                     break;
                 case SCHEMA_INVALID:
                     persistAlert(AlertType.SCHEMA_FAILURE, Severity.WARNING, pollRunId,
-                            "HRM report failed OntarioMD HRM 1.1.2 schema validation; remote file retained",
+                            "HRM report failed OntarioMD HRM 1.1.2 schema validation; remote file quarantined",
                             auditUser, now);
                     break;
                 case COMMITTED_ACK_FAILED:
@@ -481,13 +537,19 @@ public class HrmSftpPollingOrchestrator {
             int ingested,
             int duplicate,
             int failed,
+            int transientFailed,
             boolean ackFailureOccurred,
+            boolean leaseLost,
             String auditUser) {
         Instant completedAt = clock.instant();
         RunStatus finalStatus;
         String errorCategory = null;
         String errorSummary = null;
-        if (failed == 0 && !ackFailureOccurred) {
+        if (leaseLost) {
+            finalStatus = RunStatus.PARTIAL;
+            errorCategory = "LEASE_LOST";
+            errorSummary = "Distributed HRM SFTP poll lease was lost mid-batch";
+        } else if (failed == 0 && !ackFailureOccurred) {
             finalStatus = RunStatus.SUCCESS;
         } else if (failed > 0 && ingested == 0 && duplicate == 0) {
             finalStatus = RunStatus.FAILED;
@@ -519,7 +581,7 @@ public class HrmSftpPollingOrchestrator {
 
             HrmSftpConfig cfg = configDao.findSingletonForUpdate().orElse(null);
             if (cfg != null) {
-                if (failed == 0) {
+                if (transientFailed == 0 && !leaseLost) {
                     cfg.setConsecutiveFailureCount(0);
                     cfg.setLastSuccessAt(completedAt);
                     cfg.setLastFailureCategory(null);

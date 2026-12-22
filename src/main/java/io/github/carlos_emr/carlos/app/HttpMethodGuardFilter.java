@@ -598,7 +598,27 @@ public class HttpMethodGuardFilter implements Filter {
                 || "/dhdr/viewletoutcome".equals(normalizedPathLower)
                 || "/dhdr/consentsession".equals(normalizedPathLower)
                 // DHDR administration: saving the settings.
-                || "/admin/dhdr/settings/save".equals(normalizedPathLower)) {
+                || "/admin/dhdr/settings/save".equals(normalizedPathLower)
+                // OntarioMD OLIS v4.4 POST-only clinician and admin mutators.
+                || "/olis/query".equals(normalizedPathLower)
+                || "/olis/import".equals(normalizedPathLower)
+                || "/olis/consentdecision".equals(normalizedPathLower)
+                || "/olis/consentcontext".equals(normalizedPathLower)
+                || "/olis/viewletattempt".equals(normalizedPathLower)
+                || "/olis/viewletoutcome".equals(normalizedPathLower)
+                || "/admin/olis/settings/save".equals(normalizedPathLower)
+                || "/admin/olis/pollnow".equals(normalizedPathLower)
+                || "/admin/olis/nomenclature/upload".equals(normalizedPathLower)
+                // Ontario SMART-on-FHIR & eReferral/eConsult POST-only clinician and admin mutators.
+                || "/ereferral/sendmessage".equals(normalizedPathLower)
+                || "/ereferral/revokerequest".equals(normalizedPathLower)
+                || "/ereferral/reconcilecorrection".equals(normalizedPathLower)
+                || "/ereferral/converttoreferral".equals(normalizedPathLower)
+                || "/admin/ereferral/savesettings".equals(normalizedPathLower)
+                || "/admin/ereferral/requeuemessage".equals(normalizedPathLower)
+                || "/admin/smart/saveclient".equals(normalizedPathLower)
+                || "/admin/smart/rotatekey".equals(normalizedPathLower)
+                || "/admin/smart/revokegrants".equals(normalizedPathLower)) {
             return true;
         }
 

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
 // Unit tests for the fixture handling in login-agreement-display-playwright-checks.js: the check
 // replaces a clinic-wide file, so putting it back exactly is what keeps a run from leaving residue.
 const test = require('node:test');

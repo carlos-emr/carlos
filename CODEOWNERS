@@ -75,13 +75,11 @@ src/main/java/io/github/carlos_emr/carlos/admin/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/app/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/appointment/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/appt/ @yingbull
-src/main/java/io/github/carlos_emr/carlos/ar2005/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/billing/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/billings/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/caisi/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/caisi_integrator/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/casemgmt/ @yingbull
-src/main/java/io/github/carlos_emr/carlos/ckd/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/clinic/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/commn/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/commons/ @yingbull
@@ -155,7 +153,6 @@ src/main/java/io/github/carlos_emr/carlos/web/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/webserv/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/wl/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/workflow/ @yingbull
-src/main/java/io/github/carlos_emr/carlos/ws/ @yingbull
 src/main/java/io/github/carlos_emr/carlos/www/ @yingbull
 
 

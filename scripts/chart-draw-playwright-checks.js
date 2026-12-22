@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The chart draw script the renderer runs inside headless Chromium (library/chartjs/carlos-chart-draw.js),
  * exercised with the bundled Chart.js in a Playwright browser, without the driver service, against

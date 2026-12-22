@@ -1,0 +1,219 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.ereferral;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.integration.ereferral.analytics.CwmAnalyticsContributorService;
+import io.github.carlos_emr.carlos.integration.ereferral.messaging.EReferralMessageValidationException;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.ereferral.pdf.EReferralPdfComposer;
+import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcPatientPopulationContext;
+import io.github.carlos_emr.carlos.integration.ereferral.sdc.SdcQuestionnaireService;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.dao.SmartPlatformConfigDao;
+import io.github.carlos_emr.carlos.integration.smart.model.SmartPlatformConfig;
+import java.io.ByteArrayOutputStream;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import org.hl7.fhir.r4.model.CodeType;
+import org.hl7.fhir.r4.model.Extension;
+import org.hl7.fhir.r4.model.Questionnaire;
+import org.hl7.fhir.r4.model.QuestionnaireResponse;
+import org.hl7.fhir.r4.model.StringType;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.openpdf.text.Document;
+import org.openpdf.text.Paragraph;
+import org.openpdf.text.pdf.PdfReader;
+import org.openpdf.text.pdf.PdfWriter;
+
+/**
+ * Clean-room unit tests for Ontario eForms SDC v1.2.0 population/extraction/EN-FR XSS-safe
+ * narratives, consolidated OpenPDF referral PDF composition, and redacted CWM MDS analytics
+ * using synthetic {@code FAKE-*} data only.
+ *
+ * @since 2026-12-21
+ */
+@Tag("unit")
+@DisplayName("Track 2 Batch 11b — SDC v1.2.0 eForms, Consolidated PDF Composer & Redacted CWM Analytics")
+class SdcPdfAndCwmAnalyticsUnitTest {
+
+    private final SdcQuestionnaireService sdcService = new SdcQuestionnaireService();
+    private final EReferralPdfComposer pdfComposer = new EReferralPdfComposer();
+
+    @Test
+    void shouldPopulateExtractAndRenderBilingualXssSafeNarratives() {
+        Questionnaire q = new Questionnaire();
+        q.setUrl("https://eforms.example.test/Questionnaire/fake-referral");
+        Questionnaire.QuestionnaireItemComponent nameItem = q.addItem()
+                .setLinkId("patient.name.family")
+                .setText("Family Name")
+                .setType(Questionnaire.QuestionnaireItemType.STRING);
+        Extension frTrans = new Extension(SdcQuestionnaireService.TRANSLATION_EXTENSION_URL);
+        frTrans.addExtension("lang", new CodeType("fr"));
+        frTrans.addExtension("content", new StringType("Nom de famille"));
+        nameItem.getTextElement().addExtension(frTrans);
+
+        q.addItem().setLinkId("patient.problems").setText("Active Problems")
+                .setType(Questionnaire.QuestionnaireItemType.STRING);
+        q.addItem().setLinkId("patient.allergies").setText("Allergies")
+                .setType(Questionnaire.QuestionnaireItemType.STRING);
+
+        SdcPatientPopulationContext ctx = new SdcPatientPopulationContext(
+                1001, "FAKE-Alex", "FAKE-O'Connor & <Test>", "9998887776",
+                LocalDate.of(1980, 5, 14), "other",
+                List.of("FAKE-Hypertension"), List.of("FAKE-Ramipril"), List.of("FAKE-Penicillin"));
+
+        QuestionnaireResponse populated = sdcService.populate(q, ctx, Locale.CANADA_FRENCH);
+        var summary = sdcService.extractSummaryMap(populated);
+        assertThat(summary.get("patient.name.family")).isEqualTo("FAKE-O'Connor & <Test>");
+        assertThat(summary.get("patient.problems")).contains("FAKE-Hypertension");
+        assertThat(summary.get("patient.allergies")).contains("FAKE-Penicillin");
+
+        String frHtml = sdcService.renderSafeNarrative(populated, q, Locale.CANADA_FRENCH);
+        assertThat(frHtml)
+                .contains("lang=\"fr\"")
+                .contains("Nom de famille")
+                .contains("FAKE-O'Connor &amp; &lt;Test&gt;")
+                .doesNotContain("<Test>");
+
+        String enHtml = sdcService.renderSafeNarrative(populated, q, Locale.CANADA);
+        assertThat(enHtml).contains("lang=\"en\"").contains("Family Name");
+
+        // Reject active XSS/script injection in QuestionnaireResponse answers
+        QuestionnaireResponse poisoned = new QuestionnaireResponse();
+        poisoned.setStatus(QuestionnaireResponse.QuestionnaireResponseStatus.COMPLETED);
+        poisoned.addItem().setLinkId("note").setText("Note")
+                .addAnswer().setValue(new StringType("<script>alert(1)</script>"));
+        assertThatThrownBy(() -> sdcService.renderSafeNarrative(poisoned, null, Locale.CANADA))
+                .isInstanceOf(EReferralMessageValidationException.class)
+                .hasMessageContaining("Unsafe HTML");
+    }
+
+    @Test
+    void shouldComposeConsolidatedReferralAndAttachmentPdfWithUnicodeAndRejectRevoked() throws Exception {
+        EReferralRequest req = new EReferralRequest();
+        req.setFhirServiceRequestId("fake-sr-pdf-1");
+        req.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        req.setStatus("active");
+        req.setTaskStatus("received");
+        req.setPlacerIdentifier("FAKE-PLACER-42");
+
+        // Build a valid 1-page synthetic PDF attachment
+        ByteArrayOutputStream attOut = new ByteArrayOutputStream();
+        Document attDoc = new Document();
+        PdfWriter.getInstance(attDoc, attOut);
+        attDoc.open();
+        attDoc.add(new Paragraph("FAKE Attachment Document"));
+        attDoc.close();
+
+        byte[] consolidated = pdfComposer.compose(
+                req,
+                "FAKE-Patient \u9673 (\u00c9l\u00e8ve)",
+                "FAKE Clinical reason for cardiology assessment.",
+                List.of(new SdcQuestionnaireService.ExtractedAnswer(
+                        "q1", "Primary symptom", List.of("FAKE Exertional dyspnea"))),
+                List.of(new EReferralPdfComposer.AttachmentEntry(
+                        "FAKE ECG Report", "application/pdf", attOut.toByteArray())));
+
+        assertThat(consolidated.length).isGreaterThan(500);
+        assertThat(new String(consolidated, 0, 5, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("%PDF-");
+        try (PdfReader reader = new PdfReader(consolidated)) {
+            assertThat(reader.getNumberOfPages()).isGreaterThanOrEqualTo(2);
+        }
+
+        // Minor 15: AttachmentEntry.pdfBytes() returns a defensive copy (EI_EXPOSE_REP)
+        byte[] rawAtt = attOut.toByteArray();
+        var attEntry = new EReferralPdfComposer.AttachmentEntry("FAKE ECG Report", "application/pdf", rawAtt);
+        byte[] firstCopy = attEntry.pdfBytes();
+        assertThat(firstCopy).isNotSameAs(rawAtt);
+        firstCopy[0] = (byte) (firstCopy[0] ^ 0xFF);
+        assertThat(attEntry.pdfBytes()).isEqualTo(rawAtt);
+
+        // Revoked referrals must never render a clinical PDF
+        req.setRevoked(true);
+        assertThatThrownBy(() -> pdfComposer.compose(req, "FAKE", "FAKE", List.of(), List.of()))
+                .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldEmitRedactedCwmAnalyticsOnlyWhenEnabledAndContainZeroPhi() {
+        Clock clock = Clock.fixed(Instant.parse("2026-12-21T07:05:00Z"), ZoneOffset.UTC);
+        SmartFeatureAvailability bcAvail = mock(SmartFeatureAvailability.class);
+        when(bcAvail.isOntarioBillingRegion()).thenReturn(false);
+        SmartPlatformConfigDao cfgDao = mock(SmartPlatformConfigDao.class);
+
+        // Zero SQL outside Ontario
+        CwmAnalyticsContributorService bcService = new CwmAnalyticsContributorService(bcAvail, cfgDao, clock);
+        assertThat(bcService.isEnabled()).isFalse();
+        verify(cfgDao, never()).findSingleton();
+
+        // Disabled by default in Ontario
+        SmartFeatureAvailability onAvail = mock(SmartFeatureAvailability.class);
+        when(onAvail.isOntarioBillingRegion()).thenReturn(true);
+        SmartPlatformConfig cfg = new SmartPlatformConfig();
+        cfg.setEnabled(true);
+        cfg.setCwmAnalyticsEnabled(false);
+        when(cfgDao.findSingleton()).thenReturn(Optional.of(cfg));
+
+        CwmAnalyticsContributorService service = new CwmAnalyticsContributorService(onAvail, cfgDao, clock);
+        EReferralRequest req = new EReferralRequest();
+        req.setFhirServiceRequestId("fake-sr-cwm");
+        req.setDemographicNo(1001);
+        req.setWorkflowKind(EReferralRequest.WORKFLOW_EREFERRAL);
+        req.setStatus("active");
+        req.setTaskStatus("accepted");
+        req.setCentralIntakeRoutingId("fake-ci-1");
+        req.setPayloadJson("{\"patientName\":\"FAKE-SECRET-NAME\",\"hin\":\"9991112222\"}");
+
+        assertThat(service.buildRedactedEventIfEnabled(
+                req, "add-service-request", "urgent", "cardiology", "2.16.840.1", "2.16.840.2", false)).isEmpty();
+
+        // Enabled -> strictly redacted JSON with ZERO PHI
+        cfg.setCwmAnalyticsEnabled(true);
+        var eventOpt = service.buildRedactedEventIfEnabled(
+                req, "notify-update-process-request", "urgent", "cardiology", "2.16.840.1", "2.16.840.2", true);
+        assertThat(eventOpt).isPresent();
+        String json = service.serializeRedactedEvent(eventOpt.get());
+        assertThat(json)
+                .contains("\"workflowKind\":\"EREFERRAL\"")
+                .contains("\"centralIntakeRouted\":true")
+                .contains("\"convertedFromEconsult\":true")
+                .doesNotContain("FAKE-SECRET-NAME")
+                .doesNotContain("9991112222")
+                .doesNotContain("1001")
+                .doesNotContain("payloadJson");
+    }
+}

@@ -54,8 +54,8 @@ public class HrmPayloadDecryptor {
     /** Minimum operator-configurable maximum file size (1 MiB). */
     public static final int MIN_MAX_PAYLOAD_BYTES = 1 * 1024 * 1024;
 
-    /** Maximum operator-configurable maximum file size (50 MiB). */
-    public static final int MAX_MAX_PAYLOAD_BYTES = 50 * 1024 * 1024;
+    /** Maximum operator-configurable maximum file size (25 MiB, aligned with HrmXmlReader and ReadHRMFile). */
+    public static final int MAX_MAX_PAYLOAD_BYTES = 25 * 1024 * 1024;
 
     /** Required AES-128 block size in bytes. */
     public static final int AES_BLOCK_SIZE_BYTES = 16;
@@ -101,7 +101,7 @@ public class HrmPayloadDecryptor {
      * @throws HrmDecryptionException if any fail-closed validation or cryptographic step fails
      */
     @SuppressFBWarnings(
-            value = {"ECB_MODE", "CIPHER_INTEGRITY", "PADDING_ORACLE"},
+            value = "ECB_MODE",
             justification = "AES/ECB/PKCS5Padding is mandated exclusively by the external OntarioMD HRM SFTP wire specification for inbound files; internal storage uses EncryptionUtils AES-GCM")
     public byte[] decrypt(byte[] ciphertext, String hexKey, int maxPayloadBytes) throws HrmDecryptionException {
         int effectiveLimit = maxPayloadBytes > 0 ? maxPayloadBytes : DEFAULT_MAX_PAYLOAD_BYTES;
@@ -131,7 +131,8 @@ public class HrmPayloadDecryptor {
         byte[] keyBytes = decodeHex16(trimmedKey);
         try {
             SecretKeySpec keySpec = new SecretKeySpec(keyBytes, "AES");
-            Cipher cipher = Cipher.getInstance(ONTARIOMD_WIRE_TRANSFORMATION);
+            // nosemgrep: java.lang.security.audit.crypto.use-of-aes-ecb.use-of-aes-ecb -- mandated by OntarioMD HRM SFTP wire protocol; internal secret storage uses AES-GCM via EncryptionUtils
+            Cipher cipher = Cipher.getInstance(ONTARIOMD_WIRE_TRANSFORMATION); // NOSONAR java:S5542 OntarioMD HRM wire protocol mandates AES-128-ECB
             cipher.init(Cipher.DECRYPT_MODE, keySpec);
             byte[] plaintext = cipher.doFinal(ciphertext);
             if (plaintext == null || plaintext.length == 0) {
@@ -144,8 +145,13 @@ public class HrmPayloadDecryptor {
                         FailureReason.PAYLOAD_TOO_LARGE,
                         "HRM decrypted payload exceeds maximum permitted size");
             }
-            verifyStrictUtf8(plaintext);
-            return plaintext;
+            byte[] normalizedUtf8 = normalizeUtf8OrIsoLatinXml(plaintext);
+            if (normalizedUtf8.length > effectiveLimit) {
+                throw new HrmDecryptionException(
+                        FailureReason.PAYLOAD_TOO_LARGE,
+                        "HRM decrypted payload exceeds maximum permitted size");
+            }
+            return normalizedUtf8;
         } catch (HrmDecryptionException e) {
             throw e;
         } catch (GeneralSecurityException e) {
@@ -168,17 +174,49 @@ public class HrmPayloadDecryptor {
         return out;
     }
 
-    private static void verifyStrictUtf8(byte[] bytes) throws HrmDecryptionException {
+    /**
+     * Accepts strict UTF-8 payloads directly, and falls back to ISO-8859-1 transcoding ONLY when
+     * the bytes form a valid XML document (starts with {@code <?xml} or {@code <} after optional
+     * whitespace and contains no illegal XML 1.0 C0 control characters), so Ontario hospitals that
+     * emit accented French/Latin-1 reports succeed while wrong-key garbage fails closed.
+     */
+    private static byte[] normalizeUtf8OrIsoLatinXml(byte[] bytes) throws HrmDecryptionException {
         CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT);
         try {
             decoder.decode(ByteBuffer.wrap(bytes));
-        } catch (CharacterCodingException e) {
-            throw new HrmDecryptionException(
-                    FailureReason.INVALID_UTF8,
-                    "HRM decrypted payload is not valid UTF-8",
-                    e);
+            return bytes;
+        } catch (CharacterCodingException utf8Error) {
+            if (!isValidIsoLatinXmlCandidate(bytes)) {
+                throw new HrmDecryptionException(
+                        FailureReason.INVALID_UTF8,
+                        "HRM decrypted payload is not valid UTF-8 or ISO-8859-1 XML",
+                        utf8Error);
+            }
+            String decoded = new String(bytes, StandardCharsets.ISO_8859_1);
+            String rewritten = decoded.replaceFirst(
+                    "(?i)(<\\?xml[^>]*encoding\\s*=\\s*[\"'])(?:ISO-8859-1|LATIN1|WINDOWS-1252)([\"'])",
+                    "$1UTF-8$2");
+            return rewritten.getBytes(StandardCharsets.UTF_8);
         }
+    }
+
+    private static boolean isValidIsoLatinXmlCandidate(byte[] bytes) {
+        int start = 0;
+        while (start < bytes.length
+                && (bytes[start] == ' ' || bytes[start] == '\t' || bytes[start] == '\r' || bytes[start] == '\n')) {
+            start++;
+        }
+        if (start >= bytes.length || bytes[start] != '<') {
+            return false;
+        }
+        for (int i = 0; i < bytes.length; i++) {
+            int b = bytes[i] & 0xFF;
+            if ((b < 0x20 && b != '\t' && b != '\r' && b != '\n') || b == 0x7F) {
+                return false;
+            }
+        }
+        return true;
     }
 }

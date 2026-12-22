@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // #5726: ingest genuine reports with owned legacy-counter and unreadable-source recovery probes.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');

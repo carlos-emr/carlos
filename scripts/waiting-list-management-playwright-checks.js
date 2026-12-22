@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Schedule > Report > Waiting List > Create List > Rename / Delete.
 // Existing waiting-list checks create names, but never rename or archive them.
 const h = require('./lib/playwright-harness');

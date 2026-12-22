@@ -218,6 +218,25 @@ public class OneIdLogoutService {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
+    private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartRevocationProvider;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSmartGrantRevocation(
+            org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> provider) {
+        this.smartRevocationProvider = provider;
+    }
+
+    private void revokeSmartByOneIdGrantId(Long grantId, String reason) {
+        if (grantId == null || smartRevocationProvider == null
+                || !new io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability().isOntarioBillingRegion()) {
+            return;
+        }
+        var smart = smartRevocationProvider.getIfAvailable();
+        if (smart != null) {
+            smart.revokeByOneIdBrowserGrantId(grantId, reason);
+        }
+    }
+
     /**
      * Disconnects ONE ID for the current browser session ({@code POST /oneId/disconnect}).
      *
@@ -239,7 +258,6 @@ public class OneIdLogoutService {
      * @param remoteIp String client IP
      * @return DisconnectOutcome result
      */
-    @Transactional
     public DisconnectOutcome disconnect(
             HttpServletRequest request, HttpServletResponse response, String remoteIp) {
         HttpSession session = request.getSession(false);
@@ -273,32 +291,18 @@ public class OneIdLogoutService {
             denyLatch.denyGrantHandle(stepUpSha, true);
             denyLatch.denyGrantHandle(directSha, true);
         } else {
+            Long stepUpGrantId = null;
+            Long directGrantId = null;
             try {
-                // Both grants are ended in the store before either revocation call is made, so a
-                // slow broker cannot leave the second grant active in the meantime.
-                Long stepUpGrantId = endGrantInStore(stepUpSha, GRANT_STATUS_DISCONNECTED, now);
-                Long directGrantId = endGrantInStore(
-                        directSha, PrimarySessionCompletionService.GRANT_STATUS_REVOKED, now);
-
-                // Opportunistic bounded back-channel revocation (failure falls back to RETRY_SCHEDULED).
-                if (stepUpGrantId != null) {
-                    attemptBoundedRevocationQuietly(stepUpGrantId);
-                }
-                if (directGrantId != null) {
-                    attemptBoundedRevocationQuietly(directGrantId);
-                }
-
-                ref = auditService.record(
-                        deploymentId,
-                        "ONEID_SESSION_DISCONNECTED",
-                        "SUCCESS",
-                        isDirect ? "DIRECT_LOGOUT" : "STEP_UP_DISCONNECTED",
-                        actorSecNo,
-                        actorSecNo,
-                        null,
-                        remoteIp,
-                        null,
-                        "ONE ID disconnected for browser session");
+                // Commit both grant revocations in a short local transaction before outbound HTTP calls.
+                Long[] ended = runInTransactionIfAvailable(() -> {
+                    Long sId = endGrantInStore(stepUpSha, GRANT_STATUS_DISCONNECTED, now);
+                    Long dId = endGrantInStore(
+                            directSha, PrimarySessionCompletionService.GRANT_STATUS_REVOKED, now);
+                    return new Long[]{sId, dId};
+                });
+                stepUpGrantId = ended[0];
+                directGrantId = ended[1];
             } catch (RuntimeException storeErr) {
                 // Fail-closed local disconnect: latch handle for deferred DB reconciliation and finish local cleanup.
                 logger.warn("ONE ID disconnect store failure; latching deny-latch and clearing session: {}",
@@ -306,6 +310,31 @@ public class OneIdLogoutService {
                 denyLatch.denyGrantHandle(stepUpSha, true);
                 denyLatch.denyGrantHandle(directSha, true);
                 storeFailed = true;
+            }
+            if (!storeFailed) {
+                // Opportunistic bounded back-channel revocation runs outside DB transaction.
+                if (stepUpGrantId != null) {
+                    attemptBoundedRevocationQuietly(stepUpGrantId);
+                }
+                if (directGrantId != null) {
+                    attemptBoundedRevocationQuietly(directGrantId);
+                }
+                try {
+                    ref = auditService.record(
+                            deploymentId,
+                            "ONEID_SESSION_DISCONNECTED",
+                            "SUCCESS",
+                            isDirect ? "DIRECT_LOGOUT" : "STEP_UP_DISCONNECTED",
+                            actorSecNo,
+                            actorSecNo,
+                            null,
+                            remoteIp,
+                            null,
+                            "ONE ID disconnected for browser session");
+                } catch (RuntimeException auditErr) {
+                    logger.warn("ONE ID disconnect audit write failed after revocation commit: {}",
+                            auditErr.getClass().getSimpleName());
+                }
             }
         }
 
@@ -436,7 +465,6 @@ public class OneIdLogoutService {
      * @param remoteIp             String client IP
      * @return FullLogoutOutcome redirect URL (if broker end-session applies) or local completion status
      */
-    @Transactional
     public FullLogoutOutcome handleFullCarlosLogout(
             String rawHandleFromSession,
             String additionalRawHandle,
@@ -474,12 +502,28 @@ public class OneIdLogoutService {
             Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
             Instant now = clock.instant();
 
-            // The session's other grant is ended first, so that every way out of this method below
-            // leaves it ended. Its revocation call waits until the first grant is ended in the store too.
-            Long additionalGrantId = endGrantInStore(
-                    additionalSha, PrimarySessionCompletionService.GRANT_STATUS_REVOKED, now);
+            // Commit all DB grant revocations inside a short local transaction BEFORE outbound HTTP I/O.
+            record RevokedLogoutGrants(Long additionalGrantId, OneIdBrowserGrant primaryGrant) { }
+            RevokedLogoutGrants revoked = runInTransactionIfAvailable(() -> {
+                Long extraId = endGrantInStore(
+                        additionalSha, PrimarySessionCompletionService.GRANT_STATUS_REVOKED, now);
+                Optional<OneIdBrowserGrant> gOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
+                if (gOpt.isEmpty()) {
+                    return new RevokedLogoutGrants(extraId, null);
+                }
+                OneIdBrowserGrant g = gOpt.get();
+                g.setStatus(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
+                g.setEncryptedAccessToken(null);
+                g.setUpdatedAt(now);
+                browserGrantDao.merge(g);
+                cleanupQueueDao.transitionHeldToPendingByGrantId(g.getId(), now);
+                revokeSmartByOneIdGrantId(g.getId(), "ONEID_FULL_LOGOUT");
+                return new RevokedLogoutGrants(extraId, g);
+            });
+
+            Long additionalGrantId = revoked.additionalGrantId();
             if (additionalGrantId != null) {
-                auditService.record(
+                recordAuditQuietly(
                         profileLoader.getTrustRoots().getDeploymentId(),
                         "ONEID_FULL_LOGOUT",
                         "SUCCESS",
@@ -488,27 +532,17 @@ public class OneIdLogoutService {
                         actorSecurityNo,
                         additionalGrantId,
                         remoteIp,
-                        null,
                         "CARLOS logout invalidated the session's other ONE ID grant");
             }
 
-            Optional<OneIdBrowserGrant> grantOpt = browserGrantDao.findByGrantHandleSha256(handleSha);
-
-            if (grantOpt.isEmpty()) {
-                denyLatch.denyGrantHandle(handleSha, false);
+            OneIdBrowserGrant grant = revoked.primaryGrant();
+            denyLatch.denyGrantHandle(handleSha, false);
+            if (grant == null) {
                 if (additionalGrantId != null) {
                     attemptBoundedRevocationQuietly(additionalGrantId);
                 }
                 return new FullLogoutOutcome(true, null, true, "GRANT_NOT_FOUND");
             }
-
-            OneIdBrowserGrant grant = grantOpt.get();
-            grant.setStatus(PrimarySessionCompletionService.GRANT_STATUS_REVOKED);
-            grant.setEncryptedAccessToken(null);
-            grant.setUpdatedAt(now);
-            browserGrantDao.merge(grant);
-            cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
-            denyLatch.denyGrantHandle(handleSha, false);
 
             if (loadedOpt.isEmpty()) {
                 return new FullLogoutOutcome(true, null, true, "PENDING_RETRY");
@@ -545,19 +579,22 @@ public class OneIdLogoutService {
                 attemptBoundedRevocationQuietly(additionalGrantId);
             }
 
-            auditService.record(
+            Integer subjectSecNo = actorSecurityNo != null ? actorSecurityNo : grant.getSecurityNo();
+            recordAuditQuietly(
                     config.getDeploymentIdAsString(),
                     "ONEID_FULL_LOGOUT",
                     "SUCCESS",
                     revocationStatus,
-                    actorSecurityNo != null ? actorSecurityNo : grant.getSecurityNo(),
-                    actorSecurityNo != null ? actorSecurityNo : grant.getSecurityNo(),
+                    subjectSecNo,
+                    subjectSecNo,
                     grant.getId(),
                     remoteIp,
-                    null,
                     "CARLOS logout invalidated ONE ID grant");
 
-            String endSessionUrl = buildEndSessionRedirectUrl(config, profile, idTokenHint, revocationStatus, remoteIp);
+            final String finalIdTokenHint = idTokenHint;
+            final String finalRevStatus = revocationStatus;
+            String endSessionUrl = runInTransactionIfAvailable(() ->
+                    buildEndSessionRedirectUrl(config, profile, finalIdTokenHint, finalRevStatus, remoteIp));
             if (endSessionUrl == null) {
                 return new FullLogoutOutcome(true, null, true, revocationStatus);
             }
@@ -569,6 +606,41 @@ public class OneIdLogoutService {
             denyLatch.denyGrantHandle(additionalSha, true);
             return new FullLogoutOutcome(true, null, true, "DEFERRED_STORE_ERROR");
         }
+    }
+
+    private void recordAuditQuietly(
+            String deploymentId,
+            String eventType,
+            String outcome,
+            String reasonCode,
+            Integer securityNo,
+            Integer actorSecurityNo,
+            Long grantId,
+            String remoteIp,
+            String summary) {
+        try {
+            auditService.record(
+                    deploymentId, eventType, outcome, reasonCode,
+                    securityNo, actorSecurityNo, grantId, remoteIp, null, summary);
+        } catch (RuntimeException auditErr) {
+            logger.warn("ONE ID logout audit write failed after revocation commit: {}",
+                    auditErr.getClass().getSimpleName());
+        }
+    }
+
+    private <T> T runInTransactionIfAvailable(java.util.function.Supplier<T> work) {
+        if (io.github.carlos_emr.carlos.utility.SpringUtils.getBeanFactory() == null) {
+            return work.get();
+        }
+        org.springframework.transaction.PlatformTransactionManager txManager;
+        try {
+            txManager = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                    org.springframework.transaction.PlatformTransactionManager.class);
+        } catch (RuntimeException ignored) {
+            return work.get();
+        }
+        return new org.springframework.transaction.support.TransactionTemplate(txManager)
+                .execute(status -> work.get());
     }
 
     /**
@@ -770,6 +842,7 @@ public class OneIdLogoutService {
                 grant.setUpdatedAt(now);
                 browserGrantDao.merge(grant);
                 cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
+                revokeSmartByOneIdGrantId(grant.getId(), "ONEID_BACKCHANNEL_LOGOUT");
                 denyLatch.denyGrantHandle(grant.getGrantHandleSha256(), false);
                 count++;
             }
@@ -801,6 +874,7 @@ public class OneIdLogoutService {
             browserGrantDao.merge(grant);
             cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
             grantId = grant.getId();
+            revokeSmartByOneIdGrantId(grantId, "ONEID_" + endStatus);
         }
         denyLatch.denyGrantHandle(handleSha, false);
         return grantId;

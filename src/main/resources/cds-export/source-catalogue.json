@@ -2,10 +2,10 @@
   "format": 1,
   "profiles": {
     "on": {
-      "physicalContractSha256": "27bd5c8e62668b4c9e6f70067dda9e57bf5a03d0faee8495ef822e75c12ed815"
+      "physicalContractSha256": "aac4f3496d52bffb6a060547d645f86491fea35e04b3ada4ed55a9c97063537a"
     },
     "bc": {
-      "physicalContractSha256": "237c72db81e28099e9b4b305d8568ef004177762a9b820127dd69b6fa030e223"
+      "physicalContractSha256": "87a55344ed984fb58851c7e0c71b91ed9881f9f0d426c7532d149a66258abc72"
     }
   },
   "tables": {
@@ -218,6 +218,13 @@
     "Episode": "MAPPED_SOURCE",
     "erefer_attachment": "OPERATIONAL",
     "erefer_attachment_data": "OPERATIONAL",
+    "ereferral_audit_log": "OPERATIONAL",
+    "ereferral_communication": "DOCUMENT",
+    "ereferral_config": "OPERATIONAL",
+    "ereferral_credential_vault": "OPERATIONAL",
+    "ereferral_message_log": "OPERATIONAL",
+    "ereferral_questionnaire_response": "DOCUMENT",
+    "ereferral_request": "DOCUMENT",
     "Facility": "REFERENCE",
     "facility_message": "OPERATIONAL",
     "favorites": "REFERENCE",
@@ -225,6 +232,11 @@
     "fax_config": "OPERATIONAL",
     "FaxClientLog": "OPERATIONAL",
     "faxes": "DOCUMENT",
+    "fhir_smart_authorization": "OPERATIONAL",
+    "fhir_smart_client": "OPERATIONAL",
+    "fhir_smart_jti_replay": "OPERATIONAL",
+    "fhir_smart_launch_context": "OPERATIONAL",
+    "fhir_smart_signing_key": "OPERATIONAL",
     "fileUploadCheck": "OPERATIONAL",
     "Flowsheet": "REFERENCE",
     "flowsheet_customization": "REFERENCE",
@@ -320,6 +332,11 @@
     "hl7TextInfo": "MAPPED_SOURCE",
     "hl7TextMessage": "MAPPED_SOURCE",
     "HnrDataValidation": "OPERATIONAL",
+    "hrm_alert_event": "OPERATIONAL",
+    "hrm_poll_item": "OPERATIONAL",
+    "hrm_poll_lock": "OPERATIONAL",
+    "hrm_poll_run": "OPERATIONAL",
+    "hrm_sftp_config": "OPERATIONAL",
     "HRMCategory": "REFERENCE",
     "HRMDocument": "MAPPED_SOURCE",
     "HRMDocumentComment": "MAPPED_SOURCE",
@@ -328,11 +345,6 @@
     "HRMDocumentToProvider": "MAPPED_SOURCE",
     "HRMProviderConfidentialityStatement": "OPERATIONAL",
     "HRMSubClass": "REFERENCE",
-    "hrm_alert_event": "OPERATIONAL",
-    "hrm_poll_item": "OPERATIONAL",
-    "hrm_poll_lock": "OPERATIONAL",
-    "hrm_poll_run": "OPERATIONAL",
-    "hrm_sftp_config": "OPERATIONAL",
     "hsfo2_patient": "LISTED",
     "hsfo2_system": "LISTED",
     "hsfo_recommit_schedule": "LISTED",
@@ -404,6 +416,15 @@
     "MyGroupAccessRestriction": "REFERENCE",
     "o19_imported_signature_owner": "OPERATIONAL",
     "OceanSetting": "OPERATIONAL",
+    "olis_alert_event": "OPERATIONAL",
+    "olis_config": "OPERATIONAL",
+    "olis_consent_override_log": "OPERATIONAL",
+    "olis_poll_lock": "OPERATIONAL",
+    "olis_poll_run": "OPERATIONAL",
+    "olis_provider_poll_state": "OPERATIONAL",
+    "olis_request_nomenclature": "REFERENCE",
+    "olis_result_nomenclature": "REFERENCE",
+    "olis_transaction_log": "OPERATIONAL",
     "oneid_account_link": "OPERATIONAL",
     "oneid_account_link_history": "OPERATIONAL",
     "oneid_auth_attempt": "OPERATIONAL",
@@ -675,6 +696,9 @@
       "eform_values",
       "emailAttachment",
       "emailLog",
+      "ereferral_communication",
+      "ereferral_questionnaire_response",
+      "ereferral_request",
       "faxes",
       "form2MinWalk",
       "formAdfV2",
@@ -943,6 +967,9 @@
       "demographicNo"
     ],
     "encounter": [
+      "demographic_no"
+    ],
+    "ereferral_request": [
       "demographic_no"
     ],
     "faxes": [
@@ -1362,6 +1389,9 @@
     "encounterWindow": "Provider UI preferences and saved search definitions; no patient clinical occurrence. Reviewed owning model and physical schema; see docs/cds-export-source-rulings.md.",
     "erefer_attachment": "a one-hour staging list of chart item ids for an Ocean submission, no clinical text; the referenced items are exported themselves.",
     "erefer_attachment_data": "PATIENT-LINKED via parent: (lab_type, lab_id) references only. Today unscoped, so 220 demo rows block every patient.",
+    "ereferral_communication": "Exported as a CARLOS data-summary Report (Consultation request): every column of each patient-linked eReferral/eConsult communication row is rendered with its exact value, scoped indirectly via ereferral_request_id -> ereferral_request.demographic_no; revoked referrals have payload_redacted=1 and null message_text.",
+    "ereferral_questionnaire_response": "Exported as a CARLOS data-summary Report (Consultation request): every column of each patient-linked Ontario eForms SDC QuestionnaireResponse row is rendered with its exact value, scoped indirectly via ereferral_request_id -> ereferral_request.demographic_no; revoked referrals have erased response_json and narrative_html.",
+    "ereferral_request": "Exported as a CARLOS data-summary Report (Consultation request): every column of each patient's Ontario eReferral / eConsult request row is rendered with its exact value; revoked referrals retain non-PHI tombstone metadata only.",
     "facility_message": "System announcement text, no patient key.",
     "favorites": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",
     "favoritesprivilege": "Global terminology, template or address-book definitions; guide 18.1.4.1/18.1.4.3. Filled patient records retain independent coverage/refusal.",

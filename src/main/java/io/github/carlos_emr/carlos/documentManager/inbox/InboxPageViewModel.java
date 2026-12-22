@@ -54,8 +54,6 @@ public record InboxPageViewModel(
         boolean pageFiltered,
         String inboxDateSearchType,
         boolean endOfResults,
-        boolean emptyFirstPage,
-        int totalRowCount,
         List<InboxPageRowViewModel> rows) {
 
     /**
@@ -71,10 +69,26 @@ public record InboxPageViewModel(
                 ? "serviceObservation"
                 : inboxDateSearchType;
         rows = rows == null ? List.of() : List.copyOf(rows);
-        totalRowCount = rows.size();
-        emptyFirstPage = pageNum == 0;
         if (pageFiltered && rows.isEmpty()) {
             endOfResults = false;
         }
+    }
+
+    /**
+     * Returns whether this view model represents the first inbox page ({@code pageNum == 0}).
+     *
+     * @return boolean {@code true} when {@code pageNum == 0}
+     */
+    public boolean emptyFirstPage() {
+        return pageNum == 0;
+    }
+
+    /**
+     * Returns the number of rendered rows on this inbox page.
+     *
+     * @return int number of rows
+     */
+    public int totalRowCount() {
+        return rows.size();
     }
 }

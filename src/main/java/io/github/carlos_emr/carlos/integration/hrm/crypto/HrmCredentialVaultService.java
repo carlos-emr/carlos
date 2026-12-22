@@ -91,8 +91,7 @@ public class HrmCredentialVaultService {
      */
     @Transactional(readOnly = true)
     public HrmVaultStatus getStatus() {
-        HrmSftpConfig config = configDao.findSingleton().orElseGet(HrmSftpConfig::new);
-        return toVaultStatus(config);
+        return loadStatusInternal();
     }
 
     /**
@@ -105,7 +104,12 @@ public class HrmCredentialVaultService {
     @Transactional(readOnly = true)
     public HrmVaultStatus getStatus(LoggedInInfo loggedInInfo) {
         requireHrmAdminPrivilege(loggedInInfo, "r");
-        return getStatus();
+        return loadStatusInternal();
+    }
+
+    private HrmVaultStatus loadStatusInternal() {
+        HrmSftpConfig config = configDao.findSingleton().orElseGet(HrmSftpConfig::new);
+        return toVaultStatus(config);
     }
 
     /**
@@ -122,7 +126,7 @@ public class HrmCredentialVaultService {
     public HrmVaultStatus saveConfig(LoggedInInfo loggedInInfo, HrmConfigUpdateRequest request) {
         requireHrmAdminPrivilege(loggedInInfo, "w");
         String actor = loggedInInfo.getLoggedInProviderNo();
-        HrmVaultStatus saved = saveConfigInternal(request, actor);
+        HrmVaultStatus saved = persistConfigInternal(request, actor);
         LogAction.addLogSynchronous(
                 loggedInInfo,
                 "hrm.config.save",
@@ -142,6 +146,10 @@ public class HrmCredentialVaultService {
      */
     @Transactional
     public HrmVaultStatus saveConfigInternal(HrmConfigUpdateRequest request, String actor) {
+        return persistConfigInternal(request, actor);
+    }
+
+    private HrmVaultStatus persistConfigInternal(HrmConfigUpdateRequest request, String actor) {
         if (request == null) {
             throw new HrmCredentialVaultException("HRM configuration update request must not be null");
         }
@@ -242,7 +250,7 @@ public class HrmCredentialVaultService {
         byte[] keyBytes = plainPrivateKey.getBytes(StandardCharsets.UTF_8);
         byte[] passBytes = plainPassphrase == null ? null : plainPassphrase.getBytes(StandardCharsets.UTF_8);
         try {
-            return new HrmDecryptedCredentials(
+            return new HrmDecryptedCredentials( // NOSONAR java:S2093 Caller owns returned AutoCloseable credentials
                     config.getSftpHost(),
                     config.getSftpPort(),
                     config.getSftpUsername(),
@@ -284,7 +292,7 @@ public class HrmCredentialVaultService {
         }
         if (request.getMaxFileSizeBytes() < HrmPayloadDecryptor.MIN_MAX_PAYLOAD_BYTES
                 || request.getMaxFileSizeBytes() > HrmPayloadDecryptor.MAX_MAX_PAYLOAD_BYTES) {
-            throw new HrmCredentialVaultException("Max file size must be between 1 MiB and 50 MiB");
+            throw new HrmCredentialVaultException("Max file size must be between 1 MiB and 25 MiB");
         }
         if (request.getOutageAlertThreshold() < MIN_OUTAGE_THRESHOLD
                 || request.getOutageAlertThreshold() > MAX_OUTAGE_THRESHOLD) {
@@ -297,6 +305,14 @@ public class HrmCredentialVaultService {
         String user = trimToNull(request.getSftpUsername());
         if (user != null && (user.length() > 128 || containsControlOrWhitespace(user))) {
             throw new HrmCredentialVaultException("SFTP username contains invalid characters");
+        }
+        String fingerprint = trimToNull(request.getHostKeyFingerprint());
+        if (fingerprint != null) {
+            if (fingerprint.length() > 128 || containsControlOrWhitespace(fingerprint)
+                    || !fingerprint.matches("^(?:SHA256:[A-Za-z0-9+/=_-]{6,120}|(?:[0-9a-fA-F]{2}:){15,31}[0-9a-fA-F]{2})$")) {
+                throw new HrmCredentialVaultException(
+                        "SFTP host-key fingerprint must be a valid SHA256 or colon-hex fingerprint (<= 128 chars)");
+            }
         }
         try {
             HrmRemoteFilenameValidator.normalizeRemoteDirectory(request.getRemoteDirectory());

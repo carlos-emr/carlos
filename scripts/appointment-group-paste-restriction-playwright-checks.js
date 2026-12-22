@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Requires allowMultipleSameDayGroupAppt=no and appointment_locking_timeout>0. Copy an owned appointment, open a second
  * slot and automatically paste. The same-day warning and hidden controls must survive the real

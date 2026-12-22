@@ -105,8 +105,12 @@ public class JschHrmSftpClient implements HrmSftpClient {
 
             HostKeyRepository baseRepo = null;
             if (hasKnownHosts) {
-                jsch.setKnownHosts(new ByteArrayInputStream(
-                        spec.getKnownHostsEntry().getBytes(StandardCharsets.UTF_8)));
+                try (ByteArrayInputStream khStream = new ByteArrayInputStream(
+                        spec.getKnownHostsEntry().getBytes(StandardCharsets.UTF_8))) {
+                    jsch.setKnownHosts(khStream);
+                } catch (IOException ignored) {
+                    // ByteArrayInputStream.close() never throws IOException.
+                }
                 baseRepo = jsch.getHostKeyRepository();
             }
             if (hasFingerprint) {
@@ -141,6 +145,12 @@ public class JschHrmSftpClient implements HrmSftpClient {
 
     @Override
     public List<HrmRemoteFile> listFiles(String remoteDirectory, int maxFiles) throws HrmSftpException {
+        return listFiles(remoteDirectory, maxFiles, java.util.Collections.emptySet());
+    }
+
+    @Override
+    public List<HrmRemoteFile> listFiles(
+            String remoteDirectory, int maxFiles, java.util.Set<String> skipFilenameSha256s) throws HrmSftpException {
         ChannelSftp activeChannel = requireConnectedChannel();
         String safeDir;
         try {
@@ -151,8 +161,8 @@ public class JschHrmSftpClient implements HrmSftpClient {
 
         int cap = maxFiles > 0 ? maxFiles : DEFAULT_MAX_FILES_PER_POLL;
         try {
-            Vector<ChannelSftp.LsEntry> entries = activeChannel.ls(safeDir);
-            return collectListedFiles(entries, cap);
+            Vector<ChannelSftp.LsEntry> entries = activeChannel.ls(escapeJschGlob(safeDir));
+            return collectListedFiles(entries, cap, skipFilenameSha256s);
         } catch (SftpException e) {
             throw new HrmSftpException(Category.DIRECTORY_ERROR, "Failed to list remote HRM directory", e);
         }
@@ -169,6 +179,21 @@ public class JschHrmSftpClient implements HrmSftpClient {
      * @return List deterministically sorted {@link HrmRemoteFile} descriptors
      */
     static List<HrmRemoteFile> collectListedFiles(Iterable<ChannelSftp.LsEntry> entries, int cap) {
+        return collectListedFiles(entries, cap, java.util.Collections.emptySet());
+    }
+
+    /**
+     * Collects regular file entries, advancing past retained filenames whose UTF-8 SHA-256 hex
+     * digest is present in {@code skipFilenameSha256s} before applying the {@code cap} limit so
+     * directories with more than {@code cap} retained files never starve newer reports.
+     *
+     * @param entries             Iterable raw JSch directory entries
+     * @param cap                 int positive maximum entry count
+     * @param skipFilenameSha256s Set of SHA-256 filename hashes to skip
+     * @return List deterministically sorted {@link HrmRemoteFile} descriptors
+     */
+    static List<HrmRemoteFile> collectListedFiles(
+            Iterable<ChannelSftp.LsEntry> entries, int cap, java.util.Set<String> skipFilenameSha256s) {
         List<HrmRemoteFile> files = new ArrayList<>();
         if (entries != null) {
             for (ChannelSftp.LsEntry entry : entries) {
@@ -183,6 +208,11 @@ public class JschHrmSftpClient implements HrmSftpClient {
                 if (attrs == null || attrs.isDir() || attrs.isLink()) {
                     continue;
                 }
+                if (skipFilenameSha256s != null
+                        && !skipFilenameSha256s.isEmpty()
+                        && skipFilenameSha256s.contains(sha256FilenameHex(name))) {
+                    continue;
+                }
                 files.add(new HrmRemoteFile(name, attrs.getSize(), attrs.getMTime()));
             }
         }
@@ -193,10 +223,38 @@ public class JschHrmSftpClient implements HrmSftpClient {
         return List.copyOf(files);
     }
 
+    private static String sha256FilenameHex(String filename) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            return java.util.HexFormat.of().formatHex(md.digest(filename.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 algorithm unavailable", e);
+        }
+    }
+
+    /**
+     * Escapes JSch {@link ChannelSftp} glob metacharacters ({@code \}, {@code *}, {@code ?}) so
+     * {@code ls}, {@code lstat}, {@code get}, and {@code rm} operate strictly on literal paths.
+     */
+    static String escapeJschGlob(String path) {
+        if (path == null || path.isEmpty()) {
+            return path;
+        }
+        StringBuilder escaped = new StringBuilder(path.length() + 4);
+        for (int i = 0; i < path.length(); i++) {
+            char ch = path.charAt(i);
+            if (ch == '\\' || ch == '*' || ch == '?') {
+                escaped.append('\\');
+            }
+            escaped.append(ch);
+        }
+        return escaped.toString();
+    }
+
     @Override
     public byte[] downloadFile(String remoteDirectory, String filename, int maxFileSizeBytes) throws HrmSftpException {
         ChannelSftp activeChannel = requireConnectedChannel();
-        String remotePath = HrmRemoteFilenameValidator.buildRemoteFilePath(remoteDirectory, filename);
+        String remotePath = escapeJschGlob(HrmRemoteFilenameValidator.buildRemoteFilePath(remoteDirectory, filename));
         int limit = maxFileSizeBytes > 0 ? maxFileSizeBytes : 25 * 1024 * 1024;
 
         try {
@@ -235,7 +293,7 @@ public class JschHrmSftpClient implements HrmSftpClient {
     @Override
     public void deleteFile(String remoteDirectory, String filename) throws HrmSftpException {
         ChannelSftp activeChannel = requireConnectedChannel();
-        String remotePath = HrmRemoteFilenameValidator.buildRemoteFilePath(remoteDirectory, filename);
+        String remotePath = escapeJschGlob(HrmRemoteFilenameValidator.buildRemoteFilePath(remoteDirectory, filename));
         try {
             activeChannel.rm(remotePath);
         } catch (SftpException e) {

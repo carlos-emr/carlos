@@ -58,4 +58,65 @@ public class HrmPollItemDao extends AbstractDaoImpl<HrmPollItem> {
         query.setParameter("pollRunId", pollRunId);
         return query.getResultList();
     }
+
+    /**
+     * Returns SHA-256 hashes of remote filenames that were successfully committed
+     * ({@code INGESTED}, {@code DUPLICATE_EXACT}, or {@code ROUTED_EXISTING}) and intentionally
+     * remained on the remote server ({@code remoteDeleted = false}), bounded by {@code maxCount}.
+     * Failed ingestion attempts ({@code STORAGE_FAILED}, {@code PERSIST_FAILED}, etc.) and
+     * {@code COMMITTED_ACK_FAILED} items are explicitly excluded so retries remain intact.
+     *
+     * @param maxCount int maximum number of distinct filename hashes to return
+     * @return List of lowercase hex SHA-256 filename hashes
+     */
+    public List<String> findRetainedProcessedFilenameHashes(int maxCount) {
+        TypedQuery<String> query = entityManager.createQuery(
+                "SELECT i.remoteFilenameSha256 FROM HrmPollItem i "
+                        + "WHERE i.remoteDeleted = false "
+                        + "AND i.remoteFilenameSha256 IS NOT NULL "
+                        + "AND i.outcome IN (:committedOutcomes) "
+                        + "GROUP BY i.remoteFilenameSha256 "
+                        + "ORDER BY MAX(i.id) DESC",
+                String.class);
+        query.setParameter("committedOutcomes", List.of(
+                HrmPollItem.Outcome.INGESTED.name(),
+                HrmPollItem.Outcome.DUPLICATE_EXACT.name(),
+                HrmPollItem.Outcome.ROUTED_EXISTING.name()));
+        if (maxCount > 0) {
+            query.setMaxResults(maxCount);
+        }
+        return query.getResultList();
+    }
+
+    /**
+     * Returns SHA-256 hashes of remote filenames that failed with a terminal non-transient poison
+     * outcome ({@code DECRYPT_FAILED}, {@code SCHEMA_INVALID}) or terminal size/filename rejection
+     * ({@code FILE_TOO_LARGE}, {@code INVALID_FILENAME}) while retained on the remote server so
+     * subsequent poll cycles quarantine them instead of repeatedly triggering alert storms or
+     * starving valid reports.
+     *
+     * @param maxCount int maximum number of hashes to return ({@code <= 0} returns all)
+     * @return List of lowercase hex SHA-256 filename hashes ordered most-recently-seen first
+     */
+    public List<String> findQuarantinedPoisonFilenameHashes(int maxCount) {
+        TypedQuery<String> query = entityManager.createQuery(
+                "SELECT i.remoteFilenameSha256 FROM HrmPollItem i "
+                        + "WHERE i.remoteDeleted = false "
+                        + "AND i.remoteFilenameSha256 IS NOT NULL "
+                        + "AND (i.outcome IN (:poisonOutcomes) "
+                        + "OR i.errorCode IN (:poisonErrorCodes)) "
+                        + "GROUP BY i.remoteFilenameSha256 "
+                        + "ORDER BY MAX(i.id) DESC",
+                String.class);
+        query.setParameter("poisonOutcomes", List.of(
+                HrmPollItem.Outcome.DECRYPT_FAILED.name(),
+                HrmPollItem.Outcome.SCHEMA_INVALID.name()));
+        query.setParameter("poisonErrorCodes", List.of(
+                "FILE_TOO_LARGE",
+                "INVALID_FILENAME"));
+        if (maxCount > 0) {
+            query.setMaxResults(maxCount);
+        }
+        return query.getResultList();
+    }
 }

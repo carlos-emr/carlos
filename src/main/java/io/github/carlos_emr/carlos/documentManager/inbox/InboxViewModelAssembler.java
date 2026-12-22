@@ -240,7 +240,6 @@ public class InboxViewModelAssembler {
         }
 
         boolean endOfResults = rows.isEmpty() && !pageFiltered;
-        boolean emptyFirstPage = pageNum <= 0;
 
         return new InboxPageViewModel(
                 isListView,
@@ -253,8 +252,6 @@ public class InboxViewModelAssembler {
                 pageFiltered,
                 dateSearchType,
                 endOfResults,
-                emptyFirstPage,
-                rows.size(),
                 rows);
     }
 

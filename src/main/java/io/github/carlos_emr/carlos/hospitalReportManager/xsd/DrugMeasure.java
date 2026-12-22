@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import jakarta.xml.bind.annotation.XmlAccessType;
@@ -8,20 +13,30 @@ import jakarta.xml.bind.annotation.XmlType;
 import jakarta.xml.bind.annotation.adapters.CollapsedStringAdapter;
 import jakarta.xml.bind.annotation.adapters.XmlJavaTypeAdapter;
 
-@XmlAccessorType(value=XmlAccessType.FIELD)
-@XmlType(name="drugMeasure", propOrder={})
+
+@XmlAccessorType(XmlAccessType.FIELD)
+@XmlType(name = "drugMeasure", propOrder = {
+
+/**
+ * An amount with its unit of measure.
+ *
+ * <p>An HRM file never contains this type: xjc generates it because the shared data-type schema
+ * declares it.
+ */
+})
 public class DrugMeasure {
-    @XmlElement(name="Amount", required=true)
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
-    @XmlSchemaType(name="token")
+
+    @XmlElement(name = "Amount", required = true)
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
+    @XmlSchemaType(name = "token")
     protected String amount;
-    @XmlElement(name="UnitOfMeasure", required=true)
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
-    @XmlSchemaType(name="token")
+    @XmlElement(name = "UnitOfMeasure", required = true)
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
+    @XmlSchemaType(name = "token")
     protected String unitOfMeasure;
 
     public String getAmount() {
-        return this.amount;
+        return amount;
     }
 
     public void setAmount(String value) {
@@ -29,10 +44,11 @@ public class DrugMeasure {
     }
 
     public String getUnitOfMeasure() {
-        return this.unitOfMeasure;
+        return unitOfMeasure;
     }
 
     public void setUnitOfMeasure(String value) {
         this.unitOfMeasure = value;
     }
+
 }

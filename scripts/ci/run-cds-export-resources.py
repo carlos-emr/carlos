@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Qualify export byte-layer resources from an exact WAR on a fresh hosted runner.
 
 This is distinct from clinical, query-scaling and installed CLI/browser evidence.

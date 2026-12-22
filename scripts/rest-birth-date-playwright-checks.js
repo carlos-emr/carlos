@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Validate DOB JSON through the installed REST service using an owned patient.
  * Run against a JVM in a non-UTC timezone to exercise issue #3861. The validation
  * runner verifies the server JVM timezone; the browser's timezone is irrelevant.

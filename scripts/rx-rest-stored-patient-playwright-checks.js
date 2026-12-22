@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * The prescription REST endpoints (/ws/rs/rx, session login) answer for the patient a prescription
  * is stored under, never the patient named in the path (issue #2822).

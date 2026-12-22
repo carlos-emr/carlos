@@ -1,3 +1,8 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+
 package io.github.carlos_emr.carlos.hospitalReportManager.xsd;
 
 import java.util.ArrayList;
@@ -7,88 +12,116 @@ import jakarta.xml.bind.annotation.XmlAccessorType;
 import jakarta.xml.bind.annotation.XmlAttribute;
 import jakarta.xml.bind.annotation.XmlElement;
 import jakarta.xml.bind.annotation.XmlRootElement;
+import jakarta.xml.bind.annotation.XmlSchemaType;
 import jakarta.xml.bind.annotation.XmlType;
 import jakarta.xml.bind.annotation.adapters.CollapsedStringAdapter;
 import jakarta.xml.bind.annotation.adapters.XmlJavaTypeAdapter;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.Address;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.ContactPersonPurpose;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.DateFullOrPartial;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.Gender;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.HealthCard;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OfficialSpokenLanguageCode;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PersonNameSimple;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PersonNameSimpleWithMiddleName;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PersonNameStandard;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PersonStatus;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PhoneNumber;
-import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PhoneNumberType;
 
-/*
- * This class specifies class file version 49.0 but uses Java 6 signatures.  Assumed Java 6.
+
+/**
+ * The patient section of an HRM file: names, date of birth, health card, gender, addresses, phone
+ * numbers, contacts and the other details the sending facility includes. CARLOS uses these details
+ * to match a report to a patient record.
  */
-@XmlAccessorType(value=XmlAccessType.FIELD)
-@XmlType(name="", propOrder={"names", "dateOfBirth", "healthCard", "chartNumber", "gender", "uniqueVendorIdSequence", "address", "phoneNumber", "preferredPhone", "preferredOfficialLanguage", "preferredSpokenLanguage", "contact", "noteAboutPatient", "patientWarningFlags", "enrollmentStatus", "enrollmentDate", "enrollmentTerminationDate", "terminationReason", "primaryPhysician", "email", "familyMemberLink", "personStatusCode", "personStatusDate", "sin"})
-@XmlRootElement(name="Demographics", namespace="cds")
+@XmlAccessorType(XmlAccessType.FIELD)
+@XmlType(name = "", propOrder = {
+    "names",
+    "dateOfBirth",
+    "healthCard",
+    "chartNumber",
+    "gender",
+    "uniqueVendorIdSequence",
+    "address",
+    "phoneNumber",
+    "preferredPhone",
+    "preferredOfficialLanguage",
+    "preferredSpokenLanguage",
+    "contact",
+    "noteAboutPatient",
+    "patientWarningFlags",
+    "enrollmentStatus",
+    "enrollmentDate",
+    "enrollmentTerminationDate",
+    "terminationReason",
+    "primaryPhysician",
+    "email",
+    "familyMemberLink",
+    "personStatusCode",
+    "personStatusDate",
+    "sin"
+})
+@XmlRootElement(name = "Demographics", namespace = "cds")
 public class Demographics {
-    @XmlElement(name="Names", namespace="cds", required=true)
+
+    @XmlElement(name = "Names", namespace = "cds", required = true)
     protected PersonNameStandard names;
-    @XmlElement(name="DateOfBirth", namespace="cds", required=true)
+    @XmlElement(name = "DateOfBirth", namespace = "cds", required = true)
     protected DateFullOrPartial dateOfBirth;
-    @XmlElement(name="HealthCard", namespace="cds")
+    @XmlElement(name = "HealthCard", namespace = "cds")
     protected HealthCard healthCard;
-    @XmlElement(name="ChartNumber", namespace="cds")
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
+    @XmlElement(name = "ChartNumber", namespace = "cds")
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
     protected String chartNumber;
-    @XmlElement(name="Gender", namespace="cds", required=true)
+    @XmlElement(name = "Gender", namespace = "cds", required = true)
+    @XmlSchemaType(name = "token")
     protected Gender gender;
-    @XmlElement(name="UniqueVendorIdSequence", namespace="cds", required=true)
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
+    @XmlElement(name = "UniqueVendorIdSequence", namespace = "cds", required = true)
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
+    @XmlSchemaType(name = "token")
     protected String uniqueVendorIdSequence;
-    @XmlElement(name="Address", namespace="cds")
+    @XmlElement(name = "Address", namespace = "cds")
     protected List<Address> address;
-    @XmlElement(name="PhoneNumber", namespace="cds")
+    @XmlElement(name = "PhoneNumber", namespace = "cds")
     protected List<PhoneNumber> phoneNumber;
-    @XmlElement(name="PreferredPhone", namespace="cds")
+    @XmlElement(name = "PreferredPhone", namespace = "cds")
+    @XmlSchemaType(name = "token")
     protected PhoneNumberType preferredPhone;
-    @XmlElement(name="PreferredOfficialLanguage", namespace="cds")
+    @XmlElement(name = "PreferredOfficialLanguage", namespace = "cds")
+    @XmlSchemaType(name = "token")
     protected OfficialSpokenLanguageCode preferredOfficialLanguage;
-    @XmlElement(name="PreferredSpokenLanguage", namespace="cds")
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
+    @XmlElement(name = "PreferredSpokenLanguage", namespace = "cds")
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
+    @XmlSchemaType(name = "token")
     protected String preferredSpokenLanguage;
-    @XmlElement(name="Contact", namespace="cds")
-    protected List<Contact> contact;
-    @XmlElement(name="NoteAboutPatient", namespace="cds")
+    @XmlElement(name = "Contact", namespace = "cds")
+    protected List<Demographics.Contact> contact;
+    @XmlElement(name = "NoteAboutPatient", namespace = "cds")
     protected String noteAboutPatient;
-    @XmlElement(name="PatientWarningFlags", namespace="cds")
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
+    @XmlElement(name = "PatientWarningFlags", namespace = "cds")
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
     protected String patientWarningFlags;
-    @XmlElement(name="EnrollmentStatus", namespace="cds")
+    @XmlElement(name = "EnrollmentStatus", namespace = "cds")
     protected String enrollmentStatus;
-    @XmlElement(name="EnrollmentDate", namespace="cds")
+    @XmlElement(name = "EnrollmentDate", namespace = "cds")
     protected DateFullOrPartial enrollmentDate;
-    @XmlElement(name="EnrollmentTerminationDate", namespace="cds")
+    @XmlElement(name = "EnrollmentTerminationDate", namespace = "cds")
     protected DateFullOrPartial enrollmentTerminationDate;
-    @XmlElement(name="TerminationReason", namespace="cds")
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
+    @XmlElement(name = "TerminationReason", namespace = "cds")
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
+    @XmlSchemaType(name = "token")
     protected String terminationReason;
-    @XmlElement(name="PrimaryPhysician", namespace="cds")
-    protected PrimaryPhysician primaryPhysician;
-    @XmlElement(name="Email", namespace="cds")
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
+    @XmlElement(name = "PrimaryPhysician", namespace = "cds")
+    protected Demographics.PrimaryPhysician primaryPhysician;
+    @XmlElement(name = "Email", namespace = "cds")
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
+    @XmlSchemaType(name = "token")
     protected String email;
-    @XmlElement(name="FamilyMemberLink", namespace="cds")
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
+    @XmlElement(name = "FamilyMemberLink", namespace = "cds")
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
+    @XmlSchemaType(name = "token")
     protected String familyMemberLink;
-    @XmlElement(name="PersonStatusCode", namespace="cds", required=true)
+    @XmlElement(name = "PersonStatusCode", namespace = "cds", required = true)
+    @XmlSchemaType(name = "string")
     protected PersonStatus personStatusCode;
-    @XmlElement(name="PersonStatusDate", namespace="cds")
+    @XmlElement(name = "PersonStatusDate", namespace = "cds")
     protected DateFullOrPartial personStatusDate;
-    @XmlElement(name="SIN", namespace="cds")
-    @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
+    @XmlElement(name = "SIN", namespace = "cds")
+    @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
+    @XmlSchemaType(name = "token")
     protected String sin;
 
     public PersonNameStandard getNames() {
-        return this.names;
+        return names;
     }
 
     public void setNames(PersonNameStandard value) {
@@ -96,7 +129,7 @@ public class Demographics {
     }
 
     public DateFullOrPartial getDateOfBirth() {
-        return this.dateOfBirth;
+        return dateOfBirth;
     }
 
     public void setDateOfBirth(DateFullOrPartial value) {
@@ -104,7 +137,7 @@ public class Demographics {
     }
 
     public HealthCard getHealthCard() {
-        return this.healthCard;
+        return healthCard;
     }
 
     public void setHealthCard(HealthCard value) {
@@ -112,7 +145,7 @@ public class Demographics {
     }
 
     public String getChartNumber() {
-        return this.chartNumber;
+        return chartNumber;
     }
 
     public void setChartNumber(String value) {
@@ -120,7 +153,7 @@ public class Demographics {
     }
 
     public Gender getGender() {
-        return this.gender;
+        return gender;
     }
 
     public void setGender(Gender value) {
@@ -128,29 +161,37 @@ public class Demographics {
     }
 
     public String getUniqueVendorIdSequence() {
-        return this.uniqueVendorIdSequence;
+        return uniqueVendorIdSequence;
     }
 
     public void setUniqueVendorIdSequence(String value) {
         this.uniqueVendorIdSequence = value;
     }
 
+    /**
+     * Returns the live list of these elements, created on first use. There is no setter: change the
+     * list itself.
+     */
     public List<Address> getAddress() {
-        if (this.address == null) {
-            this.address = new ArrayList<Address>();
+        if (address == null) {
+            address = new ArrayList<>();
         }
         return this.address;
     }
 
+    /**
+     * Returns the live list of these elements, created on first use. There is no setter: change the
+     * list itself.
+     */
     public List<PhoneNumber> getPhoneNumber() {
-        if (this.phoneNumber == null) {
-            this.phoneNumber = new ArrayList<PhoneNumber>();
+        if (phoneNumber == null) {
+            phoneNumber = new ArrayList<>();
         }
         return this.phoneNumber;
     }
 
     public PhoneNumberType getPreferredPhone() {
-        return this.preferredPhone;
+        return preferredPhone;
     }
 
     public void setPreferredPhone(PhoneNumberType value) {
@@ -158,7 +199,7 @@ public class Demographics {
     }
 
     public OfficialSpokenLanguageCode getPreferredOfficialLanguage() {
-        return this.preferredOfficialLanguage;
+        return preferredOfficialLanguage;
     }
 
     public void setPreferredOfficialLanguage(OfficialSpokenLanguageCode value) {
@@ -166,22 +207,26 @@ public class Demographics {
     }
 
     public String getPreferredSpokenLanguage() {
-        return this.preferredSpokenLanguage;
+        return preferredSpokenLanguage;
     }
 
     public void setPreferredSpokenLanguage(String value) {
         this.preferredSpokenLanguage = value;
     }
 
-    public List<Contact> getContact() {
-        if (this.contact == null) {
-            this.contact = new ArrayList<Contact>();
+    /**
+     * Returns the live list of these elements, created on first use. There is no setter: change the
+     * list itself.
+     */
+    public List<Demographics.Contact> getContact() {
+        if (contact == null) {
+            contact = new ArrayList<>();
         }
         return this.contact;
     }
 
     public String getNoteAboutPatient() {
-        return this.noteAboutPatient;
+        return noteAboutPatient;
     }
 
     public void setNoteAboutPatient(String value) {
@@ -189,7 +234,7 @@ public class Demographics {
     }
 
     public String getPatientWarningFlags() {
-        return this.patientWarningFlags;
+        return patientWarningFlags;
     }
 
     public void setPatientWarningFlags(String value) {
@@ -197,7 +242,7 @@ public class Demographics {
     }
 
     public String getEnrollmentStatus() {
-        return this.enrollmentStatus;
+        return enrollmentStatus;
     }
 
     public void setEnrollmentStatus(String value) {
@@ -205,7 +250,7 @@ public class Demographics {
     }
 
     public DateFullOrPartial getEnrollmentDate() {
-        return this.enrollmentDate;
+        return enrollmentDate;
     }
 
     public void setEnrollmentDate(DateFullOrPartial value) {
@@ -213,7 +258,7 @@ public class Demographics {
     }
 
     public DateFullOrPartial getEnrollmentTerminationDate() {
-        return this.enrollmentTerminationDate;
+        return enrollmentTerminationDate;
     }
 
     public void setEnrollmentTerminationDate(DateFullOrPartial value) {
@@ -221,23 +266,23 @@ public class Demographics {
     }
 
     public String getTerminationReason() {
-        return this.terminationReason;
+        return terminationReason;
     }
 
     public void setTerminationReason(String value) {
         this.terminationReason = value;
     }
 
-    public PrimaryPhysician getPrimaryPhysician() {
-        return this.primaryPhysician;
+    public Demographics.PrimaryPhysician getPrimaryPhysician() {
+        return primaryPhysician;
     }
 
-    public void setPrimaryPhysician(PrimaryPhysician value) {
+    public void setPrimaryPhysician(Demographics.PrimaryPhysician value) {
         this.primaryPhysician = value;
     }
 
     public String getEmail() {
-        return this.email;
+        return email;
     }
 
     public void setEmail(String value) {
@@ -245,7 +290,7 @@ public class Demographics {
     }
 
     public String getFamilyMemberLink() {
-        return this.familyMemberLink;
+        return familyMemberLink;
     }
 
     public void setFamilyMemberLink(String value) {
@@ -253,7 +298,7 @@ public class Demographics {
     }
 
     public PersonStatus getPersonStatusCode() {
-        return this.personStatusCode;
+        return personStatusCode;
     }
 
     public void setPersonStatusCode(PersonStatus value) {
@@ -261,7 +306,7 @@ public class Demographics {
     }
 
     public DateFullOrPartial getPersonStatusDate() {
-        return this.personStatusDate;
+        return personStatusDate;
     }
 
     public void setPersonStatusDate(DateFullOrPartial value) {
@@ -269,74 +314,61 @@ public class Demographics {
     }
 
     public String getSIN() {
-        return this.sin;
+        return sin;
     }
 
     public void setSIN(String value) {
         this.sin = value;
     }
 
-    @XmlAccessorType(value=XmlAccessType.FIELD)
-    @XmlType(name="", propOrder={})
-    public static class PrimaryPhysician {
-        @XmlElement(name="Name", namespace="cds")
-        protected PersonNameSimple name;
-        @XmlElement(name="OHIPPhysicianId", namespace="cds")
-        @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
-        protected String ohipPhysicianId;
 
-        public PersonNameSimple getName() {
-            return this.name;
-        }
-
-        public void setName(PersonNameSimple value) {
-            this.name = value;
-        }
-
-        public String getOHIPPhysicianId() {
-            return this.ohipPhysicianId;
-        }
-
-        public void setOHIPPhysicianId(String value) {
-            this.ohipPhysicianId = value;
-        }
-    }
-
-    /*
-     * This class specifies class file version 49.0 but uses Java 6 signatures.  Assumed Java 6.
+    /**
+     * A person to contact about the patient, with the reason in the {@code ContactPurpose}
+     * attribute.
      */
-    @XmlAccessorType(value=XmlAccessType.FIELD)
-    @XmlType(name="", propOrder={"name", "phoneNumber", "emailAddress", "note"})
+    @XmlAccessorType(XmlAccessType.FIELD)
+    @XmlType(name = "", propOrder = {
+        "name",
+        "phoneNumber",
+        "emailAddress",
+        "note"
+    })
     public static class Contact {
-        @XmlElement(name="Name", namespace="cds", required=true)
+
+        @XmlElement(name = "Name", namespace = "cds", required = true)
         protected PersonNameSimpleWithMiddleName name;
-        @XmlElement(name="PhoneNumber", namespace="cds")
+        @XmlElement(name = "PhoneNumber", namespace = "cds")
         protected List<PhoneNumber> phoneNumber;
-        @XmlElement(name="EmailAddress", namespace="cds")
-        @XmlJavaTypeAdapter(value=CollapsedStringAdapter.class)
+        @XmlElement(name = "EmailAddress", namespace = "cds")
+        @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
+        @XmlSchemaType(name = "token")
         protected String emailAddress;
-        @XmlElement(name="Note", namespace="cds")
+        @XmlElement(name = "Note", namespace = "cds")
         protected String note;
-        @XmlAttribute(name="ContactPurpose", namespace="cds", required=true)
+        @XmlAttribute(name = "ContactPurpose", namespace = "cds", required = true)
         protected ContactPersonPurpose contactPurpose;
 
         public PersonNameSimpleWithMiddleName getName() {
-            return this.name;
+            return name;
         }
 
         public void setName(PersonNameSimpleWithMiddleName value) {
             this.name = value;
         }
 
+        /**
+         * Returns the live list of these elements, created on first use. There is no setter: change
+         * the list itself.
+         */
         public List<PhoneNumber> getPhoneNumber() {
-            if (this.phoneNumber == null) {
-                this.phoneNumber = new ArrayList<PhoneNumber>();
+            if (phoneNumber == null) {
+                phoneNumber = new ArrayList<>();
             }
             return this.phoneNumber;
         }
 
         public String getEmailAddress() {
-            return this.emailAddress;
+            return emailAddress;
         }
 
         public void setEmailAddress(String value) {
@@ -344,7 +376,7 @@ public class Demographics {
         }
 
         public String getNote() {
-            return this.note;
+            return note;
         }
 
         public void setNote(String value) {
@@ -352,11 +384,47 @@ public class Demographics {
         }
 
         public ContactPersonPurpose getContactPurpose() {
-            return this.contactPurpose;
+            return contactPurpose;
         }
 
         public void setContactPurpose(ContactPersonPurpose value) {
             this.contactPurpose = value;
         }
+
     }
+
+
+    @XmlAccessorType(XmlAccessType.FIELD)
+    @XmlType(name = "", propOrder = {
+
+    /**
+     * The patient's primary physician: a name and an OHIP billing number, both optional.
+     */
+    })
+    public static class PrimaryPhysician {
+
+        @XmlElement(name = "Name", namespace = "cds")
+        protected PersonNameSimple name;
+        @XmlElement(name = "OHIPPhysicianId", namespace = "cds")
+        @XmlJavaTypeAdapter(CollapsedStringAdapter.class)
+        protected String ohipPhysicianId;
+
+        public PersonNameSimple getName() {
+            return name;
+        }
+
+        public void setName(PersonNameSimple value) {
+            this.name = value;
+        }
+
+        public String getOHIPPhysicianId() {
+            return ohipPhysicianId;
+        }
+
+        public void setOHIPPhysicianId(String value) {
+            this.ohipPhysicianId = value;
+        }
+
+    }
+
 }

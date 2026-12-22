@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * translated-button-values: buttons whose posted value the server compares still work when the browser
  * asks for French (issue #5140). Add A Role compared the posted value with "Search" and "Save", and

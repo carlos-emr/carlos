@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /* Real filtered profile responses, deliberately delaying the replacement response. */
 const h = require('./lib/playwright-harness');
 const { runWorkflow } = require('./lib/workflow-session');

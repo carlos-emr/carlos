@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 
 // Issue #3665 finding 5. Keep real schedule/master/chart navigation working,
 // retire the unreachable legacy history view, and reject arbitrary JSP/resource

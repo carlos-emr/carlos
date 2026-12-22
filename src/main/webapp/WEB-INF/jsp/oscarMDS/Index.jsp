@@ -31,6 +31,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="/WEB-INF/oscar-tag.tld" prefix="oscar" %>
 <fmt:setBundle basename="oscarResources"/>
 <c:set var="vm" value="${requestScope.inboxIndexViewModel}"/>
 <c:set var="ctxPath" value="${pageContext.request.contextPath}"/>
@@ -104,6 +105,10 @@
     <script src="${carlos:forHtmlAttribute(ctxPath)}/js/documentDescriptionTypeahead.js"></script>
     <script src="${carlos:forHtmlAttribute(ctxPath)}/js/documentImageLoader.js"></script>
     <%@ include file="/WEB-INF/jsp/documentManager/documentMutationScripts.jspf" %>
+    <script>
+        var ctx = "${carlos:forJavaScriptBlock(ctxPath)}";
+        var contextpath = ctx;
+    </script>
     <script src="${carlos:forHtmlAttribute(ctxPath)}/share/javascript/oscarMDSIndex.js"></script>
 </head>
 <body>
@@ -120,6 +125,14 @@
                 onclick="popupStart(600, 900, '${carlos:forJavaScriptAttribute(ctxPath)}/oscarMDS/ViewSearch?providerNo=${carlos:forUriComponent(vm.providerNo())}', 'search'); return false;">
             <fmt:message key="oscarMDS.index.btnSearch"/>
         </button>
+        <oscar:oscarPropertiesCheck property="billregion" value="ON">
+            <c:if test="${olisSearchEnabled == true}">
+                <button type="button" id="carlos-inbox-olis-search" class="btn btn-sm btn-light"
+                        onclick="popupStart(800, 1100, '${carlos:forJavaScriptAttribute(ctxPath)}/olis/search', 'olisSearch'); return false;">
+                    <fmt:message key="olis.inbox.btnSearch"/>
+                </button>
+            </c:if>
+        </oscar:oscarPropertiesCheck>
         <c:choose>
             <c:when test="${vm != null && vm.legacyDocumentUploadEnabled()}">
                 <button type="button" class="btn btn-sm btn-light"

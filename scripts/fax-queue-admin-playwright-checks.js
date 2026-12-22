@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * Manage Faxes queue. User path: Schedule ▸ Administration ▸ Faxes ▸ Manage Faxes (the
  * /administration shell loads admin/ViewManageFaxes into #myFrame; Fetch Faxes posts

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 /*
  * EForm Report Tool ▸ (Populate) and (Mark Latest): the two actions that fill a report tool's ERT_
  * table from saved eForms and flag each patient's most recent one. detached-delete-eform-report-tool

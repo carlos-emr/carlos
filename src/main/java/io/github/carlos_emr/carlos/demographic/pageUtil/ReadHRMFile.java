@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.demographic.pageUtil;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.DateFullOrPartial;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.PatientRecord;
@@ -109,7 +110,8 @@ public class ReadHRMFile {
             "100"
     };
 
-    private static volatile JAXBContext cachedContext;
+    private static final java.util.concurrent.atomic.AtomicReference<JAXBContext> CACHED_CONTEXT =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     private final List<ReportsReceived> reportsReceived;
     private final List<TransactionInformation> transactionInformation;
@@ -187,7 +189,7 @@ public class ReadHRMFile {
                 throw new IOException("HRM export file exceeds 25 MiB size limit");
             }
             OmdCds root = parseHardened(path, validatedSpoolDir);
-            PatientRecord record = root == null ? null : root.getPatientRecord();
+            PatientRecord record = root.getPatientRecord();
             if (record == null) {
                 discardMediaFiles();
                 this.unreadable = true;
@@ -518,6 +520,9 @@ public class ReadHRMFile {
         }
     }
 
+    @SuppressFBWarnings(
+            value = "PATH_TRAVERSAL_IN",
+            justification = "hrmFile is rejected on null bytes or '..' traversal segments and validated through PathValidationUtils.resolveTrustedPath and validateExistingPath")
     private static File validateInputFilePath(String hrmFile) {
         if (hrmFile.indexOf('\0') >= 0 || containsTraversalSegment(hrmFile)) {
             throw new SecurityException("Unsafe HRM export file path rejected");
@@ -580,15 +585,17 @@ public class ReadHRMFile {
     }
 
     private static JAXBContext getOrInitContext() throws JAXBException {
-        JAXBContext current = cachedContext;
+        JAXBContext current = CACHED_CONTEXT.get();
         if (current != null) {
             return current;
         }
         synchronized (ReadHRMFile.class) {
-            if (cachedContext == null) {
-                cachedContext = JAXBContext.newInstance(OmdCds.class);
+            current = CACHED_CONTEXT.get();
+            if (current == null) {
+                current = JAXBContext.newInstance(OmdCds.class);
+                CACHED_CONTEXT.set(current);
             }
-            return cachedContext;
+            return current;
         }
     }
 

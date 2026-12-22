@@ -110,7 +110,7 @@ public class OnMohLReportViewModelAssembler {
             return new AssemblyResult(new OnMohLReportViewModel("", stylesheet, ""), null);
         }
 
-        if (folder == null || !folder.directAccessPermitted() || !filenameValidator.isValidFilename(safeFileName)) {
+        if (folder == null || !folder.directAccessPermitted() || !filenameValidator.isValidLReportFilename(safeFileName)) {
             logger.error("Rejected invalid Ontario MOH L-report target request for folder {}",
                     folder != null ? folder.folderCode() : "null");
             return new AssemblyResult(
@@ -142,10 +142,7 @@ public class OnMohLReportViewModelAssembler {
                         GENERIC_READ_ERROR_MESSAGE);
             }
 
-            byte[] rawBytes;
-            try (InputStream stream = Files.newInputStream(targetPath, LinkOption.NOFOLLOW_LINKS)) {
-                rawBytes = stream.readAllBytes();
-            }
+            byte[] rawBytes = readBoundedBytes(targetPath, 10 * 1024 * 1024);
             String xmlContent = decodeUtf8OrLatin1(rawBytes);
             return new AssemblyResult(
                     new OnMohLReportViewModel(safeFileName, stylesheet, xmlContent),
@@ -156,6 +153,23 @@ public class OnMohLReportViewModelAssembler {
             return new AssemblyResult(
                     new OnMohLReportViewModel(safeFileName, stylesheet, ""),
                     GENERIC_READ_ERROR_MESSAGE);
+        }
+    }
+
+    private static byte[] readBoundedBytes(Path targetPath, int maxBytes) throws IOException {
+        try (InputStream stream = Files.newInputStream(targetPath, LinkOption.NOFOLLOW_LINKS);
+             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            byte[] buf = new byte[8192];
+            int total = 0;
+            int read;
+            while ((read = stream.read(buf)) != -1) {
+                total += read;
+                if (total > maxBytes) {
+                    throw new IOException("Ontario MOH report exceeds maximum permitted size");
+                }
+                out.write(buf, 0, read);
+            }
+            return out.toByteArray();
         }
     }
 

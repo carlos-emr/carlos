@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/ca/ontario/health/hcv/ResponseID.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 42,
+    "lines": 88.1,
+    "instructions": 88.64,
+    "branches": 0.0,
+    "sourceBlob": "5f05bebf001568cd740fe4d9f8b63119a47d861c"
+  },
+  "evidenceSha256": "54e72db46835facd6e89a869635f5bfe859f455d1dd43eb516972e8e1af69249"
+}

@@ -140,6 +140,7 @@ class HrmSftpPollingOrchestratorUnitTest {
         when(configDao.findSingletonForUpdate()).thenAnswer(inv -> Optional.of(config));
         when(configDao.saveOrUpdate(any(HrmSftpConfig.class))).thenAnswer(inv -> inv.getArgument(0));
         when(lockDao.tryAcquireLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
+        when(lockDao.renewLease(anyString(), anyString(), any(), any(), anyString())).thenReturn(true);
         when(lockDao.releaseLease(anyString(), anyString(), any(), anyString())).thenReturn(true);
         doAnswer(inv -> {
             HrmPollRun r = inv.getArgument(0);

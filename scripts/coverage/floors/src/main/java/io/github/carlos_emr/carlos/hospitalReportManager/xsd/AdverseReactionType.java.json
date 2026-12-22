@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/hospitalReportManager/xsd/AdverseReactionType.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 5,
+    "lines": 60.0,
+    "instructions": 71.43,
+    "branches": 100.0,
+    "sourceBlob": "532edd7d9982f92611b0c26932e7cf923bba4b4b"
+  },
+  "evidenceSha256": "2385d1a5c7d548ae7a189bf5cf24b0b4d816c9123c518beee3bbd4dea44843a8"
+}

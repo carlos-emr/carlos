@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. GPL-3.0-or-later. */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 'use strict';
 // Add Comment on the lab viewer: fetch() resolves on an HTTP error, so a refused or failed save
 // must not reload the page and discard the clinician's text (#1408 follow-up). The handlers are

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 CARLOS Contributors
 """Real nginx/ModSecurity/CRS regression checks for issues #4571--4575, the
 add-prevention free text of PR #4742, and the eForm signature data-URI
@@ -301,6 +301,69 @@ def dhdr_reason_cases(variants, inbound):
     return cases
 
 
+OLIS_DECISION = "/carlos/olis/consentDecision"
+
+
+def olis_reply_cases():
+    """OntarioMD OLIS v4.4 reply exclusions (1304-1310) mirroring DHDR."""
+    cases = []
+    for name, route, method, mime, wrong_mime in (
+        ("query", "/carlos/olis/query", "POST", "application/json", "text/html"),
+        ("decision", OLIS_DECISION, "POST", "application/json", "text/html"),
+        ("context", "/carlos/olis/consentContext", "POST", "application/json", "text/html"),
+        ("outcome", "/carlos/olis/viewletOutcome", "POST", "application/json", "text/html"),
+        ("transaction-log", "/carlos/admin/olis/transactionLog", "GET", "text/html", "application/json"),
+        ("report-get", "/carlos/admin/olis/consentReport", "GET", "text/html", "application/json"),
+        ("report-post", "/carlos/admin/olis/consentReport", "POST", "text/html", "application/json"),
+    ):
+        for leak in ("sql", "java", "webserver"):
+            cases.append(Case(f"olis-{name}-{leak}-message", 7439, method, route, response=leak, mime=mime))
+            cases.append(Case(f"olis-{name}-{leak}-message-charset", 7439, method, route, response=leak,
+                              mime=mime + ";charset=UTF-8"))
+        blocked = {"expect": "outbound", "signatures": ("952100", "952110"), "response": "java"}
+        for suffix in ("Evil", "/child"):
+            cases.append(Case(f"olis-{name}-wrong-route-{suffix.replace('/', '-')}", 7439, method, route + suffix,
+                              mime=mime, **blocked))
+        for wrong_method in ("GET", "POST", "PUT"):
+            if wrong_method != method and not (name == "report-get" and wrong_method == "POST") \
+                    and not (name == "report-post" and wrong_method == "GET"):
+                cases.append(Case(f"olis-{name}-wrong-method-{wrong_method}", 7439, wrong_method, route,
+                                  mime=mime, **blocked))
+        cases.append(Case(f"olis-{name}-wrong-mime", 7439, method, route, mime=wrong_mime, **blocked))
+        for status in (201, 500):
+            cases.append(Case(f"olis-{name}-wrong-status-{status}", 7439, method, route, mime=mime,
+                              response_status=status, **blocked))
+        cases.append(Case(f"olis-{name}-sql-wrong-route", 7439, method, route + "Evil", mime=mime,
+                          expect="outbound", signatures=("951230",), response="sql"))
+        cases.append(Case(f"olis-{name}-webserver-wrong-route", 7439, method, route + "Evil", mime=mime,
+                          expect="outbound", signatures=("954120", "954130"), response="webserver"))
+        cases.append(Case(f"olis-{name}-php-still-inspected", 7439, method, route, mime=mime, expect="outbound",
+                          signatures=("953120",), response="clinical", text="Wound <?> follow up."))
+    return cases
+
+
+def olis_reason_cases(variants, inbound):
+    """OntarioMD OLIS v4.4 consent override reason exclusion (1188) mirroring DHDR."""
+    cases = []
+    decision = (("demographicNo", "123"), ("decision", "CONTINUE"), ("consentBasis", "EXPRESS_PATIENT_CONSENT"))
+    for i, reason in enumerate(DHDR_REASONS):
+        cases.append(request_case(f"olis-reason-{i + 1}", 7439, OLIS_DECISION, "reason", reason, extra=decision))
+    for variant, value in variants:
+        cases.append(request_case(f"olis-reason-{variant}", 7439, OLIS_DECISION, "reason", value, extra=decision))
+    cases.append(request_case("olis-reason-route-Evil", 7439, OLIS_DECISION + "Evil", "reason", RFI,
+                              extra=decision, **inbound))
+    cases.append(request_case("olis-reason-route-child", 7439, OLIS_DECISION + "/child", "reason", RFI,
+                              extra=decision, **inbound))
+    for wrong_method in ("GET", "PUT"):
+        cases.append(request_case(f"olis-reason-wrong-{wrong_method}", 7439, OLIS_DECISION, "reason", RFI,
+                                  wrong_method, decision, **inbound))
+    cases.append(request_case("olis-reason-nonprose-decision", 7439, OLIS_DECISION, "decision", RFI,
+                              extra=(("reason", "Routine"),), **inbound))
+    cases.append(request_case("olis-reason-xss-still-inspected", 7439, OLIS_DECISION, "reason", XSS,
+                              extra=decision, expect="inbound", signatures=("941100", "941110")))
+    return cases
+
+
 def lab_upload_blob(sample, size=256):
     """Base64 of deterministic noise the size of one 2048-bit RSA block.
 
@@ -588,6 +651,8 @@ def build_cases(phrases, corpus, repo=ROOT):
         cases.append(Case(f"{name}-java-leak", 4574, method, route, expect="outbound", signatures=("952100", "952110"), response="java"))
     cases.extend(dhdr_reply_cases())
     cases.extend(dhdr_reason_cases(variants, inbound))
+    cases.extend(olis_reply_cases())
+    cases.extend(olis_reason_cases(variants, inbound))
 
     # Exclusion 1117: every free-text box the add-prevention and Rh-injection pages post. The
     # vaccine's lot and the XSS family stay inspected, as does the same text on another route

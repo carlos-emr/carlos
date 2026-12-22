@@ -123,6 +123,21 @@ public class OneIdLifecycleInvalidationService {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
+    private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartRevocationProvider;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSmartGrantRevocation(
+            org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> provider) {
+        this.smartRevocationProvider = provider;
+    }
+
+    private io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator resolveSmartRevocationIfOntario() {
+        if (smartRevocationProvider == null || !availability.isOntarioBillingRegion()) {
+            return null;
+        }
+        return smartRevocationProvider.getIfAvailable();
+    }
+
     /**
      * Invoked when a {@code Security} account is hard-deleted in {@code SecurityDelete2Action}.
      * Preserves {@code oneid_account_link_history} while removing the active link, bumping
@@ -200,6 +215,10 @@ public class OneIdLifecycleInvalidationService {
         if (!availability.isOntarioBillingRegion() || providerNo == null || providerNo.isBlank()) {
             return;
         }
+        var smart = resolveSmartRevocationIfOntario();
+        if (smart != null) {
+            smart.revokeByProviderNo(providerNo, "PROVIDER_OR_ROLE_CHANGED");
+        }
         List<OneIdAccountLink> links = accountLinkDao.findByExpectedProviderNo(providerNo);
         for (OneIdAccountLink link : links) {
             bumpEpochAndRevokeGrantsOnly(link.getSecurityNo(), "PROVIDER_OR_ROLE_CHANGED", actorProviderNo, remoteIp);
@@ -253,6 +272,10 @@ public class OneIdLifecycleInvalidationService {
         int clearedTokens = browserGrantDao.clearAccessTokensByDeployment(deployBytes, now);
         browserGrantDao.revokeAllNonRevokedByDeployment(deployBytes, now);
         cleanupQueueDao.transitionHeldToPendingByDeployment(deployBytes, now);
+        var smart = resolveSmartRevocationIfOntario();
+        if (smart != null) {
+            smart.revokeAllOneIdBacked(safeCode);
+        }
 
         int revokedLinks = 0;
         List<OneIdAccountLink> allLinks = accountLinkDao.findAllByDeploymentId(deployBytes);
@@ -372,6 +395,10 @@ public class OneIdLifecycleInvalidationService {
 
         browserGrantDao.revokeByDeploymentAndSecurityNo(deployBytes, securityNo, now);
         cleanupQueueDao.transitionHeldToPendingByDeploymentAndSecurityNo(deployBytes, securityNo, now);
+        var smart = resolveSmartRevocationIfOntario();
+        if (smart != null) {
+            smart.revokeBySecurityNo(securityNo, safeCode);
+        }
         // Scope local deny latch to invalidatedGeneration and defer until commit when inside a tx
         // so a rolled-back transaction never poisons the in-memory deny latch.
         final long latchGen = invalidatedGeneration;

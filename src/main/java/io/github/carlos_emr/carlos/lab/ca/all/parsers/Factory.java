@@ -51,6 +51,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -61,7 +62,6 @@ import org.apache.logging.log4j.Logger;
 import org.jdom2.JDOMException;
 import org.jdom2.Element;
 import org.springframework.core.io.ClassPathResource;
-import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -222,9 +222,6 @@ public final class Factory {
     }
 
     // LAB_TYPES is administrator-supplied configuration and passes the configured-file validator.
-    @SuppressFBWarnings(
-            value = "PATH_TRAVERSAL_IN",
-            justification = "LAB_TYPES is admin-only config and validated before opening")
     private static MessageHandler getHandler(String type, String hl7Body, BundledMappings bundled, Integer selectedLab) {
         if (hl7Body == null || hl7Body.isBlank()) {
             logger.warn("HL7 message body is missing; cannot create a message handler");
@@ -243,6 +240,7 @@ public final class Factory {
             }
         }
         boolean ontario = type != null && "ExcellerisON".equals(type.trim());
+        boolean olis = type != null && "OLIS_HL7".equals(type.trim().toUpperCase(Locale.ROOT));
         Path override = null;
         String setting = CarlosProperties.getInstance().getProperty("LAB_TYPES");
         if (setting != null && !setting.isEmpty()) {
@@ -259,6 +257,7 @@ public final class Factory {
                 configuration = bundledPath(Factory.class.getClassLoader());
                 if (configuration == null) {
                     if (ontario) return ontarioHandler(hl7Body);
+                    if (olis) return olisHandler(hl7Body);
                     logger.error("Could not resolve Message configuration file. Using default message handler instead.");
                     MessageHandler handler = new DefaultGenericHandler();
                     handler.init(hl7Body);
@@ -282,6 +281,7 @@ public final class Factory {
 
             if (msgHandler == null) {
                 if (ontario) return ontarioHandler(hl7Body);
+                if (olis) return olisHandler(hl7Body);
                 logger.warn("No message handler specified for type: " + type + ". Using default message handler instead.");
                 MessageHandler mh = new DefaultGenericHandler();
                 mh.init(hl7Body);
@@ -301,10 +301,20 @@ public final class Factory {
                                 + " shown until it names ExcellerisOntarioHandler or the LAB_TYPES override is removed");
                         return null;
                     }
+                    if (olis && !OlisHl7DisplayHandler.MSG_TYPE.equals(mh.getMsgType())) {
+                        logger.error("The message configuration maps OLIS_HL7 to " + msgHandler
+                                + ", which does not read OLIS reports; OLIS_HL7 reports cannot be"
+                                + " shown until it names OlisHl7DisplayHandler or the LAB_TYPES override is removed");
+                        return null;
+                    }
                     return (mh);
                 } catch (ClassNotFoundException e) {
                     if (ontario) {
                         logger.error("The configured ExcellerisON parser could not read this report");
+                        return null;
+                    }
+                    if (olis) {
+                        logger.error("The configured OLIS_HL7 parser could not read this report");
                         return null;
                     }
                     logger.warn("Could not find message handler: " + msgHandler + ". Using default message handler instead.");
@@ -321,6 +331,10 @@ public final class Factory {
                         logger.error("The configured ExcellerisON parser could not read this report");
                         return null;
                     }
+                    if (olis) {
+                        logger.error("The configured OLIS_HL7 parser could not read this report");
+                        return null;
+                    }
                     logger.error("Could not create message handler: " + msgHandler + ". Using default message handler instead.", e1);
                     MessageHandler mh = new DefaultGenericHandler();
                     mh.init(hl7Body);
@@ -331,6 +345,7 @@ public final class Factory {
             logger.error("Could not default Message configuration file ", e);
         } catch (Exception e) {
             if (ontario) logger.error("Could not parse ExcellerisON report");
+            else if (olis) logger.error("Could not parse OLIS_HL7 report");
             else logger.error("Could not create message handler", e);
         }
 
@@ -338,6 +353,12 @@ public final class Factory {
     }
     private static MessageHandler ontarioHandler(String body) throws ca.uhn.hl7v2.HL7Exception {
         MessageHandler handler = new ExcellerisOntarioHandler();
+        handler.init(body);
+        return handler;
+    }
+
+    private static MessageHandler olisHandler(String body) throws ca.uhn.hl7v2.HL7Exception {
+        MessageHandler handler = new OlisHl7DisplayHandler();
         handler.init(body);
         return handler;
     }

@@ -22,6 +22,7 @@
  */
 package io.github.carlos_emr.carlos.integration.hrm.ingest;
 
+import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReport;
 import io.github.carlos_emr.carlos.hospitalReportManager.HRMReportParser;
 import io.github.carlos_emr.carlos.hospitalReportManager.xsd.OmdCds;
@@ -82,7 +83,8 @@ public class HrmSchemaValidator {
             "100"
     };
 
-    private static volatile Schema cachedSchema;
+    private static final java.util.concurrent.atomic.AtomicReference<Schema> CACHED_SCHEMA =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     /**
      * Validates {@code xmlBytes} against the OntarioMD HRM 1.1.2 XSD using the default
@@ -157,13 +159,17 @@ public class HrmSchemaValidator {
         }
     }
 
+    @SuppressFBWarnings(
+            value = "XXE_SCHEMA_FACTORY",
+            justification = "XmlUtils.createSecureSchemaFactory disables external DTDs and XmlUtils.createClasspathSchemaResolver pins imports strictly to bundled classpath XSDs")
     private static Schema getOrLoadSchema() throws IOException, SAXException {
-        Schema current = cachedSchema;
+        Schema current = CACHED_SCHEMA.get();
         if (current != null) {
             return current;
         }
         synchronized (HrmSchemaValidator.class) {
-            if (cachedSchema == null) {
+            current = CACHED_SCHEMA.get();
+            if (current == null) {
                 SchemaFactory factory = XmlUtils.createSecureSchemaFactory(XMLConstants.W3C_XML_SCHEMA_NS_URI);
                 factory.setResourceResolver(XmlUtils.createClasspathSchemaResolver(
                         HrmSchemaValidator.class, XSD_DIR, ALLOWED_SCHEMA_IMPORTS));
@@ -171,10 +177,11 @@ public class HrmSchemaValidator {
                     if (xsdStream == null) {
                         throw new IOException("Bundled OntarioMD HRM 1.1.2 schema not found on classpath");
                     }
-                    cachedSchema = factory.newSchema(new StreamSource(xsdStream));
+                    current = factory.newSchema(new StreamSource(xsdStream));
+                    CACHED_SCHEMA.set(current);
                 }
             }
-            return cachedSchema;
+            return current;
         }
     }
 
@@ -190,6 +197,9 @@ public class HrmSchemaValidator {
         spf.setNamespaceAware(true);
 
         XMLReader reader = spf.newSAXParser().getXMLReader();
+        reader.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        reader.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        reader.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
         // DOCTYPE is unconditionally disallowed above (blocking custom entity definitions /
         // billion-laughs), while finite JAXP bounds prevent depth/attribute abuse yet permit
         // legitimate multi-megabyte Base64 binary clinical attachments.
