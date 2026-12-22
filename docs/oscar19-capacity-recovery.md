@@ -48,6 +48,11 @@ python3 scripts/migration/o19/audit_text_capacity.py \
   --out /tmp/o19-capacities.json
 ```
 
+Against a tree that has the native form migrations, the audit also names
+`formBCAR2020Text.val` and `formInvoice.comments`. Both stay `TEXT`: a value
+that needs more than 65,535 bytes in `utf8mb4` stops the import with
+"refusing to truncate" before the first row of any table is copied.
+
 The migrations explicitly retain the packaged collations, including clinical
 note overrides, defaults and nullability. Strict SQL mode rejects incompatible
 local data rather than allowing DDL truncation. Existing data-dependent ETL
