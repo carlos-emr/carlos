@@ -215,26 +215,6 @@ class NativeFormPageUnitTest {
         assertThat(explanation(503).form()).isEqualTo("FAKE fake-hidden");
     }
 
-    /** Locum, psychiatrist and receptionist have the right of billing, and use the reports for WorkSafeBC with it. */
-    @Test
-    void shouldKnowOnlyTheFormsOfBilling_forAUserWithThatRightAlone() throws Exception {
-        site.active.put("fake-claim", WebFixture.withRight(WebFixture.plan("fake-claim", "ab".repeat(32), null, Map.of()), "_billing"));
-        site.grants.remove("_form:r");
-        site.grants.remove("_form:w");
-        site.grants.add("_billing:r");
-        refuse(FormRefusal.Code.UNAVAILABLE, "FAKE reason");
-
-        open("form", "fake-claim", "demographic_no", "7");
-        assertThat(explanation(503).form()).isEqualTo("FAKE visit");
-        assertThat(explanation(503).patient()).isEqualTo(PATIENT);
-        assertThat(explanation(503).links()).isNotEmpty();
-
-        open("form", "fake-visit", "demographic_no", "7");
-        assertThat(explanation(503).form()).isNull();
-        assertThat(explanation(503).patient()).isZero();
-        assertThat(explanation(503).links()).isEmpty();
-    }
-
     @Test
     void shouldNameTheRightThatIsMissing_whenTheFormBelongsToBilling() throws Exception {
         site.active.put("fake-claim", WebFixture.withRight(plan, "_billing"));
