@@ -1,0 +1,194 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.report;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import java.awt.Color;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.openpdf.text.pdf.PdfContentByte;
+
+/**
+ * Points of a plot on its page art. Positions are measured from the top left corner of the art, as the browser does with the
+ * same definition. A value that the printed chart does not cover is never drawn at another place; it is reported instead.
+ */
+final class ChartPlot {
+    private record Point(double x, double y) { }
+
+    private record Series(Located source, List<Point> points) { }
+
+    private final ReportValues values;
+    private final Located plot;
+    private final List<Series> series = new ArrayList<>();
+    private final List<Continuation.Entry> notDrawn = new ArrayList<>();
+
+    static Located source(ReportValues values, String id) {
+        return new Located(values.plan().reports().plots(), "/plots").at(id);
+    }
+
+    @SuppressWarnings("unchecked")
+    ChartPlot(ReportValues values, Located plot, EvaluationContext scope) {
+        this.values = values;
+        this.plot = plot;
+        for (Located source : plot.at("series").items()) {
+            var points = new ArrayList<Point>();
+            series.add(new Series(source, points));
+            Located wanted = source.at("points");
+            if (wanted.node().isArray()) {
+                for (Located point : wanted.items()) add(points, source, point, scope, 0);
+                continue;
+            }
+            Object rows = values.evaluate(wanted.at("from"), scope);
+            boolean answers = MarkSheet.group(values.expression(wanted.at("from"))) != null;
+            int number = 1;
+            for (var row : rows == null ? List.<Map<String, Object>>of() : (List<Map<String, Object>>) rows) {
+                add(points, source, wanted, answers ? scope.at(row) : new RowContext(scope, "row", row), number++);
+            }
+        }
+    }
+
+    List<Continuation.Entry> notDrawn() {
+        return notDrawn;
+    }
+
+    /** A null in {@code points} interrupts a joined line where a point is missing. */
+    private void add(List<Point> points, Located source, Located point, EvaluationContext scope, int row) {
+        Object x = values.evaluate(point.at("x"), scope);
+        Object y = values.evaluate(point.at("y"), scope);
+        if (y == null) return;
+        Double across = position(plot.at("x"), x);
+        Double up = position(plot.at("y"), y);
+        if (across != null && up != null && !outside(across, up)) {
+            points.add(new Point(across, up));
+            return;
+        }
+        points.add(null);
+        var label = new ArrayList<String>(List.of(values.message(plot.at("title"), scope), values.message(source.at("label"), scope),
+                values.message(point.at("label"), scope), row == 0 ? "" : values.word("row", row)));
+        label.removeIf(String::isBlank);
+        notDrawn.add(new Continuation.Entry("", String.join(" \u00b7 ", label), axis("x", x, scope) + ", " + axis("y", y, scope)));
+    }
+
+    private String axis(String name, Object value, EvaluationContext scope) {
+        String label = values.message(plot.at(name).at("label"), scope);
+        return (label.isBlank() ? name : label) + " " + (value == null ? values.word("missing") : values.text(value));
+    }
+
+    /** Position in the values of the axis, or null when the value is missing or beyond the axis. */
+    private static Double position(Located axis, Object value) {
+        double position;
+        if (value instanceof BigDecimal number && !"date".equals(axis.text("type", "decimal"))) position = number.doubleValue();
+        else if (value instanceof LocalDate date && "date".equals(axis.text("type", "decimal"))) position = date.toEpochDay();
+        else return null;
+        double first = bound(axis.node().path("min"));
+        double last = bound(axis.node().path("max"));
+        return position >= Math.min(first, last) && position <= Math.max(first, last) ? position : null;
+    }
+
+    private static double bound(JsonNode value) {
+        return value.isTextual() ? LocalDate.parse(value.asText()).toEpochDay() : value.asDouble();
+    }
+
+    /** Even-odd rule. A point on the edge of an area counts as outside the chart. */
+    private boolean outside(double x, double y) {
+        for (JsonNode outside : plot.node().path("outside")) {
+            JsonNode area = outside.path("area");
+            boolean within = false;
+            for (int i = 0, j = area.size() - 1; i < area.size(); j = i++) {
+                double xi = bound(area.get(i).get(0));
+                double yi = bound(area.get(i).get(1));
+                double xj = bound(area.get(j).get(0));
+                double yj = bound(area.get(j).get(1));
+                double cross = (x - xi) * (yj - yi) - (y - yi) * (xj - xi);
+                if (Math.abs(cross) < 1e-9 && x >= Math.min(xi, xj) && x <= Math.max(xi, xj) && y >= Math.min(yi, yj) && y <= Math.max(yi, yj)) return true;
+                if (yi > y != yj > y && x < (xj - xi) * (y - yi) / (yj - yi) + xi) within = !within;
+            }
+            if (within) return true;
+        }
+        return false;
+    }
+
+    void draw(PdfContentByte canvas, float scaleX, float scaleY, float height) {
+        for (Series drawn : series) {
+            float size = drawn.source().number("size", 3) * scaleY;
+            Color colour = ReportFont.colour(drawn.source().text("colour", "#000000"));
+            canvas.saveState();
+            canvas.setColorStroke(colour);
+            canvas.setColorFill(colour);
+            canvas.setLineWidth(1);
+            float[] last = null;
+            for (Point point : drawn.points()) {
+                float[] here = point == null ? null : new float[] {place("x", point.x()) * scaleX, height - place("y", point.y()) * scaleY};
+                if (here != null) {
+                    if (last != null && drawn.source().flag("join", false)) {
+                        canvas.moveTo(last[0], last[1]);
+                        canvas.lineTo(here[0], here[1]);
+                        canvas.stroke();
+                    }
+                    symbol(canvas, drawn.source().text("symbol", "dot"), here[0], here[1], size / 2);
+                }
+                last = here;
+            }
+            canvas.restoreState();
+        }
+    }
+
+    private float place(String name, double value) {
+        JsonNode axis = plot.node().get(name);
+        double min = bound(axis.get("min"));
+        double from = axis.get("from").asDouble();
+        return (float) (from + (value - min) * (axis.get("to").asDouble() - from) / (bound(axis.get("max")) - min));
+    }
+
+    private static void symbol(PdfContentByte canvas, String symbol, float x, float y, float half) {
+        switch (symbol) {
+            case "cross" -> {
+                canvas.moveTo(x - half, y - half);
+                canvas.lineTo(x + half, y + half);
+                canvas.moveTo(x - half, y + half);
+                canvas.lineTo(x + half, y - half);
+                canvas.stroke();
+            }
+            case "plus" -> {
+                canvas.moveTo(x - half, y);
+                canvas.lineTo(x + half, y);
+                canvas.moveTo(x, y - half);
+                canvas.lineTo(x, y + half);
+                canvas.stroke();
+            }
+            case "circle" -> {
+                canvas.circle(x, y, half);
+                canvas.stroke();
+            }
+            case "square" -> {
+                canvas.rectangle(x - half, y - half, 2 * half, 2 * half);
+                canvas.stroke();
+            }
+            default -> {
+                canvas.circle(x, y, half);
+                canvas.fill();
+            }
+        }
+    }
+}
