@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -91,7 +92,8 @@ class FormEarlierOperation extends ClinicalOperation {
         int kept = 0;
         for (var entry : entries.subList(0, Math.min(distinctBy == null ? limit : MOST_RECORDS, entries.size()))) {
             var plan = plan(entry, fields, group, distinctBy);
-            var record = backend(plan).read(plan, entry.demographicNo(), entry.ref()).orElseThrow(FormEarlierOperation::unreadable);
+            var record = backend(plan).read(plan, entry.demographicNo(), entry.ref())
+                    .filter(found -> Collections.disjoint(found.unreadable(), fields)).orElseThrow(FormEarlierOperation::unreadable);
             if (distinctBy != null) {
                 var value = record.answers().values().get(distinctBy);
                 if (value == null || !value.isRecorded() || !seen.add(value.text().strip())) continue;

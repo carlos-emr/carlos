@@ -296,6 +296,23 @@ class RecordOperationsTest {
             assertThatThrownBy(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight")))).isInstanceOf(OperationFailure.class);
         }
 
+        /** Without its list such a record looks like one in which nothing was recorded. */
+        @Test
+        void shouldFail_whenTheListOfARecordCannotBeRead() throws Exception {
+            when(backend.excerpts(any(), anyInt(), any(), any())).thenCallRealMethod();
+            var ref = new RecordRef("fakeGrowth", 7);
+            var time = LocalDateTime.of(2026, 1, 1, 9, 0);
+            entries.add(new HistoryEntry(ref, OperationFixture.PATIENT, "fake-growth", "FAKE", time, time, "102", false, null, null, "/"));
+            when(backend.read(plan, OperationFixture.PATIENT, ref)).thenReturn(Optional.of(new StoredRecord(ref, OperationFixture.PATIENT, "102", time, time, null, "unknown",
+                    values("height", "50"), List.of(), "f", true, true, null, null, null, Set.of("weight"))));
+
+            assertThatThrownBy(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("weight"), "group", "visits"))).isInstanceOf(OperationFailure.class);
+            assertThatThrownBy(() -> earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("height", "weight"), "changes", true))).isInstanceOf(OperationFailure.class);
+            for (boolean changes : new boolean[] {true, false}) {
+                assertThat(earlier.execute(fixture.reading(), Map.of("form", "fakeGrowth", "fields", List.of("height"), "changes", changes)).rows()).extracting(row -> row.get("answer.height")).containsExactly("50");
+            }
+        }
+
         @Test
         void shouldReportFailure_whenTheHistoryOrTheQuestionIsUnknown() throws Exception {
             saved(7, OperationFixture.PATIENT, values("weight", "8.4"));

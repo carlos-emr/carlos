@@ -108,7 +108,6 @@ class MappedRowLoader {
         names.remove(null);
         var values = new ArrayList<Object>(List.of(demographicNo));
         values.addAll(scope.matched());
-        // As in a complete record: where its first revision comes from.
         var chain = ledger.chain(scope.table().name(), demographicNo);
         var found = new HashMap<RecordRef, Excerpt>();
         for (var row : select(scope.table(), names.stream().map(scope.table().columns()::get).filter(Objects::nonNull).toList(), scope.where(scope.patient()), values)) {
@@ -118,7 +117,7 @@ class MappedRowLoader {
             var given = new LinkedHashMap<String, Answer>();
             answers.forEach((linkId, column) -> given.put(linkId, column.read(row.get(column.column().name()))));
             found.put(ref, new Excerpt(ref, row.get(heading.author()), AnswerText.moment(row.get(heading.created())), AnswerText.moment(row.get(heading.edited())),
-                    chain.origin(id), given));
+                    chain.revisionOrigin(id), given));
         }
         return found;
     }
