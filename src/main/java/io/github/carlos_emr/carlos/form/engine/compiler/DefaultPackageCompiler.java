@@ -19,7 +19,6 @@
  */
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.NodeCompiler.Place;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Names;

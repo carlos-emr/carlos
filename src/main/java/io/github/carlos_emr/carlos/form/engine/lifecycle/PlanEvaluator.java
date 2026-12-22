@@ -379,6 +379,7 @@ public class PlanEvaluator {
                     }
                     case CONFIRM -> findings.questions().add(new Issue(check.items().isEmpty() ? null : check.items().getFirst(), row, check.id(), message, true));
                     case WARNING -> findings.warnings().add(message);
+                    default -> throw new IllegalStateException("Unknown severity of check " + check.id());
                 }
             }
         }
