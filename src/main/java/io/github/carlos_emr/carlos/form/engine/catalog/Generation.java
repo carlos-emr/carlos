@@ -92,6 +92,7 @@ final class Generation {
         private final Path directory;
         private final Object stamp;
         private Supplier<Result> result = () -> new Result(null, null);
+        private Fault conflict;
 
         /** The plan is known although the fault forbids to use it, unless compiling failed. */
         record Result(FormPlan plan, Fault fault) { }
@@ -133,12 +134,18 @@ final class Generation {
             return result;
         }
 
+        /** The checked and approved definition, also when a conflict forbids new records. Null with any other fault. */
         FormPlan plan() {
             return result.get().fault == null ? result.get().plan : null;
         }
 
+        /** Why this package cannot do everything that the policy says. */
         Fault fault() {
-            return result.get().fault;
+            return result.get().fault == null ? conflict : result.get().fault;
+        }
+
+        boolean canStart() {
+            return isActive() && plan() != null && conflict == null;
         }
 
         HandlerProblem problem() {
@@ -159,9 +166,12 @@ final class Generation {
             return new Fault(state, state.name(), "policy.json", "/packages/" + line, message);
         }
 
-        /** Two packages claim the same thing, so neither can have it. */
-        private void conflict(String message) {
-            result = Suppliers.ofInstance(new Result(result.get().plan, refused(HandlerState.INVALID, message)));
+        /**
+         * Two active packages claim the same thing, so neither can start new records. The installer refuses such a generation.
+         * If one is in use anyway, earlier records still open through the exact release that wrote them.
+         */
+        private void refuse(String message) {
+            conflict = refused(HandlerState.INVALID, message);
         }
 
         private Result compile(PackageCompiler compiler) {
@@ -199,7 +209,7 @@ final class Generation {
     }
 
     /** Sources of earlier records that a package opens or writes, in any presentation. */
-    private static Set<String> claimedSources(FormPlan plan) {
+    static Set<String> claimedSources(FormPlan plan) {
         var result = new TreeSet<String>();
         Stream.concat(Stream.of(plan), plan.alternates().values().stream()).forEach(presentation -> {
             result.addAll(presentation.registration().historySources());
@@ -265,7 +275,7 @@ final class Generation {
     private void findConflicts() {
         var owners = new LinkedHashMap<String, Set<Installation>>();
         for (var installation : installations) {
-            owners.computeIfAbsent("manifest " + installation.manifest(), _ -> new LinkedHashSet<>()).add(installation);
+            owners.computeIfAbsent("release " + installation.manifest(), _ -> new LinkedHashSet<>()).add(installation);
             if (!installation.isActive()) continue;
             var claims = new ArrayList<>(List.of("form " + installation.formId()));
             var plan = installation.plan();
@@ -283,7 +293,7 @@ final class Generation {
             var packages = claimants.stream().map(claimant -> claimant.formId() + ' ' + claimant.release()).toList();
             for (var claimant : claimants) conflicts.putIfAbsent(claimant, "The " + claim + " belongs to several packages: " + String.join(", ", packages));
         });
-        conflicts.forEach(Installation::conflict);
+        conflicts.forEach(Installation::refuse);
     }
 
     // ---- answers
