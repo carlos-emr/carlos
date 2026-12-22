@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.BooleanNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.compiler.PackageScope.Variable;
@@ -55,6 +56,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Checks and compiles the behaviour file. Commands and events only run in the browser and are checked, not kept. */
 final class BehaviourCompiler {
@@ -62,6 +64,8 @@ final class BehaviourCompiler {
     private static final int DRAFT_SECONDS = 60;
     private static final int WINDOW_WIDTH = 900;
     private static final int WINDOW_HEIGHT = 700;
+    /** Not MMM and MMMM: the name of a month can be longer than its pattern. */
+    private static final Pattern DATE_IN_FIGURES = Pattern.compile("(?!.*MMM)(?:yyyy|yy|MM|dd|[ /.,-])+");
 
     private final Checker check;
     private final PackageScope scope;
@@ -124,12 +128,28 @@ final class BehaviourCompiler {
         for (var entry : behaviour.at("prefill").entries()) {
             var question = single(entry.at("item"));
             var overflow = entry.at("overflow");
-            if (overflow.exists() && question.type() != Type.STRING && question.type() != Type.TEXT) throw overflow.error(Code.TYPE, "belongs to a text");
+            boolean isText = question.type() == Type.STRING || question.type() == Type.TEXT;
+            if (overflow.exists() && !isText) throw overflow.error(Code.TYPE, "belongs to a text");
+            if (isText && entry.text("overflow", "refuse").equals("refuse") && !question.isEditable() && !isWithin(entry.at("value"), question.maxLength())) {
+                // The clinician could neither save the form nor shorten the text, so a long name in the chart would block the form for that patient.
+                throw entry.error(Code.COVERAGE, "needs \"overflow\" with \"cut\", \"ellipsis\" or \"blank\", because nobody can shorten the text of \"" + question.linkId() + '"');
+            }
             result.add(new Prefill(question.linkId(), loaded(entry.at("value"), check.answer(entry.at("value"), scope, question)),
                     loaded(entry.at("when"), check.condition(entry.at("when"), scope)), entry.text("record", "always"), entry.text("overflow", "refuse"),
                     check.message(entry.at("missing"), scope)));
         }
         return List.copyOf(result);
+    }
+
+    /**
+     * Whether the package itself shows that the text fits: a constant, or a date in figures, which is as long as its pattern.
+     *
+     * @param limit greatest number of characters, 0 for none
+     */
+    private static boolean isWithin(Cursor value, int limit) {
+        var pattern = value.at("format").node().path(1);
+        var text = pattern.isTextual() && DATE_IN_FIGURES.matcher(pattern.textValue()).matches() ? pattern : value.node();
+        return limit == 0 || text.isTextual() && text.textValue().codePointCount(0, text.textValue().length()) <= limit;
     }
 
     private Map<String, Expression> live() throws SpecException {
@@ -264,6 +284,10 @@ final class BehaviourCompiler {
                 groups.add(question.group());
             }
             if (groups.size() > 1) throw entry.at("members").error(Code.REFERENCE, "must be in the same row");
+            if (!"mirror".equals(entry.text("relation", "exclusive")) && behaviour.at("prefill").entries().stream().filter(prefill -> prefill.at("value").node().equals(BooleanNode.TRUE)
+                    && !prefill.at("when").exists() && entry.texts("members").contains(prefill.text("item", null))).count() > 1) {
+                throw entry.at("members").error(Code.REFERENCE, "has two answers in every new record, and they exclude each other");
+            }
             result.add(new Choice(check.questions(entry.at("members")), "mirror".equals(entry.text("relation", "exclusive")), entry.flag("required", false),
                     check.message(entry.at("label"), scope)));
         }
@@ -431,7 +455,7 @@ final class BehaviourCompiler {
         }
     }
 
-    /** What the page needs: no prefill and no effects, and of an operation only the inputs that read unsaved answers. */
+    /** What the page needs: no prefill and no effects, and of an operation when and on which condition it is loaded, whether it writes and the words for a refused write, and the inputs that read unsaved answers. */
     private ObjectNode browser() {
         var result = JsonNodeFactory.instance.objectNode();
         for (var entry : behaviour.entries()) {
@@ -446,6 +470,14 @@ final class BehaviourCompiler {
                     var operations = result.putObject(entry.key());
                     for (var use : entry.entries()) {
                         var operation = operations.putObject(use.key()).put("load", use.text("load", "open"));
+                        // After a lost answer the page must not say that nothing has changed, and must not write a second time.
+                        if (scope.names().operations().get(use.key()).kind() == FormOperation.Kind.WRITE) {
+                            operation.put("writes", true);
+                            // The server gives its reason for a refused write; what this means for the form is in the words of the package.
+                            if (use.at("unavailable").exists()) operation.set("unavailable", use.at("unavailable").node());
+                        }
+                        // The save that turns a new record into a saved one can make it true. The page then asks for the result.
+                        if (use.at("when").exists() && !use.text("load", "open").equals("demand")) operation.set("when", use.at("when").node());
                         var input = operation.putObject("input");
                         use.at("input").entries().stream().filter(this::readsAnswers).forEach(value -> input.set(value.key(), value.node()));
                     }

@@ -31,6 +31,8 @@ Three version numbers are independent: the specification (`1.0.0`), the clinical
 * `choice` options are `valueCoding` with system, code and display. The code is what is stored.
 * `string`/`text` with `controls.<linkId>.date` or `.number` is an original free-text column that normally holds a date or number. Any stored text is kept and shown. Such a date is typed, shown and stored with `order` (default `year-first`) and the separator `/` (default) or `-`. A `date` question can be typed and shown in the same ways, with `-` as the default, and is always stored as `yyyy-MM-dd`. `accept` of a text is `date`, `partial` (also a year, or a year and a month) or `text` (anything). For the last two `writes` is what the calendar enters instead of a full date, for example `MMM yyyy`.
 * `text` is the name of the question in messages, on generated pages and on paper. A question without it is called by the `label` of its control, which can have a translation, and otherwise by its `linkId`.
+* A column for whole numbers, decimal numbers or dates needs a question of type `decimal` or `date`: it would refuse other typed text only at the save. The compiler sees this when the field states its `codec`. It does not know the live columns, so an author compares the others with the table.
+* A tick box whose column holds text has the codec `flagText`: `yes` and `no` are the texts that are written. `readAsYes` lists further texts that are read as chosen, because another program or an import wrote them, for example `["on", "true", "1"]`. `ignoreCase` holds for all of them. A stored text that is none of these stays visible as it is and is not taken for a chosen or an empty box. An answer that nobody edits keeps its stored text.
 * `maxLength` belongs to the question, not to its control. `counter` only shows how much room the paper has.
 
 ### Layout
@@ -66,6 +68,8 @@ Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `prev
 
 `behaviour.events` starts a command on `open`, `change`, `click`, `doubleClick`, `focus`, `leave` or `key` of the listed questions. Its arguments can use `{"var": "item"}`, the question at which the event happened.
 
+A command of `open` runs once, at the opening. When an operation of the opening gives its rows later, the commands of `open` that use its result run again from their first step, and no others: after "Try again", and after the save that turns a new record into a saved one, for the operations whose `when` has become true with it. So a command that waits for a result does nothing else. A save that ends the work reads nothing. The page waits with it while a question that such a command changes has an answer that is not saved, so that nothing the clinician entered is replaced.
+
 `on` of a check or of a requirement names the moments at which it is looked at; without it that is `save`. `leavePage` is the moment before any other page opens. `nextPage` is only the command of that name, which is also the Next button of the navigation: going back, a tab and a command with a `page` step do not ask, as on the original pages. Both look at the questions of the page that is left, and only the browser does so: the server checks `save`, `complete` and `print`.
 
 The step `help` shows its content in a dialog. With `window` it opens in a window of its own, which stays beside the form and follows the answers.
@@ -97,13 +101,15 @@ A copy moves the exact text, and nobody can correct the locked question. So the 
 
 **Addresses and names need a grant.** The compiler cannot know whether an address belongs to a page that CARLOS itself still serves. So the site's [`policy.json`](runtime.md#installed-generation) lists in `addresses` every `aliases.paths[].path` and in `names` every entry of `aliases.names` and `aliases.classes`, like the `operations`, `settings` and `sources`. Without a grant the package is `NOT_APPROVED` and the message names what is missing.
 
+**Words of old records.** A record keeps the words under which it began. `presentations` names an alternate for the origins of the first revision, and the first entry that fits is used: `carlos` is a record that the engine began, `oscar19` a verified import from OSCAR 19, `unknown` a record of the earlier program, for which nobody noted where it was written. These three are all that the engine can tell apart. A later revision has the origin of the record that it continues, also when its answers were edited, so an edit never puts the words of today over an answer to the old ones. A new record always gets the primary presentation. A single sentence that changed needs no alternate: [`savedBefore`](expressions.md) chooses it.
+
 `history.sources` can only name a source that the storage of the package or of one of its alternates reads. The chart would list records of any other source, and none of them could be opened.
 
 A launch parameter is `text`, `integer`, `boolean` or `date`; the value in an entry has to fit its type. It always comes from the address, and is only as trustworthy as that.
 
 ## Compilation
 
-The compiler refuses a package before it is served, with the file, JSON pointer and rule that failed and no clinical content. Besides the schemas it checks: digests and the complete file list; one owner per answer; every reference (question, command, operation, message, asset, page, plot, report); expression types; argument types at each use of a command; dependency cycles among calculations, derived values and copies; that the operations and the site and user settings in use equal `requires.operations` and `requires.settings`; that every question has a storage field, or none does for the generic backend; that every question is printed, listed as `unplaced`, or the report is a document sheet that contains it; bounded work.
+The compiler refuses a package before it is served, with the file, JSON pointer and rule that failed and no clinical content. Besides the schemas it checks: digests and the complete file list; one owner per answer; every reference (question, command, operation, message, asset, page, plot, report); expression types; argument types at each use of a command; dependency cycles among calculations, derived values and copies; that the operations and the site and user settings in use equal `requires.operations` and `requires.settings`; that every question has a storage field, or none does for the generic backend; that a prefilled text with a `maxLength` says with `overflow` what happens to a longer value when the clinician cannot edit it; that every question is printed, listed as `unplaced`, or the report is a document sheet that contains it; bounded work.
 
 A locale file cannot use a name below `form.engine.`: those messages belong to CARLOS.
 
@@ -113,7 +119,7 @@ A locale file cannot use a name below `form.engine.`: those messages belong to C
 |---|---|---|
 | Package | 64 MiB, 256 files besides the manifest | `LIMIT` |
 | File | 16 MiB, JSON 60 levels deep, a number with 400 decimals | `LIMIT` |
-| Image | 50 million pixels | `LIMIT` |
+| Image | 34 million pixels, a Letter page at 600 dpi | `LIMIT` |
 | Pages | 64 | `SCHEMA` |
 | Questions | 10,000 | `LIMIT` |
 | Rows of a repeating group | 50, or up to 1,000 as the group states | an edit by the server, `SCHEMA` above 1,000 |

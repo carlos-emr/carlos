@@ -22,22 +22,35 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A saved revision as it is stored.
  *
  * @param manifest release that wrote it, null when it is not known
- * @param origin {@code carlos}, {@code oscar19} or another verified origin, {@code unknown} otherwise
+ * @param origin of the first revision behind this one, also after it was edited here: {@code carlos}, {@code oscar19} or another verified
+ *               origin, {@code unknown} otherwise
  * @param undisplayed recorded values that have no question in the current definition
  * @param fingerprint digest of every stored byte of the record; changes when anything changes
  * @param complete whether it was saved as a completed form; null when the source does not tell
  * @param beginning release that wrote the first revision behind this one
+ * @param page id of the page on which it was saved last, null when the source does not keep it or names no page of this definition
+ * @param unreadable questions whose stored text is damaged. They have no answer here, which is not the same as unanswered. The text itself
+ *                   is in {@code undisplayed}, and the record is read-only
  */
 public record StoredRecord(RecordRef ref, int demographicNo, String author, LocalDateTime created, LocalDateTime edited,
                            String manifest, String origin, Answers answers, List<Undisplayed> undisplayed, String fingerprint,
-                           boolean latest, boolean readOnly, Boolean complete, Beginning beginning) {
+                           boolean latest, boolean readOnly, Boolean complete, Beginning beginning, String page,
+                           Set<String> unreadable) {
     public StoredRecord {
         undisplayed = List.copyOf(undisplayed);
+        unreadable = Set.copyOf(unreadable);
+    }
+
+    /** A record that was read completely, of a source that does not keep the page of the last save. */
+    public StoredRecord(RecordRef ref, int demographicNo, String author, LocalDateTime created, LocalDateTime edited, String manifest, String origin, Answers answers,
+                        List<Undisplayed> undisplayed, String fingerprint, boolean latest, boolean readOnly, Boolean complete, Beginning beginning) {
+        this(ref, demographicNo, author, created, edited, manifest, origin, answers, undisplayed, fingerprint, latest, readOnly, complete, beginning, null, Set.of());
     }
 
     /** A record whose beginning was not read, for example in a test. */

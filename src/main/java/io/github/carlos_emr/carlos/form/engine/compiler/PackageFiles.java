@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import io.github.carlos_emr.carlos.form.engine.spec.StrictJson;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
@@ -39,6 +40,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.zip.CRC32;
 import javax.imageio.ImageIO;
 import org.apache.commons.codec.digest.DigestUtils;
 
@@ -49,7 +51,6 @@ final class PackageFiles {
     /** The manifest lists 256 files, and a path has at most five parts. */
     private static final int MAX_FILES = 257;
     private static final int MAX_DEPTH = 5;
-    private static final long MAX_PIXELS = 50_000_000;
     private static final Map<String, String> MEDIA = Map.of("png", "image/png", "jpg", "image/jpeg", "jpeg", "image/jpeg",
             "pdf", "application/pdf");
     private static final Map<String, byte[]> SIGNATURES = Map.of("image/png", new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'},
@@ -176,8 +177,30 @@ final class PackageFiles {
         if (type == null || content.length < signature.length || !Arrays.equals(signature, 0, signature.length, content, 0, signature.length)) {
             throw refused(path, "is not a PNG, JPEG or PDF file with the right extension");
         }
-        if (type.startsWith("image/")) requireSize(path, content, type);
+        if (type.startsWith("image/")) {
+            requireSize(path, content, type);
+            if (!isWhole(content, type)) throw refused(path, "is a damaged picture, or has something behind it");
+        }
         return new Asset(path, sha256, type, directory.resolve(path));
+    }
+
+    /** The digest only proves that the picture is the one of the author. It can have been cut off before. */
+    private static boolean isWhole(byte[] content, String type) {
+        var bytes = ByteBuffer.wrap(content);
+        if (type.equals("image/jpeg")) return bytes.getShort(content.length - 2) == (short) 0xFFD9;
+        // A PNG file is a row of chunks: length, name, data, checksum of name and data. The last one is IEND.
+        int at = SIGNATURES.get(type).length;
+        while (content.length - at >= 12) {
+            int length = bytes.getInt(at);
+            if (length < 0 || length > content.length - at - 12) return false;
+            var checksum = new CRC32();
+            checksum.update(content, at + 4, length + 4);
+            if (bytes.getInt(at + 8 + length) != (int) checksum.getValue()) return false;
+            boolean last = bytes.getInt(at + 4) == 0x49454E44;
+            at += length + 12;
+            if (last) return at == content.length;
+        }
+        return false;
     }
 
     /** A small file can declare an enormous picture. Only its header is read here. */
@@ -187,7 +210,7 @@ final class PackageFiles {
         var reader = readers.next();
         try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(content))) {
             reader.setInput(input, true, true);
-            if ((long) reader.getWidth(0) * reader.getHeight(0) > MAX_PIXELS) throw new SpecException(Code.LIMIT, path, "", "has more than 50 million pixels");
+            if ((long) reader.getWidth(0) * reader.getHeight(0) > Asset.MAX_PIXELS) throw new SpecException(Code.LIMIT, path, "", "has more than 34 million pixels");
         } catch (IOException | RuntimeException _) {
             throw refused(path, "cannot be read as a picture");
         } finally {

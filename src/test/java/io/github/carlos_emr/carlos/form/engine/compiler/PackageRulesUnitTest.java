@@ -24,10 +24,12 @@ import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
 import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -48,6 +50,10 @@ class PackageRulesUnitTest {
 
     private void refuse(String sample, String file, String place, String json, Code code, String pointer, String message) {
         SamplePackage.of(sample).set(file, place, json).write(directory);
+        refused(file, place, json, code, pointer, message);
+    }
+
+    private void refused(String file, String place, String json, Code code, String pointer, String message) {
         var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory));
         assertThat(refusal).as(json).isNotNull();
         assertThat(refusal.toString()).startsWith(code + " assets/" + (file.equals("layout") ? "questionnaire.json!native-layout" : file + ".json")).contains(message);
@@ -114,6 +120,7 @@ class PackageRulesUnitTest {
             /controls/birthDate            | {'date': {'writes': 'yyyy'}}     | TYPE      | /layout/controls/birthDate/date/writes | does not fit "accept": "date"
             /controls/patientName          | {'date': {'accept': 'partial', 'writes': 'MMM yyyy'}} | TYPE | /layout/controls/patientName/date/writes | does not fit "accept": "partial"
             /controls/patientName          | {'date': {'accept': 'text', 'writes': 'dd'}} | SCHEMA | /layout/controls/patientName/date/writes | must be one of
+            /controls/medicineDose         | {'suggestions': ['FAKE once', {'label': 'FAKE long', 'value': 'FAKE once a day, in the morning, with a glass of water and food'}]} | TYPE | /layout/controls/medicineDose/suggestions/1/value | is longer than the answer
             /controls/patientName          | {'default': 'x'}                 | TYPE      | /layout/controls/patientName/default | belongs to a question whose control is hidden
             /controls/birthDate            | {'control': 'hidden', 'default': '2026-01-01'} | TYPE | /layout/controls/birthDate/default | does not fit a question of type date
             /controls/tobaccoNever         | {'control': 'hidden', 'default': 'false'} | TYPE | /layout/controls/tobaccoNever/default | does not fit a question of type boolean
@@ -143,6 +150,10 @@ class PackageRulesUnitTest {
             /pages/0/items/3               | {'kind': 'image', 'asset': '../../secret.png', 'alt': 'x'} | SCHEMA | /layout/pages/0/items/3/asset | must match
             /pages/0/items/3               | {'kind': 'plot', 'plot': 'gone'} | REFERENCE | /layout/pages/0/items/3/plot | Unknown plot
             /pages/0/items/3               | {'kind': 'repeat', 'group': 'gone', 'items': []} | REFERENCE | /layout/pages/0/items/3/group | Unknown repeating group
+            /pages/0/items/2/items/2/commands/doubleClick | {'with': {}}      | SCHEMA    | /layout/pages/0/items/2/items/2/commands/doubleClick | needs "name"
+            /pages/0/items/2/items/2/commands/doubleClick | ''                | SCHEMA    | /layout/pages/0/items/2/items/2/commands/doubleClick | must match
+            /pages/0/items/3               | {'kind': 'each', 'items': []}    | SCHEMA    | | needs "from"
+            /pages/0/items/3               | {'kind': 'each', 'from': null, 'items': []} | TYPE | /layout/pages/0/items/3/from | needs the rows
             /pages/0/items/3               | {'kind': 'each', 'from': {'item': 'visitDate'}, 'items': []} | TYPE | /layout/pages/0/items/3/from | rows
             /pages/0/items/2/items/3/calendar | 'patientName'                 | TYPE      | | not a question for a date
             /pages/0/items/0/style         | {'behavior': 'x'}                | REFERENCE | /layout/pages/0/items/0/style/behavior | not an allowed style property
@@ -177,6 +188,8 @@ class PackageRulesUnitTest {
             /prefill/0/value               | {'exec': ['x']}                  | SCHEMA      | /prefill/0/value/exec | Unknown operator "exec"
             /prefill/1/value               | {'fact': 'patient.formattedName'} | TYPE       | | gives text, but "birthDate" takes date
             /prefill/2/overflow            | 'cut'                            | TYPE        | | belongs to a text
+            /prefill/0                     | {'item': 'patientName', 'value': {'fact': 'patient.formattedName'}} | COVERAGE | | nobody can shorten the text of "patientName"
+            /prefill/0/overflow            | 'refuse'                         | COVERAGE    | /prefill/0 | needs "overflow" with "cut", "ellipsis" or "blank"
             /calculations/0/item           | 'gone'                           | REFERENCE   | | Unknown question
             /calculations/0/value          | {'item': 'medicineDose'}         | REFERENCE   | /calculations/0/value/item | medicineDose
             /calculations/0/value          | {'item': 'totalScore'}           | CYCLE       | `` | "totalScore" depends on its own result
@@ -208,6 +221,13 @@ class PackageRulesUnitTest {
             /commands/a                    | {'steps': [{'do': 'rows', 'group': 'medicines', 'action': 'remove'}]} | REFERENCE | /commands/a/steps/0/group | needs a row of "medicines"
             /commands/a                    | {'steps': [{'do': 'invoke', 'operation': 'gone'}]} | REFERENCE | /commands/a/steps/0/operation | Unknown operation
             /commands/a                    | {'steps': [{'do': 'choose', 'as': 'c', 'options': ['a', {'value': 1, 'label': 'one'}]}]} | TYPE | /commands/a/steps/0/options/1/value | another type
+            /commands/a                    | {'steps': [{'do': 'choose', 'as': 'c', 'from': null, 'label': 'x'}]} | TYPE | /commands/a/steps/0/from | needs the rows
+            /commands/a                    | {'steps': [{'do': 'rows', 'group': 'medicines', 'action': 'fill', 'from': null}]} | TYPE | /commands/a/steps/0/from | needs the rows
+            /commands/a                    | {'steps': [{'do': 'assign', 'assign': [{'item': 'comments'}]}]} | SCHEMA | /commands/a/steps/0/assign/0 | "value"
+            /prefill/0                     | {'item': 'patientName'}          | SCHEMA      | | "value"
+            /prefill                       | [{'item': 'tobaccoNever', 'value': true}, {'item': 'tobaccoCurrent', 'value': true}] | REFERENCE | /choices/0/members | exclude each other
+            /events                        | [{'on': 'open'}]                 | SCHEMA      | /events/0 | "command"
+            /events                        | [{'on': 'open', 'command': {'with': {}}}] | SCHEMA | /events/0/command | needs "name"
             /events                        | [{'on': 'click', 'command': 'save'}] | SCHEMA  | /events/0 | needs "items"
             /events                        | [{'on': 'open', 'items': ['comments'], 'command': 'save'}] | SCHEMA | /events/0 | cannot have "items"
             /operations                    | {'a': {'operation': 'measurement.history@9'}} | UNSUPPORTED | /operations/a/operation | has no operation measurement.history@9
@@ -292,7 +312,14 @@ class PackageRulesUnitTest {
             /fields/edgeLeft/child         | 'gone'                           | REFERENCE | | Unknown child
             /fields/remark                 | {'child': 'marks', 'key': ['remark']} | TYPE | | not a yes or no question
             /fields/remark/codec           | 'flag'                           | TYPE      | | belongs to a yes or no question
+            /fields/remark/codec           | 'integer'                        | TYPE      | | belongs to a question of type decimal
+            /fields/remark/codec           | 'decimal'                        | TYPE      | | belongs to a question of type decimal
+            /fields/remark/codec           | 'date'                           | TYPE      | | belongs to a question of type date
             /fields/outline/codec          | 'flagText'                       | SCHEMA    | /fields/outline | needs "yes"
+            /fields/outline/readAsYes      | ['on']                           | SCHEMA    | | belongs to the codec flagText
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'readAsYes': ['on', 'yes']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'no': 'no', 'readAsYes': ['no']} | REFERENCE | /fields/outline/readAsYes/0 | has a meaning already
+            /fields/outline                | {'column': 'outline', 'codec': 'flagText', 'yes': 'yes', 'ignoreCase': true, 'readAsYes': ['on', 'ON']} | REFERENCE | /fields/outline/readAsYes/1 | has a meaning already
             /columns/layout_version2       | {'set': 'create', 'value': {'fact': 'gone'}} | REFERENCE | /columns/layout_version2/value/fact | gone
             /columns/remark                | {'set': 'create', 'value': 'x'}  | REFERENCE | | has another purpose already
             /retained/0/column             | 'remark'                         | REFERENCE | | has another purpose already
@@ -303,6 +330,70 @@ class PackageRulesUnitTest {
         refuse("shape-map", "storage", place, json, code, pointer, message);
     }
 
+    /** The visit check as a form whose old records hold their medicines as a list in one column. */
+    private static SamplePackage withList() {
+        var sample = SamplePackage.of("visit-check");
+        var fields = new StringBuilder();
+        for (var page : sample.json(SamplePackage.QUESTIONNAIRE).get("item")) {
+            for (var item : page.get("item")) {
+                if (item.path("item").isEmpty()) fields.append("'%1$s': {'column': '%1$s'},".formatted(item.get("linkId").textValue()));
+            }
+        }
+        // The questions of a list are texts.
+        for (int question : new int[] {2, 3}) sample.set("questionnaire", "/item/1/item/0/item/" + question + "/type", "'string'");
+        return sample.edit("assets/storage.json", storage -> storage.put("backend", "continued").put("source", "fakeVisits"))
+                .set("storage", "/record", "{'id': 'ID', 'patient': 'demographic_no'}")
+                .set("storage", "/children", "{'list': {'kind': 'list', 'column': 'drugs', 'group': 'medicines', 'at': 'entries'}}")
+                .set("storage", "/fields", "{" + fields + """
+                        'medicineName': {'child': 'list', 'key': ['what']}, 'medicineDose': {'child': 'list', 'key': ['how much'], 'codec': 'text'},
+                        'medicineStart': {'child': 'list', 'key': ['since']}, 'medicineDaily': {'child': 'list', 'key': ['daily']}}""");
+    }
+
+    @Test
+    @DisplayName("should read a repeating group from a list in one column of the record")
+    void shouldTakeGroup_fromListInColumn() throws SpecException {
+        withList().write(directory);
+        var storage = SamplePackage.compiler().compile(directory).storage();
+        assertThat(storage.children()).containsExactly(Map.entry("list", new Storage.Child("list", Storage.Child.Kind.LIST, null, null, Map.of(), List.of(),
+                null, null, null, "medicines", null, null, 0, 0, null, false, "drugs", "entries")));
+        assertThat(storage.fields().get("medicineDose").key()).containsExactly("how much");
+        assertThat(storage.fields().get("medicineDose").child()).isEqualTo("list");
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /backend                       | 'mapped'                          | UNSUPPORTED | /children/list/kind | needs the backend "continued"
+            /children/list/group           | 'gone'                            | REFERENCE   | /children/list | needs the repeating group
+            /children/list/column          | 'ID'                              | REFERENCE   | | has another purpose already
+            /children/list/column          | 'comments'                        | REFERENCE   | /fields/comments | has another purpose already
+            /children/more                 | {'kind': 'list', 'column': 'drugs', 'group': 'medicines'} | REFERENCE | /children/more/group | held by another child
+            /children/more                 | {'kind': 'rows', 'owner': 'visit', 'group': 'medicines'}  | REFERENCE | /children/more/group | held by another child
+            /children/more                 | {'kind': 'cells', 'owner': 'visit', 'key': ['k'], 'value': 'v', 'longer': 'list'} | REFERENCE | /children/more/longer | same kind
+            /columns                       | {'drugs': {'set': 'create', 'value': 'x'}} | REFERENCE | /columns/drugs | has another purpose already
+            /retained                      | [{'column': 'drugs'}]             | REFERENCE   | /retained/0/column | has another purpose already
+            /fields/medicineDose/key       | ['what']                          | COVERAGE    | /fields/medicineDose | same place as "medicineName"
+            /fields/medicineDose/key       | ['what', 'how']                   | SCHEMA      | | does not have the parts
+            /fields/medicineDose/key       | [7]                               | SCHEMA      | /fields/medicineDose/key/0 | not the name of a property
+            /fields/medicineDose/key       | ['']                              | SCHEMA      | /fields/medicineDose/key/0 | not the name of a property
+            /fields/medicineDose/codec     | 'code'                            | SCHEMA      | | no meaning for a list
+            /fields/medicineDose/cleared   | 'blank'                           | SCHEMA      | | no meaning for a list
+            /fields/medicineDose/sources   | ['a']                             | SCHEMA      | | no meaning for a list
+            /fields/medicineDose           | {'column': 'dose'}                | REFERENCE   | | belongs in the rows
+            /fields/comments               | {'child': 'list', 'key': ['x']}   | REFERENCE   | | is not repeated
+            """)
+    @DisplayName("should refuse a list whose text could be lost, written or read by two")
+    void shouldRefuse_forListInColumn(String place, String json, Code code, String pointer, String message) {
+        withList().set("storage", place, json).write(directory);
+        refused("storage", place, json, code, pointer, message);
+    }
+
+    @Test
+    @DisplayName("should refuse a question of a list that cannot take every text")
+    void shouldRefuse_forTypedQuestionOfList() {
+        withList().set("questionnaire", "/item/1/item/0/item/2/type", "'date'").write(directory);
+        refused("storage", "/fields/medicineStart", "date", Code.TYPE, null, "needs a question for text");
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             /reports/map/unplaced                      | []                                   | COVERAGE  | /reports/map | "area" is not repeated on the paper and not listed
@@ -311,6 +402,7 @@ class PackageRulesUnitTest {
             /reports/map/sheets/0/marks/2/when         | {'item': 'gone'}                     | REFERENCE | /reports/map/sheets/0/marks/2/when/item | gone
             /reports/map/sheets/0/marks/2/item/0       | 'gone'                               | REFERENCE | | Unknown question
             /reports/map/sheets/0/marks/0              | {'kind': 'plot', 'plot': 'gone'} | REFERENCE | /reports/map/sheets/0/marks/0/plot | Unknown plot
+            /reports/map/sheets/0/marks/0              | {'kind': 'rows', 'from': null, 'marks': [{'kind': 'text', 'value': {'var': 'row', 'field': 'x'}, 'x': 10, 'y': 10}], 'step': 10} | TYPE | /reports/map/sheets/0/marks/0/from | needs the rows
             /reports/map/sheets/0/background/asset     | 'assets/gone.pdf'                    | REFERENCE | | Unknown asset
             /reports/map/sheets/0/background/page      | 1                                    | TYPE      | | belongs to a PDF file
             /reports/map/sheets/-                      | {'id': 'front'}                      | REFERENCE | /reports/map/sheets/1/id | is used by two sheets
@@ -337,7 +429,9 @@ class PackageRulesUnitTest {
             /window                        | {'width': 800, 'height': 600}    | SCHEMA    | | unknown entry
             /chartPrint                    | 'map'                            | SCHEMA    | | unknown entry
             /history/badge                 | {'operation': 'gone'}            | REFERENCE | /history/badge/operation | Unknown operation
-            /presentations                 | [{'alternate': 'gone', 'origins': ['x']}] | REFERENCE | /presentations/0/alternate | Unknown alternate
+            /presentations                 | [{'alternate': 'gone', 'origins': ['unknown']}] | REFERENCE | /presentations/0/alternate | Unknown alternate
+            /presentations                 | [{'alternate': 'a', 'origins': ['oscar19', 'unmarked']}] | SCHEMA | /presentations/0/origins/1 | must be one of
+            /presentations                 | [{'alternate': 'a', 'origins': ['oscar-19.5036']}] | SCHEMA | /presentations/0/origins/0 | must be one of
             """)
     @DisplayName("should refuse a registration that names something unknown")
     void shouldRefuse_forRegistration(String place, String json, Code code, String pointer, String message) {

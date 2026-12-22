@@ -24,11 +24,14 @@ import io.github.carlos_emr.carlos.form.engine.plan.KeptGroup;
 import io.github.carlos_emr.carlos.form.engine.plan.Message;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Child;
 import io.github.carlos_emr.carlos.form.engine.plan.Storage.Retained;
+import io.github.carlos_emr.carlos.form.engine.plan.Storage.SavedPage;
 import io.github.carlos_emr.carlos.form.engine.store.Answer.State;
+import io.github.carlos_emr.carlos.form.engine.store.ListParser.Property;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Column;
 import io.github.carlos_emr.carlos.form.engine.store.LiveTable.Kind;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.CellAnswer;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.ChildTable;
+import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.ListColumn;
 import io.github.carlos_emr.carlos.form.engine.store.MappedLayout.Scope;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
@@ -36,6 +39,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +47,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /** Reads complete rows of mapped relations as exact texts and presents them as answers. */
@@ -108,16 +113,33 @@ class MappedRowLoader {
             }
             groups.put(group, list);
         });
+        var unreadable = new HashSet<String>();
+        layout.lists().values().forEach(list -> list(plan, list, rows).ifPresentOrElse(found -> groups.put(list.child().group(), found), () -> unreadable.addAll(list.properties().keySet())));
         var storage = layout.storage();
         var granted = layout.source().relations().get("record");
         String author = rows.record().get(storage.record().author() != null ? storage.record().author() : granted.author());
         String created = rows.record().get(storage.record().created() != null ? storage.record().created().column() : granted.created());
         String edited = rows.record().get(storage.record().edited() != null ? storage.record().edited().column() : granted.edited());
         var pin = ledger.pin(layout.record().table().name(), demographicNo, id);
-        String origin = pin.map(FormLedgerDao.Pin::origin).orElse("unknown");
+        var chain = ledger.chain(layout.record().table().name(), demographicNo);
         return new StoredRecord(new RecordRef(layout.source().key(), id), demographicNo, author, AnswerText.moment(created), AnswerText.moment(edited),
-                pin.map(FormLedgerDao.Pin::manifest).orElse(null), origin, new Answers(values, groups), kept(plan, layout, rows).stream().filter(KeptValue::disclosed).map(KeptValue::shown).toList(),
-                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows), null, ledger.chain(layout.record().table().name(), demographicNo).beginning(id));
+                pin.map(FormLedgerDao.Pin::manifest).orElse(null), chain.origin(id), new Answers(values, groups), kept(plan, layout, rows).stream().filter(KeptValue::disclosed).map(KeptValue::shown).toList(),
+                fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows) || !unreadable.isEmpty(), null, chain.beginning(id), page(storage.record().page(), rows),
+                unreadable);
+    }
+
+    /**
+     * Earlier programs have also stored a code with blanks around it or with slashes behind it, and opened the same page for it. Every other
+     * text names no page. The column keeps what it has.
+     */
+    private static String page(SavedPage saved, Rows rows) {
+        String stored = saved == null ? null : rows.record().get(saved.column());
+        if (stored == null) return null;
+        String plain = stored.strip();
+        int end = plain.length();
+        while (end > 0 && plain.charAt(end - 1) == '/') end--;
+        String code = plain.substring(0, end);
+        return Stream.of(stored, code).flatMap(text -> saved.codes().entrySet().stream().filter(page -> page.getValue().equals(text)).map(Map.Entry::getKey)).findFirst().orElse(null);
     }
 
     private static boolean isReadOnly(FormPlan plan, MappedLayout layout, Rows rows) {
@@ -140,6 +162,29 @@ class MappedRowLoader {
         return new Answer(State.UNREPRESENTED, String.join(" | ", found.stream().map(answer -> answer.text() == null ? "" : answer.text()).toList()));
     }
 
+    /** The rows that a column of the record holds as text; empty when it cannot be read as a whole. A property that was not stored has no answer. */
+    private static Optional<List<Answers.Row>> list(FormPlan plan, ListColumn list, Rows rows) {
+        return content(list, rows).map(content -> {
+            var found = new ArrayList<Answers.Row>();
+            var keys = positions(content.rows().size(), rows.id());
+            for (int i = 0; i < keys.size(); i++) {
+                var row = content.rows().get(i);
+                var answers = new LinkedHashMap<String, Answer>();
+                list.properties().forEach((linkId, name) -> {
+                    Property property = row.get(name);
+                    if (property != null) answers.put(linkId, property.structure() ? new Answer(State.UNREPRESENTED, property.text()) : AnswerText.of(plan.questions().get(linkId), property.text()));
+                });
+                found.add(new Answers.Row(keys.get(i), answers));
+            }
+            return found;
+        });
+    }
+
+    private static Optional<ListParser.Content> content(ListColumn list, Rows rows) {
+        String stored = rows.record().get(list.column().name());
+        return stored == null || list.column().kind() != Kind.BINARY ? ListParser.read(stored, list.child().at()) : ListParser.read(HexFormat.of().parseHex(stored), list.child().at());
+    }
+
     /**
      * Keys that name a row of this revision only. Every revision has new child rows, so a key of an earlier revision must be
      * unknown here instead of naming another row. A key never holds clinical text.
@@ -151,7 +196,11 @@ class MappedRowLoader {
             var keys = rows.stream().map(row -> row.get(child.identity().name())).toList();
             if (keys.stream().allMatch(Objects::nonNull) && Set.copyOf(keys).size() == rows.size()) return keys;
         }
-        return IntStream.rangeClosed(1, rows.size()).mapToObj(position -> id + "." + position).toList();
+        return positions(rows.size(), id);
+    }
+
+    private static List<String> positions(int rows, int id) {
+        return IntStream.rangeClosed(1, rows).mapToObj(position -> id + "." + position).toList();
     }
 
     /** Every stored value of the rows that is not an answer. Identifiers, patient and fixed columns of child rows follow from the record. */
@@ -161,6 +210,10 @@ class MappedRowLoader {
         layout.retained().forEach(column -> declared.put(column.column(), column));
         var left = new HashSet<Column>(layout.answers().values().stream().map(AnswerColumn::column).toList());
         left.addAll(List.of(layout.record().owner(), layout.record().patient()));
+        layout.lists().forEach((role, list) -> {
+            left.add(list.column());
+            content(list, rows).ifPresentOrElse(content -> keptProperties(role, list, content, rows.id(), kept), () -> kept.add(damaged(plan, list, rows)));
+        });
         for (Column column : layout.record().table().columns().values()) {
             if (left.contains(column)) continue;
             Retained known = declared.get(column.name());
@@ -212,6 +265,28 @@ class MappedRowLoader {
         }
     }
 
+    private static void keptProperties(String role, ListColumn list, ListParser.Content content, int id, List<KeptValue> kept) {
+        content.around().forEach((name, value) -> kept.add(property(role + "." + name, value, null, null)));
+        var keys = positions(content.rows().size(), id);
+        for (int i = 0; i < keys.size(); i++) {
+            String key = keys.get(i);
+            content.rows().get(i).forEach((name, value) -> {
+                if (!list.properties().containsValue(name)) kept.add(property(role + "[" + key + "]." + name, value, list.child().group(), key));
+            });
+        }
+    }
+
+    private static KeptValue property(String place, Property value, String group, String row) {
+        return new KeptValue(place, null, value.text(), false, false, isRecorded(value.text()), KeptGroup.ANSWERS, group, row);
+    }
+
+    /** The whole text under the title of its group. */
+    private static KeptValue damaged(FormPlan plan, ListColumn list, Rows rows) {
+        String stored = rows.record().get(list.column().name());
+        String text = list.column().kind() == Kind.BINARY ? ListParser.printable(HexFormat.of().parseHex(stored)) : stored;
+        return new KeptValue(list.column().name(), plan.groups().get(list.child().group()).text(), text, false, false, true, KeptGroup.ANSWERS, null, null);
+    }
+
     private static boolean isStructure(ChildTable child, Column column) {
         return column.equals(child.scope().owner()) || column.equals(child.scope().patient()) || column.equals(child.identity()) || child.scope().match().containsKey(column);
     }
@@ -238,11 +313,20 @@ class MappedRowLoader {
     }
 
     private static String fingerprint(MappedLayout layout, Rows rows) {
-        var digest = new Fingerprint().add(layout.record().table().name()).add(rows.record());
+        var texts = new ArrayList<String>(List.of(layout.record().table().name()));
+        add(texts, rows.record());
         rows.children().forEach((role, children) -> {
-            digest.add(role).add(Integer.toString(children.size()));
-            children.forEach(digest::add);
+            texts.add(role);
+            texts.add(Integer.toString(children.size()));
+            children.forEach(row -> add(texts, row));
         });
-        return digest.hex();
+        return Fingerprint.of(texts);
+    }
+
+    private static void add(List<String> texts, Map<String, String> row) {
+        row.forEach((name, text) -> {
+            texts.add(name);
+            texts.add(text);
+        });
     }
 }

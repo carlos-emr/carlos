@@ -37,8 +37,8 @@
         "children": {
           "type": "object", "maxProperties": 8,
           "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
-          "additionalProperties": {
-            "type": "object", "additionalProperties": false, "required": ["kind", "owner"],
+          "additionalProperties": {"oneOf": [
+            {"type": "object", "additionalProperties": false, "required": ["kind", "owner"],
             "properties": {
               "kind": {"$comment": "flags: one row per recorded yes or no. cells: one row per value with coordinates. rows: one row per occurrence of a repeating group.", "enum": ["flags", "cells", "rows"]},
               "owner": {"$ref": "common.schema.json#/$defs/column"},
@@ -55,8 +55,16 @@
               "limit": {"type": "object", "additionalProperties": false, "properties": {"characters": {"type": "integer", "minimum": 1}, "bytes": {"type": "integer", "minimum": 1}}},
               "longer": {"$comment": "Child that takes values above this limit.", "$ref": "common.schema.json#/$defs/id"},
               "optional": {"$comment": "The relation can be missing on a site. Its answers are then unavailable, not empty.", "type": "boolean"}
-            }
-          }
+            }},
+            {"$comment": "A list that the record itself holds as JSON text in one column, one object per occurrence of a repeating group. Only read, so it needs the backend continued. The key of its fields is the name of one property.",
+             "type": "object", "additionalProperties": false, "required": ["kind", "column", "group"],
+             "properties": {
+              "kind": {"const": "list"},
+              "column": {"$ref": "common.schema.json#/$defs/column"},
+              "group": {"$ref": "common.schema.json#/$defs/linkId"},
+              "at": {"$comment": "Property that holds the list when the stored text is an object. A text that is the list itself is always read.", "type": "string", "pattern": "^[^\\u0000-\\u001f\\u007f]{1,64}$"}
+            }}
+          ]}
         },
         "fields": {
           "type": "object", "minProperties": 1, "maxProperties": 10000,
@@ -96,6 +104,8 @@
         "codec": {"$ref": "#/$defs/codec"},
         "yes": {"$comment": "Stored text of a chosen flagText value, and of a cleared one.", "type": "string", "maxLength": 32},
         "no": {"type": ["string", "null"], "maxLength": 32},
+        "readAsYes": {"$comment": "Further stored texts that are read as a chosen flagText value. What is written is always yes.",
+                      "type": "array", "minItems": 1, "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "minLength": 1, "maxLength": 32}},
         "cleared": {"$comment": "What a deliberately cleared answer becomes.", "enum": ["null", "blank", "zero", "remove"]},
         "unset": {"$comment": "What an untouched answer becomes in a new record.", "enum": ["null", "blank", "zero", "absent"]},
         "format": {"$comment": "Date pattern of a dateText column.", "enum": ["yyyy-MM-dd", "yyyy/MM/dd", "dd/MM/yyyy", "dd-MM-yyyy", "MM/dd/yyyy", "typed"]},
