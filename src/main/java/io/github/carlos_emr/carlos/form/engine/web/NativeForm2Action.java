@@ -61,8 +61,8 @@ public class NativeForm2Action extends ActionSupport {
     private static final Set<String> VIEWS = Set.of("edit", "print", "history");
     /**
      * The page has no inline script, handler or style of its own, so an answer that became markup could still do nothing.
-     * The one inline style that is allowed, by its hash, belongs to the confidentiality statement that CARLOS adds to every
-     * page. Without it the statement would stand on the screen as well. A test compares the hash with what CARLOS sends.
+     * The one inline style that is allowed, by its hash, belongs to PrivacyStatementAppendingFilter, for a page that does not
+     * print the statement itself. Without it the statement would stand on the screen as well. A test compares the hash.
      */
     static final String POLICY = "default-src 'self'; script-src 'self'; script-src-attr 'none'; style-src 'self' "
             + "'sha256-66gyIALw/qAv+0lCS4d9NejhO225bwd8BPdyCXK7svA='; img-src 'self' blob: data:; "
@@ -108,6 +108,7 @@ public class NativeForm2Action extends ActionSupport {
                     address.source(), text(request, "entry"), text(request, "page"), FormAddress.positive(request, "appointmentNo"),
                     parameters(request), !view.equals("edit")));
             request.setAttribute("nativeForm", pages.page(opened, ContainerRequestPath.contextPath(request), view));
+            request.setAttribute(PageTexts.CONFIDENTIALITY, PageTexts.confidentiality());
             StoredRecord record = opened.record();
             audit.write(user, FormAudit.Event.OPENED, address.form(), record == null ? null : record.ref().source(),
                     record == null ? null : Integer.toString(record.ref().id()), opened.demographicNo(), view);

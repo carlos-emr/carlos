@@ -21,7 +21,8 @@
   The page of every native form. It knows no form: js/native-form/runtime.js builds the title bar, the pages and the
   actions in <main> from the data block. The page has no inline script or style, see the policy in NativeForm2Action.
 
-  Request attribute: nativeForm (FormPage) from form/native. Its JSON is already escaped for a script element.
+  Request attributes: nativeForm (FormPage) from form/native, whose JSON is already escaped for a script element, and
+  confidentiality, see printed-end.jspf.
 
   Every script is pinned to its exact content. The module links load all parts of the runtime at once and pin them too,
   because the integrity of a script does not cover what it imports. NativeFormViewsUnitTest checks the list; after a
@@ -62,6 +63,7 @@
 <%@ include file="/WEB-INF/jspf/csrf-token.jspf" %>
 <header class="native-form-patient" id="native-form-patient"><oscar:nameage demographicNo="${requestScope.nativeForm.patient()}"/></header>
 <main id="native-form"></main>
+<%@ include file="/WEB-INF/jsp/form/engine/printed-end.jspf" %>
 <noscript><p class="alert alert-warning m-3"><carlos:encode value="${requestScope.nativeForm.noScript()}"/></p></noscript>
 <script type="application/json" id="native-form-data">${requestScope.nativeForm.json()}</script>
 </body>

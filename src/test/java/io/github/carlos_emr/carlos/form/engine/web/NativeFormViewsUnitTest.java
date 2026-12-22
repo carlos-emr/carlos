@@ -20,7 +20,10 @@
 package io.github.carlos_emr.carlos.form.engine.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mockStatic;
 
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.commn.printing.PrivacyStatementAppendingFilter;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
@@ -35,7 +38,11 @@ import javax.xml.parsers.DocumentBuilderFactory;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.mock.web.MockFilterConfig;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.w3c.dom.Element;
 
 /** The pages, their pinned files, the routes and the texts of the engine as they are delivered. */
@@ -107,7 +114,7 @@ class NativeFormViewsUnitTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"form.jsp", "unavailable.jsp", "history.jsp", "handlers.jsp"})
+    @ValueSource(strings = {"form.jsp", "unavailable.jsp", "history.jsp", "handlers.jsp", "printed-end.jspf"})
     void shouldHaveNoInlineScriptOrStyle_inAnyView(String name) throws Exception {
         String page = Files.readString(VIEWS.resolve(name));
 
@@ -154,6 +161,33 @@ class NativeFormViewsUnitTest {
         assertThat(order.indexOf("nativeFormAddresses")).isGreaterThan(order.indexOf("LoginFilter")).isLessThan(order.indexOf("struts2-prepare"));
         assertThat(order.indexOf("LoginFilter")).isNotNegative();
         assertThat(order).filteredOn("nativeFormAddresses"::equals).hasSize(1);
+    }
+
+    /** The filter follows Struts today and sees no page of the engine. If it is ever moved, the paper must still say it once. */
+    @ParameterizedTest
+    @CsvSource({"/form/native, form.jsp", "/form/nativeHistory, history.jsp"})
+    void shouldLeaveTheStatementToThePage_whereverTheFilterStands(String address, String view) throws Exception {
+        String web = Files.readString(WEBAPP.resolve("WEB-INF/web.xml"));
+        String filter = web.substring(web.indexOf("<filter-name>PrivacyStatementAppendingFilter"));
+        var configuration = new MockFilterConfig();
+        configuration.addInitParameter("exclusions", filter.substring(filter.indexOf("<param-value>") + 13, filter.indexOf("</param-value>")));
+        var statement = new PrivacyStatementAppendingFilter();
+        statement.init(configuration);
+        var request = new MockHttpServletRequest("GET", "/carlos" + address);
+        request.setContextPath("/carlos");
+        request.setServletPath(address);
+        var response = new MockHttpServletResponse();
+
+        try (var site = mockStatic(CarlosProperties.class)) {
+            site.when(CarlosProperties::getConfidentialityStatement).thenReturn("FAKE statement");
+            statement.doFilter(request, response, (_, page) -> {
+                page.setContentType("text/html;charset=UTF-8");
+                page.getWriter().write("FAKE page");
+            });
+        }
+
+        assertThat(response.getContentAsString()).isEqualTo("FAKE page");
+        assertThat(Files.readString(VIEWS.resolve(view))).containsOnlyOnce("<%@ include file=\"/WEB-INF/jsp/form/engine/printed-end.jspf\" %>");
     }
 
     @Test

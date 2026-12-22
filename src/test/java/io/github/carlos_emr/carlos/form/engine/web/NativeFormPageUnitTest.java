@@ -27,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -139,7 +140,20 @@ class NativeFormPageUnitTest {
         assertThat(exchange.response.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
     }
 
-    /** The clinic's statement is printed with the page and stays off the screen only while the browser accepts its style. */
+    @ParameterizedTest
+    @CsvSource(value = {"' FAKE statement ', FAKE statement", "'  ', ''", "NONE, ''"}, nullValues = "NONE")
+    void shouldGiveThePageTheStatementOfTheClinic_forTheEndOfThePaper(String set, String printed) throws Exception {
+        when(forms.open(any(), any(), any())).thenReturn(WebFixture.opened(plan, null));
+
+        try (var site = mockStatic(CarlosProperties.class)) {
+            site.when(CarlosProperties::getConfidentialityStatement).thenReturn(set);
+            open("form", "fake-visit", "demographic_no", "7", "view", "print");
+        }
+
+        assertThat(exchange.request.getAttribute("confidentiality")).isEqualTo(printed);
+    }
+
+    /** On a page that does not print the clinic's statement itself, it stays off the screen only while the browser accepts its style. */
     @Test
     void shouldAllowTheStyleOfTheConfidentialityStatement_asCarlosSendsIt() throws Exception {
         String key = "confidentiality_statement.v1";
@@ -147,7 +161,7 @@ class NativeFormPageUnitTest {
         var page = new MockHttpServletResponse();
         CarlosProperties.getInstance().setProperty(key, "FAKE statement");
         try {
-            new PrivacyStatementAppendingFilter().doFilter(new MockHttpServletRequest("GET", "/form/native"), page, (_, response) -> {
+            new PrivacyStatementAppendingFilter().doFilter(new MockHttpServletRequest("GET", "/form/nativeHandlers"), page, (_, response) -> {
                 response.setContentType("text/html;charset=UTF-8");
                 response.getWriter().write("<!doctype html><html></html>");
             });
