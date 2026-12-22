@@ -37,14 +37,21 @@ import java.util.Set;
  * @param page id of the page on which it was saved last, null when the source does not keep it or names no page of this definition
  * @param unreadable questions whose stored text is damaged. They have no answer here, which is not the same as unanswered. The text itself
  *                   is in {@code undisplayed}, and the record is read-only
+ * @param revisionOrigin where this revision itself comes from, in the words of {@code origin}. It differs after an edit here
  */
 public record StoredRecord(RecordRef ref, int demographicNo, String author, LocalDateTime created, LocalDateTime edited,
                            String manifest, String origin, Answers answers, List<Undisplayed> undisplayed, String fingerprint,
                            boolean latest, boolean readOnly, Boolean complete, Beginning beginning, String page,
-                           Set<String> unreadable) {
+                           Set<String> unreadable, String revisionOrigin) {
     public StoredRecord {
         undisplayed = List.copyOf(undisplayed);
         unreadable = Set.copyOf(unreadable);
+    }
+
+    /** A first revision. */
+    public StoredRecord(RecordRef ref, int demographicNo, String author, LocalDateTime created, LocalDateTime edited, String manifest, String origin, Answers answers,
+                        List<Undisplayed> undisplayed, String fingerprint, boolean latest, boolean readOnly, Boolean complete, Beginning beginning, String page, Set<String> unreadable) {
+        this(ref, demographicNo, author, created, edited, manifest, origin, answers, undisplayed, fingerprint, latest, readOnly, complete, beginning, page, unreadable, origin);
     }
 
     /** A record that was read completely, of a source that does not keep the page of the last save. */
