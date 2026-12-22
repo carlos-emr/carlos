@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
 import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
+import io.github.carlos_emr.carlos.form.engine.store.StoreRefusal;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import java.io.ByteArrayInputStream;
@@ -423,6 +424,27 @@ class EditorAccessUnitTest {
             assertThat(log.messages()).singleElement().asString().contains("IllegalStateException").doesNotContain("SECRET");
             assertThat(log.events()).allMatch(event -> event.getThrown() == null);
         }
+    }
+
+    /** A column that the package fills cannot take what it is given. Nobody can change that on the page, so the log has to name the column. */
+    @Test
+    void shouldKeepAnswersAndDraft_whenTheStorageCannotTakeTheRecord() throws FormRefusal {
+        install();
+        String token = site.open(FORM, "new").token();
+        site.lifecycle.draft(site.user, site.session, token, new AnswerPatch(values("note", "FAKE-SECRET"), Map.of()));
+        site.failAfterAppend = new StoreRefusal(StoreRefusal.Code.UNAVAILABLE, "COLUMN_TYPE: column fakeName cannot hold the value that the package sets");
+        try (LogCapture log = LogCapture.forLogger(FormLifecycleService.class)) {
+            FormRefusal refusal = site.refused(edit(token).set("note", "FAKE-SECRET"));
+
+            assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE);
+            assertThat(refusal).hasMessage("Form records cannot be read or saved just now. Nothing was saved. Please try again, and tell your administrator if this continues.");
+            assertThat(log.messages()).singleElement().asString().contains("column fakeName").doesNotContain("SECRET");
+        }
+        assertThat(site.records()).isEmpty();
+        assertThat(site.open(FORM, "new").draft().patch().values()).isEqualTo(values("note", "FAKE-SECRET"));
+        // The window is still open, with everything that was typed.
+        site.failAfterAppend = null;
+        assertThat(site.save(edit(token).set("note", "FAKE-SECRET")).record().answers().values()).containsEntry("note", Answer.of("FAKE-SECRET"));
     }
 
     @Test

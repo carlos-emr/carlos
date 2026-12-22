@@ -228,7 +228,8 @@ public class FormLifecycleService implements FormLifecycle {
         try {
             return work.run();
         } catch (StoreRefusal refusal) {
-            MiscUtils.getLogger().warn("Form storage refused: {}", refusal.code());
+            // Its message names a table or a column, never an answer. Only an administrator can do something about those.
+            MiscUtils.getLogger().warn("Form storage refused: {}, {}", refusal.code(), refusal.getMessage());
             throw switch (refusal.code()) {
                 case NOT_STORABLE -> new FormRefusal(Code.CHECK, messages.engine(language, "refusal.check"));
                 case READ_ONLY -> new FormRefusal(Code.DENIED, messages.engine(language, "refusal.readOnly"));
