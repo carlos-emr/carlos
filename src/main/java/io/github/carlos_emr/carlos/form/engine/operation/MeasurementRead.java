@@ -45,7 +45,8 @@ import org.apache.commons.lang3.StringUtils;
  * Reads measurements of named types. The unit of a value is in its measuring instruction, so a package says for each type which
  * instruction it expects, or that it takes any and in which unit its question is. When the chart has a type only with another
  * instruction, the clinician is told so. The number of a reading in another unit than the question never leaves here as a value,
- * so that no list, button or suggestion can take it over.
+ * so that no list, button or suggestion can take it over. The same is true of a result that its laboratory has corrected or
+ * taken back.
  */
 abstract class MeasurementRead extends ClinicalOperation {
     static final String INSTRUCTIONS = "instructions";
@@ -57,20 +58,26 @@ abstract class MeasurementRead extends ClinicalOperation {
     static final String OTHER_UNIT = "otherUnit";
     /** Value and unit as they were filed, only to be shown. */
     static final String READING = "reading";
+    /** What the laboratory says about its own result, see {@link ResultStatus}. */
+    static final String STATUS = "status";
+    /** What the clinician has to know beside the reading. */
+    static final String REMARK = "remark";
     /** Accepts every instruction. */
     static final String ANY = "any";
     /** Accepts every instruction, because the values have no unit, for example a blood group. */
     private static final String UNITLESS = "unitless";
-    /** So many types, and so many instructions of one type, are named to the clinician. */
-    private static final int MOST_TOLD = 5;
+    /** So many types, so many instructions of one type, and so many remarks are named to the clinician. */
+    static final int MOST_TOLD = 5;
 
     private final MeasurementManager measurements;
     private final MeasurementsExtDao details;
+    private final ReportedLabResults laboratory;
 
-    MeasurementRead(Contract contract, SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details) {
+    MeasurementRead(Contract contract, SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details, ReportedLabResults laboratory) {
         super(contract, security);
         this.measurements = measurements;
         this.details = details;
+        this.laboratory = laboratory;
     }
 
     /** @throws IllegalArgumentException when not every type has its instruction */
@@ -162,11 +169,11 @@ abstract class MeasurementRead extends ClinicalOperation {
         return Objects.requireNonNullElse(Row.blankToNull(stored), "");
     }
 
-    /** Newest first. Equal times are told apart by the time of entry and the identifier. */
-    static Comparator<Measurement> newestBy(Function<Measurement, Date> time) {
+    /** Newest first, and those without a time last. Equal times are told apart by the time of entry and the identifier. */
+    static Comparator<ChartReading> newestBy(Function<Measurement, Date> time) {
         var latestFirst = Comparator.nullsLast(Comparator.<Date>reverseOrder());
-        return Comparator.comparing(time, latestFirst).thenComparing(Measurement::getCreateDate, latestFirst)
-                .thenComparing(Measurement::getId, Comparator.reverseOrder());
+        return Comparator.comparing(ChartReading::measurement, Comparator.comparing(time, latestFirst).thenComparing(Measurement::getCreateDate, latestFirst)
+                .thenComparing(Measurement::getId, Comparator.reverseOrder()));
     }
 
     /**
@@ -215,17 +222,49 @@ abstract class MeasurementRead extends ClinicalOperation {
         return wanted;
     }
 
-    List<Measurement> readings(OperationContext context, Set<Wanted> wanted) {
-        return ofTypes(context, wanted).stream().filter(reading -> wanted.stream().anyMatch(one -> one.fits(reading))).toList();
+    /** All readings of the types are compared, because a result with another instruction can correct one of these. */
+    List<ChartReading> readings(OperationContext context, Set<Wanted> wanted) {
+        var all = ofTypes(context, wanted);
+        if (all.isEmpty()) return List.of();
+        var units = details(all, "unit");
+        var statuses = details(all, ResultStatus.KEY);
+        var reports = statuses.isEmpty() ? Map.<Integer, String>of() : details(all, "lab_no");
+        // No laboratory can correct what the clinic measured itself.
+        var results = all.stream().filter(reading -> statuses.containsKey(reading.getId()) || reports.containsKey(reading.getId())).map(reading -> {
+            var time = ChartReading.observed(reading);
+            return new ResultVersions.Version(reading.getId().toString(), typeKey(reading.getType()), time == null ? null : time.getTime(), Row.blankToNull(reading.getDataField()),
+                    units.get(reading.getId()), ResultStatus.of(statuses.get(reading.getId())), reports.get(reading.getId()));
+        }).toList();
+        var objections = ResultVersions.objections(results, laboratory::messages);
+        return all.stream().filter(reading -> wanted.stream().anyMatch(one -> one.fits(reading))).map(reading -> ChartReading.of(reading, units.get(reading.getId()),
+                statuses.containsKey(reading.getId()) ? ResultStatus.of(statuses.get(reading.getId())) : null, objections.get(reading.getId().toString()))).toList();
     }
 
-    private List<Measurement> ofTypes(OperationContext context, Collection<Wanted> wanted) {
+    List<Measurement> ofTypes(OperationContext context, Collection<Wanted> wanted) {
         return wanted.isEmpty() ? List.of() : measurements.getMeasurementByType(context.user(), context.demographicNo(), wanted.stream().map(Wanted::type).distinct().toList());
     }
 
-    /** No row must not look like no reading in the chart, when there is one with another instruction. */
+    /** A form can show or take over no more than the value, so the remarks are told here as well. */
     @Override
     String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+        var remarks = rows.stream().filter(row -> row.containsKey(REMARK)).map(MeasurementRead::remark).toList();
+        return sentences(Stream.concat(Stream.of(withOtherInstructions(context, input, rows)), Stream.concat(remarks.stream().limit(MOST_TOLD),
+                Stream.of(remarks.size() > MOST_TOLD ? "More laboratory results with a remark: " + (remarks.size() - MOST_TOLD) + '.' : null))));
+    }
+
+    /** The number of a withdrawn result is not repeated: it can be the one of another patient. */
+    private static String remark(Map<String, Object> row) {
+        var shown = Stream.of(row.get("type"), ResultStatus.WITHDRAWN.equals(row.get(STATUS)) ? null : row.get(READING), row.containsKey("date") ? "of " + row.get("date") : null);
+        return shown.filter(Objects::nonNull).map(Object::toString).collect(Collectors.joining(" ")) + ": " + row.get(REMARK);
+    }
+
+    /** One text for the clinician, or null when there is nothing to tell. */
+    static String sentences(Stream<String> texts) {
+        return Row.blankToNull(texts.filter(Objects::nonNull).collect(Collectors.joining(" ")));
+    }
+
+    /** No row must not look like no reading in the chart, when there is one with another instruction. */
+    private String withOtherInstructions(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
         var shown = rows.stream().map(row -> typeKey((String) row.get("type"))).collect(Collectors.toSet());
         var types = new LinkedHashMap<String, List<Wanted>>();
         for (var one : wanted(input)) types.computeIfAbsent(typeKey(one.type()), _ -> new ArrayList<>()).add(one);
@@ -256,20 +295,24 @@ abstract class MeasurementRead extends ClinicalOperation {
      * The unit stands with results that a laboratory sent. For others the measuring instruction tells it. The type is the
      * one of the package, so that it finds a reading that an earlier program filed as {@code Wt} beside those with {@code WT}.
      */
-    List<Map<String, Object>> rows(Set<Wanted> wanted, List<Measurement> readings, boolean more) {
+    List<Map<String, Object>> rows(Set<Wanted> wanted, List<ChartReading> readings, boolean more) {
         if (readings.isEmpty()) return List.of();
-        var units = details.findByMeasurementIdsAndKey(readings.stream().map(Measurement::getId).toList(), "unit").stream()
-                .filter(unit -> unit.getVal() != null).collect(Collectors.toMap(MeasurementsExt::getMeasurementId, MeasurementsExt::getVal, (first, _) -> first));
-        return readings.stream().map(reading -> {
-            var asked = wanted.stream().filter(one -> one.fits(reading)).findFirst().orElseThrow();
-            var value = Row.blankToNull(reading.getDataField());
-            var unit = Row.blankToNull(units.get(reading.getId()));
+        return readings.stream().map(one -> {
+            var reading = one.measurement();
+            var asked = wanted.stream().filter(type -> type.fits(reading)).findFirst().orElseThrow();
             var instruction = Row.blankToNull(reading.getMeasuringInstruction());
-            var other = asked.otherUnit(Stream.of(instruction, unit).filter(Objects::nonNull).collect(Collectors.joining(" ")));
-            return new Row().text("type", asked.type()).text("value", other == null ? value : null).text(OTHER_UNIT, other)
-                    .text(READING, value == null ? null : Stream.of(value, instruction == null ? unit : instruction).filter(Objects::nonNull).collect(Collectors.joining(" ")))
-                    .text("unit", unit).text("instruction", instruction).date("date", reading.getDateObserved()).text("time", Row.time(reading.getDateObserved()))
+            var other = asked.otherUnit(Stream.of(instruction, one.unit()).filter(Objects::nonNull).collect(Collectors.joining(" ")));
+            var observed = ChartReading.observed(reading);
+            return new Row().text("type", asked.type()).text("value", other == null && one.objection() == null ? reading.getDataField() : null).text(OTHER_UNIT, other).text(READING, one.reading())
+                    .text("unit", one.unit()).text("instruction", instruction).text(STATUS, one.status() == null ? null : one.status().name()).text(REMARK, one.remark())
+                    .date("date", observed).text("time", Row.time(observed))
                     .date("entered", reading.getCreateDate()).text("comments", reading.getComments()).text("id", reading.getId().toString()).put("more", more ? true : null).map();
         }).toList();
+    }
+
+    /** One read for all of them, however many there are. */
+    private Map<Integer, String> details(List<Measurement> readings, String key) {
+        return details.findByMeasurementIdsAndKey(readings.stream().map(Measurement::getId).toList(), key).stream().filter(detail -> Row.blankToNull(detail.getVal()) != null)
+                .collect(Collectors.toMap(MeasurementsExt::getMeasurementId, detail -> detail.getVal().strip(), (first, _) -> first));
     }
 }

@@ -20,26 +20,38 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
-import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
-/** Dated readings of the named types. When there are more than the limit, the newest are given and every row says {@code more}. */
+/**
+ * Readings of the named types, those without a date always last. When there are more than the limit, the newest are given and every
+ * row says {@code more}.
+ */
 @Component
 class MeasurementHistoryOperation extends MeasurementRead {
     static final Contract CONTRACT = Contract.of(Kind.READ, "measurement.history@1").needs("_measurement", "r")
             .required(ValueType.TEXTS, "types", INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions).agreeing(MeasurementRead::requireUnits)
-            .explaining(MeasurementRead::explanations).reasoning(MeasurementRead::otherUnits).optional(ValueType.DATE, "since", "until")
+            .explaining(MeasurementHistoryOperation::explanations).reasoning(MeasurementRead::otherUnits).optional(ValueType.DATE, "since", "until")
             .option(ValueType.TEXTS, UNITS).option(ValueType.DECIMAL, "limit").option(ValueType.TEXT, "order").option(ValueType.ROWS, WORDINGS)
-            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", OTHER_UNIT, READING, "unit", "instruction", "comments", "id", "time")
+            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", OTHER_UNIT, READING, "unit", "instruction", STATUS, REMARK, "comments", "id", "time")
             .gives(ValueType.DATE, "date", "entered").gives(ValueType.BOOLEAN, "more").rows();
 
-    MeasurementHistoryOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details) {
-        super(CONTRACT, security, measurements, details);
+    MeasurementHistoryOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details, ReportedLabResults laboratory) {
+        super(CONTRACT, security, measurements, details, laboratory);
+    }
+
+    /** In a list the clinician chooses one of several, so the remark has to stand beside the reading it is about. */
+    static Map<String, String> explanations(Map<String, Object> fixed) {
+        var fields = new HashMap<>(MeasurementRead.explanations(fixed));
+        fields.put(READING, REMARK);
+        return fields;
     }
 
     @Override
@@ -50,10 +62,21 @@ class MeasurementHistoryOperation extends MeasurementRead {
         var until = input.date("until");
         var wanted = wanted(input);
         var found = readings(context, wanted).stream().filter(reading -> {
-            var day = Row.day(reading.getDateObserved());
-            return day != null && (since == null || !day.isBefore(since)) && (until == null || !day.isAfter(until));
-        }).sorted(newestBy(Measurement::getDateObserved)).toList();
+            var day = reading.day();
+            return day == null ? since == null && until == null : (since == null || !day.isBefore(since)) && (until == null || !day.isAfter(until));
+        }).sorted(newestBy(ChartReading::observed)).toList();
         var newest = found.subList(0, Math.min(limit, found.size()));
-        return rows(wanted, oldestFirst ? newest.reversed() : newest, found.size() > limit);
+        var ordered = oldestFirst ? newest.reversed().stream().sorted(Comparator.comparing(reading -> reading.day() == null)).toList() : newest;
+        return rows(wanted, ordered, found.size() > limit);
+    }
+
+    /** Nobody knows whether a reading without a date belongs to the days that were asked for. */
+    @Override
+    String unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+        var told = super.unshown(context, input, rows);
+        if (input.date("since") == null && input.date("until") == null) return told;
+        var wanted = wanted(input);
+        var undated = ofTypes(context, wanted).stream().filter(reading -> ChartReading.observed(reading) == null && wanted.stream().anyMatch(one -> one.fits(reading))).count();
+        return sentences(Stream.of(told, undated == 0 ? null : undated == 1 ? "1 reading without a date is not listed." : undated + " readings without a date are not listed."));
     }
 }

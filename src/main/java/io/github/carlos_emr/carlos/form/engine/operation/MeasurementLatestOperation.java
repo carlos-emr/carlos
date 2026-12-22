@@ -24,24 +24,30 @@ import io.github.carlos_emr.carlos.commn.model.Measurement;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.MeasurementManager;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
-/** Latest reading of each named type and instruction, in the order of {@code types}. */
+/**
+ * Latest reading of each named type and instruction, in the order of {@code types}. One that a laboratory has
+ * corrected or taken back does not count.
+ */
 @Component
 class MeasurementLatestOperation extends MeasurementRead {
     static final Contract CONTRACT = Contract.of(Kind.READ, "measurement.latest@1").needs("_measurement", "r")
             .required(ValueType.TEXTS, "types", INSTRUCTIONS).agreeing(MeasurementRead::requireInstructions).agreeing(MeasurementRead::requireUnits)
             .explaining(MeasurementRead::explanations).reasoning(MeasurementRead::otherUnits).optional(ValueType.DATE, "onOrBefore")
             .option(ValueType.TEXTS, UNITS).option(ValueType.TEXT, "by").option(ValueType.ROWS, WORDINGS)
-            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", OTHER_UNIT, READING, "unit", "instruction", "comments", "id", "time")
+            .givesNumber(ValueType.TEXT, "type").gives(ValueType.TEXT, "value", OTHER_UNIT, READING, "unit", "instruction", STATUS, REMARK, "comments", "id", "time")
             .gives(ValueType.DATE, "date", "entered").rows();
 
-    MeasurementLatestOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details) {
-        super(CONTRACT, security, measurements, details);
+    MeasurementLatestOperation(SecurityInfoManager security, MeasurementManager measurements, MeasurementsExtDao details, ReportedLabResults laboratory) {
+        super(CONTRACT, security, measurements, details, laboratory);
     }
 
     @Override
@@ -50,9 +56,25 @@ class MeasurementLatestOperation extends MeasurementRead {
         var limit = input.date("onOrBefore");
         var wanted = wanted(input);
         var newest = readings(context, wanted).stream()
-                .filter(reading -> limit == null || reading.getDateObserved() != null && !Row.day(reading.getDateObserved()).isAfter(limit))
-                .sorted(newestBy(entered ? Measurement::getCreateDate : Measurement::getDateObserved)).toList();
-        return rows(wanted, wanted.stream().flatMap(one -> newest.stream().filter(one::fits).limit(1)).distinct().toList(), false);
+                .filter(reading -> limit == null || reading.day() != null && !reading.day().isAfter(limit))
+                .sorted(newestBy(entered ? Measurement::getCreateDate : ChartReading::observed)).toList();
+        var latest = new LinkedHashMap<Integer, ChartReading>();
+        for (var one : wanted) latest(newest.stream().filter(reading -> one.fits(reading.measurement())).toList()).ifPresent(reading -> latest.putIfAbsent(reading.measurement().getId(), reading));
+        return rows(wanted, List.copyOf(latest.values()), false);
+    }
+
+    /** The latest one that nothing speaks against. It names the others of its day and of later days. */
+    private static Optional<ChartReading> latest(List<ChartReading> newest) {
+        var offered = newest.stream().filter(reading -> reading.objection() == null).findFirst();
+        // One that another report speaks against tells the clinician about both.
+        if (offered.isEmpty()) return newest.stream().filter(reading -> !reading.isWithdrawn()).findFirst().or(() -> newest.stream().findFirst());
+        int at = newest.indexOf(offered.get());
+        var day = offered.get().day();
+        var others = IntStream.range(0, newest.size()).filter(other -> newest.get(other).objection() != null && (other < at || day != null && day.equals(newest.get(other).day())))
+                .mapToObj(other -> newest.get(other).leftOut()).distinct().toList();
+        if (others.isEmpty()) return offered;
+        return Optional.of(offered.get().remarking("Not offered: " + String.join(", ", others.subList(0, Math.min(MOST_TOLD, others.size())))
+                + (others.size() > MOST_TOLD ? " and " + (others.size() - MOST_TOLD) + " more." : ".")));
     }
 
     /** It is the one that a form would suggest, so the clinician is told why nothing is there. */
@@ -61,7 +83,6 @@ class MeasurementLatestOperation extends MeasurementRead {
         var units = wanted(input).stream().collect(Collectors.toMap(Wanted::type, Wanted::unit, String::concat));
         var others = rows.stream().filter(row -> row.containsKey(OTHER_UNIT)).map(row -> row.get("type") + ": This reading is in " + row.get(OTHER_UNIT)
                 + ". This box is in " + units.get((String) row.get("type")) + '.');
-        var told = Stream.concat(Stream.ofNullable(super.unshown(context, input, rows)), others).collect(Collectors.joining(" "));
-        return told.isEmpty() ? null : told;
+        return sentences(Stream.concat(Stream.of(super.unshown(context, input, rows)), others));
     }
 }
