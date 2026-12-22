@@ -139,7 +139,7 @@ export class Session {
     /** Says that an operation gave nothing. Only a failed read is worth another attempt. */
     #tellMissing(operation, state, message, reason) {
         const {load, unavailable} = this.data.behaviour?.operations?.[operation] ?? {};
-        const canRepeat = state === 'failed' && load !== undefined && (this.token ?? this.data.editor?.readingToken);
+        const canRepeat = state === 'failed' && reason !== 'save.session' && load !== undefined && (this.token ?? this.data.editor?.readingToken);
         this.view.notice('operation-' + operation, {severity: 'warning', canClose: !canRepeat || load === 'demand',
             text: [unavailable === undefined ? message : this.view.wording(unavailable, {}), say(reason)].filter(Boolean).join(' '),
             actions: canRepeat ? [{label: say('invoke.retry'), run: () => this.#retry(operation)}] : []});
@@ -293,8 +293,9 @@ export class Session {
         if (result.state === 'signedOut') {
             // The answer to an earlier try of the same attempt may have been lost, so it keeps its receipt.
             this.#attempt = attempt;
-            view.notice('save', {severity: 'error', text: say('save.session'), canClose: false, actions: [
-                {label: say('save.signIn'), run: () => { open(this.server.context + '/', '_blank'); return false; }}, again]});
+            // The editor of this window ended with the session. Another attempt has no chance, also after a new sign-in.
+            view.notice('save', {severity: 'error', text: say('save.session'), canClose: false, more: [this.#changes()], actions: [
+                {label: say('save.signIn'), run: () => { open(this.server.context + '/', '_blank'); return false; }}]});
             return false;
         }
         return this.#refuse(attempt, result.error, again);
@@ -723,8 +724,9 @@ export class Session {
         // An attempt before a server that is too busy, or before the end of the session, may have been carried out.
         if (result.state === 'unknown' || result.state === 'signedOut' || code === 'unavailable') {
             this.#unconfirmed.set(key, body);
-            view.notice('unconfirmed-' + body.receipt, {severity: 'error', canClose: false, text: say(result.state === 'signedOut' ? 'save.session' : 'invoke.unknown'),
-                actions: [{label: say('invoke.retry'), run: () => this.commands.start(body, () => this.#carryOut(operation, input))}]});
+            const isEnded = result.state === 'signedOut';
+            view.notice('unconfirmed-' + body.receipt, {severity: 'error', canClose: false, text: say(isEnded ? 'save.session' : 'invoke.unknown'),
+                actions: isEnded ? [] : [{label: say('invoke.retry'), run: () => this.commands.start(body, () => this.#carryOut(operation, input))}]});
             return null;
         }
         this.#unconfirmed.delete(key);
