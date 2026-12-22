@@ -1,0 +1,211 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import io.github.carlos_emr.carlos.form.engine.expression.EvaluationContext;
+import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Question;
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
+import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
+import java.time.ZoneId;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/** What the expressions of one form can read: its answers, and everything that was known when the editor was opened. */
+final class FormContext implements EvaluationContext {
+    private final Known known;
+    private final AnswerState answers;
+    private final Map<String, Object> row;
+    private final Derived derived;
+
+    /**
+     * Everything except the answers.
+     *
+     * @param opened answers of the saved revision, empty for a new record
+     * @param record fields of {@code {"record": …}}
+     * @param submission name of the submission that is checked, null otherwise
+     */
+    record Known(FormPlan plan, Answers opened, Map<String, Object> facts, Map<String, OperationResult> results, Map<String, String> parameters,
+                 Map<String, Object> record, String submission, ZoneId zone, String language, WorkLimit work) { }
+
+    /** Derived values of one version of the answers, shared with the contexts of the rows. */
+    private static final class Derived {
+        private final Map<String, Object> values = new HashMap<>();
+        private int version;
+    }
+
+    FormContext(Known known, AnswerState answers) {
+        this(known, answers, null, new Derived());
+    }
+
+    private FormContext(Known known, AnswerState answers, Map<String, Object> row, Derived derived) {
+        this.known = known;
+        this.answers = answers;
+        this.row = row;
+        this.derived = derived;
+    }
+
+    /** Fields of the record for expressions. {@code saved} is null before the first save. */
+    static Map<String, Object> record(StoredRecord saved, boolean readOnly, String page) {
+        var fields = new HashMap<String, Object>();
+        fields.put("isNew", saved == null);
+        fields.put("isReadOnly", readOnly);
+        fields.put("isLatest", saved == null || saved.latest());
+        fields.put("page", page);
+        if (saved != null) {
+            fields.put("id", Integer.toString(saved.ref().id()));
+            fields.put("created", saved.created() == null ? null : saved.created().toLocalDate());
+            fields.put("edited", saved.edited() == null ? null : saved.edited().toLocalDate());
+            fields.put("author", saved.author());
+            fields.put("origin", saved.origin());
+        }
+        return fields;
+    }
+
+    AnswerState answers() {
+        return answers;
+    }
+
+    Known known() {
+        return known;
+    }
+
+    /** The answers of one row in front; the context itself when the row does not exist. */
+    EvaluationContext inRow(String group, String key) {
+        Answers.Row found = key == null ? null : answers.row(group, key);
+        return at(found == null ? typed(group, new Answers.Row("", Map.of())) : typed(group, found));
+    }
+
+    @Override
+    public Object item(String linkId) {
+        if (row != null && row.containsKey(linkId)) return row.get(linkId);
+        Question question = known.plan.questions().get(linkId);
+        return question == null || question.group() != null ? null : AnswerValues.value(question, answers.get(linkId));
+    }
+
+    @Override
+    public List<Object> column(String linkId) {
+        Question question = known.plan.questions().get(linkId);
+        if (question == null || question.group() == null) return List.of();
+        var column = new ArrayList<>();
+        for (Answers.Row each : answers.rows(question.group())) column.add(AnswerValues.value(question, each.values().get(linkId)));
+        return Collections.unmodifiableList(column);
+    }
+
+    @Override
+    public Object stored(String linkId) {
+        Question question = known.plan.questions().get(linkId);
+        return question == null || question.group() != null ? null : AnswerValues.value(question, known.opened.values().get(linkId));
+    }
+
+    @Override
+    public Object fact(String name) {
+        return known.facts.get(name);
+    }
+
+    @Override
+    public Object derived(String name) {
+        if (derived.version != answers.version()) {
+            derived.values.clear();
+            derived.version = answers.version();
+        }
+        if (!derived.values.containsKey(name)) {
+            var expression = known.plan.behaviour().derived().get(name);
+            derived.values.put(name, expression == null ? null : expression.evaluate(row == null ? this : new FormContext(known, answers, null, derived)));
+        }
+        return derived.values.get(name);
+    }
+
+    @Override
+    public Object result(String operation, String field) {
+        OperationResult result = known.results.get(operation);
+        if (result == null || result.state() != OperationResult.State.OK) return null;
+        if (field == null) return result.rows();
+        return result.rows().isEmpty() ? null : result.rows().getFirst().get(field);
+    }
+
+    @Override
+    public Object parameter(String name) {
+        String text = known.parameters.get(name);
+        var declared = known.plan.registration().parameters().get(name);
+        return text == null || declared == null ? null : LaunchParameters.value(declared, text);
+    }
+
+    @Override
+    public Object variable(String name) {
+        return null;
+    }
+
+    @Override
+    public Object record(String name) {
+        return known.record.get(name);
+    }
+
+    @Override
+    public String submission() {
+        return known.submission;
+    }
+
+    @Override
+    public List<Map<String, Object>> rows(String group) {
+        return answers.rows(group).stream().map(each -> typed(group, each)).toList();
+    }
+
+    @Override
+    public EvaluationContext at(Map<String, Object> values) {
+        if (row == null) return new FormContext(known, answers, values, derived);
+        var both = new HashMap<>(row);
+        both.putAll(values);
+        return new FormContext(known, answers, both, derived);
+    }
+
+    @Override
+    public ZoneId zone() {
+        return known.zone;
+    }
+
+    @Override
+    public Locale locale() {
+        return Locale.forLanguageTag(known.language);
+    }
+
+    @Override
+    public WorkLimit work() {
+        return known.work;
+    }
+
+    private Map<String, Object> typed(String group, Answers.Row source) {
+        var typed = new LinkedHashMap<String, Object>();
+        var definition = known.plan.groups().get(group);
+        for (String item : definition == null ? List.<String>of() : definition.items()) {
+            Answer answer = source.values().get(item);
+            typed.put(item, AnswerValues.value(known.plan.questions().get(item), answer));
+        }
+        return Collections.unmodifiableMap(typed);
+    }
+}
