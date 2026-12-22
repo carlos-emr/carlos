@@ -443,6 +443,14 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Source: The form's own range checks and messages.
 * How it was checked: Lines opened in all three; not run.
 
+### COR-131 · Vascular tracker: numbers and dates that are none
+
+* The checks use two functions of the Java language that accept more than they should. `isInRange` uses `Double.parseDouble`, which reads “5d” as 5 and “1e2” as 100: OSCAR 19 `EctValidation.java` 105, OSCAR Pro 106, original CARLOS 110. `isDate` uses `SimpleDateFormat.parse`, which stops at the first letter after the day and takes “26” as the year 26: OSCAR 19 163, OSCAR Pro 168, original CARLOS 167. It refuses only years above 9999.
+* The reading is filed with the number as typed, and with the date that the same function reads: OSCAR 19 `FrmFormAction.java` 388–405, OSCAR Pro 388–405, original CARLOS `FrmForm2Action.java` 597–614.
+* Source: The form's own messages, “is not in the range” and “is invalid”. A reading of a living patient cannot be from the year 26 or 1026.
+* In OSCAR 19 and OSCAR Pro these checks had no effect at all for a reading, because of COR-26. There only the date of the visit could stop the saving.
+* How it was checked: Lines opened in all three. The builder ran the two functions of OSCAR 19 as they stand with texts of this kind. What the database does with the year 26 was not tried. The new form was tried with Node, not in a browser: 5d, 1e2, 0x1p3, 2.5f and “0,08” are refused; .08, 2. and +0.08 are accepted, as before. For the date of the visit, 26-1-6, 1026-01-15, 1899-12-31 and 2026-01-15abc are refused when typed; a saved 26-1-5 that nobody changed is kept.
+
 ### COR-27 · Health passport (`health-passport`): influenza, hepatitis A and hepatitis B on a new passport
 
 * OSCAR 19 `formbchppg1.jsp` 108, 117, 120 ask for Flu, HepA and HepB; its `PreventionItems.xml` 295, 348, 369 and `update-2024-09-14.sql` 6 and 10 use Inf, HA and HB. OSCAR Pro is consistent with itself; original CARLOS translates old names.
@@ -753,6 +761,21 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Languages: French, Spanish, Polish and Portuguese had the same mistake (`oscarResources_fr.properties` 13339, es 12670, pl 12605, pt_BR 12870). There the corrected words are in English.
 * How it was checked: Lines opened; the paper looked at.
 
+### COR-132 · Medication history (`bpmh`): the two dates at the top
+
+* OSCAR 19 `BpmhFormBean.java` 59 and OSCAR Pro 57: `new SimpleDateFormat("MM-dd-yyyy")`. The labels: `oscarResources_en.properties` 8375 and 8376 in OSCAR 19. The page: `formBPMH.jsp` 131–137 in both. The paper takes the same text, field `formDateFormatted` of `bpmh_template_marked.pdf`.
+* “Printed on” shows the stored day of the last change, `BpmhFormHandler.java` 210. It is set when the list is saved, `BpmhFormRetrieve.java` 93. A later print does not change it.
+* Original CARLOS has both right: `BpmhForm2Bean.java` 60 and the label “Last saved on (dd/mm/yyyy)”. The new form does the same.
+* Source: The label of the form itself, and the corrected program of original CARLOS.
+* How it was checked: Lines opened in all three. The fields of the paper were read from the file. Not run.
+
+### COR-130 · Medication history (`bpmh`): label of the date of birth
+
+* The label is `colcamex.formBPMH.patient.dob`: `oscarResources_en.properties` 8384 in OSCAR 19, 8943 in OSCAR Pro, 11207 in original CARLOS. The date: `Demographic.java` 1120–1122, year first, on the page (OSCAR 19 and OSCAR Pro `formBPMH.jsp` 165–167, original CARLOS 269–271) and on the paper.
+* Source: The paper says “Date of Birth:” without a note.
+* Languages: French, Spanish, Polish and Portuguese had the same note. It is taken away there too. The words before it stay, so nothing had to be translated.
+* How it was checked: Lines opened; text and fields of the paper read. The new labels were read in the five language files of the form.
+
 ### COR-61 · Lab requisition, oldest edition (`lab-req`): white blood cell count
 
 * OSCAR 19 `formlabreq.jsp` 674 and `formlabreqprint.jsp` 431; original CARLOS 691 and 448; OSCAR Pro 676 and 427. Insurer: OSCAR 19 386.
@@ -963,6 +986,13 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * OSCAR 19 `formimmunallergy.jsp` 373, OSCAR Pro 369, original CARLOS `oscarResources_en.properties` 12032 (`form.immunAllergy.expiryDate`). The other languages of CARLOS have a correct caption.
 * Source: The word itself; the box is the expiry date of the vaccine (`expiDate`).
 * How it was checked: Lines opened.
+
+### COR-129 · Medication history (`bpmh`), spelling
+
+* `oscarResources_en.properties` 8397 and 8395 in OSCAR 19, 8956 and 8954 in OSCAR Pro, 11220 and 11218 in original CARLOS.
+* Source: The paper of the form has both headings right.
+* Languages: the French, Spanish, Polish and Portuguese headings are right and stay.
+* How it was checked: Lines opened; text of the paper read.
 
 ## Open questions
 
