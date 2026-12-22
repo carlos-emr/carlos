@@ -516,6 +516,7 @@ async function workflow(s) {
       const notice = page.locator('[data-sw-notice="contextUnknown"]');
       await notice.waitFor({ state: 'visible' });
       await h.screenshot(page, config.screenshotDir, 'schedule-workspace-lost-choice');
+      await assertNoViolations(page, 'the workspace before its reload');
       await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), notice.locator('.sw-notice-action').click()]);
       await settled(page);
       h.assert(new URL(page.url()).pathname.endsWith('/schedule/workspace') && await group.isEnabled(),

@@ -234,12 +234,13 @@
 
   /**
    * Whether a failed write may have been stored all the same: it got no answer, one that could not be
-   * read, or a gateway's (502, 504) in place of CARLOS's own. Every other failure is CARLOS saying
-   * that it stored nothing.
+   * read, or a server error, which names no reason: a commit whose own answer was lost ends in a 500,
+   * and a gateway puts its 502 or 504 in place of CARLOS's answer. Every other failure is a refusal
+   * that stored nothing, a 503 (CARLOS not taking requests) included.
    */
   function unanswered(failure) {
     return !!failure && (failure.kind === 'network' || (failure.kind === 'failed'
-      && ((failure.status >= 200 && failure.status < 300) || failure.status === 502 || failure.status === 504)));
+      && ((failure.status >= 200 && failure.status < 300) || (failure.status >= 500 && failure.status !== 503))));
   }
 
   function domReady(doc) {

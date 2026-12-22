@@ -188,12 +188,13 @@ test('a request that is never answered is lost after its limit, and a cancelled 
   });
 });
 
-test('unanswered tells a write that may be stored from one CARLOS refused or rolled back', () => {
+test('unanswered tells a write that may be stored from one CARLOS refused', () => {
   const failure = (kind, status) => new api.WorkspaceError(kind, status);
-  for (const lost of [failure('network', 0), failure('failed', 200), failure('failed', 502), failure('failed', 504)]) {
+  for (const lost of [failure('network', 0), failure('failed', 200), failure('failed', 500), failure('failed', 502),
+    failure('failed', 504)]) {
     assert.equal(api.unanswered(lost), true, lost.kind + lost.status);
   }
-  for (const known of [failure('failed', 500), failure('failed', 503), failure('failed', 429), failure('stale', 409),
+  for (const known of [failure('failed', 503), failure('failed', 429), failure('stale', 409),
     failure('invalid', 422), failure('session', 401), failure('csrf', 403), null]) {
     assert.equal(api.unanswered(known), false, known && known.kind + known.status);
   }

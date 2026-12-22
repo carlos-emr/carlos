@@ -1493,6 +1493,11 @@
         return true;
       }
       state.weekProvider = null;
+      // The refused view's visits go now: the read that takes their place may fail.
+      viewsShown++;
+      range = null;
+      rangeKey = null;
+      calendar.removeAllEventSources();
       var before = sequence;
       unzoomTo(state.date, state.mode === 'week' ? 'day' : state.mode);
       if (sequence === before) {

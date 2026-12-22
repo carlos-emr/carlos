@@ -656,17 +656,19 @@ test('a move whose answer is lost says it may not have been saved, and goes on s
 });
 
 test('a status change whose answer is lost reads the schedule again and says it may not have been saved', async () => {
-  const page = await shown();
-  const dto = appointment();
-  const button = statusButton(page, dto);
-  button.fire('click');
-  page.posts[0].reject({kind: 'network', status: 0});
-  await page.settle();
-  assert.equal(page.unanswered().length, 1, 'the server may have the new status');
-  button.fire('click');
-  assert.equal(page.posts.length, 1, 'the status drawn may be the old one: no other change is sent from it');
-  await page.answer(rangeAnswer({appointments: [appointment({status: 'H'})]}));
-  assert.deepEqual(noticesShown(page), ['statusUnknown']);
+  for (const lost of [{kind: 'network', status: 0}, {kind: 'failed', status: 500}]) {
+    const page = await shown();
+    const dto = appointment();
+    const button = statusButton(page, dto);
+    button.fire('click');
+    page.posts[0].reject(lost);
+    await page.settle();
+    assert.equal(page.unanswered().length, 1, 'the server may have the new status');
+    button.fire('click');
+    assert.equal(page.posts.length, 1, 'the status drawn may be the old one: no other change is sent from it');
+    await page.answer(rangeAnswer({appointments: [appointment({status: 'H'})]}));
+    assert.deepEqual(noticesShown(page), ['statusUnknown'], lost.kind);
+  }
 });
 
 test('a schedule read that is not found or stale is not asked again by itself', async () => {
@@ -899,6 +901,7 @@ test('a move answered with a server error reads the range again, so the appointm
   page.posts[0].reject({kind: 'failed', status: 500});
   await page.settle();
   assert.equal(page.unanswered().length, 1, 'a server error may come after the move was stored');
+  assert.deepEqual(noticesShown(page), ['moveUnknown'], 'so the page does not say that it was not');
   await page.answer(rangeAnswer({appointments: [appointment({start: '2026-12-21T09:30:00', end: '2026-12-21T09:45:00'})]}));
   const drawn = page.calendar.events().find((event) => event.extendedProps.kind === 'appointment');
   assert.equal(drawn.start, '2026-12-21T09:30:00');
@@ -1179,6 +1182,19 @@ test('a week or a provider the server no longer offers gives way to the day, and
     assert.deepEqual(['mode', 'view', 'curProvider', 'provider_no'].map((name) => asked.get(name)), ['day', '0', null, null]);
     await page.refuse({kind: 'forbidden', status: 403});
     assert.equal(page.unanswered().length, 0, 'it is not asked for again without end');
+  }
+});
+
+test('nothing of a refused week or provider stays on the screen when the day cannot be read either', async () => {
+  for (const config of [{mode: 'week', weekProvider: '999997'}, {zoomProvider: '999997', zoomProviderName: 'FAKE-GONE'}]) {
+    const page = await shown({config});
+    assert.notEqual(page.calendar.events().length, 0);
+    page.controller.refresh();
+    await page.refuse({kind: 'forbidden', status: 403});
+    assert.deepEqual(page.calendar.events(), [], 'the visits go when they are refused, not when the next read arrives');
+    await page.refuse({kind: 'network', status: 0});
+    assert.deepEqual(page.calendar.events(), []);
+    assert.deepEqual(noticesShown(page).sort(), ['forbidden', 'networkError']);
   }
 });
 
