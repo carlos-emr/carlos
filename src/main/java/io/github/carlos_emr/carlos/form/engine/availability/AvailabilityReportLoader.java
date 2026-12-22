@@ -184,7 +184,8 @@ public class AvailabilityReportLoader {
             }
             if (described && source.listing() != HistorySource.Listing.LISTED) {
                 detail = (detail == null ? "" : detail + "; ") + "listed = '" + source.listing().name().toLowerCase(Locale.ROOT) + "'"
-                        + (siteSources.contains(source.key()) ? " by the site inventory" : "");
+                        + (siteSources.contains(source.key()) ? " by the site inventory" : "")
+                        + (source.listing() == HistorySource.Listing.DIRECT && registered.isPresent() ? ", shown because the site registered it" : "");
             }
             lines.add(new Line(Kind.SOURCE, registered.map(SiteForms.Row::name).orElse(source.label()), source.key(), null, null, false, state, attention,
                     usage == null ? null : usage.records(), usage == null ? null : usage.lastSaved(), problem == null ? handler.plan().id() : null, detail));

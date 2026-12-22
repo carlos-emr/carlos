@@ -158,17 +158,23 @@ public class ChartHistory implements FormHistory {
             Set<String> keys = new HashSet<>();
             if (sources.containsKey(name)) {
                 keys.add(name);
-                return new Selection(forms, keys);
+            } else {
+                forms.add(name);
+                if (catalog.active(name).isEmpty()) {
+                    catalog.byName(name).ifPresent(plan -> forms.add(plan.id()));
+                    String table = site.named(name).map(SiteForms.Row::table).orElse(name);
+                    sources.values().stream().filter(source -> SiteForms.covers(source, table) || source.names().stream().anyMatch(name::equalsIgnoreCase))
+                            .forEach(source -> keys.add(source.key()));
+                }
+                for (HistorySource source : sources.values()) {
+                    if (forms.contains(formOf(handler(source)))) keys.add(source.key());
+                }
             }
-            forms.add(name);
-            if (catalog.active(name).isEmpty()) {
-                catalog.byName(name).ifPresent(plan -> forms.add(plan.id()));
-                String table = site.named(name).map(SiteForms.Row::table).orElse(name);
-                sources.values().stream().filter(source -> SiteForms.covers(source, table) || source.names().stream().anyMatch(name::equalsIgnoreCase))
-                        .forEach(source -> keys.add(source.key()));
-            }
-            for (HistorySource source : sources.values()) {
-                if (forms.contains(formOf(handler(source)))) keys.add(source.key());
+            // The form that opens a source may keep newer records in a storage of its own, where the form is the source. Who asks
+            // for the old relation must not take the older ones for all.
+            for (String key : List.copyOf(keys)) {
+                String opener = formOf(handler(sources.get(key)));
+                if (opener != null) keys.add(opener);
             }
             return new Selection(forms, keys);
         }
@@ -207,9 +213,13 @@ public class ChartHistory implements FormHistory {
         }
 
         private boolean listed(HistorySource source) {
-            // What clinicians save in an installed form must appear, also in a source that was hidden before.
-            return source.listing() == HistorySource.Listing.LISTED
-                    || source.listing() == HistorySource.Listing.SUPPRESSED && handler(source).plan() != null;
+            return switch (source.listing()) {
+                case LISTED -> true;
+                // A clinic that has the relation in its own list of forms has always seen the records in the chart.
+                case DIRECT -> registered(source).isPresent();
+                // What clinicians save in an installed form must appear, also in a source that was hidden before.
+                case SUPPRESSED -> handler(source).plan() != null;
+            };
         }
 
         /**

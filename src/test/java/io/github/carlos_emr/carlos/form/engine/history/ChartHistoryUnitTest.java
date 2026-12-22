@@ -532,6 +532,22 @@ class ChartHistoryUnitTest {
             assertThat(refs(site.history().form(site.user, CHART, "name-suppressed"))).containsExactly("suppressed 1");
         }
 
+        /** Its own row in the list of forms has always put these records into the chart. */
+        @ParameterizedTest
+        @ValueSource(ints = {0, 1})
+        void shouldListADirectSource_whenTheSiteRegisteredItsRelation(int order) {
+            site.describe("direct", FakeForms.OPEN, HistorySource.Listing.DIRECT);
+            site.describe("suppressed", FakeForms.OPEN, HistorySource.Listing.SUPPRESSED);
+            site.register("FAKE own name", "../form/none.jsp?demographic_no=", "FORM_direct", order);
+            site.register("FAKE hidden", "../form/none.jsp?demographic_no=", "form_suppressed", order);
+            site.row("direct", 1, "2020-01-01");
+            site.row("suppressed", 1, "2020-01-01");
+            site.saved(new RecordRef("direct", 2), "map", "m-map", "2020-01-02", "101");
+
+            assertThat(refs(site.chart())).containsExactly("direct 2", "direct 1");
+            assertThat(site.chart().records()).extracting(HistoryEntry::label).containsOnly("FAKE own name");
+        }
+
         @Test
         void shouldListASuppressedSource_onceAnInstalledFormOpensIt() {
             site.describe("a", FakeForms.OPEN, HistorySource.Listing.SUPPRESSED);
@@ -558,6 +574,24 @@ class ChartHistoryUnitTest {
             site.row("b", 1, "2020-01-03");
 
             assertThat(site.history().records(site.user, CHART, name)).extracting(HistoryEntry::ref).containsExactly(new RecordRef("a", 1));
+        }
+
+        /** The older pages ask for a relation. Its newest rows are not the newest records once a form keeps its own. */
+        @ParameterizedTest
+        @ValueSource(strings = {"a", "form_a", "name-a", "FAKE own name"})
+        void shouldIncludeWhatItsFormKeepsElsewhere_whenTheOldRelationIsAskedFor(String name) {
+            site.describe("a");
+            site.describe("b");
+            site.register("FAKE own name", "../form/none.jsp?demographic_no=", "form_a", 1);
+            var plan = site.install("other");
+            site.readers.put("a", plan);
+            site.readers.put("b", plan);
+            site.row("a", 1, "2020-01-01");
+            site.row("b", 1, "2020-01-02");
+            site.saved("other", "m-other", 1, "2020-01-03");
+            site.saved(new RecordRef("b", 2), "other", "m-other", "2020-01-04", "101");
+
+            assertThat(refs(site.history().form(site.user, CHART, name))).containsExactly("other 1", "a 1");
         }
 
         @Test
