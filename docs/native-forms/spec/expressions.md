@@ -14,7 +14,7 @@ An expression is a literal (`"text"`, `12.5`, `true`, `null`) or an object with 
 | `{"items": ["a","b"]}` | List of current answers of one type, missing ones included |
 | `{"column": "linkId"}` | List of one question over all rows of its repeating group, in order |
 | `{"written": "linkId"}` | Text of the current answer exactly as it was written or stored, also when it is no value of its type, such as `2020-00-15` for a date. Missing when nothing is there, and for `0000-00-00`, with which a database marks an empty date. Only for a question outside repeating groups |
-| `{"stored": "linkId"}` | Answer in the revision that was opened, missing for a new record |
+| `{"stored": "linkId"}` | Answer in the revision that the window continues: the one that was opened, and after a save the one that it has written. Missing for a new record |
 | `{"fact": "patient.birthDate"}` | [Chart fact](operations.md#facts) |
 | `{"derived": "name"}` | Value of `behaviour.derived` |
 | `{"result": "operation"}`, `{"result": "operation", "field": "name"}` | Output of an operation that is loaded with the record: its rows, or one field |

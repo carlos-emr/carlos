@@ -1,7 +1,7 @@
 {
   "format": 1,
   "derived": {
-    "open": {"type": "text", "value": {"at": [{"each": [{"result": "episodes"}, {"var": "row", "field": "id"}]}, 0]}}
+    "open": {"type": "text", "value": {"first": [{"at": [{"each": [{"result": "episodes"}, {"var": "row", "field": "id"}]}, 0]}, {"text": {"stored": "episode"}}]}}
   },
   "calculations": [{"item": "episode", "value": {"number": {"derived": "open"}}, "missing": "keep"}],
   "operations": {
