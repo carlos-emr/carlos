@@ -207,9 +207,15 @@ final class MarkSheet {
     }
 
     private void unread(Located plot) {
+        float[] corner = corner(plot);
+        unread(Located.NONE, corner[0], corner[1]);
+    }
+
+    /** Upper left corner of a chart on the paper. */
+    private float[] corner(Located plot) {
         float[] art = art(plot);
-        unread(Located.NONE, plot.at("x").number("from", 0) * width / art[0],
-                height - Math.min(plot.at("y").number("from", 0), plot.at("y").number("to", 0)) * height / art[1]);
+        return new float[] {Math.min(plot.at("x").number("from", 0), plot.at("x").number("to", 0)) * width / art[0],
+                height - Math.min(plot.at("y").number("from", 0), plot.at("y").number("to", 0)) * height / art[1]};
     }
 
     /**
@@ -342,6 +348,11 @@ final class MarkSheet {
         var plot = new ChartPlot(values, source, scope);
         plot.draw(canvas, width / art[0], height / art[1], height);
         if (plot.isUnread()) unread(source);
+        // Nobody can see on a chart that a point is missing, so the upper left corner has a sign for the list on the last page.
+        if (!plot.notDrawn().isEmpty()) {
+            float[] corner = corner(source);
+            sign(Located.NONE, corner[0] + 2, corner[1] - REFERENCE_SIZE);
+        }
         continuation.notOnChart.addAll(plot.notDrawn());
     }
 

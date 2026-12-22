@@ -476,6 +476,14 @@ class PdfReportRendererUnitTest {
                     .containsSubsequence("Stored values without a question", "Origin FAKE-A").doesNotContain("FAKE-B", "FAKE-C");
         }
 
+        @Test
+        void shouldNotListHiddenAnswer_thatMeansNothingWasRecorded() throws Exception {
+            var form = new ReportFixture("{older: {type: 'boolean', text: 'Older tick', control: 'hidden', source: {default: false}}, plain: {type: 'boolean', text: 'Plain tick', control: 'hidden'}}",
+                    "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a', marks: []}]}}}", Map.of(), folder);
+            assertThat(PrintedPdf.pages(print(form, Map.of("older", "false")))).hasSize(1);
+            assertThat(PrintedPdf.pages(print(form, Map.of("older", "true", "plain", "false")))).last().asString().contains("Older tick Yes", "Plain tick No");
+        }
+
         /** A letter that leaves the clinic carries no technical details, unless the report has a place for them. */
         @Test
         void shouldKeepDetailsOffThePaper_unlessThePackageAsksForThem() throws Exception {
@@ -815,6 +823,15 @@ class PdfReportRendererUnitTest {
                     .doesNotContain("FAKE button");
         }
 
+        /** The paper of an older version can have boxes that the page on the screen no longer asks for. */
+        @Test
+        void shouldPrintHiddenQuestion_thatASheetNames() throws Exception {
+            var form = new ReportFixture("{older: {type: 'boolean', text: 'Older tick', control: 'hidden', source: {default: false}}, told: {type: 'text', text: 'Older words', control: 'hidden'}}",
+                    "{reports: {r: {title: 'FAKE report', sheets: [{id: 'a', body: [{kind: 'field', item: 'older'}, ' Box, ', {kind: 'field', item: 'told'}]}]}}}", Map.of(), folder);
+            assertThat(PrintedPdf.pages(print(form, Map.of("older", "true", "told", "FAKE one\nFAKE two")))).singleElement().asString().contains("\u2612 Box", "FAKE one", "FAKE two");
+            assertThat(PrintedPdf.pages(print(form, Map.of("older", "false")))).singleElement().asString().contains("\u2610 Box");
+        }
+
         @Test
         void shouldListAnswer_thatAStyleHides() throws Exception {
             byte[] pdf = body("{kind: 'element', tag: 'p', classes: ['gone'], items: [{kind: 'field', item: 'name'}]}, {kind: 'field', item: 'weight'}",
@@ -903,8 +920,14 @@ class PdfReportRendererUnitTest {
         void shouldDiscloseValue_beyondTheAxis() throws Exception {
             for (String beyond : List.of("50.01", "-0.01")) {
                 byte[] pdf = print(plot(AXES + ", series: [{label: 'Height', points: [{x: 5, y: {item: 'weight'}, label: 'first visit'}]}]"), Map.of("weight", beyond));
-                assertThat(ink(PrintedPdf.image(pdf, 1), 0, 0, 600, 780)).isZero();
-                assertThat(PrintedPdf.pages(pdf)).last().asString().contains("not drawn on the chart", "FAKE chart \u00b7 Height \u00b7 first visit Week 5, Height " + beyond);
+                // Only the sign in the upper left corner of the chart, which the last page explains.
+                assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.page() == 1 && run.text().equals("\u2020")).singleElement()
+                        .satisfies(sign -> assertThat(List.of(sign.x(), sign.y())).satisfies(at -> {
+                            assertThat(at.get(0)).isBetween(100f, 110f);
+                            assertThat(at.get(1)).isBetween(585f, 600f);
+                        }));
+                assertThat(ink(PrintedPdf.image(pdf, 1), 110, 0, 600, 780)).isZero();
+                assertThat(PrintedPdf.pages(pdf)).last().asString().contains("\u2020 Values that are not drawn on the chart", "FAKE chart \u00b7 Height \u00b7 first visit Week 5, Height " + beyond);
             }
         }
 
@@ -939,9 +962,9 @@ class PdfReportRendererUnitTest {
         @Test
         void shouldNotDrawPoint_inAnAreaOutsideTheChart() throws Exception {
             var form = plot(AXES + ", outside: [{area: [[0, 0], [5, 0], [5, 50], [0, 50]]}], series: [{points: [{x: {item: 'weight'}, y: 25}], size: 9}]");
-            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "4")), 1), 0, 0, 600, 780)).isZero();
-            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "5")), 1), 0, 0, 600, 780)).isZero();
-            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "5.1")), 1), 0, 0, 600, 780)).isPositive();
+            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "4")), 1), 110, 0, 600, 780)).isZero();
+            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "5")), 1), 110, 0, 600, 780)).isZero();
+            assertThat(ink(PrintedPdf.image(print(form, Map.of("weight", "5.1")), 1), 110, 0, 600, 780)).isPositive();
         }
 
         @Test

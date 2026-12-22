@@ -196,7 +196,7 @@ public class PdfReportRenderer implements ReportRenderer {
                 : values.word("continuation", values.message(source.at("title"), values.context())), source));
         tables.entries(values.word("overflowing"), continuation.overflowing);
         tables.entries(values.word("withoutPlace"), missing);
-        tables.entries(values.word("notOnChart"), continuation.notOnChart);
+        tables.entries(PrintedAnswers.REMARK + " " + values.word("notOnChart"), continuation.notOnChart);
         tables.entries(values.word("unreadList"), values.unread().stream().map(reason -> new Continuation.Entry("", "", reason)).toList());
         tables.entries(PrintedAnswers.REMARK + " " + values.word("remarks"), remarks);
         tables.entries(values.word("undisplayed"), kept);
