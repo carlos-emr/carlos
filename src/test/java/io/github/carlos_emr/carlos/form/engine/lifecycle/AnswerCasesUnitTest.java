@@ -141,7 +141,10 @@ class AnswerCasesUnitTest {
         var sent = new LinkedHashMap<String, JsonNode>();
         each.path("sent").properties().forEach(entry -> sent.put(entry.getKey(), entry.getValue()));
         List<String> asks = texts(each.path("asks"));
-        for (var patch : List.of(sent, entries)) {
+        // An answer that was typed again as it is recorded leaves no trace. Only the page can tell the server what follows from it.
+        Map<String, Answer> before = texts(each, "stored");
+        boolean isSeen = entries.entrySet().stream().anyMatch(entry -> !AnswerValues.unchanged(before.get(entry.getKey()), entry.getValue().isNull() ? Answer.NULL : Answer.of(entry.getValue().asText())));
+        for (var patch : isSeen ? List.of(sent, entries) : List.of(sent)) {
             Edit edit = filled(plan, each, patch);
             if (!asks.isEmpty()) {
                 assertThat(site.refused(edit).issues()).allMatch(FormRefusal.Issue::confirmable).extracting(FormRefusal.Issue::check).containsExactlyInAnyOrderElementsOf(asks);
