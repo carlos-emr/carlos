@@ -211,7 +211,9 @@ class FrmPDFServletWholeAnswersUnitTest {
         request.setParameter("pg1_laboHr" + birth, "12");
         request.setParameter("pg1_periComp" + birth, "FAKE-complication");
         // The choices of the list on the page.
-        for (String type : List.of("SVD", "C-section", "Vacuum", "Forceps", "Vacuum and Forceps", "Forceps Trial and C-section")) {
+        for (String type : List.of("SVD", "C-section", "Vacuum", "Forceps", "Vacuum and Forceps", "Forceps Trial and C-section",
+                // Own words of the user. No word is broken.
+                "Caesarean", "Spontaneous", "Miscarriage", "Emergency C/S", "Spontaneous vaginal delivery")) {
             request.setParameter("pg1_deliType" + birth, type);
             var words = print().stream().filter(word -> word.x() > 210 && word.y() > top && word.y() < bottom).toList();
             var parts = words.stream().filter(word -> word.x() < 279 && !"12".equals(word.text())).toList();
@@ -222,7 +224,7 @@ class FrmPDFServletWholeAnswersUnitTest {
                 assertThat(word.right()).isLessThan(word(words, "FAKE-complication").x() - 2);
                 assertThat(word.size()).isGreaterThanOrEqualTo(FrmPDFServlet.MIN_FIT_FONT_SIZE);
             });
-            if (!type.contains(" ")) {
+            if (!type.contains(" ") && type.length() < 10 && !type.equals("Caesarean")) {
                 assertThat(parts).extracting(Word::size, word -> Math.round(word.y())).containsExactly(tuple(8f, Math.round(baseline)));
                 assertThat((parts.getFirst().x() + parts.getFirst().right()) / 2).isEqualTo(258, within(0.5f));
             }

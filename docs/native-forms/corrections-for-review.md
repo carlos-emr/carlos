@@ -569,12 +569,12 @@ The wording is in the rows of these numbers. The commits are all in this pull re
 | BC antenatal records 2003, 2007 and 2012, both newborn records, both labour and birth summaries, position hazard form: a tick can be taken away, in the record and on paper | COR-125 | 023bf24be95, fce9ba1c924, 937b093426b |
 | Large boxes and long answers are printed in full; here also the date of birth on the lab requisition 2010 (COR-203, not named by the owner) | COR-171, COR-174 | 968f858f8ee and a further commit of the same push |
 | BC antenatal record 2020: the referral hospital is shown and kept | COR-173 | 1d2b8544bbd |
-| BC antenatal records 2003 and 2012: the whole type of an earlier birth. The columns of 2003 are widened from 15 to 30 characters by the migration `bc/V1.0.59.109` | COR-177 | 1d2b8544bbd, e008d690dd0 |
+| BC antenatal records 2003 and 2012: the whole type of an earlier birth. The columns of 2003 are widened from 15 to 30 characters by the migration `bc/V1.0.59.109` | COR-177 | 1d2b8544bbd, e008d690dd0, 8e79ac79971, 724f92cf411 |
 | BC newborn record 2008: the stored delivery type is shown | COR-16 | 1d2b8544bbd |
 | BC newborn record 2008, paper: “Yes” and “No” of the stillbirth questions | COR-113 | f538ba6759b |
 | BC newborn record before 2008, paper: page 3 has its own notes and signature | COR-114 | 61344921d80 |
 | Rourke 2006: the end of a longer remark is kept, and the five boxes write the saved text encoded | RCOR-38 | 3436bb539eb, d5d59d394a9 |
-| Rourke 2006, 2009, 2017 and 2020: the notes of the edition open | C09 | 2d41f48f1ba and a further commit of the same push |
+| Rourke 2006, 2009, 2017 and 2020: the notes of the edition open | C09 | 2d41f48f1ba, 7647f0e6702 |
 | BC antenatal record 2020 and growth charts: three damaged pictures | C05 | 7f0f434d3a3, a9786a9ff3e |
 
 ### Independent review of these corrections
@@ -596,6 +596,10 @@ What follows is their report; we did not repeat it, except where it says so.
 * **Second reader, “VBAC” and fetal movement (COR-24) and the five boxes of Rourke 2006 (RCOR-38):** all 21 boxes are saved, shown and
   printed, and a tick can be taken away again. They use 19 columns. An empty value from before becomes 0 (“not ticked”) at the first save, as for
   every other tick on these pages. Nothing else that is stored changes.
+* **Third reader, the joined state:** nothing that stops these corrections. Two more faults were found, and commit 724f92cf411
+  corrects them. On the paper of the BC antenatal record 2003 a typed word such as “Caesarean” was broken in the middle. And the first
+  new version of that record could refuse to save a record that has a type of birth of more than 15 characters, whatever was changed in it.
+  The same check stood in the way of long health numbers, practitioner numbers and clinic telephone numbers in three other forms.
 * **The second reader also found an older fault that is not corrected:** 65 more boxes of the original pages of Rourke 2006. It is
   question Q-79.
 * **COR-177:** when this list was written, we saw that the longer boxes of 2003 need wider columns. The migration was then taken into this push.

@@ -55,7 +55,6 @@
 <%@ taglib uri="carlos" prefix="carlos" %>
 <%@ taglib prefix="guides" tagdir="/WEB-INF/tags" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
-<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
 <%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
      encoded where it is used: a translation may contain a quote (French "dates d'observation"),

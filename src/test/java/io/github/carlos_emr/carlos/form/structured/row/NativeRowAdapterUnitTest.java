@@ -192,6 +192,31 @@ class NativeRowAdapterUnitTest {
         assertEquals("Y", saved.raw().get("Lead"));
     }
 
+    /** Migrations made these columns longer than the packages declare them. */
+    @ParameterizedTest
+    @CsvSource({"BCAR,pg1_deliType3,30,pg1_moName", "LAB,practitionerNo,40,aci", "LAB,healthNumber,20,aci",
+            "LETTERHEAD,p_healthcard,40,comments", "COUNSELING,cl_phone,50,comments"})
+    void shouldKeepALongStoredAnswer_whenAnotherAnswerChanges(NativeRowForm form, String name, int length, String other) {
+        var fields = bindings(form);
+        var row = new HashMap<>(fresh(form).raw());
+        String stored = "FAKE" + "7".repeat(length - 4);
+        row.put(name, stored);
+        row.put(form.primary, "8");
+        var saved = new NativeRowSnapshot(form, 12, 8, 8, row, Map.of());
+
+        var updated = saved.apply(fields, Map.of(other, "FAKE-changed"), "137");
+
+        assertEquals(stored, updated.get(name));
+        assertEquals("FAKE-changed", updated.get(other));
+        // The same length in a new record comes from the chart, and nobody has checked that the table holds it.
+        row.remove(form.primary);
+        row.put(form.primary, null);
+        var draft = new NativeRowSnapshot(form, 12, 0, 8, row, Map.of());
+        var edits = Map.of(other, "FAKE-changed");
+        var failure = assertThrows(IllegalArgumentException.class, () -> draft.apply(fields, edits, "137"));
+        assertEquals("Value exceeds native storage", failure.getMessage());
+    }
+
     @ParameterizedTest
     @CsvSource({"12,0,8", "13,8,8", "12,7,8", "12,8,7", "12,-1,8", "0,8,8"})
     void cannotTreatAStoredRowAsNewOrUseAnotherPatientOrRevision(int patient, int source, int latest) {
