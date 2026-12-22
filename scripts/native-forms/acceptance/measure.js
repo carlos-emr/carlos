@@ -1,0 +1,102 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+'use strict';
+
+/**
+ * What a page is and how it looks. measure and compareMeasures are the functions with which the converter compares its
+ * packages; the original pages are measured with the same ones, so that the numbers of both can be put side by side.
+ */
+const STYLES = ['font-family', 'font-size', 'font-weight', 'font-style', 'text-align', 'color', 'background-color'];
+
+function measure(root, styles) {
+    const isShown = node => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
+    const entry = node => {
+        const style = getComputedStyle(node), box = node.getBoundingClientRect();
+        return {width: box.width, height: box.height, ...Object.fromEntries(styles.map(name => [name, style.getPropertyValue(name)]))};
+    };
+    const controls = [...root.querySelectorAll('input,select,textarea')].filter(isShown)
+        .map(node => ({name: node.dataset.item || node.dataset.binding || node.name || node.id || '', kind: node.localName + (node.type ? ':' + node.type : ''), ...entry(node)}));
+    const cells = [...root.querySelectorAll('td,th')].filter(isShown).map(node => ({name: node.textContent.trim().replace(/\s+/g, ' ').slice(0, 40), ...entry(node)}));
+    return {controls, cells};
+}
+
+/** Differences in words. Controls are matched by question and place among the controls of that question, cells by their order. */
+function compareMeasures(before, after, link = name => name) {
+    const problems = [], count = {controls: 0, cells: 0};
+    const keyed = (list, named) => {
+        const seen = new Map();
+        return new Map(list.map(entry => { const name = named(entry.name), n = (seen.get(name) ?? 0) + 1; seen.set(name, n); return [`${name}#${n}`, entry]; }));
+    };
+    const differs = (a, b) => [...['width', 'height'].filter(name => Math.abs(a[name] - b[name]) > 0.3).map(name => `${name} ${Math.round(a[name] * 10) / 10} -> ${Math.round(b[name] * 10) / 10}`),
+        ...STYLES.filter(name => a[name] !== b[name]).map(name => `${name} ${a[name]} -> ${b[name]}`)];
+    const [one, two] = [keyed(before.controls.filter(entry => entry.name), link), keyed(after.controls.filter(entry => entry.name), name => name)];
+    for (const [key, a] of one) {
+        const b = two.get(key);
+        const found = b ? differs(a, b) : ['is missing'];
+        if (found.length) { count.controls++; problems.push(`${key} (${a.kind}): ${found.join('; ')}`); }
+    }
+    const extra = [...two.keys()].filter(key => !one.has(key));
+    if (extra.length) { count.controls += extra.length; problems.push(`only now: ${extra.slice(0, 6).join(', ')}`); }
+    if (before.cells.length !== after.cells.length) { count.cells++; problems.push(`${before.cells.length} cells are now ${after.cells.length}`); }
+    else before.cells.forEach((a, index) => {
+        const found = differs(a, after.cells[index]);
+        if (found.length) { count.cells++; problems.push(`cell ${index} "${a.name}": ${found.join('; ')}`); }
+    });
+    return {of: [one.size, before.cells.length], ...count, problems};
+}
+
+/** What identifies a page to a person: its questions and its words, in their order. Answers and buttons are left out. Runs inside the page. */
+function identity(root) {
+    const isShown = node => node.getClientRects().length > 0 && getComputedStyle(node).visibility !== 'hidden';
+    const questions = [...root.querySelectorAll('input:not([type=button],[type=submit],[type=reset],[type=image]),select,textarea')].filter(isShown).map(node => node.dataset.item || node.name).filter(Boolean);
+    const words = [], walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        if (node.data.trim() && !node.parentElement.closest('option,textarea,button,script,style,noscript') && isShown(node.parentElement)) words.push(...node.data.trim().split(/\s+/));
+    }
+    return {questions: [...new Set(questions)], words};
+}
+
+/** Members of a list that the other one does not have, counted as often as they occur. */
+function without(list, other) {
+    const left = new Map();
+    for (const word of other) left.set(word, (left.get(word) || 0) + 1);
+    return list.filter(word => { const n = left.get(word) || 0; left.set(word, n - 1); return n <= 0; });
+}
+
+/**
+ * Compares heading, questions and words of two pages. No answer, picture or print may be compared before this, because a
+ * wrong page can look plausible. isOther: too little is shared for these to be two versions of one page.
+ */
+function comparePages(before, after) {
+    const findings = [], add = (kind, expected, actual) => findings.push({check: 'page', control: kind, kind: 'different', expected, actual});
+    const heading = side => side.words.slice(0, 4).join(' ');
+    if (heading(before) !== heading(after)) add('heading', heading(before), heading(after));
+    let isOther = false;
+    for (const kind of ['questions', 'words']) {
+        const lost = without(before[kind], after[kind]), added = without(after[kind], before[kind]);
+        if (lost.length || added.length) add(kind, {only: lost.length, of: before[kind].length, first: lost.slice(0, 40)}, {only: added.length, of: after[kind].length, first: added.slice(0, 40)});
+        const smaller = Math.min(before[kind].length, after[kind].length), larger = Math.max(before[kind].length, after[kind].length);
+        isOther ||= larger > 0 && (before[kind].length - lost.length) * 2 < (smaller || larger);
+    }
+    return {findings, isOther};
+}
+
+module.exports = {STYLES, measure, compareMeasures, identity, comparePages};

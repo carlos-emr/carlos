@@ -65,7 +65,7 @@ function readAll(root) {
         for (const entry of fs.readdirSync(folder, {withFileTypes: true})) {
             const at = path.join(folder, entry.name);
             if (entry.isDirectory()) walk(at);
-            else if (entry.name.endsWith('.json') && !RESERVED.has(entry.name) && !entry.name.endsWith('.words.json')) {
+            else if (entry.name.endsWith('.json') && !RESERVED.has(entry.name) && !/\.(words|look)\.json$/.test(entry.name)) {
                 try { found.push({at, evidence: JSON.parse(fs.readFileSync(at, 'utf8'))}); } catch (error) { found.push({at, evidence: null, error: error.message}); }
             }
         }

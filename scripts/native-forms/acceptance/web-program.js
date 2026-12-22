@@ -35,6 +35,7 @@ const path = require('node:path');
 const {chromium} = require('playwright');
 const {installAgent} = require('./page-agent');
 const {Database} = require('./database');
+const {STYLES, measure, identity} = require('./measure');
 
 const LOCAL = new Set(['127.0.0.1', 'localhost']);
 const WIDTH = 1280;
@@ -91,9 +92,16 @@ class View {
         return result;
     }
 
-    /** Pictures of the whole page; a page that shows its questions step by step is captured once per step. */
-    async shoot(folder, name) {
-        const files = [], address = this.page.url();
+    /** Heading, questions and words of the page and, if wanted, the size, font and colours of every control and cell. */
+    async look(measured) {
+        const root = this.page.locator(this.program.sheet).first();
+        return {url: this.page.url().replace(this.program.site.url, ''), ...await root.evaluate(identity), ...measured && await root.evaluate(measure, STYLES)};
+    }
+
+    /** Pictures of the whole page; a page that shows its questions step by step is captured once per step. What the page is goes beside the picture. */
+    async shoot(folder, name, measured = false) {
+        const files = [path.join(folder, `${file(name)}.look.json`)], address = this.page.url();
+        fs.writeFileSync(files[0], JSON.stringify(await this.look(measured)) + '\n');
         for (let step = 1; step <= MAX_STEPS; step++) {
             const target = path.join(folder, `${file(name)}${step > 1 ? `-step${step}` : ''}.png`);
             await this.page.screenshot({path: target, fullPage: true, animations: 'disabled', caret: 'hide'});
@@ -163,7 +171,7 @@ class View {
 class WebProgram {
     constructor(id, config, region) {
         Object.assign(this, {id, config, region, site: config.regions[region], version: config.version, sourceMode: 'browser',
-            saveWording: '^\\s*save\\s*$', printWording: 'print|pdf', saveTimeout: 5000, blocked: [], errors: [], failures: []});
+            saveWording: '^\\s*save\\s*$', printWording: 'print|pdf', saveTimeout: 5000, sheet: 'body', blocked: [], errors: [], failures: []});
         if (!this.site) throw new Error(`${id} has no ${region} installation`);
         if (!LOCAL.has(new URL(this.site.url).hostname)) throw new Error(`${this.site.url} is not on this machine`);
         this.db = new Database(this.site.database);

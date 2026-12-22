@@ -29,7 +29,8 @@ const evidence = require('./native-forms/acceptance/evidence');
 const inputs = require('./native-forms/acceptance/inputs');
 const {parseRows, identifier} = require('./native-forms/acceptance/database');
 const {parseWords, compareWords} = require('./native-forms/acceptance/outputs');
-const {settingsUnderTest} = require('./native-forms/acceptance/compare');
+const {compare, settingsUnderTest} = require('./native-forms/acceptance/compare');
+const {comparePages} = require('./native-forms/acceptance/measure');
 const {expectedCases, select} = require('./native-forms/acceptance/run');
 const {workflows, differenceIds, applyIntended} = require('./native-forms/acceptance/worklist');
 
@@ -158,6 +159,32 @@ test('builds of one product are not compared under different settings', () => {
     assert.deepEqual(settingsUnderTest(build('CARLOS', ''), build('CARLOS', 'STRICT')), ['sqlMode']);
     assert.deepEqual(settingsUnderTest(build('CARLOS', ''), build('CARLOS', '')), []);
     assert.deepEqual(settingsUnderTest(build('OSCAR', 'x'), build('CARLOS', '')), []);
+});
+
+const guide = (first, questions) => ({url: '/x', questions, words: [...first.split(' '), 'Weight', 'kg', 'Height', 'cm']});
+
+test('another heading, question or word is reported and another page is recognised', () => {
+    const page = guide('Guide I one month', ['weight', 'height']);
+    assert.deepEqual(comparePages(page, page), {findings: [], isOther: false});
+    const reworded = comparePages(page, {...page, words: page.words.map(w => w === 'kg' ? 'lb' : w)});
+    assert.deepEqual([reworded.findings.map(f => [f.control, f.expected.first, f.actual.first]), reworded.isOther], [[['words', ['kg'], ['lb']]], false]);
+    assert.deepEqual(comparePages(page, guide('Guide II two months', ['weight', 'height'])).findings.map(f => f.control), ['heading', 'words']);
+    assert.equal(comparePages(page, guide('Guide I one month', ['vaccine', 'date'])).isOther, true);
+    assert.equal(comparePages({...page, words: []}, page).isOther, true);
+});
+
+test('two programs that showed different pages are not compared', t => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nf-pages-')), form = {id: 'F03', package: 'alpha', label: 'ALPHA', wave: 'A'};
+    t.after(() => fs.rmSync(root, {recursive: true}));
+    for (const [program, questions] of [['one', ['weight', 'height']], ['two', ['vaccine', 'date']]]) {
+        const folder = evidence.folderOf(root, form, 'ON', 'female', program), look = path.join(folder, 'new-form.look.json');
+        fs.mkdirSync(folder, {recursive: true});
+        fs.writeFileSync(look, JSON.stringify(guide('Guide I one month', questions)));
+        evidence.write(root, form, {region: 'ON', variant: 'female', program, scenario: 'inventory', status: 'pass', pages: {form: {controls: [{key: 'a', type: 'text'}], defaults: {a: ''}}}}, [look]);
+    }
+    const [result] = compare(root, form, 'ON', 'female', 'one', 'two', {harness: 'x', log: () => {}});
+    assert.equal(result.status, 'blocked');
+    assert.match(result.reason, /not the same page/);
 });
 
 test('the worklist has 61 forms in six waves and every one is described', () => {

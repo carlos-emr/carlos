@@ -27,6 +27,7 @@ const checks = require('./checks');
 const outputs = require('./outputs');
 const evidence = require('./evidence');
 const {applyIntended} = require('./worklist');
+const {comparePages} = require('./measure');
 
 const MAX_REFUSALS = 25;
 const PRINTED = new Set(['first', 'second']);
@@ -99,7 +100,7 @@ class Runner {
                 buttons: await view.agent('buttons', '.').catch(() => [])};
             this.controls[name] = controls;
             if (view.status >= 400 || !controls.some(c => c.type !== 'hidden')) problems.push(`${name}: HTTP ${view.status}, ${controls.length} controls`);
-            files.push(...await view.shoot(this.folder, `new-${name}`));
+            files.push(...await view.shoot(this.folder, `new-${name}`, true));
             await view.close();
         }
         const shape = this.program.db.columns(this.workflow.table || this.program.registered(this.workflow).t);
@@ -145,12 +146,13 @@ class Runner {
         for (const page of this.pages) {
             const name = page || 'form', view = await program.open(workflow, patient, {record, page});
             const entry = view.status < 400 ? await this.enter(view, scenario, name) : {saved: {reason: `HTTP ${view.status}`}, controls: [], shown: {}, inputs: {}};
-            pages[name] = {controls: undefined, inputs: entry.inputs, notApplied: entry.notApplied, rejected: entry.rejected, shown: entry.shown, dialogs: entry.saved.dialogs, newId: entry.saved.id, posted: entry.saved.posted && entry.saved.posted.length};
+            pages[name] = {controls: undefined, inputs: entry.inputs, notApplied: entry.notApplied, rejected: entry.rejected, shown: entry.shown, dialogs: entry.saved.dialogs, newId: entry.saved.id, answered: entry.saved.status, posted: entry.saved.posted && entry.saved.posted.length};
             this.controls[name] = entry.controls;
             await view.close();
             if (entry.saved.unchanged && (record || page !== this.pages.at(-1))) { pages[name].unchanged = true; continue; }
             if (entry.saved.unchanged) return {status: 'absent', reason: `${name}: ${entry.saved.reason}`, proof: 'the disabled button of the opened page', findings, pages, browser: program.noise(), files};
             if (!entry.saved.id) { blocked = `${name} was not saved: ${entry.saved.reason}${(entry.saved.dialogs || []).length ? ` (${entry.saved.dialogs.at(-1)})` : ''}`; break; }
+            if (entry.saved.status >= 400) findings.push({check: 'saved', control: name, kind: 'error-after-storing', expected: 'an answer that confirms the save', actual: `HTTP ${entry.saved.status}`});
             if (entry.saved.added) notes.push({check: 'stored', kind: 'several-rows', expected: 1, actual: entry.saved.added.length});
             const saved = program.savedRow(workflow, entry.saved.id);
             findings.push(...checks.checkStored(entry.controls, entry.shown, saved).map(f => ({...f, page: name})));
@@ -176,6 +178,8 @@ class Runner {
             pages[name].reopened = reopened;
             files.push(...await view.shoot(this.folder, `${scenario}-${name}`));
             await view.close();
+            const [first, now] = ['new', scenario].map(when => JSON.parse(fs.readFileSync(path.join(this.folder, `${when}-${name}.look.json`), 'utf8')));
+            if (comparePages(first, now).isOther) throw new Error(`${now.url} is not the page that ${first.url} showed`);
         }
         const saved = program.savedRow(workflow, record);
         if (RESAVED.has(scenario)) findings.push(...await this.resave(record, saved));

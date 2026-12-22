@@ -26,6 +26,7 @@ const checks = require('./checks');
 const outputs = require('./outputs');
 const evidence = require('./evidence');
 const {applyIntended} = require('./worklist');
+const {comparePages, compareMeasures} = require('./measure');
 
 const LISTED = 40;   // positions of a report that are listed one by one; the total is always given
 const load = file => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : null;
@@ -74,21 +75,44 @@ function comparePrints(a, b, folders) {
     return {findings, prints};
 }
 
+/** Whether every opened page is the same page in both programs, and how its controls and cells differ in size and style. */
+function compareLooks(a, b, folders) {
+    const findings = [], looks = [], others = [];
+    const list = (e, folder) => new Map((e.files || []).map(f => f.path).filter(f => f.endsWith('.look.json')).map(f => [f, load(path.join(folder, f))]));
+    const [left, right] = [list(a, folders[0]), list(b, folders[1])];
+    for (const name of new Set([...left.keys(), ...right.keys()])) {
+        const x = left.get(name), y = right.get(name), page = name.replace('.look.json', '');
+        if (!x || !y) { findings.push({check: 'page', page, control: 'page', kind: x ? 'only-first' : 'only-second', expected: x ? x.url : null, actual: y ? y.url : null}); continue; }
+        const same = comparePages(x, y);
+        findings.push(...same.findings.map(f => ({...f, page})));
+        if (same.isOther) others.push(page);
+        const look = {page, urls: [x.url, y.url], questions: x.questions.length, words: x.words.length};
+        if (x.controls && y.controls) {
+            const {of, problems, ...count} = compareMeasures(x, y);
+            Object.assign(look, {controlsMeasured: of[0], cellsMeasured: of[1], ...count, problems});
+            if (problems.length) findings.push({check: 'layout', page, control: 'size and style', kind: 'different', expected: `${of[0]} controls, ${of[1]} cells`, actual: {...count, first: problems.slice(0, LISTED)}});
+        }
+        looks.push(look);
+    }
+    return {findings, looks, others};
+}
+
 /** Writes one comparison per scenario and returns them. The first program is the reference of the second. */
 function compare(root, workflow, region, variant, first, second, {harness, allowed = [], log = console.log}) {
     const folders = [first, second].map(p => evidence.folderOf(root, workflow, region, variant, p)), pair = `${first}-vs-${second}`;
     const target = evidence.folderOf(root, workflow, region, variant, pair), results = [];
-    const names = new Set(folders.flatMap(f => fs.existsSync(f) ? fs.readdirSync(f).filter(n => n.endsWith('.json') && !n.endsWith('.words.json')) : []));
+    const names = new Set(folders.flatMap(f => fs.existsSync(f) ? fs.readdirSync(f).filter(n => /^[^.]+\.json$/.test(n)) : []));
     fs.mkdirSync(target, {recursive: true});
     for (const name of [...names].sort()) {
         const started = new Date().toISOString(), scenario = name.slice(0, -5), [a, b] = folders.map(f => load(path.join(f, name))), files = [];
         let result;
         const absent = [[first, a], [second, b]].find(([, e]) => e && e.status === 'absent');
         const unusable = [[first, a], [second, b]].find(([, e]) => !e || e.status === 'blocked' && !Object.values(e.pages || {}).some(p => p.reopened || p.controls && p.controls.length));
-        const settings = [a, b].map(e => e && e.settings), under = settingsUnderTest(a, b);
+        const settings = [a, b].map(e => e && e.settings), under = settingsUnderTest(a, b), look = !absent && !unusable && compareLooks(a, b, folders);
         if (absent) result = {status: 'absent', reason: `${absent[0]} has no counterpart: ${absent[1].reason}`, findings: []};
         else if (unusable) result = {status: 'blocked', reason: `${unusable[0]}: ${unusable[1] ? unusable[1].reason : 'no evidence'}`, findings: []};
         else if (under.length && !under.every(name => allowed.includes(name))) result = {status: 'blocked', reason: `the installations differ in ${under.join(', ')}`, findings: []};
+        else if (look.others.length) result = {status: 'blocked', reason: `not the same page in both programs: ${look.others.join(', ')}`, findings: look.findings, looks: look.looks};
         else {
             let findings, compared = 0;
             if (scenario === 'inventory') { findings = compareInventories(a, b); compared = Object.values(a.pages).flatMap(p => p.controls).length; }
@@ -103,7 +127,7 @@ function compare(root, workflow, region, variant, first, second, {harness, allow
                 if (a.status === 'blocked' || b.status === 'blocked') findings.push({check: 'saved', control: scenario, kind: 'blocked', expected: a.reason || a.status, actual: b.reason || b.status});
             }
             const reports = comparePrints(a, b, folders);
-            findings.push(...reports.findings);
+            findings.push(...look.findings, ...reports.findings);
             const screens = [a, b].map(e => (e.files || []).map(f => f.path).filter(f => f.endsWith('.png') && !f.includes('-print-')));
             const views = [];
             const picture = (image, other, what) => {
@@ -113,7 +137,7 @@ function compare(root, workflow, region, variant, first, second, {harness, allow
             };
             for (const image of screens[0]) if (screens[1].includes(image)) picture(image, image, image.replace(/\.png$/, ''));
             for (const [x, y] of reports.prints) x.images.forEach((image, i) => { if (y.images[i]) picture(image, y.images[i], `print "${x.button}" page ${i + 1}`); });
-            result = {findings, compared, pictures: views};
+            result = {findings, compared, looks: look.looks, pictures: views};
         }
         const findings = applyIntended(result.findings, {workflow: workflow.id, programs: [first, second]});
         const record = evidence.write(root, workflow, {kind: 'comparison', workflow: workflow.id, label: workflow.label, wave: workflow.wave, region, variant, program: pair, scenario,
@@ -124,4 +148,4 @@ function compare(root, workflow, region, variant, first, second, {harness, allow
     return results;
 }
 
-module.exports = {compare, settingsUnderTest, compareInventories, comparePrints};
+module.exports = {compare, settingsUnderTest, compareInventories, compareLooks, comparePrints};
