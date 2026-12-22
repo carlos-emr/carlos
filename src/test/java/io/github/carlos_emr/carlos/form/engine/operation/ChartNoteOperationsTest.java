@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -193,7 +194,7 @@ class ChartNoteOperationsTest {
         when(chart.getActiveNotes(fixture.user, PATIENT, new String[] {"11"})).thenReturn(List.of(open, locked));
         assertThat(notes.execute(fixture.reading(), input).rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("withheld", true));
 
-        when(chart.filterNotes(any(), anyString(), any(), anyString())).thenReturn(List.of());
+        doReturn(List.of()).when(chart).filterNotes(any(), anyString(), any(), anyString());
         assertThat(notes.execute(fixture.reading(), input).state()).isEqualTo(OperationResult.State.DENIED);
     }
 }

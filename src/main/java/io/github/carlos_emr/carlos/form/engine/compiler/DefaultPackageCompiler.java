@@ -72,6 +72,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
         private final PackageFiles files;
         private final Cursor manifest;
         private final Set<String> operations = new TreeSet<>();
+        private final Set<String> settings = new TreeSet<>();
         private final Map<String, Source> alternates = new LinkedHashMap<>();
 
         Compilation(PackageFiles files) {
@@ -91,12 +92,23 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var plans = new LinkedHashMap<String, FormPlan>();
             for (var alternate : alternates.entrySet()) plans.put(alternate.getKey(), plan(alternate.getValue(), linkIds, Map.of()));
             var plan = plan(primary, linkIds, Collections.unmodifiableMap(plans));
-            var declared = manifest.at("requires").at("operations");
-            if (!declared.node().isEmpty() && !operations.containsAll(manifest.at("requires").texts("operations")) || declared.node().size() != operations.size()) {
-                throw declared.error(Code.REFERENCE, "must list exactly the operations that the package uses: " + String.join(", ", operations));
-            }
+            requireDeclared("operations", operations);
+            requireDeclared("settings", settings);
             files.requireAllUsed();
             return plan;
+        }
+
+        /** The site approves what the manifest lists, so the list has to be complete. */
+        private void requireDeclared(String kind, Set<String> used) throws SpecException {
+            if (!manifest.at("requires").texts(kind).equals(used)) {
+                throw manifest.at("requires").at(kind).error(Code.REFERENCE, "must list exactly the " + kind + " that the package uses: " + String.join(", ", used));
+            }
+        }
+
+        private ValueType fact(String name) {
+            var type = facts.type(name);
+            if (type != null && FactSource.isSetting(name)) settings.add(name);
+            return type;
         }
 
         private void requireSame(Source primary, String name, String value) throws SpecException {
@@ -127,7 +139,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
         private FormPlan plan(Source source, Set<String> linkIds, Map<String, FormPlan> alternatePlans) throws SpecException {
             var definition = source.definition;
             var derivedTypes = new LinkedHashMap<String, ValueType>();
-            var names = new Names(definition.questions(), definition.groups(), facts, derivedTypes, used(source.behaviour),
+            var names = new Names(definition.questions(), definition.groups(), this::fact, derivedTypes, used(source.behaviour),
                     RegistrationCompiler.parameterTypes(source.registration));
             var layoutCheck = new Checker(expressions, new PackageScope(names, null, Map.of()), source.locales, definition.language(), files);
             var behaviourCheck = layoutCheck.another();
@@ -153,6 +165,7 @@ public final class DefaultPackageCompiler implements PackageCompiler {
                     definition.title(), definition.language(), manifest.text("region", null), files.digest(), Collections.unmodifiableMap(definition.questions()),
                     Collections.unmodifiableMap(definition.groups()), pages, source.layout.node(), fromLayout(layoutCheck.compiled()), registration, rules,
                     storage, reports, source.locales, alternatePlans, Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("operations"))),
+                    Collections.unmodifiableSet(new TreeSet<>(manifest.at("requires").texts("settings"))),
                     Collections.unmodifiableMap(files.media()));
         }
 

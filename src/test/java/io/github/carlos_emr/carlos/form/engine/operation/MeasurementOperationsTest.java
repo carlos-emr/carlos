@@ -194,7 +194,6 @@ class MeasurementOperationsTest {
     }
 
     private OperationResult save(String type, String value) throws Exception {
-        when(measurements.addMeasurementUnlessStored(any(), any())).thenReturn(new Measurement(99));
         return fixture.write(append, Map.of("type", type, "value", value, "date", OperationFixture.TODAY));
     }
 
@@ -211,6 +210,7 @@ class MeasurementOperationsTest {
         clinicRules();
         type(1, type, "as told", rule);
 
+        when(measurements.addMeasurementUnlessStored(any(), any())).thenReturn(new Measurement(99));
         if (accepted) {
             assertThat(save(type, value).rows()).containsExactly(Map.of("id", "99"));
         } else {
@@ -260,13 +260,13 @@ class MeasurementOperationsTest {
         type(3, "WT", "in kg", null);
         when(measurements.addMeasurementUnlessStored(any(), any())).thenThrow(new MeasurementManager.ArchivedReadingConflict());
 
-        assertThatThrownBy(() -> fixture.write(append, Map.of("type", "WT", "value", "80"))).isInstanceOf(OperationFailure.class).hasMessageContaining("removed");
+        assertThatThrownBy(() -> save("WT", "80")).isInstanceOf(OperationFailure.class).hasMessageContaining("removed");
     }
 
     @Test
     void shouldRefuseWrite_outsideSaveOrWithoutPrivilege() {
         type(3, "WT", "in kg", null);
-        var input = Map.<String, Object>of("type", "WT", "value", "80");
+        var input = Map.<String, Object>of("type", "WT", "value", "80", "date", OperationFixture.TODAY);
 
         assertThatThrownBy(() -> append.execute(fixture.saved(), input)).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(() -> OperationFixture.inTransaction(() -> append.execute(fixture.reading(), input))).isInstanceOf(IllegalStateException.class);

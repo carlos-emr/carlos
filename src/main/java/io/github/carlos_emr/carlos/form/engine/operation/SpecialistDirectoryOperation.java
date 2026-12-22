@@ -66,7 +66,7 @@ class SpecialistDirectoryOperation extends ClinicalOperation {
 
     private static Map<String, Object> row(ProfessionalSpecialist one, boolean more) {
         return new Row().text("id", one.getId().toString()).text("number", one.getReferralNo()).text("lastName", one.getLastName()).text("firstName", one.getFirstName())
-                .text("formattedName", one.getFormattedName()).text("title", one.getProfessionalLetters()).text("address", one.getStreetAddress())
+                .text("formattedName", ChartFacts.named(one.getLastName(), one.getFirstName())).text("title", one.getProfessionalLetters()).text("address", one.getStreetAddress())
                 .text("phone", one.getPhoneNumber()).text("fax", one.getFaxNumber()).text("specialty", one.getSpecialtyType()).put("more", more ? true : null).map();
     }
 }

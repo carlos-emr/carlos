@@ -219,6 +219,24 @@ class RecordDirectoryDao implements RecordDirectory {
     }
 
     @Override
+    public Map<String, String> columns(HistorySource source, int id, int demographicNo, List<String> names) throws StorageMismatch {
+        try {
+            var scope = listable(source).scope();
+            var columns = new ArrayList<Column>();
+            for (String name : names) columns.add(named(scope.table(), name));
+            return jdbc.read(() -> jdbc.sql("SELECT " + String.join(",", columns.stream().map(Column::text).toList()) + " FROM " + scope.table().quoted() + scope.where())
+                    .params(scope.values(id, demographicNo)).query((row, index) -> {
+                        var values = new LinkedHashMap<String, String>();
+                        for (int i = 0; i < names.size(); i++) if (row.getString(i + 1) != null) values.put(names.get(i), row.getString(i + 1));
+                        return (Map<String, String>) values;
+                    }).optional()).orElseThrow(() -> new StorageMismatch(Reason.UNAVAILABLE, "Source " + source.key() + " does not have this row"));
+        } catch (StoreRefusal database) {
+            tables.forget();
+            throw new StorageMismatch(Reason.UNAVAILABLE, database.getMessage());
+        }
+    }
+
+    @Override
     public Usage usage(HistorySource source) throws StorageMismatch {
         try {
             var listable = listable(source);

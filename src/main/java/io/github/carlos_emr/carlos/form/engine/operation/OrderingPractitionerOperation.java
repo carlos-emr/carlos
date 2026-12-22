@@ -43,9 +43,9 @@ class OrderingPractitionerOperation extends ClinicalOperation {
 
     private final DemographicManager charts;
     private final ProviderDao providers;
-    private final PublishedSettings settings;
+    private final SiteSettings settings;
 
-    OrderingPractitionerOperation(SecurityInfoManager security, DemographicManager charts, ProviderDao providers, PublishedSettings settings) {
+    OrderingPractitionerOperation(SecurityInfoManager security, DemographicManager charts, ProviderDao providers, SiteSettings settings) {
         super(CONTRACT, security);
         this.charts = charts;
         this.providers = providers;

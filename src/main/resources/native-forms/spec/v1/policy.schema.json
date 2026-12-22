@@ -19,6 +19,7 @@
         "required": {"type": "boolean"},
         "sources": {"type": "array", "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/id"}},
         "operations": {"type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 128}},
+        "settings": {"$comment": "Settings of the site and the user that the package may read.", "type": "array", "uniqueItems": true, "items": {"type": "string", "maxLength": 128}},
         "opens": {"$comment": "Reviewed list of earlier manifests whose records this release presents unchanged.", "type": "array", "uniqueItems": true, "items": {"$ref": "common.schema.json#/$defs/sha256"}}
       }}}
   }

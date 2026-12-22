@@ -60,7 +60,7 @@ class OrderingPractitionerOperationTest {
         var charts = mock(DemographicManager.class);
         when(charts.getDemographic(any(), anyInt())).thenReturn(chart);
         operation = new OrderingPractitionerOperation(fixture.security, charts, providers,
-                new PublishedSettings(site::get, mock(PropertyDao.class), mock(UserPropertyDAO.class)));
+                new SiteSettings(site::get, mock(PropertyDao.class), mock(UserPropertyDAO.class)));
         chart.setProviderNo(DOCTOR);
     }
 

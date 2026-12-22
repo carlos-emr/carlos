@@ -25,6 +25,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -50,6 +51,7 @@ import io.github.carlos_emr.carlos.form.engine.store.FormBackend;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.log.LogAction;
@@ -63,6 +65,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -74,6 +77,71 @@ import org.mockito.MockedStatic;
 @DisplayName("Operations on saved records")
 class RecordOperationsTest {
     private final OperationFixture fixture = new OperationFixture();
+
+    @Nested
+    @DisplayName("Recorded values of a source")
+    class Recorded {
+        private final FormHistory history = mock(FormHistory.class);
+        private final FormCatalog catalog = mock(FormCatalog.class);
+        private final RecordDirectory records = mock(RecordDirectory.class);
+        private final FormOperation recorded = new FormRecordedOperation(fixture.security, history, catalog, records);
+
+        private HistorySource granted(String key, String form, String state, HistoryEntry... entries) {
+            var source = mock(HistorySource.class);
+            when(records.source(key)).thenReturn(Optional.of(source));
+            when(catalog.installed()).thenReturn(List.of(new FormCatalog.Installed(form, "1", "f", state, false, Set.of(key), null)));
+            when(history.records(any(), anyInt(), eq(key))).thenReturn(List.of(entries));
+            return source;
+        }
+
+        private static HistoryEntry entry(int id, int patient, LocalDateTime edited) {
+            return new HistoryEntry(new RecordRef("fake", id), patient, null, "FAKE", null, edited, null, false, null, null, "/");
+        }
+
+        @Test
+        void shouldGiveFirstNumber_ofPatientInAStudy() throws Exception {
+            var source = granted("fakeEnrolment", "example", "active", entry(40, OperationFixture.PATIENT, null), entry(12, OperationFixture.PATIENT, null));
+            when(records.columns(source, 12, OperationFixture.PATIENT, List.of("arm"))).thenReturn(Map.of());
+
+            assertThat(recorded.execute(fixture.reading(), Map.of("source", "fakeEnrolment", "columns", List.of("arm"), "order", "oldest")).rows())
+                    .containsExactly(Map.of("id", "12"));
+        }
+
+        @Test
+        void shouldGiveNewestDischarge_fromAMergedChart() throws Exception {
+            var source = granted("fakeDischarge", "example", "active", entry(9, 31, LocalDateTime.of(2026, 2, 3, 23, 59)), entry(8, OperationFixture.PATIENT, null));
+            when(records.columns(source, 9, 31, List.of("ward", "bed"))).thenReturn(Map.of("ward", " 5 West ", "bed", ""));
+
+            assertThat(recorded.execute(fixture.reading(), Map.of("source", "fakeDischarge", "columns", List.of("ward", "bed"))).rows())
+                    .containsExactly(Map.of("id", "9", "date", LocalDate.of(2026, 2, 3), "value.ward", "5 West"));
+            verify(records, never()).columns(any(), eq(8), anyInt(), any());
+        }
+
+        @Test
+        void shouldReadNothing_withoutTheGrantOfTheSite() throws Exception {
+            var input = Map.<String, Object>of("source", "fakeEnrolment", "columns", List.of("arm"));
+            granted("fakeEnrolment", "another-form", "active", entry(12, OperationFixture.PATIENT, null));
+            assertThatThrownBy(() -> recorded.execute(fixture.reading(), input)).isInstanceOf(OperationFailure.class).hasMessageContaining("not granted");
+            granted("fakeEnrolment", "example", "revoked", entry(12, OperationFixture.PATIENT, null));
+            assertThatThrownBy(() -> recorded.execute(fixture.reading(), input)).isInstanceOf(OperationFailure.class);
+            fixture.deny("_form", "r");
+            assertThat(recorded.execute(fixture.reading(), input).state()).isEqualTo(OperationResult.State.DENIED);
+            verify(records, never()).columns(any(), anyInt(), anyInt(), any());
+        }
+
+        @Test
+        void shouldTellNoRecord_apartFromUnreadableOne() throws Exception {
+            var source = granted("fakeEnrolment", "example", "active");
+            var input = Map.<String, Object>of("source", "fakeEnrolment", "columns", List.of("arm"));
+            assertThat(recorded.execute(fixture.reading(), input).rows()).isEmpty();
+
+            when(history.records(any(), anyInt(), eq("fakeEnrolment"))).thenReturn(List.of(entry(12, OperationFixture.PATIENT, null)));
+            when(records.columns(source, 12, OperationFixture.PATIENT, List.of("arm"))).thenThrow(new StorageMismatch(StorageMismatch.Reason.COLUMN_MISSING, "no column arm"));
+            var unreadable = recorded.execute(fixture.reading(), input);
+            assertThat(unreadable.state()).isEqualTo(OperationResult.State.FAILED);
+            assertThat(unreadable.rows()).isEmpty();
+        }
+    }
 
     @Nested
     @DisplayName("Earlier forms")
@@ -247,10 +315,10 @@ class RecordOperationsTest {
                 store.verify(() -> LabRequestReportLink.save("example", 9L, "2026-01-05", "hl7TextMessage", 20L));
 
                 when(links.findByReportTableAndReportId("hl7TextMessage", 20)).thenReturn(List.of(link("example", 9, "hl7TextMessage", 20)));
-                assertThat(fixture.write(link, Map.of("report", "20")).rows()).containsExactly(Map.of("id", "20"));
+                assertThat(fixture.write(link, Map.of("report", "20", "requested", OperationFixture.TODAY)).rows()).containsExactly(Map.of("id", "20"));
 
                 when(links.findByReportTableAndReportId("hl7TextMessage", 20)).thenReturn(List.of(link("eform_data", 3, "hl7TextMessage", 20)));
-                assertThatThrownBy(() -> fixture.write(link, Map.of("report", "20"))).isInstanceOf(OperationFailure.class);
+                assertThatThrownBy(() -> fixture.write(link, Map.of("report", "20", "requested", OperationFixture.TODAY))).isInstanceOf(OperationFailure.class);
 
                 store.verify(() -> LabRequestReportLink.save(anyString(), anyLong(), anyString(), anyString(), anyLong()), times(1));
                 store.verify(() -> LabRequestReportLink.update(anyLong(), anyString(), anyLong(), anyString()), never());
@@ -264,7 +332,7 @@ class RecordOperationsTest {
             when(links.findByReportTableAndReportId("hl7TextMessage", 20)).thenReturn(List.of(link(null, null, "hl7TextMessage", 20)));
             try (MockedStatic<SpringUtils> _ = mockStatic(SpringUtils.class); var store = mockStatic(LabRequestReportLink.class); var _ = mockStatic(LogAction.class)) {
                 store.when(() -> LabRequestReportLink.getIdByReport("hl7TextMessage", 20L)).thenReturn(77L);
-                fixture.write(link, Map.of("report", "20"));
+                fixture.write(link, Map.of("report", "20", "requested", OperationFixture.TODAY));
                 store.verify(() -> LabRequestReportLink.update(77L, "example", 9L, "2026-03-09"));
             }
         }
@@ -272,10 +340,10 @@ class RecordOperationsTest {
         @Test
         void shouldRefuseReport_ofAnotherChart() {
             for (var report : List.of("20", "0", "x1", "99999999999")) {
-                assertThatThrownBy(() -> fixture.write(link, Map.of("report", report))).isInstanceOf(OperationFailure.class);
+                assertThatThrownBy(() -> fixture.write(link, Map.of("report", report, "requested", OperationFixture.TODAY))).isInstanceOf(OperationFailure.class);
             }
             fixture.deny("_lab", "w");
-            assertThatThrownBy(() -> fixture.write(link, Map.of("report", "20"))).isInstanceOf(SecurityException.class).hasMessageContaining("_lab");
+            assertThatThrownBy(() -> fixture.write(link, Map.of("report", "20", "requested", OperationFixture.TODAY))).isInstanceOf(SecurityException.class).hasMessageContaining("_lab");
         }
     }
 }

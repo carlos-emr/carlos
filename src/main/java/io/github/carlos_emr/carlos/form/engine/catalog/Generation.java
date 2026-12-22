@@ -192,6 +192,9 @@ final class Generation {
             var operations = new TreeSet<>(plan.operations());
             operations.removeAll(texts("operations"));
             if (!operations.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not approved the operations " + String.join(", ", operations)));
+            var settings = new TreeSet<>(plan.settings());
+            settings.removeAll(texts("settings"));
+            if (!settings.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not approved the settings " + String.join(", ", settings)));
             var sources = claimedSources(plan);
             sources.removeAll(texts("sources"));
             if (!sources.isEmpty()) return new Result(plan, refused(HandlerState.NOT_APPROVED, "The site has not granted the sources " + String.join(", ", sources)));

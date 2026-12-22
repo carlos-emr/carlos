@@ -84,15 +84,15 @@ class CareTeamOperation extends ClinicalOperation {
         switch (member.getType()) {
             case DemographicContact.TYPE_PROVIDER -> {
                 var one = member.getContactId() == null ? null : providers.getProvider(member.getContactId().strip());
-                if (one != null) row.text("name", one.getFormattedName()).text("phone", one.getWorkPhone()).text("fax", SxmlMisc.getXmlContent(one.getComments(), "xml_p_fax"));
+                if (one != null) row.text("name", ChartFacts.named(one.getLastName(), one.getFirstName())).text("phone", one.getWorkPhone()).text("fax", SxmlMisc.getXmlContent(one.getComments(), "xml_p_fax"));
             }
             case DemographicContact.TYPE_PROFESSIONALSPECIALIST -> {
                 var one = id == null ? null : specialists.find(id);
-                if (one != null) row.text("name", one.getFormattedName()).text("phone", one.getPhoneNumber()).text("fax", one.getFaxNumber());
+                if (one != null) row.text("name", ChartFacts.named(one.getLastName(), one.getFirstName())).text("phone", one.getPhoneNumber()).text("fax", one.getFaxNumber());
             }
             case DemographicContact.TYPE_CONTACT -> {
                 var one = id == null ? null : contacts.find(id);
-                if (one != null) row.text("name", one.getFormattedName()).text("phone", one.getWorkPhone()).text("fax", one.getFax());
+                if (one != null) row.text("name", ChartFacts.named(one.getLastName(), one.getFirstName())).text("phone", one.getWorkPhone()).text("fax", one.getFax());
             }
             default -> { }
         }
