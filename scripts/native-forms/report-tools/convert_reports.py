@@ -377,7 +377,7 @@ class Conversion:
                 if not found:
                     self.finding('a series without points')
             series.pop('match', None)
-        order = ('title', 'background', 'x', 'y', 'series', 'outside')
+        order = ('title', 'background', 'x', 'y', 'notices', 'series', 'outside')
         return {key: source[key] for key in order if key in source}
 
     def reading(self, name):
