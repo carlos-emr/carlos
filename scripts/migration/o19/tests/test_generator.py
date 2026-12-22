@@ -1692,6 +1692,20 @@ class TestPrimitiveColumnManifest(unittest.TestCase):
                               o19map_schema.CARLOS_COLUMNS[table],
                               "{0}.{1}".format(table, column))
 
+    def test_kept_columns_exist_and_stay_as_the_released_import_has_them(self):
+        """`Prevention.refused` and `.never` can hold NULL by now. The
+        import still stores what the released carlos-ctl stores there."""
+        self.addCleanup(o19map_schema.bind, o19map_schema.O19_PROFILE)
+        kept = load_generator().KEPT_PRIMITIVE_COLUMNS
+        self.assertEqual(kept, {"preventions": ("never", "refused")})
+        for province in ("on", "bc"):
+            with self.subTest(province=province):
+                self.assertEqual(o19map_schema.bind(province), province)
+                for table, columns in kept.items():
+                    self.assertLessEqual(set(columns), set(o19map_schema.CARLOS_COLUMNS[table]))
+                self.assertEqual(o19map_schema.PRIMITIVE_COLUMNS["preventions"],
+                                 ["deleted", "never", "refused"])
+
     def test_only_copy_and_merge_tables_are_listed(self):
         for table in o19map_schema.PRIMITIVE_COLUMNS:
             self.assertIn(o19map_schema.TABLES[table]["class"],
