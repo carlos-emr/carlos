@@ -223,6 +223,20 @@ class FormPageAssemblerUnitTest {
         assertThat(record.get("firstRelease").isNull()).isTrue();
     }
 
+    /** Without an answer it would look like a question that nobody has answered. */
+    @Test
+    void shouldNameAQuestion_whoseStoredTextIsDamaged() {
+        StoredRecord first = WebFixture.record(WebFixture.plan(), new Answers(Map.of(), Map.of()));
+        var damaged = new StoredRecord(first.ref(), first.demographicNo(), first.author(), first.created(), first.edited(), first.manifest(), "carlos", first.answers(),
+                List.of(new StoredRecord.Undisplayed("fake_list", "FAKE list", "[\"one")), first.fingerprint(), true, true, null, first.beginning(), null, Set.of("second", "first"));
+
+        ObjectNode data = pages.data(opened(plan, damaged, null, Map.of(), null, "en"), "", "edit");
+
+        assertThat(data.get("unreadable")).isEqualTo(WebFixture.json("['first','second']"));
+        assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[{'label':'FAKE list','text':'[\\"one','group':'answers'}]"));
+        assertThat(pages.data(opened(plan, null, "t", Map.of(), null, "en"), "", "edit").get("unreadable")).isEmpty();
+    }
+
     private static StoredRecord savedAt(LocalDateTime edited) {
         StoredRecord record = WebFixture.record(WebFixture.plan(), new Answers(Map.of(), Map.of()));
         return new StoredRecord(record.ref(), record.demographicNo(), record.author(), record.created(), edited, record.manifest(), record.origin(), record.answers(),

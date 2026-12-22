@@ -110,6 +110,8 @@ public class FormPageAssembler {
         opened.outdated().forEach(place -> outdated.addObject().put("item", place.item()).put("row", place.row()));
         ArrayNode unavailable = data.putArray("unavailable");
         opened.unavailable().stream().sorted().forEach(unavailable::add);
+        ArrayNode unreadable = data.putArray("unreadable");
+        if (opened.record() != null) opened.record().unreadable().stream().sorted().forEach(unreadable::add);
         data.set("facts", value(opened.facts()));
         ObjectNode results = data.putObject("results");
         opened.results().forEach((name, result) -> results.set(name, result(result)));

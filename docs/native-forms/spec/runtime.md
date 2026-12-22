@@ -102,7 +102,7 @@ The server does not run operations again at save. It uses the results of the ope
 
 A result is remembered with the answers that were sent for it. When a lookup is repeated with the same answers and fails, the earlier rows stay valid. When it is repeated with other answers and fails, the earlier rows are dropped, because they belong to another question. An operation that needs an answer which is not there does not run: its state is failed, and the page says that nothing was looked up.
 
-A question whose table or column does not exist at this site (`unavailable` in the page data) is shown as not available, never as unanswered. It cannot be edited, and everything that is made of it is unavailable as well.
+A question whose table or column does not exist at this site (`unavailable` in the page data) is shown as not available, never as unanswered. It cannot be edited, and everything that is made of it is unavailable as well. A question whose stored text is damaged as a whole, for example a list in one column (`unreadable`), has no answer either. The page says so at the question and points to the text, which is in `undisplayed`. Its record is read-only.
 
 A result that the clinician accepted stays marked (`outdated` in the page data) at every later opening, and a report prints the reason beside the value, as it marks a suggestion that nobody has confirmed. When its chart data can be read again at an opening, the right result is offered as a suggestion that has to be confirmed; only the clinician replaces what was recorded.
 
@@ -200,7 +200,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "answers": {"values": {"linkId": ["VALUE", "text"]}, "rows": {"group": [{"key": "1", "values": {}}]}},
  "initial": {"linkId": ["VALUE", "prefilled, not yet saved"]},
  "waiting": {"linkId": "page-1, or empty when it has to be confirmed"},
- "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"],
+ "outdated": [{"item": "linkId", "row": null}], "unavailable": ["linkId whose table or column does not exist at this site"], "unreadable": ["linkId whose stored text is damaged"],
  "facts": {}, "results": {"operation": {"state": "ok", "rows": []}}, "parameters": {},
  "links": {"name": {"url": "", "record": true, "width": 800, "height": 600}},
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],
