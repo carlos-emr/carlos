@@ -404,6 +404,50 @@ class PackageRulesUnitTest {
         assertThat(refusal.pointer()).isEqualTo("/prefill/3/item");
     }
 
+    /** The result behind a button stays as it is while the chart value changes, so what is made of it does not get old either. */
+    @Test
+    void shouldAcceptALiveAnswer_behindAResultThatOnlyAButtonCalculates() {
+        withResultOfALiveAnswer("command", THROUGH_THE_RESULT).write(directory);
+        assertThatCode(() -> SamplePackage.compiler().compile(directory)).doesNotThrowAnyException();
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            automatic | {'if': [{'anyAnswered': [{'item': 'totalScore'}]}, 'x', null]}
+            automatic | {'if': [{'answered': {'derived': 'total'}}, 'x', null]}
+            command   | {'if': [{'anyAnswered': [{'item': 'comfortScore'}]}, 'x', null]}
+            command   | {'if': [{'anyAnswered': [{'item': 'totalScore'}, {'item': 'comfortScore'}]}, 'x', null]}
+            command   | {'if': [{'anyAnswered': [{'item': 'comfortScore'}, {'item': 'totalScore'}]}, 'x', null]}
+            """)
+    @DisplayName("should refuse a live answer whose value goes into a result by itself on any way")
+    void shouldRefuseALiveAnswer_thatAResultFollowsByItself(String mode, String value) {
+        withResultOfALiveAnswer(mode, value).write(directory);
+        assertThat(catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory)))
+                .hasMessageContaining("is read by the calculation or copy of \"changeNote\", which is not made again when the chart value replaces this answer")
+                .returns(Code.REFERENCE, SpecException::code).returns("/live/0/item", SpecException::pointer);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{'from': 'comfortScore', 'to': 'mobilityScore'}", "{'from': 'comfortScore', 'to': 'mobilityScore', 'when': {'answered': {'item': 'totalScore'}}}"})
+    @DisplayName("should refuse a live answer that is copied, also when the copy waits for a result behind a button")
+    void shouldRefuseALiveAnswer_thatACopyTakes(String copy) {
+        withResultOfALiveAnswer("command", THROUGH_THE_RESULT).set("behaviour", "/calculations/1/value", "{'item': 'comfortScore'}")
+                .set("behaviour", "/copies", "[" + copy + "]").write(directory);
+        assertThat(catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory)))
+                .hasMessageContaining("is read by the calculation or copy of \"mobilityScore\"").returns("/live/0/item", SpecException::pointer);
+    }
+
+    private static final String THROUGH_THE_RESULT = "{'if': [{'anyAnswered': [{'item': 'totalScore'}, {'derived': 'total'}]}, 'x', null]}";
+
+    /** The chart gives one answer. A result is made of it, by itself or by a button, and a second one of whatever the value reads. */
+    private static SamplePackage withResultOfALiveAnswer(String mode, String value) {
+        return SamplePackage.of("visit-check").set("behaviour", "/live", "[{'item': 'comfortScore', 'value': 1}]")
+                .set("behaviour", "/derived/total", "{'value': {'item': 'totalScore'}}")
+                .set("behaviour", "/commands/add", "{'steps': [{'do': 'calculate', 'items': ['totalScore']}]}")
+                .set("behaviour", "/calculations", "[{'item': 'changeNote', 'value': " + value + "}, {'item': 'totalScore', 'mode': '" + mode
+                        + "', 'override': 'allowed', 'value': {'add': [{'item': 'comfortScore'}, {'item': 'mobilityScore'}]}}]");
+    }
+
     @Test
     @DisplayName("should refuse a list of medications that does not say which ones")
     void shouldRefuse_forListWithoutScope() {
