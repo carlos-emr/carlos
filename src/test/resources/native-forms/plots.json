@@ -57,24 +57,6 @@
       "series": [{"points": [{"x": 4, "y": {"item": "first"}}, {"x": 5, "y": {"item": "first"}}]}],
       "answers": {"first": "30"},
       "places": [[null, [200, 280]]], "notDrawn": 1
-    },
-    {
-      "name": "a point whose condition does not hold belongs to another chart: the line passes it and nothing names it",
-      "series": [{"join": true, "points": [{"x": 0, "y": {"item": "first"}}, {"x": 5, "y": {"item": "second"}, "when": {"lt": [{"item": "second"}, 50]}}, {"x": 10, "y": {"item": "third"}, "when": {"answered": {"item": "third"}}}]}],
-      "answers": {"first": "0", "second": "60", "third": "25"},
-      "places": [[[100, 400], [300, 300]]], "notDrawn": 0
-    },
-    {
-      "name": "a condition without a value does not hold",
-      "series": [{"points": [{"x": 0, "y": {"item": "first"}, "when": {"lt": [{"item": "second"}, 50]}}, {"x": 5, "y": {"item": "first"}, "when": {"not": {"gt": [{"item": "second"}, 50]}}}]}],
-      "answers": {"first": "60"},
-      "places": [[null]], "notDrawn": 1
-    },
-    {
-      "name": "rows of a repeating group on two charts by their age",
-      "series": [{"points": {"from": {"rows": "visits"}, "x": {"item": "age"}, "y": {"item": "weight"}, "when": {"not": {"gt": [{"item": "age"}, 4]}}}}],
-      "answers": {"visits": [{"age": "2", "weight": "5"}, {"age": "8", "weight": "10"}, {"weight": "15"}, {"age": "4", "weight": "20"}]},
-      "places": [[[140, 380], null, [180, 320]]], "notDrawn": 1
     }
   ]
 }

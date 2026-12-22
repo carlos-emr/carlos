@@ -71,8 +71,8 @@ function sources({title, series}) {
     for (const {label, points} of series) {
         add(label);
         if (!Array.isArray(points)) found.push(points.from);
-        for (const {x, y, when, label: name} of Array.isArray(points) ? points : [points]) {
-            found.push(x, y, ...when === undefined ? [] : [when]);
+        for (const {x, y, label: name} of Array.isArray(points) ? points : [points]) {
+            found.push(x, y);
             add(name);
         }
     }
@@ -87,7 +87,7 @@ function recordedText(model, json, place) {
 
 /**
  * Every point of a plot: {series, at, words}, both null when it has no value. Without a place the chart does not cover it,
- * and the words are all that is left of it. A point whose condition does not hold belongs to another chart and is no point here.
+ * and the words are all that is left of it.
  */
 export function pointsOf(view, plot, place) {
     const {model} = view;
@@ -96,7 +96,7 @@ export function pointsOf(view, plot, place) {
         const {points} = series;
         const places = Array.isArray(points) ? points.map(point => [point, place])
             : (model.value(points.from, place) ?? []).map(row => [points, {...place, row: rowOf(row) ?? place.row, variables: {...place.variables, row}}]);
-        return places.filter(([{when}, where]) => model.holds(when, where)).map(([point, where]) => {
+        return places.map(([point, where]) => {
             const isLacking = [point.x, point.y].some(source => model.lack(source, where));
             const y = model.value(point.y, where);
             if (y === null && !recordedText(model, point.y, where)) return {series: index, isLacking, at: null, words: null};
