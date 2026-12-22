@@ -24,6 +24,7 @@ import {lookUp, openEmptyWindow, openWindow} from './lookup.js';
 import {say, show} from './messages.js';
 import {expression, isRecorded, NULL, textOf} from './model.js';
 import {canonicalAnswer, staleText} from './controls.js';
+import {EntryWindow} from './entries.js';
 import {known, Owner} from './view.js';
 
 /** Commands that every form has. Those marked true can also be used in a record that is only read. */
@@ -56,6 +57,8 @@ export class Commands {
     /** Help that stays open in a window of its own, by its step. */
     #beside = new Map();
     #events = new Map();
+    /** The open window for entries. */
+    #entries = null;
 
     constructor(data, model, view, session) {
         this.data = data;
@@ -90,14 +93,18 @@ export class Commands {
         throw new Error('Unknown command ' + name);
     }
 
-    #isUsable(command) {
+    /** Whether this user can use a command in this record. */
+    isUsable(command) {
         const definition = this.#definition(command);
+        const writes = (definition?.steps ?? []).map(({operation}) => operation).filter(operation => this.operations[operation]?.writes);
+        // An entry in the chart needs an editor, answers that can be trusted, and the privileges of this user for it.
+        if (writes.length && (!this.session.canWrite || writes.some(operation => this.data.denied?.includes(operation)))) return false;
         return !this.model.readOnly || (definition ? definition.readOnly === true : BUILT_IN[command.name ?? command]);
     }
 
     /** Whether a button of the command is there at all, when it can be pressed, and what that depends on. */
     offer(command, place) {
-        const isOffered = this.#isUsable(command);
+        const isOffered = this.isUsable(command);
         const name = command.name ?? command;
         const always = {isOffered, isEnabled: () => true, keys: []};
         if (Object.hasOwn(this.definitions, name)) return always;
@@ -173,7 +180,7 @@ export class Commands {
     }
 
     #runAll(commands, place, event) {
-        const usable = commands.filter(command => command !== undefined && this.#isUsable(command));
+        const usable = commands.filter(command => command !== undefined && this.isUsable(command));
         if (usable.length && event?.type === 'keydown') event.preventDefault();
         for (const command of usable) this.press(command, place, null);
         return usable.length > 0;
@@ -204,7 +211,7 @@ export class Commands {
         const isReference = value => typeof (value.result ?? value.derived ?? value.item) === 'string' && Object.keys(value).every(key => ['result', 'derived', 'item', 'field'].includes(key));
         const uses = value => typeof value === 'object' && value !== null &&
             (isReference(value) ? operations.some(name => this.model.operationsOf(value).has(name)) : Object.values(value).some(uses));
-        return this.#ofOpening.filter(command => this.#isUsable(command) && uses(this.#definition(command)?.steps));
+        return this.#ofOpening.filter(command => this.isUsable(command) && uses(this.#definition(command)?.steps));
     }
 
     /**
@@ -242,7 +249,7 @@ export class Commands {
     /** @return false when the command ended early */
     async execute(command, place) {
         const {name, with: given = {}} = typeof command === 'string' ? {name: command} : command;
-        if (!this.#isUsable(command)) return false;
+        if (!this.isUsable(command)) return false;
         const definition = this.#definition(command);
         if (!definition) return this.#builtIn(name, given, place);
         // All steps see the same day, that of the start.
@@ -253,14 +260,18 @@ export class Commands {
             if (type !== 'item') scope.variables[argument] = value === undefined ? null : this.model.value(value, {...place, moment});
             else if (value !== undefined) scope.items[argument] = this.#target(value, place);
         }
-        let isTold = false;
-        for (const step of definition.steps) {
+        return this.#run(definition.steps, scope);
+    }
+
+    async #run(steps, scope) {
+        for (const [index, step] of steps.entries()) {
             // A step under a condition that nobody knows is left out like one whose condition is false, but not silently.
-            if (this.model.lack(step.when, scope) && !isTold) {
-                isTold = true;
+            if (this.model.lack(step.when, scope) && !scope.isTold) {
+                scope.isTold = true;
                 await this.#tellLack(step.when, scope);
             }
-            if (this.model.holds(step.when, scope) && await STEPS[step.do].call(this, step, scope) === false) return false;
+            const rest = () => this.#run(steps.slice(index + 1), scope);
+            if (this.model.holds(step.when, scope) && await STEPS[step.do].call(this, step, scope, rest) === false) return false;
         }
         return true;
     }
@@ -478,23 +489,68 @@ export class Commands {
         return Object.fromEntries(Object.entries(given).map(([name, value]) => [name, wire(this.model.value(value, scope))]));
     }
 
-    async invoke({operation, input, as}, scope) {
-        const result = await this.session.invoke(operation, this.inputOf(operation, input, scope));
-        if (!result) return false;
-        if (as) scope.variables[as] = asVariable(result.rows);
-        return true;
+    /** @param rest what follows: an entry whose answer comes later, after another attempt, still needs it */
+    async invoke({operation, input, as}, scope, rest) {
+        const {session} = this;
+        const values = this.inputOf(operation, input, scope);
+        const take = ({rows}) => {
+            if (as) scope.variables[as] = asVariable(rows);
+        };
+        if (!this.operations[operation]?.writes) {
+            const result = await session.read(operation, values, {isAfterEntry: scope.hasEntered});
+            if (result) take(result);
+            return result !== null;
+        }
+        const {isDone, result} = await session.carryOut(operation, values, {later: later => {
+            scope.hasEntered = true;
+            take(later);
+            return rest();
+        }});
+        if (isDone) {
+            scope.hasEntered = true;
+            take(result);
+        }
+        return isDone;
+    }
+
+    /** Whether a window with entries that are not in the chart is open. */
+    get hasEntries() { return this.#entries?.isChanged === true; }
+
+    async enter(step, scope, rest) {
+        const {operation, as} = step;
+        const keep = values => {
+            scope.variables[as] = values;
+            scope.hasEntered ||= operation !== undefined;
+        };
+        const entries = this.#entries = new EntryWindow(step, this, scope, ({input, scope: inside}) =>
+            this.session.carryOut(operation, this.inputOf(operation, input, inside), {isInWindow: true, later: () => {
+                keep(inside.variables[as]);
+                return rest();
+            }}));
+        try {
+            const values = await entries.open();
+            if (values) keep(values);
+            return values !== null;
+        } finally {
+            this.#entries = null;
+        }
     }
 
     async open({link, saved, as}, scope) {
         const target = this.data.links?.[link];
+        const {id} = this.session.record;
+        // Before the first save an address that names the record cannot be there.
+        if (!id && saved) {
+            await inform(say('open.needsSave'));
+            return false;
+        }
         if (!target?.url) {
             await inform(say('open.unavailable'));
             return false;
         }
-        const {id} = this.session.record;
         const address = new URL(target.url, location.href);
         // An address that already has a formId is also good for a form that was never saved.
-        if (!id && (saved || target.record && !address.searchParams.has('formId'))) {
+        if (!id && target.record && !address.searchParams.has('formId')) {
             await inform(say('open.needsSave'));
             return false;
         }
@@ -611,12 +667,13 @@ const STEPS = {
     },
     choose(step, scope) { return this.choose(step, scope); },
     ask(step, scope) { return this.ask(step, scope); },
-    invoke(step, scope) { return this.invoke(step, scope); },
+    invoke(step, scope, rest) { return this.invoke(step, scope, rest); },
+    enter(step, scope, rest) { return this.enter(step, scope, rest); },
     open(step, scope) { return this.open(step, scope); },
     submit({submission}) { return this.session.save(submission); },
     exit() { return this.session.exit(); },
     async print({report, selection, pages, save}) {
-        return report === undefined ? this.printScreen({pages, save}) : this.session.printReport({report, selection, save});
+        return report === undefined ? this.printScreen({pages, save}) : this.session.printReport({report, selection, pages, save});
     },
     page({page}, scope) { return this.openPage(this.model.value(page, scope)); },
     focus({item}, scope) {

@@ -50,11 +50,15 @@ export const ENGLISH = Object.freeze({
     'answer.notCalculatedUnreadable': 'A stored answer that this result needs cannot be read. Answer that question to calculate it.',
     'answer.manual': 'Entered by hand',
     'answer.replaced': 'A recalculation replaced the value {value}.',
+    'answer.returned': 'Entered before, shown again',
+    'answer.returnedList': 'These earlier answers are shown again, because the question that they depend on is answered as before. Please check them: {list}',
     'answer.suggested': 'Suggested, not saved',
     'answer.suggestedResult': 'Made of suggested answers, not saved',
     'answer.confirm': 'Use this answer',
     'value.unavailable': 'Not available',
     'unavailable.hint': 'This answer cannot be shown here. Either this clinic has no place for it, or what is stored cannot be read. That is not the same as an unanswered question.',
+    'unreadable.hint': 'The stored text is damaged. It is shown above the form.',
+    'unreadable.title': 'What is stored for these questions is damaged and cannot be read. That does not mean that nothing was answered: {list}',
     'unavailable.title': 'These answers cannot be shown here. Either this clinic has no place for them, or what is stored cannot be read. That does not mean that nothing was answered: {list}',
     'value.stale': '{value} (not recalculated)',
     'value.unmarked': 'Highlighting not available',
@@ -135,6 +139,7 @@ export const ENGLISH = Object.freeze({
     'save.session': 'You have been signed out. Sign in again in another window. This window can no longer save: open the form again and enter there what is missing. What you typed stays readable here.',
     'save.signIn': 'Sign in',
     'save.retry': 'Try again',
+    'save.address': 'The form is saved, but this window has kept its old address. Do not reload it: open the form again from the chart instead.',
     'save.reopen': 'Your answers are saved. Do not save them again. This window no longer matches the saved form and cannot be used any further.',
     'save.reopenAction': 'Open the saved form',
     'save.lost': 'CARLOS no longer knows this window, so it can save nothing more. The answers below are not in the record. Copy them, open the form again and enter them there.',
@@ -177,6 +182,7 @@ export const ENGLISH = Object.freeze({
     'print.unshown': 'Recorded answers that are not shown above: {count}',
     'print.part': 'Only one page of this form is printed: {page}',
     'print.pages': 'Which pages?',
+    'print.none': 'Tick what is to be printed.',
     'print.current': 'This page',
     'print.all': 'All pages',
     'print.uncorrected': 'These answers have to be corrected before the form can be saved. You can print the form as it is.',
@@ -193,6 +199,7 @@ export const ENGLISH = Object.freeze({
     'print.refused': 'The report was not printed. The saved form is not affected.',
     'print.download': 'Download',
     'print.newWindow': 'Open in a new window',
+    'enter.leave': 'What you entered in this window is lost when you close it.',
     'dialog.ok': 'OK',
     'dialog.cancel': 'Cancel',
     'dialog.close': 'Close',
@@ -214,6 +221,10 @@ export const ENGLISH = Object.freeze({
     'invoke.retry': 'Try again',
     'invoke.loaded': 'The chart information is available now.',
     'invoke.unknown': 'CARLOS did not confirm this step, so it may have been carried out. Try again here: it is never carried out twice.',
+    'invoke.look': 'CARLOS did not confirm this step, so it may have been carried out. Look in the chart before you enter it again.',
+    'invoke.entered': 'The entry is saved. Do not enter it again.',
+    'invoke.older': 'The entry is saved. Do not enter it again. What this page shows is from before it.',
+    'invoke.notRead': 'The chart information could not be read again.',
     'invoke.done': 'CARLOS has confirmed this step.',
     'invoke.notDone': 'This step was not carried out.',
     'rows.remove': 'Remove this row and its answers?',
@@ -262,6 +273,9 @@ export function wording(message, textOf) {
     for (const [name, value] of Object.entries(message.with ?? {})) values[name] = textOf(value);
     return message.with ? fill(table[message.text], values) : table[message.text];
 }
+
+/** The same for words that take no values. */
+export const words = message => wording(message, () => { throw new Error('These words take no values'); });
 
 /** A value as people read it. Missing is an empty text. */
 export function show(value) {

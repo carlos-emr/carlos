@@ -9,6 +9,7 @@
  * Needs Playwright with Chromium. CARLOS, Tomcat and a database are not needed.
  */
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {after, afterEach, before, describe, it} = require('node:test');
@@ -18,6 +19,7 @@ const {pageData, start} = require('./server.js');
 const directory = name => path.join(__dirname, 'forms', name);
 /** The example that the guide for authors goes with. */
 const VISIT = path.join(__dirname, '../../src/test/resources/native-forms/samples/authoring/visit-check');
+const EPISODE = path.join(__dirname, '../../src/test/resources/native-forms/samples/authoring/episode-note');
 const EARLIER = {state: 'ok', rows: [{date: '2026-01-02', value: '30'}, {date: '2026-02-02', value: '55'}], message: null};
 const DRAG = {state: 'ok', rows: [{value: '3'}], message: null};
 const KITE = {results: {earlier: EARLIER, drag: DRAG}, types: {results: {earlier: {date: 'date'}, drag: {value: 'decimal'}}}};
@@ -40,14 +42,10 @@ after(async () => {
 afterEach(async () => {
     await context?.close();
     context = null;
-    backend.requests = [];
-    backend.queue = {};
-    backend.invoked = {};
-    backend.chart.clear();
-    backend.isSignedOut = false;
-    backend.isRenumbering = false;
-    backend.isForgetful = false;
+    const refused = backend.faults;
+    backend.reset();
     assert.deepEqual(faults ?? [], [], 'nothing may be reported in the console');
+    assert.deepEqual(refused, [], 'the page may send nothing that CARLOS refuses as wrong');
 });
 
 async function openData(data, {assets, viewport = {width: 1200, height: 900}} = {}) {
@@ -76,7 +74,10 @@ const answer = async (page, name) => {
 };
 const state = page => page.locator('.nf-state');
 const waitForState = (page, text) => page.waitForFunction(wanted => document.querySelector('.nf-state')?.textContent.includes(wanted), text);
-const saved = page => waitForState(page, 'Saved at');
+const saved = page => waitForState(page, 'Saved at').catch(error => {
+    // What CARLOS would have refused says more than that nothing was saved.
+    throw backend.faults.length ? new Error('Not saved: ' + backend.faults.join('; '), {cause: error}) : error;
+});
 const fill = async (page, answers) => { for (const [item, text] of Object.entries(answers)) await field(page, item).fill(text); };
 /** Enters several answers in one moment, so that nothing that runs on a timer can come between them. */
 const fillAtOnce = (page, answers) => page.evaluate(all => {
@@ -203,6 +204,71 @@ describe('questions and controls', () => {
         await fill(page, {startTime: '25:00'});
         await field(page, 'startTime').blur();
         assert.notEqual(await errorOf(page, 'startTime'), null);
+    });
+
+    it('has one answer behind a question and its editable mirror, whichever of them is used', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        const [{items}] = data.layout.pages;
+        items.push(...['line1', 'remark', 'tail'].flatMap(item => [{kind: 'field', item}, {kind: 'mirror', item, editable: true}]));
+        const page = await openData(data, {assets: directory('kite-club')});
+        const places = item => page.locator(`#native-form .nf-page`).first().locator(`:is(input, textarea)[data-item="${item}"]`);
+        const values = item => places(item).evaluateAll(all => all.map(input => input.type === 'checkbox' ? input.checked : input.value));
+        for (const item of ['line1', 'remark']) {
+            const count = await places(item).count();
+            assert.ok(count >= 2, item);
+            for (let index = 0; index < count; index++) {
+                await places(item).nth(index).fill('FAKE ' + index);
+                assert.deepEqual(await values(item), Array(count).fill('FAKE ' + index), item);
+            }
+        }
+        const count = await places('tail').count();
+        for (const [index, isTicked] of [[count - 1, true], [0, false], [count - 1, true]]) {
+            await places('tail').nth(index).setChecked(isTicked);
+            assert.deepEqual(await values('tail'), Array(count).fill(isTicked));
+        }
+        await button(page, 'Save').click();
+        await saved(page);
+        const [{set}] = backend.bodies('nativeSave');
+        const last = async item => 'FAKE ' + (await places(item).count() - 1);
+        assert.deepEqual([set.line1, set.remark, set.tail], [await last('line1'), await last('remark'), true]);
+    });
+
+    it('gives back what a condition cleared, also what was typed and is no answer yet', async () => {
+        const data = pageData(directory('river-walk'), {answers: {values: {wet: ['VALUE', 'true'], guide: ['VALUE', 'FAKE A']}, rows: {}}});
+        data.behaviour.dependencies = [{items: ['guide', 'hours', 'startTime'], when: {item: 'wet'}, effect: 'enable', otherwise: 'clear'}];
+        const page = await openData(data, {assets: directory('river-walk')});
+        const values = () => Promise.all(['guide', 'hours', 'startTime'].map(item => field(page, item).inputValue()));
+        await fill(page, {guide: 'FAKE typed', hours: '1.5', startTime: '99:99'});
+        await field(page, 'startTime').blur();
+        await page.getByRole('radio', {name: 'No', exact: true}).check();
+        await eventually(async () => assert.deepEqual(await values(), ['', '', '']));
+        assert.equal(await field(page, 'startTime').getAttribute('aria-invalid'), null);
+        assert.equal(await page.locator('.nf-error').count(), 0);
+        await page.getByRole('radio', {name: 'Yes', exact: true}).check();
+        await eventually(async () => assert.deepEqual(await values(), ['FAKE typed', '1.5', '99:99']));
+        assert.equal(await field(page, 'startTime').getAttribute('aria-invalid'), 'true', 'it is still no time');
+        assert.equal(await page.locator('.nf-error').count(), 1);
+        // A tick that is set again by mistake must not bring old answers unnoticed.
+        const told = page.locator('[data-notice=returned]');
+        assert.match(await told.textContent(), /These earlier answers are shown again.*: .+; .+; .+/);
+        assert.equal(await page.locator('.nf-returned', {hasText: 'Entered before, shown again'}).count(), 3);
+        await fill(page, {startTime: '08:30'});
+        await eventually(async () => assert.equal(await page.locator('.nf-returned').count(), 2, 'this one is a new answer'));
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual([await told.count(), await page.locator('.nf-returned').count()], [0, 0]);
+    });
+
+    it('keeps the line breaks of a stored answer to a question of one line', async () => {
+        const stored = 'FAKE A\rB\nC\r\nD';
+        const page = await openWalk({answers: {values: {guide: ['VALUE', stored]}, rows: {}}});
+        const box = field(page, 'guide');
+        assert.deepEqual(await box.evaluate(input => [input.tagName, input.value]), ['TEXTAREA', 'FAKE A\nB\nC\nD']);
+        await box.press('Control+End');
+        await box.press('x');
+        assert.equal(await state(page).textContent(), 'Unsaved changes');
+        await box.press('Backspace');
+        await eventually(async () => assert.equal(await state(page).textContent(), ''));
     });
 
     it('follows conditions, choices, mirrored answers and copies', async () => {
@@ -716,6 +782,67 @@ describe('commands of a package', () => {
         await page.close();
     });
 
+    it('has the chart window refresh its lists after a save, and of the saves in time after the first one', async () => {
+        const data = pageData(directory('kite-club'), KITE);
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        const page = await openData(data, {assets: directory('kite-club')});
+        const calls = () => page.evaluate(() => window.calls);
+        await page.evaluate(() => {
+            window.calls = [];
+            window.refreshEncounterForms = (own, patient, onFailure) => {
+                window.calls.push([own === window, patient]);
+                window.failLater = onFailure;
+                return window.outcome;
+            };
+        });
+        const outdated = page.locator('[data-notice=chart-window]');
+        await fill(page, {line1: 'FAKE one'});
+        await saved(page);
+        assert.deepEqual(await calls(), [[true, '1']], 'the first save made the record');
+        await fill(page, {line1: 'FAKE two'});
+        await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 2), 5000);
+        await saved(page);
+        assert.equal((await calls()).length, 1, 'not every few seconds');
+        await fill(page, {line1: 'FAKE three'});
+        await button(page, 'Save').click();
+        await eventually(async () => assert.equal((await calls()).length, 2));
+        assert.equal(await outdated.count(), 0);
+        await page.evaluate(() => window.failLater());
+        await outdated.waitFor();
+        await outdated.getByRole('button').click();
+        await page.evaluate(() => { window.outcome = false; });
+        await fill(page, {line1: 'FAKE four'});
+        await button(page, 'Save').click();
+        await outdated.waitFor();
+    });
+
+    it('tells a page of another site nothing about the form, and leaves it no way back to it', async () => {
+        const other = await start();
+        try {
+            const data = pageData(directory('kite-club'), {...KITE, links: {away: {url: other.origin + '/carlos/lookup'}, own: {url: '/carlos/lookup'}}});
+            for (const command of ['away', 'own']) {
+                data.behaviour.links[command] = {to: 'specialist.lookup'};
+                data.behaviour.commands[command] = {steps: [{do: 'open', link: command}, {do: 'alert', message: 'FAKE opened'}]};
+                data.layout.pages[0].items.push({kind: 'button', command, label: command});
+            }
+            const page = await openData(data, {assets: directory('kite-club')});
+            const seen = [];
+            for (const command of ['away', 'own']) {
+                const popup = page.context().waitForEvent('page');
+                await button(page, command).click();
+                const opened = await popup;
+                await opened.waitForLoadState();
+                seen.push(await opened.evaluate(() => [window.opener !== null, document.referrer !== '']));
+                await dialog(page).getByText('FAKE opened').waitFor();
+                await answer(page, 'OK');
+                await opened.close();
+            }
+            assert.deepEqual(seen, [[false, false], [true, true]]);
+        } finally {
+            await other.stop();
+        }
+    });
+
     it('opens the window of a record with the number of its last save, and not before there is one', async () => {
         const url = '/carlos/lookup?name=FAKE%20a%26b';
         const links = {ofRecord: {url, record: true}, alsoWithout: {url: url + '&formId=0', record: true}, plain: {url: url + '&formId=0'}};
@@ -834,6 +961,472 @@ const lost = async (carryOut, body, response) => {
     setTimeout(() => response.destroy(), 20);
 };
 
+describe('a record that is made together with something else in the chart', () => {
+    const openEpisode = more => openData(pageData(EPISODE, {results: {episodes: {state: 'ok', rows: [], message: null}}, ...more}));
+
+    it('has the answers and the addresses of its save at once', async () => {
+        const page = await openEpisode();
+        backend.next('nativeSave', async carryOut => {
+            const [status, reply] = await carryOut();
+            return [status, {...reply, assigned: {episode: ['VALUE', '17']}, links: {bill: {url: '/carlos/lookup?claimReport=' + reply.record.id}}}];
+        });
+        await fill(page, {note: 'FAKE note'});
+        const popup = page.waitForEvent('popup');
+        await button(page, 'FAKE save and bill').click();
+        const other = await popup;
+        await other.waitForLoadState();
+        assert.equal(new URL(other.url()).searchParams.get('claimReport'), '501');
+        await other.close();
+        assert.equal(await field(page, 'episode').textContent(), '17');
+        await saved(page);
+        // Nothing is left to be saved, so the second press goes on without another version.
+        const again = page.waitForEvent('popup');
+        await button(page, 'FAKE save and bill').click();
+        await again;
+        assert.equal(backend.bodies('nativeSave').length, 1);
+        await fill(page, {note: 'FAKE more'});
+        await button(page, 'Save').click();
+        await eventually(() => assert.equal(backend.bodies('nativeSave').length, 2));
+        assert.deepEqual(backend.bodies('nativeSave')[1].set, {note: 'FAKE more'});
+    });
+
+    it('says before the first save that it has no address yet', async () => {
+        const data = pageData(EPISODE);
+        assert.deepEqual(data.links, {});
+        data.behaviour.commands.bill = {steps: [{do: 'open', link: 'bill', saved: true}]};
+        data.layout.pages[0].items.push({kind: 'button', command: 'bill', label: 'FAKE bill'});
+        const page = await openData(data);
+        await button(page, 'FAKE bill').click();
+        await dialog(page).getByText('Save the form first.').waitFor();
+        await answer(page, 'OK');
+    });
+
+    it('offers no entry in the chart in a record that is only read, or to a user who may not make it', async () => {
+        const open = {results: {episodes: {state: 'ok', rows: [{id: '17'}], message: null}}, types: {results: {episodes: {id: 'text'}}}};
+        const entry = page => page.getByRole('button', {name: 'FAKE add entry', includeHidden: true});
+        for (const [more, isOffered] of [[{}, true], [{denied: []}, true], [{denied: ['other']}, true], [{denied: ['addEntry']}, false],
+            [{record: {id: '7', isNew: false, isReadOnly: true}}, false]]) {
+            const page = await openEpisode({...open, ...more});
+            assert.equal(await entry(page).isVisible(), isOffered, JSON.stringify(more));
+            await page.context().close();
+        }
+        // Also when a save has ended the work on the record.
+        const page = await openEpisode(open);
+        backend.next('nativeSave', async carryOut => {
+            const [status, reply] = await carryOut();
+            return [status, {...reply, record: {...reply.record, isReadOnly: true}, token: null, notices: [{severity: 'warning', text: 'FAKE read this'}]}];
+        });
+        await fill(page, {note: 'FAKE note'});
+        await button(page, 'Save').click();
+        await notice(page, 'FAKE read this').waitFor();
+        await eventually(async () => assert.equal(await entry(page).isVisible(), false));
+        // And after an error in the middle of an edit: what the page shows may differ from what an entry would take.
+        const faulty = await openEpisode(open);
+        await faulty.evaluate(() => {
+            const {classList} = document.querySelector('.nf-state');
+            classList.toggle = () => { delete classList.toggle; throw new Error('FAKE fault'); };
+        });
+        await fill(faulty, {note: 'FAKE note'});
+        await faulty.getByRole('alert').getByText(/The form stopped because of an error.*FAKE fault/).waitFor();
+        assert.equal(await entry(faulty).isVisible(), false);
+        assert.equal(backend.bodies('nativeInvoke').length, 0);
+        assert.ok(faults.length > 0 && faults.every(text => text.includes('FAKE fault')), faults.join('; '));
+        faults = [];
+    });
+});
+
+describe('leaving the form with the browser', () => {
+    /** The form after another page of CARLOS, so that there is a way back. */
+    const openAfter = async mode => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.lifecycle.autosave = {mode, seconds: 60};
+        data.questions.summary.maxLength = 100000;
+        const page = await openData(data);
+        const address = page.url();
+        await page.goto(server.origin + '/carlos/lookup');
+        await page.goto(address);
+        await page.waitForSelector('#native-form[data-state="open"]');
+        return page;
+    };
+    const isAway = page => page.url().endsWith('/carlos/lookup');
+    const WAYS = {back: page => page.evaluate(() => { setTimeout(() => history.back()); }), close: page => page.close({runBeforeUnload: true}),
+        reload: page => page.evaluate(() => { setTimeout(() => location.reload()); })};
+    /** Leaves in one way. @return whether the browser asked */
+    const leave = async (page, way, isSure) => {
+        let guard;
+        const come = page.waitForEvent('dialog', {timeout: 3000}).then(dialog => { guard = dialog; });
+        await WAYS[way](page);
+        await come.catch(() => {});
+        assert.equal(guard?.type() ?? 'beforeunload', 'beforeunload');
+        await (isSure ? guard?.accept() : guard?.dismiss());
+        // Chromium ignores another way out while it still deals with the answer to this one.
+        if (guard && !isSure) await page.waitForTimeout(200);
+        return guard !== undefined;
+    };
+    const asksAlways = async page => { for (const way of Object.keys(WAYS)) assert.equal(await leave(page, way, false), true, way); };
+
+    for (const mode of ['draft', 'off']) {
+        it(`asks while an answer is not saved, also after another page of the form was opened, drafts ${mode}`, async () => {
+            const page = await openAfter(mode);
+            await fill(page, {guide: 'FAKE guide'});
+            await asksAlways(page);
+            await page.getByRole('tab', {name: 'Notes'}).click();
+            await asksAlways(page);
+            await page.getByRole('tab', {name: 'Walk', exact: true}).click();
+            assert.equal(await field(page, 'guide').inputValue(), 'FAKE guide');
+        });
+
+        it(`asks while a text is no answer yet, drafts ${mode}`, async () => {
+            const page = await openAfter(mode);
+            await field(page, 'walkDate').pressSequentially('14/0');
+            await asksAlways(page);
+            assert.equal(await field(page, 'walkDate').inputValue(), '14/0');
+        });
+
+        for (const [what, text] of [['', 'FAKE guide'], [' that would only make the record', null]]) it(`asks while a save${what} is running, and no longer after it, drafts ${mode}`, async () => {
+            const page = await openAfter(mode);
+            if (text) await fill(page, {guide: text});
+            let release;
+            const held = new Promise(resolve => { release = resolve; });
+            backend.next('nativeSave', async carryOut => { await held; return carryOut(); });
+            await button(page, 'Save').click();
+            await waitForState(page, 'Saving');
+            await asksAlways(page);
+            release();
+            await saved(page);
+            assert.equal(backend.bodies('nativeSave').length, 1);
+            assert.equal(await leave(page, 'back', true), false);
+            await eventually(() => assert.equal(isAway(page), true));
+        });
+    }
+
+    it('asks nothing when nothing is lost', async () => {
+        const page = await openAfter('off');
+        await fill(page, {guide: 'FAKE guide'});
+        await fill(page, {guide: ''});
+        assert.equal(await leave(page, 'back', false), false);
+        await eventually(() => assert.equal(isAway(page), true));
+    });
+
+    it('offers the answers again to somebody who left all the same, with the last ones that were typed', async () => {
+        const page = await openAfter('draft');
+        const address = page.url();
+        await fill(page, {guide: 'FAKE guide'});
+        await field(page, 'guide').press('End');
+        await field(page, 'guide').pressSequentially(' two');
+        assert.equal(await leave(page, 'back', true), true);
+        await eventually(() => assert.equal(isAway(page), true));
+        await eventually(() => assert.equal(backend.bodies('nativeDraft').at(-1)?.set.guide, 'FAKE guide two'));
+        await page.goto(address);
+        await page.locator('.nf-notice', {hasText: 'unsaved answers from'}).getByRole('button', {name: 'Use them'}).click();
+        await eventualValue(page, 'guide', 'FAKE guide two');
+    });
+
+    it('keeps also a long text when the clinician looks at another window', async () => {
+        const page = await openAfter('draft');
+        // More than a browser sends for a page that is being closed.
+        const text = 'FAKE word '.repeat(7000).trim();
+        await page.getByRole('tab', {name: 'Notes'}).click();
+        await fill(page, {summary: text});
+        await page.evaluate(() => {
+            Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true});
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        await waitForState(page, 'kept privately');
+        assert.equal(backend.bodies('nativeDraft')[0].set.summary, text);
+    });
+});
+
+describe('words in the language of the reader', () => {
+    const openFrench = change => {
+        const data = pageData(VISIT);
+        data.messages = JSON.parse(fs.readFileSync(path.join(VISIT, 'locale/fr.json'), 'utf8')).messages;
+        data.form.language = 'fr';
+        change?.(data);
+        return openData(data);
+    };
+
+    it('come from the messages for options, the empty choice, a tooltip and a suggestion, and the answer stays its code', async () => {
+        const page = await openFrench(({layout}) => {
+            layout.navigation = {...layout.navigation, show: 'all'};
+            layout.controls.comments = {...layout.controls.comments, suggestions: [{label: {text: 'byLetter'}, value: 'FAKE literal'}]};
+            layout.pages.at(-1).items.push({kind: 'element', tag: 'p', attributes: {'aria-label': {text: 'byTelephone'}}, items: [{kind: 'mirror', item: 'contactMethod'}]});
+        });
+        const method = field(page, 'contactMethod');
+        assert.deepEqual((await method.locator('option').allTextContents()).slice(0, 3), ['Aucun choix', 'Téléphone', 'Lettre']);
+        assert.equal(await page.locator('label[title="Le jour où le patient a été vu"]').count(), 1);
+        await method.selectOption('Téléphone');
+        assert.equal(await method.inputValue(), 'phone');
+        const copy = page.locator('p[aria-label="Téléphone"] [data-item="contactMethod"]');
+        assert.equal(await copy.evaluate(node => node.selectedOptions?.[0].textContent ?? node.textContent), 'Téléphone');
+        await field(page, 'comments').click();
+        await page.getByRole('option', {name: 'Lettre', exact: true}).last().click();
+        await eventualValue(page, 'comments', 'FAKE literal');
+        assert.doesNotMatch(await page.locator('#native-form').textContent(), /object Object/);
+    });
+});
+
+describe('a window for entries', () => {
+    const ok = (...rows) => ({state: 'ok', rows, message: null});
+    const LISTS = {episodes: ok({id: '17'}), entries: ok({dateText: 'FAKE 1 June', status: 'given'}),
+        colleagues: ok({number: '101', formattedName: 'FAKE-Fern, Ann'}, {number: '102', formattedName: 'FAKE-Moss, Bo'})};
+    const start = async (change = () => {}, more = {}) => {
+        const data = pageData(EPISODE, {facts: {'provider.number': '102'}, types: {facts: {today: 'date', 'provider.number': 'text'}}, ...more, results: {...LISTS, ...more.results}});
+        change(data);
+        return openData(data);
+    };
+    const opened = async (change, more) => {
+        const page = await start(change, more);
+        await button(page, 'FAKE add entry').click();
+        await dialog(page).waitFor();
+        return page;
+    };
+    const enter = page => dialog(page).last().getByRole('button', {name: 'FAKE save entry', exact: true}).click();
+    const entry = (page, name, role = 'textbox') => dialog(page).first().getByRole(role, {name, exact: true});
+    const writes = () => backend.bodies('nativeInvoke').filter(({operation}) => operation === 'addEntry');
+    const status = page => dialog(page).first().locator('.nf-entry-status');
+    const gone = page => eventually(async () => assert.equal(await dialog(page).count(), 0));
+    const wrong = (page, name, role) => entry(page, name, role).evaluate(input => input.getAttribute('aria-invalid') === 'true'
+        ? input.getAttribute('aria-describedby').split(' ').map(id => document.getElementById(id)).filter(node => node.getAttribute('role') === 'alert').map(node => node.textContent).join() : null);
+
+    it('enters what is offered in the chart, reads the list again and leaves the record alone', async () => {
+        const page = await opened();
+        assert.equal(await dialog(page).getByRole('heading').textContent(), 'FAKE entry');
+        assert.equal(await entry(page, 'FAKE done', 'radio').isChecked(), true);
+        assert.equal(await entry(page, 'FAKE date').inputValue(), '2026-06-15');
+        const provider = entry(page, 'FAKE provider', 'combobox');
+        assert.deepEqual(await provider.locator('option').allTextContents(), ['', 'FAKE-Fern, Ann', 'FAKE-Moss, Bo', 'FAKE other person']);
+        assert.equal(await provider.locator('option:checked').textContent(), 'FAKE-Moss, Bo');
+        const name = entry(page, 'FAKE name');
+        assert.equal(await name.count(), 0);
+        await provider.selectOption('FAKE other person');
+        await name.fill(' FAKE Person ');
+        await provider.selectOption('FAKE-Fern, Ann');
+        assert.equal(await name.count(), 0);
+        await provider.selectOption('FAKE other person');
+        assert.equal(await name.inputValue(), ' FAKE Person ', 'a changed mind costs nothing');
+        await provider.selectOption('FAKE-Fern, Ann');
+        await entry(page, 'FAKE amount').fill('1.50');
+        await dialog(page).getByLabel('FAKE last one').check();
+        backend.invoked.entries = ok({dateText: 'FAKE 15 June', status: 'given'});
+        await enter(page);
+        await gone(page);
+        await page.getByText('FAKE 15 June').waitFor();
+        await notice(page, 'CARLOS has confirmed this step').waitFor();
+        const [{input}] = writes();
+        assert.deepEqual(input, {status: 'given', date: '2026-06-15', provider: '101', never: true, 'extension.episodeId': '17', 'extension.amount': '1.50'});
+        assert.equal(await state(page).textContent(), '');
+        assert.equal(await page.evaluate(() => document.activeElement.textContent), 'FAKE add entry');
+        // The next window knows nothing of the one before.
+        await button(page, 'FAKE add entry').click();
+        assert.equal(await entry(page, 'FAKE amount').inputValue(), '');
+        await provider.selectOption('FAKE other person');
+        await name.fill(' FAKE Person ');
+        await enter(page);
+        await gone(page);
+        assert.deepEqual([writes()[1].input.provider, writes()[1].input['extension.providerName']], ['-1', 'FAKE Person']);
+        assert.equal(backend.chart.size, 2);
+        assert.deepEqual([backend.bodies('nativeSave').length, backend.bodies('nativeDraft').length], [0, 0]);
+    });
+
+    it('ties every error to its field and sends nothing until all of them are gone', async () => {
+        const page = await opened();
+        const provider = entry(page, 'FAKE provider', 'combobox');
+        await entry(page, 'FAKE date').fill('2026-13-01');
+        assert.equal(await wrong(page, 'FAKE date'), null, 'not while somebody is typing');
+        await entry(page, 'FAKE date').press('Tab');
+        await provider.selectOption('');
+        assert.equal(await wrong(page, 'FAKE date'), 'Enter a valid date as YYYY-MM-DD.');
+        assert.equal(await wrong(page, 'FAKE provider', 'combobox'), 'Answer this question.');
+        await provider.selectOption('FAKE other person');
+        await entry(page, 'FAKE amount').fill('1,5');
+        await enter(page);
+        assert.equal(await wrong(page, 'FAKE name'), 'Answer this question.');
+        assert.equal(await wrong(page, 'FAKE amount'), 'Enter a number, with a point for decimals.');
+        assert.equal(await entry(page, 'FAKE date').evaluate(input => input === document.activeElement), true, 'the first one');
+        await entry(page, 'FAKE date').fill('2026-06-01');
+        assert.equal(await wrong(page, 'FAKE date'), null, 'gone with the last key');
+        await entry(page, 'FAKE amount').fill('');
+        await entry(page, 'FAKE name').fill('é'.repeat(61));
+        await enter(page);
+        assert.equal(await wrong(page, 'FAKE name'), 'This answer has 61 characters. At most 60 can be saved.');
+        assert.equal(await wrong(page, 'FAKE amount'), null);
+        assert.equal(writes().length, 0);
+        await provider.selectOption('FAKE-Fern, Ann');
+        await enter(page);
+        await gone(page);
+        assert.deepEqual(writes()[0].input, {status: 'given', date: '2026-06-01', provider: '101', never: false, 'extension.episodeId': '17', 'extension.amount': null});
+    });
+
+    it('asks before entries are lost, whichever way the window is left, and otherwise does not', async () => {
+        const page = await opened();
+        await page.keyboard.press('Escape');
+        await gone(page);
+        await button(page, 'FAKE add entry').click();
+        await answer(page, 'Cancel');
+        await button(page, 'FAKE add entry').click();
+        await entry(page, 'FAKE amount').fill('5');
+        for (const leave of [() => page.keyboard.press('Escape'), () => page.keyboard.press('Escape'), () => dialog(page).getByRole('button', {name: 'Cancel', exact: true}).click(),
+            () => dialog(page).evaluate(box => { if (box.requestClose) box.requestClose(); else box.close(); }), () => dialog(page).evaluate(box => box.close())]) {
+            await leave();
+            await dialog(page).last().getByText('What you entered in this window is lost').waitFor();
+            await answer(page, 'Stay');
+            assert.equal(await dialog(page).count(), 1);
+            assert.equal(await entry(page, 'FAKE amount').inputValue(), '5');
+        }
+        let asked = false;
+        page.once('dialog', async guard => { asked = guard.type() === 'beforeunload'; await guard.dismiss(); });
+        await page.close({runBeforeUnload: true});
+        await eventually(async () => assert.equal(asked, true));
+        await page.keyboard.press('Escape');
+        await answer(page, 'Close');
+        await gone(page);
+        assert.equal(backend.requests.length, 0);
+    });
+
+    it('keeps the focus inside, starts at the first field and does not enter anything by a key in a field', async () => {
+        const page = await opened();
+        const isInside = () => page.evaluate(() => document.activeElement === document.body || document.querySelector('dialog[open]').contains(document.activeElement));
+        assert.equal(await entry(page, 'FAKE done', 'radio').evaluate(input => input === document.activeElement), true);
+        for (let index = 0; index < 12; index++) {
+            await page.keyboard.press('Tab');
+            assert.equal(await isInside(), true);
+        }
+        await entry(page, 'FAKE amount').press('Enter');
+        await entry(page, 'FAKE date').press('Enter');
+        assert.equal(await dialog(page).count(), 1);
+        assert.equal(backend.requests.length, 0);
+        await dialog(page).getByRole('button', {name: 'Choose a date: FAKE date'}).click();
+        await dialog(page).last().getByRole('button', {name: /June 9, 2026/}).click();
+        assert.equal(await entry(page, 'FAKE date').inputValue(), '2026-06-09');
+    });
+
+    it('stays open with everything in it when CARLOS refuses, and makes another request of the corrected one', async () => {
+        const page = await opened();
+        await entry(page, 'FAKE amount').fill('5');
+        backend.next('nativeInvoke', () => [422, {error: {code: 'check', message: 'FAKE The date is in the future.', items: []}}]);
+        await enter(page);
+        await eventually(async () => assert.equal(await status(page).textContent(), 'The entry was not saved. FAKE The date is in the future.'));
+        assert.equal(await status(page).getAttribute('role'), 'alert');
+        assert.equal(await entry(page, 'FAKE amount').isEnabled(), true);
+        assert.equal(await entry(page, 'FAKE amount').inputValue(), '5');
+        await entry(page, 'FAKE date').fill('2026-06-02');
+        await enter(page);
+        await gone(page);
+        const [first, second] = writes();
+        assert.notEqual(first.receipt, second.receipt);
+        assert.deepEqual([backend.chart.size, second.input.date], [1, '2026-06-02']);
+        assert.equal(await notice(page, 'The entry was not saved').count(), 0);
+    });
+
+    it('repeats only the same request after a lost answer, and locks what was entered', async () => {
+        const page = await opened();
+        await entry(page, 'FAKE amount').fill('5');
+        backend.next('nativeInvoke', lost, lost, lost, lost);
+        await enter(page);
+        await eventually(async () => assert.match(await status(page).textContent(), /did not confirm this step/), 6000);
+        assert.deepEqual(await dialog(page).locator('.nf-entries :is(input, select, button)').evaluateAll(all => all.filter(({disabled}) => !disabled).length), 0);
+        assert.equal(await dialog(page).getByRole('button', {name: 'FAKE save entry'}).count(), 0);
+        await dialog(page).getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.equal(writes().length, 4), 6000);
+        await eventually(async () => assert.match(await status(page).textContent(), /did not confirm this step/), 6000);
+        await dialog(page).getByRole('button', {name: 'Try again'}).click();
+        await gone(page);
+        assert.equal(writes().length, 5);
+        for (const body of writes()) assert.deepEqual(body, writes()[0]);
+        assert.equal(backend.chart.size, 1);
+        assert.equal(await notice(page, 'did not confirm').count(), 0);
+        assert.equal(backend.bodies('nativeInvoke').at(-1).operation, 'entries');
+    });
+
+    it('goes on with the steps after it when the entry is confirmed only after the window was closed', async () => {
+        const page = await opened();
+        await entry(page, 'FAKE amount').fill('5');
+        backend.next('nativeInvoke', lost, lost);
+        await enter(page);
+        await eventually(async () => assert.match(await status(page).textContent(), /did not confirm this step/), 6000);
+        await dialog(page).getByRole('button', {name: 'Close', exact: true}).click();
+        await gone(page);
+        backend.invoked.entries = ok({dateText: 'FAKE 15 June', status: 'given'});
+        await notice(page, 'did not confirm this step').getByRole('button', {name: 'Try again'}).click();
+        await page.getByText('FAKE 15 June').waitFor();
+        assert.equal(await notice(page, 'did not confirm').count(), 0);
+        assert.equal(backend.chart.size, 1);
+    });
+
+    it('says that the entry is saved when only the list after it could not be read', async () => {
+        const page = await opened();
+        backend.next('nativeInvoke', carryOut => carryOut(), () => [200, {state: 'failed', rows: [], message: null}]);
+        await enter(page);
+        await gone(page);
+        const told = notice(page, 'The entry is saved. Do not enter it again.');
+        await told.waitFor();
+        assert.doesNotMatch(await told.textContent(), /Nothing was changed/);
+        assert.equal(await page.getByText('FAKE 1 June').count(), 1, 'the list of before');
+        backend.invoked.entries = ok({dateText: 'FAKE 15 June', status: 'given'});
+        await told.getByRole('button', {name: 'Try again'}).click();
+        await page.getByText('FAKE 15 June').waitFor();
+        assert.equal(backend.chart.size, 1);
+    });
+
+    it('makes one entry of a double click, and asks when the page is left while it is being made', async () => {
+        const page = await opened();
+        let release;
+        const held = new Promise(resolve => { release = resolve; });
+        backend.next('nativeInvoke', async carryOut => { await held; return carryOut(); });
+        await dialog(page).getByRole('button', {name: 'FAKE save entry'}).dblclick();
+        await page.keyboard.press('Escape');
+        await eventually(async () => assert.equal(await status(page).textContent(), 'Saving…'));
+        assert.equal(await dialog(page).count(), 1);
+        const asked = page.waitForEvent('dialog');
+        await page.close({runBeforeUnload: true});
+        await (await asked).dismiss();
+        release();
+        await gone(page);
+        assert.equal(writes().length, 1);
+    });
+
+    it('says after the end of the session to look in the chart, and keeps the entries readable', async () => {
+        const page = await opened();
+        await entry(page, 'FAKE amount').fill('5');
+        backend.isSignedOut = true;
+        await enter(page);
+        await eventually(async () => assert.match(await status(page).textContent(), /Look in the chart before you enter it again. You have been signed out/));
+        assert.equal(await dialog(page).getByRole('button', {name: 'Try again'}).count(), 0);
+        assert.equal(await entry(page, 'FAKE amount').inputValue(), '5');
+        await dialog(page).getByRole('button', {name: 'Close', exact: true}).click();
+        await answer(page, 'Close');
+        await gone(page);
+        assert.equal(backend.chart.size, 0);
+    });
+
+    it('says which list could not be read and still offers the other choices', async () => {
+        const page = await opened(() => {}, {results: {colleagues: {state: 'failed', rows: [], message: null}}});
+        const provider = entry(page, 'FAKE provider', 'combobox');
+        assert.deepEqual(await provider.locator('option').allTextContents(), ['', 'FAKE other person']);
+        assert.equal(await provider.inputValue(), '', 'the provider of the session is not in the list, so nobody is chosen');
+        const about = await provider.evaluate(input => input.getAttribute('aria-describedby').split(' ').map(id => document.getElementById(id).textContent).join(' '));
+        assert.match(about, /Chart information that this step needs is not available/);
+        await enter(page);
+        assert.equal(await wrong(page, 'FAKE provider', 'combobox'), 'Answer this question.');
+    });
+
+    it('hands its entries to the next steps when it has no operation', async () => {
+        const page = await opened(({behaviour: {commands: {addEntry: {steps}}}}) => {
+            const [step] = steps;
+            delete step.operation;
+            delete step.input;
+            delete step.accept;
+            steps.splice(1, 1, {do: 'assign', assign: [{item: 'note', value: {join: [' ', {var: 'entry', field: 'status'}, {text: {var: 'entry', field: 'date'}}, {var: 'entry', field: 'providerName'}]}}]});
+        });
+        await entry(page, 'FAKE refused', 'radio').check();
+        await entry(page, 'FAKE amount').press('Enter');
+        await gone(page);
+        await eventualValue(page, 'note', 'refused 2026-06-15');
+        assert.equal(backend.requests.length, 0);
+    });
+});
+
 describe('an entry in the chart outside a save', () => {
     const openEntry = async () => {
         const data = pageData(directory('kite-club'), KITE);
@@ -845,7 +1438,7 @@ describe('an entry in the chart outside a save', () => {
         return page;
     };
     const enter = page => button(page, 'Enter the wind').click();
-    const values = () => [...backend.chart.values()].map(({value}) => value);
+    const values = () => [...backend.chart.values()].map(({input}) => input.value);
 
     it('is repeated with the same receipt until its answer is certain, so that it is never made twice', async () => {
         const page = await openEntry();
@@ -988,6 +1581,80 @@ describe('saving', () => {
         assert.equal([...backend.forms.values()].at(-1).revision, 1, 'saved once');
     });
 
+    const record = {id: '501', isNew: false};
+    for (const [name, wrong] of Object.entries({
+        'nothing': {}, 'no record': {record: null, token: 'token-1'}, 'a record without a number': {record: {id: null}, token: 'token-1'}, 'the record 0': {record: {id: '0'}, token: 'token-1'},
+        'markup': {record: {id: '<b>501</b>'}, token: 'token-1'}, 'a number of another type': {record: {id: 501}, token: 'token-1'}, 'no word about the editor': {record},
+        'an empty token': {record, token: ''}, 'a list': [record]
+    })) it(`does not take ${name} for the confirmation of a save`, async () => {
+        const page = await openWalk();
+        await fill(page, {guide: 'FAKE guide'});
+        const instead = carryOut => { carryOut(); return [200, wrong]; };
+        backend.next('nativeSave', instead, instead);
+        await button(page, 'Save').click();
+        await notice(page, 'did not confirm').getByRole('button', {name: 'Try again'}).click();
+        await saved(page);
+        const bodies = backend.bodies('nativeSave');
+        assert.deepEqual([bodies.length, bodies[1], bodies[2]], [3, bodies[0], bodies[0]]);
+        assert.equal([...backend.forms.values()].at(-1).revision, 1, 'saved once');
+    });
+
+    it('does not take a text that is no data, or a page, for the confirmation of a save', async () => {
+        for (const [contentType, body, text] of [['application/json', '{"record": {"id": "501"', 'did not confirm'], ['text/html', '<h1>FAKE page</h1>', 'You have been signed out.']]) {
+            const page = await openWalk();
+            await page.route('**/nativeSave*', async route => {
+                await route.fetch();
+                await route.fulfill({status: 200, contentType, body});
+            });
+            await fill(page, {guide: 'FAKE guide'});
+            await button(page, 'Save').click();
+            await notice(page, text).waitFor();
+            assert.equal(await state(page).textContent(), 'Unsaved changes');
+            const bodies = backend.bodies('nativeSave').slice(-2);
+            assert.equal(new Set(bodies.map(({receipt}) => receipt)).size, contentType === 'text/html' ? 2 : 1, 'the same receipt for the same save');
+            assert.equal([...backend.forms.values()].at(-1).revision, 1, 'saved once');
+        }
+    });
+
+    it('counts a save also when the browser refuses the new address, and says what a reload would do', async () => {
+        const page = await openWalk();
+        const refuse = () => page.evaluate(() => { history.replaceState = () => { throw new DOMException('FAKE too many', 'SecurityError'); }; });
+        await refuse();
+        await fill(page, {guide: 'FAKE one'});
+        await button(page, 'Save').click();
+        await saved(page);
+        const kept = page.locator('.nf-notice.alert-warning', {hasText: 'this window has kept its old address. Do not reload it'});
+        await kept.waitFor();
+        await fill(page, {guide: 'FAKE two'});
+        await button(page, 'Save').click();
+        await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 2));
+        await saved(page);
+        const [, {token, set}] = backend.bodies('nativeSave');
+        assert.deepEqual([token, set], ['token-1', {guide: 'FAKE two'}]);
+        assert.match(page.url(), /formId=new/);
+        await page.evaluate(() => { delete history.replaceState; });
+        await fill(page, {guide: 'FAKE three'});
+        await button(page, 'Save').click();
+        await eventually(async () => assert.equal(await kept.count(), 0));
+        assert.match(page.url(), /formId=503/);
+    });
+
+    it('opens the saved record, not the old address, when the window cannot go on after such a save', async () => {
+        const page = await openWalk({answers: {values: {}, rows: {birds: [{key: '1', values: {}}]}}, record: {id: '7', isNew: false}});
+        await page.evaluate(() => { history.replaceState = () => { throw new DOMException('FAKE too many', 'SecurityError'); }; });
+        await fill(page, {guide: 'FAKE one'});
+        backend.next('nativeSave', async carryOut => {
+            const [status, body] = await carryOut();
+            return [status, {...body, rowKeys: undefined}];
+        });
+        await button(page, 'Save').click();
+        await page.getByRole('button', {name: 'Open the saved form'}).click();
+        await page.waitForURL(/formId=501/);
+        await page.waitForSelector('#native-form[data-state]');
+        assert.equal(await field(page, 'guide').inputValue(), 'FAKE one');
+        faults.length = 0;
+    });
+
     it('keeps an unconfirmed save and newer edits apart until the server answers', async () => {
         const page = await openWalk();
         await fill(page, {guide: 'FAKE guide'});
@@ -1122,10 +1789,8 @@ describe('saving', () => {
         await ended.getByRole('button', {name: 'Sign in'}).click();
         await popup;
         backend.isSignedOut = false;
-        const refused = 'This editor is no longer open, because you signed in again.';
-        backend.next('nativeSave', () => [400, {error: {code: 'invalid', message: refused}}]);
         await button(page, 'Save').click();
-        await page.getByText(refused).first().waitFor();
+        await page.getByText('no such editor').first().waitFor();
         assert.equal(await field(page, 'guide').inputValue(), 'FAKE guide');
         assert.equal(await page.getByText('Saved at').count(), 0);
     });
@@ -1822,9 +2487,11 @@ describe('drafts and timed saves', () => {
         await fill(page, {guide: 'FAKE two'});
         await page.waitForTimeout(2500);
         assert.deepEqual(backend.requests, []);
+        // The editor went with the session, so the clinician cannot save here either, and is told so.
         await button(page, 'Save').click();
-        await saved(page);
-        assert.equal(await page.locator('.nf-notice').count(), 0);
+        await page.getByText('no such editor').first().waitFor();
+        assert.equal(await state(page).textContent(), 'Unsaved changes');
+        assert.equal(await field(page, 'guide').inputValue(), 'FAKE two');
     });
 
     describe('while the clinician has not decided about offered answers', () => {
@@ -1942,6 +2609,38 @@ describe('drafts and timed saves', () => {
         await waitForState(page, 'Not saved in the record');
         assert.deepEqual(backend.bodies('nativeDraft').map(({set}) => set), [{line1: 'FAKE'}]);
         assert.equal(await dialog(page).count(), 0, 'nobody is interrupted');
+    });
+
+    it('tells once that another window keeps unsaved work of its own, and tries again', async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.lifecycle.autosave = {mode: 'draft', seconds: 1};
+        const page = await openData(data, {assets: directory('river-walk')});
+        const refuse = () => [409, {error: {code: 'conflict', message: 'FAKE another window has unsaved work.', items: []}}];
+        backend.next('nativeDraft', refuse, refuse);
+        await fill(page, {guide: 'FAKE one'});
+        const told = notice(page, 'FAKE another window has unsaved work.');
+        await told.waitFor();
+        assert.equal(await state(page).textContent(), 'Unsaved changes');
+        await told.getByRole('button', {name: 'Close'}).click();
+        await eventually(async () => assert.equal(backend.bodies('nativeDraft').length, 2), 5000);
+        assert.equal(await told.count(), 0, 'told once');
+        await waitForState(page, 'kept privately');
+        assert.deepEqual(backend.bodies('nativeDraft').map(({set}) => set), Array(3).fill({guide: 'FAKE one'}));
+        backend.next('nativeDraft', refuse);
+        await fill(page, {guide: 'FAKE two'});
+        await told.waitFor();
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(await told.count(), 0, 'everything is saved now');
+    });
+
+    it('tells a stored text that is damaged from a question that has no place here', async () => {
+        const page = await openWalk({unavailable: ['homeTown'], unreadable: ['guide'], record: {id: '7', isNew: false, isReadOnly: true}, editor: {token: null}});
+        const [damaged, missing] = [notice(page, 'is damaged and cannot be read'), notice(page, 'Either this clinic has no place for them')];
+        const {guide, homeTown} = pageData(directory('river-walk')).questions;
+        assert.deepEqual([(await damaged.textContent()).includes(guide.text), (await damaged.textContent()).includes(homeTown.text)], [true, false]);
+        assert.deepEqual([(await missing.textContent()).includes(guide.text), (await missing.textContent()).includes(homeTown.text)], [false, true]);
+        assert.equal(await page.locator('.nf-remark .nf-lack').first().textContent(), 'The stored text is damaged. It is shown above the form.');
     });
 });
 
@@ -2673,6 +3372,59 @@ describe('a box of a package outside the sheet', () => {
     });
 });
 
+describe('a record that can only be read', () => {
+    const locked = {record: {id: '7', isNew: false, isReadOnly: true}, editor: {token: null}};
+
+    it('shows the end of a long answer to the keyboard, in one line and in several, and takes no key as an answer', async () => {
+        const line = 'FAKE ' + 'long '.repeat(80) + 'end';
+        const area = Array.from({length: 30}, (_, index) => 'FAKE line ' + index).join('\n');
+        const page = await openKite({...locked, answers: {values: {line1: ['VALUE', line], remark: ['VALUE', area]}, rows: {}}});
+        for (const [item, text] of [['line1', line], ['remark', area]]) {
+            const control = field(page, item);
+            if (!await control.isVisible()) await page.locator('.nf-navigation').getByText('Crew').first().click();
+            await control.focus();
+            assert.equal(await focused(page), item);
+            // The browser moves through a box that is read-only with these keys, and not at all through one that is disabled.
+            if (item === 'line1') await page.keyboard.press('End');
+            else for (let index = 0; index < 30; index++) await page.keyboard.press('PageDown');
+            await eventually(async () => assert.equal(await control.evaluate(input => input.scrollLeft + input.clientWidth >= input.scrollWidth - 1 &&
+                input.scrollTop + input.clientHeight >= input.scrollHeight - 1 && input.scrollLeft + input.scrollTop > 0), true, item + ' shows its end'));
+            await page.keyboard.type('x');
+            await page.keyboard.press('Backspace');
+            assert.equal(await control.inputValue(), text);
+        }
+    });
+
+    for (const [look, name, ticked, empty] of [['CARLOS', 'river-walk', 'marked', 'empty'], ['plain', 'kite-club', 'tail', 'empty']]) for (const isLocked of [false, true])
+        it(`prints a tick that can be told from an empty box, in the ${look} look, ${isLocked ? 'locked' : 'open'}`, async () => {
+            const data = pageData(directory(name), {...name === 'kite-club' ? KITE : {}, ...isLocked ? locked : {}, answers: {values: {[ticked]: ['VALUE', 'true']}, rows: {}}});
+            const [{id, items}] = data.layout.pages;
+            data.questions[empty] = {...data.questions[ticked], page: id, text: 'Empty'};
+            data.layout.controls[empty] = {control: 'checkbox'};
+            items.push({kind: 'field', item: ticked}, {kind: 'field', item: empty});
+            const page = await openData(data, {assets: directory(name)});
+            await page.emulateMedia({media: 'print'});
+            const paper = await context.newPage();
+            const dark = [];
+            for (const item of [ticked, empty]) {
+                const box = page.locator(`#native-form [data-item="${item}"]`).last();
+                // A tick that is a background is printed only where the style sheet asks for it.
+                const [appearance, adjust] = await box.evaluate(input => [getComputedStyle(input).appearance, getComputedStyle(input).printColorAdjust]);
+                assert.ok(appearance !== 'none' || adjust === 'exact', `${appearance} ${adjust}`);
+                dark.push(await paper.evaluate(async source => {
+                    const image = await createImageBitmap(await (await fetch('data:image/png;base64,' + source)).blob());
+                    const canvas = new OffscreenCanvas(image.width, image.height).getContext('2d');
+                    canvas.drawImage(image, 0, 0);
+                    const {data: points} = canvas.getImageData(0, 0, image.width, image.height);
+                    let count = 0;
+                    for (let i = 0; i < points.length; i += 4) if (points[i] + points[i + 1] + points[i + 2] < 420) count++;
+                    return count;
+                }, (await box.screenshot()).toString('base64')));
+            }
+            assert.ok(Math.abs(dark[0] - dark[1]) >= 15, 'dark points with and without a tick: ' + dark);
+        });
+});
+
 describe('printing and reports', () => {
     it('prints the pages without the parts that belong to the screen, and long answers in full', async () => {
         const page = await openWalk();
@@ -2927,6 +3679,75 @@ describe('printing and reports', () => {
         assert.deepEqual(await dialog(page).getByRole('button').allTextContents(), ['Cancel', 'Front only', 'All pages'], 'a selection without its condition is not offered');
     });
 
+    describe('of ticked pages', () => {
+        const openParts = async (change = () => {}, more = {}) => {
+            const data = pageData(directory('river-walk'), {reports: {walk: {title: 'FAKE walk', shows: 'saved', selections: []}}, ...more});
+            const ids = data.layout.pages.map(({id}) => id);
+            data.reports.walk.selections = [...ids, 'extra'].map(id => ({id, label: 'FAKE part ' + id}));
+            data.behaviour.commands = {...data.behaviour.commands, parts: {readOnly: true, steps: [{do: 'print', report: 'walk', pages: 'choose', save: 'changed'}]}};
+            data.layout.pages[0].items.unshift({kind: 'button', command: 'parts', label: 'FAKE parts'});
+            change(data, ids);
+            const page = await openData(data);
+            await fill(page, {guide: 'FAKE guide'});
+            await button(page, 'FAKE parts').click();
+            await dialog(page).waitFor();
+            return page;
+        };
+        const boxes = page => dialog(page).getByRole('checkbox');
+        const ticked = page => boxes(page).evaluateAll(all => all.filter(({checked}) => checked).map(({value}) => value));
+
+        it('offers every part with a box, first the page on the screen, and sends the ticked ones in the order of the report', async () => {
+            let ids;
+            const page = await openParts((data, all) => { ids = all; });
+            assert.ok(ids.length > 1);
+            assert.equal(await dialog(page).getByRole('heading').textContent(), 'FAKE walk');
+            assert.equal(await dialog(page).getByRole('group', {name: 'Which pages?'}).count(), 1);
+            assert.equal(await boxes(page).count(), ids.length + 1);
+            assert.deepEqual(await ticked(page), [ids[0]]);
+            const extra = dialog(page).getByRole('checkbox', {name: 'FAKE part extra', exact: true});
+            const print = dialog(page).getByRole('button', {name: 'Print', exact: true});
+            await page.keyboard.press('Space');
+            assert.deepEqual(await ticked(page), [], 'the first box has the focus');
+            assert.equal(await print.isDisabled(), true);
+            assert.equal(await dialog(page).getByRole('status').textContent(), 'Tick what is to be printed.');
+            await page.keyboard.press('Enter');
+            assert.equal(await dialog(page).count(), 1);
+            await extra.check();
+            await boxes(page).first().check();
+            assert.equal(await dialog(page).getByRole('status').textContent(), '');
+            await print.click();
+            await dialog(page).locator('iframe').waitFor();
+            assert.deepEqual(backend.bodies('nativeReport').map(({selection, record}) => [selection, record]), [[ids[0] + ',extra', '501']]);
+            await answer(page, 'Close');
+        });
+
+        it('ticks all when none of them is the page on the screen, and sends their names', async () => {
+            let all;
+            const page = await openParts((data, ids) => { all = ids; data.layout.navigation = {...data.layout.navigation, show: 'all'}; });
+            all = [...all, 'extra'];
+            assert.deepEqual(await ticked(page), all);
+            await page.keyboard.press('Enter');
+            await dialog(page).locator('iframe').waitFor();
+            assert.equal(backend.bodies('nativeReport')[0].selection, all.join());
+            await answer(page, 'Close');
+        });
+
+        it('saves nothing for somebody who cancels, and says which part nobody can decide about', async () => {
+            const page = await openParts(data => {
+                data.behaviour.operations = {...data.behaviour.operations, late: {load: 'open', input: {}}};
+                data.results.late = {state: 'failed', rows: [], message: null};
+                const [first, second] = data.reports.walk.selections;
+                first.when = {eq: [1, 2]};
+                second.when = {answered: {result: 'late', field: 'value'}};
+            });
+            assert.doesNotMatch(await dialog(page).textContent(), new RegExp('part ' + 'page-1'));
+            assert.match(await dialog(page).textContent(), /FAKE part \S+: Chart information that this step needs is not available/);
+            await page.keyboard.press('Escape');
+            await eventually(async () => assert.equal(await dialog(page).count(), 0));
+            assert.deepEqual([...backend.bodies('nativeSave'), ...backend.bodies('nativeReport')], []);
+        });
+    });
+
     it('names either the open editor or the saved record for a report, never both', async () => {
         const saved = {values: {wind: ['VALUE', '3'], gust: ['VALUE', '4']}, rows: {}};
         const report = async (page, more) => {
@@ -2975,7 +3796,8 @@ describe('printing and reports', () => {
         assert.deepEqual(await offered('PDF'), ['Cancel', 'Print anyway']);
         assert.deepEqual(await offered('Kept'), ['Cancel', 'Save anyway']);
         assert.deepEqual(await offered('Save'), ['Cancel', 'Save anyway']);
-        assert.deepEqual(backend.requests.map(({kind}) => kind), []);
+        // A draft may be kept meanwhile, on a slow machine even in this test.
+        assert.deepEqual([...backend.bodies('nativeSave'), ...backend.bodies('nativeReport')], []);
     });
 
     it('saves before a report of the record, and prints nothing that is not saved', async () => {
@@ -3011,7 +3833,7 @@ describe('the chart around the form', () => {
         await button(page, 'Save').click();
         await saved(page);
         const [{set, refresh}] = backend.bodies('nativeSave');
-        assert.deepEqual([set, refresh], [{homeTown: 'FAKE New'}, ['homeTown']]);
+        assert.deepEqual([set, refresh], [{}, ['homeTown']]);
     });
 
     it('takes over the code of a changed detail and shows its words', async () => {
@@ -3031,9 +3853,83 @@ describe('the chart around the form', () => {
         await button(page, 'Save').click();
         await saved(page);
         const [{set, refresh}] = backend.bodies('nativeSave');
-        assert.deepEqual([set, refresh], [{path: 'B', wet: true, walkDate: '2026-06-03', rain: 'FAKE everywhere'}, ['path', 'wet', 'walkDate']]);
+        assert.deepEqual([set, refresh], [{rain: 'FAKE everywhere'}, ['path', 'wet', 'walkDate']], 'the server takes the chart values itself');
         await button(page, 'Save').click();
         await waitForState(page, 'no changes');
+    });
+
+    describe('a chart value that was taken over', () => {
+        const chartRefresh = [{item: 'homeTown', label: 'Town', stored: 'FAKE Old', chart: 'FAKE New', answer: ['VALUE', 'FAKE New']},
+            {item: 'guide', label: 'Guide', stored: 'FAKE A', chart: '', answer: ['NULL', null]}];
+        const take = async page => {
+            await page.locator('.nf-notice', {hasText: 'differ from this record'}).getByRole('button', {name: 'Review'}).click();
+            for (const box of await dialog(page).getByRole('checkbox').all()) await box.check();
+            await answer(page, 'Use the selected details');
+            await eventualValue(page, 'homeTown', 'FAKE New');
+        };
+        const opened = (autosave, isReadOnly = true) => {
+            const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {homeTown: ['VALUE', 'FAKE Old'], guide: ['VALUE', 'FAKE A']}, rows: {}}, chartRefresh});
+            for (const item of ['homeTown', 'guide']) data.questions[item].readOnly = isReadOnly;
+            data.behaviour.lifecycle.autosave = autosave;
+            return data;
+        };
+
+        it('is saved in a question that nobody can answer, also when it takes the answer away', async () => {
+            const page = await openData(opened({mode: 'off'}), {assets: directory('river-walk')});
+            await take(page);
+            assert.equal(await field(page, 'guide').inputValue(), '');
+            await button(page, 'Save').click();
+            await saved(page);
+            await fill(page, {startTime: '08:30'});
+            await button(page, 'Save').click();
+            await eventually(async () => assert.equal(backend.bodies('nativeSave').length, 2));
+            await saved(page);
+            assert.deepEqual(backend.bodies('nativeSave').map(({set, refresh}) => [set, refresh]), [[{}, ['homeTown', 'guide']], [{startTime: '08:30'}, []]]);
+            await page.reload();
+            await page.waitForSelector('#native-form[data-state]');
+            assert.deepEqual([await field(page, 'homeTown').inputValue(), await field(page, 'guide').inputValue()], ['FAKE New', '']);
+        });
+
+        it('is saved by the timer as well, but is no part of a draft, which offers it again', async () => {
+            const timed = await openData(opened({mode: 'revision', seconds: 1}), {assets: directory('river-walk')});
+            await take(timed);
+            await saved(timed);
+            const [{timed: isTimed, set, refresh}] = backend.bodies('nativeSave');
+            assert.deepEqual([isTimed, set, refresh], [true, {}, ['homeTown', 'guide']]);
+            await timed.close();
+            const page = await openData(opened({mode: 'draft', seconds: 1}), {assets: directory('river-walk')});
+            await take(page);
+            await page.waitForTimeout(1500);
+            assert.deepEqual(backend.bodies('nativeDraft'), [], 'an empty draft would remove an earlier one');
+            await fill(page, {startTime: '08:30'});
+            await waitForState(page, 'kept privately');
+            assert.deepEqual(backend.bodies('nativeDraft').map(body => body.set), [{startTime: '08:30'}]);
+        });
+
+        it('gives way to what is typed after it, also to the old answer', async () => {
+            const page = await openData(opened({mode: 'off'}, false), {assets: directory('river-walk')});
+            await take(page);
+            await fill(page, {guide: 'FAKE typed'});
+            await page.getByRole('tab', {name: 'Notes'}).click();
+            await fill(page, {homeTown: 'FAKE Old'});
+            await button(page, 'Save').click();
+            await saved(page);
+            const [{set, refresh}] = backend.bodies('nativeSave');
+            assert.deepEqual([set, refresh], [{guide: 'FAKE typed'}, []]);
+        });
+
+        it('is on a report of the current answers', async () => {
+            const data = opened({mode: 'off'});
+            data.reports = {now: {title: 'Now', shows: 'current', selections: []}};
+            data.layout.pages[0].items.push({kind: 'button', command: 'printNow', label: 'Print now'});
+            data.behaviour.commands = {...data.behaviour.commands, printNow: {steps: [{do: 'print', report: 'now', save: 'never'}]}};
+            const page = await openData(data, {assets: directory('river-walk')});
+            await take(page);
+            await button(page, 'Print now').click();
+            await dialog(page).locator('iframe').waitFor();
+            const [{token, set, refresh}] = backend.bodies('nativeReport');
+            assert.deepEqual([token, set, refresh], ['token-0', {}, ['homeTown', 'guide']]);
+        });
     });
 
     it('lists recorded values that have no question, and the notices of the server', async () => {

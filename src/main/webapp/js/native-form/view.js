@@ -96,6 +96,8 @@ class Block {
  */
 export class FormView {
     #watchers = new Map();
+    /** For each button of a command, whether this user can use it now. */
+    #offers = new Set();
     #controls = new Map();
     #controlOf = new WeakMap();
     #labels = new Map();
@@ -197,6 +199,9 @@ export class FormView {
             owner.add(() => updates.delete(update));
         }
     }
+
+    /** After an error the model tells nobody of a change any more. */
+    updateOffers() { for (const update of this.#offers) update(); }
 
     #watchExpressions(sources, update, owner) {
         this.watch(new Set(sources.filter(source => source !== undefined).flatMap(source => [...expression(source).keys])), update, owner);
@@ -408,9 +413,14 @@ export class FormView {
         this.#shape(button, {when: node.when}, place);
         if (isText) return button;
         const offer = this.commands.offer(command, place);
-        this.hide(button, 'offer', !offer.isOffered);
-        this.watch(new Set([...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]),
-            () => { button.disabled = !offer.isEnabled() || !this.model.holds(enabledWhen, place); }, place.owner);
+        // A save can leave a record that is only read.
+        const show = () => this.hide(button, 'offer', !this.commands.isUsable(command));
+        this.#offers.add(show);
+        place.owner.add(() => this.#offers.delete(show));
+        this.watch(new Set(['record', ...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]), () => {
+            show();
+            button.disabled = !offer.isEnabled() || !this.model.holds(enabledWhen, place);
+        }, place.owner);
         this.#expander(button, command);
         button.addEventListener('click', () => this.commands.press(command, place, button));
         return button;
@@ -746,13 +756,14 @@ export class FormView {
     /** An edit of the clinician at one question. */
     edit(cell, answer) {
         this.#issues.delete(cell);
-        this.model.edit([[cell, answer]]);
+        this.model.type(cell, answer);
         if (!this.model.problem(cell)) this.#errors.delete(cell);
         this.#showError(cell);
     }
 
     /** The clinician has finished with a question for now: what is wrong with it is told. */
     settled(cell) {
+        this.model.leave(cell);
         const problem = this.model.problem(cell);
         if (problem) {
             const text = this.textOf({...problem, cells: [cell]});
@@ -794,7 +805,8 @@ export class FormView {
     }
 
     #showError(cell) {
-        const text = this.#errors.get(cell) ?? this.#issues.get(cell);
+        // A condition can take away what was wrong, and give it back.
+        const text = (this.#errors.has(cell) && this.model.problem(cell) ? this.#errors.get(cell) : undefined) ?? this.#issues.get(cell);
         const controls = this.controlsOf(cell);
         const first = controls.find(control => !control.isMirror) ?? controls[0];
         if (!first) return;

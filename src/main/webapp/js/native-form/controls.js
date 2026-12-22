@@ -21,7 +21,7 @@ import {compareDecimals, Day, formatDate, formatDecimal, formatValue, parseDate,
 import {el, freeId, icon} from './dom.js';
 import {pickDate} from './date-picker.js';
 import {answer, datePattern, invalid, isRecorded, NULL, showDate} from './model.js';
-import {say} from './messages.js';
+import {say, words} from './messages.js';
 
 /** Control of a question for which the package names none. */
 const DEFAULTS = {boolean: 'yesno', string: 'text', text: 'textarea', date: 'date', decimal: 'number', choice: 'select'};
@@ -270,7 +270,7 @@ export class Control {
 
     #select({control, options, required}) {
         // Without an empty choice an unanswered question shows no choice at all, never the first one.
-        const blank = control.blank ?? (control.control === undefined && !required ? '' : undefined);
+        const blank = control.blank !== undefined ? words(control.blank) : control.control === undefined && !required ? '' : undefined;
         const input = el('select', {}, blank === undefined ? null : el('option', {value: '', text: blank}),
             ...options.map(({code, display}) => el('option', {value: code, text: display})));
         this.inputs.push(input);
@@ -347,24 +347,27 @@ export class Control {
         const state = view.model.resultState(cell);
         const isKept = !isForeign && cell.base.state === 'UNREPRESENTED';
         const isSuggested = view.model.isSuggested(cell);
+        const isReturned = view.model.returned.has(cell);
         const {isUnavailable} = this.gate;
         const isFirst = isUnavailable || !this.isMirror && view.controlsOf(cell).find(control => !control.isMirror) === this;
-        if (!isFirst || !(isForeign || isKept || state || isSuggested || isUnavailable)) {
+        if (!isFirst || !(isForeign || isKept || state || isSuggested || isUnavailable || isReturned)) {
             this.#note?.remove();
             this.#note = null;
             return;
         }
         const canEdit = !this.isLocked && this.gate.enabled;
         // The same remark is not drawn again: its button may have the focus, or be pressed right now.
-        const content = [(isForeign || this.kind === 'hidden') && text, isKept, state, isSuggested, isRecorded(cell.answer), state === 'stale' && view.model.reasonOf(cell), cell.replaced, canEdit].join('|');
+        const content = [(isForeign || this.kind === 'hidden') && text, isKept, state, isSuggested, isReturned, isRecorded(cell.answer), state === 'stale' && view.model.reasonOf(cell), cell.replaced, canEdit].join('|');
         if (this.#note?.dataset.content === content) return;
         this.#note ??= el('span', {class: 'nf-own nf-remark', id: freeId('nf-remark')});
         this.#note.dataset.content = content;
         const act = (label, action, name) => canEdit ? [' ', el('button', {type: 'button', class: 'nf-link', text: label, 'aria-label': name, on: {click: action}})] : [];
         this.#note.classList.toggle('nf-warning', state === 'stale' || !state && isSuggested);
+        this.#note.classList.toggle('nf-returned', isReturned);
         // Where the answer itself has no visible place, the words need one.
         const what = this.kind === 'hidden' ? [view.nameOf(cell) + ': ' + answerText(cell, cell.answer) + '. '] : [];
-        this.#note.replaceChildren(...what, ...isUnavailable ? [el('span', {class: 'nf-lack', text: say('value.unavailable'), title: say('unavailable.hint')})]
+        this.#note.replaceChildren(...what, ...isUnavailable ? [view.model.damaged.has(cell.id) ? el('span', {class: 'nf-lack', text: say('unreadable.hint')})
+                : el('span', {class: 'nf-lack', text: say('value.unavailable'), title: say('unavailable.hint')})]
             : isForeign ? [el('span', {text: say('answer.stored', {value: text}), title: say('answer.storedHint')})]
             : isKept ? act(say('answer.keepStored'), () => { view.edit(cell, cell.base); view.settled(cell); })
             : state === 'stale' ? this.#staleWords()
@@ -373,6 +376,7 @@ export class Control {
                 this.#confirm();
                 this.main.focus();
             }, say('answer.option', {question: view.nameOf(cell), option: say('answer.confirm')}))]
+            : isReturned ? [say('answer.returned')]
             : state === 'replaced' ? [view.replacedText(cell)]
             : [say('answer.manual'), ...act(say('answer.recalculate'), () => view.model.calculate([cell.id]))]);
         if (!this.#note.isConnected && this.root.parentNode) (this.root.closest('label') ?? this.root).after(this.#note);
@@ -399,7 +403,7 @@ export class Suggestions {
 
     constructor(control, choices) {
         this.control = control;
-        this.choices = choices.map(choice => typeof choice === 'string' ? {label: choice, value: choice} : choice);
+        this.choices = choices.map(choice => typeof choice === 'string' ? {label: choice, value: choice} : {...choice, label: words(choice.label)});
         const {main} = control;
         this.list = el('div', {class: 'nf-suggestions', role: 'listbox', id: freeId(main.id + '-choices'), hidden: true, 'aria-label': say('dialog.choose')});
         for (const [name, value] of Object.entries({role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': this.list.id}))
