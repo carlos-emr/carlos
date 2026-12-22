@@ -97,7 +97,8 @@ final class WebFixture {
         var groups = Map.of("items", new FormPlan.Group("items", "FAKE items", "second", List.of("itemName", "itemScore"), 5));
         var pages = List.of(new FormPlan.Page("first", null, null), new FormPlan.Page("second", null, null));
         var registration = new Registration(Map.of("en", "FAKE visit", "fr", "Visite FAKE"),
-                List.of(new Registration.Entry("visit", "FAKE visit", Set.of(), null, Map.of(), null, Map.of())), Set.of("FAKE visit", "Visit FAKE"), Set.of("FakeVisit"),
+                List.of(new Registration.Entry("visit", "FAKE visit", Set.of(), null, Map.of(), null, Map.of()),
+                        new Registration.Entry("second", "FAKE second", Set.of(), null, Map.of(), null, Map.of())), Set.of("FAKE visit", "Visit FAKE"), Set.of("FakeVisit"),
                 List.of(), Map.of("reason", new Registration.Parameter("text", 40, Set.of()), "weeks", new Registration.Parameter("integer", 0, Set.of()),
                         "page", new Registration.Parameter("text", 40, Set.of())), null, false, List.of(), Set.of(), null, null);
         var behaviour = new Behaviour(List.of(), Map.of(), null, Map.of(), Map.of(), List.of(), List.of(), List.of(), List.of(),

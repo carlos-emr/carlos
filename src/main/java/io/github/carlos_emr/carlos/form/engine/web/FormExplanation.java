@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.web;
 
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -81,6 +82,12 @@ public record FormExplanation(int status, String language, String title, String 
         FormExplanation page = of(Reason.OUTDATED, locale, form, null, null, 0);
         return new FormExplanation(page.status, page.language, page.title, form, page.text, 0,
                 List.of(new Link(PageTexts.bundle(locale).getString("form.engine.page.reopen"), url)));
+    }
+
+    /** The old window of a form whose package has a fault, so that neither the old writer nor the engine can save it. */
+    static FormExplanation notSaved(Locale locale, HandlerProblem problem) {
+        HandlerProblem known = problem.in(locale, null);
+        return of(Reason.UNAVAILABLE, locale, known.label(), PageTexts.bundle(locale).getString("form.engine.page.notSaved") + ' ' + known.clinical(), null, 0);
     }
 
     /** Sends the page. The status is set, not sent as an error, so that the container does not replace the page with its own. */
