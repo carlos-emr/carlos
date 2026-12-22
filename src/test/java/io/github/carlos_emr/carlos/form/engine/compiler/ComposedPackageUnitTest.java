@@ -358,9 +358,9 @@ class ComposedPackageUnitTest {
     @DisplayName("should tell the browser which operations write")
     void shouldTellBrowser_whichOperationsWrite() throws SpecException {
         var plan = compile(SamplePackage.of("shape-map").set("behaviour", "/operations/addLength",
-                "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKELEN', 'value': {'item': 'edgeTop'}}}"));
+                "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKELEN', 'value': {'item': 'remark'}}}"));
         assertThat(plan.behaviour().browser().get("operations")).isEqualTo(SamplePackage.parse(
-                "{'earlierLengths': {'load': 'open', 'input': {}}, 'addLength': {'load': 'demand', 'writes': true, 'input': {'value': {'item': 'edgeTop'}}}}"));
+                "{'earlierLengths': {'load': 'open', 'input': {}}, 'addLength': {'load': 'demand', 'writes': true, 'input': {'value': {'item': 'remark'}}}}"));
     }
 
     /** Nobody could shorten such a text, and the form could never be saved for a patient with a long name. */
