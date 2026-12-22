@@ -76,6 +76,7 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -126,6 +127,7 @@ class FrmVtSaveIntegrityIntegrationTest {
     private MockHttpServletRequest request;
     private MockHttpServletResponse response;
     private MeasurementDao measurements;
+    private PlatformTransactionManager transactions;
     /** Fails the measurement write with this 1-based number; 0 never fails. */
     private final AtomicInteger failMeasurementWrite = new AtomicInteger();
     private final AtomicInteger measurementWrites = new AtomicInteger();
@@ -192,8 +194,9 @@ class FrmVtSaveIntegrityIntegrationTest {
         spring.when(() -> SpringUtils.getBean(EncounterFormDao.class)).thenReturn(forms);
         spring.when(() -> SpringUtils.getBean(DemographicManager.class)).thenReturn(demographics);
         spring.when(() -> SpringUtils.getBean(MeasurementDao.class)).thenReturn(measurements);
+        transactions = spy(new DataSourceTransactionManager(source));
         spring.when(() -> SpringUtils.getBean(PlatformTransactionManager.class))
-                .thenReturn(new DataSourceTransactionManager(source));
+                .thenReturn(transactions);
         var config = mock(CarlosProperties.class);
         when(config.getProperty("db_type", "")).thenReturn("mysql");
         when(config.getProperty("save_as_xml", "false")).thenReturn("false");
@@ -641,6 +644,17 @@ class FrmVtSaveIntegrityIntegrationTest {
                 .containsEntry("visitCod", request.getParameter("value(visitCod)"));
         // The VT history carriers have no editor; a refused form shows the stored record's, not a forged one.
         assertThat(shown).doesNotContainKeys("iExValue", "WHRValue");
+    }
+
+    /** H2 reads committed data by default, so only the request for this level can be observed here. */
+    @Test
+    @DisplayName("should read what another save has committed when it checks for a newer revision and for repeated measurements")
+    void shouldReadCommittedData_whileTheFormAndItsMeasurementsAreSaved() throws Exception {
+        submit("exit");
+
+        var definition = ArgumentCaptor.forClass(TransactionDefinition.class);
+        verify(transactions).getTransaction(definition.capture());
+        assertThat(definition.getValue().getIsolationLevel()).isEqualTo(TransactionDefinition.ISOLATION_READ_COMMITTED);
     }
 
     @Test
