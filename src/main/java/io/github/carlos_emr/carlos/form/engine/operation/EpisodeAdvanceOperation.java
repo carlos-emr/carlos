@@ -31,14 +31,14 @@ import org.springframework.stereotype.Component;
 /**
  * Opens an episode, or brings the open one with {@code id} to another state. State {@code C} closes it for good. The due
  * date of an open episode is only replaced when {@code setsDueDate} says so, because other screens change it too. With
- * {@code setsDueDate} and without {@code dueDate} in the package it is removed. A due date whose year cannot be meant is
- * never stored; it counts as none, so that it does not stop the save of the other answers.
+ * {@code setsDueDate} and no {@code dueDate} it is removed. A due date whose year cannot be meant is never stored; it counts
+ * as none, so that it does not stop the save of the other answers.
  */
 @Component
 class EpisodeAdvanceOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.WRITE, "episode.advance@1").needs("_form", "w")
             .fixed(ValueType.TEXT, "type").fixed(ValueType.TEXTS, "states").required(ValueType.TEXT, "state")
-            .optional(ValueType.TEXT, "id").optional(ValueType.DATE, "dueDate").option(ValueType.BOOLEAN, "setsDueDate").gives(ValueType.TEXT, "id").single();
+            .optional(ValueType.TEXT, "id").detail(ValueType.DATE, "dueDate").option(ValueType.BOOLEAN, "setsDueDate").gives(ValueType.TEXT, "id").single();
 
     private final WorkFlowDao episodes;
 

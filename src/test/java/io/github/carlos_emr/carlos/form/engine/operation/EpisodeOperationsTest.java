@@ -121,6 +121,10 @@ class EpisodeOperationsTest {
         fixture.write(advance, input);
         assertThat(Row.day(open.getCompletionDate())).isEqualTo(LocalDate.of(2026, 10, 1));
 
+        input.put("dueDate", null);
+        fixture.write(advance, input);
+        assertThat(open.getCompletionDate()).isNull();
+
         input.remove("dueDate");
         input.put("state", "C");
         fixture.write(advance, input);

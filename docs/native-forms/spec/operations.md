@@ -265,10 +265,10 @@ Marks one prevention of the named types as deleted. With `withExtension` it must
 
 ### `episode.advance@1` (write, `_form` w)
 
-In: `=type: text`, `=states: texts`, `state: text`, `id?: text`, `dueDate?: date`, `=setsDueDate?: boolean`.
+In: `=type: text`, `=states: texts`, `state: text`, `id?: text`, `dueDate~: date`, `=setsDueDate?: boolean`.
 One row: text `id`.
 
-Without `id` it opens an episode; one type has at most one open episode. With `id` it brings the open episode to `state`, which must be one of `states`. State `C` closes it for good. An existing due date is replaced only with `setsDueDate`; with `setsDueDate` and no `dueDate` in the package it is removed. A due date before the year 1900 or after 9999 counts as no due date. Give the question a range, so that the user sees the mistake.
+Without `id` it opens an episode; one type has at most one open episode. With `id` it brings the open episode to `state`, which must be one of `states`. State `C` closes it for good. An existing due date is replaced only with `setsDueDate`, and removed when `dueDate` then has no value; `when` limits this to a save that changed the question. A due date before the year 1900 or after 9999 counts as no due date. Give the question a range, so that the user sees the mistake.
 
 ### `encounter.append@1` (write, `_form` w)
 
