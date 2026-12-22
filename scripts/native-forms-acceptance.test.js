@@ -272,6 +272,9 @@ test('another heading, question or word is reported and another page is recognis
     assert.deepEqual(comparePages(page, guide('Guide II two months', ['weight', 'height'])).findings.map(f => f.control), ['heading', 'words']);
     assert.equal(comparePages(page, guide('Guide I one month', ['vaccine', 'date'])).isOther, true);
     assert.equal(comparePages({...page, words: []}, page).isOther, true);
+    const labels = (...words) => ({...page, words: [...page.words, ...words]}), listed = (a, b) => comparePages(labels(...a), labels(...b)).findings.map(f => [f.control, f.expected.first, f.actual.first]);
+    assert.deepEqual(listed(['Trail', 'of', 'Musculo-', 'skeletal', 'LABOUR'], ['Trial', 'of', 'Musculo-skeletal', 'Labour:']), [['spelling', ['Trail', 'LABOUR'], ['Trial', 'Labour:']]]);
+    assert.deepEqual(listed(['wks.', 'Weak', 'Cry'], ['WKS.', 'Slow']), [['spelling', ['wks.'], ['WKS.']], ['words', ['Weak', 'Cry'], ['Slow']]], 'another spelling does not hide another word');
 });
 
 test('two programs that showed different pages are not compared', t => {

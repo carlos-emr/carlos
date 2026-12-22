@@ -75,14 +75,22 @@ function identity(root) {
 }
 
 /** Members of a list that the other one does not have, counted as often as they occur. */
-function without(list, other) {
+function without(list, other, key = word => word) {
     const left = new Map();
-    for (const word of other) left.set(word, (left.get(word) || 0) + 1);
-    return list.filter(word => { const n = left.get(word) || 0; left.set(word, n - 1); return n <= 0; });
+    for (const word of other) left.set(key(word), (left.get(key(word)) || 0) + 1);
+    return list.filter(word => { const n = left.get(key(word)) || 0; left.set(key(word), n - 1); return n <= 0; });
 }
 
 /** Whether a comma stands in the same piece of markup as its neighbours is not visible. */
 const atCommas = words => words.flatMap(word => word.split(/(,)/).filter(Boolean));
+
+/** Misspelled words of the pages of OSCAR 19 that original CARLOS had corrected. Only other spellings of one word belong here. */
+const CORRECTED = {abormalities: 'abnormalities', childern: 'children', developemnt: 'development', dialated: 'dilated', erthromycin: 'erythromycin', evalution: 'evaluation',
+    infact: 'infant', lacertation: 'laceration', sigature: 'signature', specifiy: 'specify', trail: 'trial', unbilical: 'umbilical', yyy: 'yyyy'};
+/** A word without capitals, hyphens and the marks around it, in the corrected spelling. */
+const sameWord = word => word.toLowerCase().replace(/^[\s:.,;?()]+|[\s:.,;?()]+$/g, '').replace(/-/g, '').replace(/[a-z]+/g, part => Object.hasOwn(CORRECTED, part) ? CORRECTED[part] : part);
+/** A word that the page breaks at a hyphen is one word. */
+const joined = words => words.reduce((all, word) => /[a-z]-$/i.test(all.at(-1) || '') && /^[a-z]/.test(word) ? [...all.slice(0, -1), all.at(-1) + word] : [...all, word], []);
 
 /** Words that are listed one by one, enough to read a whole form of another edition; the total is always given. */
 const LISTED = 400;
@@ -92,14 +100,22 @@ const LISTED = 400;
  * wrong page can look plausible. isOther: too little is shared for these to be two versions of one page.
  */
 function comparePages(one, other) {
-    const [before, after] = [one, other].map(side => ({questions: side.questions, words: atCommas(side.words)}));
+    const [before, after] = [one, other].map(side => ({questions: side.questions, words: joined(atCommas(side.words))}));
     const findings = [], add = (kind, expected, actual) => findings.push({check: 'page', control: kind, kind: 'different', expected, actual});
     const heading = side => side.words.slice(0, 4).join(' ');
     if (heading(before) !== heading(after)) add('heading', heading(before), heading(after));
     let isOther = false;
     for (const kind of ['questions', 'words']) {
         const lost = without(before[kind], after[kind]), added = without(after[kind], before[kind]);
-        if (lost.length || added.length) add(kind, {only: lost.length, of: before[kind].length, first: lost.slice(0, LISTED)}, {only: added.length, of: after[kind].length, first: added.slice(0, LISTED)});
+        const list = (name, a, b) => {
+            if (a.length || b.length) add(name, {only: a.length, of: before[kind].length, first: a.slice(0, LISTED)}, {only: b.length, of: after[kind].length, first: b.slice(0, LISTED)});
+        };
+        if (kind === 'words') {
+            // Another spelling of the same word is listed apart, so that it cannot hide a word with another meaning.
+            const [other, others] = [without(lost, added, sameWord), without(added, lost, sameWord)].map(words => words.filter(sameWord));
+            list('spelling', without(lost, other), without(added, others));
+            list('words', other, others);
+        } else list(kind, lost, added);
         const smaller = Math.min(before[kind].length, after[kind].length), larger = Math.max(before[kind].length, after[kind].length);
         isOther ||= larger > 0 && (before[kind].length - lost.length) * 2 < (smaller || larger);
     }
