@@ -513,12 +513,12 @@ public class OlisHl7v251ResponseParser {
             }
         }
         PractitionerInfo orcOrdering = parseXcn(field(fields, 12));
-        if (orcOrdering != null && pb.orderingProvider == null) {
-            pb.orderingProvider = orcOrdering;
+        if (orcOrdering != null && order.orderingProvider == null) {
+            order.orderingProvider = orcOrdering;
         }
         String orderingFac = field(fields, 21);
-        if (!orderingFac.isEmpty() && pb.orderingFacility == null) {
-            pb.orderingFacility = parseOrgField(orderingFac, "", "ORDERING_FACILITY");
+        if (!orderingFac.isEmpty() && order.orderingFacility == null) {
+            order.orderingFacility = parseOrgField(orderingFac, "", "ORDERING_FACILITY");
         }
     }
 
@@ -559,17 +559,17 @@ public class OlisHl7v251ResponseParser {
 
         PractitionerInfo obrOrdering = parseXcn(field(fields, 16));
         if (obrOrdering != null) {
-            pb.orderingProvider = obrOrdering;
+            order.orderingProvider = obrOrdering;
         }
 
         String lastUpdated = normalizeHl7Timestamp(field(fields, 22));
         if (!lastUpdated.isEmpty()) {
-            pb.lastUpdatedTimestamp = lastUpdated;
+            order.lastUpdatedTimestamp = lastUpdated;
         }
 
         String discipline = OlisHl7EscapeCodec.unescape(field(fields, 24), false).trim();
-        if (!discipline.isEmpty() && pb.discipline.isEmpty()) {
-            pb.discipline = discipline;
+        if (!discipline.isEmpty() && order.discipline.isEmpty()) {
+            order.discipline = discipline;
         }
 
         String status = OlisHl7EscapeCodec.unescape(field(fields, 25), false).trim().toUpperCase(Locale.ROOT);
@@ -583,7 +583,7 @@ public class OlisHl7v251ResponseParser {
             for (String rep : obr28.split("~", -1)) {
                 PractitionerInfo cc = parseXcn(rep);
                 if (cc != null) {
-                    pb.copiedToProviders.add(cc);
+                    order.copiedToProviders.add(cc);
                 }
             }
         }
@@ -596,21 +596,21 @@ public class OlisHl7v251ResponseParser {
         OrganizationInfo destination = parseOrgField(field(fields, 5), "", "DESTINATION");
         if (collecting != null) {
             order.collectingLabName = collecting.displayLabel();
-            if (pb.collectingLab == null) {
-                pb.collectingLab = collecting;
+            if (order.collectingLab == null) {
+                order.collectingLab = collecting;
             }
         }
         if (performing != null) {
             order.performingLabName = performing.displayLabel();
-            if (pb.performingLab == null) {
-                pb.performingLab = performing;
+            if (order.performingLab == null) {
+                order.performingLab = performing;
             }
         }
         if (reporting != null) {
-            pb.reportingLab = reporting;
+            order.reportingLab = reporting;
         }
-        if (destination != null && pb.destinationLab == null) {
-            pb.destinationLab = destination;
+        if (destination != null && order.destinationLab == null) {
+            order.destinationLab = destination;
         }
     }
 
@@ -620,8 +620,8 @@ public class OlisHl7v251ResponseParser {
             order.specimenCollectedAt = collected;
         }
         OrganizationInfo transferOrg = parseOrgField(field(fields, 3), "", "COLLECTING");
-        if (transferOrg != null && pb.collectingLab == null) {
-            pb.collectingLab = transferOrg;
+        if (transferOrg != null && order.collectingLab == null) {
+            order.collectingLab = transferOrg;
             if (order.collectingLabName.isEmpty()) {
                 order.collectingLabName = transferOrg.displayLabel();
             }
@@ -1060,6 +1060,16 @@ public class OlisHl7v251ResponseParser {
             List<TestRequestRecord> requests = new ArrayList<>(groupOrders.size());
             boolean anyBlocked = effectivePatientBlocked || err320;
             String groupFillerOrderNumber = "";
+            String groupLastUpdated = "";
+            String groupDiscipline = "";
+            PractitionerInfo groupOrderingProvider = null;
+            OrganizationInfo groupOrderingFacility = null;
+            OrganizationInfo groupReportingLab = null;
+            OrganizationInfo groupPerformingLab = null;
+            OrganizationInfo groupCollectingLab = null;
+            OrganizationInfo groupDestinationLab = null;
+            Set<PractitionerInfo> groupCopiedTo = new LinkedHashSet<>();
+
             for (OrderBuilder ob : groupOrders) {
                 TestRequestRecord tr = ob.build(effectivePatientBlocked, overrideApplied);
                 requests.add(tr);
@@ -1069,10 +1079,62 @@ public class OlisHl7v251ResponseParser {
                 if (groupFillerOrderNumber.isEmpty() && !tr.fillerOrderNumber().isEmpty()) {
                     groupFillerOrderNumber = tr.fillerOrderNumber();
                 }
+                if (!ob.lastUpdatedTimestamp.isEmpty()) {
+                    groupLastUpdated = ob.lastUpdatedTimestamp;
+                }
+                if (groupDiscipline.isEmpty() && !ob.discipline.isEmpty()) {
+                    groupDiscipline = ob.discipline;
+                }
+                if (ob.orderingProvider != null) {
+                    groupOrderingProvider = ob.orderingProvider;
+                }
+                if (groupOrderingFacility == null && ob.orderingFacility != null) {
+                    groupOrderingFacility = ob.orderingFacility;
+                }
+                if (ob.reportingLab != null) {
+                    groupReportingLab = ob.reportingLab;
+                }
+                if (groupPerformingLab == null && ob.performingLab != null) {
+                    groupPerformingLab = ob.performingLab;
+                }
+                if (groupCollectingLab == null && ob.collectingLab != null) {
+                    groupCollectingLab = ob.collectingLab;
+                }
+                if (groupDestinationLab == null && ob.destinationLab != null) {
+                    groupDestinationLab = ob.destinationLab;
+                }
+                groupCopiedTo.addAll(ob.copiedToProviders);
             }
             if (groupFillerOrderNumber.isEmpty()) {
                 groupFillerOrderNumber = fillerOrderNumber;
             }
+            if (groupLastUpdated.isEmpty()) {
+                groupLastUpdated = lastUpdatedTimestamp;
+            }
+            if (groupDiscipline.isEmpty()) {
+                groupDiscipline = discipline;
+            }
+            if (groupOrderingProvider == null) {
+                groupOrderingProvider = orderingProvider;
+            }
+            if (groupOrderingFacility == null) {
+                groupOrderingFacility = orderingFacility;
+            }
+            if (groupReportingLab == null) {
+                groupReportingLab = reportingLab;
+            }
+            if (groupPerformingLab == null) {
+                groupPerformingLab = performingLab;
+            }
+            if (groupCollectingLab == null) {
+                groupCollectingLab = collectingLab;
+            }
+            if (groupDestinationLab == null) {
+                groupDestinationLab = destinationLab;
+            }
+            List<PractitionerInfo> effectiveCopiedTo = groupCopiedTo.isEmpty()
+                    ? copiedToProviders : new ArrayList<>(groupCopiedTo);
+
             String effectivePlacerGroup = (groupPlacerNumber != null && !groupPlacerNumber.isEmpty())
                     ? groupPlacerNumber : placerGroupNumber;
             String accession = !effectivePlacerGroup.isEmpty() ? effectivePlacerGroup : groupFillerOrderNumber;
@@ -1090,19 +1152,19 @@ public class OlisHl7v251ResponseParser {
                     accession,
                     status,
                     issuedTimestamp,
-                    lastUpdatedTimestamp,
+                    groupLastUpdated,
                     SourceTransport.HL7_SOAP,
-                    discipline,
+                    groupDiscipline,
                     snapshot,
-                    orderingProvider,
+                    groupOrderingProvider,
                     attendingProvider,
                     admittingProvider,
-                    copiedToProviders,
-                    reportingLab,
-                    performingLab,
-                    collectingLab,
-                    destinationLab,
-                    orderingFacility,
+                    effectiveCopiedTo,
+                    groupReportingLab,
+                    groupPerformingLab,
+                    groupCollectingLab,
+                    groupDestinationLab,
+                    groupOrderingFacility,
                     requests,
                     warnings,
                     anyBlocked,
@@ -1196,9 +1258,18 @@ public class OlisHl7v251ResponseParser {
         String specimenSourceSite = "";
         String resultStatus = "";
         String priority = "";
+        String lastUpdatedTimestamp = "";
+        String discipline = "";
         boolean testRequestBlocked;
         String performingLabName = "";
         String collectingLabName = "";
+        PractitionerInfo orderingProvider;
+        OrganizationInfo orderingFacility;
+        OrganizationInfo reportingLab;
+        OrganizationInfo performingLab;
+        OrganizationInfo collectingLab;
+        OrganizationInfo destinationLab;
+        List<PractitionerInfo> copiedToProviders = new ArrayList<>();
         List<ObsBuilder> observations = new ArrayList<>();
         List<String> notes = new ArrayList<>();
 

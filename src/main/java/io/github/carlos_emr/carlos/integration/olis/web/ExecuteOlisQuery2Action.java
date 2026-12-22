@@ -137,10 +137,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
 
         Integer demographicNo = OlisWebReplies.parsePositiveInt(request.getParameter("demographicNo"));
-        String demoParam = demographicNo == null ? null : String.valueOf(demographicNo);
-        if (!securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.LAB, "r", demoParam)) {
-            throw new SecurityException("missing required sec object (" + OlisPrivileges.LAB + ")");
-        }
+        OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", demographicNo);
         if (!"POST".equals(request.getMethod())) {
             response.setHeader("Allow", "POST");
             OlisWebReplies.sendError(response, HttpServletResponse.SC_METHOD_NOT_ALLOWED);
@@ -252,7 +249,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         List<OlisNormalizedReport> reports = new ArrayList<>();
         Set<String> seenFingerprints = new LinkedHashSet<>();
         for (Bundle bundle : result.bundles()) {
-            for (OlisNormalizedReport parsed : fhirBundleParser.normalizeBundle(bundle).reports()) {
+            for (OlisNormalizedReport parsed : fhirBundleParser.normalizeBundle(bundle, requestedOverride).reports()) {
                 OlisNormalizedReport effective = requestedOverride
                         ? parsed.withOverrideApplied(true)
                         : parsed.withOverrideApplied(false);
@@ -339,14 +336,28 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         if (end != null) {
             builder.endTimestamp(end);
         }
+        List<String> reqCodes = splitCodes(request.getParameter("requestCodes"));
+        if (!reqCodes.isEmpty()) {
+            builder.requestCodes(reqCodes);
+        }
+        List<String> resCodes = splitCodes(request.getParameter("resultCodes"));
+        if (!resCodes.isEmpty()) {
+            builder.resultCodes(resCodes);
+        }
         boolean inlineOverride = Boolean.parseBoolean(request.getParameter("consentOverride"));
         if (inlineOverride) {
+            if (demographicNo == null) {
+                throw new OlisValidationException(
+                        "demographicNo is required when executing an OLIS HL7 query with consent override");
+            }
             PcoiConsentCodes.ConsentBasis basis = PcoiConsentCodes.ConsentBasis
                     .fromCode(request.getParameter("consentBasis"))
                     .orElse(PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS);
+            String serverLicense = resolveServerPractitionerLicense(loggedInInfo);
+            String serverLicenseType = resolveServerPractitionerLicenseType(loggedInInfo);
             builder.inlineConsentOverride(
-                    firstNonBlank(request.getParameter("overridingLicense"), loggedInInfo.getLoggedInProviderNo()),
-                    firstNonBlank(request.getParameter("overridingLicenseType"), "MDL"),
+                    serverLicense,
+                    serverLicenseType,
                     firstNonBlank(request.getParameter("blockIndicator"), "B"),
                     basis,
                     request.getParameter("consentReason"));
@@ -416,6 +427,34 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
         OlisWebReplies.writeJson(response, HttpServletResponse.SC_OK, body);
     }
 
+    private static String resolveServerPractitionerLicense(LoggedInInfo loggedInInfo) {
+        if (loggedInInfo != null && loggedInInfo.getLoggedInProvider() != null) {
+            String pracNo = loggedInInfo.getLoggedInProvider().getPractitionerNo();
+            if (pracNo != null && !pracNo.isBlank()) {
+                return pracNo.trim();
+            }
+            String ohipNo = loggedInInfo.getLoggedInProvider().getOhipNo();
+            if (ohipNo != null && !ohipNo.isBlank()) {
+                return ohipNo.trim();
+            }
+        }
+        return loggedInInfo != null ? loggedInInfo.getLoggedInProviderNo() : "";
+    }
+
+    private static String resolveServerPractitionerLicenseType(LoggedInInfo loggedInInfo) {
+        if (loggedInInfo != null && loggedInInfo.getLoggedInProvider() != null) {
+            String rawType = loggedInInfo.getLoggedInProvider().getPractitionerNoType();
+            if (rawType != null && !rawType.isBlank()) {
+                String upper = rawType.trim().toUpperCase(Locale.ROOT);
+                if ("MDL".equals(upper) || "DDSL".equals(upper) || "RNEC".equals(upper)
+                        || "ML".equals(upper) || "PHARM".equals(upper)) {
+                    return upper;
+                }
+            }
+        }
+        return "MDL";
+    }
+
     private static List<Map<String, Object>> toReportDtos(List<OlisNormalizedReport> reports) {
         List<Map<String, Object>> out = new ArrayList<>(reports.size());
         for (OlisNormalizedReport r : reports) {
@@ -446,6 +485,7 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                 reqDto.put("specimenType", req.specimenType());
                 reqDto.put("resultStatus", req.resultStatus());
                 reqDto.put("testRequestBlocked", req.testRequestBlocked());
+                reqDto.put("requestNotes", (parentBlocked && !r.overrideApplied()) ? List.of() : req.requestNotes());
                 reqDto.put("observations", toObservationDtos(req.observations(), parentBlocked, r.overrideApplied()));
                 reqDtos.add(reqDto);
             }
@@ -473,11 +513,20 @@ public class ExecuteOlisQuery2Action extends ActionSupport {
                     severity = "ABNORMAL";
                 }
             }
+            String displayValue;
+            if (redacted) {
+                displayValue = OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER;
+            } else if ("ED".equalsIgnoreCase(obs.valueType())) {
+                displayValue = "[Embedded Document — import or print PDF to view]";
+            } else {
+                displayValue = obs.value();
+            }
             Map<String, Object> obsDto = new LinkedHashMap<>();
             obsDto.put("observationCode", obs.observationCode());
             obsDto.put("observationName", obs.observationName());
             obsDto.put("subId", obs.subId());
-            obsDto.put("value", redacted ? OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER : obs.value());
+            obsDto.put("valueType", obs.valueType());
+            obsDto.put("value", displayValue);
             obsDto.put("units", redacted ? "" : obs.units());
             obsDto.put("referenceRange", redacted ? "" : obs.referenceRange());
             obsDto.put("abnormalFlag", redacted ? "" : obs.abnormalFlag());

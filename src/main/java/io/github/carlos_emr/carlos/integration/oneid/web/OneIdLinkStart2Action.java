@@ -225,7 +225,7 @@ public final class OneIdLinkStart2Action extends OneIdActionSupport {
             }
             return redirectToStatus(req, resp, outcome.reasonCode(), outcome.supportRef());
         }
-        return redirectSeeOther(resp, outcome.authorizeRedirectUrl());
+        return redirectExternalNavigation(resp, outcome.authorizeRedirectUrl());
     }
 
     private String recordReauthFailureAndRedirect(

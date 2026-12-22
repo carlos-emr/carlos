@@ -44,8 +44,10 @@ public class OlisPollingBootstrap implements SmartLifecycle, ApplicationContextA
 
     private final OlisFeatureAvailability featureAvailability;
     private final AtomicBoolean running = new AtomicBoolean(false);
-    private volatile ApplicationContext applicationContext;
-    private volatile OlisPollingScheduler startedScheduler;
+    private final java.util.concurrent.atomic.AtomicReference<ApplicationContext> applicationContextRef =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    private final java.util.concurrent.atomic.AtomicReference<OlisPollingScheduler> startedSchedulerRef =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     /**
      * Constructs the bootstrapper with only the property-based Ontario region guard
@@ -59,7 +61,7 @@ public class OlisPollingBootstrap implements SmartLifecycle, ApplicationContextA
 
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
-        this.applicationContext = applicationContext;
+        this.applicationContextRef.set(applicationContext);
     }
 
     @Override
@@ -67,22 +69,21 @@ public class OlisPollingBootstrap implements SmartLifecycle, ApplicationContextA
         if (!featureAvailability.isAvailable()) {
             return;
         }
-        ApplicationContext ctx = this.applicationContext;
+        ApplicationContext ctx = this.applicationContextRef.get();
         if (ctx == null || !running.compareAndSet(false, true)) {
             return;
         }
         OlisPollingScheduler scheduler = ctx.getBean(SCHEDULER_BEAN_NAME, OlisPollingScheduler.class);
         scheduler.start();
-        this.startedScheduler = scheduler;
+        this.startedSchedulerRef.set(scheduler);
     }
 
     @Override
     public synchronized void stop() {
         running.set(false);
-        OlisPollingScheduler scheduler = this.startedScheduler;
+        OlisPollingScheduler scheduler = this.startedSchedulerRef.getAndSet(null);
         if (scheduler != null) {
             scheduler.stop();
-            this.startedScheduler = null;
         }
     }
 

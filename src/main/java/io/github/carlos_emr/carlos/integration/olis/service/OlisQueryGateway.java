@@ -203,6 +203,10 @@ public class OlisQueryGateway {
             String actor,
             String submitterFullName,
             String submitterRole) {
+        if (request.isConsentOverrideActive() && request.getDemographicNo() == null) {
+            throw new io.github.carlos_emr.carlos.integration.olis.config.OlisValidationException(
+                    "demographicNo is required when executing an OLIS HL7 query with inline consent override");
+        }
         String clientTxId = UUID.randomUUID().toString();
         try (OlisDecryptedSoapCredentials creds = credentialVaultService.loadDecryptedSoapCredentials()) {
             String er7 = hl7QueryBuilder.buildQuery(
@@ -284,10 +288,6 @@ public class OlisQueryGateway {
     }
 
     private void requireClinicalLabPrivilege(LoggedInInfo loggedInInfo, Integer demographicNo) {
-        String demoStr = demographicNo != null ? demographicNo.toString() : null;
-        if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(loggedInInfo, OlisPrivileges.LAB, "r", demoStr)) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
+        OlisPrivileges.requireClinicalAccess(securityInfoManager, loggedInInfo, "r", demographicNo);
     }
 }

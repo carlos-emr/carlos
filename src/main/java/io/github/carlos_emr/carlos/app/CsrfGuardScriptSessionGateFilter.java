@@ -32,6 +32,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 
+import io.github.carlos_emr.carlos.integration.oneid.service.OneIdDirectLoginService;
 import io.github.carlos_emr.carlos.login.Login2Action;
 import io.github.carlos_emr.carlos.login.PendingMfaChallenges;
 
@@ -68,7 +69,8 @@ public final class CsrfGuardScriptSessionGateFilter extends HttpFilter {
             PendingMfaChallenges.AUTH_ATTR,
             PendingMfaChallenges.TOKEN_ATTR,
             PendingMfaChallenges.PROVIDER_NO_ATTR,
-            PendingMfaChallenges.LEGACY_REGISTRATION_SECRET_ATTR);
+            PendingMfaChallenges.LEGACY_REGISTRATION_SECRET_ATTR,
+            OneIdDirectLoginService.SESSION_PENDING_DIRECT_HANDLE);
 
     @Override
     protected void doFilter(HttpServletRequest request, HttpServletResponse response, FilterChain chain)

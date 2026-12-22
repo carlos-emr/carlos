@@ -94,6 +94,7 @@ public class HrmAlertEvent extends AbstractModel<Long> {
      * Default JPA constructor.
      */
     public HrmAlertEvent() {
+        // Required by JPA
     }
 
     @Override

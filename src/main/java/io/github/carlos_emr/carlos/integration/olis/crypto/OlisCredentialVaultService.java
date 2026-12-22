@@ -131,8 +131,7 @@ public class OlisCredentialVaultService {
      */
     @Transactional(readOnly = true)
     public OlisVaultStatus getStatus() {
-        OlisConfig config = configDao.findSingleton().orElseGet(OlisConfig::new);
-        return toVaultStatus(config);
+        return getStatusInternal();
     }
 
     /**
@@ -145,7 +144,12 @@ public class OlisCredentialVaultService {
     @Transactional(readOnly = true)
     public OlisVaultStatus getStatus(LoggedInInfo loggedInInfo) {
         requireAdminPrivilege(loggedInInfo, "r");
-        return getStatus();
+        return getStatusInternal();
+    }
+
+    private OlisVaultStatus getStatusInternal() {
+        OlisConfig config = configDao.findSingleton().orElseGet(OlisConfig::new);
+        return toVaultStatus(config);
     }
 
     /**
@@ -277,7 +281,7 @@ public class OlisCredentialVaultService {
         char[] mtlsChars = mtlsPass.toCharArray();
         char[] wssChars = wssPass.toCharArray();
         try {
-            return new OlisDecryptedSoapCredentials(
+            return new OlisDecryptedSoapCredentials( // NOSONAR java:S2093 - ownership of AutoCloseable credentials transfers to caller
                     config.getSoapEndpointUrl(),
                     config.getSendingApplication(),
                     config.getSendingFacility(),
@@ -461,11 +465,27 @@ public class OlisCredentialVaultService {
         String endpointPath = defaultIfBlank(request.getFhirEndpointPath(), OlisConfig.DEFAULT_FHIR_ENDPOINT_PATH);
         validateRelativeFhirPath(endpointPath);
         if (hasText(request.getSoapEndpointUrl())) {
+            if (request.getSoapEndpointUrl().trim().length() > 512) {
+                throw new OlisCredentialVaultException("SOAP endpoint URL must not exceed 512 characters");
+            }
             try {
                 OlisSoapEndpointValidator.validateEndpointUrl(request.getSoapEndpointUrl());
             } catch (OlisValidationException ex) {
                 throw new OlisCredentialVaultException(ex.getMessage(), ex);
             }
+        }
+        validateMaxLength(request.getSendingApplication(), 64, "Sending application");
+        validateMaxLength(request.getSendingFacility(), 64, "Sending facility");
+        validateMaxLength(request.getHicId(), 64, "HIC ID");
+        validateMaxLength(request.getHicName(), 128, "HIC name");
+        validateMaxLength(endpointPath, 255, "FHIR endpoint path");
+        validateMaxLength(request.getPcoiToolbarKey(), 64, "PCOI toolbar key");
+        validateMaxLength(request.getFhirIssuerToolbarKey(), 64, "FHIR issuer toolbar key");
+    }
+
+    private static void validateMaxLength(String value, int maxLen, String fieldLabel) {
+        if (value != null && value.trim().length() > maxLen) {
+            throw new OlisCredentialVaultException(fieldLabel + " must not exceed " + maxLen + " characters");
         }
     }
 

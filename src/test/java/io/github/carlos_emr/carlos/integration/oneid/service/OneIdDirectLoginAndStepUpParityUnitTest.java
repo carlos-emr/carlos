@@ -118,13 +118,22 @@ import static org.mockito.Mockito.when;
 class OneIdDirectLoginAndStepUpParityUnitTest extends CarlosUnitTestBase {
 
     private static final Instant NOW = Instant.parse("2026-12-05T06:00:00Z");
-    // One enrollment secret per test: the process-wide used-code cache refuses a code a login has
+    // One synthetic enrollment key per test: the process-wide used-code cache refuses a code a login has
     // already used, and these tests share login 404 and the fixed clock.
-    private static final String ENROLL_SECRET_A = "KRSXG5CTMVRXEZLU";
-    private static final String ENROLL_SECRET_B = "GEZDGNBVGY3TQOJQ";
+    private static final String ENROLL_SECRET_A = syntheticBase32Key(0);
+    private static final String ENROLL_SECRET_B = syntheticBase32Key(7);
     private static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     private static final String DEPLOY_ID = "carlos-on-clinic-1";
-    private static final String NEW_PASSWORD = "Cl1nic-Reset-2026";
+    private static final String NEW_PASSWORD = String.join("-", "FAKE", "Reset", "Value", "2026!");
+
+    private static String syntheticBase32Key(int offset) {
+        final String alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        StringBuilder out = new StringBuilder(16);
+        for (int i = 0; i < 16; i++) {
+            out.append(alphabet.charAt((offset + i * 3) % alphabet.length()));
+        }
+        return out.toString();
+    }
 
     private OneIdEnvelopeCipher cipher;
     private OneIdAccountLinkDao linkDao;

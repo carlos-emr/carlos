@@ -293,8 +293,8 @@ public class OneIdGrantEnforcementService {
                 }
             }
             if (maintenanceOrStartupPending) {
-                if ("/oauth2/consent".equals(relPath)) {
-                    // Let MobileStaff.consent() redirect with temporarily_unavailable without touching oneid_* tables.
+                if ("/oauth2/consent".equals(relPath) || "/smart/consent".equals(relPath)) {
+                    // Let MobileStaff / FhirSmartAuthorizeFilter redirect with temporarily_unavailable without touching oneid_* tables.
                     return EnforcementAction.ALLOW;
                 }
                 return invalidateAndDecide(request, response, session, isHeartbeat, "CDS_MAINTENANCE_ACTIVE");
@@ -510,13 +510,7 @@ public class OneIdGrantEnforcementService {
             return noGrant;
         }
         if (profile.getAuthorityMode() == OneIdAuthorityMode.LOCAL_AUTHORIZATION && uaoAuthorityDao != null) {
-            boolean uaoStillActive = uaoAuthorityDao
-                    .findByProviderNoAndUaoUpi(
-                            grant.getExpectedProviderNo(),
-                            OneIdExactBytes.toUtf8Bytes(grant.getSelectedUaoUpi()))
-                    .filter(OneIdUaoAuthority::isActive)
-                    .isPresent();
-            if (!uaoStillActive) {
+            if (!isLocalUaoActive(grant.getExpectedProviderNo(), grant.getSelectedUaoUpi())) {
                 return noGrant;
             }
         }
@@ -527,6 +521,88 @@ public class OneIdGrantEnforcementService {
         }
 
         return GatewayGrantDecision.of(new VerifiedGatewayGrant(config, profile, grant));
+    }
+
+    /**
+     * Live validation outcome for a Direct ONE ID browser grant bound to a SMART-on-FHIR
+     * authorization, carrying the upper-bound token lifetime cap {@code min(absoluteExpiresAt, brokerExpiresAt)}.
+     *
+     * @param valid         boolean {@code true} only when every Direct ONE ID predicate passes
+     * @param lifetimeCap   Instant upper-bound lifetime cap when valid, else {@code null}
+     * @param refusalReason String fixed non-PHI refusal code when invalid, else {@code null}
+     */
+    public record DirectGrantCheckResult(boolean valid, Instant lifetimeCap, String refusalReason) {
+
+        public static DirectGrantCheckResult allowed(Instant lifetimeCap) {
+            return new DirectGrantCheckResult(true, lifetimeCap, null);
+        }
+
+        public static DirectGrantCheckResult denied(String reason) {
+            return new DirectGrantCheckResult(false, null, reason);
+        }
+    }
+
+    /**
+     * Executes the full Direct ONE ID validation predicate by {@code oneid_browser_grant.id} for
+     * SMART-on-FHIR token issuance and bearer FHIR resource access.
+     *
+     * <p>Verifies CDS maintenance barrier, active profile with {@code directLoginEnabled},
+     * grant-handle and account-generation deny latches, {@code status == ACTIVE}, profile and
+     * direct-mode generations, idle/absolute/broker expiries, link and account generations,
+     * live non-expired {@link Security}, active {@link Provider}, and {@code _oneid.use r}.</p>
+     *
+     * @param browserGrantId Long {@code oneid_browser_grant.id}
+     * @return DirectGrantCheckResult live verdict and {@code min(absoluteExpiresAt, brokerExpiresAt)} cap
+     */
+    @Transactional(readOnly = true)
+    public DirectGrantCheckResult validateDirectGrantById(Long browserGrantId) {
+        if (browserGrantId == null) {
+            return DirectGrantCheckResult.denied("GRANT_ID_MISSING");
+        }
+        if (cdsMaintenanceService != null) {
+            try {
+                if (cdsMaintenanceService.isClinicalAccessBlocked()) {
+                    return DirectGrantCheckResult.denied("CDS_MAINTENANCE_ACTIVE");
+                }
+            } catch (RuntimeException barrierUnavailable) {
+                return DirectGrantCheckResult.denied("CDS_MAINTENANCE_ACTIVE");
+            }
+        }
+        try {
+            Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
+            if (loadedOpt.isEmpty() || !loadedOpt.get().config().isDirectLoginEnabled()) {
+                return DirectGrantCheckResult.denied("DIRECT_MODE_DISABLED");
+            }
+            OneIdProfileConfig config = loadedOpt.get().config();
+
+            OneIdBrowserGrant grant = browserGrantDao.find(browserGrantId);
+            if (grant == null) {
+                return DirectGrantCheckResult.denied("GRANT_NOT_FOUND");
+            }
+            if (grant.getGrantHandleSha256() != null
+                    && denyLatch.isGrantHandleDenied(grant.getGrantHandleSha256())) {
+                return DirectGrantCheckResult.denied("DENY_LATCH");
+            }
+            if (denyLatch.isSecurityNoDeniedForGeneration(grant.getSecurityNo(), grant.getAccountGeneration())) {
+                return DirectGrantCheckResult.denied("ACCOUNT_DENY_LATCH");
+            }
+
+            Instant now = clock.instant();
+            String failure = validateDirectGrantCore(config, grant, false, false, now);
+            if (failure != null) {
+                return DirectGrantCheckResult.denied(failure);
+            }
+
+            Instant cap = grant.getAbsoluteExpiresAt();
+            if (grant.getBrokerExpiresAt() != null
+                    && (cap == null || grant.getBrokerExpiresAt().isBefore(cap))) {
+                cap = grant.getBrokerExpiresAt();
+            }
+            return DirectGrantCheckResult.allowed(cap);
+        } catch (RuntimeException ex) {
+            logger.warn("Fail-closed Direct ONE ID grant check by id error: {}", ex.getClass().getSimpleName());
+            return DirectGrantCheckResult.denied("STORE_ERROR");
+        }
     }
 
     /**
@@ -589,16 +665,26 @@ public class OneIdGrantEnforcementService {
         }
         if (loadedOpt.get().profile().getAuthorityMode() == OneIdAuthorityMode.LOCAL_AUTHORIZATION
                 && uaoAuthorityDao != null) {
-            boolean stillAuthorised = uaoAuthorityDao
-                    .findByProviderNoAndUaoUpi(
-                            grant.getExpectedProviderNo(), OneIdExactBytes.toUtf8Bytes(organisation))
-                    .filter(OneIdUaoAuthority::isActive)
-                    .isPresent();
-            if (!stillAuthorised) {
+            if (!isLocalUaoActive(grant.getExpectedProviderNo(), organisation)) {
                 return Optional.empty();
             }
         }
         return Optional.of(organisation);
+    }
+
+    private boolean isLocalUaoActive(String providerNo, String organisation) {
+        if (uaoAuthorityDao == null || providerNo == null || organisation == null) {
+            return false;
+        }
+        for (String form : OneIdUaoIdentifier.equivalentForms(organisation)) {
+            if (uaoAuthorityDao
+                    .findByProviderNoAndUaoUpi(providerNo, OneIdExactBytes.toUtf8Bytes(form))
+                    .filter(OneIdUaoAuthority::isActive)
+                    .isPresent()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static String nonBlankSessionString(HttpSession session, String attributeName) {

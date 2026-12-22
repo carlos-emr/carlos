@@ -338,6 +338,8 @@ class HrmBatch7ModifyCleanRoomUnitTest extends CarlosUnitTestBase {
         child2.setId(82);
         child2.setParentReport(80);
         when(hrmDocumentDao.findChildrenOfParent(80)).thenReturn(List.of(child1, child2));
+        when(hrmDocumentDao.findForUpdate(81)).thenReturn(child1);
+        when(hrmDocumentDao.findForUpdate(82)).thenReturn(child2);
 
         request.setParameter("method", "makeIndependent");
         request.setParameter("reportId", "80");

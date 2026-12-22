@@ -216,6 +216,25 @@ public class OneIdAccountLinkService {
         this.clock = Objects.requireNonNull(clock, "clock");
     }
 
+    private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartRevocationProvider;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSmartGrantRevocation(
+            org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> provider) {
+        this.smartRevocationProvider = provider;
+    }
+
+    private void revokeSmartBySecurityNo(Integer securityNo, String reason) {
+        if (securityNo == null || smartRevocationProvider == null
+                || !new io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability().isOntarioBillingRegion()) {
+            return;
+        }
+        var smart = smartRevocationProvider.getIfAvailable();
+        if (smart != null) {
+            smart.revokeBySecurityNo(securityNo, reason);
+        }
+    }
+
     /**
      * Commits a verified, confirmed 1-to-1 ONE ID account link in a single atomic database transaction.
      *
@@ -432,6 +451,7 @@ public class OneIdAccountLinkService {
         browserGrantDao.revokeByDeploymentAndSecurityNo(deploymentBytes, request.targetSecurityNo(), now);
         cleanupQueueDao.transitionHeldToPendingByDeploymentAndSecurityNo(
                 deploymentBytes, request.targetSecurityNo(), now);
+        revokeSmartBySecurityNo(request.targetSecurityNo(), "ONEID_ACCOUNT_UNLINKED");
 
         String supportRef = auditService.record(
                 request.deploymentId(),

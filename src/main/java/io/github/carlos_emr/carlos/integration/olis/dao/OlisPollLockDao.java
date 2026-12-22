@@ -103,7 +103,6 @@ public class OlisPollLockDao extends AbstractDaoImpl<OlisPollLock> {
         lock.setExpiresAt(expiresAt);
         lock.setLastUpdateUser(auditUser);
         lock.setLastUpdateDate(now);
-        entityManager.merge(lock);
         entityManager.flush();
         return true;
     }

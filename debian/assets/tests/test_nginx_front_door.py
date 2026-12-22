@@ -44,7 +44,8 @@ LIMITS = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-limits.co
 # above, so an operator who kept an edited limits file still gets them.
 SITE_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-site-http.conf"
 ONEID_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-oneid-http.conf"
-HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP)
+SMART_HTTP = ROOT / "debian" / "assets" / "nginx" / "conf.d" / "carlos-emr-smart-http.conf"
+HTTP_FILES = (LIMITS, SITE_HTTP, ONEID_HTTP, SMART_HTTP)
 
 
 def http_text():
@@ -742,6 +743,7 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
             limits_path = Path(tmp) / "carlos-emr-limits.conf"
             site_http_path = Path(tmp) / "carlos-emr-site-http.conf"
             oneid_http_path = Path(tmp) / "carlos-emr-oneid-http.conf"
+            smart_http_path = Path(tmp) / "carlos-emr-smart-http.conf"
             missing_path = Path(tmp) / "carlos-emr-limits-missing.conf"
             state_path = Path(tmp) / "preinst-nginx-limit-zones"
             env = {
@@ -750,6 +752,7 @@ class TestIpv6RateLimitKeyAndEnforcingCsp(unittest.TestCase):
                 "CARLOS_NGINX_LIMITS_CONF": str(limits_path),
                 "CARLOS_NGINX_SITE_HTTP_CONF": str(site_http_path),
                 "CARLOS_NGINX_ONEID_HTTP_CONF": str(oneid_http_path),
+                "CARLOS_NGINX_SMART_HTTP_CONF": str(smart_http_path),
                 "CARLOS_NGINX_LIMITS_MISSING_CONF": str(missing_path),
                 "CARLOS_NGINX_LIMITS_STATE": str(state_path),
             }

@@ -143,7 +143,8 @@ public class OlisLabPdfComposer {
             addDemographicsAndOrderBlock(doc, report, sectionFont, labelFont, bodyFont);
             addCliniciansAndLabsBlock(doc, report, sectionFont, labelFont, bodyFont);
 
-            if (!report.patient().patientNotes().isEmpty()) {
+            if (!report.patient().patientNotes().isEmpty()
+                    && (!report.patient().patientLevelBlocked() || report.overrideApplied())) {
                 addNotesSection(doc, "Patient Notes", report.patient().patientNotes(), sectionFont, bodyFont);
             }
 
@@ -306,7 +307,9 @@ public class OlisLabPdfComposer {
             addNoticeBox(doc, OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER, OVERRIDE_BG, abnormalFont);
         }
 
-        if (!req.requestNotes().isEmpty()) {
+        boolean requestNotesRedacted = (req.testRequestBlocked() || report.patient().patientLevelBlocked())
+                && !report.overrideApplied();
+        if (!requestNotesRedacted && !req.requestNotes().isEmpty()) {
             addNotesSection(doc, "Request Comments", req.requestNotes(), labelFont, bodyFont);
         }
 
@@ -357,9 +360,14 @@ public class OlisLabPdfComposer {
             testLabel += " [" + obs.observationCode() + "]";
         }
 
-        String valueText = blockedWithoutOverride
-                ? OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER
-                : normalizeLineBreaks(obs.value());
+        String valueText;
+        if (blockedWithoutOverride) {
+            valueText = OlisNormalizedReport.BLOCKED_RESULT_PLACEHOLDER;
+        } else if ("ED".equalsIgnoreCase(obs.valueType())) {
+            valueText = "[Embedded Binary Document — View in OLIS Viewer]";
+        } else {
+            valueText = normalizeLineBreaks(obs.value());
+        }
         String units = blockedWithoutOverride ? "" : obs.units();
         String refRange = blockedWithoutOverride ? "" : obs.referenceRange();
         String flag = blockedWithoutOverride ? "" : obs.abnormalFlag();

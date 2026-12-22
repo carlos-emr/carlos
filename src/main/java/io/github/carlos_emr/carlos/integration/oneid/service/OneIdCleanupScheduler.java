@@ -41,7 +41,6 @@ import org.springframework.context.ApplicationContextAware;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
@@ -118,8 +117,10 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
     private final OneIdNotificationOutboxService.NotificationSender notificationSender;
     private final Clock clock;
     private final AtomicBoolean missingSenderLogged = new AtomicBoolean(false);
-    private volatile ApplicationContext applicationContext;
-    private volatile ScheduledExecutorService executor;
+    private final java.util.concurrent.atomic.AtomicReference<ApplicationContext> applicationContextRef =
+            new java.util.concurrent.atomic.AtomicReference<>();
+    private final java.util.concurrent.atomic.AtomicReference<ScheduledExecutorService> executorRef =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     /**
      * Constructs the ONE ID cleanup scheduler without a mail sender (skips outbox delivery cleanly
@@ -206,6 +207,21 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
         this.clock = clock != null ? clock : Clock.systemUTC();
     }
 
+    private org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> smartRevocationProvider;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setSmartGrantRevocation(
+            org.springframework.beans.factory.ObjectProvider<io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator> provider) {
+        this.smartRevocationProvider = provider;
+    }
+
+    private io.github.carlos_emr.carlos.integration.smart.service.SmartGrantRevocationCollaborator resolveSmartRevocationIfOntario() {
+        if (smartRevocationProvider == null || !availability.isOntarioBillingRegion()) {
+            return null;
+        }
+        return smartRevocationProvider.getIfAvailable();
+    }
+
     /**
      * Adapts Spring's {@link JavaMailSender} to {@link OneIdNotificationOutboxService.NotificationSender},
      * returning {@code null} whenever SMTP host configuration is absent or blank so outbox rows remain
@@ -235,14 +251,14 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
 
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) {
-        this.applicationContext = applicationContext;
+        this.applicationContextRef.set(applicationContext);
     }
 
     /**
      * Starts the recurring background cleanup daemon thread (called by Spring {@code init-method}).
      */
     public synchronized void start() {
-        if (executor != null || !availability.isOntarioBillingRegion()) {
+        if (executorRef.get() != null || !availability.isOntarioBillingRegion()) {
             return;
         }
         ScheduledExecutorService svc = Executors.newSingleThreadScheduledExecutor(runnable -> {
@@ -255,23 +271,23 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
                 SCHEDULE_INTERVAL_SECONDS,
                 SCHEDULE_INTERVAL_SECONDS,
                 TimeUnit.SECONDS);
-        this.executor = svc;
+        this.executorRef.set(svc);
     }
 
     /**
      * Stops the background cleanup daemon thread cleanly (called by Spring {@code destroy-method}).
      */
     public synchronized void stop() {
-        if (executor != null) {
-            executor.shutdownNow();
-            executor = null;
+        ScheduledExecutorService svc = executorRef.getAndSet(null);
+        if (svc != null) {
+            svc.shutdownNow();
         }
     }
 
     private void invokeScheduledCycleSafely() {
         try {
             OneIdCleanupScheduler target = this;
-            ApplicationContext ctx = this.applicationContext;
+            ApplicationContext ctx = this.applicationContextRef.get();
             if (ctx != null && ctx.containsBean("oneIdCleanupScheduler")) {
                 target = ctx.getBean("oneIdCleanupScheduler", OneIdCleanupScheduler.class);
             }
@@ -284,9 +300,13 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
     /**
      * Runs one bounded cleanup and reconciliation cycle.
      *
+     * <p>DB deny-latch reconciliation and expired-row purges commit inside a short local
+     * transaction before outbound RFC 7009 HTTP revocations, notification delivery, and
+     * {@code REQUIRES_NEW} audit recording execute, so a downstream failure never rolls back
+     * committed revocations or holds a DB connection across network I/O.</p>
+     *
      * @return CleanupCycleSummary counts for observability
      */
-    @Transactional
     public CleanupCycleSummary runCleanupCycle() {
         if (!availability.isOntarioBillingRegion()
                 || !startupReadySupplier.getAsBoolean()
@@ -295,65 +315,111 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
         }
 
         Instant now = clock.instant();
-        int reconciled = reconcileDenyLatches(now);
+        int[] dbCounts = runInTransactionIfAvailable(() -> {
+            int reconciled = reconcileDenyLatches(now);
+            Instant expiryCutoff = now.minus(EXPIRED_ROW_GRACE);
+            int purgedAttempts = authAttemptDao.deleteExpiredBefore(expiryCutoff);
+            int purgedJtis = consumedJtiDao.deleteExpiredBefore(expiryCutoff);
+            int purgedGrants = browserGrantDao.deleteExpiredBefore(expiryCutoff);
+            int purgedQueue = cleanupQueueDao.deleteCompletedRetainedBefore(now.minus(COMPLETED_CLEANUP_RETENTION));
+            return new int[]{reconciled, purgedAttempts, purgedJtis, purgedGrants, purgedQueue};
+        });
+        int reconciled = dbCounts[0];
+        int purgedAttempts = dbCounts[1];
+        int purgedJtis = dbCounts[2];
+        int purgedGrants = dbCounts[3];
+        int purgedQueue = dbCounts[4];
 
-        Instant expiryCutoff = now.minus(EXPIRED_ROW_GRACE);
-        int purgedAttempts = authAttemptDao.deleteExpiredBefore(expiryCutoff);
-        int purgedJtis = consumedJtiDao.deleteExpiredBefore(expiryCutoff);
-        int purgedGrants = browserGrantDao.deleteExpiredBefore(expiryCutoff);
-        int purgedQueue = cleanupQueueDao.deleteCompletedRetainedBefore(now.minus(COMPLETED_CLEANUP_RETENTION));
-
-        int revokedAck = 0;
-        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
-        if (loadedOpt.isPresent()) {
-            OneIdProfileConfig config = loadedOpt.get().config();
-            OneIdRegistrationProfile profile = loadedOpt.get().profile();
-            try {
-                OneIdProfileRuntimeLoader.ProfileSecrets secrets = profileLoader.decryptSecrets(config);
-                SSLContext ssl = profile.isOidcMtlsEnabled()
-                        ? keystoreAccess.buildMtlsSslContext(
-                                profile.getOidcMtlsKeystorePath(),
-                                toChars(secrets.oidcMtlsKeystorePassword()),
-                                profile.getOidcMtlsKeyAlias(),
-                                null)
-                        : null;
-                revokedAck = tokenCleanupService.processDueRevocations(
-                        alias -> loadSigningKey(profile, secrets, alias),
-                        BATCH_LIMIT,
-                        ssl);
-            } catch (RuntimeException revErr) {
-                logger.warn("ONE ID background revocation sweep skipped due to {}",
-                        revErr.getClass().getSimpleName());
-            }
-        }
-
-        int delivered = 0;
-        if (notificationSender != null) {
-            delivered = outboxService.processDueDeliveries(notificationSender, BATCH_LIMIT);
-        } else if (missingSenderLogged.compareAndSet(false, true)) {
-            logger.warn("ONE ID notification outbox delivery skipped: no production NotificationSender configured");
-        }
+        int revokedAck = processDueRevocationsOutsideTx();
+        int delivered = processDueNotificationsOutsideTx();
 
         if (reconciled > 0 || purgedAttempts > 0 || purgedJtis > 0 || purgedGrants > 0 || purgedQueue > 0) {
-            auditService.record(
-                    profileLoader.getTrustRoots().getDeploymentId(),
-                    "ONEID_CLEANUP_SWEEP",
-                    "SUCCESS",
-                    "COMPLETED",
-                    null,
-                    null,
-                    null,
-                    null,
-                    null,
-                    "reconciled=" + reconciled + " attempts=" + purgedAttempts
-                            + " jtis=" + purgedJtis + " grants=" + purgedGrants);
+            try {
+                auditService.record(
+                        profileLoader.getTrustRoots().getDeploymentId(),
+                        "ONEID_CLEANUP_SWEEP",
+                        "SUCCESS",
+                        "COMPLETED",
+                        null,
+                        null,
+                        null,
+                        null,
+                        null,
+                        "reconciled=" + reconciled + " attempts=" + purgedAttempts
+                                + " jtis=" + purgedJtis + " grants=" + purgedGrants);
+            } catch (RuntimeException auditErr) {
+                logger.warn("ONE ID cleanup sweep audit write failed: {}",
+                        auditErr.getClass().getSimpleName());
+            }
         }
 
         return new CleanupCycleSummary(
                 false, reconciled, purgedAttempts, purgedJtis, purgedGrants, purgedQueue, revokedAck, delivered);
     }
 
+    private int processDueRevocationsOutsideTx() {
+        Optional<OneIdProfileRuntimeLoader.LoadedProfile> loadedOpt = profileLoader.loadActiveProfile();
+        if (loadedOpt.isEmpty()) {
+            return 0;
+        }
+        OneIdProfileConfig config = loadedOpt.get().config();
+        OneIdRegistrationProfile profile = loadedOpt.get().profile();
+        try {
+            OneIdProfileRuntimeLoader.ProfileSecrets secrets = profileLoader.decryptSecrets(config);
+            SSLContext ssl = profile.isOidcMtlsEnabled()
+                    ? keystoreAccess.buildMtlsSslContext(
+                            profile.getOidcMtlsKeystorePath(),
+                            toChars(secrets.oidcMtlsKeystorePassword()),
+                            profile.getOidcMtlsKeyAlias(),
+                            null)
+                    : null;
+            return tokenCleanupService.processDueRevocations(
+                    alias -> loadSigningKey(profile, secrets, alias),
+                    BATCH_LIMIT,
+                    ssl);
+        } catch (RuntimeException revErr) {
+            logger.warn("ONE ID background revocation sweep skipped due to {}",
+                    revErr.getClass().getSimpleName());
+            return 0;
+        }
+    }
+
+    private int processDueNotificationsOutsideTx() {
+        if (notificationSender != null) {
+            return outboxService.processDueDeliveries(notificationSender, BATCH_LIMIT);
+        }
+        if (missingSenderLogged.compareAndSet(false, true)) {
+            logger.warn("ONE ID notification outbox delivery skipped: no production NotificationSender configured");
+        }
+        return 0;
+    }
+
+    private <T> T runInTransactionIfAvailable(java.util.function.Supplier<T> work) {
+        org.springframework.transaction.PlatformTransactionManager txManager = null;
+        ApplicationContext ctx = applicationContextRef.get();
+        if (ctx != null) {
+            try {
+                txManager = ctx.getBean(org.springframework.transaction.PlatformTransactionManager.class);
+            } catch (org.springframework.beans.BeansException ignored) {
+                txManager = null;
+            }
+        } else if (io.github.carlos_emr.carlos.utility.SpringUtils.getBeanFactory() != null) {
+            try {
+                txManager = io.github.carlos_emr.carlos.utility.SpringUtils.getBean(
+                        org.springframework.transaction.PlatformTransactionManager.class);
+            } catch (org.springframework.beans.BeansException ignored) {
+                txManager = null;
+            }
+        }
+        if (txManager == null) {
+            return work.get();
+        }
+        return new org.springframework.transaction.support.TransactionTemplate(txManager)
+                .execute(status -> work.get());
+    }
+
     private int reconcileDenyLatches(Instant now) {
+        var smart = resolveSmartRevocationIfOntario();
         List<String> handles = denyLatch.snapshotPendingGrantReconciliations();
         List<String> handlesToClear = new ArrayList<>();
         for (String handleSha : handles) {
@@ -367,6 +433,9 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
                     browserGrantDao.merge(grant);
                     cleanupQueueDao.transitionHeldToPendingByGrantId(grant.getId(), now);
                 }
+                if (smart != null) {
+                    smart.revokeByOneIdBrowserGrantId(grant.getId(), "ONEID_DENY_LATCH_RECONCILED");
+                }
             }
             handlesToClear.add(handleSha);
         }
@@ -376,6 +445,9 @@ public class OneIdCleanupScheduler implements ApplicationContextAware {
         for (Integer secNo : securityNos) {
             browserGrantDao.revokeActiveBySecurityNo(secNo, now);
             cleanupQueueDao.transitionHeldToPendingBySecurityNo(secNo, now);
+            if (smart != null) {
+                smart.revokeBySecurityNo(secNo, "ONEID_DENY_LATCH_RECONCILED");
+            }
             securityNosToClear.add(secNo);
         }
 

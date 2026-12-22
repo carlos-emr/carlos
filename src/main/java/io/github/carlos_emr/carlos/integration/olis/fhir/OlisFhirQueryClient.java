@@ -52,6 +52,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.apache.logging.log4j.Logger;
 import org.hl7.fhir.instance.model.api.IBaseResource;
 import org.hl7.fhir.r4.model.Bundle;
@@ -224,14 +225,8 @@ public class OlisFhirQueryClient {
             String endpointPath,
             String targetOrigin) {
         Objects.requireNonNull(criteria, "criteria");
-        if (loggedInInfo == null
-                || !securityInfoManager.hasPrivilege(
-                        loggedInInfo,
-                        OlisPrivileges.LAB,
-                        "r",
-                        criteria.getDemographicNo().toString())) {
-            throw new SecurityException("missing required sec object (_lab)");
-        }
+        OlisPrivileges.requireClinicalAccess(
+                securityInfoManager, loggedInInfo, "r", criteria.getDemographicNo());
 
         Instant startedAt = clock.instant();
         Instant effectiveEnd = criteria.getEndDate() != null ? criteria.getEndDate() : startedAt;
@@ -319,9 +314,10 @@ public class OlisFhirQueryClient {
         List<Bundle> windowBundles = new ArrayList<>();
         OlisFhirConsentDetector.ConsentDetectionResult windowConsent =
                 OlisFhirConsentDetector.ConsentDetectionResult.NONE;
+        Set<String> windowReportKeys = new java.util.LinkedHashSet<>();
 
         for (int page = 0; page < maxPages; page++) {
-            if (acc.reportsById.size() >= maxRecords) {
+            if (acc.pagesFetched >= maxPages || acc.reportsById.size() + windowReportKeys.size() >= maxRecords) {
                 acc.truncated = true;
                 if (acc.errorCategory == null) {
                     acc.errorCategory = "RESULT_TRUNCATED";
@@ -355,7 +351,7 @@ public class OlisFhirQueryClient {
                 LOGGER.info("OLIS FHIR R4 response exceeded 4 MiB ceiling; bisecting window at depth {}", depth + 1);
                 executeWindow(httpRequest, criteria.withDateWindow(start, mid),
                         serviceCode, endpointPath, targetOrigin, depth + 1, acc);
-                if (acc.fatalFailure != null) {
+                if (acc.fatalFailure != null || acc.truncated) {
                     return;
                 }
                 executeWindow(httpRequest, criteria.withDateWindow(mid, end),
@@ -383,19 +379,28 @@ public class OlisFhirQueryClient {
             }
             windowBundles.add(bundle);
             windowConsent = windowConsent.merge(consentDetector.inspectBundle(bundle));
+            trackWindowReports(bundle, acc, windowReportKeys);
 
-            String nextUrl = findNextLinkUrl(bundle);
-            if (nextUrl == null) {
-                break;
-            }
-            if (page + 1 >= maxPages) {
+            if (acc.reportsById.size() + windowReportKeys.size() >= maxRecords) {
                 acc.truncated = true;
                 if (acc.errorCategory == null) {
                     acc.errorCategory = "RESULT_TRUNCATED";
                 }
                 break;
             }
-            ValidatedNextLink validatedNext = validateSameOriginNextLink(nextUrl, currentOrigin);
+
+            String nextUrl = findNextLinkUrl(bundle);
+            if (nextUrl == null) {
+                break;
+            }
+            if (page + 1 >= maxPages || acc.pagesFetched >= maxPages) {
+                acc.truncated = true;
+                if (acc.errorCategory == null) {
+                    acc.errorCategory = "RESULT_TRUNCATED";
+                }
+                break;
+            }
+            ValidatedNextLink validatedNext = validateSameOriginNextLink(nextUrl, currentOrigin, endpointPath);
             if (validatedNext == null) {
                 commitWindowResults(windowBundles, windowConsent, acc);
                 acc.fatalFailure = OlisTransactionLog.Outcome.TRANSPORT_ERROR;
@@ -406,6 +411,21 @@ public class OlisFhirQueryClient {
             currentQuery = validatedNext.query();
         }
         commitWindowResults(windowBundles, windowConsent, acc);
+    }
+
+    private void trackWindowReports(Bundle bundle, QueryAccumulator acc, Set<String> windowReportKeys) {
+        if (!bundle.hasEntry()) {
+            return;
+        }
+        int counter = acc.reportsById.size() + windowReportKeys.size();
+        for (Bundle.BundleEntryComponent entry : bundle.getEntry()) {
+            if (entry != null && entry.hasResource() && entry.getResource() instanceof DiagnosticReport dr) {
+                String key = resolveReportDedupKey(dr, entry, ++counter);
+                if (!acc.reportsById.containsKey(key)) {
+                    windowReportKeys.add(key);
+                }
+            }
+        }
     }
 
     private void commitWindowResults(
@@ -523,38 +543,82 @@ public class OlisFhirQueryClient {
      * @return ValidatedNextLink validated relative path + query, or {@code null} if rejected
      */
     static ValidatedNextLink validateSameOriginNextLink(String nextUrl, String expectedOrigin) {
+        return validateSameOriginNextLink(nextUrl, expectedOrigin, null);
+    }
+
+    /**
+     * Validates a pagination {@code next} link against the expected gateway origin and configured
+     * gateway path prefix so a compromised pagination link cannot pivot to sibling APIs on the
+     * same host.
+     *
+     * @param nextUrl              String candidate {@code Bundle.link[next].url}
+     * @param expectedOrigin       String canonical HTTPS gateway origin (required for absolute links)
+     * @param expectedEndpointPath String configured gateway endpoint path prefix (nullable)
+     * @return ValidatedNextLink validated relative path + query, or {@code null} if rejected
+     */
+    static ValidatedNextLink validateSameOriginNextLink(
+            String nextUrl, String expectedOrigin, String expectedEndpointPath) {
         if (nextUrl == null || nextUrl.isBlank() || nextUrl.contains("\r") || nextUrl.contains("\n")) {
             return null;
         }
+        ValidatedNextLink candidate;
         if (nextUrl.startsWith("/") && !nextUrl.startsWith("//")) {
-            return splitPathAndQuery(nextUrl);
+            candidate = splitPathAndQuery(nextUrl);
+        } else {
+            if (expectedOrigin == null || expectedOrigin.isBlank()) {
+                return null;
+            }
+            try {
+                URI uri = new URI(nextUrl);
+                String scheme = uri.getScheme();
+                if (scheme == null
+                        || !"https".equals(scheme.toLowerCase(Locale.ROOT))
+                        || uri.getHost() == null
+                        || uri.getRawUserInfo() != null
+                        || uri.getRawFragment() != null) {
+                    return null;
+                }
+                String linkOrigin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(nextUrl);
+                String canonicalExpected = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(expectedOrigin);
+                if (!canonicalExpected.equals(linkOrigin)) {
+                    return null;
+                }
+                String rawPath = uri.getRawPath();
+                if (rawPath == null || !rawPath.startsWith("/") || rawPath.contains("..")
+                        || rawPath.contains("\\") || rawPath.contains(";")) {
+                    return null;
+                }
+                candidate = new ValidatedNextLink(rawPath, uri.getRawQuery());
+            } catch (URISyntaxException | IllegalArgumentException ex) {
+                return null;
+            }
         }
-        if (expectedOrigin == null || expectedOrigin.isBlank()) {
+        if (candidate == null || !isWithinGatewayPathPrefix(candidate.path(), expectedEndpointPath)) {
             return null;
         }
-        try {
-            URI uri = new URI(nextUrl);
-            String scheme = uri.getScheme();
-            if (scheme == null
-                    || !"https".equals(scheme.toLowerCase(Locale.ROOT))
-                    || uri.getHost() == null
-                    || uri.getRawUserInfo() != null
-                    || uri.getRawFragment() != null) {
-                return null;
-            }
-            String linkOrigin = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(nextUrl);
-            String canonicalExpected = OneIdDeploymentTrustRoots.extractCanonicalHttpsOrigin(expectedOrigin);
-            if (!canonicalExpected.equals(linkOrigin)) {
-                return null;
-            }
-            String rawPath = uri.getRawPath();
-            if (rawPath == null || !rawPath.startsWith("/") || rawPath.contains("..")) {
-                return null;
-            }
-            return new ValidatedNextLink(rawPath, uri.getRawQuery());
-        } catch (URISyntaxException | IllegalArgumentException ex) {
-            return null;
+        return candidate;
+    }
+
+    private static boolean isWithinGatewayPathPrefix(String path, String expectedEndpointPath) {
+        if (expectedEndpointPath == null || expectedEndpointPath.isBlank()) {
+            return true;
         }
+        String cleanExpected = expectedEndpointPath.trim();
+        int qIdx = cleanExpected.indexOf('?');
+        if (qIdx >= 0) {
+            cleanExpected = cleanExpected.substring(0, qIdx);
+        }
+        if (!cleanExpected.startsWith("/")) {
+            return true;
+        }
+        int lastSlash = cleanExpected.lastIndexOf('/');
+        String basePrefix = lastSlash > 0 ? cleanExpected.substring(0, lastSlash) : "";
+        if (basePrefix.isEmpty()) {
+            return path.equals(cleanExpected)
+                    || path.startsWith(cleanExpected + "/")
+                    || path.equals("/");
+        }
+        return path.equals(basePrefix) || path.startsWith(basePrefix + "/");
     }
 
     private static ValidatedNextLink splitPathAndQuery(String relative) {
@@ -563,7 +627,7 @@ public class OlisFhirQueryClient {
         int qIdx = clean.indexOf('?');
         String path = qIdx >= 0 ? clean.substring(0, qIdx) : clean;
         String query = qIdx >= 0 ? clean.substring(qIdx + 1) : null;
-        if (path.contains("..")) {
+        if (path.contains("..") || path.contains("\\") || path.contains(";")) {
             return null;
         }
         return new ValidatedNextLink(path, query);

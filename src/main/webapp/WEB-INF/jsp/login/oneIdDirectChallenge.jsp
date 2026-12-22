@@ -27,6 +27,7 @@
 <%@ taglib uri="jakarta.tags.core" prefix="c" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
+<%@ taglib uri="https://owasp.org/www-project-csrfguard/Owasp.CsrfGuard.tld" prefix="csrf" %>
 <fmt:setBundle basename="oscarResources"/>
 <!DOCTYPE html>
 <html lang="${pageContext.request.locale.language}">
@@ -55,6 +56,7 @@
                         <strong><carlos:encode value="${oneIdChallenge.maskedUserName()}" context="html"/></strong>
                     </p>
                     <form method="post" action="${pageContext.request.contextPath}/oneId/directChallenge" autocomplete="off">
+                        <input type="hidden" name="<csrf:tokenname/>" value="<csrf:tokenvalue/>"/>
                         <c:if test="${oneIdChallenge.requiresForcedPasswordReset()}">
                             <div class="alert alert-warning" role="status">
                                 <fmt:message key="oneid.directChallenge.forcedResetNotice"/>

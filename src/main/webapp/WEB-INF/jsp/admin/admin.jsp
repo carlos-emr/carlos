@@ -280,6 +280,8 @@
                     </security:oscarSec>
                     <li><a href="#"
                            onclick='popupPage(600,900,"${pageContext.request.contextPath}/billing/CA/BC/ViewBillingPrivateCodeAdjust");return false;'><fmt:message key="admin.admin.ManagePrivFrm"/></a></li>
+                    <li><a href="#"
+                           onclick='popupPage(700,1000,"${pageContext.request.contextPath}/billing/CA/BC/privateBilling/Statements");return false;'><fmt:message key="admin.admin.PrivateBillingStatement"/></a></li>
                     <oscar:oscarPropertiesCheck property="BC_BILLING_CODE_MANAGEMENT"
                                                 value="yes">
                         <li><a href="#"

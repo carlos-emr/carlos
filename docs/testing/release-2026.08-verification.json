@@ -10316,7 +10316,7 @@
   "knownOutcomeLedger": "docs/testing/release-2026.08-known-outcomes.json",
   "requireManualBrowserCoverage": true,
   "pathBindings": {
-    "database/mysql/migration/common/V1.0.59.92__preserve_optional_invoice_history.sql": {
+    "database/mysql/migration/common/V1.0.59.102__preserve_optional_invoice_history.sql": {
       "reason": "Both provincial Flyway lanes install the optional Invoice table. The importer checks all 21 source columns and the CDS export test verifies ownership, NULL, blank and formatted amount values.",
       "tests": [
         "scripts/migration/o19/tests/test_manifest_integrity.py",
@@ -10335,7 +10335,7 @@
         "T25"
       ]
     },
-    "database/mysql/migration/on/V1.0.59.93__preserve_antenatal_2020_history.sql": {
+    "database/mysql/migration/on/V1.0.59.103__preserve_antenatal_2020_history.sql": {
       "reason": "Ontario Flyway creates the BC-AR 2020 destinations. The importer checks the complete header, data and text family and the CDS export test verifies that only the owning chart receives the linked values.",
       "tests": [
         "scripts/migration/o19/tests/test_manifest_integrity.py",
@@ -24367,7 +24367,7 @@
         "T40"
       ]
     },
-    "database/mysql/migration/common/V1.0.59.90__native_form_ledger.sql": {
+    "database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql": {
       "reason": "The production ledger migration runs twice over an existing receipt. The test checks retained provenance, completion of missing note storage and rollback-safe retry.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/structured/persistence/NativeFormLedgerIntegrationTest.java"
@@ -24383,7 +24383,7 @@
         "T27"
       ]
     },
-    "database/mysql/migration/on/V1.0.59.91__preserve_labreq07_order_fields.sql": {
+    "database/mysql/migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql": {
       "reason": "Ontario Flyway adds ten nullable 2007 requisition columns. The row package verifies the declared fields, the PDF checks both PSA funding choices, and the save test preserves the opening dates.",
       "tests": [
         "src/test/java/io/github/carlos_emr/carlos/form/structured/row/NativeOrderWorkflowUnitTest.java",

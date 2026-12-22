@@ -231,21 +231,32 @@ class FhirJsonCompatibilityUnitTest {
     }
 
     @Test
-    void shouldOmitBlankPrimitivesAndPreservePrecision_forR4Resources() {
+    void shouldOmitBlankPrimitivesAndPreservePrecision_forR4Resources() throws Exception {
         FhirContext r4 = FhirContext.forR4();
         var observation = new org.hl7.fhir.r4.model.Observation();
         observation.setStatus(org.hl7.fhir.r4.model.Observation.ObservationStatus.FINAL);
-        observation.getCode().setText("   ");
+        observation.getCode()
+                .setText("   ")
+                .addCoding(new org.hl7.fhir.r4.model.Coding("http://loinc.org", "2339-0", "Glucose"));
         observation.setValue(new org.hl7.fhir.r4.model.Quantity()
                 .setValue(new BigDecimal("0.0000010"))
                 .setUnit("mg/L"));
 
         String encoded = FhirJsonCompatibility.encode(r4, observation);
+        JsonNode root = JSON.readTree(encoded);
 
         assertThat(encoded)
                 .doesNotContain("\"text\"")
-                .contains("\"value\": 0.0000010")
-                .contains("\"unit\": \"mg/L\"");
+                .contains("0.0000010")
+                .doesNotContain("1E-6")
+                .doesNotContain("1e-6");
+        assertThat(root.path("code").has("text")).isFalse();
+        assertThat(root.path("code").path("coding")).hasSize(1);
+        assertThat(root.path("code").path("coding").get(0).path("code").asText()).isEqualTo("2339-0");
+        assertThat(root.path("valueQuantity").path("unit").asText()).isEqualTo("mg/L");
+        org.hl7.fhir.r4.model.Observation reparsed =
+                r4.newJsonParser().parseResource(org.hl7.fhir.r4.model.Observation.class, encoded);
+        assertThat(reparsed.getValueQuantity().getValue()).isEqualTo(new BigDecimal("0.0000010"));
         assertThat(observation.getCode().getText()).isEqualTo("   ");
     }
 

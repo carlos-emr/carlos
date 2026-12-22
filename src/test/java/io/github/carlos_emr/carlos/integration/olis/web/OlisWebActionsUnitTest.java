@@ -148,6 +148,9 @@ class OlisWebActionsUnitTest {
     @BeforeEach
     void setUp() {
         securityInfoManager = mock(SecurityInfoManager.class);
+        when(securityInfoManager.hasPrivilege(any(), eq("_olis"), eq("r"), any())).thenReturn(true);
+        when(securityInfoManager.hasPrivilege(any(), eq("_demographic"), eq("r"), any())).thenReturn(true);
+        when(securityInfoManager.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         featureAvailability = mock(OlisFeatureAvailability.class);
         configDao = mock(OlisConfigDao.class);
         demographicDao = mock(DemographicDao.class);
@@ -401,6 +404,7 @@ class OlisWebActionsUnitTest {
 
         OlisConsentOverrideLogDao dao = mock(OlisConsentOverrideLogDao.class);
         when(dao.findRecent(anyInt())).thenReturn(List.of(row1, row2));
+        when(dao.findByDemographicNos(eq(List.of(101)), anyInt())).thenReturn(List.of(row1));
 
         Demographic d1 = new Demographic();
         d1.setDemographicNo(101);
@@ -410,6 +414,7 @@ class OlisWebActionsUnitTest {
         d2.setLastName("FAKE-BETA");
         when(demographicDao.getDemographicById(101)).thenReturn(d1);
         when(demographicDao.getDemographicById(102)).thenReturn(d2);
+        when(demographicDao.searchDemographic("ALPHA")).thenReturn(List.of(d1, d2));
 
         ViewOlisConsentReport2Action action = new ViewOlisConsentReport2Action(
                 securityInfoManager, featureAvailability, dao, demographicDao);
@@ -480,6 +485,15 @@ class OlisWebActionsUnitTest {
                 .thenReturn(DhdrConsentCodes.FinalOutcome.OVERRIDE_REPORTED);
         request = new MockHttpServletRequest("POST", "/carlos/olis/viewletOutcome");
         request.getSession(true).setAttribute(loggedInInfo.LOGGED_IN_INFO_KEY, loggedInInfo);
+        OlisSearchSessionStore.storePcoiSession(
+                request.getSession(true),
+                new OlisSearchSessionStore.StoredPcoiSession(
+                        "999998", 1001, "https://cms.example.invalid/topic/1", "fake-topic-hash",
+                        null, null, null, null, null,
+                        PcoiConsentCodes.BlockType.PATIENT_920,
+                        PcoiConsentCodes.ConsentBasis.PATIENT_EXPRESS,
+                        "FAKE clinical reason", 77L, FIXED_CLOCK.instant().plusSeconds(300)));
+        request.setParameter("demographicNo", "1001");
         request.setParameter("ending", "MESSAGE");
         response = new MockHttpServletResponse();
         ServletActionContext.setRequest(request);
@@ -880,7 +894,7 @@ class OlisWebActionsUnitTest {
                 eq(1001),
                 eq(OlisTransactionLog.Transport.FHIR_R4),
                 eq(PcoiConsentCodes.BlockType.PATIENT_920),
-                eq(PcoiConsentCodes.Decision.CONTINUE),
+                eq(PcoiConsentCodes.Decision.REFUSE),
                 eq(PcoiConsentCodes.ConsentBasis.SDM_EXPRESS),
                 eq("FAKE SDM consent"),
                 eq(77L)))
@@ -888,7 +902,7 @@ class OlisWebActionsUnitTest {
 
         request.setMethod("POST");
         request.setParameter("demographicNo", "1001");
-        request.setParameter("decision", "CONTINUE");
+        request.setParameter("decision", "REFUSE");
         request.setParameter("blockType", "920");
         request.setParameter("consentBasis", "SDM_EXPRESS");
         request.setParameter("reason", "FAKE SDM consent");
@@ -902,6 +916,20 @@ class OlisWebActionsUnitTest {
         assertThat(response.getContentAsString())
                 .contains("\"blockType\":\"PATIENT_920\"")
                 .contains("\"overrideId\":303");
+
+        // Direct decision=CONTINUE must be rejected fail-closed with HTTP 400
+        MockHttpServletRequest bypassReq = new MockHttpServletRequest("POST", "/carlos/olis/consentDecision");
+        bypassReq.setSession(request.getSession(false));
+        bypassReq.setParameter("demographicNo", "1001");
+        bypassReq.setParameter("decision", "CONTINUE");
+        bypassReq.setParameter("blockType", "920");
+        MockHttpServletResponse bypassResp = new MockHttpServletResponse();
+        ServletActionContext.setRequest(bypassReq);
+        ServletActionContext.setResponse(bypassResp);
+
+        assertThat(action.execute()).isEqualTo(ActionSupport.NONE);
+        assertThat(bypassResp.getStatus()).isEqualTo(400);
+        assertThat(bypassResp.getContentAsString()).contains("OVERRIDE_DECISION_NOT_ALLOWED");
     }
 
     @Test

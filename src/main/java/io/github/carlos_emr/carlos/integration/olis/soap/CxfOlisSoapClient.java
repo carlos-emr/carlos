@@ -41,12 +41,15 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.net.URI;
 import java.security.KeyStore;
 import java.security.cert.X509Certificate;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
@@ -55,6 +58,11 @@ import java.util.Map;
 import java.util.Objects;
 import javax.net.ssl.KeyManager;
 import javax.net.ssl.KeyManagerFactory;
+import javax.net.ssl.SNIHostName;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLParameters;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
 import javax.xml.namespace.QName;
@@ -68,6 +76,7 @@ import org.apache.cxf.transport.http.HTTPConduit;
 import org.apache.cxf.transports.http.configuration.HTTPClientPolicy;
 import org.apache.logging.log4j.Logger;
 import org.apache.wss4j.common.WSEncryptionPart;
+import org.apache.wss4j.common.WSS4JConstants;
 import org.apache.wss4j.common.crypto.Merlin;
 import org.apache.wss4j.dom.WSConstants;
 import org.apache.wss4j.dom.message.WSSecHeader;
@@ -126,8 +135,9 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
 
         Instant startedAt = clock.instant();
         URI endpointUri = OlisSoapEndpointValidator.validateEndpointUrl(credentials.getSoapEndpointUrl());
+        InetAddress[] pinnedAddrs = null;
         if (enforcePublicDns) {
-            validateDnsAddresses(endpointUri.getHost());
+            pinnedAddrs = validateDnsAddresses(endpointUri.getHost());
         }
 
         int effectiveCap = effectiveResponseCap(credentials.getMaxResponseBytes());
@@ -143,7 +153,7 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             service.addPort(PORT_QNAME, SOAPBinding.SOAP11HTTP_BINDING, endpointUri.toString());
             Dispatch<SOAPMessage> dispatch = service.createDispatch(PORT_QNAME, SOAPMessage.class, Service.Mode.MESSAGE);
 
-            configureBindingAndConduit(dispatch, endpointUri.toString(), credentials, effectiveCap);
+            configureBindingAndConduit(dispatch, endpointUri, pinnedAddrs, credentials, effectiveCap);
 
             SOAPMessage soapResponse = dispatch.invoke(soapRequest);
             ByteArrayOutputStream respOut = new ByteArrayOutputStream();
@@ -202,10 +212,10 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             WSSecSignature signature = new WSSecSignature(secHeader);
             signature.setUserInfo(meta.alias(), new String(wssPass));
             signature.setKeyIdentifierType(WSConstants.BST_DIRECT_REFERENCE);
-            signature.setSignatureAlgorithm(WSConstants.RSA_SHA256);
-            signature.setDigestAlgo(WSConstants.SHA256);
+            signature.setSignatureAlgorithm(WSS4JConstants.RSA_SHA256);
+            signature.setDigestAlgo(WSS4JConstants.SHA256);
             signature.getParts().addAll(List.of(
-                    new WSEncryptionPart("Timestamp", WSConstants.WSU_NS, ""),
+                    new WSEncryptionPart("Timestamp", WSS4JConstants.WSU_NS, ""),
                     new WSEncryptionPart("Body", OlisSoapEnvelopeCodec.SOAP_11_NS, "")));
 
             return signature.build(merlin);
@@ -224,14 +234,19 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
     }
 
     /**
-     * Builds hardened Apache CXF {@link TLSClientParameters} configured for TLS 1.2 and TLS 1.3
-     * ({@code TLS}), strict CN/SAN hostname verification ({@code disableCNCheck = false}),
-     * in-memory mTLS client key managers, and in-memory pinned CA trust managers.
+     * Builds hardened Apache CXF {@link TLSClientParameters} configured strictly for TLS 1.2 and
+     * TLS 1.3, strict CN/SAN hostname verification ({@code disableCNCheck = false}), in-memory
+     * mTLS client key managers, and in-memory pinned CA trust managers.
      *
      * @param credentials OlisDecryptedSoapCredentials decrypted mTLS keystore and CA truststore PEM
      * @return TLSClientParameters configured CXF TLS client parameters
      */
     public TLSClientParameters buildTlsClientParameters(OlisDecryptedSoapCredentials credentials) {
+        return buildTlsClientParameters(credentials, null, null);
+    }
+
+    private TLSClientParameters buildTlsClientParameters(
+            OlisDecryptedSoapCredentials credentials, String pinnedHost, InetAddress[] pinnedAddrs) {
         Objects.requireNonNull(credentials, "credentials");
         byte[] mtlsBytes = credentials.getMtlsKeystoreBytes();
         char[] mtlsPass = credentials.getMtlsPassword();
@@ -254,11 +269,18 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             tmf.init(trustKs);
             TrustManager[] trustManagers = tmf.getTrustManagers();
 
+            SSLContext sslContext = SSLContext.getInstance("TLS");
+            sslContext.init(keyManagers, trustManagers, null);
+            int connectTimeoutMs = Math.max(1000, credentials.getConnectTimeoutSeconds() * 1000);
+            SSLSocketFactory hardenedFactory = new PinnedTlsSocketFactory(
+                    sslContext.getSocketFactory(), pinnedHost, pinnedAddrs, connectTimeoutMs);
+
             TLSClientParameters tlsParams = new TLSClientParameters();
-            tlsParams.setSecureSocketProtocol("TLS");
+            tlsParams.setSecureSocketProtocol("TLSv1.2");
             tlsParams.setDisableCNCheck(false);
             tlsParams.setKeyManagers(keyManagers);
             tlsParams.setTrustManagers(trustManagers);
+            tlsParams.setSSLSocketFactory(hardenedFactory);
             return tlsParams;
         } catch (OlisTransportException ex) {
             throw ex;
@@ -279,7 +301,16 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             String endpointUrl,
             OlisDecryptedSoapCredentials credentials,
             int effectiveCap) {
-        dispatch.getRequestContext().put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, endpointUrl);
+        configureBindingAndConduit(dispatch, URI.create(endpointUrl), null, credentials, effectiveCap);
+    }
+
+    private void configureBindingAndConduit(
+            Dispatch<SOAPMessage> dispatch,
+            URI endpointUri,
+            InetAddress[] pinnedAddrs,
+            OlisDecryptedSoapCredentials credentials,
+            int effectiveCap) {
+        dispatch.getRequestContext().put(BindingProvider.ENDPOINT_ADDRESS_PROPERTY, endpointUri.toString());
         dispatch.getRequestContext().put(BindingProvider.SOAPACTION_USE_PROPERTY, Boolean.TRUE);
         dispatch.getRequestContext().put(BindingProvider.SOAPACTION_URI_PROPERTY,
                 OlisSoapEnvelopeCodec.OLIS_SOAP_ACTION);
@@ -292,7 +323,8 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
             policy.setAutoRedirect(false);
             policy.setAllowChunking(false);
             conduit.setClient(policy);
-            conduit.setTlsClientParameters(buildTlsClientParameters(credentials));
+            conduit.setTlsClientParameters(buildTlsClientParameters(
+                    credentials, endpointUri.getHost(), pinnedAddrs));
 
             BoundedInboundInterceptor capInterceptor = new BoundedInboundInterceptor(effectiveCap);
             dispatchImpl.getClient().getInInterceptors().add(capInterceptor);
@@ -328,10 +360,11 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
         return "SOAP_FAULT";
     }
 
-    private void validateDnsAddresses(String host) {
+    private InetAddress[] validateDnsAddresses(String host) {
         try {
             InetAddress[] resolved = InetAddress.getAllByName(host);
             OlisSoapEndpointValidator.validateResolvedAddresses(host, resolved);
+            return resolved;
         } catch (OlisTransportException ex) {
             throw ex;
         } catch (Exception ex) {
@@ -340,6 +373,119 @@ public class CxfOlisSoapClient implements OlisSoapTransport {
                     "DNS_RESOLUTION_FAILED",
                     "OLIS SOAP endpoint host could not be resolved to an allowed public IP",
                     ex);
+        }
+    }
+
+    /**
+     * {@link SSLSocketFactory} wrapper that restricts enabled protocols strictly to TLS 1.2 / TLS 1.3
+     * and pins outbound TCP connections to the pre-validated {@link InetAddress} list to prevent
+     * DNS-rebinding SSRF TOCTOU races while preserving TLS SNI and HTTPS hostname verification.
+     */
+    private static final class PinnedTlsSocketFactory extends SSLSocketFactory {
+        private final SSLSocketFactory delegate;
+        private final String pinnedHost;
+        private final InetAddress[] pinnedAddrs;
+        private final int connectTimeoutMs;
+
+        PinnedTlsSocketFactory(
+                SSLSocketFactory delegate, String pinnedHost, InetAddress[] pinnedAddrs, int connectTimeoutMs) {
+            this.delegate = delegate;
+            this.pinnedHost = pinnedHost;
+            this.pinnedAddrs = pinnedAddrs != null ? pinnedAddrs.clone() : null;
+            this.connectTimeoutMs = connectTimeoutMs;
+        }
+
+        @Override
+        public String[] getDefaultCipherSuites() {
+            return delegate.getDefaultCipherSuites();
+        }
+
+        @Override
+        public String[] getSupportedCipherSuites() {
+            return delegate.getSupportedCipherSuites();
+        }
+
+        @Override
+        public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException {
+            return harden((SSLSocket) delegate.createSocket(s, host, port, autoClose), host);
+        }
+
+        @Override
+        public Socket createSocket(String host, int port) throws IOException {
+            if (shouldUsePinned(host)) {
+                return connectPinned(host, port, null, 0);
+            }
+            return harden((SSLSocket) delegate.createSocket(host, port), host);
+        }
+
+        @Override
+        public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException {
+            if (shouldUsePinned(host)) {
+                return connectPinned(host, port, localHost, localPort);
+            }
+            return harden((SSLSocket) delegate.createSocket(host, port, localHost, localPort), host);
+        }
+
+        @Override
+        public Socket createSocket(InetAddress host, int port) throws IOException {
+            return harden((SSLSocket) delegate.createSocket(host, port), pinnedHost);
+        }
+
+        @Override
+        public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort)
+                throws IOException {
+            return harden((SSLSocket) delegate.createSocket(address, port, localAddress, localPort), pinnedHost);
+        }
+
+        private boolean shouldUsePinned(String host) {
+            return pinnedHost != null && pinnedAddrs != null && pinnedAddrs.length > 0
+                    && pinnedHost.equalsIgnoreCase(host);
+        }
+
+        private SSLSocket connectPinned(String host, int port, InetAddress localHost, int localPort)
+                throws IOException {
+            IOException lastFailure = null;
+            for (InetAddress addr : pinnedAddrs) {
+                Socket plain = new Socket();
+                try {
+                    if (localHost != null) {
+                        plain.bind(new InetSocketAddress(localHost, localPort));
+                    }
+                    plain.connect(new InetSocketAddress(addr, port), connectTimeoutMs);
+                    return harden((SSLSocket) delegate.createSocket(plain, host, port, true), host);
+                } catch (IOException ex) {
+                    lastFailure = ex;
+                    try {
+                        plain.close();
+                    } catch (IOException ignored) {
+                        // Ignore close failure on unsuccessful candidate address
+                    }
+                }
+            }
+            throw lastFailure != null ? lastFailure : new IOException("No validated IP addresses available");
+        }
+
+        private static SSLSocket harden(SSLSocket socket, String host) {
+            List<String> allowed = new ArrayList<>(2);
+            for (String proto : socket.getSupportedProtocols()) {
+                if ("TLSv1.3".equals(proto) || "TLSv1.2".equals(proto)) {
+                    allowed.add(proto);
+                }
+            }
+            if (!allowed.isEmpty()) {
+                socket.setEnabledProtocols(allowed.toArray(String[]::new));
+            }
+            SSLParameters params = socket.getSSLParameters();
+            params.setEndpointIdentificationAlgorithm("HTTPS");
+            if (host != null && !host.isBlank() && !host.contains(":")) {
+                try {
+                    params.setServerNames(List.of(new SNIHostName(host)));
+                } catch (IllegalArgumentException ignored) {
+                    // IP literal hosts cannot be encoded as SNIHostName
+                }
+            }
+            socket.setSSLParameters(params);
+            return socket;
         }
     }
 

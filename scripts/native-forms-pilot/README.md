@@ -105,7 +105,7 @@ The rehearsal repeats this exact value pattern on the latest generated BC revisi
 ### Two-chart procedure
 
 1. Create the two-chart target with the setup below. For the isolated CDS option, see [CDS.md](CDS.md).
-2. Provision a fresh, isolated `carlos_rourke_rehearsal` database with the physical source table from the chosen profile, an empty CARLOS ledger from `V1.0.59.90__native_form_ledger.sql`, InnoDB demographic table and a single positive security number for provider `999998`. Set up exactly two synthetic charts `555005` and `555006` named Sam DEMO. Run all SQL with the application stopped, no concurrent writers and batch abort on the first error. Discard the disposable database after any error because DDL commits implicitly.
+2. Provision a fresh, isolated `carlos_rourke_rehearsal` database with the physical source table from the chosen profile, an empty CARLOS ledger from `V1.0.59.100__native_form_ledger.sql`, InnoDB demographic table and a single positive security number for provider `999998`. Set up exactly two synthetic charts `555005` and `555006` named Sam DEMO. Run all SQL with the application stopped, no concurrent writers and batch abort on the first error. Discard the disposable database after any error because DDL commits implicitly.
 3. For generated history, the source must be empty. Seed three synthetic revisions, then install the read projection and five transactional tables. Expect `READY`, `734017`, `3`. Verify the current release pin on each chart. The seed includes accented text, a quoted apostrophe, null, blank and whitespace values. The first two BC rows have 96 each of unrecorded, zero and selected source-only flags. The latest BC row carries the four-state regression case above.
 
 ```sh
@@ -154,7 +154,7 @@ The database checks compare every untouched cell across two generations and veri
 
 ## Prepare the single-chart Ontario browser fixture
 
-1. Start a private MariaDB 11.8 instance with an empty temporary data directory. Use the Ontario CARLOS test schema with current migrations, including the shared ledger migration `V1.0.59.90__native_form_ledger.sql`. Use the dedicated database name `carlos_rourke_pilot` and expose it only at `127.0.0.1:13658`. Set the time zone to UTC. Disable external integrations, scheduled writers and exports. Never point this instance at a backup or another database.
+1. Start a private MariaDB 11.8 instance with an empty temporary data directory. Use the Ontario CARLOS test schema with current migrations, including the shared ledger migration `V1.0.59.100__native_form_ledger.sql`. Use the dedicated database name `carlos_rourke_pilot` and expose it only at `127.0.0.1:13658`. Set the time zone to UTC. Disable external integrations, scheduled writers and exports. Never point this instance at a backup or another database.
 2. Use the standard CARLOS synthetic clinician setup with provider `999998` and one associated security record. Use a single synthetic female demonstration chart `555005`, first name `Sam`, surname `DEMO`, birth date `2026-01-16`, postal prefix `K1A`. Give the clinician normal chart and native form permissions. The Ontario Aria table and ledger must both be empty. The fixture refuses any other chart count.
 3. Run the generated SQL once with the application stopped. Use a private MariaDB client options file outside both checkouts for the temporary setup account. Run in batch mode and abort on the first error. Avoid `--force` and automatic reconnect. DDL commits implicitly. Discard the entire test environment after any setup error.
 

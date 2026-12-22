@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 # Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
-"""Run the 1.0.59.92 and .93 upgrade cases on a disposable local MariaDB server."""
+"""Run the 1.0.59.102 and .103 upgrade cases on a disposable local MariaDB server."""
 import itertools
 import os
 from pathlib import Path
@@ -11,8 +11,8 @@ import unittest
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1] / 'database/mysql/migration'
-INVOICE = (ROOT / 'common/V1.0.59.92__preserve_optional_invoice_history.sql').read_text()
-ANTENATAL = (ROOT / 'on/V1.0.59.93__preserve_antenatal_2020_history.sql').read_text()
+INVOICE = (ROOT / 'common/V1.0.59.102__preserve_optional_invoice_history.sql').read_text()
+ANTENATAL = (ROOT / 'on/V1.0.59.103__preserve_antenatal_2020_history.sql').read_text()
 BCAR = ('formBCAR2020', 'formBCAR2020Data', 'formBCAR2020Text')
 ALL = ('formInvoice', *BCAR)
 PARTIAL = [subset for size in (1, 2) for subset in itertools.combinations(BCAR, size)]

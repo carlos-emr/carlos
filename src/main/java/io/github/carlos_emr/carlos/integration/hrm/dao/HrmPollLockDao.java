@@ -110,7 +110,6 @@ public class HrmPollLockDao extends AbstractDaoImpl<HrmPollLock> {
         lock.setExpiresAt(expiresAt);
         lock.setLastUpdateUser(auditUser);
         lock.setLastUpdateDate(now);
-        entityManager.merge(lock);
         entityManager.flush();
         return true;
     }

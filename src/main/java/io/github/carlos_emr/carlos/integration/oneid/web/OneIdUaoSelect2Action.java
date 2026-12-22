@@ -242,7 +242,7 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
             if (!launch.launched()) {
                 return redirectToStatus(req, resp, launch.reasonCode(), launch.supportRef());
             }
-            return redirectSeeOther(resp, launch.authorizeRedirectUrl());
+            return redirectExternalNavigation(resp, launch.authorizeRedirectUrl());
         }
 
         try {
@@ -331,7 +331,7 @@ public final class OneIdUaoSelect2Action extends OneIdActionSupport {
                 // The grant keeps the organisation; a later connect names it.
                 return redirectToStatus(req, resp, launch.reasonCode(), launch.supportRef());
             }
-            return redirectSeeOther(resp, launch.authorizeRedirectUrl());
+            return redirectExternalNavigation(resp, launch.authorizeRedirectUrl());
         }
         return redirectSeeOther(resp, destination.resolvePath(req.getContextPath()));
     }

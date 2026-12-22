@@ -106,6 +106,7 @@ public class HrmPollRun extends AbstractModel<Long> {
      * Default JPA constructor.
      */
     public HrmPollRun() {
+        // Required by JPA
     }
 
     @Override

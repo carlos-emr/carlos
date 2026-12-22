@@ -96,7 +96,8 @@ public class OlisPollingOrchestrator {
     private final Clock clock;
     private final String nodeId;
     private final int maxPagesPerTarget;
-    private volatile OlisPollIngestionCallback ingestionCallback;
+    private final java.util.concurrent.atomic.AtomicReference<OlisPollIngestionCallback> ingestionCallbackRef =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     /**
      * Constructs the OLIS polling orchestrator.
@@ -175,7 +176,7 @@ public class OlisPollingOrchestrator {
         this.clock = Objects.requireNonNull(clock, "clock");
         this.nodeId = Objects.requireNonNull(nodeId, "nodeId");
         this.maxPagesPerTarget = Math.max(1, Math.min(maxPagesPerTarget, 100));
-        this.ingestionCallback = Objects.requireNonNull(ingestionCallback, "ingestionCallback");
+        this.ingestionCallbackRef.set(Objects.requireNonNull(ingestionCallback, "ingestionCallback"));
     }
 
     /**
@@ -184,7 +185,7 @@ public class OlisPollingOrchestrator {
      * @param ingestionCallback OlisPollIngestionCallback ingestion callback
      */
     public void setIngestionCallback(OlisPollIngestionCallback ingestionCallback) {
-        this.ingestionCallback = Objects.requireNonNull(ingestionCallback, "ingestionCallback");
+        this.ingestionCallbackRef.set(Objects.requireNonNull(ingestionCallback, "ingestionCallback"));
     }
 
     /**
@@ -241,7 +242,7 @@ public class OlisPollingOrchestrator {
                     0, 0, 0, 0, 0, "LEASE_HELD", "Another node holds the OLIS_HL7_POLL lease");
         }
 
-        OlisPollRun run = createRunningRecord(triggerType, safeActor, startedAt);
+        OlisPollRun run = null;
         int targetsPolled = 0;
         int reportsReceived = 0;
         int reportsIngested = 0;
@@ -251,17 +252,11 @@ public class OlisPollingOrchestrator {
         String lastErrorCategory = null;
 
         try {
+            run = createRunningRecord(triggerType, safeActor, startedAt);
             List<OlisProviderPollState> targets = requiresNewTx.execute(status -> pollStateDao.findEnabledTargets());
             if (targets != null) {
                 for (OlisProviderPollState target : targets) {
-                    boolean renewed = Boolean.TRUE.equals(requiresNewTx.execute(
-                            status -> pollLockDao.renewLease(
-                                    OlisPollLock.DEFAULT_LOCK_NAME,
-                                    leaseOwner,
-                                    clock.instant(),
-                                    DEFAULT_LEASE_DURATION,
-                                    safeActor)));
-                    if (!renewed) {
+                    if (!renewPollLease(leaseOwner, safeActor)) {
                         leaseLost = true;
                         lastErrorCategory = "LEASE_LOST";
                         LOGGER.warn("OLIS polling lost lease ownership mid-batch; halting remaining targets");
@@ -270,10 +265,16 @@ public class OlisPollingOrchestrator {
 
                     targetsPolled++;
                     try {
-                        TargetPollOutcome targetOutcome = pollSingleTarget(target, safeActor);
+                        TargetPollOutcome targetOutcome = pollSingleTarget(target, leaseOwner, safeActor);
                         reportsReceived += targetOutcome.received();
                         reportsIngested += targetOutcome.ingested();
                         reportsDuplicate += targetOutcome.duplicate();
+                        if (targetOutcome.leaseLost()) {
+                            leaseLost = true;
+                            lastErrorCategory = "LEASE_LOST";
+                            LOGGER.warn("OLIS polling lost lease ownership mid-continuation; halting remaining targets");
+                            break;
+                        }
                     } catch (RuntimeException ex) {
                         targetsFailed++;
                         lastErrorCategory = resolveErrorCategory(ex);
@@ -297,10 +298,20 @@ public class OlisPollingOrchestrator {
         }
     }
 
-    private static final String CONTINUATION_ENVELOPE_PREFIX = "CONT_V1:";
-    private static final int MAX_CONTINUATION_COLUMN_LEN = 255;
+    private boolean renewPollLease(String leaseOwner, String actor) {
+        return Boolean.TRUE.equals(requiresNewTx.execute(
+                status -> pollLockDao.renewLease(
+                        OlisPollLock.DEFAULT_LOCK_NAME,
+                        leaseOwner,
+                        clock.instant(),
+                        DEFAULT_LEASE_DURATION,
+                        actor)));
+    }
 
-    private TargetPollOutcome pollSingleTarget(OlisProviderPollState target, String actor) {
+    private static final String CONTINUATION_ENVELOPE_PREFIX = "CONT_V1:";
+    private static final int MAX_CONTINUATION_COLUMN_LEN = 1024;
+
+    private TargetPollOutcome pollSingleTarget(OlisProviderPollState target, String leaseOwner, String actor) {
         Instant windowStart = target.getLastPollTimestamp();
         DecodedContinuation initialContinuation = decodeContinuation(target.getContinuationPointer(), clock.instant());
         Instant windowEnd = initialContinuation.windowEnd();
@@ -308,8 +319,13 @@ public class OlisPollingOrchestrator {
         int totalReceived = 0;
         int totalIngested = 0;
         int totalDuplicate = 0;
+        boolean leaseLost = false;
 
         for (int page = 0; page < maxPagesPerTarget; page++) {
+            if (page > 0 && !renewPollLease(leaseOwner, actor)) {
+                leaseLost = true;
+                break;
+            }
             OlisHl7QueryRequest request = buildTargetQuery(target, windowStart, windowEnd, continuation);
             OlisSoapResponse response = queryGateway.executeSystemPollQuery(request, actor);
             if (!response.success()) {
@@ -320,22 +336,20 @@ public class OlisPollingOrchestrator {
             }
 
             // Execute report ingestion inside its own transaction and commit BEFORE advancing watermark.
-            OlisPollIngestionCallback.IngestionPageSummary pageSummary = requiresNewTx.execute(status -> {
+            OlisPollIngestionCallback.IngestionPageSummary rawSummary = requiresNewTx.execute(status -> {
                 OlisPollIngestionCallback.IngestionPageSummary s =
-                        ingestionCallback.ingestResponsePage(response.hl7ResponsePayload(), target, actor);
+                        ingestionCallbackRef.get().ingestResponsePage(response.hl7ResponsePayload(), target, actor);
                 return s != null ? s : OlisPollIngestionCallback.IngestionPageSummary.EMPTY;
             });
+            OlisPollIngestionCallback.IngestionPageSummary pageSummary =
+                    rawSummary != null ? rawSummary : OlisPollIngestionCallback.IngestionPageSummary.EMPTY;
 
-            if (pageSummary != null) {
-                totalReceived += pageSummary.reportsReceived();
-                totalIngested += pageSummary.reportsIngested();
-                totalDuplicate += pageSummary.reportsDuplicate();
-                continuation = (pageSummary.continuationPointer() == null
-                        || pageSummary.continuationPointer().isBlank())
-                        ? null : pageSummary.continuationPointer().trim();
-            } else {
-                continuation = null;
-            }
+            totalReceived += pageSummary.reportsReceived();
+            totalIngested += pageSummary.reportsIngested();
+            totalDuplicate += pageSummary.reportsDuplicate();
+            continuation = (pageSummary.continuationPointer() == null
+                    || pageSummary.continuationPointer().isBlank())
+                    ? null : pageSummary.continuationPointer().trim();
 
             // Watermark and continuation pointer persist strictly AFTER ingestion transaction committed.
             final String persistedPointer = encodeContinuation(continuation, windowEnd);
@@ -361,7 +375,7 @@ public class OlisPollingOrchestrator {
                 break;
             }
         }
-        return new TargetPollOutcome(totalReceived, totalIngested, totalDuplicate);
+        return new TargetPollOutcome(totalReceived, totalIngested, totalDuplicate, leaseLost);
     }
 
     private record DecodedContinuation(Instant windowEnd, String rawPointer) {
@@ -644,7 +658,7 @@ public class OlisPollingOrchestrator {
         return OlisAlertEvent.AlertType.POLL_OUTAGE;
     }
 
-    private record TargetPollOutcome(int received, int ingested, int duplicate) {
+    private record TargetPollOutcome(int received, int ingested, int duplicate, boolean leaseLost) {
     }
 
     private record AlertDecision(OlisAlertEvent.AlertType type, OlisAlertEvent.Severity severity, int consecutiveFailures) {

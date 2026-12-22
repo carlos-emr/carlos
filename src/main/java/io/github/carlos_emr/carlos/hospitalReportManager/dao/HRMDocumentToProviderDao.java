@@ -280,11 +280,14 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
         String dateColumn = resolveInboxDateColumn();
         boolean filterViewed = viewed != null && viewed.intValue() != 2;
         boolean filterSignedOff = signedOff != null && signedOff.intValue() != 2;
-        boolean anyProvider = ANY_PROVIDER_PATTERN.equals(providerNo);
+        boolean anyProvider = providerNo == null || ANY_PROVIDER_PATTERN.equals(providerNo);
 
         StringBuilder jpql = new StringBuilder(
                 "SELECT p FROM HRMDocumentToProvider p, HRMDocument d "
-                        + "WHERE p.hrmDocumentId = d.id AND p.providerNo LIKE :providerNo");
+                        + "WHERE p.hrmDocumentId = d.id");
+        if (!anyProvider) {
+            jpql.append(" AND p.providerNo = :providerNo");
+        }
 
         boolean unmatchedDemographic = demographicNumbers != null
                 && demographicNumbers.size() == 1
@@ -351,7 +354,9 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
 
         TypedQuery<HRMDocumentToProvider> query =
                 resolveEntityManager().createQuery(jpql.toString(), HRMDocumentToProvider.class);
-        query.setParameter("providerNo", providerNo == null ? ANY_PROVIDER_PATTERN : providerNo);
+        if (!anyProvider) {
+            query.setParameter("providerNo", providerNo);
+        }
 
         if (filterDemographics) {
             query.setParameter("demographicNumbers", demographicNumbers);
@@ -387,8 +392,14 @@ public class HRMDocumentToProviderDao extends AbstractDaoImpl<HRMDocumentToProvi
 
         if (isPaged) {
             int safePage = (page == null || page.intValue() < 0) ? 0 : page.intValue();
-            int safeSize = (pageSize == null || pageSize.intValue() <= 0) ? 20 : pageSize.intValue();
-            query.setFirstResult(safePage * safeSize);
+            int safeSize = (pageSize == null || pageSize.intValue() <= 0)
+                    ? 20
+                    : Math.min(pageSize.intValue(), 200);
+            long offset = (long) safePage * safeSize;
+            if (offset > Integer.MAX_VALUE) {
+                return Collections.emptyList();
+            }
+            query.setFirstResult((int) offset);
             query.setMaxResults(safeSize);
         }
 

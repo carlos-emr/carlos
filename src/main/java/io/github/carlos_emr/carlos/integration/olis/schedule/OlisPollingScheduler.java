@@ -57,7 +57,8 @@ public class OlisPollingScheduler {
     private final OlisConfigDao configDao;
     private final Duration pollInterval;
     private final AtomicBoolean running = new AtomicBoolean(false);
-    private volatile ScheduledExecutorService executor;
+    private final java.util.concurrent.atomic.AtomicReference<ScheduledExecutorService> executorRef =
+            new java.util.concurrent.atomic.AtomicReference<>();
 
     /**
      * Constructs the scheduler with the default 30-minute cadence.
@@ -134,7 +135,7 @@ public class OlisPollingScheduler {
             t.setDaemon(true);
             return t;
         });
-        this.executor = exec;
+        this.executorRef.set(exec);
         scheduleNext(exec, Math.max(60_000L, pollInterval.toMillis()));
     }
 
@@ -143,10 +144,9 @@ public class OlisPollingScheduler {
      */
     public synchronized void stop() {
         running.set(false);
-        ScheduledExecutorService exec = this.executor;
+        ScheduledExecutorService exec = this.executorRef.getAndSet(null);
         if (exec != null) {
             exec.shutdownNow();
-            this.executor = null;
         }
     }
 
@@ -195,7 +195,7 @@ public class OlisPollingScheduler {
         } catch (RuntimeException ex) {
             LOGGER.warn("OLIS scheduled poll tick encountered an error: {}", ex.getClass().getSimpleName());
         } finally {
-            ScheduledExecutorService exec = this.executor;
+            ScheduledExecutorService exec = this.executorRef.get();
             if (running.get() && exec != null && !exec.isShutdown()) {
                 scheduleNext(exec, resolvePollIntervalMillis());
             }

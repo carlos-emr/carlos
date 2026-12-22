@@ -97,12 +97,20 @@ public class OlisResultNomenclatureDao extends AbstractDaoImpl<OlisResultNomencl
         String escaped = escapeLike(query.trim().toLowerCase(Locale.ROOT));
         TypedQuery<OlisResultNomenclature> q = entityManager.createQuery(
                 "SELECT r FROM OlisResultNomenclature r WHERE r.active = true "
-                        + "AND (LOWER(r.code) LIKE :pattern ESCAPE '\\' OR LOWER(r.name) LIKE :pattern ESCAPE '\\') "
+                        + "AND (LOWER(r.code) LIKE :pattern ESCAPE '!' OR LOWER(r.name) LIKE :pattern ESCAPE '!') "
                         + "ORDER BY r.category ASC, r.code ASC",
                 OlisResultNomenclature.class);
         q.setParameter("pattern", "%" + escaped + "%");
         q.setMaxResults(limit);
         return q.getResultList();
+    }
+
+    /**
+     * Flushes and clears the JPA persistence context during bulk nomenclature imports.
+     */
+    public void flushAndClear() {
+        entityManager.flush();
+        entityManager.clear();
     }
 
     /**
@@ -118,6 +126,6 @@ public class OlisResultNomenclatureDao extends AbstractDaoImpl<OlisResultNomencl
     }
 
     private static String escapeLike(String raw) {
-        return raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return raw.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 }

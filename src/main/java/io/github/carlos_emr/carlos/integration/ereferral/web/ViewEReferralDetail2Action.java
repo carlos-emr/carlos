@@ -1,0 +1,145 @@
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.integration.ereferral.web;
+
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralCommunicationDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralQuestionnaireResponseDao;
+import io.github.carlos_emr.carlos.integration.ereferral.dao.EReferralRequestDao;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralCommunication;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralQuestionnaireResponse;
+import io.github.carlos_emr.carlos.integration.ereferral.model.EReferralRequest;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartFeatureAvailability;
+import io.github.carlos_emr.carlos.integration.smart.config.SmartPrivileges;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LocaleUtils;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import org.apache.struts2.ActionSupport;
+import org.apache.struts2.ServletActionContext;
+import org.apache.struts2.interceptor.parameter.StrutsParameter;
+
+/**
+ * {@code GET /ereferral/viewDetail}: read-only clinician view showing referral details, SDC
+ * {@code QuestionnaireResponse} records, communication thread, and consolidated PDF print link
+ * ({@code _con r} + #3903 patient chart {@code _demographic r}).
+ *
+ * @since 2026-12-21
+ */
+public class ViewEReferralDetail2Action extends ActionSupport {
+
+    private static final long serialVersionUID = 1L;
+
+    private final transient SecurityInfoManager securityInfoManager;
+    private final transient SmartFeatureAvailability availability;
+    private final transient EReferralRequestDao requestDao;
+    private final transient EReferralCommunicationDao communicationDao;
+    private final transient EReferralQuestionnaireResponseDao qrDao;
+
+    private String serviceRequestId;
+
+    public ViewEReferralDetail2Action() {
+        this(
+                SpringUtils.getBean(SecurityInfoManager.class),
+                SpringUtils.getBean(SmartFeatureAvailability.class),
+                SpringUtils.getBean(EReferralRequestDao.class),
+                SpringUtils.getBean(EReferralCommunicationDao.class),
+                SpringUtils.getBean(EReferralQuestionnaireResponseDao.class));
+    }
+
+    public ViewEReferralDetail2Action(
+            SecurityInfoManager securityInfoManager,
+            SmartFeatureAvailability availability,
+            EReferralRequestDao requestDao,
+            EReferralCommunicationDao communicationDao,
+            EReferralQuestionnaireResponseDao qrDao) {
+        this.securityInfoManager = Objects.requireNonNull(securityInfoManager, "securityInfoManager");
+        this.availability = Objects.requireNonNull(availability, "availability");
+        this.requestDao = Objects.requireNonNull(requestDao, "requestDao");
+        this.communicationDao = Objects.requireNonNull(communicationDao, "communicationDao");
+        this.qrDao = Objects.requireNonNull(qrDao, "qrDao");
+    }
+
+    public String getServiceRequestId() {
+        return serviceRequestId;
+    }
+
+    @StrutsParameter
+    public void setServiceRequestId(String serviceRequestId) {
+        this.serviceRequestId = serviceRequestId;
+    }
+
+    @Override
+    public String execute() throws IOException {
+        HttpServletRequest request = ServletActionContext.getRequest();
+        HttpServletResponse response = ServletActionContext.getResponse();
+        LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(request);
+
+        if (!securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.READ, null)) {
+            throw new SecurityException("missing required sec object (_con)");
+        }
+        if (!availability.isOntarioBillingRegion()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        if (!"GET".equals(request.getMethod())) {
+            response.setHeader("Allow", "GET");
+            response.sendError(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+            return NONE;
+        }
+        if (serviceRequestId == null || !serviceRequestId.matches("^[A-Za-z0-9._-]{1,128}$")) {
+            response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+            return NONE;
+        }
+
+        Optional<EReferralRequest> foundOpt = requestDao.findByFhirServiceRequestId(serviceRequestId);
+        if (foundOpt.isEmpty()) {
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
+        }
+        EReferralRequest entity = foundOpt.get();
+        if (entity.getDemographicNo() != null && entity.getDemographicNo() > 0
+                && !SmartPrivileges.hasPatientChartAccess(
+                        securityInfoManager, loggedInInfo, entity.getDemographicNo())) {
+            throw new SecurityException("missing required sec object (_demographic)");
+        }
+
+        List<EReferralCommunication> comms = entity.isRevoked()
+                ? List.of() : communicationDao.findByEReferralRequestId(entity.getId());
+        List<EReferralQuestionnaireResponse> qrs = entity.isRevoked()
+                ? List.of() : qrDao.findByEReferralRequestId(entity.getId());
+
+        request.setAttribute("ereferralLocale", LocaleUtils.resolveBundleLocale(request));
+        request.setAttribute("ereferralRequest", entity);
+        request.setAttribute("ereferralCommunications", comms);
+        request.setAttribute("ereferralQuestionnaires", qrs);
+        request.setAttribute("ereferralCanWrite",
+                Boolean.valueOf(securityInfoManager.hasPrivilege(loggedInInfo, "_con", SecurityInfoManager.WRITE, null)));
+        return SUCCESS;
+    }
+}

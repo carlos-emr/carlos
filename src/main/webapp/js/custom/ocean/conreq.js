@@ -1,106 +1,154 @@
-var section = 'consultation';
+/**
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ *
+ * This software is published under the GNU Affero General Public License.
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU Affero General Public License
+ * as published by the Free Software Foundation; version 3
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program; if not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+(function (root) {
+  'use strict';
 
-// Instead of importing conreq.js using the CME tag (as done in Oscar19/OscarPro),
-// we are opting to directly import conreq.js into ConsultationFormRequest.jsp to load the ocean refer button without utilizing the CME tag.
+  const CONREQ_TOOLBAR_SCRIPT_ID = 'carlosOceanConreqScript';
 
-// Here, the 'ocean-host' script attribute is added in the conreq.js script tag as follows:
-// '<script id="mainScript" src="${ pageContext.request.contextPath }/js/custom/ocean/conreq.js?no-cache=<%=randomNo%>&autoRefresh=true" ocean-host=<%=Encode.forUriComponent(props.getProperty("ocean_host"))%>></script>'
-// when it is being imported into the ConsultationFormRequest.jsp.
-(function (script) {
-    let oceanHost = script.attributes['ocean-host'];
-    if (oceanHost && oceanHost.value) {
-        window.oceanHost = decodeURIComponent(oceanHost.value);
+  const HOST_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/i;
+  const IPV4_PATTERN = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+  function isBlockedOceanHost(hostname) {
+    const lower = String(hostname || '').toLowerCase();
+    if (!lower || !HOST_PATTERN.test(lower) || IPV4_PATTERN.test(lower)) {
+      return true;
     }
-})(document.currentScript);
+    return lower === 'localhost'
+      || lower.endsWith('.localhost')
+      || lower.endsWith('.local')
+      || lower.endsWith('.internal');
+  }
 
+  function normalizeHttpsOrigin(rawHost) {
+    if (root.CarlosOceanBridge && typeof root.CarlosOceanBridge.normalizeHttpsOrigin === 'function') {
+      return root.CarlosOceanBridge.normalizeHttpsOrigin(rawHost);
+    }
+    if (typeof rawHost !== 'string') {
+      return null;
+    }
+    let decoded = rawHost.trim();
+    if (!decoded) {
+      return null;
+    }
+    try {
+      decoded = decodeURIComponent(decoded).trim();
+    } catch (_err) {
+      return null;
+    }
+    if (!decoded || /[\s\u0000-\u001f]/.test(decoded)) {
+      return null;
+    }
+    const candidate = /^https?:\/\//i.test(decoded) ? decoded : 'https://' + decoded;
+    try {
+      const parsed = new URL(candidate);
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+        return null;
+      }
+      if (isBlockedOceanHost(parsed.hostname)) {
+        return null;
+      }
+      return parsed.origin;
+    } catch (_err) {
+      return null;
+    }
+  }
 
-jQuery(document).ready(function () {
-    jQuery("#ocean").append("<div id='ocean_div'></div>");
-    jQuery.ajax({
-        url: window.oceanHost + "/robots.txt",
-        cache: true,
-        dataType: "text",
-        success: function () {
-            jQuery.ajax({
-                url: window.oceanHost + "/oscar_resources/OscarToolbar.js",
-                cache: true,
-                dataType: "script"
-            });
-        },
-        error: function (jqXHR, textStatus, error) {
-            console.log("Ocean toolbar error: " + textStatus + ", " + error);
-            jQuery("#ocean_div").show().css("padding", "5px").css("text-align", "center");
-        }
-    });
-});
+  function resolveContextPath(doc) {
+    if (root.CarlosOceanBridge && typeof root.CarlosOceanBridge.resolveContextPath === 'function') {
+      return root.CarlosOceanBridge.resolveContextPath(doc);
+    }
+    const scriptTag = doc.getElementById('mainScript');
+    const src = scriptTag ? (scriptTag.getAttribute('src') || '') : '';
+    const idx = src.indexOf('/js/custom/ocean/');
+    return idx > 0 && src.startsWith('/') ? src.slice(0, idx) : '';
+  }
 
-// This code will be executed when a user sends a new e-refer to OceanMD from the consult request form.
-// It involves saving attachments in the 'EreferAttachment' table by sending the selected attachments (documents)
-// and demographic information to the EreferAction.java class.
-function eRefer(event) {
-    let demographicNo = document.getElementById("demographicNo").serialize();
-    let documents = getDocuments(event);
-    let data = demographicNo + "&" + documents + "&method=attachOceanEReferralConsult";
-    jQuery.ajax({
-        type: 'POST',
-        url: document.getElementById("contextPath").value + '/encounter/eRefer',
-        data: data,
-        success: function (response) {
-            console.log(response);
-        },
-        error: reportOceanAttachmentFailure
-    });
-}
+  /**
+   * Wires the ConsultationFormRequest.jsp Ocean launch containers (#oceanReferButton and
+   * #editOnOcean with #ereferral_ref) and safely injects the external HTTPS Ocean toolbar script.
+   *
+   * @param {Document} doc
+   * @returns {boolean}
+   */
+  function bootstrapConsultationOcean(doc) {
+    const targetDoc = doc || root.document;
+    if (!targetDoc) {
+      return false;
+    }
+    const mainScript = targetDoc.getElementById('mainScript');
+    if (!mainScript) {
+      return false;
+    }
+    const origin = normalizeHttpsOrigin(mainScript.getAttribute('ocean-host'));
+    if (!origin) {
+      return false;
+    }
 
-// The server verifies that every attachment (and, when editing, the consultation) belongs to this
-// patient and rejects the whole request otherwise (issue #3867). Tell the user rather than letting
-// the referral go out silently without its attachments.
-function reportOceanAttachmentFailure(jqXHR) {
-    if (jqXHR && (jqXHR.status === 400 || jqXHR.status === 403)) {
-        alert("The selected attachments could not be sent to Ocean because they could not be verified for this patient. "
-            + "Please close this window and restart the referral from the patient's chart.");
+    const oceanAnchor = targetDoc.getElementById('ocean');
+    const referContainer = targetDoc.getElementById('oceanReferButton');
+    const editContainer = targetDoc.getElementById('editOnOcean');
+    const refInput = targetDoc.getElementById('ereferral_ref');
+    const contextPath = resolveContextPath(targetDoc);
+
+    if (oceanAnchor) {
+      oceanAnchor.setAttribute('data-ocean-origin', origin);
+      oceanAnchor.setAttribute('data-erefer-endpoint', contextPath + '/encounter/eRefer');
+    }
+    if (referContainer) {
+      referContainer.setAttribute('data-ocean-origin', origin);
+    }
+    if (editContainer && refInput && refInput.value) {
+      editContainer.setAttribute('data-ocean-origin', origin);
+      editContainer.setAttribute('data-ereferral-ref', refInput.value);
+    }
+
+    if (!targetDoc.getElementById(CONREQ_TOOLBAR_SCRIPT_ID)) {
+      const script = targetDoc.createElement('script');
+      script.setAttribute('id', CONREQ_TOOLBAR_SCRIPT_ID);
+      script.setAttribute('type', 'text/javascript');
+      script.async = true;
+      script.src = origin + '/ocean/js/oscar/OscarToolbar.js';
+      const parent = targetDoc.head || targetDoc.body;
+      if (parent) {
+        parent.appendChild(script);
+      }
+    }
+    return true;
+  }
+
+  if (typeof module === 'object' && module.exports) {
+    module.exports = {
+      CONREQ_TOOLBAR_SCRIPT_ID: CONREQ_TOOLBAR_SCRIPT_ID,
+      normalizeHttpsOrigin: normalizeHttpsOrigin,
+      bootstrapConsultationOcean: bootstrapConsultationOcean
+    };
+  } else if (root.document) {
+    if (root.document.readyState === 'loading') {
+      root.document.addEventListener('DOMContentLoaded', function () {
+        bootstrapConsultationOcean(root.document);
+      });
     } else {
-        console.log("Ocean attachment request failed" + (jqXHR ? ": " + jqXHR.status : ""));
+      bootstrapConsultationOcean(root.document);
     }
-}
-
-function getDocuments(event) {
-    let documents = "";
-    let attachments = document.getElementsByClassName("delegateAttachment");
-    let isFormAttached = false;
-    for (const attachment of attachments) {
-        documents = documents + attachment.name.charAt(0).toUpperCase() + attachment.value + "|";
-        if (attachment.name.charAt(0).toUpperCase() === 'F') {
-            isFormAttached = true;
-        }
-    }
-
-    if (isFormAttached) {
-        const canProceed = confirm("Forms cannot be attached to Ocean referrals.\n\nWorkaround:\nCreate a PDF of the form and upload it to the patient's chart as a document. Then you can attach that document with the referral.\n\nTo proceed without attaching Form, please press \'OK\'");
-        if (!canProceed) {
-            event.stopImmediatePropagation();
-            documents = "";
-        }
-    }
-
-    return "documents=" + documents;
-}
-
-// This code will be executed when a user tries to edit attachments on an already created consult request for Ocean e-refer.
-// It will update the attachments in the consult request and send those attachments to OceanMD
-// by saving them into the 'EreferAttachment' table.
-function attachOceanAttachments() {
-    let demographicNo = document.getElementById("demographicNo").serialize();
-    let requestId = document.getElementById("requestId").serialize();
-    let documents = getDocuments();
-    let data = demographicNo + "&" + requestId + "&" + documents + "&method=editOceanEReferralConsult";
-    jQuery.ajax({
-        type: 'POST',
-        url: document.getElementById("contextPath").value + '/encounter/eRefer',
-        data: data,
-        success: function (response) {
-            console.log(response);
-        },
-        error: reportOceanAttachmentFailure
-    });
-}
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

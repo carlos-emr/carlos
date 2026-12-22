@@ -21,10 +21,10 @@ Copyright: 2001-2026 CARLOS Contributors
            2001-2012 Department of Family Medicine, McMaster University
 License: GPL-2+
 
-Files: database/mysql/migration/common/V1.0.59.90__native_form_ledger.sql
-       database/mysql/migration/common/V1.0.59.92__preserve_optional_invoice_history.sql
-       database/mysql/migration/on/V1.0.59.91__preserve_labreq07_order_fields.sql
-       database/mysql/migration/on/V1.0.59.93__preserve_antenatal_2020_history.sql
+Files: database/mysql/migration/common/V1.0.59.100__native_form_ledger.sql
+       database/mysql/migration/common/V1.0.59.102__preserve_optional_invoice_history.sql
+       database/mysql/migration/on/V1.0.59.101__preserve_labreq07_order_fields.sql
+       database/mysql/migration/on/V1.0.59.103__preserve_antenatal_2020_history.sql
        docs/native-forms/bc-wcb.md
        docs/native-forms/fhir/native-questionnaire.json
        docs/native-forms/schema/*.schema.json

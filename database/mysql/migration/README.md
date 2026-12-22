@@ -138,7 +138,7 @@ migration/
            V1.0.59.88__hrm_sftp_transport_and_audit.sql
            V1.0.59.89__olis_integration_and_audit.sql
            V1.0.59.91__preserve_labreq07_order_fields.sql
-           V1.0.59.93__preserve_antenatal_2020_history.sql
+           V1.0.59.103__preserve_antenatal_2020_history.sql
   bc/      V1.0.1__bc_schema.sql            # British Columbia-only tables (structure)
            V1.0.2__bc_data.sql              # British Columbia reference data (rows)
            V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql
@@ -152,7 +152,7 @@ migration/
 ```
 
 The **genesis baseline** is `V1` + the province `V1.0.1`/`V1.0.2` files (frozen). Everything from
-`V1.0.3` onward is a forward delta. The highest migration in this branch is `on/V1.0.59.93`.
+`V1.0.3` onward is a forward delta. The highest migration in this branch is `on/V1.0.59.103`.
 Allocate new migration versions in merge order. PR #6291 (MCEDT credentials) must renumber any
 unpublished versions below the release tip before merging.
 Flyway applies pending migrations in version order. With outOfOrder disabled, a lower version merged after an applied higher version is skipped. `develop` already uses
@@ -208,18 +208,18 @@ these changes. Discard and rebuild disposable
 trial databases that used the earlier draft numbering. Never repair a live
 migration history to accept a different script at an existing version.
 
-`common/V1.0.59.90` adds the native form ledger and supplemental note tables. Run
+`common/V1.0.59.100` adds the native form ledger and supplemental note tables. Run
 `sudo carlos-ctl db-migrate` before enabling the new routes. The migration performs
 no data copy. Keep these tables with the chart during backup, restore and rollback.
 
-`on/V1.0.59.91` adds ten nullable columns to `formLabReq07` for the clinician copy,
+`on/V1.0.59.101` adds ten nullable columns to `formLabReq07` for the clinician copy,
 PSA selections and coverage, and fecal occult blood tests. Run `sudo carlos-ctl db-migrate`
 before returning Ontario requisitions to service. Earlier rows retain their original data.
 Missing answers remain unknown. An older installation that discarded answers cannot recover
 them from the requisition row. British Columbia has no 2007 requisition table.
 
-`common/V1.0.59.92` creates the missing Personal Invoice history table in both
-provinces. `on/V1.0.59.93` supplies the three BC-AR 2020 history tables in
+`common/V1.0.59.102` creates the missing Personal Invoice history table in both
+provinces. `on/V1.0.59.103` supplies the three BC-AR 2020 history tables in
 Ontario. Both migrations leave existing tables and rows intact and make
 no menu or billing changes. Verify any pre-existing definition against
 the province contract before import. A view, an ambiguous case-sensitive

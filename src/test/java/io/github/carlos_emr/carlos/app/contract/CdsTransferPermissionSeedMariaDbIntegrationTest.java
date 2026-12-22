@@ -74,7 +74,7 @@ class CdsTransferPermissionSeedMariaDbIntegrationTest {
             // Ontario V1.0.59.89 adds two admin grants and one doctor grant for OLIS.
             assertThat(rows.getInt(1))
                     .as("all fresh Ontario permission rows, including conditional reference seeds")
-                    .isEqualTo(533);
+                    .isEqualTo(537);
         }
         for (String object : List.of("_cds_import", "_cds_export")) {
             var privileges = new Properties();
