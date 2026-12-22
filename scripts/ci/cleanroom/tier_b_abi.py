@@ -1,4 +1,4 @@
-# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 """Declarative, strictly alphabetical, zero-taint minimal ABI stubs for all 46 Track 1 + Option B Tier B classes.
 
 Every stub here was empirically verified via JVM bytecode constant-pool and JSP/Hibernate analysis
@@ -14,9 +14,9 @@ from __future__ import annotations
 STUB_HEADER = """/**
  * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
  *
- * This software is published under the GPL GNU General Public License.
+ * This software is published under the GNU Affero General Public License.
  * This program is free software; you can redistribute it and/or
- * modify it under the terms of the GNU General Public License
+ * modify it under the terms of the GNU Affero General Public License
  * as published by the Free Software Foundation; either version 2
  * of the License, or (at your option) any later version.
  *

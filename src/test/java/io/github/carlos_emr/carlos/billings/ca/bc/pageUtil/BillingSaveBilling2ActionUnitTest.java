@@ -59,6 +59,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -76,6 +77,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -83,6 +85,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -557,7 +560,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         stageBill(minimalBillingSessionBean("123"));
         LoggedInInfo loggedInInfo = mock(LoggedInInfo.class);
         when(loggedInInfo.getLoggedInProviderNo()).thenReturn("100");
-        when(appointmentDao.find(123)).thenReturn(null);
+        when(appointmentDao.findForUpdate(123)).thenReturn(null);
 
         try (MockedStatic<LoggedInInfo> loggedInInfoMock = mockStatic(LoggedInInfo.class)) {
             loggedInInfoMock.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
@@ -568,7 +571,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
             String result = new BillingSaveBilling2Action().execute();
 
             assertThat(result).isEqualTo(ActionSupport.SUCCESS);
-            verify(appointmentDao).find(123);
+            verify(appointmentDao).findForUpdate(123);
             verify(appointmentArchiveDao, never()).archiveAppointment(any());
             verify(appointmentDao, never()).merge(any());
             verifyNoInteractions(billingmasterDAO);
@@ -597,7 +600,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
         Appointment appointment = new Appointment();
         appointment.setId(123);
         appointment.setStatus("N");
-        when(appointmentDao.find(123)).thenReturn(appointment);
+        when(appointmentDao.findForUpdate(123)).thenReturn(appointment);
         doAnswer(invocation -> {
             Billing billing = invocation.getArgument(0);
             ReflectionTestUtils.setField(billing, "id", 456);
@@ -629,6 +632,11 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
             verify(appointmentArchiveDao).archiveAppointment(appointment);
             verify(appointmentDao).merge(appointment);
             assertThat(appointment.getLastUpdateUser()).isEqualTo("100");
+            // Locked before its claim is inserted, as the appointment unbill locks it first.
+            InOrder lockOrder = inOrder(appointmentDao, billingmasterDAO);
+            lockOrder.verify(appointmentDao).findForUpdate(123);
+            lockOrder.verify(billingmasterDAO).save(any(Billing.class));
+            verify(appointmentDao, never()).find(anyInt());
             verify(billingmasterDAO).save(billingCaptor.capture());
             verify(billingmasterDAO).save(masterCaptor.capture());
             assertThat(archiveConstruction.constructed()).hasSize(1);
@@ -691,7 +699,9 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
             verify(billingmasterDAO).save(billingCaptor.capture());
         }
         assertThat(billingCaptor.getValue().getDemographicNo()).isEqualTo(22);
-        assertThat(request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).isSameAs(windowA);
+        // The page is handed the save's copy of window A's bill.
+        assertThat(((BillingSessionBean) request.getAttribute(BcBillStaging.BEAN_ATTRIBUTE)).getPatientNo())
+                .isEqualTo("22");
 
         // Saved, the bill is the first to go when other windows open bills, before window B's,
         // which is still being written.
@@ -701,7 +711,7 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
             BcBillStaging.open(opener, populatedBillingSessionBean("0"));
         }
         assertThat(resumeBill(windowAKey)).isNull();
-        assertThat(resumeBill(windowBKey)).isSameAs(windowB);
+        assertThat(resumeBill(windowBKey).getPatientNo()).isEqualTo("33");
     }
 
     private BillingSessionBean resumeBill(String key) {
@@ -1203,9 +1213,11 @@ class BillingSaveBilling2ActionUnitTest extends CarlosUnitTestBase {
 
     /** The revision of the bill the form names, as its review page renders it. */
     private String revisionOfNamedBill() {
+        // The page shows the revision of the copy its request was handed, as Continue hands it.
         MockHttpServletRequest page = new MockHttpServletRequest();
         page.setSession(request.getSession());
-        page.setAttribute(BcBillStaging.KEY_ATTRIBUTE, request.getParameter(BcBillStaging.KEY_PARAMETER));
+        page.setParameter(BcBillStaging.KEY_PARAMETER, request.getParameter(BcBillStaging.KEY_PARAMETER));
+        BcBillStaging.resume(page);
         return BcBillStaging.revision(page);
     }
 

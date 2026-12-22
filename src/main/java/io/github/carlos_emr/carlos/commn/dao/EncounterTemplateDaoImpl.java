@@ -54,7 +54,7 @@ public class EncounterTemplateDaoImpl extends AbstractDaoImpl<EncounterTemplate>
 
     @Override
     public List<EncounterTemplate> findByName(String name) {
-        Query query = entityManager.createQuery("select x from EncounterTemplate x where x.encounterTemplateName like ?1");
+        Query query = entityManager.createQuery("select x from EncounterTemplate x where x.encounterTemplateName like ?1 order by x.encounterTemplateName");
         query.setParameter(1, name);
 
         @SuppressWarnings("unchecked")
@@ -65,11 +65,15 @@ public class EncounterTemplateDaoImpl extends AbstractDaoImpl<EncounterTemplate>
 
     @Override
     public List<EncounterTemplate> findByName(String name, Integer startIndex, Integer itemsToReturn) {
-        Query query = entityManager.createQuery("select x from EncounterTemplate x where x.encounterTemplateName like ?1");
+        Query query = entityManager.createQuery("select x from EncounterTemplate x where x.encounterTemplateName like ?1 order by x.encounterTemplateName");
         query.setParameter(1, name);
 
-        query.setFirstResult(startIndex);
-        query.setMaxResults(itemsToReturn);
+        if (startIndex != null) {
+            query.setFirstResult(startIndex);
+        }
+        if (itemsToReturn != null) {
+            query.setMaxResults(itemsToReturn);
+        }
 
         @SuppressWarnings("unchecked")
         List<EncounterTemplate> results = query.getResultList();

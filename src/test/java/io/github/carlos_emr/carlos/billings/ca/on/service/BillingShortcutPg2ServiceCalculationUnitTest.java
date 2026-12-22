@@ -27,6 +27,7 @@ import java.util.List;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.billing.CA.ON.dao.BillingPercLimitDao;
+import io.github.carlos_emr.carlos.billing.CA.ON.model.BillingPercLimit;
 import io.github.carlos_emr.carlos.billing.CA.dao.BillingDetailDao;
 import io.github.carlos_emr.carlos.billing.CA.model.BillingDetail;
 import io.github.carlos_emr.carlos.billings.ca.on.support.BillingServiceLine;
@@ -49,6 +50,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.web.MockHttpServletRequest;
@@ -78,6 +80,7 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
     private BillingDao billingDao;
     private BillingDetailDao billingDetailDao;
     private BillingServiceDao billingServiceDao;
+    private BillingPercLimitDao billingPercLimitDao;
     private BillingClaimSubmissionService submissionService;
     private BillingShortcutPg2Service service;
     private String previousNewBilling;
@@ -89,9 +92,15 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         billingDetailDao = mock(BillingDetailDao.class);
         billingServiceDao = mock(BillingServiceDao.class);
         submissionService = mock(BillingClaimSubmissionService.class);
+        billingPercLimitDao = mock(BillingPercLimitDao.class);
         service = new BillingShortcutPg2Service(billingDao, billingDetailDao, mock(ProviderDao.class),
-                mock(DemographicDao.class), billingServiceDao, mock(BillingPercLimitDao.class),
+                mock(DemographicDao.class), billingServiceDao, billingPercLimitDao,
                 submissionService);
+        when(submissionService.addBillingRecord(any()))
+                .thenReturn(new BillingClaimSubmissionService.SaveResult(true, 1));
+        // Every fee these tests price is in force on its date.
+        when(billingServiceDao.findBillingCodesByCodeAndTerminationDate(any(), any()))
+                .thenAnswer(call -> List.of(call.<String>getArgument(0)));
         when(billingServiceDao.findByServiceCodeAndLatestDate(eq("A007A"), any()))
                 .thenReturn(List.of(code("A007A", "30.00", "")));
         when(billingServiceDao.findByServiceCodeAndLatestDate(eq("E409A"), any()))
@@ -114,6 +123,11 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         bs.setValue(value);
         bs.setPercentage(percentage);
         return bs;
+    }
+
+    private void stubFee(String serviceCode, String value, String percentage) {
+        when(billingServiceDao.findByServiceCodeAndLatestDate(eq(serviceCode), any()))
+                .thenReturn(List.of(code(serviceCode, value, percentage)));
     }
 
     private static MockHttpServletRequest baseRequest(String percentageUnit) {
@@ -148,6 +162,37 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
                 .containsExactly(
                         org.assertj.core.groups.Tuple.tuple("A007A", "1", "30.00"),
                         org.assertj.core.groups.Tuple.tuple("E409A", "1", "15.00"));
+    }
+
+    @Test
+    void shouldPriceEachPremiumAtItsDatedCap_whenConfirmingSeveralServiceDates() {
+        CarlosProperties.getInstance().setProperty("isNewONbilling", "true");
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("billDate", "2026-06-15\n2026-07-15");
+        confirm(request);
+
+        BillingPercLimit june = new BillingPercLimit();
+        june.setMin("0.00");
+        june.setMax("20.00");
+        BillingPercLimit july = new BillingPercLimit();
+        july.setMin("0.00");
+        july.setMax("50.00");
+        when(billingServiceDao.findByServiceCodeAndLatestDate(eq("A007A"), any()))
+                .thenReturn(List.of(code("A007A", "100.00", "")));
+        when(billingPercLimitDao.findByServiceCodeAndLatestDate("E409A",
+                io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-06-15")))
+                .thenReturn(List.of(june));
+        when(billingPercLimitDao.findByServiceCodeAndLatestDate("E409A",
+                io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-07-15")))
+                .thenReturn(List.of(july));
+
+        service.assemble(request, mock(LoggedInInfo.class));
+
+        ArgumentCaptor<List<BillingServiceLine>> lines = ArgumentCaptor.forClass(List.class);
+        verify(submissionService).getHospitalSubmission(any(), eq("2026-06-15"), eq("120.00"), lines.capture());
+        verify(submissionService).getHospitalSubmission(any(), eq("2026-07-15"), eq("150.00"), lines.capture());
+        assertThat(lines.getAllValues()).extracting(claim -> claim.getLast().price())
+                .containsExactly("20.00", "50.00");
     }
 
     @Test
@@ -231,6 +276,38 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
         assertThat(model.getCombinedMsgs()).doesNotContain("billed once");
     }
 
+    @Test
+    void shouldRefuseTheSave_whenNoServiceDateCanBeBilled() {
+        // Once skipped, which saved no claim yet reported "Billing records were added" (#7300).
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("billDate", "unused");
+        confirm(request);
+
+        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+                .isInstanceOf(BillingValidationException.class)
+                .extracting(refused -> ((BillingValidationException) refused).publicReason())
+                .isEqualTo(BillingValidationException.PublicReason.HOSPITAL_DATE_NOT_PRICED);
+        verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
+        verify(billingDao, never()).persist(any());
+    }
+
+    @Test
+    void shouldRefuseTheBatch_whenAnInvalidMinistryLineIsOnlyAvailableOnTheLaterDate() {
+        CarlosProperties.getInstance().setProperty("isNewONbilling", "true");
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("billDate", "2026-06-15\n2026-07-15");
+        request.setParameter("serviceUnit0", "100");
+        confirm(request);
+        when(billingServiceDao.findByServiceCodeAndLatestDate("A007A",
+                io.github.carlos_emr.carlos.util.ConversionUtils.fromDateString("2026-06-15")))
+                .thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessageContaining("whole number from 1 to 99");
+        verify(submissionService, never()).getHospitalSubmission(any(), eq("2026-07-15"), any(), any());
+    }
+
     private static final String UNIT_ERROR =
             "Error: service units for OHIP, WCB and bonus claims must be a whole number from 1 to 99.";
 
@@ -285,6 +362,103 @@ class BillingShortcutPg2ServiceCalculationUnitTest extends CarlosUnitTestBase {
 
         assertThat(service.assemble(request, mock(LoggedInInfo.class)).getCombinedMsgs())
                 .doesNotContain("whole number");
+    }
+
+    // Page 1's "Above only" takes a percentage code's percentage of the fee codes typed above it,
+    // "All above" of every fee code on the bill.
+    @ParameterizedTest(name = "{0}")
+    @CsvSource({
+            "onlyAboveCode, 30.00 x 0.50 = 15.00, 55.00",
+            "allAboveCode,  40.00 x 0.50 = 20.00, 60.00",
+    })
+    void shouldTakeThePercentageOfTheCodesItsRuleCovers_whenAFeeCodeIsTypedBelowIt(String rule, String percentage,
+                                                                                 String total) {
+        stubFee("X741A", "10.00", "");
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("serviceDate2", "X741A");
+        request.setParameter("serviceUnit2", "1");
+        request.setParameter("rulePerc", rule);
+
+        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+
+        assertThat(model.getCalculationHtml()).contains("Percentage : " + percentage);
+        assertThat(model.getTotalAmount()).isEqualTo(total);
+    }
+
+    @Test
+    void shouldTakeThePercentageOfTheFirstFeeCode_whenThePercentageCodeIsTypedFirstInAboveOnlyMode() {
+        // With nothing typed above it, OSCAR 19 took the percentage of the first fee code's line.
+        stubFee("X741A", "10.00", "");
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("serviceDate0", "E409A");
+        request.setParameter("serviceDate1", "A007A");
+        request.setParameter("serviceDate2", "X741A");
+        request.setParameter("serviceUnit2", "1");
+        request.setParameter("rulePerc", "onlyAboveCode");
+
+        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+
+        assertThat(model.getCalculationHtml()).contains("Percentage : 30.00 x 0.50 = 15.00");
+        assertThat(model.getTotalAmount()).isEqualTo("55.00");
+    }
+
+    @Test
+    void shouldTakeEveryPercentageOfTheFirstOnesBase_whenTwoAreTypedInAboveOnlyMode() {
+        stubFee("X741A", "10.00", "");
+        stubFee("E410A", "", "0.75");
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("serviceDate2", "X741A");
+        request.setParameter("serviceUnit2", "1");
+        request.setParameter("serviceDate3", "E410A");
+        request.setParameter("serviceUnit3", "1");
+        request.setParameter("rulePerc", "onlyAboveCode");
+
+        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+
+        assertThat(model.getCalculationHtml())
+                .contains("Percentage : 30.00 x 0.50 = 15.00", "Percentage : 30.00 x 0.75 = 22.50");
+        assertThat(model.getTotalAmount()).isEqualTo("77.50");
+    }
+
+    private static final String UNIT_NUMBER_ERROR =
+            "Error: service units must be decimal numbers of at most four characters, such as 1 or 0.5.";
+
+    // A count that is not a number failed the page on any bill but a Ministry claim; the main
+    // billing review refuses it.
+    @ParameterizedTest(name = "unit \"{0}\", ticked in the grid: {1}")
+    @CsvSource({"x, false", ".5, false", "1., false", "x, true"})
+    void shouldRefuseAUnitThatIsNotANumber_whenTheBillIsNotAMinistryClaim(String unit, boolean ticked) {
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("xml_billtype", "PAT | Bill Patient");
+        if (ticked) {
+            request.removeParameter("serviceDate0");
+            request.removeParameter("serviceUnit0");
+            request.setParameter("code_xml_A007A", "checked");
+            request.setParameter("unit_xml_A007A", unit);
+        } else {
+            request.setParameter("serviceUnit0", unit);
+        }
+
+        BillingShortcutPg2ViewModel model = service.assemble(request, mock(LoggedInInfo.class));
+
+        assertThat(model.getCombinedMsgs()).contains(UNIT_NUMBER_ERROR).doesNotContain("whole number");
+        assertThat(model.getCalculationHtml()).isEmpty();
+        assertThat(model.isSaveRefused()).isTrue();
+    }
+
+    @Test
+    void shouldRefuseTheSave_whenAUnitIsNotANumberOnABillThatIsNotAMinistryClaim() {
+        CarlosProperties.getInstance().setProperty("isNewONbilling", "true");
+        MockHttpServletRequest request = baseRequest("1");
+        request.setParameter("xml_billtype", "PAT | Bill Patient");
+        request.setParameter("serviceUnit0", "x");
+        confirm(request);
+
+        assertThatThrownBy(() -> service.assemble(request, mock(LoggedInInfo.class)))
+                .isInstanceOf(BillingValidationException.class)
+                .hasMessage(BillingShortcutPg2Service.UNIT_NUMBER_SAVE_REJECTED);
+        verify(submissionService, never()).getHospitalSubmission(any(), any(), any(), any());
+        verify(billingDao, never()).persist(any());
     }
 
     @Test

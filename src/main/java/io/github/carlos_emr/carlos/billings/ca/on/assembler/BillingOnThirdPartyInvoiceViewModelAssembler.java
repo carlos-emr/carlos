@@ -24,7 +24,6 @@ package io.github.carlos_emr.carlos.billings.ca.on.assembler;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -51,7 +50,6 @@ import io.github.carlos_emr.carlos.commn.model.Clinic;
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.commn.model.Provider;
 import io.github.carlos_emr.carlos.commn.model.Site;
-import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnInvoiceTotalsService;
 import io.github.carlos_emr.carlos.billings.ca.on.service.BillingOnRefundTotalResolver;
 import io.github.carlos_emr.carlos.util.DateUtils;
 import io.github.carlos_emr.carlos.utility.LocaleUtils;
@@ -93,7 +91,6 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
                                  DemographicDao demographicDao,
                                  ProviderDao providerDao,
                                  SiteDao siteDao,
-                                 BillingOnInvoiceTotalsService totalsService,
                                  BillingThirdPartyRecordService thirdPartyRecordService) {
         this.bCh1Dao = bCh1Dao;
         this.bExtDao = bExtDao;
@@ -359,10 +356,6 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
         return new BillToBlocks(billTo, remitTo);
     }
 
-    private static BigDecimal parseScale(String s) {
-        return parseScale(s, null);
-    }
-
     /**
      * Variant that records a malformed-amount via the supplied tracker so
      * the caller can render an "AMOUNT UNREADABLE — DO NOT REMIT" banner.
@@ -388,14 +381,6 @@ public class BillingOnThirdPartyInvoiceViewModelAssembler {
         void markUnreadable() { this.unreadable = true; }
         boolean isUnreadable() { return unreadable; }
     }
-
-    /**
-     * Today's date helper kept as a method so this assembler doesn't read
-     * {@code new Date()} at instantiation time — tests can sub via the
-     * package-private constructor without freezing the clock at a moment.
-     */
-    @SuppressWarnings("unused")
-    private static Date now() { return new Date(); }
 
     private static String nullToEmpty(String s) { return s == null ? "" : s; }
 }

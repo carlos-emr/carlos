@@ -34,10 +34,12 @@
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
-<%-- Resolved here so the script below can JavaScript-encode it: a message dropped straight
+<%-- Resolved here so the script below can JavaScript-encode them: a message dropped straight
      into a JS string literal breaks the script the day a translation contains an apostrophe
-     or a quote, and the encoding is what keeps that from being an injection point. --%>
+     or a quote (the Polish file-missing message quotes "Prześlij"), and the encoding is
+     what keeps that from being an injection point. --%>
 <fmt:message key="eform.calldeletedformdata.restoreTokenUnavailable" var="restoreTokenUnavailableMsg"/>
+<fmt:message key="eform.uploadhtml.msgFileMissing" var="fileMissingMessage"/>
 
 <%
     String orderByRequest = request.getParameter("orderby");
@@ -119,7 +121,7 @@
     <script language="javascript">
         function checkFormAndDisable() {
             if (document.forms[0].formHtml.value == "") {
-                alert("<fmt:message key="eform.uploadhtml.msgFileMissing"/>");
+                alert("${carlos:forJavaScript(fileMissingMessage)}");
             } else {
                 document.forms[0].subm.value = "<fmt:message key="eform.uploadimages.processing"/>";
                 document.forms[0].subm.disabled = true;

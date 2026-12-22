@@ -136,13 +136,13 @@ Section15OtherComment: left, 187, 689, 0, BaseFont.HELVETICA, 8
 Date: left, 85, 720, 0, BaseFont.HELVETICA, 8
 SIGNATURE: left, 187, 720, 0, BaseFont.HELVETICA, 8
 
-Section16Text: left, 350, 450, 0, BaseFont.HELVETICA, 8
+Section16Text: left, 350, 441, 0, BaseFont.HELVETICA, 8, _, 586, 483, 9
 Section16Exclusive: left, 354, 497, 0, BaseFont.HELVETICA, 8, X
 Section16Partial: left, 438, 497, 0, BaseFont.HELVETICA, 8, X
 Section16Substitute: left, 512, 497, 0, BaseFont.HELVETICA, 8, X
 Section16Comment: left, 355, 518, 0, BaseFont.HELVETICA, 8
 
-ProblemsrequiringFollowup: left, 350, 543, 0, BaseFont.HELVETICA, 8
+ProblemsrequiringFollowup: left, 350, 534, 0, BaseFont.HELVETICA, 8, _, 586, 580, 9
 
 Section17Home: left, 351, 603, 0, BaseFont.HELVETICA, 8, X
 Section17Adoption: left, 387, 603, 0, BaseFont.HELVETICA, 8, X

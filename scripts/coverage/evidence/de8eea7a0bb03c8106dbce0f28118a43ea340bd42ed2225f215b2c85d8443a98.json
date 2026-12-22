@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "0640980045dd7f00e2fefc855700699e029970dc",
+  "comparisonSha256": "015c7ed93afd64b255439f613e79e0127ff397977ab0951af76ed212084f20eb",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "64877759871f58cc53fc3f3939e9179c932ef7bc",
+  "baselineSourceTree": "0640980045dd7f00e2fefc855700699e029970dc",
+  "baselineReportSha256": "871683a18c115c82214a1d7a4ea9fbec3f3db69626c9294b3d1e11ae418bde59",
+  "baselineLane": "Focused run, not a complete release lane: DocumentUploadServlet, whose spool now comes from PathValidationUtils.createSecureTempFile (owner-only permissions) instead of Files.createTempFile, the SonarCloud java:S5443 finding on PR #7135. Measured on commit 6487775987, the PR branch, run locally in a Claude Code cloud session and not in CI (Ubuntu 24.04, Temurin OpenJDK 25.0.5.1, Maven 3.9.11, 4 forks). mvn -B -ntp -Dtest=... test with the JaCoCo agent attached, naming the 11 test classes that name DocumentUploadServlet or DrilldownDisplay, the PathValidationUtils tests and JspOutputEncodingPolicyUnitTest: 359 cases in the Surefire reports, no failures, errors or skips. jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Against the fixed comparison base the run executed 86 of the 94 changed executable lines (91.49%), 94.55% of instructions and 86.36% of branches, as #7052's evidence measured before this change; the lines it did not execute are the same I/O failure paths. Only this source is recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 359,
+    "skipped": 0,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "f22d1bd3581f125cbdaeb7bee9f7a28172d7aff6e59cff892e4e0518386a4f5b",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "64877759871f58cc53fc3f3939e9179c932ef7bc",
+  "files": {
+    "src/main/java/io/github/carlos_emr/DocumentUploadServlet.java": {
+      "lines": 91.48936170212765,
+      "instructions": 94.55040871934605,
+      "branches": 86.36363636363636,
+      "sourceBlob": "a0750835c501c5dd6ffbceff1bf6ed0bfb7fde71"
+    }
+  }
+}

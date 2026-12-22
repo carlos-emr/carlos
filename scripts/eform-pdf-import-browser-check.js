@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Run the real editor JS and local workers in Chromium with fixture REST responses.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -75,6 +75,7 @@ function pdf(objects) {
 }
 
 async function reopenSavedForm(page) {
+    await page.waitForFunction(() => !eformSavePending);
     await page.evaluate(() => loadEformById(42));
     await page.waitForFunction(() => !eformLoadPending);
     assert.equal(await page.inputValue('#eformNameInput'), 'Renamed in library');

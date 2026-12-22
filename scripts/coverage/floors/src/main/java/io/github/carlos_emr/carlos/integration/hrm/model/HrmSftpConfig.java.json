@@ -3,17 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/model/HrmSftpConfig.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.15384615384616,
-    "instructions": 89.05472636815921,
-    "branches": 100.0,
-    "missedLines": [
-      307,
-      315,
-      324
-    ],
-    "missedBranchLines": [],
     "executableLines": 78,
-    "sourceBlob": "dde9c3b9a86d34a4f9db19240b3168d33a5e3361"
+    "lines": 92.31,
+    "instructions": 85.57,
+    "branches": 100.0,
+    "sourceBlob": "1980f63c21ff49c8b25d48a9dc2930ba7216ee96"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

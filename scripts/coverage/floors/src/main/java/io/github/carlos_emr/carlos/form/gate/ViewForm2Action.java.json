@@ -3,26 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/form/gate/ViewForm2Action.java",
   "kind": "floor",
   "floor": {
+    "executableLines": 45,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "missedLines": [
-      60,
-      80,
-      85,
-      86,
-      87,
-      88,
-      89
-    ],
-    "missedBranchLines": [
-      59,
-      78,
-      79,
-      82
-    ],
-    "executableLines": 36,
-    "sourceBlob": "b23cf7c9c3a8e923a96b0e996e33e8f138315fad"
+    "sourceBlob": "263e0cd4c282ce15ab30354e5d18375ea25064c4"
   },
-  "evidenceSha256": "18e92d9f79d17e575e000f4b50cf72542b8adac70c060b9742a37a690da76cef"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

@@ -394,7 +394,7 @@ public class PreventionData {
     }
 
     public static List<Prevention> getPrevention(LoggedInInfo loggedInInfo, String preventionType, Integer demographicId) {
-        return findStoredUnder(preventionType, demographicId);
+        return findHistory(preventionType, demographicId, true);
     }
 
     /** Oldest first, as {@code PreventionDao.findByTypeAndDemoNo} orders one type's rows. */
@@ -407,20 +407,30 @@ public class PreventionData {
      * (issue #6987): a flowsheet or report that names {@code Flu} finds the rows recorded as
      * {@code Inf}, and the reverse.
      *
-     * <p>A type with no retired code is read exactly as before, with the one query. For the
-     * others each code is read and matched exactly: the database compares names without case, so
-     * asking for the retired {@code dTap} would otherwise bring back {@code DTaP}, a different
-     * vaccine.</p>
+     * <p>Match stored names exactly because MariaDB can equate {@code dTap} with {@code DTaP},
+     * a different vaccine. Clinical lookups can also recognize historical generic labels when
+     * both the saved name and the saved code identify this configured vaccine. Chart and print
+     * lists already look up each of those labels separately.</p>
      *
      * @param preventionType a prevention type code, current or retired
      * @param demographicId the patient's demographic number
+     * @param clinical whether to include confirmed catalogue history
      * @return the rows, oldest first
      */
-    private static List<Prevention> findStoredUnder(String preventionType, Integer demographicId) {
-        List<String> names = PreventionTypeAliases.storedNames(preventionType);
-        if (names.size() == 1) {
-            return preventionDao.findByTypeAndDemoNo(preventionType, demographicId);
+    private static List<Prevention> findHistory(String preventionType, Integer demographicId, boolean clinical) {
+        String current = PreventionTypeAliases.current(preventionType);
+        if (clinical && current != null) {
+            var config = PreventionDisplayConfig.getInstance();
+            if (config.hasConfirmedHistory(current)) {
+                // One patient read even if the same vaccine has several historical labels.
+                var rows = new ArrayList<>(preventionDao.findNotDeletedByDemographicId(demographicId));
+                rows.removeIf(row -> !current.equals(PreventionTypeAliases.current(row.getPreventionType()))
+                        && !current.equals(config.confirmedType(row.getPreventionType(), row.getSnomedId())));
+                rows.sort(OLDEST_FIRST);
+                return rows;
+            }
         }
+        List<String> names = PreventionTypeAliases.storedNames(preventionType);
         List<Prevention> rows = new ArrayList<>();
         for (String name : names) {
             for (Prevention row : preventionDao.findByTypeAndDemoNo(name, demographicId)) {
@@ -429,7 +439,8 @@ public class PreventionData {
                 }
             }
         }
-        rows.sort(OLDEST_FIRST);
+        // The DAO already orders a single name, including records with uncertain timing.
+        if (names.size() > 1) rows.sort(OLDEST_FIRST);
         return rows;
     }
 
@@ -442,7 +453,7 @@ public class PreventionData {
 
     public static ArrayList<Map<String, Object>> getExactPreventionData(LoggedInInfo loggedInInfo,
             String preventionType, Integer demographicId) {
-        ArrayList<Map<String, Object>> rows = getPreventionData(loggedInInfo, preventionType, demographicId);
+        ArrayList<Map<String, Object>> rows = getPreventionData(loggedInInfo, preventionType, demographicId, true);
         requireExactDateMaps(rows);
         return rows;
     }
@@ -477,6 +488,11 @@ public class PreventionData {
      */
     @Nonnull
     public static ArrayList<Map<String, Object>> getPreventionData(LoggedInInfo loggedInInfo, String preventionType, Integer demographicId) {
+        return getPreventionData(loggedInInfo, preventionType, demographicId, false);
+    }
+
+    private static ArrayList<Map<String, Object>> getPreventionData(LoggedInInfo loggedInInfo, String preventionType,
+                                                                    Integer demographicId, boolean clinical) {
         Date dob;
         try {
             dob = getDemographicDateOfBirth(loggedInInfo, demographicId);
@@ -487,7 +503,7 @@ public class PreventionData {
         } catch (Exception e) {
             throw sourceUnavailable(e);
         }
-        return listForCheckedPatient(preventionType, demographicId, dob);
+        return listForCheckedPatient(preventionType, demographicId, dob, clinical);
     }
 
     /**
@@ -501,22 +517,18 @@ public class PreventionData {
      */
     @Nonnull
     static ArrayList<Map<String, Object>> listForCheckedPatient(String preventionType, Integer demographicId, Date dob) {
+        return listForCheckedPatient(preventionType, demographicId, dob, false);
+    }
+
+    private static ArrayList<Map<String, Object>> listForCheckedPatient(String preventionType, Integer demographicId,
+                                                                         Date dob, boolean clinical) {
         ArrayList<Map<String, Object>> list = new ArrayList<Map<String, Object>>();
 
         try {
-            List<Prevention> preventions = preventionType == null ? preventionDao.findNotDeletedByDemographicId(demographicId) : findStoredUnder(preventionType, demographicId);
-            // A type is listed with the rows stored under its retired codes (issue #6987).
-            List<String> storedNames = preventionType == null ? List.of() : PreventionTypeAliases.storedNames(preventionType);
+            List<Prevention> preventions = preventionType == null
+                    ? preventionDao.findNotDeletedByDemographicId(demographicId)
+                    : findHistory(preventionType, demographicId, clinical);
             for (Prevention prevention : preventions) {
-
-                /*
-                 * force case sensitive comparison of name; MySQL by default does case INsensitive
-                 * DTaP and dTap are considered the same by MySQL
-                 */
-                if (preventionType != null && !storedNames.contains(prevention.getPreventionType())) {
-                    continue;
-                }
-
                 Map<String, Object> h = new HashMap<String, Object>();
                 h.put("id", prevention.getId().toString());
                 h.put("refused", outcome(prevention));
@@ -593,8 +605,16 @@ public class PreventionData {
         io.github.carlos_emr.carlos.prevention.Prevention p = new io.github.carlos_emr.carlos.prevention.Prevention(sex, dob);
 
         PreventionDao dao = SpringUtils.getBean(PreventionDao.class);
-        for (Prevention pp : dao.findActiveByDemoId(demoNo)) {
+        var config = PreventionDisplayConfig.getInstance();
+        // The DAO groups by stored name. Once labels share a rule key, the last item
+        // must still be the newest dose for next-date and never-again checks.
+        var records = new ArrayList<>(dao.findActiveByDemoId(demoNo));
+        records.sort(OLDEST_FIRST);
+        for (Prevention pp : records) {
             PreventionItem pi = new PreventionItem(pp, dateOf(pp));
+            String confirmed = config.confirmedType(pp.getPreventionType(), pp.getSnomedId());
+            // Index one transient item without changing the saved type or counting a dose twice.
+            if (confirmed != null) pi.name = confirmed;
             p.addPreventionItem(pi);
         }
         return p;

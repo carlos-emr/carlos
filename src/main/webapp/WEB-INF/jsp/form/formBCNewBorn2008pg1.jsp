@@ -118,7 +118,8 @@
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
 
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
     </head>
 
     <script type="text/javascript" language="Javascript">
@@ -934,7 +935,7 @@
                                     <option value="Forceps" <%=props.getProperty("Section4DeliveryType", "").equals("Forceps") ? "selected" : ""%>>
                                         Forceps
                                     </option>
-                                    <option value="Vacuum and Forceps" <%=props.getProperty("Section4DeliveryType", "Vacuum and Forceps").equals("") ? "selected" : ""%>>
+                                    <option value="Vacuum and Forceps" <%=props.getProperty("Section4DeliveryType", "").equals("Vacuum and Forceps") ? "selected" : ""%>>
                                         Vacuum and Forceps
                                     </option>
                                     <option value="Forceps Trial and C-section" <%=props.getProperty("Section4DeliveryType", "").equals("Forceps Trial and C-section") ? "selected" : ""%>>

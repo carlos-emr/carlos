@@ -101,15 +101,11 @@ public interface DxresearchDAO extends AbstractDao<Dxresearch>, CdsExportPatient
 
     List<Object[]> findResearchAndCodingSystemByDemographicAndCondingSystem(String codingSystem, String demographicNo);
 
-    List<Dxresearch> findCurrentByCodeTypeAndCode(String codeType, String code);
-
     List<Dxresearch> getByDemographicNoSince(int demographicNo, Date lastUpdateDate);
 
     List<Integer> getByDemographicNoSince(Date lastUpdateDate);
 
     List<Dxresearch> findNonDeletedByDemographicNo(Integer demographicNo);
-
-    List<Integer> findNewProblemsSinceDemokey(String keyName);
 
     String getDescription(String codingSystem, String code);
 

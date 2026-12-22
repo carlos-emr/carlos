@@ -155,6 +155,7 @@ async function workflow(s) {
   });
 
   await s.step(STEP.dx, async () => {
+    const since = s.recorder.requestFailures.length;
     await form(adjust).locator('input[name="dx1"]').fill(dx.word);
     const open = form(adjust).locator('a[href="javascript:ScriptAttach(\'dx1\')"]');
     h.assert(await open.count() === 1, 'Dx 1 has no search link');
@@ -170,6 +171,7 @@ async function workflow(s) {
       search.waitForEvent('close', { timeout: TIMEOUT }),
       search.locator('form#servicecode input[type="submit"][name="update"][value="Confirm"]').click(),
     ]);
+    h.excuseAbandonedScriptLoads(s.recorder, since, 'bc-dx-search');
     h.assert(await form(adjust).locator('input[name="dx1"]').inputValue() === dx.code,
       `Confirm filled Dx 1 with "${await form(adjust).locator('input[name="dx1"]').inputValue()}", not ${dx.code}`);
   });

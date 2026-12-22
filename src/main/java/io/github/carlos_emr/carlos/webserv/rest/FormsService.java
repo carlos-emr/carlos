@@ -145,7 +145,7 @@ public class FormsService extends AbstractServiceImpl {
     @Path("/{demographicNo}/all")
     @Produces("application/json")
     public FormListTo1 getFormsForHeading(@PathParam("demographicNo") Integer demographicNo, @QueryParam("heading") String heading) {
-        if (demographicNo == null) throw new jakarta.ws.rs.BadRequestException("Missing patient");
+        if (demographicNo == null || demographicNo <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid patient");
         requireRead(SECOBJ_EFORM, demographicNo.toString());
         FormListTo1 formListTo1 = new FormListTo1();
         if ("Completed".equals(heading)) {
@@ -221,7 +221,7 @@ public class FormsService extends AbstractServiceImpl {
     @Produces("application/json")
     public FormListTo1 getCompletedFormNames(@PathParam("demographicNo") Integer demographicNo) {
         // Authorization and lookup must use the same patient identity, including for paths like /01/.
-        if (demographicNo == null) throw new jakarta.ws.rs.BadRequestException("Missing patient");
+        if (demographicNo == null || demographicNo <= 0) throw new jakarta.ws.rs.BadRequestException("Invalid patient");
         String patientId = demographicNo.toString();
         requireRead(SECOBJ_FORMS, patientId);
         FormListTo1 formListTo1 = new FormListTo1();

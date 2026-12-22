@@ -265,7 +265,7 @@ pg3_toPatient20	: left, 436, 289, 0, BaseFont.HELVETICA, 8  , X
 
   ar2_1USoundDate	: left, 210, 620, 0, BaseFont.HELVETICA, 8
   ar2_gestAgeUs	: left, 287, 620, 0, BaseFont.HELVETICA, 8
-  ar2_probComment	: left, 345, 620, 0, BaseFont.HELVETICA, 8
+  ar2_probComment	: left, 345, 612, 0, BaseFont.HELVETICA, 8, _, 593, 625, 8, 620
 
   ar2_investigation 	: left, 210, 623, 0, BaseFont.HELVETICA, 8, _, 582, 740, 18
   ar2_doula 	: left, 230, 738, 0, BaseFont.HELVETICA, 8

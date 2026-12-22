@@ -50,7 +50,7 @@ final class RourkeStore {
     private static final String FOR_UPDATE = " FOR UPDATE";
 
     private static final String CHECK_TABLES = """
-            SELECT t.TABLE_NAME,t.ENGINE,c.COLUMN_NAME,c.COLUMN_TYPE,c.COLUMN_KEY,c.EXTRA
+            SELECT t.TABLE_NAME,t.ENGINE,c.COLUMN_NAME,c.COLUMN_TYPE,c.COLUMN_KEY,c.EXTRA,c.IS_NULLABLE
             FROM information_schema.TABLES t JOIN information_schema.COLUMNS c
               ON c.TABLE_SCHEMA=t.TABLE_SCHEMA AND c.TABLE_NAME=t.TABLE_NAME
             WHERE t.TABLE_SCHEMA=DATABASE() AND t.TABLE_NAME IN (?, 'form_boolean_value', ?)
@@ -131,6 +131,7 @@ final class RourkeStore {
                     String table = rows.getString(1);
                     String name = rows.getString(3);
                     String type = rows.getString(4);
+                    if (TransactionalFormTables.isImportArchive(name, "YES".equals(rows.getString(7)))) continue;
                     var columns = remaining.get(table);
                     String expected = columns == null ? null : columns.remove(name);
                     boolean primary = switch (table) {

@@ -71,17 +71,18 @@ public class Rourke2017Dao extends AbstractDaoImpl<FormRourke2017> {
         return query.getResultList();
     }
 
-    /** The inherited primitive overload loads the parent only. Both entry points need its selections. */
+    /** The chart uses the primitive overload. Both lookups must load the transient answers. */
     @Override
     public FormRourke2017 find(int id) {
-        return find(Integer.valueOf(id));
+        return find((Object) id);
     }
 
     @Override
     public FormRourke2017 find(Object id) {
-        // get form
         FormRourke2017 form = super.find(id);
-        if (form == null) return null;
+        if (form == null) {
+            return null;
+        }
 
         // set boolean fields from FormBooleanValues
         FormBooleanValueDao formBooleanValueDao = SpringUtils.getBean(FormBooleanValueDao.class);

@@ -34,7 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
-import org.jdom2.Element;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 
 /**
  * Stores Conditions for target Colours
@@ -69,7 +69,7 @@ public class RecommendationCondition {
 
     }
 
-    public RecommendationCondition(Element recowarn) {
+    public RecommendationCondition(XmlElement recowarn) {
         type = recowarn.getAttributeValue("type");
         value = recowarn.getAttributeValue("value");
         param = recowarn.getAttributeValue("param");
@@ -106,8 +106,8 @@ public class RecommendationCondition {
         return List.of(measurement);
     }
 
-    public Element getFlowsheetXML() {
-        Element e = new Element("condition");
+    public XmlElement getFlowsheetXML() {
+        XmlElement e = new XmlElement("condition");
         e.setAttribute("type", type);
         if (param != null) {
             e.setAttribute("param", param);

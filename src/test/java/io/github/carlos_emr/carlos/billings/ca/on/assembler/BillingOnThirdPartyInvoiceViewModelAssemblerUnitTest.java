@@ -56,7 +56,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -104,7 +103,6 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         DemographicDao demographicDao = mock(DemographicDao.class);
         ProviderDao providerDao = mock(ProviderDao.class);
         SiteDao siteDao = mock(SiteDao.class);
-        BillingOnInvoiceTotalsService totalsService = mock(BillingOnInvoiceTotalsService.class);
         BillingThirdPartyRecordService thirdPartyRecordService = mock(BillingThirdPartyRecordService.class);
 
         BillingONCHeader1 header = mock(BillingONCHeader1.class);
@@ -151,7 +149,7 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         BillingOnThirdPartyInvoiceViewModelAssembler assembler =
                 new BillingOnThirdPartyInvoiceViewModelAssembler(
                         headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
-                        providerDao, siteDao, totalsService, thirdPartyRecordService);
+                        providerDao, siteDao, thirdPartyRecordService);
 
         BillingOnThirdPartyInvoiceViewModel model = assembler.assemble(invoiceRequest(), null);
 
@@ -159,7 +157,10 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         assertThat(model.getBalanceAmount()).isEqualTo("87.00");
         assertThat(model.getInvoiceItems()).hasSize(1);
         verify(paymentDao, never()).find3rdPartyPayRecordsByBill(any(BillingONCHeader1.class));
-        verify(totalsService, never()).calculateBalanceOwing(anyInt());
+        // Keep invoice rendering independent of the service that recalculates balances.
+        assertThat(BillingOnThirdPartyInvoiceViewModelAssembler.class.getDeclaredConstructors())
+                .allSatisfy(constructor -> assertThat(constructor.getParameterTypes())
+                        .doesNotContain(BillingOnInvoiceTotalsService.class));
     }
 
     private BillingOnThirdPartyInvoiceViewModel assembleWithPayMethodDescription(String description) {
@@ -171,7 +172,6 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         DemographicDao demographicDao = mock(DemographicDao.class);
         ProviderDao providerDao = mock(ProviderDao.class);
         SiteDao siteDao = mock(SiteDao.class);
-        BillingOnInvoiceTotalsService totalsService = mock(BillingOnInvoiceTotalsService.class);
         BillingThirdPartyRecordService thirdPartyRecordService = mock(BillingThirdPartyRecordService.class);
 
         BillingONCHeader1 header = mock(BillingONCHeader1.class);
@@ -197,7 +197,7 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
 
         return new BillingOnThirdPartyInvoiceViewModelAssembler(
                 headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
-                providerDao, siteDao, totalsService, thirdPartyRecordService)
+                providerDao, siteDao, thirdPartyRecordService)
                 .assemble(invoiceRequest(), null);
     }
 
@@ -228,7 +228,6 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         DemographicDao demographicDao = mock(DemographicDao.class);
         ProviderDao providerDao = mock(ProviderDao.class);
         SiteDao siteDao = mock(SiteDao.class);
-        BillingOnInvoiceTotalsService totalsService = mock(BillingOnInvoiceTotalsService.class);
         BillingThirdPartyRecordService thirdPartyRecordService = mock(BillingThirdPartyRecordService.class);
         when(thirdPartyRecordService.getLocalClinicAddr()).thenReturn(new Properties());
         when(thirdPartyRecordService.get3rdPartBillProp("")).thenReturn(new Properties());
@@ -241,7 +240,7 @@ class BillingOnThirdPartyInvoiceViewModelAssemblerUnitTest {
         BillingOnThirdPartyInvoiceViewModelAssembler assembler =
                 new BillingOnThirdPartyInvoiceViewModelAssembler(
                         headerDao, extDao, paymentDao, billingServiceDao, clinicDao, demographicDao,
-                        providerDao, siteDao, totalsService, thirdPartyRecordService);
+                        providerDao, siteDao, thirdPartyRecordService);
 
         BillingOnThirdPartyInvoiceViewModel model = assembler.assemble(request, null);
 

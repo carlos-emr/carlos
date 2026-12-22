@@ -43,10 +43,6 @@ public interface RScheduleDao extends AbstractDao<RSchedule> {
 
     Long search_rschedule_exists(String providerNo, Date d1, Date d2);
 
-    RSchedule search_rschedule_current(String providerNo, String available, Date sdate);
-
-    List<RSchedule> search_rschedule_future(String providerNo, String available, Date sdate);
-
     RSchedule search_rschedule_current1(String providerNo, Date sdate);
 
     RSchedule search_rschedule_current2(String providerNo, Date sdate);

@@ -61,6 +61,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRecordFactory;
+import io.github.carlos_emr.carlos.form.ShownTicks;
 import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
 import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
 import io.github.carlos_emr.carlos.form.graphic.FrmGraphicFactory;
@@ -105,9 +106,11 @@ import org.openpdf.text.pdf.PdfWriter;
  * <pre>
  *   Checkboxes:    paramName : alignment, X, Y, 0, font, fontSize, textToPrint
  *   Single-line:   paramName : alignment, X, Y, 0, font, fontSize
- *   Multi-line:    paramName : alignment, X1, Y1, 0, font, fontSize, _, X2, Y2, lineSpacing
+ *   Multi-line:    paramName : alignment, X1, Y1, 0, font, fontSize, _, X2, Y2, lineSpacing [, Y of a single line]
  * </pre>
  * Coordinates refer to the bottom-left corner, measured in PDF points (1/72 inch).
+ *
+ * <p>An answer that does not fit is not cut: {@link PrintedAnswers} makes it smaller or puts it on a page behind the form.</p>
  *
  * @see FrmCustomedPDFServlet
  * @see FrmPdfGraphic
@@ -125,8 +128,8 @@ public class FrmPDFServlet extends HttpServlet {
     Logger log = MiscUtils.getLogger();
 
     /**
-     * The smallest size a {@code fit} field is set in, the size of the printed forms' own captions. A value still
-     * too long at this size is printed at it and overruns its blank.
+     * The smallest size an answer is set in to make it fit, the size of the printed forms' own captions. An answer
+     * still too long at this size goes on a page behind the form ({@link PrintedAnswers}).
      */
     static final float MIN_FIT_FONT_SIZE = 6f;
 
@@ -345,6 +348,7 @@ public class FrmPDFServlet extends HttpServlet {
      * For multi-line text (textarea)
      * ie.  aci : left, 20, 308, 0, BaseFont.HELVETICA, 8, _, 238, 222, 10
      * requestParamName : alignment, bottomLeftXcoord, bottomLeftYcoord, 0, font, fontSize, _, topRightXcoord, topRightYcoord, spacingBtwnLines
+     * An eleventh column is the Ycoord of an answer that has one line only, where that is not the first line of the box.
      * <p>
      * NOTE: When working on these forms in linux, it helps to load the PDF file into gimp, switch to pt. coordinate system and use the mouse to find the coordinates.
      * Prepare to be bored!
@@ -353,6 +357,7 @@ public class FrmPDFServlet extends HttpServlet {
             throws DocumentException, java.io.IOException {
 
         LoggedInInfo loggedInInfo = LoggedInInfo.getLoggedInInfoFromSession(req);
+        PrintedAnswers answers = PrintedAnswers.of(req, multiple);
 
         final String PAGESIZE = "printPageSize";
         Document document = new Document();
@@ -454,6 +459,9 @@ public class FrmPDFServlet extends HttpServlet {
                     throw new DocumentException(e);
                 }
             }
+
+            // The request has no word about a box that is empty now.
+            ShownTicks.clearAbsent(props, req);
 
             // get the print prop values
             //Properties props = new Properties();
@@ -603,7 +611,6 @@ public class FrmPDFServlet extends HttpServlet {
             height = pSize.getHeight();
 
             PdfContentByte cb = writer.getDirectContent();
-            ColumnText ct = new ColumnText(cb);
             int i = 0;
             int fontFlags = 0;
             String propValue;
@@ -624,6 +631,7 @@ public class FrmPDFServlet extends HttpServlet {
                 //cb.showTextAligned(PdfContentByte.ALIGN_LEFT, "Cathy
                 // Pacific", 126, height-50, 0);
 
+                answers.startPage(cb, pageSize, req.getParameter("__title" + suffix), i <= cfgFileNo ? printCfg[i - 1] : null, props);
                 if (i <= cfgFileNo) {
 
                     String[] fontType;
@@ -684,22 +692,11 @@ public class FrmPDFServlet extends HttpServlet {
                             } else {
                                 font = new Font(bf, fontSize, fontFlags);
                             }
-                            //ct.setSimpleColumn(60, 300, 200, 500, 10,
-                            // Element.ALIGN_LEFT);
-                            //ct.addText(new Phrase(15, "xxxx xxxxx xxxxx xxxxx xxx
-                            // xxxxx xxxxx xxxx xxxxx xxxxxx xxxx xxxxxxx xxxxx
-                            // xxxx", font));
-                            ct.setSimpleColumn(Integer.parseInt(cfgVal[1].trim()), (height - Integer.parseInt(cfgVal[2]
-                                    .trim())), Integer.parseInt(cfgVal[7].trim()), (height - Integer.parseInt(cfgVal[8]
-                                    .trim())), Float.parseFloat(cfgVal[9].trim()), alignmentOf(cfgVal[0]));
-
-                            //ct.addText(new Phrase(12, props.getProperty(tempName.toString(), ""), font)); // page
-                            ct.setText(PdfFonts.phrase(12, propValue, font));
-                            // size
-                            // leading
-                            // space between two
-                            // lines
-                            ct.go();
+                            answers.box(alignmentOf(cfgVal[0]), propValue, font,
+                                    new Rectangle(Integer.parseInt(cfgVal[1].trim()), height - Integer.parseInt(cfgVal[2].trim()),
+                                            Integer.parseInt(cfgVal[7].trim()), height - Integer.parseInt(cfgVal[8].trim())),
+                                    Float.parseFloat(cfgVal[9].trim()),
+                                    cfgVal.length > 10 ? height - Float.parseFloat(cfgVal[10].trim()) : Float.NaN);
                             continue;
                         }
 
@@ -723,11 +720,11 @@ public class FrmPDFServlet extends HttpServlet {
                             cb.lineTo(Float.parseFloat(cfgVal[2].trim()), Float.parseFloat(cfgVal[3].trim()));
                             cb.stroke();
 
-                        } else if (tempName.toString().startsWith("__")) {
+                        } else if (tempName.toString().startsWith("__") && cfgVal.length >= 7) {
                             // Form values can be in any script: PdfFonts draws characters the configured
                             // face lacks in the bundled fallback faces instead of dropping them (#5046).
                             PdfFonts.showTextAligned(cb, alignmentOf(cfgVal[0]),
-                                    (cfgVal.length >= 7 ? (cfgVal[6].trim()) : propValue),
+                                    cfgVal[6].trim(),
                                     new Font(bf, Float.parseFloat(cfgVal[5].trim())),
                                     Float.parseFloat(cfgVal[1].trim()), height - Float.parseFloat(cfgVal[2].trim()), 0);
                         } else if (tempName.toString().equals("forms_promotext")) {
@@ -749,21 +746,20 @@ public class FrmPDFServlet extends HttpServlet {
                             // running past the blank (and, at the right of the page, off the paper). Opt-in per line.
                             float x = Float.parseFloat(cfgVal[1].trim());
                             float width = Math.abs(Float.parseFloat(cfgVal[7].trim()) - x);
-                            PdfFonts.showTextAligned(cb, alignmentOf(cfgVal[0]), propValue,
-                                    new Font(bf, fittedFontSize(bf, propValue, Float.parseFloat(cfgVal[5].trim()), width)),
-                                    x, (height - Integer.parseInt(cfgVal[2].trim())), 0);
-                        } else { // write prop text
+                            answers.line(alignmentOf(cfgVal[0]), propValue, new Font(bf, Float.parseFloat(cfgVal[5].trim())),
+                                    x, (height - Integer.parseInt(cfgVal[2].trim())), width);
+                        } else if (cfgVal.length >= 7) {
                             // A seventh column is fixed text (a checkbox's "X"), printed only when the field has a value.
-                            String text = propValue;
-                            if (cfgVal.length >= 7) {
-                                text = propValue.isEmpty() ? "" : cfgVal[6].trim();
-                            }
-                            PdfFonts.showTextAligned(cb, alignmentOf(cfgVal[0]), text,
+                            PdfFonts.showTextAligned(cb, alignmentOf(cfgVal[0]), propValue.isEmpty() ? "" : cfgVal[6].trim(),
                                     new Font(bf, Float.parseFloat(cfgVal[5].trim())),
                                     Float.parseFloat(cfgVal[1].trim()), height - Float.parseFloat(cfgVal[2].trim()), 0);
+                        } else { // write prop text
+                            answers.line(alignmentOf(cfgVal[0]), propValue, new Font(bf, Float.parseFloat(cfgVal[5].trim())),
+                                    Float.parseFloat(cfgVal[1].trim()), height - Float.parseFloat(cfgVal[2].trim()));
                         }
 
                     }
+                    answers.endPage();
 
                     //----------
                     if (CarlosProperties.getInstance().getProperty("FORMS_PROMOTEXT") != null && printCfg[i - 1].getProperty("forms_promotext") == null) {
@@ -945,6 +941,9 @@ public class FrmPDFServlet extends HttpServlet {
                     }
                 } //end if there are properties to process
 
+            }
+            if (multiple + 1 >= totalPages) {
+                answers.addPages(document, cb);
             }
         } catch (DocumentException dex) {
             baosPDF.reset();

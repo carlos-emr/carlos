@@ -75,10 +75,7 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
     private CodingSystemManager codingSystemManager;
 
     @BeforeEach
-    void setUp() throws Exception {
-        // Note: MockitoAnnotations.openMocks() is already called by CarlosTestBase.setUpBase();
-        // calling it again here would cause redundant mock initialization.
-
+    void setUp() {
         when(mockSecurityInfoManager.hasPrivilege(any(LoggedInInfo.class), anyString(), anyString(), any()))
                 .thenReturn(true);
 
@@ -111,55 +108,18 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
             assertThat(result).isEqualTo(ActionSupport.ERROR);
         }
 
-        @Test
-        @DisplayName("should return ERROR when provider_no is empty")
-        void shouldReturnError_whenProviderNoIsEmpty() throws Exception {
+        @ParameterizedTest
+        @ValueSource(strings = {
+                "",
+                "<script>alert(1)</script>",
+                "1' OR '1'='1",
+                "1234567",
+                "_grp_<script>x</script>"
+        })
+        @DisplayName("should return ERROR for an invalid provider or group identifier")
+        void shouldReturnError_whenProviderOrGroupIsInvalid(String providerNo) throws Exception {
             addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
-        }
-
-        @Test
-        @DisplayName("should return ERROR when provider_no contains XSS payload")
-        void shouldReturnError_whenProviderNoContainsXss() throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "<script>alert(1)</script>");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
-        }
-
-        @Test
-        @DisplayName("should return ERROR when provider_no contains SQL injection")
-        void shouldReturnError_whenProviderNoContainsSqlInjection() throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "1' OR '1'='1");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
-        }
-
-        @Test
-        @DisplayName("should return ERROR when provider_no exceeds 6 characters")
-        void shouldReturnError_whenProviderNoTooLong() throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "1234567");
-
-            String result = executeAction(action);
-
-            assertThat(result).isEqualTo(ActionSupport.ERROR);
-        }
-
-        @Test
-        @DisplayName("should return ERROR when _grp_ group name contains special characters")
-        void shouldReturnError_whenGroupNameContainsSpecialChars() throws Exception {
-            addRequestParameter("method", "patientRegistedAll");
-            addRequestParameter("provider_no", "_grp_<script>x</script>");
+            addRequestParameter("provider_no", providerNo);
 
             String result = executeAction(action);
 
@@ -524,6 +484,19 @@ class DxresearchReport2ActionTest extends CarlosWebTestBase {
     @Nested
     @DisplayName("Named quick-list report criteria")
     class QuickListCriteria {
+        @Test
+        void shouldClearCodesInPlace_thenRemoveTheEmptySessionAttribute() {
+            List<dxCodeSearchBean> stored = new ArrayList<>(List.of(code("icd9", "401")));
+            setSessionAttribute("codeSearch", stored);
+
+            assertThat(action.clearSearchCode()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(stored).isEmpty();
+            assertThat(mockSession.getAttribute("codeSearch")).isSameAs(stored);
+
+            assertThat(action.clearSearchCode()).isEqualTo(ActionSupport.SUCCESS);
+            assertThat(mockSession.getAttribute("codeSearch")).isNull();
+        }
+
         @Test
         void shouldAddEveryNamedListCodeOnce_acrossRepeatedApplications() throws Exception {
             addRequestParameter("method", "addSearchCode");

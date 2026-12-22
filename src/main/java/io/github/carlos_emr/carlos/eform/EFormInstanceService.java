@@ -211,7 +211,7 @@ public class EFormInstanceService {
             addClearedDefaults(template.getFormHtml(), data.getFormData(), values);
         }
         LogAction.addLogStrict(loggedInInfo, LogConst.READ, AUDIT_CONTENT, String.valueOf(fdid),
-                String.valueOf(data.getDemographicId()), null);
+                auditDemographicNo(data), null);
         return new Instance(data, values);
     }
 
@@ -236,13 +236,34 @@ public class EFormInstanceService {
     @Transactional
     public EFormData create(LoggedInInfo loggedInInfo, int fid, int demographicNo, String subject,
                             Map<String, String> values, String applicationUrl) {
-        return create(loggedInInfo, fid, demographicNo, subject, values, applicationUrl, true);
+        return create(loggedInInfo, fid, demographicNo, subject, values, applicationUrl, (Set<String>) null);
     }
 
     /** Apply the delegated consultation decision if this template would create a referral. */
     @Transactional
     public EFormData create(LoggedInInfo loggedInInfo, int fid, int demographicNo, String subject,
                             Map<String, String> values, String applicationUrl, boolean consultationWriteGranted) {
+        return create(loggedInInfo, fid, demographicNo, subject, values, applicationUrl,
+                consultationWriteGranted ? null : Set.of());
+    }
+
+    /**
+     * Saves a new instance of an active template for a patient, enforcing delegated OAuth
+     * chart-write scopes when {@code grantedChartWriteScopes} is non-null.
+     *
+     * @param loggedInInfo LoggedInInfo the caller, recorded as the instance's provider
+     * @param fid int the template id; the template must exist and be active
+     * @param demographicNo int the patient; the patient must exist
+     * @param subject String the instance subject; {@code null} uses the template's subject
+     * @param values Map&lt;String, String&gt; field values keyed by field name; {@code null} saves prefill and defaults
+     * @param applicationUrl String the origin-relative application context path used in chart links
+     * @param grantedChartWriteScopes Set&lt;String&gt; granted OAuth chart-write scopes for scoped requests,
+     *                                or {@code null} for session and legacy requests
+     * @return EFormData the new {@code eform_data} row
+     */
+    @Transactional
+    public EFormData create(LoggedInInfo loggedInInfo, int fid, int demographicNo, String subject,
+                            Map<String, String> values, String applicationUrl, Set<String> grantedChartWriteScopes) {
         requireEFormPrivilege(loggedInInfo, SecurityInfoManager.WRITE, null);
         requireValidFieldNames(values);
         requireValidSubject(subject);
@@ -268,7 +289,7 @@ public class EFormInstanceService {
 
         String effectiveSubject = subject != null ? subject : template.getSubject();
         return saveFromTemplate(loggedInInfo, template, demographicNo, effectiveSubject,
-                new SaveInputs(values, Map.of(), null, true, applicationUrl, consultationWriteGranted));
+                new SaveInputs(values, Map.of(), null, true, applicationUrl, grantedChartWriteScopes));
     }
 
     /**
@@ -308,13 +329,33 @@ public class EFormInstanceService {
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public EFormData revise(LoggedInInfo loggedInInfo, int fdid, String subject, Map<String, String> values,
                             String applicationUrl) {
-        return revise(loggedInInfo, fdid, subject, values, applicationUrl, true);
+        return revise(loggedInInfo, fdid, subject, values, applicationUrl, (Set<String>) null);
     }
 
     /** Scoped clients need delegated consultation write access only when the revision moves a link. */
     @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
     public EFormData revise(LoggedInInfo loggedInInfo, int fdid, String subject, Map<String, String> values,
                             String applicationUrl, boolean consultationWriteGranted) {
+        return revise(loggedInInfo, fdid, subject, values, applicationUrl,
+                consultationWriteGranted ? null : Set.of());
+    }
+
+    /**
+     * Replaces an instance with a new revision and retires the old row, enforcing delegated OAuth
+     * chart-write scopes when {@code grantedChartWriteScopes} is non-null.
+     *
+     * @param loggedInInfo LoggedInInfo the caller, recorded as the revision's provider
+     * @param fdid int the instance to replace; it must still be current
+     * @param subject String the revision's subject; {@code null} keeps the old row's subject
+     * @param values Map&lt;String, String&gt; the complete field values of the revision; required
+     * @param applicationUrl String the origin-relative application context path used in chart links
+     * @param grantedChartWriteScopes Set&lt;String&gt; granted OAuth chart-write scopes for scoped requests,
+     *                                or {@code null} for session and legacy requests
+     * @return EFormData the new {@code eform_data} row; its id is the instance's new fdid
+     */
+    @Transactional(isolation = org.springframework.transaction.annotation.Isolation.READ_COMMITTED)
+    public EFormData revise(LoggedInInfo loggedInInfo, int fdid, String subject, Map<String, String> values,
+                            String applicationUrl, Set<String> grantedChartWriteScopes) {
         // WRITE, as the browser re-save (AddEForm2Action) needs; an UPDATE-only role cannot re-save
         // an eForm in the browser either.
         requireEFormPrivilege(loggedInInfo, SecurityInfoManager.WRITE, null);
@@ -330,6 +371,9 @@ public class EFormInstanceService {
             throw new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND);
         }
         requireInstanceAccess(loggedInInfo, SecurityInfoManager.WRITE, previous);
+        if (previous.getDemographicId() == null || previous.getDemographicId() <= 0) {
+            throw new EFormInstanceException(EFormInstanceException.Reason.CHART_REVISION_REQUIRED);
+        }
         if (!previous.isCurrent()) {
             throw new EFormInstanceException(EFormInstanceException.Reason.RETIRED);
         }
@@ -361,16 +405,16 @@ public class EFormInstanceService {
             throw new EFormInstanceException(EFormInstanceException.Reason.CHART_REVISION_REQUIRED);
         }
         ConsultationLinks links = lockConsultationLinks(loggedInInfo, previous.getDemographicId(), fdid,
-                consultationWriteGranted);
+                grantedChartWriteScopes);
         EFormData revision = saveFromTemplate(loggedInInfo, template, previous.getDemographicId(), effectiveSubject,
-                new SaveInputs(values, previousValues, previous.getFormData(), false, applicationUrl, consultationWriteGranted));
+                new SaveInputs(values, previousValues, previous.getFormData(), false, applicationUrl, grantedChartWriteScopes));
 
         previous.retireForRevision(revision.getId());
         eFormDataDao.merge(previous);
         moveAttachments(links, previous.getDemographicId(), fdid, revision.getId());
 
         LogAction.addLogStrict(loggedInInfo, LogConst.UPDATE, AUDIT_CONTENT, String.valueOf(revision.getId()),
-                String.valueOf(previous.getDemographicId()), "Revision of eform data " + fdid);
+                auditDemographicNo(previous), "Revision of eform data " + fdid);
         return revision;
     }
 
@@ -385,17 +429,22 @@ public class EFormInstanceService {
 
     private record ConsultationLinks(List<ConsultDocs> requests, List<ConsultResponseDoc> responses) { }
 
+    /** A scoped request would write chart content outside its delegated OAuth grant. */
+    public static class ChartWriteScopeRequiredException extends SecurityException {
+        private static final long serialVersionUID = 1L;
+    }
+
     /** A scoped request would update consultation content outside its delegated grant. */
-    public static final class ConsultationScopeRequiredException extends SecurityException {
+    public static final class ConsultationScopeRequiredException extends ChartWriteScopeRequiredException {
         private static final long serialVersionUID = 1L;
     }
 
     private ConsultationLinks lockConsultationLinks(LoggedInInfo caller, int patient, int oldFdid,
-                                                     boolean consultationWriteGranted) {
+                                                     Set<String> grantedChartWriteScopes) {
         var requests = consultDocsDao.findActiveEFormLinksForUpdate(oldFdid, patient);
         var responses = consultResponseDocDao.findActiveEFormLinksForUpdate(oldFdid, patient);
         if (!requests.isEmpty() || !responses.isEmpty()) {
-            if (!consultationWriteGranted) throw new ConsultationScopeRequiredException();
+            requireConsultationWriteScope(grantedChartWriteScopes);
             if (!securityInfoManager.hasPrivilege(caller, "_con", SecurityInfoManager.WRITE, String.valueOf(patient))) {
                 throw new SecurityException("Updating consultation attachments requires consultation write access");
             }
@@ -465,14 +514,50 @@ public class EFormInstanceService {
             throw new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND);
         }
         requireInstanceAccess(loggedInInfo, SecurityInfoManager.WRITE, data);
-        if (!data.isCurrent()) {
+        if (!data.isCurrent() || data.getReplacedByFdid() != null) {
             throw new EFormInstanceException(EFormInstanceException.Reason.RETIRED);
         }
 
         data.setCurrent(false);
         eFormDataDao.merge(data);
         LogAction.addLogStrict(loggedInInfo, LogConst.DELETE, AUDIT_CONTENT, String.valueOf(fdid),
-                String.valueOf(data.getDemographicId()), null);
+                auditDemographicNo(data), null);
+    }
+
+    /**
+     * Restores a soft-deleted instance, locking the patient and row before authorizing the caller
+     * and reconciling its attachment links.
+     *
+     * @param loggedInInfo LoggedInInfo the caller
+     * @param fdid int the instance to restore
+     * @throws SecurityException when the caller lacks {@code _eform} write access; an
+     *         {@link InstanceAccessDeniedException} when the refusal is for this instance's patient or role
+     * @throws EFormInstanceException when the instance is missing, was replaced by a revision,
+     *         or cannot have its attachment chain reconciled
+     */
+    @Transactional
+    public void restore(LoggedInInfo loggedInInfo, int fdid) {
+        requireEFormPrivilege(loggedInInfo, SecurityInfoManager.WRITE, null);
+
+        eFormDataDao.lockPatientForRevision(fdid);
+        EFormData data = eFormDataDao.lockForAttachmentSync(fdid);
+        if (data == null) {
+            throw new EFormInstanceException(EFormInstanceException.Reason.NOT_FOUND);
+        }
+        requireInstanceAccess(loggedInInfo, SecurityInfoManager.WRITE, data);
+        boolean wasCurrent = data.isCurrent();
+        if (!eFormDataDao.restoreDeleted(fdid)) {
+            throw new EFormInstanceException(EFormInstanceException.Reason.RETIRED);
+        }
+        if (!wasCurrent) {
+            LogAction.addLogStrict(loggedInInfo, LogConst.UPDATE, AUDIT_CONTENT, String.valueOf(fdid),
+                    auditDemographicNo(data), "Restored eform data " + fdid);
+        }
+    }
+
+    private static String auditDemographicNo(EFormData data) {
+        return data.getDemographicId() != null && data.getDemographicId() > 0
+                ? String.valueOf(data.getDemographicId()) : null;
     }
 
     /**
@@ -483,11 +568,12 @@ public class EFormInstanceService {
      * @param previousHtml the saved HTML of the row a revision replaces; {@code null} on create
      * @param prefill whether fields the caller leaves out get the template's {@code oscarDB=} values,
      *                as on the new-form page (create only: a browser re-save does not refresh them)
-     * @param applicationUrl the application base URL, for the chart writes' links
-     * @param consultationWriteGranted whether the client can write consultation content
+     * @param applicationUrl the application base URL or origin-relative context path, for chart-write links
+     * @param grantedChartWriteScopes granted OAuth chart-write scopes for scoped requests, or {@code null} when unscoped
      */
     private record SaveInputs(Map<String, String> values, Map<String, String> previousValues,
-                              String previousHtml, boolean prefill, String applicationUrl, boolean consultationWriteGranted) {
+                              String previousHtml, boolean prefill, String applicationUrl,
+                              Set<String> grantedChartWriteScopes) {
     }
 
     /**
@@ -529,7 +615,8 @@ public class EFormInstanceService {
         Map<String, String> chartWriteValues = collectChartWriteValues(form, plan, inputs.previousValues());
 
         // Authorize the authored directives before filing the form or any of its chart entries.
-        requireChartAccess(loggedInInfo, form.getTemplate(), String.valueOf(demographicNo), inputs.consultationWriteGranted());
+        requireChartAccess(loggedInInfo, form.getTemplate(), String.valueOf(demographicNo),
+                inputs.grantedChartWriteScopes());
 
         // The manager re-checks _eform and writes the same ADD audit row the browser save writes.
         Integer savedId = eformDataManager.saveEformData(loggedInInfo, form);
@@ -550,32 +637,51 @@ public class EFormInstanceService {
         return saved;
     }
 
-    private void requireChartAccess(LoggedInInfo caller, String template, String patient, boolean consultationWriteGranted) {
+    private void requireChartAccess(LoggedInInfo caller, String template, String patient,
+                                    Set<String> grantedChartWriteScopes) {
         if (StringUtils.isBlank(template)) return;
         if (EFormUtil.declaresAction(template, "document")) {
-            requireWrite(caller, "_edoc", "");
+            requireChartWriteScope(grantedChartWriteScopes, "document.write");
+            requireWrite(caller, "_edoc", null);
+            requireWrite(caller, "_edoc", patient);
         }
         if (EFormUtil.declaresAction(template, "consultRequest")) {
-            if (!consultationWriteGranted) throw new ConsultationScopeRequiredException();
+            requireConsultationWriteScope(grantedChartWriteScopes);
             requireWrite(caller, "_con", patient);
         }
         if (EFormUtil.declaresAction(template, "tickler")) {
+            requireChartWriteScope(grantedChartWriteScopes, "tickler.write");
             requireWrite(caller, "_tickler", null);
             requireWrite(caller, "_tickler", patient);
         }
         if (EFormUtil.declaresAction(template, "prevention")) {
+            requireChartWriteScope(grantedChartWriteScopes, "prevention.write");
             requireWrite(caller, "_prevention", null);
             requireWrite(caller, "_prevention", patient);
         }
         if (EFormUtil.declaresAction(template, "message")) {
+            requireChartWriteScope(grantedChartWriteScopes, "messaging.write");
             requireWrite(caller, "_msg", null);
         }
         boolean cpp = EFormUtil.NOTE_TAGS.stream().skip(1).anyMatch(tag -> EFormUtil.declaresAction(template, tag));
         if (cpp || EFormUtil.declaresAction(template, "EncounterNote")) {
+            requireChartWriteScope(grantedChartWriteScopes, "note.write");
             requireWrite(caller, "_eChart", patient);
             requireWrite(caller, "_casemgmt.notes", patient);
         }
         if (cpp) requireWrite(caller, "_casemgmt.issues", patient);
+    }
+
+    private static void requireConsultationWriteScope(Set<String> grantedChartWriteScopes) {
+        if (grantedChartWriteScopes != null && !grantedChartWriteScopes.contains("consultation.write")) {
+            throw new ConsultationScopeRequiredException();
+        }
+    }
+
+    private static void requireChartWriteScope(Set<String> grantedChartWriteScopes, String requiredScope) {
+        if (grantedChartWriteScopes != null && !grantedChartWriteScopes.contains(requiredScope)) {
+            throw new ChartWriteScopeRequiredException();
+        }
     }
 
     private void requireWrite(LoggedInInfo caller, String object, String patient) {
@@ -833,8 +939,11 @@ public class EFormInstanceService {
      */
     private void requireInstanceAccess(LoggedInInfo loggedInInfo, String privilege, EFormData data) {
         try {
-            requireEFormPrivilege(loggedInInfo, privilege, String.valueOf(data.getDemographicId()));
-            requirePatientRecordAccess(loggedInInfo, data.getDemographicId());
+            boolean hasPatient = data.getDemographicId() != null && data.getDemographicId() > 0;
+            if (!data.isPatientIndependent() || hasPatient) {
+                requireEFormPrivilege(loggedInInfo, privilege, String.valueOf(data.getDemographicId()));
+                requirePatientRecordAccess(loggedInInfo, data.getDemographicId());
+            }
             requireRoleTypeAccess(loggedInInfo, data.getRoleType());
         } catch (SecurityException denied) {
             throw new InstanceAccessDeniedException(denied.getMessage());

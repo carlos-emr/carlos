@@ -530,7 +530,8 @@
         DemoCity = d.getCity();
         DemoProvince = d.getProvince();
         DemoPostal = d.getPostal();
-        DemoDOB = MyDateFormat.getStandardDate(Integer.parseInt(d.getYearOfBirth()), Integer.parseInt(d.getMonthOfBirth()), Integer.parseInt(d.getDateOfBirth()));
+        // A patient with no date of birth on record shows none; this failed with HTTP 500 before, as in OSCAR 19.
+        DemoDOB = MyDateFormat.getStandardDateOrEmpty(d.getYearOfBirth(), d.getMonthOfBirth(), d.getDateOfBirth());
         hin = d.getHin() + d.getVer();
         if (d.getFamilyDoctor() == null) {
             r_doctor = "N/A";
@@ -541,8 +542,8 @@
         }
 
         HCTYPE = d.getHcType() == null ? "" : d.getHcType();
-        if (DemoSex.equals("M")) HCSex = "1";
-        if (DemoSex.equals("F")) HCSex = "2";
+        if ("M".equals(DemoSex)) HCSex = "1";
+        if ("F".equals(DemoSex)) HCSex = "2";
         roster_status = d.getRosterStatus();
     }
 

@@ -171,7 +171,7 @@ public class Document extends AbstractModel<Integer> implements Serializable {
     @Transient
     private boolean cdsPrecisionLoaded;
     @Column(name = "report_media")
-    private String reportMedia;
+    private Integer reportMedia;
     @Column(name = "sent_date_time")
     @Temporal(TemporalType.TIMESTAMP)
     private Date sentDateTime;
@@ -314,11 +314,11 @@ public class Document extends AbstractModel<Integer> implements Serializable {
         cdsPrecisionLoaded=true;
     }
 
-    public String getReportMedia() {
+    public Integer getReportMedia() {
         return reportMedia;
     }
 
-    public void setReportMedia(String reportMedia) {
+    public void setReportMedia(Integer reportMedia) {
         this.reportMedia = reportMedia;
     }
 

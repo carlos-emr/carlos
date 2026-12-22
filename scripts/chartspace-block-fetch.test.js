@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
@@ -42,7 +42,7 @@ test('every block request carries the window\'s chart context once the page has 
   };
   const context = 'FAKE_ctx-1.' + 'c'.repeat(43);
   try {
-    setChartContext(context);
+    setChartContext(context, '17');
     await fetchBlock('/carlos', 'allergies', '2', record);
     await fetchBlocks('/carlos', ['allergies', 'w1'], '2', record);
   } finally {
@@ -50,8 +50,8 @@ test('every block request carries the window\'s chart context once the page has 
   }
   await fetchBlock('/carlos', 'allergies', '2', record);
   assert.deepEqual(urls, [
-    '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2&chartContext=' + context,
-    '/carlos/encounter/chartspace/block?ids=allergies,w1&demographicNo=2&chartContext=' + context,
+    '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2&chartContext=' + context + '&appointmentNo=17',
+    '/carlos/encounter/chartspace/block?ids=allergies,w1&demographicNo=2&chartContext=' + context + '&appointmentNo=17',
     '/carlos/encounter/chartspace/block?id=allergies&demographicNo=2'
   ], 'and none once it is cleared (the template editor\'s sample page)');
 });

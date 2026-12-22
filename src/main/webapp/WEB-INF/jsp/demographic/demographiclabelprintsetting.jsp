@@ -66,6 +66,16 @@
 <fmt:setBundle basename="oscarResources"/>
 
 
+<%!
+    /** One part of the stored date of birth as a number, or 0 when it is missing or not a number. */
+    private static int birthPart(String value) {
+        try {
+            return value == null ? 0 : Integer.parseInt(value.trim());
+        } catch (NumberFormatException notANumber) {
+            return 0;
+        }
+    }
+%>
 <%
     if (session.getAttribute("user") == null) response.sendRedirect(request.getContextPath() + "/logoutPage");
     String curProvider_no = (String) session.getAttribute("user");
@@ -122,6 +132,8 @@
         int curMonth = (now.get(Calendar.MONTH) + 1);
         int curDay = now.get(Calendar.DAY_OF_MONTH);
         int age = 0, dob_year = 0, dob_month = 0, dob_date = 0;
+        // The age as posted for the labels: nothing without a whole date of birth, so a record without one never prints 0.
+        String ageText = "";
         String first_name = "", last_name = "", chart_no = "", address = "", city = "", province = "", postal = "", phone = "", phone2 = "", dob = "", sex = "", hin = "";
         String refDoc = "";
         String providername = "";
@@ -144,11 +156,16 @@
             first_name = demo.getFirstName() != null ? demo.getFirstName() : "";
             last_name = demo.getLastName() != null ? demo.getLastName() : "";
             sex = demo.getSex() != null ? demo.getSex() : "";
-            dob_year = Integer.parseInt(demo.getYearOfBirth());
-            dob_month = Integer.parseInt(demo.getMonthOfBirth());
-            dob_date = Integer.parseInt(demo.getDateOfBirth());
-            if (dob_year != 0) age = MyDateFormat.getAge(dob_year, dob_month, dob_date);
-            dob = dob_year + "/" + demo.getMonthOfBirth() + "/" + demo.getDateOfBirth();
+            // A record can be saved with no date of birth; its labels then show no birth date or age
+            // instead of the page failing with HTTP 500 (#6919, W2B-D07-06).
+            dob_year = birthPart(demo.getYearOfBirth());
+            dob_month = birthPart(demo.getMonthOfBirth());
+            dob_date = birthPart(demo.getDateOfBirth());
+            if (dob_year != 0 && dob_month != 0 && dob_date != 0) {
+                age = MyDateFormat.getAge(dob_year, dob_month, dob_date);
+                ageText = String.valueOf(age);
+                dob = dob_year + "/" + demo.getMonthOfBirth().trim() + "/" + demo.getDateOfBirth().trim();
+            }
 
             if (demo.getChartNo() != null) chart_no = demo.getChartNo();
             if (demo.getAddress() != null) address = demo.getAddress();
@@ -190,7 +207,7 @@
                         <input type="hidden" name="providername" value="<carlos:encode value='<%= providername %>' context="htmlAttribute"/>">
                         <input type="hidden" name="province" value="<carlos:encode value='<%= province %>' context="htmlAttribute"/>">
                         <input type="hidden" name="sex" value="<carlos:encode value='<%= sex %>' context="htmlAttribute"/>">
-                        <input type="hidden" name="age" value="<carlos:encode value='<%= String.valueOf(age) %>' context="htmlAttribute"/>">
+                        <input type="hidden" name="age" value="<carlos:encode value='<%= ageText %>' context="htmlAttribute"/>">
                     </th>
                 </tr>
                 <tr>
@@ -311,7 +328,7 @@
                                 <td style="border: solid 1px; background-color: white;">
 				<span id="copytext5"
                       class="copytext"> <carlos:encode value='<%= chart_no %>' context="html"/> &nbsp;&nbsp;<carlos:encode value='<%= last_name %>' context="html"/>, <carlos:encode value='<%= first_name %>' context="html"/><br><carlos:encode value='<%= address %>' context="html"/>, <carlos:encode value='<%= city %>' context="html"/>, <carlos:encode value='<%= province %>' context="html"/>, <carlos:encode value='<%= postal %>' context="html"/>
-				<br><carlos:encode value='<%= dob %>' context="html"/> &nbsp;&nbsp;&nbsp;<carlos:encode value='<%= String.valueOf(age) %>' context="html"/> <carlos:encode value='<%= sex %>' context="html"/> &nbsp;<carlos:encode value='<%= hin %>' context="html"/><br><carlos:encode value='<%= phone %>' context="html"/>&nbsp;&nbsp;&nbsp;<%=phone2Display%><br><carlos:encode value='<%= refDoc %>' context="html"/>
+				<br><carlos:encode value='<%= dob %>' context="html"/> &nbsp;&nbsp;&nbsp;<carlos:encode value='<%= ageText %>' context="html"/> <carlos:encode value='<%= sex %>' context="html"/> &nbsp;<carlos:encode value='<%= hin %>' context="html"/><br><carlos:encode value='<%= phone %>' context="html"/>&nbsp;&nbsp;&nbsp;<%=phone2Display%><br><carlos:encode value='<%= refDoc %>' context="html"/>
 				</span></td>
                             </tr>
                         </table>

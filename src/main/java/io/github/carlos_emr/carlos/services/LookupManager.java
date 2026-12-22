@@ -31,7 +31,6 @@ package io.github.carlos_emr.carlos.services;
 import java.sql.SQLException;
 import java.util.List;
 
-import io.github.carlos_emr.carlos.model.LookupCodeValue;
 import io.github.carlos_emr.carlos.model.LookupTableDefValue;
 
 public interface LookupManager {
@@ -40,8 +39,6 @@ public interface LookupManager {
     List LoadCodeList(String tableId, boolean activeOnly, String parentCode, String code, String codeDesc);
 
     LookupTableDefValue GetLookupTableDef(String tableId);
-
-    LookupCodeValue GetLookupCode(String tableId, String code);
 
     List LoadFieldDefList(String tableId);
 

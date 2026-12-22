@@ -39,9 +39,9 @@
 package io.github.carlos_emr.carlos.lab.ca.all.upload;
 
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.XmlUtils;
 import io.github.carlos_emr.carlos.lab.ca.all.upload.handlers.DefaultHandler;
@@ -64,7 +64,7 @@ public final class HandlerClassFactory {
      *  Create and return the message handler corresponding to the message type
      */
     public static MessageHandler getHandler(String type) {
-        Document doc = null;
+        XmlDocument doc = null;
         String msgType;
         String msgHandler = "";
 
@@ -82,15 +82,15 @@ public final class HandlerClassFactory {
         try (InputStream is = HandlerClassFactory.class.getClassLoader().getResourceAsStream("io/github/carlos_emr/carlos/lab/ca/all/upload/message_config.xml")) {
             logger.info("HandlerClassFactory.getHandler: Loading config from io/github/carlos_emr/carlos/lab/ca/all/upload/message_config.xml, stream is: {}", is != null ? "valid" : "null");
 
-            SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-            doc = parser.build(is);
-            Element root = doc.getRootElement();
+            XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+            doc = parser.parse(is);
+            XmlElement root = doc.getRootElement();
 
             @SuppressWarnings("unchecked")
             List items = root.getChildren();
             logger.info("HandlerClassFactory.getHandler: Found {} handler configs", items.size());
             for (int i = 0; i < items.size(); i++) {
-                Element e = (Element) items.get(i);
+                XmlElement e = (XmlElement) items.get(i);
                 msgType = e.getAttributeValue("name");
                 String className = e.getAttributeValue("className");
                 logger.debug("HandlerClassFactory.getHandler: Checking handler - name: {}, className: {}, looking for: {}", LogSafe.sanitize(msgType), LogSafe.sanitize(className), LogSafe.sanitize(type));

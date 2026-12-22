@@ -220,15 +220,6 @@ public class IssueDAOImpl extends AbstractJpaDao implements IssueDAO {
         return 0;
     }
 
-    @Override
-    public List searchNoRolesConcerned(String search) {
-        search = "%" + search + "%";
-        search = search.toLowerCase();
-        String sql = "from Issue i where (lower(i.code) like ?1 or lower(i.description) like ?2)";
-        logger.debug(sql);
-        return JpqlQueryHelper.find(entityManager(), sql, search, search);
-    }
-
     /**
      * Retrieves a list of Issue codes that have a type matching what is configured
      * in carlos.properties as COMMUNITY_ISSUE_CODETYPE,

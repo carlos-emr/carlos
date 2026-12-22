@@ -150,6 +150,121 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
     }
 
     @Test
+    void shouldRespectLegacyDoNotBookBlocks_forSingleAndRecurringVisits() {
+        Appointment block = createAndPersistWithTimes(today, PROVIDER_NO, 1, "A", time0900, time1000);
+        block.setName("Do_Not_Book");
+        block.setProgramId(57);
+        entityManager.flush();
+        Appointment visit = createTestAppointment(today, PROVIDER_NO, 2, "A");
+        visit.setStartTime(time0900);
+        visit.setEndTime(time1000);
+        visit.setProgramId(0);
+        assertThat(oscarAppointmentDao.search_appt(today, PROVIDER_NO, time0900, time1000, time0900, time1000,
+                time0900, time1000, 0)).extracting(Appointment::getId).containsExactly(block.getId());
+        assertThat(oscarAppointmentDao.findDoNotBookDates(visit, List.of(today))).hasSize(1);
+    }
+
+    @Test
+    @Tag("read")
+    @Tag("query")
+    void shouldHonorCaseExactAndNullStatuses_whenFindingDoNotBookDates() {
+        SimpleDateFormat dateFmt = new SimpleDateFormat("yyyy-MM-dd");
+        Appointment nullBlock = createAndPersistWithTimes(today, PROVIDER_NO, 0, null, time0900, time1000);
+        nullBlock.setName("Do_Not_Book");
+        Appointment lowerCBlock = createAndPersistWithTimes(tomorrow, PROVIDER_NO, 0, "c", time0900, time1000);
+        lowerCBlock.setName("Do_Not_Book");
+        Appointment lowerDBlock = createAndPersistWithTimes(nextWeek, PROVIDER_NO, 0, "d", time0900, time1000);
+        lowerDBlock.setName("Do_Not_Book");
+        Appointment cancelledBlock = createAndPersistWithTimes(yesterday, PROVIDER_NO, 0, "CS", time0900, time1000);
+        cancelledBlock.setName("Do_Not_Book");
+        Appointment deletedBlock = createAndPersistWithTimes(lastWeek, PROVIDER_NO, 0, "D", time0900, time1000);
+        deletedBlock.setName("Do_Not_Book");
+        entityManager.flush();
+        entityManager.clear();
+
+        Appointment visit = createTestAppointment(today, PROVIDER_NO, 2, "A");
+        visit.setStartTime(time0900);
+        visit.setEndTime(time1000);
+        visit.setProgramId(PROGRAM_ID);
+
+        List<Date> blocked = oscarAppointmentDao.findDoNotBookDates(
+                visit, List.of(today, tomorrow, nextWeek, yesterday, lastWeek));
+
+        assertThat(blocked).extracting(dateFmt::format)
+                .containsExactlyInAnyOrder(dateFmt.format(today), dateFmt.format(tomorrow), dateFmt.format(nextWeek));
+    }
+
+    @Test
+    @Tag("read")
+    @Tag("query")
+    void shouldIncludeLowercaseDAndNullStatusAppointments_whileExcludingDeletedInDayView() {
+        Appointment nullStatus = createAndPersistWithTimes(today, PROVIDER_NO, 110, null, time0900, time1000);
+        Appointment lowerD = createAndPersistWithTimes(today, PROVIDER_NO, 111, "d", time1000, time1100);
+        Appointment upperD = createAndPersistWithTimes(today, PROVIDER_NO, 112, "D", time1100, time1200);
+        Appointment active = createAndPersistWithTimes(today, PROVIDER_NO, 113, "t", time1300, time1400);
+        entityManager.flush();
+        entityManager.clear();
+
+        List<Appointment> dayView = oscarAppointmentDao.searchAppointmentDaySite(PROVIDER_NO, today, PROGRAM_ID, null);
+
+        assertThat(dayView).extracting(Appointment::getId)
+                .containsExactlyInAnyOrder(nullStatus.getId(), lowerD.getId(), active.getId())
+                .doesNotContain(upperD.getId());
+    }
+
+    @Test
+    @Tag("read")
+    @Tag("query")
+    void shouldMatchNullProgramIdAppointments_whenProgramsIsEnabled() {
+        Appointment nullProgBlock = createAndPersistWithTimes(today, PROVIDER_NO, 120, "A", time0900, time1000);
+        nullProgBlock.setName("Do_Not_Book");
+        Appointment otherProg = createAndPersistWithTimes(today, PROVIDER_NO, 121, "A", time0900, time1000);
+        otherProg.setName("Do_Not_Book");
+        otherProg.setProgramId(99);
+        entityManager.flush();
+        entityManager.createQuery("UPDATE Appointment a SET a.programId = NULL WHERE a.id = :id")
+                .setParameter("id", nullProgBlock.getId())
+                .executeUpdate();
+        entityManager.clear();
+
+        Appointment template = createTestAppointment(today, PROVIDER_NO, 122, "A");
+        template.setStartTime(time0900);
+        template.setEndTime(time1000);
+        template.setProgramId(0);
+
+        io.github.carlos_emr.CarlosProperties props = org.mockito.Mockito.mock(io.github.carlos_emr.CarlosProperties.class);
+        org.mockito.Mockito.when(props.isProgramsEnabled()).thenReturn(true);
+        try (var mockedProps = org.mockito.Mockito.mockStatic(io.github.carlos_emr.CarlosProperties.class)) {
+            mockedProps.when(io.github.carlos_emr.CarlosProperties::getInstance).thenReturn(props);
+
+            assertThat(oscarAppointmentDao.findDoNotBookDates(template, List.of(today))).hasSize(1);
+            assertThat(oscarAppointmentDao.search_appt(
+                    today, PROVIDER_NO, time0900, time1000, time0900, time1000, time0900, time1000, null))
+                    .extracting(Appointment::getId)
+                    .containsExactly(nullProgBlock.getId());
+            assertThat(oscarAppointmentDao.search_appt(
+                    today, PROVIDER_NO, time0900, time1000, time0900, time1000, time0900, time1000, 99))
+                    .extracting(Appointment::getId)
+                    .containsExactly(otherProg.getId());
+            assertThat(oscarAppointmentDao.searchAppointmentDaySite(PROVIDER_NO, today, null, null))
+                    .extracting(Appointment::getId)
+                    .containsExactly(nullProgBlock.getId());
+            assertThat(oscarAppointmentDao.searchAppointmentDaySite(PROVIDER_NO, today, 99, null))
+                    .extracting(Appointment::getId)
+                    .containsExactly(otherProg.getId());
+        }
+    }
+
+    @Test
+    void shouldIgnoreDeletedBookings_butRetainCustomStatuses() {
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "D", time0900, time1000);
+        createAndPersistWithTimes(today, PROVIDER_NO, 1, "d", time1100, time1200);
+        entityManager.clear();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time0900, time1000)).isFalse();
+        assertThat(oscarAppointmentDao.hasBooking(PROVIDER_NO, today, time1100, time1200)).isTrue();
+    }
+
+    @Test
     void shouldLockTheSameProviderForBothWriters_whenInsertingUnderTheScheduleLock() {
         createAndPersistProvider(PROVIDER_NO, "FAKE", "Provider");
         assertThat(scheduleDateDao.lockProviderForScheduleChange(PROVIDER_NO_2)).isFalse();
@@ -430,6 +545,35 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
 
             // Then
             assertThat(result).isEmpty();
+        }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should preserve null and lowercase custom statuses while excluding C/CS/CV and uppercase D")
+        void shouldPreserveNullAndLowercaseStatuses_whenSearchingOverlaps() {
+            // Given
+            Appointment nullStatus = createAndPersistWithTimes(today, PROVIDER_NO, 102, null, time0900, time1000);
+            Appointment emptyStatus = createAndPersistWithTimes(today, PROVIDER_NO, 103, "", time0900, time1000);
+            Appointment lowerD = createAndPersistWithTimes(today, PROVIDER_NO, 104, "d", time0900, time1000);
+            Appointment lowerC = createAndPersistWithTimes(today, PROVIDER_NO, 105, "c", time0900, time1000);
+            Appointment upperD = createAndPersistWithTimes(today, PROVIDER_NO, 106, "D", time0900, time1000);
+            Appointment upperC = createAndPersistWithTimes(today, PROVIDER_NO, 107, "C", time0900, time1000);
+            Appointment cancelledCS = createAndPersistWithTimes(today, PROVIDER_NO, 108, "CS", time0900, time1000);
+            Appointment cancelledCV = createAndPersistWithTimes(today, PROVIDER_NO, 109, "CV", time0900, time1000);
+            entityManager.clear();
+
+            // When
+            List<Appointment> result = oscarAppointmentDao.search_appt(
+                    today, PROVIDER_NO,
+                    time0900, time1000,
+                    time0900, time1000,
+                    time0900, time1000,
+                    PROGRAM_ID);
+
+            // Then
+            assertThat(result).extracting(Appointment::getId)
+                    .containsExactlyInAnyOrder(nullStatus.getId(), emptyStatus.getId(), lowerD.getId(), lowerC.getId())
+                    .doesNotContain(upperD.getId(), upperC.getId(), cancelledCS.getId(), cancelledCV.getId());
         }
     }
 
@@ -1444,6 +1588,42 @@ public class OscarAppointmentDaoQueryIntegrationTest extends CarlosTestBase {
             assertThat(row[0]).isEqualTo(PROVIDER_NO);
             assertThat(row[1]).isEqualTo("John");
             assertThat(row[2]).isEqualTo("Smith");
+        }
+
+        @Test
+        @DisplayName("listProviderAppointmentCounts should tolerate null start and end dates (#6912 BUG-D03-07)")
+        void shouldExecuteListProviderAppointmentCounts_withNullDateBounds() {
+            createAndPersistProvider("DR01", "Alice", "Alpha");
+            createAndPersist(today, "DR01", 100, "A");
+
+            List<Object[]> result = oscarAppointmentDao.listProviderAppointmentCounts(null, null);
+            assertThat(result).anySatisfy(row -> assertThat(row[0]).isEqualTo("DR01"));
+        }
+
+        @Test
+        @DisplayName("listAppointmentsByPeriodProvider should short-circuit empty lists and accept String providers with null dates (#6912 BUG-D03-07)")
+        void shouldSupportStringProvidersEmptyListsAndNullDates_inPeriodProviderQuery() {
+            assertThat(oscarAppointmentDao.listAppointmentsByPeriodProvider(yesterday, tomorrow, List.of())).isEmpty();
+            assertThat(oscarAppointmentDao.listAppointmentsByPeriodProvider(yesterday, tomorrow, null)).isEmpty();
+
+            createAndPersistProvider("00047", "Zero", "Padded");
+            createAndPersistProvider("DR02", "Alpha", "Num");
+            createAndPersistProvider("47", "Unpadded", "Control");
+            Appointment apptPadded = createAndPersist(today, "00047", 101, "A");
+            Appointment apptAlpha = createAndPersist(today, "DR02", 102, "A");
+            Appointment apptControl = createAndPersist(today, "47", 103, "A");
+            Appointment legacy = createAndPersist(today, "DR02", 104, "A");
+            entityManager.flush();
+            entityManager.createNativeQuery("UPDATE appointment SET demographic_no = NULL WHERE appointment_no = ?1")
+                    .setParameter(1, legacy.getId()).executeUpdate();
+
+            // Execute with alphanumeric and zero-padded String provider IDs and null date bounds
+            List<Object[]> results = oscarAppointmentDao.listAppointmentsByPeriodProvider(
+                    null, null, List.of("00047", "DR02"));
+            assertThat(results)
+                    .extracting(row -> ((Number) row[0]).intValue())
+                    .containsExactlyInAnyOrder(apptPadded.getId(), apptAlpha.getId())
+                    .doesNotContain(apptControl.getId());
         }
     }
 }

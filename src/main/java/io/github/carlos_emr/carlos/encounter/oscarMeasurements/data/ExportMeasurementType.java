@@ -30,9 +30,8 @@
 
 package io.github.carlos_emr.carlos.encounter.oscarMeasurements.data;
 
-import org.jdom2.Element;
-import org.jdom2.output.Format;
-import org.jdom2.output.XMLOutputter;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlFormat;
 
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementTypesBean;
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctValidationsBean;
@@ -62,9 +61,9 @@ public class ExportMeasurementType {
     public ExportMeasurementType() {
     }
 
-    private Element createXMLMeasurement(String type, String typeDesc, String typeDisplayName, String measuringInstrc) {
+    private XmlElement createXMLMeasurement(String type, String typeDesc, String typeDisplayName, String measuringInstrc) {
         //Document doc = new Document();
-        Element me = new Element("measurement");
+        XmlElement me = new XmlElement("measurement");
         me.setAttribute("type", type);
         me.setAttribute("typeDesc", typeDesc);
         me.setAttribute("typeDisplayName", typeDisplayName);
@@ -73,8 +72,8 @@ public class ExportMeasurementType {
         return me;
     }
 
-    private Element createXMLValidation(String name, String maxValue, String minValue, String isDate, String isNumeric, String regularExp, String maxLength, String minLength) {
-        Element va = new Element("validationRule");
+    private XmlElement createXMLValidation(String name, String maxValue, String minValue, String isDate, String isNumeric, String regularExp, String maxLength, String minLength) {
+        XmlElement va = new XmlElement("validationRule");
 
         addAttributeifValueNotNull(va, "name", name);
         addAttributeifValueNotNull(va, "maxValue", maxValue);
@@ -88,15 +87,15 @@ public class ExportMeasurementType {
         return va;
     }
 
-    private void addAttributeifValueNotNull(Element element, String attr, String value) {
+    private void addAttributeifValueNotNull(XmlElement element, String attr, String value) {
         if (value != null) {
             element.setAttribute(attr, value);
         }
     }
 
 
-    public Element exportElement(EctMeasurementTypesBean mtb) {
-        Element measurement = createXMLMeasurement(mtb.getType(), mtb.getTypeDesc(), mtb.getTypeDisplayName(), mtb.getMeasuringInstrc());
+    public XmlElement exportElement(EctMeasurementTypesBean mtb) {
+        XmlElement measurement = createXMLMeasurement(mtb.getType(), mtb.getTypeDesc(), mtb.getTypeDisplayName(), mtb.getMeasuringInstrc());
 
         EctValidationsBeanHandler valBeanHandler = new EctValidationsBeanHandler();
         EctValidationsBean v = valBeanHandler.getValidation(mtb.getValidationName()); //(EctValidationsBean) validationRules.get(i);
@@ -106,16 +105,13 @@ public class ExportMeasurementType {
     }
 
     public String export(EctMeasurementTypesBean mtb) {
-        Element measurement = createXMLMeasurement(mtb.getType(), mtb.getTypeDesc(), mtb.getTypeDisplayName(), mtb.getMeasuringInstrc());
+        XmlElement measurement = createXMLMeasurement(mtb.getType(), mtb.getTypeDesc(), mtb.getTypeDisplayName(), mtb.getMeasuringInstrc());
 
         EctValidationsBeanHandler valBeanHandler = new EctValidationsBeanHandler();
         EctValidationsBean v = valBeanHandler.getValidation(mtb.getValidationName()); //(EctValidationsBean) validationRules.get(i);
         measurement.addContent(createXMLValidation(v.getName(), v.getMaxValue(), v.getMinValue(), v.getIsDate(), v.getIsNumeric(), v.getRegularExp(), v.getMaxLength(), v.getMinLength()));
 
-        XMLOutputter outp = new XMLOutputter();
-        outp.setFormat(Format.getPrettyFormat());
-
-        return outp.outputString(measurement);
+        return measurement.toXml(XmlFormat.pretty());
     }
 
 }

@@ -10,7 +10,19 @@ const { readPatientState, assertPatientStateUnchanged } = require('../echart-two
 const { checkChartProgramStartup } = require('./chart-program-startup-checks');
 const q = h.sqlString;
 
-/** Actual cached reporter-role policy must agree across the native chart and every PDF scope. */
+// Programs are forced off since #7199 (CarlosProperties answers program=off whatever is configured): every
+// chart window is captured in program 0, whatever program it was opened with, and filterNotes returns every
+// note of the patient, whatever program and reporter role it was stored under. The fixture still stores notes
+// under two programs and two reporter roles, so these subchecks prove nothing is filtered by either.
+const CHART_PROGRAM = '0';
+/** The fields a chart context token signs: patient, program and the per-window nonce (#7276). */
+const contextFields = token => Buffer.from(String(token).split('.')[0], 'base64url').toString('utf8').split(':');
+const isProgramZeroContext = (token, patient) => {
+  const fields = contextFields(token);
+  return fields.length === 3 && fields[0] === String(patient) && fields[1] === CHART_PROGRAM && fields[2] !== '';
+};
+
+/** With programs off, the native chart and every print scope show every note, whatever its program or role. */
 async function checkPrintProgramVisibility(s, { fixture }) {
   const { sql, provider, marker, config } = s;
   const owner = `${marker}-PV`;
@@ -223,14 +235,16 @@ async function checkPrintProgramVisibility(s, { fixture }) {
   s.cleanup(() => reader.context.close());
   reader.context.on('page', page => h.wireStrictPage(page, 'print-program-role-policy', s.recorder));
   const chart = await reader.context.newPage();
-  const nativeCharts = [{ page: chart, program: programs[0] }];
+  const nativeCharts = [{ page: chart, program: CHART_PROGRAM }];
   let token;
   let otherToken;
   const clinicalToken = text => text.split(' café')[0];
-  const hiddenTokens = [bodies.HIDDEN, bodies['CPP-HIDDEN'], bodies['OMEDS-HIDDEN']].map(clinicalToken);
-  const visibleKeys = ['LOCAL', 'SHARED', 'CPP', 'OMEDS'];
+  const allKeys = Object.keys(bodies);
   const snapshot = () => ({ ...readPatientState(sql, patient),
-    locks: sql.rows(`SELECT * FROM casemgmt_note_lock WHERE demographic_no=${patient} ORDER BY id`),
+    // Lock identity and ownership, not lock_acquired: the two open charts renew their lease every 45 seconds
+    // (#7014), so the timestamp moves while later subchecks run without any change to who holds the lock.
+    locks: sql.rows(`SELECT id,provider_no,demographic_no,note_id,session_id,ip_address FROM casemgmt_note_lock
+      WHERE demographic_no=${patient} ORDER BY id`),
     programRows: sql.rows(`SELECT * FROM program WHERE id IN (${programs.join(',')}) ORDER BY id`),
     memberships: sql.rows(`SELECT * FROM program_provider WHERE provider_no=${q(login.providerNo)} ORDER BY id`),
     admissions: sql.rows(`SELECT * FROM admission WHERE client_id=${patient} ORDER BY am_id`),
@@ -238,7 +252,7 @@ async function checkPrintProgramVisibility(s, { fixture }) {
   });
   let workflowFailure;
   try {
-  await s.step('the native chart actually shows allowed shared-program notes and hides the other reporter role', async () => {
+  await s.step('the native chart opens in program 0 and shows every note, whatever program or reporter role stored it', async () => {
     await h.gotoApp(chart, config.baseUrl, `/encounter/IncomingEncounter?${new URLSearchParams({
       demographicNo: patient, providerNo: login.providerNo, programId: programs[0],
     })}`);
@@ -246,16 +260,16 @@ async function checkPrintProgramVisibility(s, { fixture }) {
     await chart.waitForFunction(() => !window.autoSaveXhr);
     await chart.evaluate(() => { if (typeof clearAutoSaveTimer === 'function') clearAutoSaveTimer(); });
     token = await chart.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue();
-    h.assert(token, 'The native chart has no configured program context');
+    h.assert(isProgramZeroContext(token, patient), 'The native chart opened with a configured program is not a program-0 context');
     const visibleText = await chart.locator('body').innerText();
     const html = await chart.content();
-    h.assert(visibleText.includes(clinicalToken(bodies.LOCAL)) && visibleText.includes(clinicalToken(bodies.SHARED))
-      && !hiddenTokens.some(text => visibleText.includes(text) || html.includes(text)),
-    'The native chart does not establish the intended real reporter-role policy');
+    h.assert(['LOCAL', 'SHARED', 'HIDDEN'].every(key => visibleText.includes(clinicalToken(bodies[key])))
+      && allKeys.every(key => html.includes(clinicalToken(bodies[key]))),
+    'The program-0 native chart hides a note stored under another program or reporter role');
     h.assert(sql.value(`SELECT program_no FROM casemgmt_note WHERE note_id=${shared}`) === programs[1]
       && programs[0] !== programs[1], 'The allowed shared note does not distinguish stored and chart programs');
     const otherChart = await reader.context.newPage();
-    nativeCharts.push({ page: otherChart, program: programs[1] });
+    nativeCharts.push({ page: otherChart, program: CHART_PROGRAM });
     await h.gotoApp(otherChart, config.baseUrl, `/encounter/IncomingEncounter?${new URLSearchParams({
       demographicNo: patient, providerNo: login.providerNo, programId: programs[1],
     })}`);
@@ -263,9 +277,9 @@ async function checkPrintProgramVisibility(s, { fixture }) {
     await otherChart.waitForFunction(() => !window.autoSaveXhr);
     await otherChart.evaluate(() => { if (typeof clearAutoSaveTimer === 'function') clearAutoSaveTimer(); });
     otherToken = await otherChart.locator('#caseManagementEntryForm input[name="chartContext"]').inputValue();
-    h.assert(otherToken && otherToken !== token
+    h.assert(isProgramZeroContext(otherToken, patient) && contextFields(otherToken)[2] !== contextFields(token)[2]
       && (await otherChart.locator('body').innerText()).includes(clinicalToken(bodies.HIDDEN)),
-    'The second program does not prove the hidden note is readable under its own reporter role');
+    'The second window is not its own program-0 context showing every note');
   });
   const stable = snapshot();
   const unchanged = label => {
@@ -318,7 +332,9 @@ async function checkPrintProgramVisibility(s, { fixture }) {
       status: proof.status, bytes: proof.bytes, sha256: proof.sha256 })}`);
     return { report, get text() { return capturedText; }, addText };
   };
-  await s.step('fresh configured charts refuse both explicit program-zero aliases before issuing a context', async () => {
+  await s.step('both explicit program-zero aliases open the same program-0 chart as any other entry', async () => {
+    // Before #7199 a configured reader was refused program 0, which disabled reporter-role filtering. With
+    // programs off every chart is program 0 and nothing is filtered by role, so the alias selects nothing new.
     for (const alias of ['programId', 'case_program_id']) {
       const response = await reader.context.request.get(h.appUrl(config.baseUrl,
         `/encounter/IncomingEncounter?${new URLSearchParams({ demographicNo: patient,
@@ -326,38 +342,25 @@ async function checkPrintProgramVisibility(s, { fixture }) {
       try {
         const bytes = await response.body();
         const evidence = preservePrintResponse(`fresh zero ${alias}`, response, bytes, []);
-        // On an old installation preserve the actual signed-zero PDF exposure
-        // before failing the refusal assertion. Only an exact own-app native
-        // redirect and its own patient-zero token may enter this diagnostic.
-        if ([302, 303].includes(response.status()) && response.headers().location) {
-          const next = new URL(response.headers().location, config.baseUrl);
-          const expected = new URL(h.appUrl(config.baseUrl, '/casemgmt/ViewForward'));
-          const zero = next.searchParams.get('chartContext');
-          if (next.origin === expected.origin && next.pathname === expected.pathname
-              && next.searchParams.get('action') === 'view'
-              && next.searchParams.get('demographicNo') === patient && zero
-              && Buffer.from(zero.split('.')[0], 'base64url').toString('utf8') === `${patient}:0`) {
-            const exposed = await reader.context.request.get(address({ chartContext: zero }),
-              { maxRedirects: 0, timeout: 40000 });
-            try { preservePrintResponse(`admitted fresh zero ${alias} actual PDF`, exposed, await exposed.body(), []); }
-            finally { await exposed.dispose(); }
-          }
-        }
-        h.assert(response.status() === 403 && Object.hasOwn(response.headers(), h.APPLICATION_HEADER)
-          && bytes.subarray(0, 5).toString('latin1') !== '%PDF-'
+        const next = new URL(response.headers().location || '', config.baseUrl);
+        const expected = new URL(h.appUrl(config.baseUrl, '/casemgmt/ViewForward'));
+        h.assert([302, 303].includes(response.status()) && Object.hasOwn(response.headers(), h.APPLICATION_HEADER)
+          && next.origin === expected.origin && next.pathname === expected.pathname
+          && next.searchParams.get('demographicNo') === patient
+          && isProgramZeroContext(next.searchParams.get('chartContext'), patient)
           && !bytes.toString('utf8').includes(`${marker}-ROLE-`),
-        `${alias}: fresh zero selection was admitted or returned clinical bytes; ${evidence.report}`);
+        `${alias}: an explicit zero did not open the ordinary program-0 chart (HTTP ${response.status()}); ${evidence.report}`);
       } finally { await response.dispose(); }
       unchanged(`fresh zero ${alias}`);
     }
   });
-  await s.step('shortened note HTML enforces the originating role while retaining readable cross-program notes', async () => {
+  await s.step('shortened note HTML serves each note under either window\'s program-0 context', async () => {
     const csrf = await chart.evaluate(() => window.CarlosAjax?.getCsrfToken());
     h.assert(csrf, 'The owned chart has no genuine CSRF token');
     for (const [label, selected, context, expected, key] of [
       ['shared note under origin', shared, token, 200, 'SHARED'],
-      ['hidden note under origin', hidden, token, 403, null],
-      ['hidden note under its readable program', hidden, otherToken, 200, 'HIDDEN'],
+      ['other-role note under origin', hidden, token, 200, 'HIDDEN'],
+      ['other-role note under the second window', hidden, otherToken, 200, 'HIDDEN'],
     ]) {
       const response = await reader.context.request.get(address({ method: 'viewNote', noteId: selected,
         raw: 'true', chartContext: context, 'CSRF-TOKEN': csrf }, '/CaseManagementView'), { maxRedirects: 0 });
@@ -397,40 +400,27 @@ async function checkPrintProgramVisibility(s, { fixture }) {
     } finally { await response.dispose(); }
     unchanged(label);
   };
-  await s.step('explicit hidden PDF selections refuse before any PDF or partial clinical output', async () => {
-    for (const selected of [hidden, `${local},${hidden}`]) {
-      const response = await reader.context.request.get(address({ notes2print: selected }), { maxRedirects: 0 });
-      try {
-        const bytes = await response.body();
-        const body = bytes.toString('utf8');
-        const evidence = preservePrintResponse('explicit hidden selection under origin', response, bytes, []);
-        if (evidence.text === undefined && bytes.subarray(0, 5).toString('latin1') !== '%PDF-') evidence.addText(body);
-        const fromApplication = Object.hasOwn(response.headers(), h.APPLICATION_HEADER);
-        const isPdf = bytes.subarray(0, 5).toString('latin1') === '%PDF-';
-        const hasClinicalText = Object.values(bodies).some(text => body.includes(clinicalToken(text)));
-        h.assert(response.status() === 403 && fromApplication && !isPdf && !hasClinicalText,
-          `Hidden explicit selection: HTTP ${response.status()}, application=${fromApplication}, PDF=${isPdf}, clinical=${hasClinicalText}; ${evidence.report}`);
-      } finally { await response.dispose(); }
-      unchanged('Refused explicit selection');
-    }
+  await s.step('explicit PDF selections print exactly the selected notes, whatever their reporter role', async () => {
+    await actualPdf('selected other-role note', { notes2print: hidden }, ['HIDDEN']);
+    await actualPdf('selected mixed-role notes', { notes2print: `${local},${hidden}` }, ['LOCAL', 'HIDDEN']);
   });
-  await s.step('actual selected, ALL, date, CPP, Other Meds and full-chart PDFs apply role policy and retain readable cross-program notes', async () => {
+  await s.step('actual selected, ALL, date, CPP, Other Meds and full-chart PDFs print every note, whatever program or role stored it', async () => {
     await actualPdf('selected shared', { notes2print: shared }, ['SHARED']);
-    await actualPdf('ALL', {}, visibleKeys);
-    await actualPdf('date range', { pType: 'dates', pStartDate: '1-Jan-2026', pEndDate: '31-Dec-2026' }, visibleKeys);
-    await actualPdf('CPP only', { notes2print: '', printCPP: 'true' }, ['CPP', 'OMEDS']);
-    await actualPdf('Other Meds only', { notes2print: '', printRx: 'true' }, ['OMEDS']);
-    await actualPdf('ALL plus CPP', { printCPP: 'true' }, visibleKeys);
-    await actualPdf('full chart', {}, visibleKeys, '/OscarChartPrint');
+    await actualPdf('ALL', {}, allKeys);
+    await actualPdf('date range', { pType: 'dates', pStartDate: '1-Jan-2026', pEndDate: '31-Dec-2026' }, allKeys);
+    await actualPdf('CPP only', { notes2print: '', printCPP: 'true' }, ['CPP', 'CPP-HIDDEN', 'OMEDS', 'OMEDS-HIDDEN']);
+    await actualPdf('Other Meds only', { notes2print: '', printRx: 'true' }, ['OMEDS', 'OMEDS-HIDDEN']);
+    await actualPdf('ALL plus CPP', { printCPP: 'true' }, allKeys);
+    await actualPdf('full chart', {}, allKeys, '/OscarChartPrint');
   });
-  await s.step('REST print preserves the signed program against last-window state, query aliases and program-zero hints', async () => {
+  await s.step('REST print keeps its signed program-0 context against last-window state, query aliases and program hints', async () => {
     const restAddress = (extra = {}, print = { printType: 'all', selectedList: [] }, contexts = [token]) => {
       const query = new URLSearchParams({ printOps: JSON.stringify({ cpp: false, rx: false, labs: false,
         preventions: false, allergies: false, ...print }), ...extra });
       for (const context of contexts) query.append('chartContext', context);
       return h.appUrl(config.baseUrl, `/ws/rs/recordUX/${patient}/print?${query}`);
     };
-    const checkRest = async (label, url, expected, allowedKeys = visibleKeys) => {
+    const checkRest = async (label, url, expected, allowedKeys = allKeys) => {
       const response = await reader.context.request.get(url, { maxRedirects: 0, timeout: 40000 });
       try {
         const bytes = await response.body();
@@ -462,8 +452,9 @@ async function checkPrintProgramVisibility(s, { fixture }) {
     await checkRest('REST signed origin ignores program-zero downgrade hints', restAddress({
       programId: '0', case_program_id: '0',
     }), 200);
-    await checkRest('REST selected hidden note', restAddress({}, { printType: 'selected', selectedList: [hidden] }), 403);
-    await checkRest('REST genuine other-program positive', restAddress({}, {
+    await checkRest('REST selected other-role note', restAddress({}, { printType: 'selected', selectedList: [hidden] }),
+      200, ['HIDDEN']);
+    await checkRest('REST selected other-role note from the second window', restAddress({}, {
       printType: 'selected', selectedList: [hidden],
     }, [otherToken]), 200, ['HIDDEN']);
     const signatureStart = token.indexOf('.') + 1;
@@ -502,7 +493,7 @@ async function checkPrintProgramVisibility(s, { fixture }) {
         });
         if (!form) { await page.close(); continue; }
         h.assert(form.patient === patient && form.provider === login.providerNo && form.csrf
-          && Buffer.from(form.token.split('.')[0], 'base64url').toString('utf8') === `${patient}:${program}`
+          && isProgramZeroContext(form.token, patient) && program === CHART_PROGRAM
           && /^(?:0|-1|[1-9]\d*)$/.test(form.note), 'Owned chart cleanup identity changed');
         if (!['0', '-1'].includes(form.note)) h.assert(sql.value(`SELECT COUNT(*) FROM casemgmt_note
           WHERE note_id=${form.note} AND demographic_no=${patient}`) === '1', 'Cleanup note belongs to another patient');

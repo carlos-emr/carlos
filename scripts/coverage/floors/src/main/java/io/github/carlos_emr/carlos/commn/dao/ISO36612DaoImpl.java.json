@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/ISO36612DaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 49,
-    "lines": 6.12,
-    "instructions": 5.81,
+    "executableLines": 37,
+    "lines": 8.11,
+    "instructions": 7.76,
     "branches": 0.0,
-    "sourceBlob": "af2088dac248a07d2fac9af0c0af5a4627d1d1ea"
+    "sourceBlob": "3d7c7069e518d5ffccd8a83640d1a5d5737c99cd"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

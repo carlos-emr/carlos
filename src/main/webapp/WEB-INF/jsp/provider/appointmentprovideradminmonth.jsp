@@ -696,7 +696,7 @@
                                     <td width="14.2%"><font SIZE="2" color="green"><fmt:message key="provider.appointmentprovideradminmonth.msgSat"/></font></td>
                                 </tr>
                                 <% String caisi = "";%>
-                                
+
                                 <%
                                     boolean bFistEntry = true;
                                     GregorianCalendar cal = new GregorianCalendar(year, (month - 1), 1);

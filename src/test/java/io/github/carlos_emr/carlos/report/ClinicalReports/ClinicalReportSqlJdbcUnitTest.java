@@ -20,6 +20,7 @@ import java.sql.SQLException;
 import java.sql.SQLTimeoutException;
 import java.util.Hashtable;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.logging.log4j.Level;
 import org.junit.jupiter.api.DisplayName;
@@ -165,6 +166,45 @@ class ClinicalReportSqlJdbcUnitTest {
         org.mockito.Mockito.verify(rows).close();
     }
 
+    @Test
+    @DisplayName("should bind the patient to a quoted placeholder, as the shipped numerators write it")
+    void shouldBindThePatient_whenTheNumeratorQuotesThePlaceholder() {
+        SQLNumerator numerator = new SQLNumerator();
+        numerator.setSQL("select * from measurements m where m.demographicNo = '${demographic_no}' and m.type = 'A1C'");
+        var row = new ConfiguredReportQuery.Row(Map.of("demographicNo", "42"), List.of("42"));
+        var result = new ConfiguredReportQuery.Result(List.of("demographicNo"), List.of(row));
+        try (var queries = mockStatic(ConfiguredReportQuery.class)) {
+            queries.when(() -> ConfiguredReportQuery.readFirst(anyString(), any(Object[].class))).thenReturn(result);
+
+            assertThat(numerator.evaluate(null, "42")).isTrue();
+
+            // Not "m.demographicNo = '?'", the text that every patient failed to match (#6942).
+            queries.verify(() -> ConfiguredReportQuery.readFirst(
+                    "select * from measurements m where m.demographicNo = ? and m.type = 'A1C'", "42"));
+        }
+    }
+
+    @Test
+    @DisplayName("should bind the provider to a quoted placeholder, as the shipped denominators write it")
+    void shouldBindTheProvider_whenTheDenominatorQuotesThePlaceholder() {
+        SQLDenominator denominator = new SQLDenominator();
+        denominator.setSQL("select distinct demographic_no from demographic where patient_status = 'AC'"
+                + " and provider_no = '${provider_no}'");
+        Hashtable<String, String> values = new Hashtable<>();
+        values.put("provider_no", "999998");
+        denominator.setReplaceableValues(values);
+        try (var queries = mockStatic(ConfiguredReportQuery.class)) {
+            queries.when(() -> ConfiguredReportQuery.identifierColumn(anyString(), anyString(), any(Object[].class)))
+                    .thenReturn(List.of("42"));
+
+            assertThat(denominator.getDenominatorList()).containsExactly("42");
+
+            queries.verify(() -> ConfiguredReportQuery.identifierColumn(
+                    "select distinct demographic_no from demographic where patient_status = 'AC' and provider_no = ?",
+                    "demographic_no", "999998"));
+        }
+    }
+
     /** The ERROR lines a capture holds, as their messages. */
     private static List<String> errors(LogCapture log) {
         return log.events().stream().filter(event -> event.getLevel() == Level.ERROR)
@@ -213,6 +253,24 @@ class ClinicalReportSqlJdbcUnitTest {
             queries.when(() -> ConfiguredReportQuery.readFirst(anyString(), any(Object[].class))).thenThrow(failure);
             assertThatThrownBy(() -> numerator.evaluate(null, "42")).isInstanceOf(IllegalStateException.class).hasCause(failure);
             assertThat(errors(log)).isEqualTo(refused ? List.of() : List.of("Clinical report numerator query failed"));
+        }
+    }
+
+    @ParameterizedTest(name = "count: {0}")
+    @ValueSource(strings = {"0", "3"})
+    @DisplayName("should count the patient in only when the count numerator, bound to the patient, finds rows")
+    void shouldEvaluateTheCount_whenTheCountNumeratorQuotesThePlaceholder(String count) {
+        SQLNumerator numerator = new SQLNumerator();
+        numerator.setSQL("select count(*) as count from measurements m where m.demographicNo = '${demographic_no}'");
+        var row = new ConfiguredReportQuery.Row(Map.of("count", count), List.of(count));
+        var result = new ConfiguredReportQuery.Result(List.of("count"), List.of(row));
+        try (var queries = mockStatic(ConfiguredReportQuery.class)) {
+            queries.when(() -> ConfiguredReportQuery.read(anyString(), any(Object[].class))).thenReturn(result);
+
+            assertThat(numerator.evaluateOLD("42")).isEqualTo(!"0".equals(count));
+
+            queries.verify(() -> ConfiguredReportQuery.read(
+                    "select count(*) as count from measurements m where m.demographicNo = ?", "42"));
         }
     }
 

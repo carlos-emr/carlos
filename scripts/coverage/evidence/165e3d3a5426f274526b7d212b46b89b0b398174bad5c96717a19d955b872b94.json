@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ac0a5286f6037301c689c2a3a610bcf3cbefb5a9",
+  "comparisonSha256": "81047d9f1a4b1940464625dcaee8cd338e8a30d261a2d7be5549cf90045dbd45",
+  "baselineCommit": "1a3bbe6d234a700399898162a6a70d69082f2c86",
+  "baselineSourceTree": "ac0a5286f6037301c689c2a3a610bcf3cbefb5a9",
+  "baselineTestSourceTree": "2295652b8d35ffdb05ff83ecce2a42d4f02a25b5",
+  "baselineReportSha256": "ce36b12bc44ed83c6ca175f863418cf9d4ea59f61a6078b293e23a1de67b085d",
+  "baselineTestCounts": {
+    "tests": 136,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineLane": "OpenJDK 25.0.5.1 (Temurin), one focused Maven Surefire run with H2 and JaCoCo 0.8.16 on PR #7415 at 1a3bbe6d23: the 4 test classes that name BulkPatientDashboard2Action or MsgCreateMessage2Action, 136 tests, no failures, errors or skips. Not the release-lane union.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/dashboard/admin/BulkPatientDashboard2Action.java": {
+      "lines": 97.77777777777777,
+      "instructions": 99.15966386554622,
+      "branches": 95.83333333333333,
+      "missedLines": [
+        325
+      ],
+      "missedBranchLines": [
+        324
+      ],
+      "executableLines": 45,
+      "sourceBlob": "22d3ff910175db35353b58d4406bfc22b6a12956"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/messenger/pageUtil/MsgCreateMessage2Action.java": {
+      "lines": 98.48484848484848,
+      "instructions": 98.44851904090268,
+      "branches": 94.05940594059406,
+      "missedLines": [
+        311,
+        312
+      ],
+      "missedBranchLines": [
+        215,
+        216,
+        221,
+        225,
+        255,
+        437
+      ],
+      "executableLines": 132,
+      "sourceBlob": "73c2c3072855c92aa36253c384c936fac34d7311"
+    }
+  }
+}

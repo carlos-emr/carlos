@@ -38,6 +38,10 @@ import org.apache.struts2.ServletActionContext;
  * @since 2026-04-15
  */
 public class ViewForm2Action extends ActionSupport {
+    private static final java.util.Set<String> PATIENT_FREE_VIEWS = java.util.Set.of(
+            "form/formbcarpg1namepopup", "form/formRourke2006intro",
+            "form/formlatelifedisabilityvisualAid1", "form/formlatelifedisabilityvisualAid2",
+            "form/formlatelifefunctionvisualAid1", "form/formlatelifefunctionvisualAid2");
 
     private static final int MAX_CAUSE_DEPTH = 16;
 
@@ -60,17 +64,31 @@ public class ViewForm2Action extends ActionSupport {
         if (alternate != null && !alternate.isBlank() && !alternate.equals(demographicNo)) {
             throw new SecurityException("Conflicting patient identifiers");
         }
-        PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_form", SecurityInfoManager.READ);
-
         String actionName = ActionContext.getContext().getActionName();
         String internalView = FormViewRoutes.resolveInternalViewFromAction(
                 actionName, request.getServletContext());
         if (internalView == null) {
-            // The page of a known form can be gone because an installed form replaced it. The records are not.
-            if (!SpringUtils.getBean(RemovedForms.class).explainPage(request, response, "/" + actionName, FormViewRoutes.isOriginalView(actionName))) {
+            // The page of a known form can be gone because an installed form replaced it. The records are not. The explanation
+            // leads to the records of a chart, so it needs the same access as the page had.
+            boolean chart = PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo) != null;
+            if (chart) PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_form", SecurityInfoManager.READ);
+            if (!chart || !SpringUtils.getBean(RemovedForms.class).explainPage(request, response, "/" + actionName, FormViewRoutes.isOriginalView(actionName))) {
                 response.sendError(HttpServletResponse.SC_NOT_FOUND);
             }
             return NONE;
+        }
+
+        if (PATIENT_FREE_VIEWS.contains(actionName) && request.getParameter("demographic_no") == null
+                && alternate == null) {
+            if (loggedInInfo == null || !securityInfoManager.hasPrivilege(loggedInInfo, "_form", SecurityInfoManager.READ, null)) {
+                throw new SecurityException("missing required sec object (_form)");
+            }
+        } else {
+            if (PatientRecordAccess.canonicalizePositiveDemographicNo(demographicNo) == null) {
+                response.sendError(HttpServletResponse.SC_BAD_REQUEST);
+                return NONE;
+            }
+            PatientRecordAccess.require(securityInfoManager, loggedInInfo, demographicNo, "_form", SecurityInfoManager.READ);
         }
 
         // A typed form page's record refusal is answered here, before the page renders.
