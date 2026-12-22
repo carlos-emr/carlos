@@ -5,6 +5,8 @@
 package io.github.carlos_emr.carlos.form.pdfservlet;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.FrmRecord;
+import io.github.carlos_emr.carlos.form.FrmRecordFactory;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
@@ -32,6 +34,11 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.when;
 
 /** The original forms print each answer at its own place, and never leave out a part of it without a sign. */
 @Tag("unit")
@@ -345,5 +352,25 @@ class FrmPDFServletWholeAnswersUnitTest {
         try (var pdf = Loader.loadPDF(printer.print(request, 0))) {
             assertThat(pdf.getNumberOfPages()).isEqualTo(1);
         }
+    }
+
+    @Test
+    void shouldLeaveOutARemovedTick_whenThePageHasShownIt() throws Exception {
+        var saved = new Properties();
+        for (String name : List.of("removed", "stays", "otherPage")) saved.setProperty(name, "checked='checked'");
+        saved.setProperty("note", "FAKE-saved");
+        var record = mock(FrmRecord.class);
+        when(record.getFormRecord(any(), anyInt(), anyInt())).thenReturn(saved);
+        request.setParameter("form_class", "FAKE");
+        request.setParameter("carlosShownTicks", "removed,stays");
+        place("removed", "left, 50, 100, 0, " + BIG + ", mark-removed", null);
+        place("stays", "left, 50, 120, 0, " + BIG + ", mark-stays", "on");
+        place("otherPage", "left, 50, 140, 0, " + BIG + ", mark-other", null);
+        place("note", "left, 50, 160, 0, " + BIG, null);
+        try (var factory = mockConstruction(FrmRecordFactory.class, (created, context) -> when(created.factory("FAKE")).thenReturn(record))) {
+            assertThat(print()).extracting(Word::text).containsExactlyInAnyOrder("mark-stays", "mark-other", "FAKE-saved");
+            assertThat(factory.constructed()).hasSize(1);
+        }
+        assertThat(saved).hasSize(4);
     }
 }

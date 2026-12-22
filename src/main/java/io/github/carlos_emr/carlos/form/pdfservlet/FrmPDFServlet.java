@@ -60,6 +60,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import io.github.carlos_emr.carlos.form.FrmRecord;
 import io.github.carlos_emr.carlos.form.FrmRecordFactory;
+import io.github.carlos_emr.carlos.form.ShownTicks;
 import io.github.carlos_emr.carlos.form.structured.service.LabCoverage;
 import io.github.carlos_emr.carlos.form.structured.service.NativeReportIssue;
 import io.github.carlos_emr.carlos.form.graphic.FrmGraphicFactory;
@@ -450,6 +451,9 @@ public class FrmPDFServlet extends HttpServlet {
                     throw new DocumentException(e);
                 }
             }
+
+            // The request has no word about a box that is empty now.
+            ShownTicks.clearAbsent(props, req);
 
             // get the print prop values
             //Properties props = new Properties();
