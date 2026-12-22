@@ -4395,17 +4395,17 @@ describe('the chart around the form', () => {
 
     it('lists what is recorded and has no visible control, with the mere details folded and last, and on paper without them', async () => {
         const data = pageData(directory('kite-club'), {...KITE, record: {id: '7', isNew: false}, answers: {values: {legacy: ['VALUE', 'FAKE 1']}, rows: {}},
-            undisplayed: [{label: 'FAKE clinic', text: 'FAKE Hill', group: 'details'}, {label: 'FAKE finding', text: 'yes', group: 'answers'}, {label: null, text: 'FAKE rest', group: 'answers'}]});
+            undisplayed: [{label: 'FAKE clinic', text: 'FAKE Hill', group: 'details'}, {label: 'FAKE finding', text: 'yes', group: 'answers'}, {label: 'FAKE rest', text: 'x', group: 'answers'}]});
         const page = await openData(data, {assets: directory('kite-club')});
         const notice = page.locator('[data-notice=undisplayed]');
-        assert.deepEqual(await notice.locator('.nf-notice-text > ul > li').allTextContents(), ['Old number: FAKE 1', 'FAKE finding: yes', 'FAKE rest']);
+        assert.deepEqual(await notice.locator('.nf-notice-text > ul > li').allTextContents(), ['Old number: FAKE 1', 'FAKE finding: yes', 'FAKE rest: x']);
         assert.equal(await notice.locator('details').evaluate(details => details.open), false);
         assert.deepEqual(await notice.locator('details li').allTextContents(), ['FAKE clinic: FAKE Hill']);
         assert.match(await notice.locator('summary').textContent(), /: 1$/);
         await page.evaluate(() => dispatchEvent(new Event('beforeprint')));
         await page.emulateMedia({media: 'print'});
         assert.deepEqual(await page.locator('.nf-print-list').evaluateAll(all => all.map(list => [...list.querySelectorAll('li')].map(line => line.textContent))),
-            [['Old number: FAKE 1', 'FAKE finding: yes', 'FAKE rest']]);
+            [['Old number: FAKE 1', 'FAKE finding: yes', 'FAKE rest: x']]);
         data.layout.controls.legacy.group = 'details';
         data.undisplayed = [];
         const only = await openData(data, {assets: directory('kite-club')});

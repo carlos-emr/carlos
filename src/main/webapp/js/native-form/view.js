@@ -1017,7 +1017,7 @@ export class FormView {
         const lists = {answers: [], details: []};
         const add = (group, text) => lists[group === 'details' ? 'details' : 'answers'].push(text);
         for (const cell of this.#withoutPlace(counts)) add(cell.question.control.group, this.sentenceOf(cell));
-        for (const {label, text, group} of this.data.undisplayed ?? []) if (isAnswer(text)) add(group, label === null ? text : label + ': ' + text);
+        for (const {label, text, group} of this.data.undisplayed ?? []) if (isAnswer(text)) add(group, label + ': ' + text);
         return lists;
     }
 
