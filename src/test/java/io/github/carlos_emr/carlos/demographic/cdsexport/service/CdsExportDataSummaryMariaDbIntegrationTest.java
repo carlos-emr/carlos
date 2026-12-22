@@ -506,7 +506,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
 
     /** One saved revision of the form engine with one answer. */
     private void engineRevision(int chart, String form, Integer original, int number, Integer address, String day, String answer) {
-        String source = original == null ? null : "formRourke2009";
+        String source = original == null ? null : "formRourke2006";
         if (number == 1)
             sql.update("insert into native_form_instance(demographic_no,form_key,provider_no,security_no,created_at,source_key,source_record_id,lastUpdateUser)"
                     + " values(?,?,'999998',1,?,?,?,'synthetic')", chart, form, day, source, original);
@@ -519,12 +519,12 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                 + " select revision_id,demographic_no,'remark','VALUE',?,'synthetic' from native_form_revision where instance_id=? and revision_no=?", answer, instance, number);
     }
 
-    /** The table of the original visit is frozen. Its later versions are rows of the form engine, and so is a record of another form. */
+    /** The table of the original visit is frozen. Its later versions are rows of the form engine, and so is a record of another form. Both provinces list this form. */
     @Test
     void shouldExportAContinuedVisitAsOneHistory_withoutTheOtherChart() throws Exception {
         int other = patient + 1;
         try {
-            sql.update("insert into formRourke2009(ID,demographic_no,provider_no,formCreated,formEdited,c_birthRemarks) values(?,?,'999998','2023-06-07','2023-06-07 09:00:00','first version')",
+            sql.update("insert into formRourke2006(ID,demographic_no,provider_no,formCreated,formEdited,c_birthRemarks) values(?,?,'999998','2023-06-07','2023-06-07 09:00:00','first version')",
                     patient, patient);
             sql.update("insert into native_form_release(form_key,edition,form_release,specification,language_tag,label,access_policy,manifest_sha256,lastUpdateUser)"
                     + " values(?,'1','1.0.0','1','en','Synthetic','{}',unhex(sha2(?,256)),'synthetic')", "fake-" + patient, "fake-" + patient);
@@ -537,7 +537,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             assertThat(captured.rows().get("native_form_answer")).extracting(row -> row.text("value_text")).containsExactlyInAnyOrder("second version", "third version", "own record");
             var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
             assertThat(groups).noneMatch(Group::detached);
-            assertThat(groups).extracting(Group::subClass).containsExactly("formRourke2009 revision 1 of 3", "formRourke2009 revision 2 of 3", "formRourke2009 revision 3 of 3",
+            assertThat(groups).extracting(Group::subClass).containsExactly("formRourke2006 revision 1 of 3", "formRourke2006 revision 2 of 3", "formRourke2006 revision 3 of 3",
                     "native_form_revision revision 1 of 1");
             assertThat(groups).extracting(Group::saved).containsExactly("2023-06-07 09:00:00", "2026-12-01 09:00:00", "2026-12-02 09:00:00", "2026-12-03 09:00:00");
             assertThat(groups.get(0).root().text("c_birthRemarks")).isEqualTo("first version");
@@ -553,6 +553,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
                 sql.update("delete from native_form_revision where demographic_no=? order by revision_id desc", chart);
                 sql.update("delete from native_form_instance where demographic_no=?", chart);
             }
+            sql.update("delete from formRourke2006 where demographic_no=?", patient);
             sql.update("delete from native_form_release where form_key=?", "fake-" + patient);
         }
     }
