@@ -350,6 +350,26 @@
       "sent": {},
       "answers": {"use": "true", "weight": "50", "score": "7"},
       "locked": []
+    },
+    {
+      "name": "a stored answer that a rule locks stays beside the one that excludes it, also when that one is chosen again",
+      "items": [{"id": "weight", "type": "decimal"}, {"id": "left", "type": "boolean"}, {"id": "right", "type": "boolean"}, {"id": "note", "type": "string"}],
+      "behaviour": {"choices": [{"members": ["left", "right"]}], "dependencies": [{"items": ["left"], "when": {"answered": {"item": "weight"}}, "effect": "lock"}]},
+      "stored": {"weight": "5", "left": "true", "right": "true"},
+      "edits": [{"right": "true"}, {"note": "FAKE"}],
+      "sent": {"note": "FAKE"},
+      "answers": {"weight": "5", "left": "true", "right": "true", "note": "FAKE"},
+      "locked": ["left"]
+    },
+    {
+      "name": "a result with the value of the recorded one keeps the recorded text",
+      "items": [{"id": "weight", "type": "decimal"}, {"id": "double", "type": "decimal"}, {"id": "typed", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "double", "value": {"mul": [{"item": "weight"}, 2]}}, {"item": "typed", "override": "allowed", "value": {"mul": [{"item": "weight"}, 2]}}]},
+      "stored": {"weight": "3", "double": "8.0", "typed": "8.0"},
+      "edits": [{"weight": "4"}],
+      "sent": {"weight": "4", "typed": "8.0"},
+      "answers": {"weight": "4", "double": "8.0", "typed": "8.0"},
+      "locked": ["double"]
     }
   ],
   "saves": [

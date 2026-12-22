@@ -210,7 +210,7 @@ class PackageRulesUnitTest {
             /dependencies/0/when           | {'item': 'comfortScore'}         | TYPE        | | boolean
             /checks/1/id                   | 'visitNotAfterToday'             | REFERENCE   | | is used by two checks
             /checks/0/message/text         | 'gone'                           | REFERENCE   | | is missing in the locale file
-            /copies                        | [{'from': 'visitDate', 'to': 'comments'}] | TYPE | /copies/0 | different types
+            /copies                        | [{'from': 'visitDate', 'to': 'comments'}] | TYPE | /copies/0 | both need the same control
             /copies                        | [{'from': 'comfortScore', 'to': 'totalScore'}] | REFERENCE | /copies/0/to | already follows something else
             /copies                        | [{'from': 'comfortScore', 'to': 'mobilityScore'}, {'from': 'mobilityScore', 'to': 'comfortScore'}] | CYCLE | /copies/0 | depends on its own result
             /commands/save                 | {'steps': [{'do': 'exit'}]}      | REFERENCE   | | is a command of CARLOS

@@ -314,7 +314,7 @@ class ComposedPackageUnitTest {
             changeNote    | {'date': {'order': 'day-first'}}  | comments      | {'date': {}}                                       | write a date differently, day-first with / and year-first with /
             changeNote    | {'date': {'separator': '-'}}      | comments      | {'date': {}}                                       | write a date differently, year-first with - and year-first with /
             birthDate     | {}                                | comments      | {'date': {'order': 'day-first'}}                   | write a date differently, year-first with - and day-first with /
-            birthDate     | {}                                | comments      | {}                                                 | different types
+            birthDate     | {}                                | comments      | {}                                                 | both need the same control
             changeNote    | {'date': {'accept': 'partial'}}   | comments      | {'date': {}}                                       | accepts texts that the target refuses
             changeNote    | {'date': {'accept': 'text'}}      | comments      | {'date': {'accept': 'partial'}}                    | accepts texts that the target refuses
             changeNote    | {'number': {'accept': 'text'}}    | nextVisitWeeks | {}                                                | accepts texts that the target refuses
