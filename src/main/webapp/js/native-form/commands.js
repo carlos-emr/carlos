@@ -606,10 +606,13 @@ export class Commands {
         if (!model.readOnly) {
             const wrong = model.problems();
             // CARLOS would refuse to save them, and the paper would wait for it in vain.
-            const isSaving = !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+            const isDeclared = !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+            const wanted = isDeclared || wrong.length ? null : await session.askToSave(say('action.print'));
+            if (wanted === undefined) return false;
+            const isSaving = isDeclared || wanted === 'save';
             const already = await session.examine(['print'], {title: say('problem.print'), isSaving});
             if (!already || wrong.length && !isAsked && !await session.askToPrint(wrong, say('action.print'))) return false;
-            if (isSaving && !await session.save('save', {isStep: true, already})) return false;
+            if (isSaving && !await session.save('save', {isStep: true, isAsking: !isDeclared, already})) return false;
         }
         const wanted = pages !== 'ask' || view.layout.pages.length < 2 ? pages : await showDialog({
             title: say('print.pages'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.current'), value: 'current'},
