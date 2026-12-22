@@ -47,6 +47,8 @@ import org.apache.logging.log4j.Logger;
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
@@ -140,21 +142,24 @@ public class EctFormData {
 
     /**
      * Saved forms for a timeline of notes: one line per form and day, which is the newest record of that day. Empty when
-     * the user may not see forms of this chart. A form that cannot be opened has a {@link PatientForm#problem}.
+     * the user may not see forms of this chart. A form that cannot be opened has a {@link PatientForm#problem}. What could
+     * not be read has a line of its own, see {@link PatientForm#isGap}, because the others would look like all.
      */
     public static ArrayList<PatientForm> getGroupedPatientFormsFromAllTables(LoggedInInfo loggedInInfo, Integer demographicId) {
-        List<HistoryEntry> records;
+        ChartForms forms;
         try {
-            records = history().chart(loggedInInfo, demographicId).records();
+            forms = history().chart(loggedInInfo, demographicId);
         } catch (SecurityException _) {
             // The notes around this list have rights of their own.
             return new ArrayList<>();
         }
         Set<List<Object>> days = new HashSet<>();
-        return records.stream()
+        ArrayList<PatientForm> lines = forms.records().stream()
                 .filter(record -> days.add(Arrays.asList(record.form(), record.demographicNo(),
                         record.edited() == null ? null : record.edited().toLocalDate())))
                 .map(PatientForm::new).collect(Collectors.toCollection(ArrayList::new));
+        for (HandlerProblem gap : forms.gaps()) lines.add(PatientForm.gap(gap, demographicId, -1 - lines.size()));
+        return lines;
     }
 
     private static FormHistory history() {
@@ -387,6 +392,19 @@ public class EctFormData {
                     entry.edited() == null ? null : java.sql.Timestamp.valueOf(entry.edited()));
             this.jsp = entry.url();
             this.problem = entry.problem() == null ? null : entry.problem().clinical();
+        }
+
+        /** Line for forms that could not be read. It is dated now, so that it stands with the newest notes, and leads to the list of forms. */
+        static PatientForm gap(HandlerProblem problem, Integer demographicId, int line) {
+            PatientForm gap = new PatientForm((problem.label() == null ? "" : problem.label() + ": ") + problem.clinical(), line, demographicId, null, new Date());
+            gap.jsp = "/encounter/ViewFormlist?demographic_no=" + demographicId;
+            gap.problem = problem.clinical();
+            return gap;
+        }
+
+        /** This is not a saved form. It says that some could not be read. */
+        public boolean isGap() {
+            return formId != null && formId < 0;
         }
 
         // Constructor
