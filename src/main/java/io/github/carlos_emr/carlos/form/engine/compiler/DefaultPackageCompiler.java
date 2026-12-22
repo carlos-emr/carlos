@@ -95,6 +95,11 @@ public final class DefaultPackageCompiler implements PackageCompiler {
             var plan = plan(primary, linkIds, Collections.unmodifiableMap(plans));
             requireDeclared("operations", operations);
             requireDeclared("settings", settings);
+            for (var alternate : alternates.entrySet()) {
+                if (!plans.get(alternate.getKey()).right().equals(plan.right())) {
+                    throw alternate.getValue().registration.at("right").error(Code.REFERENCE, "differs from the first presentation. One form has one right");
+                }
+            }
             requireReadableHistory(primary, plan);
             for (var alternate : alternates.values()) requireReadableHistory(alternate, plan);
             requireReachable(primary, plan);
