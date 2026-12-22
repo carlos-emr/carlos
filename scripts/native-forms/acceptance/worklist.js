@@ -1,0 +1,59 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+/** Expected cases and the differences that reviewers accepted, both read from the documents that define them. */
+const fs = require('node:fs');
+const path = require('node:path');
+
+const DOCS = path.join(__dirname, '../../../docs/native-forms');
+const read = name => fs.readFileSync(path.join(DOCS, name), 'utf8');
+
+/** The rows F01 to F61 of the worklist, with the details of the original pages that the worklist leaves to the tester. */
+function workflows(markdown = read('engine-workflows.md'), details = require('./workflows.json')) {
+    const rows = [];
+    let wave = null;
+    for (const line of markdown.split('\n')) {
+        const heading = /^## Wave ([A-Z])\b/.exec(line);
+        if (heading) wave = heading[1];
+        const row = wave && /^\| (F\d\d) \| ([^|]+) \| `([^`]+)` \| (\d+) \| (\d+) \|/.exec(line);
+        if (row) rows.push({id: row[1], wave, label: row[2].trim(), package: row[3], pageItems: Number(row[4]), bindings: Number(row[5]), ...details[row[1]]});
+    }
+    for (const id of Object.keys(details)) if (!rows.some(r => r.id === id)) throw new Error(`workflows.json describes ${id}, which is not in the worklist`);
+    return rows;
+}
+
+/** IDs of registered differences and corrections. An open question (Q) is no permission to differ. */
+function differenceIds(...texts) {
+    const all = texts.length ? texts : [read('stable-2026-differences.md'), read('corrections-for-review.md')];
+    return new Set(all.flatMap(text => [...text.matchAll(/^\| ((?:[A-PR-Z]\d\d)|(?:COR-\d\d))\b/gm)].map(m => m[1])));
+}
+
+/** Gives a finding the id of the registered difference that covers it, if one does. */
+function applyIntended(findings, {workflow, programs}, rules = require('./intended.json')) {
+    return findings.map(finding => {
+        const rule = rules.find(r => r.workflows.includes(workflow) && programs.some(p => r.programs.includes(p)) &&
+            (!r.checks || r.checks.includes(finding.check)) && (!r.kinds || r.kinds.includes(finding.kind)) &&
+            (!r.controls || new RegExp(`^(?:${r.controls})$`).test(finding.control || finding.column)));
+        return rule ? {...finding, differenceId: rule.id} : finding;
+    });
+}
+
+module.exports = {workflows, differenceIds, applyIntended};

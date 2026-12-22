@@ -1,0 +1,235 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+'use strict';
+
+/** Runs every scenario of one form in one program and writes the evidence. The database, not the page, decides what was saved. */
+const fs = require('node:fs');
+const path = require('node:path');
+const inputs = require('./inputs');
+const checks = require('./checks');
+const outputs = require('./outputs');
+const evidence = require('./evidence');
+const {applyIntended} = require('./worklist');
+
+const MAX_REFUSALS = 25;
+const PRINTED = new Set(['first', 'second']);
+const RESAVED = new Set(['second', 'all']);
+const now = () => new Date().toISOString();
+const recordOf = saved => saved && saved.row ? {id: saved.id, table: saved.table, row: saved.row, children: saved.children, digest: evidence.digest({row: saved.row, children: saved.children})} : null;
+
+class Runner {
+    constructor({program, root, tables, harness, log = console.log, only = null, print = true}) { Object.assign(this, {program, root, tables, harness, log, only, print}); }
+
+    /** Column types of a control name in every configured program, so that one input fits all of them. */
+    typesOf(workflow) {
+        const shapes = this.tables(workflow);
+        return name => shapes.map(s => s.columns[name] || s.child).filter(Boolean);
+    }
+
+    async run(workflow, variant, patient) {
+        this.workflow = workflow;
+        this.variant = variant;
+        this.patient = patient;
+        this.pages = workflow.pages || [null];
+        this.folder = evidence.folderOf(this.root, workflow, this.program.region, variant, this.program.id);
+        fs.mkdirSync(this.folder, {recursive: true});
+        const missing = this.program.absent(workflow);
+        if (missing) return [this.write('inventory', {status: 'absent', reason: missing, proof: 'SQL on the installed database', findings: []})];
+        const planFile = path.join(path.dirname(this.folder), 'inputs.json');
+        this.plans = fs.existsSync(planFile) ? JSON.parse(fs.readFileSync(planFile, 'utf8')) : {base: this.program.id, kinds: {}, scenarios: {}};
+        const results = [], started = now();
+        const inventory = await this.inventory(started);
+        results.push(inventory);
+        if (inventory.status === 'blocked') return results;
+        const scenarios = inputs.scenariosFor(Object.values(this.controls).flat()).filter(s => !this.only || this.only.includes(s));
+        let record = 0;
+        const observed = {};
+        for (const scenario of scenarios) {
+            const at = now();
+            try {
+                const result = await this.scenario(scenario, record);
+                if (result.record) { record = result.record.id; observed[scenario] = result; }
+                results.push(this.write(scenario, {started: at, ...result}, result.files));
+            } catch (error) {
+                results.push(this.write(scenario, {started: at, status: 'blocked', reason: `harness or program stopped: ${error.message.split('\n')[0]}`, findings: [], browser: this.program.noise()}));
+            }
+            fs.writeFileSync(planFile, JSON.stringify(this.plans, null, 1) + '\n');
+        }
+        results.push(await this.older(observed));
+        return results;
+    }
+
+    write(scenario, result, files = []) {
+        const findings = applyIntended(result.findings || [], {workflow: this.workflow.id, programs: [this.program.id]});
+        const {files: ignored, ...rest} = result;
+        const record = evidence.write(this.root, this.workflow, {workflow: this.workflow.id, label: this.workflow.label, wave: this.workflow.wave, region: this.program.region,
+            variant: this.variant, program: this.program.id, build: this.program.version, settings: this.program.settings, sourceMode: this.program.sourceMode, scenario, started: now(), harness: this.harness,
+            ...rest, status: result.status || evidence.statusOf(findings, true), findings, finished: now()}, files);
+        this.log(`${record.status.padEnd(7)} ${evidence.caseKey(record)}${record.reason ? ' - ' + record.reason : ''}${findings.length ? ` - ${findings.length} findings: ` + Object.entries(Object.groupBy(findings, f => `${f.check}/${f.kind}`)).map(([k, v]) => `${k} ${v.length}`).join(', ') : ''}`);
+        return record;
+    }
+
+    /** What the original page offers, reconciled with the columns that keep it. */
+    async inventory(started) {
+        this.controls = {};
+        const pages = {}, files = [], problems = [];
+        for (const page of this.pages) {
+            const view = await this.program.open(this.workflow, this.patient, {page});
+            const name = page || 'form';
+            const controls = await view.controls().catch(() => []);
+            pages[name] = {url: view.url.replace(this.program.site.url, ''), status: view.status, title: await view.page.title(), dialogs: view.dialogs, controls, defaults: await view.state().catch(() => ({})),
+                buttons: await view.agent('buttons', '.').catch(() => [])};
+            this.controls[name] = controls;
+            if (view.status >= 400 || !controls.some(c => c.type !== 'hidden')) problems.push(`${name}: HTTP ${view.status}, ${controls.length} controls`);
+            files.push(...await view.shoot(this.folder, `new-${name}`));
+            await view.close();
+        }
+        const shape = this.program.db.columns(this.workflow.table || this.program.registered(this.workflow).t);
+        const names = new Set(Object.values(this.controls).flat().map(c => c.name)), visible = new Set(Object.values(this.controls).flat().filter(c => c.type !== 'hidden').map(c => c.name));
+        const reconciliation = {columns: Object.keys(shape).length, controls: visible.size,
+            controlsWithoutColumn: this.workflow.children ? undefined : [...visible].filter(n => !(n in shape)),
+            controlsWithOtherLetterCase: [...visible].filter(n => !(n in shape) && Object.keys(shape).some(c => c.toLowerCase() === n.toLowerCase())),
+            columnsWithoutControl: Object.keys(shape).filter(c => !visible.has(c)), columnsPostedHidden: Object.keys(shape).filter(c => names.has(c) && !visible.has(c))};
+        const registered = this.program.registered(this.workflow);
+        // hidden = 0 means that the chart's menu does not show the form. Its address works all the same.
+        return this.write('inventory', {started, registration: registered ? {...registered, inMenu: Number(registered.h) > 0} : null, pages, columnTypes: shape, reconciliation, findings: [], browser: this.program.noise(),
+            status: problems.length ? 'blocked' : 'pass', reason: problems.join('; ') || undefined}, files);
+    }
+
+    planFor(scenario, page, controls) {
+        const types = this.typesOf(this.workflow), all = this.plans.scenarios[scenario] ||= {}, plan = all[page] ||= {};
+        const kinds = this.plans.kinds[page] ||= {}, fresh = inputs.planInputs(controls, scenario, types, kinds);
+        const earlier = Object.entries(all).filter(([p]) => p !== page).map(([, values]) => values);
+        for (const [key, value] of Object.entries(fresh)) if (!(key in plan)) plan[key] = earlier.find(p => key in p)?.[key] ?? value;
+        return {plan, kinds, fresh: () => inputs.planInputs(controls, scenario, types, kinds)};
+    }
+
+    /** Fills one page and saves it. A value that the page refuses is replaced by the next kind of value and recorded. */
+    async enter(view, scenario, page) {
+        const controls = await view.controls(), {plan, kinds, fresh} = this.planFor(scenario, page, controls), rejected = [];
+        for (let turn = 0; turn <= MAX_REFUSALS; turn++) {
+            const values = Object.fromEntries(controls.filter(c => c.key in plan).map(c => [c.key, plan[c.key]]));
+            const notApplied = scenario === 'blank' ? {} : await view.fill(values);
+            const shown = await view.state(), current = await view.controls(), saved = await view.save();
+            if (saved.id || !saved.focused || turn === MAX_REFUSALS) return {controls: current, inputs: values, notApplied, shown, saved, rejected};
+            const control = controls.find(c => c.name === saved.focused);
+            if (!control || !inputs.isText(control) || !(control.key in plan) || kinds[control.key] === 'skip') return {controls: current, inputs: values, notApplied, shown, saved, rejected};
+            rejected.push({control: control.key, value: plan[control.key], message: saved.dialogs.at(-1) || null});
+            kinds[control.key] = inputs.NEXT_KIND[kinds[control.key] || inputs.kindOf(control, this.typesOf(this.workflow)(control.name)[0])];
+            plan[control.key] = fresh()[control.key];
+        }
+    }
+
+    async scenario(scenario, base) {
+        const {program, workflow, patient} = this, findings = [], notes = [], pages = {}, files = [];
+        let record = base, previous = base ? program.savedRow(workflow, base) : null, blocked = null;
+        for (const page of this.pages) {
+            const name = page || 'form', view = await program.open(workflow, patient, {record, page});
+            const entry = view.status < 400 ? await this.enter(view, scenario, name) : {saved: {reason: `HTTP ${view.status}`}, controls: [], shown: {}, inputs: {}};
+            pages[name] = {controls: undefined, inputs: entry.inputs, notApplied: entry.notApplied, rejected: entry.rejected, shown: entry.shown, dialogs: entry.saved.dialogs, newId: entry.saved.id, posted: entry.saved.posted && entry.saved.posted.length};
+            this.controls[name] = entry.controls;
+            await view.close();
+            if (!entry.saved.id) { blocked = `${name} was not saved: ${entry.saved.reason}${(entry.saved.dialogs || []).length ? ` (${entry.saved.dialogs.at(-1)})` : ''}`; break; }
+            if (entry.saved.added) notes.push({check: 'stored', kind: 'several-rows', expected: 1, actual: entry.saved.added.length});
+            const saved = program.savedRow(workflow, entry.saved.id);
+            findings.push(...checks.checkStored(entry.controls, entry.shown, saved).map(f => ({...f, page: name})));
+            if (previous) {
+                // An unticked box sends nothing, so a control of the page counts as answered whether or not it was sent.
+                const posted = new Set([...entry.saved.posted, ...entry.controls.map(c => c.name)]), prefix = saved.children.map(c => c.table + '.');
+                findings.push(...checks.checkSame('carried', previous, saved, column => !posted.has(column) && !prefix.some(p => column.startsWith(p) && posted.has(column.slice(p.length)))).map(f => ({...f, page: name})));
+            }
+            record = entry.saved.id;
+            previous = saved;
+        }
+        if (blocked) return {status: 'blocked', reason: blocked, findings, notes, pages, browser: program.noise(), files};
+        for (const page of this.pages) {
+            const name = page || 'form', view = await program.open(workflow, patient, {record, page});
+            const reopened = await view.state();
+            // A field that several pages share shows what the last of them saved.
+            const later = this.pages.slice(this.pages.indexOf(page) + 1).map(p => pages[p || 'form'].shown), expected = {...pages[name].shown};
+            for (const key of Object.keys(expected)) for (const shown of later) if (key in shown) expected[key] = shown[key];
+            const compared = checks.checkShown('reopened', this.controls[name], expected, reopened);
+            findings.push(...compared.findings.map(f => ({...f, page: name})));
+            notes.push(...compared.notes.map(f => ({...f, page: name})));
+            pages[name].reopened = reopened;
+            files.push(...await view.shoot(this.folder, `${scenario}-${name}`));
+            await view.close();
+        }
+        const saved = program.savedRow(workflow, record);
+        if (RESAVED.has(scenario)) findings.push(...await this.resave(record, saved));
+        const prints = this.print && PRINTED.has(scenario) ? await this.prints(scenario, record, files) : undefined;
+        return {findings, notes, pages, base: base || null, record: recordOf(saved), prints, browser: program.noise(), files};
+    }
+
+    /** Save without a change: the new revision must be the old one. */
+    async resave(record, saved) {
+        const findings = [];
+        let last = record;
+        for (const page of this.pages) {
+            const view = await this.program.open(this.workflow, this.patient, {record: last, page}), result = await view.save();
+            await view.close();
+            if (!result.id) return [{check: 'resaved', control: page || 'form', kind: 'not-saved', expected: 'a new revision', actual: result.reason}];
+            last = result.id;
+        }
+        findings.push(...checks.checkSame('resaved', saved, this.program.savedRow(this.workflow, last)));
+        const again = this.program.savedRow(this.workflow, record);
+        findings.push(...checks.checkSame('older-row-unchanged', saved, again));
+        return findings;
+    }
+
+    async prints(scenario, record, files) {
+        const result = [];
+        for (const page of this.pages) {
+            const name = page || 'form', view = await this.program.open(this.workflow, this.patient, {record, page});
+            for (const made of await view.print(this.folder, `${scenario}-${name}-print`)) {
+                const entry = {page: name, button: made.button, does: made.does, kind: made.kind, reason: made.reason, dialogs: made.dialogs};
+                if (made.path) {
+                    const document = outputs.readPdf(made.path), words = made.path.replace(/\.pdf$/, '.words.json');
+                    fs.writeFileSync(words, JSON.stringify(document.words) + '\n');
+                    const images = outputs.pictures(made.path);
+                    Object.assign(entry, {file: path.basename(made.path), pageCount: document.pages, words: document.words.length, wordFile: path.basename(words), images: images.map(f => path.basename(f))});
+                    files.push(made.path, words, ...images);
+                }
+                result.push(entry);
+            }
+            await view.close();
+        }
+        return result;
+    }
+
+    /** An earlier revision still shows its own answers after later ones, and the program's list offers every revision. */
+    async older(observed) {
+        const started = now(), scenario = ['second', 'first', 'blank'].find(s => observed[s]);
+        if (!scenario) return this.write('history', {started, status: 'blocked', reason: 'no scenario stored a record', findings: []});
+        const {pages, record} = observed[scenario], findings = [], shown = {};
+        for (const page of this.pages) {
+            const name = page || 'form', view = await this.program.open(this.workflow, this.patient, {record: record.id, page});
+            shown[name] = {reopened: await view.state()};
+            findings.push(...checks.checkShown('older', this.controls[name], pages[name].reopened, shown[name].reopened).findings.map(f => ({...f, page: name})));
+            await view.close();
+        }
+        findings.push(...checks.checkSame('older-row-unchanged', record, this.program.savedRow(this.workflow, record.id)));
+        const listed = await this.program.history(this.workflow, this.patient), newest = this.program.db.ids(record.table, this.patient).at(-1);
+        if (this.program.registered(this.workflow) && !listed.includes(newest)) findings.push({check: 'history', control: 'list', kind: 'newest-not-listed', expected: newest, actual: listed});
+        return this.write('history', {started, findings, pages: shown, record, listed, browser: this.program.noise()});
+    }
+}
+
+module.exports = {Runner};
