@@ -56,7 +56,7 @@ A record is identified by `RecordRef(source, id)`: `source` is the inventory key
 
    A `date`, `datetime` or `time` column without NULL has no value for "not answered". Without a rule an empty answer is refused there ("cannot be left empty"), also in a new record. A stored `0000-00-00` stays as it is until somebody enters a date.
 
-   A yes or no question that nobody has answered is never stored as No on its own. Without a rule the column gets NULL. A column that cannot be NULL needs both `unset` and `cleared` in the package, for example `"zero"`, and the form is not available before.
+   A yes or no question that nobody has answered is never stored as No on its own. Without a rule the column gets NULL. A column that cannot be NULL needs both `unset` and `cleared` in the package, for example `"zero"`, and the form is not available before. `"zero"` belongs to a yes or no question only, and the compiler refuses it everywhere else: a 0 in a box for a number would look like an answer that somebody gave. So a number needs a column that can be NULL.
 
    A text that is too long is refused with its length and the limit. Some columns, for example `text`, have their limit in bytes, and there an accented letter counts more than once.
 
@@ -103,7 +103,19 @@ A calculation has more rules:
 | New record | The answer stays missing, never zero, with the same question |
 | An input of the calculation is missing | This is not a failure. The declared empty result applies |
 
-**A stored answer that its question cannot express** (`UNREPRESENTED`, a 7 in a tick box for example) has no value in an expression. For a calculation or a check that is not the same as an empty answer: a score without it would be too low, and would change by itself with the next edit. So a calculation that reads one, directly, through a derived value or through another result, follows the table above, and a check that reads one asks with `unchecked:<check id>`. Removing or replacing the answer counts as a change of the input. Conditions of questions, pages, copies and requirements read it as an empty answer, so what is visible stays as it was.
+**A stored answer that its question cannot express** (`UNREPRESENTED`, a 7 in a tick box for example) has no value in an expression. For a calculation or a check that is not the same as an empty answer: a score without it would be too low, and would change by itself with the next edit. So a calculation that reads one, directly, through a derived value or through another result, follows the table above, and a check that reads one asks with `unchecked:<check id>`. Removing or replacing the answer counts as a change of the input.
+
+A condition that reads such an answer is not known either, so nothing is hidden, demanded, locked or copied because of it:
+
+| Condition of | What happens while the answer cannot be read |
+|---|---|
+| A page, or a question (`show`, `enable`) | It is shown and can be answered. Nothing is cleared |
+| A requirement (`require`) | The save asks with `required:<linkId>`, and does not demand the answer |
+| `lock` | The question is open |
+| An element of the layout with `when` | It is shown if there is a question in it. Words without a question follow the condition as if the answer were empty, so that no sentence claims what nobody knows |
+| A copy | Nothing is copied, not by a later copy to the same question either, and the question can be answered |
+
+The opening of a saved record says so in a notice that names the questions and the targets of the copies. As soon as the clinician answers the deciding question the condition is known: then a copy begins, and an answer whose question does not belong to the form is cleared if the rule clears, as after a change from Yes to No. A question with `required` on such a page has to be answered before the form is completed, as on every page that is shown. A rule that reads the text of the answer (`written`) is certain. Prefills, commands and operations still read such an answer as an empty one, except where an operation or an effect needs it.
 
 An entry in the chart that is made of such an answer, or whose `when` reads it, is asked about with `effect:<id>`, and the question is named. Confirmed, the answers are saved without the entry. Only where the operation can do without that input, and the input would be empty, the entry is made, and `notices` says which answer is missing in it. A write that a command starts is refused instead, because nothing can be confirmed there.
 
