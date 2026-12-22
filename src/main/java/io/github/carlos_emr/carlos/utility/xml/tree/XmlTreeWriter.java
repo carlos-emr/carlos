@@ -371,7 +371,7 @@ final class XmlTreeWriter {
         return true;
     }
 
-    private static String trimLeading(String text) {
+    static String trimLeading(String text) {
         int start = 0;
         while (start < text.length() && isXmlWhiteSpace(text.charAt(start))) {
             start++;
@@ -379,7 +379,7 @@ final class XmlTreeWriter {
         return text.substring(start);
     }
 
-    private static String trimTrailing(String text) {
+    static String trimTrailing(String text) {
         int end = text.length();
         while (end > 0 && isXmlWhiteSpace(text.charAt(end - 1))) {
             end--;

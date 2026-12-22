@@ -717,6 +717,10 @@ class XmlElementUnitTest {
             assertThat(parent.getQualifiedName()).isEqualTo("p:e");
             assertThat(nested.getChild("c", XmlNamespace.of("u2"))).isNotNull();
             assertThat(appended.getAttributes()).extracting(XmlAttribute::getQualifiedName).containsExactly("p:x", "x");
+            XmlElement withOtherDecl = new XmlElement("e");
+            withOtherDecl.addNamespaceDeclaration(XmlNamespace.of("q", "u1"));
+            withOtherDecl.setNamespace(XmlNamespace.of("p", "u2"));
+            assertThat(withOtherDecl.getQualifiedName()).isEqualTo("p:e");
             assertThat(new XmlElement("e").setAttribute(new XmlAttribute("x", "1", XmlNamespace.of("p", "u1")))
                     .removeAttribute("x")).isFalse();
         }

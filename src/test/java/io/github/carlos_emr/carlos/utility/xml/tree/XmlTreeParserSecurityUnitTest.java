@@ -206,6 +206,19 @@ class XmlTreeParserSecurityUnitTest {
                 .isEqualTo("java.xml"));
     }
 
+    @Test
+    @DisplayName("should fail closed if a lexical startDTD event ever reaches the handler")
+    void shouldFailClosed_whenStartDtdEventReachesHandler() throws Exception {
+        Class<?> builderClass = Class.forName(XmlTreeParser.class.getName() + "$TreeBuilder");
+        var ctor = builderClass.getDeclaredConstructor();
+        ctor.setAccessible(true);
+        org.xml.sax.ext.LexicalHandler handler = (org.xml.sax.ext.LexicalHandler) ctor.newInstance();
+
+        assertThatThrownBy(() -> handler.startDTD("root", null, null))
+                .isInstanceOf(SAXException.class)
+                .hasMessage("DOCTYPE declarations are not permitted");
+    }
+
     private static String withAttributes(int count) {
         StringBuilder xml = new StringBuilder("<a");
         for (int i = 0; i < count; i++) {

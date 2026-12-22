@@ -422,6 +422,16 @@ class XmlTreeWriterUnitTest {
                 .isEqualTo(new XmlFormat(true, true, true));
     }
 
+    @Test
+    @DisplayName("whitespace trimming strips spaces, tabs, CR and LF from both ends")
+    void shouldTrimXmlWhitespace_atBothEnds() {
+        assertThat(new XmlElement("r").setText(" \t\r\nvalue\r\n\t ").toXml(PRETTY)).isEqualTo("<r>value</r>");
+        assertThat(XmlTreeWriter.trimLeading("")).isEmpty();
+        assertThat(XmlTreeWriter.trimLeading(" \t\r\n")).isEmpty();
+        assertThat(XmlTreeWriter.trimTrailing("")).isEmpty();
+        assertThat(XmlTreeWriter.trimTrailing(" \t\r\n")).isEmpty();
+    }
+
     private static Arguments row(String name, Output output, String expected) {
         return Arguments.of(named(name, output), expected);
     }
