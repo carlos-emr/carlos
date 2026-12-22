@@ -58,4 +58,9 @@ public interface EvaluationContext {
     ZoneId zone();
 
     Locale locale();
+
+    /** What is left of the request's work limit. By default every evaluation has the whole limit. */
+    default WorkLimit work() {
+        return new WorkLimit();
+    }
 }
