@@ -161,7 +161,7 @@ class LaboratoryAnswersTest {
             assertThat(sent).as(name + ", the report and the chart").isEqualTo(filed);
             assertThat(listed.values().stream().filter(one -> one.startsWith("= ")).map(one -> one.substring(2)).distinct().sorted().collect(Collectors.joining(" "))).as(name).isEqualTo(Objects.toString(counting, ""));
             // Only here a result that is not finished has a row, and a withdrawn one beside a result of the same test and time.
-            filed.forEach((id, answer) -> assertThat(listed.get(id)).as(name + ", result " + id).contains(answer.equals("null") ? "has no readable time for it" : answer));
+            filed.forEach((id, answer) -> assertThat(listed.get(id)).as(name + ", result " + id).contains(answer.equals("null") ? "has no readable date for it" : answer));
             assertThat(listed.entrySet()).filteredOn(one -> !filed.containsKey(one.getKey())).allSatisfy(one -> assertThat(one.getValue()).as(name).startsWith("This result is not offered, because "));
 
             var newest = answers(latest, READ, "remark").values();

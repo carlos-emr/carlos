@@ -99,7 +99,7 @@ class OperationWordsUnitTest {
     @Test
     void shouldPlaceTheArguments_ofTheOperation() throws FormRefusal {
         refuse("measurementUnit", "FAKE weight", List.of(Remark.of("quoted", "in lbs"), Remark.of("noUnit")), Remark.of("quoted", "in kg"));
-        assertThat(site.refused(changed()).getMessage()).startsWith("This clinic measures FAKE weight like this: \"in lbs\", without a unit. This form gives it like this: \"in kg\". It was not entered,");
+        assertThat(site.refused(changed()).getMessage()).startsWith("This clinic measures FAKE weight like this: \"in lbs\", without a measuring instruction. This form gives it like this: \"in kg\". It was not entered,");
         site.user.setLocale(Locale.CANADA_FRENCH);
         assertThat(site.refused(changed()).getMessage()).contains("«\u00a0in lbs\u00a0», sans unité. Ce formulaire");
     }
@@ -107,7 +107,7 @@ class OperationWordsUnitTest {
     @Test
     void shouldNameTheEntry_whenTheOperationKeepsSomethingElse() throws FormRefusal {
         change.behaviour = (_, _) -> OperationResult.ok(List.of(), List.of(Remark.of("entry.stateKept"), Remark.of("dueDateUnusable", "0202-05-01")));
-        assertThat(site.save(changed()).notices()).containsExactly(new Notice("warning", "The FAKE loan of a cane was changed by somebody else after the form was opened. The newer state stays."
+        assertThat(site.save(changed()).notices()).containsExactly(new Notice("warning", "The FAKE loan of a cane was changed by somebody else after the form was opened. That change was kept."
                 + " The due date in the chart was not changed, because 0202-05-01 is not a usable date."));
     }
 
@@ -129,7 +129,7 @@ class OperationWordsUnitTest {
     @Test
     void shouldTellWhatTheRowsDoNotSay_inTheLanguageOfTheForm() throws FormRefusal {
         last.behaviour = (_, _) -> OperationResult.ok(List.of(), List.of(Remark.of("withheld"), Remark.of("measurementOtherMore", 2)));
-        assertThat(site.open(FORM, "new").results().get("last").message()).isEqualTo("Some entries of the chart are not shown, because you are not allowed to read them. The same is true of 2 more.");
+        assertThat(site.open(FORM, "new").results().get("last").message()).isEqualTo("Some entries of the chart are not shown, because you are not allowed to read them. More remarks of this kind: 2.");
         site.user.setLocale(Locale.CANADA_FRENCH);
         assertThat(site.open(FORM, "new").results().get("last").message()).startsWith("Certaines inscriptions au dossier ne sont pas affichées").endsWith("Autres mesures dans le même cas\u00a0: 2.");
     }
@@ -137,8 +137,8 @@ class OperationWordsUnitTest {
     /** The package shows the remark beside the value, so it is a text of the form. The stored text of an unknown status is none of ours. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
-            "en-CA | This result is not offered, because the laboratory later marked it as \"wrong\". Not offered: 4.1 of 2026-02-03 (the laboratory has corrected it to \"3.1\").",
-            "fr-CA | Ce résultat n'est pas proposé, car le laboratoire l'a ensuite marqué comme «\u00a0erroné\u00a0». Non proposé\u00a0: 4.1 du 2026-02-03 (le laboratoire l'a corrigé en «\u00a03.1\u00a0»)."})
+            "en-CA | This result is not offered, because the laboratory later marked it as \"wrong\". Also in the chart, but not offered: 4.1 from 2026-02-03 (the laboratory has corrected it to \"3.1\").",
+            "fr-CA | Ce résultat n'est pas proposé, car le laboratoire l'a ensuite marqué comme «\u00a0erroné\u00a0». Aussi dans le dossier du patient, mais non proposé\u00a0: 4.1 du 2026-02-03 (le laboratoire l'a corrigé en «\u00a03.1\u00a0»)."})
     void shouldWordARow_inTheLanguageOfTheForm(String user, String expected) throws FormRefusal {
         site.user.setLocale(Locale.forLanguageTag(user));
         var other = Remark.of("result.leftOut", Remark.of("readingDay", "4.1", LocalDate.of(2026, 2, 3)), Remark.of("result.correctedTo", Remark.of("quoted", "3.1")));

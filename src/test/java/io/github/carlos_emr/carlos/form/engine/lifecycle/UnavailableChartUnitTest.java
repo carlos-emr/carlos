@@ -251,7 +251,7 @@ class UnavailableChartUnitTest {
         Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
 
         assertThat(site.refused(edit).issues()).containsExactly(new Issue("note", null, "effect:task",
-                "An entry in the chart that belongs to this step (FAKE note) cannot be made, because information that it needs is not available to you. Confirm to save the form without it.", true));
+                "An entry in the chart that belongs to this step (FAKE note) cannot be made, because information that it needs is not available to you. Confirm to save the form without the entry.", true));
 
         SaveOutcome saved = site.save(edit.accept("effect:task"));
         assertThat(saved.effects()).containsExactly(new SaveOutcome.EffectState("task", "FAKE note", "skipped"));
@@ -325,7 +325,7 @@ class UnavailableChartUnitTest {
     /** Hidden records and a reading in another unit: neither sentence takes the place of the other, on the page or on paper. */
     @Test
     void shouldSayBoth_whenRecordsAreWithheldAndAReadingHasAnotherUnit() throws FormRefusal {
-        String unit = "WT: This reading is in lbs. This box is in kg.";
+        String unit = "WT: The reading in the chart is in lbs. This form uses kg, so the reading is not offered here.";
         site.reads("fake.growth@1", (_, _) -> new OperationResult(State.DENIED, List.of(), null, OperationResult.Remark.of("measurementsWithheld")), Map.of())
                 .lists(Map.of("weight", ValueType.DECIMAL));
         site.reads("fake.latest@1", (_, _) -> new OperationResult(State.OK, List.of(Map.of("otherUnit", "lbs")), unit), Map.of())

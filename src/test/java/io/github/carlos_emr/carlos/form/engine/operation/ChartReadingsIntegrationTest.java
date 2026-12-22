@@ -282,7 +282,7 @@ class ChartReadingsIntegrationTest {
             clinic.chart.entities.persist(time);
 
             assertThat(clinic.latest().rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("reading", "6.8 mmol/L").doesNotContainKeys("value", "date", "time"));
-            assertThat(told(clinic.latest())).startsWith("FAKELDL 6.8 mmol/L: This result is not offered, because the report that arrived on ").endsWith(" has no readable time for it.");
+            assertThat(told(clinic.latest())).startsWith("FAKELDL 6.8 mmol/L: This result is not offered, because the report that arrived on ").endsWith(" has no readable date for it.");
         }
     }
 
@@ -300,8 +300,8 @@ class ChartReadingsIntegrationTest {
             clinic.result("4.1", time, "W", clinic.report("20260118090000-0500"));
             assertThat(clinic.latest()).satisfies(newest -> {
                 assertThat(newest.rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("value", "3.0"));
-                assertThat(told(newest)).isEqualTo("FAKELDL 3.0 mmol/L of 2026-01-06: Not offered: a result of 2026-01-15 (the laboratory marked it as \"wrong\"),"
-                        + " 4.1 mmol/L of 2026-01-15 (the laboratory later marked it as \"wrong\").");
+                assertThat(told(newest)).isEqualTo("FAKELDL 3.0 mmol/L from 2026-01-06: Also in the chart, but not offered: a result from 2026-01-15 (the laboratory marked it as \"wrong\"),"
+                        + " 4.1 mmol/L from 2026-01-15 (the laboratory later marked it as \"wrong\").");
             });
             assertThat(clinic.read(RESULT)).extracting(row -> row.get("value"), row -> row.get("reading"), row -> row.get("status"), row -> said(row.get("remark"))).containsExactly(
                     tuple("3.0", "3.0 mmol/L", "final", null),

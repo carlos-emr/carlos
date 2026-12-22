@@ -852,7 +852,7 @@ class ChartHistoryUnitTest {
                 assertThat(problem.detail()).doesNotContain("8", "FAKE");
             });
             assertThat(chart.gaps()).isEqualTo(chart.problems());
-            assertThat(site.history().form(site.user, CHART, "a", Locale.ENGLISH).problems()).extracting(HandlerProblem::state).containsExactly(HandlerState.WITHHELD);
+            assertThat(site.history().form(site.user, CHART, "a").problems()).extracting(HandlerProblem::state).containsExactly(HandlerState.WITHHELD);
             assertThat(site.history().records(site.user, CHART, "a")).as("not a failure").extracting(entry -> entry.ref().id()).containsExactly(1);
         }
 

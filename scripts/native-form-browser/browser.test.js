@@ -3994,7 +3994,7 @@ describe('row keys and suggested answers after a save', () => {
     it('says in words which answers are only suggested, on the screen and on paper, and saves them when they are confirmed', async () => {
         const page = await openWalk(suggestions);
         for (const item of ['guide', 'distance']) assert.match(await remark(page, item).textContent(), /^Suggested, not saved/, item);
-        assert.match(await remark(page, 'speed').textContent(), /^Made of suggested answers, not saved$/);
+        assert.match(await remark(page, 'speed').textContent(), /^Not saved: this result was made from suggested answers$/);
         assert.equal(await remark(page, 'hours').count(), 0, 'this one is part of the next save');
         assert.match(await description(page, 'guide'), /Suggested, not saved/);
         await field(page, 'startTime').fill('08:30');
@@ -5066,7 +5066,7 @@ describe('chart information that is not available', () => {
         assert.ok((await text({state: 'denied', rows: [], message: WORDS})).includes(WORDS));
 
         // A reading in another unit is another reason. Neither sentence takes the place of the other.
-        const UNIT = 'WT: This reading is in lbs. This box is in kg.';
+        const UNIT = 'WT: The reading in the chart is in lbs. This form uses kg, so the reading is not offered here.';
         const data = pageData(directory('kite-club'), {...KITE, results: {earlier: {state: 'denied', rows: [], message: WORDS}, drag: {state: 'ok', rows: [{}], message: UNIT}}});
         const [plot] = Object.values(data.plots);
         plot.series.push({points: [{x: 1, y: {result: 'drag', field: 'value'}, label: 'FAKE drag'}]});
@@ -5662,8 +5662,8 @@ describe('printing and reports', () => {
     });
 
     describe('of something that is not in the chart', () => {
-        const NEW = 'This form is not saved yet. Without a save the paper says so.';
-        const CHANGED = 'Your latest changes are not saved. Without a save the paper says so.';
+        const NEW = 'This form is not saved yet. If you print it without saving, the printed pages say that it is not saved.';
+        const CHANGED = 'Your latest changes are not saved. If you print without saving, the printed pages say that they are not saved.';
         const printed = page => page.evaluate(() => {
             const {printed} = document.body.dataset;
             delete document.body.dataset.printed;

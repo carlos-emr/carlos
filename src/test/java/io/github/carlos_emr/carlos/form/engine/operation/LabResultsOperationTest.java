@@ -275,8 +275,8 @@ class LabResultsOperationTest {
         assertThat(daily.rows()).extracting(row -> row.get("id"), row -> row.get("value"), row -> row.get("issue"), row -> said(row.get("reason"))).containsExactly(
                 tuple("2", "2.6", null, reason + "\"not obtainable\""), tuple("3", "2.4", null, reason + "\"wrong\""), tuple("6", null, "several", null));
         assertThat(daily.rows()).noneMatch(row -> row.containsKey("reported"));
-        assertThat(told(daily)).isEqualTo("INR of 2026-02-01: another result of that day does not count, because the laboratory marked it as \"not obtainable\"."
-                + " INR of 2026-02-02: another result of that day does not count, because the laboratory marked it as \"wrong\".");
+        assertThat(told(daily)).isEqualTo("INR from 2026-02-01: another result of that day does not count, because the laboratory marked it as \"not obtainable\"."
+                + " INR from 2026-02-02: another result of that day does not count, because the laboratory marked it as \"wrong\".");
         assertThat(told(results.execute(fixture.reading(), Map.of("codes", List.of("INR"))))).as("every result has a row").isNull();
     }
 

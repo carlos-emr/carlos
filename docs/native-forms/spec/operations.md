@@ -130,7 +130,7 @@ A type can be named several times, with a different instruction each time. A val
 | `otherUnit` | `lbs` | The unit that the reading names, only when it is another one |
 | `reading` | `154 in lbs` | Value and unit as they were filed, for a list or a text beside the question. Always present |
 
-So a list, a button, a suggestion, a calculation or a point of a plot cannot use the number, and the clinician types the value. A reading whose instruction names no unit, such as `without shoes`, is given as before. `measurement.latest@1` also says it itself: `WT: This reading is in lbs. This box is in kg.` The compiler asks for the other field: a package that reads `value` also has to read `otherUnit`, or `reading` for a type with an empty unit. The same is true of each command by itself, because a step that assigns a missing `value` empties the answer:
+So a list, a button, a suggestion, a calculation or a point of a plot cannot use the number, and the clinician types the value. A reading whose instruction names no unit, such as `without shoes`, is given as before. `measurement.latest@1` also says it itself: `WT: The reading in the chart is in lbs. This form uses kg, so the reading is not offered here.` The compiler asks for the other field: a package that reads `value` also has to read `otherUnit`, or `reading` for a type with an empty unit. The same is true of each command by itself, because a step that assigns a missing `value` empties the answer:
 
 ```json
 [{"do": "choose", "from": {"result": "weights"}, "as": "chosen",
@@ -149,7 +149,7 @@ CARLOS knows the units of weight (`kg`, `g`, `mg`, `µg`, pounds, ounces, stone)
 |---|---|
 | `mmol/L`, or none | The value |
 | `mg/dL`, or any other that CARLOS knows | No `value`. `otherUnit` is `mg/dL`, and the `remark` says it: `This result is not offered, because the laboratory gave it in mg/dL and this form takes it in mmol/L.` |
-| One that CARLOS does not know | The value, and a `remark`: `The laboratory gave this result in "mmol". CARLOS cannot compare that with the unit of this form.` |
+| One that CARLOS does not know | The value, and a `remark`: `The laboratory gave this result in "mmol". CARLOS cannot compare that with the unit of this form. Check the unit before you use the result.` |
 
 The last remark also stands beside a result whose instruction names no unit that CARLOS knows, such as `Range:0.04-0.20`, unless the instruction has the words of the laboratory in it. Nothing is said when the instruction is empty: then the package shows `reading`. `reading` always has the unit of the laboratory where there is one.
 
@@ -190,9 +190,9 @@ A clinic can file several tests of a laboratory under one type, such as a fastin
 
 The same is true of two numbers for one test, one unit and one time in two reports, when none of them is marked as corrected: the later one can be a correction that the laboratory did not mark, or a second measurement. `measurement.history@1` and `lab.results@1` give both, with `onePerDay` as `several`, and `measurement.latest@1` offers neither and names both. So from a laboratory that never marks its corrections, the clinician always chooses. The same number in the same unit leaves nothing to choose and is offered.
 
-**A result without a time.** Some reports do not say when the test was done, or not in a way that CARLOS can read. The chart then has the moment at which the report arrived. That is not the time of the test, so the row has no `date`, no `time` and no `value`, and its `remark` says: `This result is not offered, because the report that arrived on 2026-02-03 has no readable time for it.`
+**A result without a time.** Some reports do not say when the test was done, or not in a way that CARLOS can read. The chart then has the moment at which the report arrived. That is not the time of the test, so the row has no `date`, no `time` and no `value`, and its `remark` says: `This result is not offered, because the report that arrived on 2026-02-03 has no readable date for it.`
 
-Whether a result of another time is the same one is for the clinician to decide. `measurement.latest@1` gives the latest result that nothing speaks against, and names the others of that day and of later days: `Not offered: 4.1 of 2026-02-03 (the laboratory later marked it as "wrong").` It also names one without a time whose report arrived on that day or later, also when `onOrBefore` is an earlier day, and does not name a preliminary result of the same test that has become final.
+Whether a result of another time is the same one is for the clinician to decide. `measurement.latest@1` gives the latest result that nothing speaks against, and names the others of that day and of later days: `Also in the chart, but not offered: 4.1 from 2026-02-03 (the laboratory later marked it as "wrong").` It also names one without a time whose report arrived on that day or later, also when `onOrBefore` is an earlier day, and does not name a preliminary result of the same test that has become final.
 
 `remark` has everything that the clinician has to know beside a reading, in whole sentences. The page also shows it as a notice, with the type, the value and the day. The number of a withdrawn result is not in the notice, because it can be the one of another patient.
 

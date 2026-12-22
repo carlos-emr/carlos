@@ -63,7 +63,7 @@ class EarlierEntryUnitTest {
     }
 
     private static String stays(String value) {
-        return "The earlier entry FAKE weight " + value + " of 2026-03-10 is still in the chart. To correct or remove it, use the measurements.";
+        return "The earlier entry FAKE weight " + value + " from 2026-03-10 is still in the chart. To correct or remove it, use the measurements.";
     }
 
     private static List<String> told(SaveOutcome saved) {

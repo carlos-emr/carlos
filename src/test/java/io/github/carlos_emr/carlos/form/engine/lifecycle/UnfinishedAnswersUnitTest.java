@@ -147,7 +147,7 @@ class UnfinishedAnswersUnitTest {
                 """);
         String token = site.open(FORM, "new").token();
         var all = Map.of(new Cell("rhesus", null), "Suggested, not saved", new Cell("packs", null), "Suggested, not saved",
-                new Cell("twice", null), "Made of suggested answers, not saved", new Cell("same", null), "Made of suggested answers, not saved");
+                new Cell("twice", null), "Not saved: this result was made from suggested answers", new Cell("same", null), "Not saved: this result was made from suggested answers");
         assertThat(remarks(null, token, AnswerPatch.NONE)).isEqualTo(all);
         assertThat(remarks(null, token, new AnswerPatch(values("packs", "3"), Map.of()))).containsOnlyKeys(new Cell("rhesus", null), new Cell("same", null));
 

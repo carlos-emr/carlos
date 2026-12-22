@@ -46,7 +46,7 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class WriteRemarkUnitTest {
     private static final String FORM = "fake-readings";
-    private static final String TOLD = "FAKE pulse of 2026-03-10 was removed from the measurements and was not filed again. To record it, enter it in the measurements.";
+    private static final String TOLD = "FAKE pulse from 2026-03-10 had already been removed from the measurements, so it was not filed again. To record it again, enter it in the measurements.";
     private final FakeClinic site = new FakeClinic();
     private FakeOperation file;
     private FormPlan plan;

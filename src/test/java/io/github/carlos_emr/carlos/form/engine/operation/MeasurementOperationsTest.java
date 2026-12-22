@@ -588,12 +588,12 @@ class MeasurementOperationsTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', nullValues = "-", value = {
-            "F|final|4.1|-", "c|corrected|4.1|LDL 4.1 of 2026-02-03: This is a corrected result.", "-|-|4.1|-",
-            "P|unfinished|4.1|LDL 4.1 of 2026-02-03: This laboratory result is not final (\"preliminary\").",
-            "A|unknown|4.1|LDL 4.1 of 2026-02-03: The laboratory gave this result the status \"A\".",
-            "D|withdrawn|-|LDL of 2026-02-03: This result is not offered, because the laboratory marked it as \"deleted\".",
-            "W|withdrawn|-|LDL of 2026-02-03: This result is not offered, because the laboratory marked it as \"wrong\".",
-            "X|withdrawn|-|LDL of 2026-02-03: This result is not offered, because the laboratory marked it as \"not obtainable\"."})
+            "F|final|4.1|-", "c|corrected|4.1|LDL 4.1 from 2026-02-03: This is a corrected result.", "-|-|4.1|-",
+            "P|unfinished|4.1|LDL 4.1 from 2026-02-03: This laboratory result is not final (\"preliminary\").",
+            "A|unknown|4.1|LDL 4.1 from 2026-02-03: The laboratory gave this result the status \"A\".",
+            "D|withdrawn|-|LDL from 2026-02-03: This result is not offered, because the laboratory marked it as \"deleted\".",
+            "W|withdrawn|-|LDL from 2026-02-03: This result is not offered, because the laboratory marked it as \"wrong\".",
+            "X|withdrawn|-|LDL from 2026-02-03: This result is not offered, because the laboratory marked it as \"not obtainable\"."})
     @DisplayName("COR-199: should not offer a result that its laboratory has taken back")
     void shouldTellTheStatusOfAResult_andOfferNoneThatWasTakenBack(String stored, String status, String value, String notice) throws Exception {
         laboratory("1 4.1 2026-02-03T08:00 " + (stored == null ? "-" : stored) + " 500 4");
@@ -607,17 +607,17 @@ class MeasurementOperationsTest {
     /** Two reports that CARLOS did not recognise as versions of one, so that both results are in the chart. {@code ResultVersionsTest} has the other orders. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', nullValues = "-", value = {
-            "wrong, sent later|F 500 4|4.1 2026-02-03T08:00 W 501 5|1|-|LDL 4.1 of 2026-02-03: This result is not offered, because the laboratory later marked it as \"wrong\".",
-            "wrong, in an unknown order|F 500 4|4.1 2026-02-03T08:00 W 501 -|1|-|LDL 4.1 of 2026-02-03: This result is not offered, because another report marks it as \"wrong\", and it is not clear which one counts.",
-            "corrected, sent later|F 500 4|3.1 2026-02-03T08:00 C 501 5|2|3.1|LDL 3.1 of 2026-02-03: This is a corrected result. Not offered: 4.1 of 2026-02-03 (the laboratory has corrected it to \"3.1\").",
-            "corrected, arrived first|C 500 5|4.0 2026-02-03T08:00 F 501 4|1|4.1|LDL 4.1 of 2026-02-03: This is a corrected result. Not offered: 4.0 of 2026-02-03 (the laboratory has corrected it to \"4.1\").",
-            "corrected, in an unknown order|F 500 4|3.1 2026-02-03T08:00 C 501 -|2|-|LDL 3.1 of 2026-02-03: This result is not offered, because a report has \"4.1\" for the same time, and it is not clear which one counts.",
-            "another time of the day|F 500 4|4.1 2026-02-03T07:00 D 501 5|1|4.1|LDL 4.1 of 2026-02-03: Not offered: a result of 2026-02-03 (the laboratory marked it as \"deleted\").",
-            "a later day|F 500 4|4.1 2026-02-05T08:00 X 501 5|1|4.1|LDL 4.1 of 2026-02-03: Not offered: a result of 2026-02-05 (the laboratory marked it as \"not obtainable\").",
+            "wrong, sent later|F 500 4|4.1 2026-02-03T08:00 W 501 5|1|-|LDL 4.1 from 2026-02-03: This result is not offered, because the laboratory later marked it as \"wrong\".",
+            "wrong, in an unknown order|F 500 4|4.1 2026-02-03T08:00 W 501 -|1|-|LDL 4.1 from 2026-02-03: This result is not offered, because another report marks it as \"wrong\", and it is not clear which one counts.",
+            "corrected, sent later|F 500 4|3.1 2026-02-03T08:00 C 501 5|2|3.1|LDL 3.1 from 2026-02-03: This is a corrected result. Also in the chart, but not offered: 4.1 from 2026-02-03 (the laboratory has corrected it to \"3.1\").",
+            "corrected, arrived first|C 500 5|4.0 2026-02-03T08:00 F 501 4|1|4.1|LDL 4.1 from 2026-02-03: This is a corrected result. Also in the chart, but not offered: 4.0 from 2026-02-03 (the laboratory has corrected it to \"4.1\").",
+            "corrected, in an unknown order|F 500 4|3.1 2026-02-03T08:00 C 501 -|2|-|LDL 3.1 from 2026-02-03: This result is not offered, because a report has \"4.1\" for the same time, and it is not clear which one counts.",
+            "another time of the day|F 500 4|4.1 2026-02-03T07:00 D 501 5|1|4.1|LDL 4.1 from 2026-02-03: Also in the chart, but not offered: a result from 2026-02-03 (the laboratory marked it as \"deleted\").",
+            "a later day|F 500 4|4.1 2026-02-05T08:00 X 501 5|1|4.1|LDL 4.1 from 2026-02-03: Also in the chart, but not offered: a result from 2026-02-05 (the laboratory marked it as \"not obtainable\").",
             "an earlier day|F 500 4|4.1 2026-02-01T08:00 W 501 5|1|4.1|-",
             "preliminary, arrived last|F 500 4|3.9 2026-02-03T08:00 P 501 3|1|4.1|-",
-            "corrected, then one that is not final|C 500 4|3.9 2026-02-03T08:00 P 501 5|1|4.1|LDL 4.1 of 2026-02-03: This is a corrected result.",
-            "measured by the clinic|- - -|4.1 2026-02-03T08:00 W 501 5|1|4.1|LDL 4.1 of 2026-02-03: Not offered: a result of 2026-02-03 (the laboratory marked it as \"wrong\")."})
+            "corrected, then one that is not final|C 500 4|3.9 2026-02-03T08:00 P 501 5|1|4.1|LDL 4.1 from 2026-02-03: This is a corrected result.",
+            "measured by the clinic|- - -|4.1 2026-02-03T08:00 W 501 5|1|4.1|LDL 4.1 from 2026-02-03: Also in the chart, but not offered: a result from 2026-02-03 (the laboratory marked it as \"wrong\")."})
     @DisplayName("COR-199: should let the last word of the laboratory count and name the other result")
     void shouldNameTheOtherResult_besideTheOneThatCounts(String when, String first, String second, String shown, String value, String notice) throws Exception {
         laboratory("1 4.1 2026-02-03T08:00 " + first, "2 " + second);
@@ -637,8 +637,8 @@ class MeasurementOperationsTest {
         laboratory("1 3.0 2026-01-03T08:00 P 400 1", "2 4.1 2026-02-03T08:00 F 500 4", "3 4.1 2026-02-03T08:00 W 501 5", "4 5.0 2026-02-04T08:00 D 502 6", "5 9.9 - D 503 7");
         assertThat(latest.execute(fixture.reading(), LDL)).satisfies(result -> {
             assertThat(values(result)).containsExactly("3.0");
-            assertThat(told(result)).isEqualTo("LDL 3.0 of 2026-01-03: This laboratory result is not final (\"preliminary\"). Not offered: a result of 2026-02-04 (the laboratory marked it as"
-                    + " \"deleted\"), a result of 2026-02-03 (the laboratory marked it as \"wrong\"), 4.1 of 2026-02-03 (the laboratory later marked it as \"wrong\").");
+            assertThat(told(result)).isEqualTo("LDL 3.0 from 2026-01-03: This laboratory result is not final (\"preliminary\"). Not offered: a result from 2026-02-04 (the laboratory marked it as"
+                    + " \"deleted\"), a result from 2026-02-03 (the laboratory marked it as \"wrong\"), 4.1 from 2026-02-03 (the laboratory later marked it as \"wrong\").");
         });
         laboratory("1 9.9 - D 503 7");
         assertThat(told(latest.execute(fixture.reading(), LDL))).isEqualTo("LDL: This result is not offered, because the laboratory marked it as \"deleted\".");
@@ -651,10 +651,10 @@ class MeasurementOperationsTest {
             "in mmol/L (nn.n) Range:1.5-30.0|7|mmol/l|7|-|7 mmol/l|-",
             "in mmol/L (nn.n) Range:1.5-30.0|7|mEq/L|-|mEq/L|7 mEq/L|This result is not offered, because the laboratory gave it in mEq/L and this form takes it in mmol/L.",
             "in mmol/L (nn.n) Range:1.5-30.0|7|-|7|-|7 in mmol/L (nn.n) Range:1.5-30.0|-",
-            "in mmol/L (nn.n) Range:1.5-30.0|7|mmol|7|-|7 mmol|The laboratory gave this result in \"mmol\". CARLOS cannot compare that with the unit of this form.",
-            "(n.nn) Range:0.04-0.20 Target:<0.07|7.1|%|7.1|-|7.1 %|The laboratory gave this result in \"%\". CARLOS cannot compare that with the unit of this form.",
+            "in mmol/L (nn.n) Range:1.5-30.0|7|mmol|7|-|7 mmol|The laboratory gave this result in \"mmol\". CARLOS cannot compare that with the unit of this form. Check the unit before you use the result.",
+            "(n.nn) Range:0.04-0.20 Target:<0.07|7.1|%|7.1|-|7.1 %|The laboratory gave this result in \"%\". CARLOS cannot compare that with the unit of this form. Check the unit before you use the result.",
             "in mg/mmol (nnn.n)|2.4|MG/MMOL|2.4|-|2.4 MG/MMOL|-",
-            "in mg/mmol (nnn.n)|2.4|g/mmol|2.4|-|2.4 g/mmol|The laboratory gave this result in \"g/mmol\". CARLOS cannot compare that with the unit of this form.",
+            "in mg/mmol (nnn.n)|2.4|g/mmol|2.4|-|2.4 g/mmol|The laboratory gave this result in \"g/mmol\". CARLOS cannot compare that with the unit of this form. Check the unit before you use the result.",
             "-|61|mL/min/1.73m2|61|-|61 mL/min/1.73m2|-"})
     @DisplayName("COR-194: should compare the unit of the laboratory also where the package names the instruction")
     void shouldCompareTheUnitOfTheLaboratory_withAnExactInstruction(String instruction, String stored, String unit, String value, String other, String reading, String remark) throws Exception {
@@ -666,7 +666,7 @@ class MeasurementOperationsTest {
             var result = operation.execute(fixture.reading(), Map.of("types", List.of("GLU"), "instructions", List.of(named)));
             assertThat(result.rows()).singleElement().satisfies(row -> assertThat(row).returns(value, one -> one.get("value")).returns(other, one -> one.get("otherUnit"))
                     .returns(reading, one -> one.get("reading")).returns(remark, one -> said(one.get("remark"))));
-            assertThat(told(result)).isEqualTo(remark == null ? null : "GLU " + reading + " of 2026-02-03: " + remark);
+            assertThat(told(result)).isEqualTo(remark == null ? null : "GLU " + reading + " from 2026-02-03: " + remark);
         }
     }
 
@@ -677,8 +677,8 @@ class MeasurementOperationsTest {
         when(details.getMeasurementsExtListByMeasurementIdList(List.of(1, 2))).thenReturn(List.of(detail(1, "unit", "FAKE/L"), detail(2, "unit", "ug/dL")));
         var result = latest.execute(fixture.reading(), Map.of("types", List.of("GLU", "K"), "instructions", List.of("any", "any"), "units", List.of("mmol/L", "mmol/L")));
         assertThat(values(result)).containsExactly("7", null);
-        assertThat(told(result)).isEqualTo("GLU 7 FAKE/L of 2026-02-03: The laboratory gave this result in \"FAKE/L\". CARLOS cannot compare that with the unit of this form."
-                + " K: This reading is in ug/dL. This box is in mmol/L.");
+        assertThat(told(result)).isEqualTo("GLU 7 FAKE/L from 2026-02-03: The laboratory gave this result in \"FAKE/L\". CARLOS cannot compare that with the unit of this form. Check the unit before you use the result."
+                + " K: The reading in the chart is in ug/dL. This form uses mmol/L, so the reading is not offered here.");
         var open = latest.execute(fixture.reading(), Map.of("types", List.of("GLU"), "instructions", List.of("any"), "units", List.of("")));
         assertThat(values(open)).containsExactly("7");
         assertThat(told(open)).as("the package shows the reading").isNull();
@@ -697,13 +697,13 @@ class MeasurementOperationsTest {
         var listed = history.execute(fixture.reading(), LDL);
         assertThat(listed.rows()).extracting(row -> row.get("id"), row -> row.get("value"), row -> row.get("date"), row -> row.get("time")).containsExactly(
                 tuple("1", "4.1", LocalDate.of(2026, 1, 5), "08:15:00"), tuple("2", null, null, null), tuple("3", null, null, null));
-        assertThat(told(listed)).startsWith("LDL 6.8: This result is not offered, because the report that arrived on 2026-02-03 has no readable time for it.");
+        assertThat(told(listed)).startsWith("LDL 6.8: This result is not offered, because the report that arrived on 2026-02-03 has no readable date for it.");
         assertThat(told(history.execute(fixture.reading(), with(LDL, "since", LocalDate.of(2026, 1, 1))))).isEqualTo("2 readings without a date are not listed.");
 
         for (var input : List.of(LDL, with(LDL, "onOrBefore", LocalDate.of(2026, 1, 31)))) {
             var newest = latest.execute(fixture.reading(), input);
             assertThat(values(newest)).containsExactly("4.1");
-            assertThat(told(newest)).as("the other one arrived before that day").isEqualTo("LDL 4.1 of 2026-01-05: Not offered: 6.8 (the report that arrived on 2026-02-03 has no readable time for it).");
+            assertThat(told(newest)).as("the other one arrived before that day").isEqualTo("LDL 4.1 from 2026-01-05: Also in the chart, but not offered: 6.8 (the report that arrived on 2026-02-03 has no readable date for it).");
         }
         assertThat(latest.execute(fixture.reading(), with(LDL, "onOrBefore", LocalDate.of(2026, 1, 4))).rows()).as("nothing else before that day").singleElement()
                 .satisfies(row -> assertThat(row).containsEntry("id", "2").containsKey("remark").doesNotContainKeys("value", "date"));
@@ -712,11 +712,11 @@ class MeasurementOperationsTest {
     /** The laboratory calls them FAST and RAND, the clinic has one type for both. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', nullValues = "-", value = {
-            "F|mmol/L|3.0|LDL 3.0 mmol/L of 2026-01-05: Not offered: 9.4 mmol/L of 2026-02-03 (a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts),"
-                    + " 5.1 mmol/L of 2026-02-03 (a report has \"9.4 mmol/L\" for the same time, and it is not clear which one counts).",
-            "F|mg/dL|3.0|LDL 3.0 mmol/L of 2026-01-05: Not offered: 9.4 mg/dL of 2026-02-03 (a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts),"
-                    + " 5.1 mmol/L of 2026-02-03 (a report has \"9.4 mg/dL\" for the same time, and it is not clear which one counts).",
-            "P|mmol/L|5.1|LDL 5.1 mmol/L of 2026-02-03: Not offered: 9.4 mmol/L of 2026-02-03 (a report has the final result \"5.1 mmol/L\" for the same time)."})
+            "F|mmol/L|3.0|LDL 3.0 mmol/L from 2026-01-05: Also in the chart, but not offered: 9.4 mmol/L from 2026-02-03 (a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts),"
+                    + " 5.1 mmol/L from 2026-02-03 (a report has \"9.4 mmol/L\" for the same time, and it is not clear which one counts).",
+            "F|mg/dL|3.0|LDL 3.0 mmol/L from 2026-01-05: Also in the chart, but not offered: 9.4 mg/dL from 2026-02-03 (a report has \"5.1 mmol/L\" for the same time, and it is not clear which one counts),"
+                    + " 5.1 mmol/L from 2026-02-03 (a report has \"9.4 mg/dL\" for the same time, and it is not clear which one counts).",
+            "P|mmol/L|5.1|LDL 5.1 mmol/L from 2026-02-03: Also in the chart, but not offered: 9.4 mmol/L from 2026-02-03 (a report has the final result \"5.1 mmol/L\" for the same time)."})
     @DisplayName("COR-199: should not choose between two tests that the clinic files under one type")
     void shouldNotChoose_betweenTwoTestsOfOneType(String status, String unit, String value, String message) throws Exception {
         chart(reading(1, "LDL", "3.0", "", "2026-01-05", "2026-01-06"), reading(2, "LDL", "5.1", "", "2026-02-03", "2026-02-04"), reading(3, "LDL", "9.4", "", "2026-02-03", "2026-02-04"));
@@ -733,10 +733,10 @@ class MeasurementOperationsTest {
     /** Not every laboratory marks its corrections. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', nullValues = "-", value = {
-            "other numbers|F 500 4|3.1 2026-02-03T08:00 F 501 5|-|LDL 3.1 of 2026-02-03: This result is not offered, because a report has \"4.1\" for the same time, and it is not clear which one counts.",
-            "other numbers, no status|- 500 4|3.1 2026-02-03T08:00 - 501 5|-|LDL 3.1 of 2026-02-03: This result is not offered, because a report has \"4.1\" for the same time, and it is not clear which one counts.",
+            "other numbers|F 500 4|3.1 2026-02-03T08:00 F 501 5|-|LDL 3.1 from 2026-02-03: This result is not offered, because a report has \"4.1\" for the same time, and it is not clear which one counts.",
+            "other numbers, no status|- 500 4|3.1 2026-02-03T08:00 - 501 5|-|LDL 3.1 from 2026-02-03: This result is not offered, because a report has \"4.1\" for the same time, and it is not clear which one counts.",
             "the same number|F 500 4|4.1 2026-02-03T08:00 F 501 5|4.1|-",
-            "marked as corrected|F 500 4|3.1 2026-02-03T08:00 C 501 5|3.1|LDL 3.1 of 2026-02-03: This is a corrected result. Not offered: 4.1 of 2026-02-03 (the laboratory has corrected it to \"3.1\").",
+            "marked as corrected|F 500 4|3.1 2026-02-03T08:00 C 501 5|3.1|LDL 3.1 from 2026-02-03: This is a corrected result. Also in the chart, but not offered: 4.1 from 2026-02-03 (the laboratory has corrected it to \"3.1\").",
             "final beside preliminary|P 500 4|3.1 2026-02-03T08:00 F 501 5|3.1|-",
             "another time|F 500 4|3.1 2026-02-03T09:00 F 501 5|3.1|-"})
     @DisplayName("COR-199: should not choose between two numbers that no report marks as corrected")
@@ -758,15 +758,15 @@ class MeasurementOperationsTest {
                 detail(2, "datetime", ""), detail(2, "olis_status", "W")));
         var newest = latest.execute(fixture.reading(), LDL);
         assertThat(values(newest)).containsExactly("4.1");
-        assertThat(told(newest)).isEqualTo("LDL 4.1 of 2026-01-05: Not offered: a result (the laboratory marked it as \"wrong\").");
+        assertThat(told(newest)).isEqualTo("LDL 4.1 from 2026-01-05: Also in the chart, but not offered: a result (the laboratory marked it as \"wrong\").");
     }
 
     @Test
     @DisplayName("COR-199: should tell five remarks and the number of the others")
     void shouldTellFiveRemarks_whenThereAreMany() throws Exception {
         laboratory(IntStream.rangeClosed(1, 8).mapToObj(id -> id + " 4.1 2026-01-0" + id + "T08:00 S " + id + " -").toArray(String[]::new));
-        assertThat(told(history.execute(fixture.reading(), LDL))).startsWith("LDL 4.1 of 2026-01-08: ").contains("LDL 4.1 of 2026-01-04: ").doesNotContain("2026-01-03")
-                .endsWith("More laboratory results with a remark: 3.");
+        assertThat(told(history.execute(fixture.reading(), LDL))).startsWith("LDL 4.1 from 2026-01-08: ").contains("LDL 4.1 from 2026-01-04: ").doesNotContain("2026-01-03")
+                .endsWith("There are remarks on more laboratory results that are not listed here: 3.");
         verify(reports, never()).messages(anySet());
     }
 

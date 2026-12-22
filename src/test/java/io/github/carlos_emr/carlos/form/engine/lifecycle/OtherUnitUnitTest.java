@@ -37,7 +37,7 @@ import org.junit.jupiter.api.Test;
 @DisplayName("COR-194: a reading in another unit than the question")
 class OtherUnitUnitTest {
     private static final String FORM = "fake-visit";
-    private static final String POUNDS = "WT: This reading is in lbs. This box is in kg.";
+    private static final String POUNDS = "WT: The reading in the chart is in lbs. This form uses kg, so the reading is not offered here.";
     private final FakeClinic site = new FakeClinic();
 
     /** The height is in the unit of its question and shows that nothing else is held back. */

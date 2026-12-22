@@ -1254,18 +1254,18 @@ class PdfReportRendererUnitTest {
                              inner: {x: {min: 0, max: 10, from: 100, to: 300}, y: {min: 0, max: 50, from: 600, to: 400}, series: [INNER]}}}"""
                     .replace("OUTER", list + ", " + readings).replace("INNER", readings + ", " + list), Map.of(), folder);
             form.unavailable.put(ReportRequest.unshown("list"), "FAKE Some measurements are not shown.");
-            form.unavailable.put(ReportRequest.unshown("readings"), "WT: This reading is in lbs. This box is in kg.");
+            form.unavailable.put(ReportRequest.unshown("readings"), "WT: The reading in the chart is in lbs. This form uses kg, so the reading is not offered here.");
             var unread = new ReportContext.Unread(form.unavailable, form.plan);
             var expressions = List.copyOf(form.plan.reports().expressions().values());
 
-            assertThat(unread.unshown(expressions)).containsExactly("FAKE Some measurements are not shown.", "WT: This reading is in lbs. This box is in kg.")
+            assertThat(unread.unshown(expressions)).containsExactly("FAKE Some measurements are not shown.", "WT: The reading in the chart is in lbs. This form uses kg, so the reading is not offered here.")
                     .isEqualTo(unread.unshown(expressions.reversed()));
             assertThat(PrintedPdf.pages(print(form, Map.of())).getFirst().replace('\n', ' ')).containsOnlyOnce("FAKE Some measurements are not shown.")
-                    .containsOnlyOnce("WT: This reading is in lbs. This box is in kg.");
+                    .containsOnlyOnce("WT: The reading in the chart is in lbs. This form uses kg, so the reading is not offered here.");
         }
 
         private static final String FIRST = "FAKE Some measurements are not shown.";
-        private static final String SECOND = "WT: This reading is in lbs. This box is in kg.";
+        private static final String SECOND = "WT: The reading in the chart is in lbs. This form uses kg, so the reading is not offered here.";
         private static final String CHART = "x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: 700, to: 200}, series: [{points: {from: {result: 'list'}, x: 1, y: 2}}, {points: {from: {result: 'readings'}, x: 1, y: 2}}]";
 
         /**
@@ -1379,14 +1379,14 @@ class PdfReportRendererUnitTest {
             if (failed) form.unavailable.put("readings", "FAKE failure");
             else {
                 form.results.put("readings", List.of(Map.of("name", "FAKE")));
-                form.unavailable.put(ReportRequest.unshown("readings"), "WT: This reading is in lbs. This box is in kg.");
+                form.unavailable.put(ReportRequest.unshown("readings"), "WT: The reading in the chart is in lbs. This form uses kg, so the reading is not offered here.");
             }
 
             String page = PrintedPdf.pages(print(form, Map.of())).getFirst().replace('\n', ' ');
 
             assertThat(page).containsOnlyOnce("FAKE Some measurements are not shown.");
             if (failed) assertThat(page).containsOnlyOnce(WORDS).doesNotContain("lbs");
-            else assertThat(page).containsOnlyOnce("WT: This reading is in lbs. This box is in kg.").doesNotContain(WORDS);
+            else assertThat(page).containsOnlyOnce("WT: The reading in the chart is in lbs. This form uses kg, so the reading is not offered here.").doesNotContain(WORDS);
         }
 
         @ParameterizedTest
