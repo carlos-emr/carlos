@@ -23,17 +23,26 @@
 package io.github.carlos_emr.carlos.messenger.pageUtil;
 
 import io.github.carlos_emr.carlos.commn.dao.OscarCommLocationsDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormsDao;
 import io.github.carlos_emr.carlos.commn.model.OscarCommLocations;
+import io.github.carlos_emr.carlos.messenger.data.MsgDisplayMessage;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Vector;
+
+import org.mockito.ArgumentCaptor;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -118,5 +127,96 @@ class MsgDisplayMessagesBeanUnitTest extends CarlosUnitTestBase {
 
         assertThat(result).isEqualTo("9");
         verify(dao).findByCurrent1(1);
+    }
+
+    @Test
+    @DisplayName("should list every inbox message when one message has no type")
+    void shouldListEveryInboxMessage_whenOneMessageHasNoType() {
+        FormsDao formsDao = createAndRegisterMock(FormsDao.class);
+        List<Object[]> rows = new ArrayList<>();
+        rows.add(inboxRow(301, 2));
+        rows.add(inboxRow(302, null));
+        rows.add(inboxRow(303, 3));
+        when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(rows);
+
+        Vector<MsgDisplayMessage> listed = localBean().estInbox(null, 1);
+
+        assertThat(listed).extracting(MsgDisplayMessage::getMessageId).containsExactly("301", "302", "303");
+        assertThat(listed).extracting(MsgDisplayMessage::getType).containsExactly(2, 0, 3);
+    }
+
+    @Test
+    @DisplayName("should list every deleted message when one message has no type")
+    void shouldListEveryDeletedMessage_whenOneMessageHasNoType() {
+        FormsDao formsDao = createAndRegisterMock(FormsDao.class);
+        List<Object[]> rows = new ArrayList<>();
+        rows.add(inboxRow(401, null));
+        rows.add(inboxRow(402, 2));
+        when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(rows);
+
+        Vector<MsgDisplayMessage> listed = localBean().estDeletedInbox(null, 1);
+
+        assertThat(listed).extracting(MsgDisplayMessage::getMessageId).containsExactly("401", "402");
+    }
+
+    @Test
+    @DisplayName("should list every patient message when one message has no type")
+    void shouldListEveryPatientMessage_whenOneMessageHasNoType() {
+        FormsDao formsDao = createAndRegisterMock(FormsDao.class);
+        List<Object[]> rows = new ArrayList<>();
+        rows.add(patientRow(501, null));
+        rows.add(patientRow(502, 3));
+        when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(rows);
+
+        Vector<MsgDisplayMessage> listed = localBean().estDemographicInbox(null, "77");
+
+        assertThat(listed).extracting(MsgDisplayMessage::getMessageId).containsExactly("501", "502");
+        assertThat(listed).extracting(MsgDisplayMessage::getType).containsExactly(0, 3);
+    }
+
+    @Test
+    @DisplayName("should sort patient messages newest first when the Status heading is chosen")
+    void shouldSortPatientMessagesNewestFirst_whenStatusHeadingIsChosen() {
+        FormsDao formsDao = createAndRegisterMock(FormsDao.class);
+        when(formsDao.runParameterizedNativeQuery(anyString(), anyMap())).thenReturn(new ArrayList<>());
+        ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
+
+        localBean().estDemographicInbox("status", "77");
+        localBean().estDemographicInbox("!status", "77");
+
+        verify(formsDao, times(2)).runParameterizedNativeQuery(sql.capture(), anyMap());
+        assertThat(sql.getAllValues()).allSatisfy(query -> {
+            assertThat(query).endsWith("order by  m.messageid desc");
+            assertThat(query).doesNotContain("order by status");
+        });
+    }
+
+    @Test
+    @DisplayName("should read a message type from a number, text or nothing")
+    void shouldReadMessageType_fromNumberTextOrNothing() {
+        assertThat(MsgDisplayMessagesBean.messageType(3)).isEqualTo(3);
+        assertThat(MsgDisplayMessagesBean.messageType(3L)).isEqualTo(3);
+        assertThat(MsgDisplayMessagesBean.messageType(" 2 ")).isEqualTo(2);
+        assertThat(MsgDisplayMessagesBean.messageType(null)).isZero();
+        assertThat(MsgDisplayMessagesBean.messageType("null")).isZero();
+    }
+
+    private MsgDisplayMessagesBean localBean() {
+        MsgDisplayMessagesBean bean = new MsgDisplayMessagesBean();
+        bean.setProviderNo("999998");
+        injectDependency(bean, "currentLocationId", "1");
+        return bean;
+    }
+
+    /** isnull, demographic_no, message, status, subject, date, time, attachment, pdf, sentby, type. */
+    private static Object[] inboxRow(int messageId, Integer type) {
+        return new Object[] {1, null, messageId, "read", "FAKE subject", "2026-12-01", "09:00:00",
+                null, null, "FAKE Sender", type};
+    }
+
+    /** isnull, demographic_no, messageid, subject, date, time, attachment, pdf, sentby, type. */
+    private static Object[] patientRow(int messageId, Integer type) {
+        return new Object[] {0, 77, messageId, "FAKE subject", "2026-12-01", "09:00:00",
+                null, null, "FAKE Sender", type};
     }
 }

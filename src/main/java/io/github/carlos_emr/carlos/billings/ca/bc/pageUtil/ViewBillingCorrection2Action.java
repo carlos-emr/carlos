@@ -26,13 +26,22 @@ import org.apache.struts2.ServletActionContext;
  * JSP at its {@code /WEB-INF/jsp/} location. Created as part of the BC
  * billing migration to gate direct-access paths behind Struts2 actions.
  *
- * <p>When the page shows an invoice, it is also handed the invoice's state as
+ * <p>When the request names an invoice, the page is handed its number as
+ * {@link #INVOICE_NUMBER_ATTRIBUTE} and its state as
  * {@link ViewBillingCorrectionValid2Action#ROW_STATE_ATTRIBUTE} (issue #7114), which its form posts
  * with the correction, so a correction is refused if the invoice changes while it is being made.</p>
  *
  * @since 2026-04-13
  */
 public final class ViewBillingCorrection2Action extends ActionSupport {
+
+    /**
+     * The request attribute holding the invoice number as this action read it, an {@link Integer}, set
+     * only when {@code billing_no} is one. The page parses no number itself: with none set (absent, empty
+     * as "Correct Another One" sends it, not digits, or past the largest invoice number) it only asks for
+     * an invoice. When it parsed the text itself, most of those failed with HTTP 500, as in OSCAR 19.
+     */
+    public static final String INVOICE_NUMBER_ATTRIBUTE = "correctionInvoiceNumber";
 
     private final SecurityInfoManager securityInfoManager;
     private final BillingCorrectionSubmitService submitService;
@@ -71,6 +80,7 @@ public final class ViewBillingCorrection2Action extends ActionSupport {
         // did not record would be checked only from the validation step on.
         Integer billingNo = ViewBillingCorrectionValid2Action.invoiceNumber(request.getParameter("billing_no"));
         if (billingNo != null) {
+            request.setAttribute(INVOICE_NUMBER_ATTRIBUTE, billingNo);
             request.setAttribute(ViewBillingCorrectionValid2Action.ROW_STATE_ATTRIBUTE, submitService.rowState(billingNo));
         }
         return SUCCESS;

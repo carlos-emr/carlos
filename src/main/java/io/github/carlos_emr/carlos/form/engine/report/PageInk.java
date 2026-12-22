@@ -30,13 +30,13 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
 
-/** What is printed in the strip along the lower or the upper edge of a page, as a fine grid. Text of the engine goes only where nothing is. */
+/** What is printed on a page, or in the strip along its lower or upper edge, as a fine grid. Text of the engine goes only where nothing is. */
 final class PageInk {
     /** Height of the strip in points. */
     static final float STRIP = 48;
 
-    /** Of the page as it is read. */
-    enum Edge { LOWER, UPPER }
+    /** Of the page as it is read. The whole page is counted from its lower edge. */
+    enum Edge { LOWER, UPPER, WHOLE }
 
     private static final PageInk NONE = new PageInk(new BitSet[0]);
     private static final int FINE = 2;
@@ -77,11 +77,11 @@ final class PageInk {
         var page = document.getPage(index);
         var box = page.getCropBox();
         boolean turned = page.getRotation() % 180 != 0;
-        var strip = strip(width);
+        var strip = strip(width, height, edge);
         var graphics = strip.createGraphics();
         try {
             graphics.setBackground(Color.WHITE);
-            if (edge == Edge.LOWER) graphics.translate(0, strip.getHeight() - Math.round(height * FINE));
+            if (edge != Edge.UPPER) graphics.translate(0, strip.getHeight() - Math.round(height * FINE));
             new PDFRenderer(document).renderPageToGraphics(index, graphics, width * FINE / (turned ? box.getHeight() : box.getWidth()), height * FINE / (turned ? box.getWidth() : box.getHeight()));
         } finally {
             graphics.dispose();
@@ -93,13 +93,13 @@ final class PageInk {
     static PageInk ofImage(byte[] bytes, float width, float height, Edge edge) throws IOException {
         BufferedImage image = ImageIO.read(new ByteArrayInputStream(bytes));
         if (image == null) throw new IOException("Not an image");
-        var strip = strip(width);
+        var strip = strip(width, height, edge);
         double across = (double) strip.getWidth() / image.getWidth();
         double down = (double) height * FINE / image.getHeight();
         int part = (int) Math.min(image.getHeight(), strip.getHeight() / down + 1);
-        int first = edge == Edge.LOWER ? image.getHeight() - part : 0;
+        int first = edge == Edge.UPPER ? 0 : image.getHeight() - part;
         for (int y = first; y < first + part; y++) {
-            int row = (int) (edge == Edge.LOWER ? strip.getHeight() - (image.getHeight() - y) * down : y * down);
+            int row = (int) (edge == Edge.UPPER ? y * down : strip.getHeight() - (image.getHeight() - y) * down);
             for (int x = 0; x < image.getWidth(); x++) {
                 int colour = image.getRGB(x, y);
                 if (row >= 0 && row < strip.getHeight() && isInk(colour, colour >>> 24)) strip.setRGB((int) (x * across), row, 0);
@@ -108,8 +108,9 @@ final class PageInk {
         return of(strip, edge);
     }
 
-    private static BufferedImage strip(float width) {
-        var strip = new BufferedImage(Math.max(1, Math.round(width * FINE)), Math.round(STRIP * FINE), BufferedImage.TYPE_INT_RGB);
+    private static BufferedImage strip(float width, float height, Edge edge) {
+        float high = edge == Edge.WHOLE ? height : STRIP;
+        var strip = new BufferedImage(Math.max(1, Math.round(width * FINE)), Math.max(1, Math.round(high * FINE)), BufferedImage.TYPE_INT_RGB);
         var graphics = strip.createGraphics();
         graphics.setColor(Color.WHITE);
         graphics.fillRect(0, 0, strip.getWidth(), strip.getHeight());
@@ -120,7 +121,7 @@ final class PageInk {
     private static PageInk of(BufferedImage strip, Edge edge) {
         return new PageInk(IntStream.range(0, strip.getHeight()).mapToObj(row -> {
             var ink = new BitSet(strip.getWidth());
-            int y = edge == Edge.LOWER ? strip.getHeight() - 1 - row : row;
+            int y = edge == Edge.UPPER ? row : strip.getHeight() - 1 - row;
             for (int x = 0; x < strip.getWidth(); x++) if (isInk(strip.getRGB(x, y), 255)) ink.set(x);
             return ink;
         }).toArray(BitSet[]::new));

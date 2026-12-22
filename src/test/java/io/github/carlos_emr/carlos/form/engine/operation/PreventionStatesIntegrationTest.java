@@ -130,7 +130,7 @@ class PreventionStatesIntegrationTest {
             var append = new PreventionAppendOperation(fixture.security, new PreventionManagerImpl(preventions, chart.connect(new PreventionExtDaoImpl()), null, null, null, fixture.security),
                     catalogue, mock(ProviderDao.class), mock(WorkFlowDao.class), chart.connect(new PartialDateDaoImpl()),
                     mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class));
-            var retire = new PreventionRetireOperation(fixture.security, preventions, mock(WorkFlowDao.class), mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class));
+            var retire = new PreventionRetireOperation(fixture.security, preventions, catalogue, mock(WorkFlowDao.class), mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class));
             var input = new HashMap<String, Object>(Map.of("type", "FAKE-partial", "unlisted", true, "status", "given", "provider", "-1", "extension.providerName", "FAKE Nurse", "dateText", text));
 
             for (int round = 1; round <= 2; round++) {

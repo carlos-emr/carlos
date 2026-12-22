@@ -85,6 +85,7 @@ This is a complete form: a page with all questions, a table for the naps, the us
 * A tick box whose column holds text has the codec `flagText`: `yes` and `no` are the texts that are written. `readAsYes` lists further texts that are read as chosen, because another program or an import wrote them, for example `["on", "true", "1"]`. `ignoreCase` holds for all of them. A stored text that is none of these stays visible as it is and is not taken for a chosen or an empty box. An answer that nobody edits keeps its stored text.
 * A date in a text column has the codec `dateText` and a `format`. A stored text in any other spelling is shown as it is and has no value. `"oneDigit": true` is for a question whose original page took a day or a month with one digit in the order of `format`: with `dd/MM/yyyy`, `1/6/2026` is then read as 2026-06-01, calculated with and printed in its box. The page shows the stored text beside the date, and it stays in the record until the question is edited. What is written has two digits. An impossible date and a year with two digits stay unread. The option needs the backend `mapped` and a question outside repeating groups.
 * `maxLength` belongs to the question, not to its control, and counts characters. A TEXT column holds 65,535 bytes, and a character takes up to four of them: with a `maxLength` of 16383 every text fits. With a higher number a long text with accents can be refused at the save. `counter` only shows how much room the paper has.
+* `"newline": "blank"` of a `textarea` makes the answer one line, for a column or a claim that cannot have a line break. Each line break (CR LF, LF or CR) becomes one blank, and nothing else changes: no blank is taken away. This holds for everything that is written, before its length is counted and before checks and calculations read it: what the clinician types or pastes, a prefilled answer, a result, a copy, and what a command or a draft gives. The box shows the lines while somebody types and the one line once it is left. A recorded answer that nobody edits keeps its line breaks.
 
 ## Layout
 
@@ -164,6 +165,14 @@ The button Print and the built-in command `print` print the pages as the browser
 
 **Every answer has a place.** A recorded answer that no sheet shows is listed on an additional page, unless `unplaced` says otherwise. A report with several sheets can offer them as `selections`. An answer whose place is on another sheet of the report is not listed when only one selection is printed, and the paper does not mention it: so one report can have a sheet with and one without a telephone number.
 
+**A chart that lacks points says so.** When records are withheld from the reader, a reading has another unit or a list could not be read, the paper prints one sentence for each reason, never over the drawing, its numbers or another text. Without more words from you a sentence stands directly above the chart, in at most 28 points. Where a chart fills its art up to the numbers of the axis, name a free place in the plot:
+
+```json
+"notices": {"x": 72, "y": 4, "width": 468, "height": 26, "minSize": 6}
+```
+
+`x` and `y` are the upper left corner in points and are measured as `from` and `to` of the axes: from the left and the upper edge of the art, or of the paper without one. They do not follow `origin` and `unit` of the report. The box must lie on the paper and not on the chart; `minSize` is 6 if it is missing. The sentences stand one below the other and go around whatever else is printed there, and a sentence of several charts with the same box is printed once. What has no room goes to the added page, and "See (a)" stands in its place or, if even that has none, at the nearest free place. Print the sheet once with every conditional line and every sentence.
+
 What the page asks before it prints answers that are not saved, and the marks on such a paper, are in [Paper](runtime.md#paper) of the runtime.
 
 ## Commands
@@ -191,7 +200,7 @@ Built in: `save`, `saveExit`, `exit`, `print` (browser print), `nextPage`, `prev
 
 `lifecycle.confirmSave` holds the question for each submission that asks before it saves, such as `{"save": "Save this form?", "saveExit": {"text": "saveAndClose"}}`. A submission without an entry saves at once. Timed saves never ask, and neither does the save that a step carries out by itself, such as `"save": "changed"` before a print. A save that the user chooses in the [question before a print](runtime.md#paper) asks like the button Save.
 
-`behaviour.events` starts a command on `open`, `change`, `click`, `doubleClick`, `focus`, `leave` or `key` of the listed questions. Its arguments can use `{"var": "item"}`, the question at which the event happened. `change` follows only what somebody enters in a field: an answer that a command, a calculation or a copy sets starts no event.
+`behaviour.events` starts a command on `open`, `change`, `click`, `doubleClick`, `focus`, `leave` or `key` of the listed questions. Its arguments can use `{"var": "item"}`, the question at which the event happened. `change` follows only what somebody enters in a field: an answer that a command, a calculation or a copy sets starts no event. A key that starts something for which the server is needed, such as a save, ends the entry in its text box first: the commands of `change` and `leave` run before it, as before a button, and do not run again when the clinician leaves the box without another entry.
 
 A command of `open` runs once, at the opening. When an operation of the opening gives its rows later, the commands of `open` that use its result run again from their first step, and no others: after "Try again", and after the save that turns a new record into a saved one, for the operations whose `when` has become true with it. So a command that waits for a result does nothing else. A save that ends the work reads nothing. The page waits with it while a question that such a command changes has an answer that is not saved, so that nothing the clinician entered is replaced.
 
@@ -251,7 +260,7 @@ The window lists every selection whose `when` is true. The one that has the id o
 
 With `confirmReplace`, which is a question for the clinician, `assign` asks once before it replaces other answers, also those in another box of an exclusive choice. The page adds their number and names. An answer that equals the constant with which `prefill` begins every new record, such as "not discussed", does not count, in a saved record either. After "No", or when one of the questions is locked, the step changes nothing and the command ends.
 
-A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask`, `enter` or a choice of pages ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server.
+A step whose `when` is false is skipped. Cancelling `confirm`, `choose`, `ask`, `enter` or a choice of pages ends the command without a change. All assignments of one step are calculated first and then applied together as one edit. Everything a command assigns is an ordinary edit by the clinician: it marks the form as changed, runs automatic calculations and is checked by the server. `assign` without `confirmReplace` and `calculate` leave a question alone that a rule locks, and the page names it.
 
 ## Copies
 
@@ -366,6 +375,8 @@ A locale file cannot use a name below `form.engine.`: those messages belong to C
 A part is one JSON value of an expression: an object, a list, a text or a number. In a file the depth of the JSON is reached first, because each operator takes two levels: a calculation can have 28 nested operators. A long ladder of conditions belongs in `cases` or `bands`, which do not nest. A file with 20,000 parts can be evaluated several times within the limit of a request.
 
 `LargePackageUnitTest`, `StrictJsonUnitTest` and `ExpressionFixtureUnitTest` check these numbers at the limit and one above.
+
+A result of a calculation with `"mode": "command"` stays as it is when an answer or a chart value behind it changes, such as an age after a corrected date of birth, and the page does not mark it: as on the original pages, the clinician presses the button again. So such a calculation needs `"override": "allowed"`, and the compiler refuses it without. A locked result has to be what its answers give at the save, and nobody can promise that of one that only a button calculates.
 
 ## Author tools
 

@@ -19,8 +19,10 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.assertRefused;
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.said;
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.told;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -210,8 +212,8 @@ class ChartReadingsIntegrationTest {
                 assertThat(reading.getDateObserved().getTime()).isEqualTo(Row.stored(VISIT).getTime());
                 assertThat(reading.getCreateDate().getTime()).isBetween(before.toEpochMilli(), System.currentTimeMillis());
             });
-            assertThatThrownBy(() -> clinic.save(OperationFixture.TODAY.plusDays(1))).isInstanceOf(OperationFailure.class).hasMessageStartingWith("FAKE weight has a date in the future.");
-            assertThatThrownBy(() -> clinic.save(LocalDate.of(2025, 5, 31))).isInstanceOf(OperationFailure.class).hasMessageStartingWith("FAKE weight has a date before the birth");
+            assertRefused(() -> clinic.save(OperationFixture.TODAY.plusDays(1)), "measurementFuture", "FAKE weight");
+            assertRefused(() -> clinic.save(LocalDate.of(2025, 5, 31)), "measurementBeforeBirth", "FAKE weight");
             assertThat(clinic.stored(WEIGHT)).as("nothing else was added").hasSize(1);
             assertThat(clinic.save(OperationFixture.TODAY).rows()).hasSize(1);
             assertThat(clinic.save(LocalDate.of(2025, 6, 1)).rows()).hasSize(1);
@@ -267,6 +269,23 @@ class ChartReadingsIntegrationTest {
         }
     }
 
+    /** As CARLOS files a report whose time nobody can read: under the moment of its arrival. */
+    @ParameterizedTest
+    @MethodSource("databases")
+    void shouldNotOfferAResult_whenItsReportHasNoTime(boolean isServer) throws Exception {
+        try (var clinic = new Clinic(isServer); var audit = mockStatic(LogAction.class)) {
+            clinic.result("6.8", VISIT.atTime(9, 31), "F", clinic.report("20260115090000"));
+            var reading = clinic.stored(RESULT).getFirst();
+            var time = new MeasurementsExt(reading.getId());
+            time.setKeyVal("datetime");
+            time.setVal("unknown");
+            clinic.chart.entities.persist(time);
+
+            assertThat(clinic.latest().rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("reading", "6.8 mmol/L").doesNotContainKeys("value", "date", "time"));
+            assertThat(told(clinic.latest())).startsWith("FAKELDL 6.8 mmol/L: This result is not offered, because the report that arrived on ").endsWith(" has no readable date for it.");
+        }
+    }
+
     /** Reports that CARLOS did not recognise as versions of one, so that all results are in the chart. */
     @ParameterizedTest
     @MethodSource("databases")
@@ -281,10 +300,10 @@ class ChartReadingsIntegrationTest {
             clinic.result("4.1", time, "W", clinic.report("20260118090000-0500"));
             assertThat(clinic.latest()).satisfies(newest -> {
                 assertThat(newest.rows()).singleElement().satisfies(row -> assertThat(row).containsEntry("value", "3.0"));
-                assertThat(newest.message()).isEqualTo("FAKELDL 3.0 mmol/L of 2026-01-06: Not offered: a result of 2026-01-15 (the laboratory marked it as \"wrong\"),"
-                        + " 4.1 mmol/L of 2026-01-15 (the laboratory later marked it as \"wrong\").");
+                assertThat(told(newest)).isEqualTo("FAKELDL 3.0 mmol/L from 2026-01-06: Also in the chart, but not offered: a result from 2026-01-15 (the laboratory marked it as \"wrong\"),"
+                        + " 4.1 mmol/L from 2026-01-15 (the laboratory later marked it as \"wrong\").");
             });
-            assertThat(clinic.read(RESULT)).extracting(row -> row.get("value"), row -> row.get("reading"), row -> row.get("status"), row -> row.get("remark")).containsExactly(
+            assertThat(clinic.read(RESULT)).extracting(row -> row.get("value"), row -> row.get("reading"), row -> row.get("status"), row -> said(row.get("remark"))).containsExactly(
                     tuple("3.0", "3.0 mmol/L", "final", null),
                     tuple(null, "4.1 mmol/L", "final", "This result is not offered, because the laboratory later marked it as \"wrong\"."),
                     tuple(null, "4.1 mmol/L", "withdrawn", "This result is not offered, because the laboratory marked it as \"wrong\"."));
@@ -293,7 +312,13 @@ class ChartReadingsIntegrationTest {
             clinic.result("4.1", time, "F", clinic.report("20260116090500"));
             assertThat(clinic.latest().rows()).as("an older report arrived last").singleElement().satisfies(row -> assertThat(row).containsEntry("value", "2.9").containsEntry("status", "corrected"));
 
-            clinic.result("2.7", time, "C", clinic.report("20260121"));
+            clinic.result("clotted", time, "X", clinic.report("20260122090000"));
+            assertThat(clinic.latest().rows()).as("taken back once more").singleElement().satisfies(row -> assertThat(row).containsEntry("value", "3.0"));
+            clinic.result("3.3", time, "C", clinic.report("20260123090000"));
+            clinic.result("3.1", time, "P", clinic.report("20260124090000"));
+            assertThat(clinic.latest().rows()).as("a preliminary one gives way").singleElement().satisfies(row -> assertThat(row).containsEntry("value", "3.3"));
+
+            clinic.result("2.7", time, "C", clinic.report("20260125"));
             assertThat(clinic.latest().rows()).as("a day alone does not tell the order").singleElement().satisfies(row -> assertThat(row).containsEntry("value", "3.0"));
         }
     }
@@ -327,7 +352,7 @@ class ChartReadingsIntegrationTest {
             // Without other patients the server would rather read the whole table.
             clinic.chart.sql.update("INSERT INTO measurementsExt (measurement_id, keyval, val) SELECT 900000000 + seq, 'olis_status', 'F' FROM seq_1_to_20000");
             var ids = clinic.stored(RESULT).stream().map(reading -> reading.getId().toString()).collect(Collectors.joining(","));
-            assertThat(clinic.chart.sql.queryForList("EXPLAIN SELECT * FROM measurementsExt WHERE measurement_id IN (" + ids + ") AND keyval = 'olis_status'")).singleElement()
+            assertThat(clinic.chart.sql.queryForList("EXPLAIN SELECT * FROM measurementsExt WHERE measurement_id IN (" + ids + ")")).singleElement()
                     .satisfies(plan -> assertThat(plan.get("key")).as("index").isNotNull()).satisfies(plan -> assertThat(Integer.parseInt(plan.get("rows").toString())).isLessThan(2000));
         }
     }

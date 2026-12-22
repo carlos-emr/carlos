@@ -66,9 +66,12 @@ public record OpenedForm(FormPlan plan, String entry, String page, int demograph
 
     /**
      * @param page page of its first change, null when the form has no pages
-     * @param isOlder it does not continue exactly this record in this release
+     * @param notice what is different, null when it continues exactly this record in this release. It belongs to the offer
+     *        and goes with it, so it is not one of the {@link #notices}
      */
-    public record OfferedDraft(AnswerPatch patch, LocalDateTime saved, String page, boolean isOlder) { }
+    public record OfferedDraft(AnswerPatch patch, LocalDateTime saved, String page, String notice) {
+        public boolean isOlder() { return notice != null; }
+    }
 
     /** @param url address relative to the context path to which the sentence refers, null when there is none */
     public record Notice(String severity, String text, String url) {

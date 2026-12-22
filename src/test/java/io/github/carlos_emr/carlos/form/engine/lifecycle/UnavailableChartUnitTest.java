@@ -81,7 +81,7 @@ class UnavailableChartUnitTest {
     private void unavailable(boolean denied) {
         if (denied) site.forms.grants.remove("_fakeAllergy:r");
         else allergies.behaviour = (_, _) -> {
-            throw new OperationFailure("FAKE failure");
+            throw new OperationFailure("earlierForm");
         };
     }
 
@@ -137,13 +137,13 @@ class UnavailableChartUnitTest {
     void shouldSayWhatIsWrongInTheChart_besideTheWordsOfThePackage() throws FormRefusal {
         install("");
         unavailable(false);
-        assertThat(site.open(FORM, "new").results().get("allergies").message()).isEqualTo("FAKE failure");
+        assertThat(site.open(FORM, "new").results().get("allergies").message()).isEqualTo("An earlier form of this patient cannot be read. Please tell your administrator.");
 
         site.install(TEMPLATE.replace("EXTRA", "").replace("\"load\": \"open\"", "\"load\": \"open\", \"unavailable\": \"FAKE type it.\""));
         OpenedForm opened = site.open(FORM, "new");
 
         assertThat(opened.results().get("allergies")).returns(OperationResult.State.FAILED, OperationResult::state).returns(List.of(), OperationResult::rows)
-                .returns("FAKE type it. FAKE failure", OperationResult::message);
+                .returns("FAKE type it. An earlier form of this patient cannot be read. Please tell your administrator.", OperationResult::message);
         assertThat(site.save(edit(opened.token()).set("note", "FAKE")).record().answers().values()).isEqualTo(values("note", "FAKE"));
     }
 
@@ -251,7 +251,7 @@ class UnavailableChartUnitTest {
         Edit edit = edit(site.open(FORM, "new").token()).set("note", "FAKE");
 
         assertThat(site.refused(edit).issues()).containsExactly(new Issue("note", null, "effect:task",
-                "An entry in the chart that belongs to this step (FAKE note) cannot be made, because information that it needs is not available to you. Confirm to save the form without it.", true));
+                "An entry in the chart that belongs to this step (FAKE note) cannot be made, because information that it needs is not available to you. Confirm to save the form without the entry.", true));
 
         SaveOutcome saved = site.save(edit.accept("effect:task"));
         assertThat(saved.effects()).containsExactly(new SaveOutcome.EffectState("task", "FAKE note", "skipped"));
@@ -295,7 +295,7 @@ class UnavailableChartUnitTest {
     @EnumSource(value = State.class, names = {"OK", "DENIED"})
     void shouldSayInTheWordsOfTheEngine_whatAPlotLeavesOut(State state) throws FormRefusal {
         var rows = state == State.OK ? List.<Map<String, Object>>of(Map.of("weight", new BigDecimal("8.4"))) : List.<Map<String, Object>>of();
-        var growth = site.reads("fake.growth@1", (_, _) -> new OperationResult(state, rows, null, new OperationResult.Remark("measurementsWithheld", List.of())), Map.of())
+        var growth = site.reads("fake.growth@1", (_, _) -> new OperationResult(state, rows, null, OperationResult.Remark.of("measurementsWithheld")), Map.of())
                 .lists(Map.of("weight", ValueType.DECIMAL));
         site.install("""
                 {"id": "fake-review", "pages": [{"items": [{"id": "note", "type": "string", "text": "FAKE note"}]}],
@@ -325,8 +325,8 @@ class UnavailableChartUnitTest {
     /** Hidden records and a reading in another unit: neither sentence takes the place of the other, on the page or on paper. */
     @Test
     void shouldSayBoth_whenRecordsAreWithheldAndAReadingHasAnotherUnit() throws FormRefusal {
-        String unit = "WT: This reading is in lbs. This box is in kg.";
-        site.reads("fake.growth@1", (_, _) -> new OperationResult(State.DENIED, List.of(), null, new OperationResult.Remark("measurementsWithheld", List.of())), Map.of())
+        String unit = "WT: The reading in the chart is in lbs. This form uses kg, so the reading is not offered here.";
+        site.reads("fake.growth@1", (_, _) -> new OperationResult(State.DENIED, List.of(), null, OperationResult.Remark.of("measurementsWithheld")), Map.of())
                 .lists(Map.of("weight", ValueType.DECIMAL));
         site.reads("fake.latest@1", (_, _) -> new OperationResult(State.OK, List.of(Map.of("otherUnit", "lbs")), unit), Map.of())
                 .lists(Map.of("weight", ValueType.DECIMAL, "otherUnit", ValueType.TEXT));

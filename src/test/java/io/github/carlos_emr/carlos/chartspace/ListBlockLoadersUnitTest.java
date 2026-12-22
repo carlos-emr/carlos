@@ -33,8 +33,9 @@ import static org.mockito.Mockito.when;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Date;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -52,6 +53,7 @@ import io.github.carlos_emr.carlos.encounter.oscarConsultationRequest.pageUtil.E
 import io.github.carlos_emr.carlos.encounter.oscarMeasurements.bean.EctMeasurementsDataBean;
 import io.github.carlos_emr.carlos.encounter.pageUtil.EctDisplayEForm2Action;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryMarkResolver.Mark;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.managers.TicklerManager;
@@ -317,11 +319,11 @@ class ListBlockLoadersUnitTest {
     class Forms {
         private static final String FORWARD = "/form/forwardshortcutname?formname=";
         private final FakeForms site = new FakeForms();
-        private final Set<Integer> waiting = new HashSet<>();
+        private final Map<Integer, Mark> marks = new HashMap<>();
 
         private RowBlockDto load() {
             allow("_form");
-            return new FormBlockLoader(security, site.history(), (who, form) -> waiting.contains(form.ref().id())).load(info, 2);
+            return new FormBlockLoader(security, site.history(), (who, form) -> marks.getOrDefault(form.ref().id(), Mark.NONE)).load(info, 2);
         }
 
         @Test
@@ -334,7 +336,8 @@ class ListBlockLoadersUnitTest {
             site.row(2, "formRourke", 5, "2024-02-02", "101", null);
             site.row(2, "formLabReq07", 6, "2025-01-01", "101", null);
             site.row(2, "formLabReq07", 7, "2025-03-03", "101", null);
-            waiting.add(7);
+            marks.put(7, Mark.WAITING);
+            marks.put(5, Mark.UNKNOWN);
 
             RowBlockDto dto = load();
 
@@ -343,7 +346,9 @@ class ListBlockLoadersUnitTest {
             assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("Lab Req 2007", "Rourke 2017");
             assertThat(dto.items().get(0).flags()).containsExactly(RowFlag.NO_REPORT);
             assertThat(dto.items().get(0).date()).isEqualTo("2025-03-03");
-            assertThat(dto.items().get(1).flags()).isEmpty();
+            assertThat(dto.items().get(1).flags()).containsExactly(RowFlag.REPORT_UNKNOWN);
+            marks.clear();
+            assertThat(load().items()).allMatch(row -> row.flags().isEmpty());
             assertThat(dto.items().get(1).path()).isEqualTo(FORWARD + "Rourke+2017&demographic_no=2&formId=latest");
         }
 
@@ -377,7 +382,7 @@ class ListBlockLoadersUnitTest {
         @Test
         @DisplayName("should answer NO_ACCESS when _form read is missing")
         void shouldReturnNoAccess_whenFormReadMissing() {
-            assertThat(new FormBlockLoader(security, site.history(), (who, form) -> false).load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
+            assertThat(new FormBlockLoader(security, site.history(), (who, form) -> Mark.NONE).load(info, 2).status()).isEqualTo(BlockStatus.NO_ACCESS);
         }
 
         @Test
@@ -391,7 +396,7 @@ class ListBlockLoadersUnitTest {
             site.row(2, "formAnnual", 5, "2024-02-02", "101", null);
             site.row(2, "b", 6, "2024-02-03", "101", null);
 
-            RowBlockDto dto = new FormBlockLoader(security, site.history(), (who, form) -> false).load(info, 2);
+            RowBlockDto dto = new FormBlockLoader(security, site.history(), (who, form) -> Mark.NONE).load(info, 2);
 
             assertThat(dto.incomplete()).isFalse();
             assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("FAKE bill");

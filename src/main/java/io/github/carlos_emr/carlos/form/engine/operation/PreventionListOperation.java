@@ -48,9 +48,11 @@ class PreventionListOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.READ, "prevention.list@1").needs("_prevention", "r")
             .optional(ValueType.TEXTS, "types").option(ValueType.TEXT, "category", "status", "order", "withExtension").optional(ValueType.TEXT, "extensionValue")
             .gives(ValueType.TEXT, "id", "name", "category", "dateText", "status", "statusText", "provider").givesNumber(ValueType.TEXT, "type", "providerNumber", "extension.*")
-            .gives(ValueType.DATE, "date", "nextDate").gives(ValueType.BOOLEAN, "never").rows();
+            .gives(ValueType.DATE, "date", "nextDate").gives(ValueType.BOOLEAN, "never", PreventionListOperation.UNCERTAIN).rows();
     /** Provider number of somebody who is not in the clinic's directory; the name is then a detail of the prevention. */
     static final String OTHER_PROVIDER = "-1";
+    /** Output of a vaccine whose recorded name does not say for certain which one it is. */
+    private static final String UNCERTAIN = "uncertain";
     private static final String UNKNOWN = "unknown";
     /** What the stored states 0, 1, 2 and 3 mean. The screen for a history asks another question and stores the answer in the same place. */
     private static final List<String> STATES = List.of("given", "refused", "ineligible", "external");
@@ -73,7 +75,6 @@ class PreventionListOperation extends ClinicalOperation {
 
     @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
-        var types = input.texts("types").stream().map(PreventionTypeAliases::current).collect(Collectors.toSet());
         var category = input.word("category", null, "immunization", "screening");
         var status = input.word("status", null, Stream.of(STATES, ANSWERS, List.of(UNKNOWN)).flatMap(List::stream).toArray(String[]::new));
         var order = Comparator.comparing((Found one) -> one.prevention().getPreventionDate(), Comparator.nullsLast(Comparator.naturalOrder()))
@@ -81,7 +82,7 @@ class PreventionListOperation extends ClinicalOperation {
         boolean newest = "newest".equals(input.word("order", "oldest", "oldest", "newest"));
 
         var stored = preventions.findNotDeletedByDemographicId(context.demographicNo()).stream().distinct()
-                .filter(one -> !input.values().containsKey("types") || types.contains(PreventionTypeAliases.current(one.getPreventionType())))
+                .filter(input.values().containsKey("types") ? ofTypes(input, catalogue) : _ -> true)
                 .filter(carrying(input)).toList();
         var partial = details.partialDates(PartialDate.PREVENTION, PartialDate.PREVENTION_PREVENTIONDATE, stored.stream().map(Prevention::getId).toList());
         var items = new HashMap<String, Map<String, String>>();
@@ -94,6 +95,13 @@ class PreventionListOperation extends ClinicalOperation {
                 .sorted(newest ? order.reversed() : order).map(one -> describe(one, items.get(listed(one.prevention())), names)).toList();
     }
 
+    /** The screens of the chart warn beside such a vaccine. A form does not show it as if it were certain. */
+    @Override
+    List<OperationResult.Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) {
+        var names = rows.stream().filter(row -> row.containsKey(UNCERTAIN)).map(row -> row.get("name")).distinct().toList();
+        return names.isEmpty() ? List.of() : List.of(OperationResult.Remark.of("preventionUncertain", names));
+    }
+
     private static String listed(Prevention one) {
         return Objects.toString(one.getPreventionType(), "");
     }
@@ -102,8 +110,8 @@ class PreventionListOperation extends ClinicalOperation {
         var one = found.prevention();
         var provider = Row.blankToNull(one.getProviderNo());
         var status = status(one, item);
-        var row = new Row().text("id", one.getId().toString()).text("type", found.type()).text("name", item == null ? null : item.get("desc"))
-                .text("category", PreventionCatalogue.category(item)).put("date", found.date().day()).text("dateText", found.date().text())
+        var row = new Row().text("id", one.getId().toString()).text("type", found.type()).text("name", PreventionCatalogue.name(item))
+                .text("category", PreventionCatalogue.category(item)).put(UNCERTAIN, PreventionCatalogue.uncertain(item) ? true : null).put("date", found.date().day()).text("dateText", found.date().text())
                 .text("status", status).text("statusText", UNKNOWN.equals(status) ? one.getRefusedStoredValue() : null).text("providerNumber", provider)
                 .text("provider", OTHER_PROVIDER.equals(provider) ? found.extensions().get("providerName") : provider == null ? null : names.get(provider))
                 .date("nextDate", one.getNextDate()).put("never", switch (one.getNeverStoredValue()) {
@@ -133,6 +141,13 @@ class PreventionListOperation extends ClinicalOperation {
             if (extension.getkeyval() != null && Row.blankToNull(extension.getVal()) != null) values.put(extension.getkeyval(), extension.getVal().strip());
         }
         return values;
+    }
+
+    /** Those of the types that the package names: recorded under one of them, under its former name, or under a name of the vaccine catalogue that stands for it. */
+    static Predicate<Prevention> ofTypes(Input input, PreventionCatalogue catalogue) {
+        var types = input.texts("types").stream().map(PreventionTypeAliases::current).collect(Collectors.toSet());
+        return one -> types.contains(PreventionTypeAliases.current(one.getPreventionType()))
+                || types.contains(catalogue.confirmed(one.getPreventionType(), one.getSnomedId()));
     }
 
     /** Those that carry the detail that the package names, or all when it names none. */

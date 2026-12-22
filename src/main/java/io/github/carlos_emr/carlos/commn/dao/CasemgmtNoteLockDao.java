@@ -51,11 +51,14 @@ public interface CasemgmtNoteLockDao extends AbstractDao<CasemgmtNoteLock> {
      * so that a holder who renews or releases it at the same moment keeps or ends it instead.
      * A lock dated after {@code notAfter} was not written by a renewal and is handed over too.
      *
-     * @return 1 when the lock now belongs to the new editor, 0 when it was renewed, moved or
-     *         released first
+     * @param noteId the note the lock named when it was read. A save that outlasted the lease can
+     *        commit while this waits on the row and point it at the revision it stored; that row
+     *        is left with its holder, and the caller looks again for the note it asked for.
+     * @return 1 when the lock now belongs to the new editor, 0 when it was renewed, moved, pointed
+     *         at another revision or released first
      */
-    int claimIdle(Long id, Date idleSince, Date notAfter, String providerNo, String ipAddress, String sessionId,
-                  Date now);
+    int claimIdle(Long id, Long noteId, Date idleSince, Date notAfter, String providerNo, String ipAddress,
+                  String sessionId, Date now);
 
     /**
      * Records that the editor holding this lock is still open, only while the lock still belongs

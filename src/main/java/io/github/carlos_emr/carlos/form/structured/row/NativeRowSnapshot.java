@@ -37,6 +37,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /** The fingerprint includes hidden columns and raw noncanonical flags in addition to the visible answers. */
@@ -386,7 +387,9 @@ record NativeRowSnapshot(NativeRowForm form, int patient, int source, int latest
         }
         for (var column : form.insert) {
             String text = candidate.get(column.name());
-            if (!column.fits(text)) {
+            // The table can be wider than the package declares. A stored value came out of it, so it goes back in unchanged.
+            boolean stored = source != 0 && Objects.equals(text, raw.get(column.name()));
+            if (!stored && !column.fits(text)) {
                 throw new IllegalArgumentException("Value exceeds native storage");
             }
         }

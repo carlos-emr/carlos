@@ -55,17 +55,13 @@ class MedicationReviewOperation extends ClinicalOperation {
         var version = rows.isEmpty() ? null : MedicationReader.version(rows);
         // Optional, because the rows prove the same: a page that read the chart again keeps older rows beside the new ones.
         var seen = input.text("listVersion");
-        if (seen != null && !seen.equals(version)) throw changed("medications");
+        if (seen != null && !seen.equals(version)) throw new OperationFailure("reviewMedications");
         if (input.flag("withAllergies", false)) {
             var known = allergies.read(context, false);
-            if (!Objects.equals(known.isEmpty() ? null : known.getFirst().get("listVersion"), input.text("allergyVersion"))) throw changed("allergies");
+            if (!Objects.equals(known.isEmpty() ? null : known.getFirst().get("listVersion"), input.text("allergyVersion"))) throw new OperationFailure("reviewAllergies");
         }
         compareRows(rows, input);
         return List.of(new Row().text("id", Objects.requireNonNullElse(version, "none")).number("medications", rows.size()).map());
-    }
-
-    private static OperationFailure changed(String what) {
-        return new OperationFailure("The " + what + " in the chart changed after this review was opened. Reload the review and check them again.");
     }
 
     /** Rows without a version are what the patient reported. Every other row must be one of the chart, with its text unchanged. */
@@ -75,9 +71,9 @@ class MedicationReviewOperation extends ClinicalOperation {
             int place = versions.indexOf((String) row.get("version"));
             boolean same = place >= 0 && place == versions.lastIndexOf((String) row.get("version")) && same(input, "products", place, row.get("product"))
                     && same(input, "directions", place, row.get("directions")) && same(input, "reasons", place, row.get("reason"));
-            if (!same) throw changed("medications");
+            if (!same) throw new OperationFailure("reviewMedications");
         }
-        if (versions.stream().map(Row::blankToNull).filter(Objects::nonNull).count() != rows.size()) throw changed("medications");
+        if (versions.stream().map(Row::blankToNull).filter(Objects::nonNull).count() != rows.size()) throw new OperationFailure("reviewMedications");
     }
 
     private static boolean same(Input input, String column, int place, Object chart) {

@@ -177,7 +177,7 @@ class AnswerCasesUnitTest {
         // An answer that was typed again as it is recorded leaves no trace. Only the page can tell the server what follows from it.
         Map<String, Answer> before = texts(each, "stored");
         boolean isSeen = entries.entrySet().stream().anyMatch(entry -> !AnswerValues.unchanged(before.get(entry.getKey()), entry.getValue().isNull() ? Answer.NULL : Answer.of(entry.getValue().asText())));
-        for (var patch : isSeen ? List.of(sent, entries) : List.of(sent)) {
+        for (var patch : isSeen && !each.path("pageOnly").asBoolean() ? List.of(sent, entries) : List.of(sent)) {
             Edit edit = filled(plan, each, patch);
             if (!asks.isEmpty()) {
                 assertThat(site.refused(edit).issues()).allMatch(FormRefusal.Issue::confirmable).extracting(FormRefusal.Issue::check).containsExactlyInAnyOrderElementsOf(asks);
@@ -195,7 +195,7 @@ class AnswerCasesUnitTest {
             use.getValue().path("input").fieldNames().forEachRemaining(port -> ports.put(port, FakeClinic.port(ValueType.TEXT, false)));
             FakeOperation operation = site.reads(use.getValue().path("operation").asText(), (_, _) -> {
                 JsonNode answer = answers.get(use.getKey());
-                if (answer == null ? texts(each.path("unavailable")).contains(use.getKey()) : !answer.has("gives")) throw new OperationFailure("FAKE failure");
+                if (answer == null ? texts(each.path("unavailable")).contains(use.getKey()) : !answer.has("gives")) throw new OperationFailure("failed");
                 return OperationResult.ok(answer == null ? List.of() : List.of(Map.of("dose", new BigDecimal(answer.get("gives").asText()))));
             }, ports);
             if (ports.isEmpty()) operation.lists(Map.of("name", ValueType.TEXT));
@@ -204,8 +204,19 @@ class AnswerCasesUnitTest {
         each.path("behaviour").path("effects").forEach(effect -> site.writes(effect.path("operation").asText(), Map.of("text", FakeClinic.port(ValueType.TEXT, true)))
                 .changing(site.operations.keySet().toArray(String[]::new)));
         each.path("stores").properties().forEach(entry -> site.storedAs.put(entry.getKey(), entry.getValue().asText()));
-        String token = opened(site.install(form(each).toString()), each);
+        FormPlan plan = site.install(form(each).toString());
+        for (boolean isPage : each.path("steps").findValue("sent") == null ? List.of(false) : List.of(true, false)) {
+            answers.clear();
+            play(opened(plan, each), each, answers, isPage);
+        }
+    }
 
+    /**
+     * @param answers what the operations give from now on
+     * @param isPage whether the server gets what the page sends, where the case says it, and not only the entries
+     */
+    private void play(String opened, JsonNode each, Map<String, JsonNode> answers, boolean isPage) throws FormRefusal {
+        String token = opened;
         var entries = new LinkedHashMap<String, JsonNode>();
         for (JsonNode step : each.path("steps")) {
             // What a refused save would have stored is still in the window.
@@ -218,7 +229,8 @@ class AnswerCasesUnitTest {
                 assertThat(found.result().state()).isEqualTo(lookup.has("gives") ? OperationResult.State.OK : OperationResult.State.FAILED);
                 assertThat(found.isRenewed()).as(lookup.toString()).isEqualTo(lookup.path("renewed").asBoolean());
             }
-            var first = filled(token, step, entries);
+            boolean isSent = isPage && step.has("sent");
+            var first = isSent ? sent(token, step.path("sent")) : filled(token, step, entries);
             List<String> refused = texts(step.path("refused"));
             List<String> asks = texts(step.path("asks"));
             if (!refused.isEmpty()) {
@@ -229,7 +241,7 @@ class AnswerCasesUnitTest {
                 assertThat(site.refused(first).issues()).allMatch(FormRefusal.Issue::confirmable).extracting(FormRefusal.Issue::check).containsExactlyInAnyOrderElementsOf(asks);
             }
             step.path("renewed").properties().forEach(entry -> answers.put(entry.getKey(), entry.getValue()));
-            SaveOutcome saved = site.save(filled(token, step, entries).accept(asks.toArray(String[]::new)));
+            SaveOutcome saved = site.save((isSent ? sent(token, step.path("sent")) : filled(token, step, entries)).accept(asks.toArray(String[]::new)));
             assertThat(saved.results().entrySet().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().state() == OperationResult.State.OK)))
                     .isEqualTo(step.path("renewed").properties().stream().collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().has("gives"))));
             Answers recorded = saved.record().answers();
@@ -240,7 +252,17 @@ class AnswerCasesUnitTest {
             });
             token = saved.token();
             entries.clear();
+            step.path("during").properties().forEach(entry -> entries.put(entry.getKey(), entry.getValue()));
         }
+    }
+
+    /** The request of the page. */
+    private static Edit sent(String token, JsonNode patch) {
+        Edit edit = edit(token);
+        patch.path("set").properties().forEach(entry -> edit.set(entry.getKey(), entry.getValue().isNull() ? null : entry.getValue().asText()));
+        patch.path("rows").properties().forEach(group -> edit.rows(group.getKey(), StreamSupport.stream(group.getValue().spliterator(), false)
+                .map(row -> new Answers.Row(row.path("key").asText(), texts(row, "set"))).toArray(Answers.Row[]::new)));
+        return edit;
     }
 
     private static Edit filled(String token, JsonNode step, Map<String, JsonNode> entries) {

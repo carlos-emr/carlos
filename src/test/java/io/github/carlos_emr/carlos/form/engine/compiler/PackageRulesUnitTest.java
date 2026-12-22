@@ -123,6 +123,9 @@ class PackageRulesUnitTest {
             /controls/birthDate            | {'date': {'writes': 'yyyy'}}     | TYPE      | /layout/controls/birthDate/date/writes | does not fit "accept": "date"
             /controls/patientName          | {'date': {'accept': 'partial', 'writes': 'MMM yyyy'}} | TYPE | /layout/controls/patientName/date/writes | does not fit "accept": "partial"
             /controls/patientName          | {'date': {'accept': 'text', 'writes': 'dd'}} | SCHEMA | /layout/controls/patientName/date/writes | must be one of
+            /controls/patientName          | {'newline': 'blank'}             | TYPE      | /layout/controls/patientName/newline | belongs to a text in a textarea
+            /controls/patientName          | {'control': 'textarea', 'newline': 'blank', 'date': {'accept': 'text'}} | TYPE | /layout/controls/patientName/newline | belongs to a text in a textarea
+            /controls/patientName          | {'control': 'textarea', 'newline': 'none'} | SCHEMA | /layout/controls/patientName/newline | must be one of
             /controls/medicineDose         | {'suggestions': ['FAKE once', {'label': 'FAKE long', 'value': 'FAKE once a day, in the morning, with a glass of water and food'}]} | TYPE | /layout/controls/medicineDose/suggestions/1/value | is longer than the answer
             /controls/medicineDose         | {'suggestions': ['FAKE once', 'FAKE once a day, in the morning, with a glass of water and food']} | TYPE | /layout/controls/medicineDose/suggestions/1 | is longer than the answer
             /pages/0/items/1/items/0/for   | 'gone'                           | REFERENCE | | Unknown question
@@ -206,6 +209,8 @@ class PackageRulesUnitTest {
             /calculations/0/value          | {'item': 'totalScore'}           | CYCLE       | /calculations/0 | "totalScore" depends on its own result
             /calculations/-                | {'item': 'totalScore', 'value': 1} | REFERENCE | /calculations/1/item | is calculated twice
             /calculations/0/value/add/0    | {'item': 'patientName'}          | TYPE        | | decimal
+            /calculations/0/mode           | 'command'                        | COVERAGE    | /calculations/0/mode | needs "override" with "allowed", because this result can be older than the answers
+            /calculations/0                | {'item': 'totalScore', 'value': 1, 'mode': 'command'} | COVERAGE | /calculations/0/mode | needs "override" with "allowed"
             /derived/a                     | {'value': {'derived': 'b'}}      | REFERENCE   | /derived/a/value/derived | b
             /calculations/0/value          | {'number': {'written': 'totalScore'}} | CYCLE  | /calculations/0 | "totalScore" depends on its own result
             /derived/ageAtVisit/value      | {'derived': 'ageAtVisit'}        | CYCLE       | /derived/ageAtVisit | depends on its own result

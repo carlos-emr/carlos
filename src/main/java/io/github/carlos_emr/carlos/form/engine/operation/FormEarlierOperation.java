@@ -34,12 +34,13 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
@@ -47,9 +48,11 @@ import org.springframework.stereotype.Component;
  * Answers of records that the patient already has: of this form or of another one, newest first. Only records that the
  * user could open are read. A record that cannot be read makes the operation fail, so that nobody takes it for "nothing recorded".
  * When the patient has others that the user may not see, every row says {@code withheld}, and without any row the answer is a refusal.
+ * All records are searched until {@code limit} is reached. When older ones are left then, every row says {@code more}.
  */
 @Component
 class FormEarlierOperation extends ClinicalOperation {
+    private static final String MORE = "more";
     static final Contract CONTRACT = Contract.of(Kind.READ, "form.earlier@1").needs("_form", "r")
             .fixed(ValueType.TEXT, "form").fixed(ValueType.TEXTS, "fields")
             .option(ValueType.TEXT, "group", "distinctBy").option(ValueType.BOOLEAN, "changes").option(ValueType.DECIMAL, "limit")
@@ -59,11 +62,10 @@ class FormEarlierOperation extends ClinicalOperation {
                 }
             })
             .gives(ValueType.TEXT, "id", "row", "author", "origin").givesNumber(ValueType.TEXT, "answer.*").gives(ValueType.DATE, "created", "edited")
-            .gives(ValueType.BOOLEAN, WITHHELD).rows();
-    /** Every record is a query of its own. */
-    private static final int MOST_RECORDS = 50;
-    /** For changes, which are read in one query. */
-    private static final int MOST_VERSIONS = 1000;
+            .gives(ValueType.BOOLEAN, WITHHELD, MORE).rows();
+    private static final int MOST_ROWS = 50;
+    /** Records whose answers are read together at first. */
+    private static final int PAGE = 50;
 
     private final FormHistory history;
     private final FormCatalog catalog;
@@ -79,7 +81,15 @@ class FormEarlierOperation extends ClinicalOperation {
 
     @Override
     OperationResult.Remark withheld() {
-        return new OperationResult.Remark("measurementsWithheld");
+        return OperationResult.Remark.of("measurementsWithheld");
+    }
+
+    /** Who asks for the last record knows that there can be others. A history without its beginning looks complete. */
+    @Override
+    List<OperationResult.Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) throws OperationFailure {
+        var told = super.unshown(context, input, rows);
+        if (!input.flag("changes", false) || rows.stream().noneMatch(row -> row.containsKey(MORE))) return told;
+        return Stream.concat(told.stream(), Stream.of(OperationResult.Remark.of("earlierVersions"))).toList();
     }
 
     @Override
@@ -88,35 +98,41 @@ class FormEarlierOperation extends ClinicalOperation {
     }
 
     private List<Row> answers(OperationContext context, Input input) throws OperationFailure {
-        int limit = input.whole("limit", 1, MOST_RECORDS, 1);
+        int limit = input.whole("limit", 1, MOST_ROWS, 1);
         var fields = input.texts("fields");
         var group = input.text("group");
         var distinctBy = input.text("distinctBy");
         var all = history.records(context.user(), context.demographicNo(), input.needed("form"));
         int open = context.record() == null ? -1 : all.stream().map(HistoryEntry::ref).toList().indexOf(context.record());
-        if (input.flag("changes", false)) return changes(all.subList(Math.max(open, 0), Math.min(Math.max(open, 0) + MOST_VERSIONS, all.size())), fields, limit);
+        if (input.flag("changes", false)) return changes(all.subList(Math.max(open, 0), all.size()), fields, limit);
         // When a saved record is open, those that were saved before it.
         var entries = all.subList(open + 1, all.size());
 
-        var seen = new HashSet<String>();
+        var wanted = distinctBy == null ? entries.subList(0, Math.min(limit, entries.size())) : newestOfEach(entries, distinctBy, limit);
+        boolean isMore = wanted.size() == limit && !wanted.getLast().equals(entries.getLast());
         var rows = new ArrayList<Row>();
-        int kept = 0;
-        for (var entry : entries.subList(0, Math.min(distinctBy == null ? limit : MOST_RECORDS, entries.size()))) {
+        for (var entry : wanted) {
             var plan = plan(entry, fields, group, distinctBy);
             var record = backend(plan).read(plan, entry.demographicNo(), entry.ref())
                     .filter(found -> Collections.disjoint(found.unreadable(), fields)).orElseThrow(FormEarlierOperation::unreadable);
-            if (distinctBy != null) {
-                var value = record.answers().values().get(distinctBy);
-                if (value == null || !value.isRecorded() || !seen.add(value.text().strip())) continue;
-            }
             if (group == null) {
-                rows.add(row(Excerpt.of(record), null, record.answers().values(), fields));
+                rows.add(row(Excerpt.of(record), null, record.answers().values(), fields, isMore));
             } else {
-                record.answers().rows().getOrDefault(group, List.of()).forEach(one -> rows.add(row(Excerpt.of(record), one.key(), one.values(), fields)));
+                record.answers().rows().getOrDefault(group, List.of()).forEach(one -> rows.add(row(Excerpt.of(record), one.key(), one.values(), fields, isMore)));
             }
-            if (++kept == limit) break;
         }
         return rows;
+    }
+
+    /** The newest record of each value of this answer. Records without the answer are none of them. */
+    private List<HistoryEntry> newestOfEach(List<HistoryEntry> entries, String distinctBy, int limit) throws OperationFailure {
+        var newest = new LinkedHashMap<String, HistoryEntry>();
+        var excerpts = new Excerpts(entries, List.of(distinctBy));
+        for (int i = 0; i < entries.size() && newest.size() < limit; i++) {
+            var value = excerpts.next().answers().get(distinctBy);
+            if (value != null && value.isRecorded()) newest.putIfAbsent(value.text().strip(), entries.get(i));
+        }
+        return List.copyOf(newest.values());
     }
 
     /**
@@ -124,23 +140,57 @@ class FormEarlierOperation extends ClinicalOperation {
      * Versions with the same day of creation are one record, because an original form copies that day into every version.
      */
     private List<Row> changes(List<HistoryEntry> entries, List<String> fields, int limit) throws OperationFailure {
-        record Kept(String formId, int chart) { }
-        if (entries.stream().anyMatch(entry -> entry.problem() != null)) throw unreadable();
-        var found = new HashMap<RecordRef, Excerpt>();
-        for (var kept : entries.stream().collect(Collectors.groupingBy(entry -> new Kept(entry.formId(), entry.demographicNo()))).values()) {
-            var plan = plan(kept.getFirst(), fields, null, null);
-            found.putAll(backend(plan).excerpts(plan, kept.getFirst().demographicNo(), kept.stream().map(HistoryEntry::ref).toList(), Set.copyOf(fields)));
-        }
-        if (found.size() != entries.size()) throw unreadable();
-
-        var rows = new ArrayList<Row>();
-        for (int i = 0; i < entries.size() && rows.size() < limit; i++) {
-            var version = found.get(entries.get(i).ref());
-            var before = i + 1 == entries.size() ? null : found.get(entries.get(i + 1).ref());
+        var kept = new ArrayList<Excerpt>();
+        var excerpts = new Excerpts(entries, fields);
+        var version = excerpts.next();
+        for (int i = 0; version != null && kept.size() < limit; i++) {
+            var before = excerpts.next();
             boolean isFirst = before == null || entries.get(i).demographicNo() != entries.get(i + 1).demographicNo() || !Objects.equals(day(version.created()), day(before.created()));
-            if (i == 0 || isFirst || !recorded(version, fields).equals(recorded(before, fields))) rows.add(row(version, null, version.answers(), fields));
+            if (i == 0 || isFirst || !recorded(version, fields).equals(recorded(before, fields))) kept.add(version);
+            version = before;
         }
-        return rows;
+        // What is left has at least the first version, which is always one of the rows.
+        boolean isMore = version != null;
+        return kept.stream().map(one -> row(one, null, one.answers(), fields, isMore)).toList();
+    }
+
+    /** Some answers of these records, one record after the other. A chart can have thousands, and the rows are often full after a few. */
+    private final class Excerpts {
+        private final List<HistoryEntry> entries;
+        private final List<String> fields;
+        private Map<RecordRef, Excerpt> page = Map.of();
+        private int next;
+        private int read;
+
+        private Excerpts(List<HistoryEntry> entries, List<String> fields) {
+            this.entries = entries;
+            this.fields = fields;
+        }
+
+        /** Null after the last record. */
+        private Excerpt next() throws OperationFailure {
+            if (next == entries.size()) return null;
+            if (next == read) {
+                // As many as all before, because a storage can read every row of the patient for each page.
+                read = Math.min(entries.size(), read + Math.max(PAGE, read));
+                page = read(entries.subList(next, read));
+            }
+            // A record that cannot be read fails only when it is reached: rows that are full do not need it.
+            var found = page.get(entries.get(next++).ref());
+            if (found == null) throw unreadable();
+            return found;
+        }
+
+        private Map<RecordRef, Excerpt> read(List<HistoryEntry> wanted) throws OperationFailure {
+            record Kept(String formId, int chart) { }
+            var found = new HashMap<RecordRef, Excerpt>();
+            for (var kept : wanted.stream().filter(entry -> entry.problem() == null && entry.formId() != null)
+                    .collect(Collectors.groupingBy(entry -> new Kept(entry.formId(), entry.demographicNo()))).values()) {
+                var plan = plan(kept.getFirst(), fields, null, null);
+                found.putAll(backend(plan).excerpts(plan, kept.getFirst().demographicNo(), kept.stream().map(HistoryEntry::ref).toList(), Set.copyOf(fields)));
+            }
+            return found;
+        }
     }
 
     private static Map<String, String> recorded(Excerpt version, List<String> fields) {
@@ -173,12 +223,12 @@ class FormEarlierOperation extends ClinicalOperation {
     }
 
     private static OperationFailure unreadable() {
-        return new OperationFailure("An earlier form of this patient cannot be read.");
+        return new OperationFailure("earlierForm");
     }
 
-    private static Row row(Excerpt record, String key, Map<String, Answer> answers, List<String> fields) {
+    private static Row row(Excerpt record, String key, Map<String, Answer> answers, List<String> fields, boolean isMore) {
         var row = new Row().text("id", record.ref().source() + "/" + record.ref().id()).text("row", key).text("author", record.author()).text("origin", record.origin())
-                .put("created", day(record.created())).put("edited", day(record.edited()));
+                .put("created", day(record.created())).put("edited", day(record.edited())).put(MORE, isMore ? true : null);
         for (var field : fields) {
             var answer = answers.get(field);
             if (answer != null && answer.isRecorded()) row.text("answer." + field, answer.text());

@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/fax/core/FaxImporter.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 535,
+    "executableLines": 540,
     "lines": 100.0,
     "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "94105fb27cb5cb3de3422b443a35919827311b0f"
+    "sourceBlob": "5b786d5c160efe73044d0479ad2db6abac34d253"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

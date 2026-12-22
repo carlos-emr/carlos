@@ -3,33 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/schedule/OlisPollingBootstrap.java",
   "kind": "floor",
   "floor": {
-    "lines": 37.5,
-    "instructions": 39.436619718309856,
+    "executableLines": 25,
+    "lines": 44.0,
+    "instructions": 45.88,
     "branches": 12.5,
-    "missedLines": [
-      70,
-      71,
-      72,
-      74,
-      75,
-      76,
-      77,
-      81,
-      82,
-      83,
-      84,
-      85,
-      87,
-      96,
-      101
-    ],
-    "missedBranchLines": [
-      67,
-      71,
-      83
-    ],
-    "executableLines": 24,
-    "sourceBlob": "db156354deae45ac708bf5c7bcfb60225dd35684"
+    "sourceBlob": "32bb21a7f7848500d9e97daa7e1b3b23e31c300b"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

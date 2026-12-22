@@ -97,6 +97,16 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
     }
 
     @Override
+    @org.springframework.transaction.annotation.Transactional(
+            propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<Billing> findForUpdateByAppointmentNo(int apptNo) {
+        return entityManager.createQuery("select x from Billing x where x.appointmentNo = ?1 order by x.id", Billing.class)
+                .setParameter(1, apptNo)
+                .setLockMode(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+                .getResultList();
+    }
+
+    @Override
     public List<Billing> findSet(List<String> list) {
         if (list.size() == 0) {
             return new ArrayList<Billing>();
@@ -512,19 +522,6 @@ public class BillingDaoImpl extends AbstractDaoImpl<Billing> implements BillingD
             return results.get(0).getId();
 
         return null;
-    }
-
-    @Override
-    public List<Object[]> search_bill_generic(int billingNo) {
-        Query query = entityManager.createQuery("select distinct d.lastName, d.firstName, p.lastName, p.firstName, b.id, b.billingDate, b.billingTime, b.status, b.appointmentNo, b.hin"
-                + " from Billing b, Provider p, Appointment a, Demographic d "
-                + "where p.providerNo=a.providerNo and d.demographicNo= b.demographicNo and b.appointmentNo=a.id and b.status <> 'D' and b.id=?1");
-        query.setParameter(1, billingNo);
-
-
-        List<Object[]> results = query.getResultList();
-
-        return results;
     }
 
     @Override

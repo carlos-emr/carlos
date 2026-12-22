@@ -39,7 +39,7 @@ An empty or missing root is a valid installation with no forms. History stays li
 
 ### Handler states
 
-`AVAILABLE`, `MISSING` (nothing installed), `UNREADABLE`, `INVALID` (specification), `UNSUPPORTED` (operation or specification version), `NOT_APPROVED` (digest not in the policy, or an operation, a source, an address or a name not granted), `RELEASE_MISSING` (the record's own release), `REVOKED`, `STORAGE_MISMATCH` (relation or column), `STORAGE_UNAVAILABLE` (database error). Every state has a stable code, a sentence for clinicians without technical content, and a detail for administrators without clinical content.
+`AVAILABLE`, `MISSING` (nothing installed), `UNREADABLE`, `INVALID` (specification), `UNSUPPORTED` (operation or specification version), `NOT_APPROVED` (digest not in the policy, or an operation, a source, an address or a name not granted), `RELEASE_MISSING` (the record's own release), `REVOKED`, `STORAGE_MISMATCH` (relation or column), `STORAGE_UNAVAILABLE` (database error). `WITHHELD` is about no form: see [Lists of saved forms](#lists-of-saved-forms). Every state has a stable code, a sentence for clinicians without technical content, and a detail for administrators without clinical content.
 
 ## Answers
 
@@ -64,9 +64,9 @@ A record is identified by `RecordRef(source, id)`: `source` is the inventory key
 
 A connection that breaks while the database commits leaves the outcome unknown. The answer is then 500 `uncertain`, never "nothing was saved", and the browser repeats the request with the same receipt.
 
-The same receipt with the same content returns the first result; with other content it is `409 conflict`. A user whose editor is gone, for example after signing in again, is told that the save of that receipt was carried out, and the same for an operation that was confirmed outside a save. Drafts use the same patch, are private to the user and never appear in the chart. A form keeps them unless its package says `"autosave": {"mode": "off"}`.
+The same receipt with the same content returns the first result; with other content it is `409 conflict`. A user whose editor is gone, for example after signing in again, is told that the save of that receipt was carried out, and the same for an operation that was confirmed outside a save. After that answer to a save the page shows these words and what was entered later, and saves nothing more. Drafts use the same patch, are private to the user and never appear in the chart. A form keeps them unless its package says `"autosave": {"mode": "off"}`.
 
-A draft is offered at the next opening of the same record by the same user, also after a new sign-in. It has no end date: it stays until its answers are saved, or until the same user discards or replaces it. Nobody else sees it or learns that it exists. A form in which nothing was edited keeps none. With `off` nothing is kept on the server: after the end of a session the answers stand only in the page that is still open.
+A draft is offered at the next opening of the same record by the same user, also after a new sign-in. It has no end date: it stays until its answers are saved, or until the same user discards or replaces it. Nobody else sees it or learns that it exists. A form in which nothing was edited keeps none. When the draft was started from another version of the record or of the form, `draft.isOlder` is `true` and `draft.notice` says so in the language of the page. The page shows this sentence with the offer and removes it with the offer, so it is not one of the `notices`. Only when nothing of the draft fits any more, so that nothing is offered, the sentence is one of them. With `off` nothing is kept on the server: after the end of a session the answers stand only in the page that is still open.
 
 What the clinician was asked and has confirmed is kept with the revision: one row in `native_form_delivery` under the receipt of the save, effect `form:confirmed`. Its result lists the ids of the checks and every stored result that does not belong to the answers beside it, with the reason (`{"outdated": "dose", "state": "FAILED"}`; `DENIED`, `FAILED` or `UNREADABLE`). A later opening, save and print of that record reads it.
 
@@ -100,7 +100,7 @@ A calculation has more rules:
 |---|---|
 | No input of the calculation changed | The stored answer stays, without a word. Opening a record never recalculates it |
 | An input changed | The stored answer stays visible, marked as not recalculated. The save is refused with 422 and an entry in `confirm` whose id is `calculation:<linkId>`. It succeeds when that id is in `accepted`, or when the calculation allows an override and the clinician entered a value or removed the stored one |
-| New record | The answer stays missing, never zero, with the same question |
+| New record, new row of a repeating group | The answer stays missing, never zero, with the same question |
 | An input of the calculation is missing | This is not a failure. The declared empty result applies |
 
 **A stored answer that its question cannot express** (`UNREPRESENTED`, a 7 in a tick box for example) has no value in an expression. For a calculation or a check that is not the same as an empty answer: a score without it would be too low, and would change by itself with the next edit. So a calculation that reads one, directly, through a derived value or through another result, follows the table above, and a check that reads one asks with `unchecked:<check id>`. Removing or replacing the answer counts as a change of the input.
@@ -120,6 +120,12 @@ The opening of a saved record says so in a notice that names the questions and t
 An entry in the chart that is made of such an answer, or whose `when` reads it, is asked about with `effect:<id>`, and the question is named. Confirmed, the answers are saved without the entry. Only where the operation can do without that input, and the input would be empty, the entry is made, and `notices` says which answer is missing in it. A write that a command starts is refused instead, because nothing can be confirmed there.
 
 **A result that the clinician may type over** (`"override": "allowed"`) is stored as the page shows it. The page sends it whenever one of its inputs differs from the opened record, also when it equals the recorded answer and when the clinician removed it, except while it is marked as not recalculated. The server takes what is sent as the answer of the clinician and calculates only what is not sent.
+
+**A new row** gets the results and copies of its group at once, on the page as on the server, also those that are made of nothing in the row: of an answer above the table, of the chart or of constants. No result is stored that the clinician could not see.
+
+**While a save is under way** the clinician can go on. What was entered since counts against the record of that save, on the page as in the next save: an answer whose condition ended meanwhile is cleared, and a copy that began takes its answer, also when both are again as they were at the opening. A value that was typed over a result stays.
+
+**An answer that excludes another one.** When the clinician chooses one of several `choices`, the page takes back the Yes of the others. A recorded Yes becomes a No, any other is again what it was. In a question that does not apply nothing takes its place, because the server accepts no answer there.
 
 **An input that was typed again.** Once the clinician has changed an input of an automatic calculation in this window, the result follows the inputs, also when an input is back at its recorded answer. The page then sends the new result although none of its inputs is in `set`, and does so for a locked calculation as well. The server stores it: a locked one when it is what the calculation gives, one that can be typed over in any case.
 
@@ -152,7 +158,9 @@ A `page` or `offered` prefill is shown but is not part of a save until the clini
 
 A `live` question shows the value of the chart at every opening for editing, in a new record as well as in a saved one, and the save stores it. It needs no prefill beside it.
 
-What an opening shows on top of a saved record never reaches the rows of a repeating group, and a `live` value is no edit. So the compiler refuses a `live` question that an automatic calculation or a copy reads, and a `page` prefill that a calculation or copy in a repeating group reads. Otherwise the record would hold a new value beside the result of the old one, and nobody would be told. A calculation with `"mode": "command"` can read both, and what reads only its result can follow it, because that result stays as it is until somebody asks for a new one.
+What an opening shows on top of a saved record never reaches the rows of a repeating group, and a `live` value is no edit. So the compiler refuses a `live` question that an automatic calculation or a copy reads, and a `page` prefill that any calculation or copy in a repeating group reads. Otherwise the record would hold a new value beside the result of the old one, and nobody would be told. A calculation with `"mode": "command"` can read a `live` question, and outside of repeating groups a `page` prefill too, because its result stays as it is until somebody asks for a new one.
+
+What reads such a result follows the result and not the answers behind it. When one of those answers changes, nothing is calculated again before the command runs, so the calculation that writes who has saved a page still names the one who did. For the same reason it does not wait for a suggestion behind the command, and nobody is asked about it.
 
 A chart value that is longer than its question allows is shortened only if the package says so (`overflow`), or when nobody can edit the question. The page then names the question, also when the value was left out. **A number that stands for a person, a practice or a telephone is never shortened**, because a part of it is the number of somebody else, and neither is a code of a list: [operations.md](operations.md#numbers-and-codes) lists them. The compiler follows such a number through expressions, derived values, questions, rows and variables. It refuses `cut` and `ellipsis` for a prefill that reads one, and a `slice` of it wherever the result is shown, assigned or stored; `part` is for a part that is meant, such as an area code ([expressions](expressions.md)). With `blank` the answer stays empty, the page names the question whose number has to be written by hand, and the paper has no part of it. The same happens to such a number of a `live` question that does not fit, also when the record holds an older one: the older number would stand beside the name of today. A record that holds the shortened text does not differ from the chart. In a copy that nobody can edit, a character that the column cannot hold becomes `?`, and the page names the question; what the clinician types is refused instead.
 
@@ -249,6 +257,28 @@ A column that the package does not name at all is in `answers` under its own nam
 
 A package names a source key. The key of a relation that already exists is its table name, because the migration registers every form table of the site under that name; the inventory refuses a second key for rows that a source already has, and says which key to use. The relation and its identifying columns come from `native_form_source`, are checked against `information_schema`, and only then quoted. A column name from a package is used only if the granted relation has a column with exactly that name.
 
+## Lists of saved forms
+
+The chart column, ChartSpace, the list of forms, the timeline, the history of one form and the REST service read the same history. What it does not show, and whether it says so:
+
+| Not in the list | What the user reads |
+|---|---|
+| Records of a form for which the user lacks the right, and records that only their author may see | Nothing, as in the original pages. Only an operation that uses such records says it: `form.earlier@1`, and with it the growth charts |
+| Records under another number of a merged patient, when that chart is closed to the user | One sentence, without the number and without the name of a form, and only when the user could read them in the open chart. `form.recorded@1` and the opening of the latest record leave them out without a word |
+| Records that could not be read now | A sentence with the name of the form, or without a name when nobody knows which forms are missing |
+| Older relations, while the inventory of the site cannot be read. Nobody knows then which of them are restricted | A sentence |
+| A relation that the site does not have | A sentence when the site registered it, an installed form needs it or somebody asks for it. The administration report names every one |
+| A relation that the inventory has as `suppressed`, while no installed form opens it, and one that it has as `direct`, while the clinic does not have it in its own list of forms | Nothing. The administration report names it |
+| Relations that are neither in the inventory nor in the clinic's list of forms, and rows without a valid patient number | Nothing. CARLOS does not find them |
+
+A record whose package is missing is listed with a warning. Its answers cannot be read until the package is there.
+
+**Order.** Forms are ordered by the day and time of their last change, those without a date last. A wrong clock at that time gives a wrong place. The latest record of a form is found for each number of a merged patient on its own. It is the last revision that was saved; for a user who may see only the own records, and for older records without that information, it is the one with the latest date. The sources are read one after the other, so a form that is saved at that moment can be missing until the list is read again.
+
+**Requisitions.** A form can declare with `badge` that it waits for a report. The chart column (`*name*`) and ChartSpace mark the latest record while no report is linked to it. When this cannot be read, or the user may not read it, they say so in words. No mark means that a report is linked, or that the form does not wait for one. The other lists have no marks. A form that cannot be opened has its warning and no mark.
+
+**Attachments.** A letter, fax or message stores only the number of an attached record and not its form. Therefore the records of only one form of a site can be attached, and two packages that both ask for it are in conflict.
+
 ## HTTP
 
 All routes are extensionless Struts actions in `struts-form.xml`. Reads need `_form` r and `_demographic` r for the patient, saves `_form` w, plus the package's own restrictions. A package with another [`right`](README.md) has that one in the place of `_form`.
@@ -293,7 +323,7 @@ Original addresses are matched by `aliases.paths` before the legacy views and fo
  "chartRefresh": [{"item": "", "label": "", "stored": "", "chart": "", "answer": ["VALUE", ""]}],
  "undisplayed": [{"label": "", "text": "", "group": "answers"}],
  "notices": [{"severity": "info", "text": "", "url": null}],
- "draft": {"set": {}, "rows": {}, "saved": "2026-01-31T09:30:00", "page": "page-1", "isOlder": false}, "messages": {}, "clinic": {"today": "2026-01-31", "now": "2026-01-31T09:30:00-05:00", "timeZone": "America/Toronto"}}
+ "draft": {"set": {}, "rows": {}, "saved": "2026-01-31T09:30:00", "page": "page-1", "isOlder": false, "notice": null}, "messages": {}, "clinic": {"today": "2026-01-31", "now": "2026-01-31T09:30:00-05:00", "timeZone": "America/Toronto"}}
 ```
 
 `behaviour` is the package's behaviour without effects and operation bindings that only the server uses. Of `prefill` it has the constants with which every new record begins (without `when`, and with `"record": "always"`), as `{"item", "value"}`: a button that replaces answers does not count them. An operation has `"writes": true` when it changes the chart: after a lost answer the page cannot say that nothing has changed, and repeats it only with the same receipt. The `unavailable` of every operation is there too: the page shows these words of the package before the reason that the server gives for a refused write, and before that of a read whose request failed as a whole. `denied` lists the writes for which this user lacks a privilege; the page does not offer a button whose command carries one out. Only facts that a browser expression mentions are included. A failed or denied operation has its state and no rows. `record.firstRelease` is the release that saved the first revision of the record, for a new record the release of the package itself. It is `null` for a record that the earlier program began, and the key is absent when the first revision could not be read; then every condition that uses `savedBefore` is unavailable.
@@ -314,18 +344,20 @@ A command that needs a saved record for its link says `saved`: the page then ask
 ```json
 {"record": {}, "token": "next token or null", "then": "stay", "rowKeys": {"group": ["7", "8"]}, "waiting": {"linkId": ""},
  "effects": [{"id": "", "message": "", "state": "done"}, {"id": "", "message": "", "state": "waiting", "on": ["saveExit"], "items": ["linkId"]}],
- "assigned": {"linkId": ["VALUE", "17"]}, "results": {"operation": {"state": "ok", "rows": [], "message": null}},
+ "assigned": {"linkId": ["VALUE", "17"]}, "outdated": [{"item": "linkId", "row": null}], "results": {"operation": {"state": "ok", "rows": [], "message": null}},
  "links": {"name": {"url": "", "width": 800, "height": 600}}, "notices": [],
  "stored": {"values": {"linkId": ["VALUE", "false"]}, "rows": {"group": [{"key": "7", "values": {}}]}}}
 ```
 
-`stored` holds the answers that the record has in another form than they were sent, such as the No that a tick box of an old table holds for an answer that nobody gave. The page goes on with them, so that a check, a calculation and the next save read what the record says. An entry of `effects` has a `message`: what it is called for the clinician, its `label` or its questions. The `id` never appears in a sentence.
+`stored` holds the answers that the record has and the page does not show: one that has another form there than it was sent, such as the No that a tick box of an old table holds for an answer that nobody gave, and one that the server has calculated, copied or cleared although the request does not contain it, also in a row. The page shows them and goes on with them, so that a check, a calculation and the next save read what the record says. An entry of `effects` has a `message`: what it is called for the clinician, its `label` or its questions. The `id` never appears in a sentence.
+
+`outdated` lists every result of the saved record that does not belong to the answers beside it, in the form of the page data and with the stored key of its row. The page marks exactly these as not recalculated: the server can have calculated one that the page could not.
 
 `results` holds the operations that the server has read again because this save has changed what they read. The page puts them in the place of the earlier results, also one that failed, and calculates again what is made of them.
 
 `assigned` holds the answers that effects of this save have assigned, as they are stored now; the page takes them as saved answers. `links` replaces the links of the page: it is what the page would have after opening the saved record, for this user and at this moment. What they need from the chart is what the window has read last; nothing is read again for them. So a step `open` after `submit` can name the record that was just saved.
 
-`rowKeys` holds the complete ordered keys of every repeating group after the save. Refusal: `{"error": {"code": "stale", "message": "", "items": [{"item": "linkId", "message": ""}], "confirm": [{"id": "", "message": ""}]}}` with 400 `invalid`, 403 `denied`, 409 `stale` or `conflict`, 422 `check`, 500 `uncertain`, 503 `unavailable`. The browser repeats a request that got no answer or a status of 500 and above, except 503, with the same receipt. Requests carry the `CSRF-TOKEN` header.
+`rowKeys` holds the complete ordered keys of every repeating group after the save. Refusal: `{"error": {"code": "stale", "message": "", "items": [{"item": "linkId", "message": ""}], "confirm": [{"id": "", "message": ""}]}}` with 400 `invalid`, 403 `denied`, 409 `stale` or `conflict`, 422 `check`, 500 `uncertain`, 503 `unavailable`. The browser repeats a request that got no answer or a status of 500 and above, except 503, with the same receipt. Only an answer that was given after a look at the receipt decides about the first attempt: when the repeat is refused with 403 or 503, or by something that stands before the forms, the request stays unconfirmed and keeps its receipt. Requests carry the `CSRF-TOKEN` header.
 
 ### The window that opened a form
 

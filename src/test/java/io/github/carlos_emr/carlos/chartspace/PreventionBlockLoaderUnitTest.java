@@ -72,10 +72,16 @@ class PreventionBlockLoaderUnitTest {
         final Set<String> due = new java.util.HashSet<>();
         final Set<String> notApplicable = new java.util.HashSet<>();
         boolean unreadable;
+        boolean noWarningTable;
         int recordReads;
 
         @Override
         public Prevention patientPrevention(LoggedInInfo info, int demographicNo) {
+            if (noWarningTable) {
+                var prevention = mock(Prevention.class);
+                when(prevention.getWarningMsgs()).thenReturn(null);
+                return prevention;
+            }
             return new Prevention(String.valueOf(demographicNo));
         }
 
@@ -266,6 +272,28 @@ class PreventionBlockLoaderUnitTest {
                 .containsExactly("MAM", "Td", "Flu");
         assertThat(dto.items().get(1).state()).isEqualTo(State.DUE);
         assertThat(dto.items().get(1).date()).isEqualTo("2010-01-01");
+    }
+
+    @Test
+    void shouldKeepTheRecordedStatus_whenDecisionSupportHasNoWarningTable() {
+        reads.noWarningTable = true;
+        reads.configure("HPV");
+        reads.records.put("HPV", List.of(record("1", 2022, 10, 21)));
+        assertThat(loader.load(info, 2).items().getFirst().state()).isEqualTo(State.UP_TO_DATE);
+    }
+
+    @Test
+    void shouldKeepTheNameAndDateButRequireCatalogueReview_whenTheStoredNameIsAmbiguous() {
+        reads.configure("HPV", "Generic influenza");
+        reads.configured.get(1).put("catalogueUncertain", "true");
+        reads.records.put("Generic influenza", List.of(record("1", 2022, 10, 21)));
+        reads.due.add("Generic influenza");
+
+        var item = loader.load(info, 2).items().getFirst();
+
+        assertThat(item.name()).isEqualTo("Generic influenza");
+        assertThat(item.date()).isEqualTo("2022-10-21");
+        assertThat(item.state()).isEqualTo(State.CATALOGUE_REVIEW);
     }
 
     @Test

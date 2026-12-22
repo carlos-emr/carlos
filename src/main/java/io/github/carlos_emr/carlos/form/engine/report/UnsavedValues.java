@@ -26,19 +26,20 @@ import java.util.Set;
 
 /**
  * Finds what a paper shows without the name of a question although it is made of answers that are not saved: a derived value, the number of
- * rows, the title. Nobody could tell there that the answer is not saved, so the whole paper needs the mark.
+ * rows, the title, a point of a chart. Nobody could tell there that the answer is not saved, so the whole paper needs the mark.
  *
  * @param items questions with an answer that is not saved
  */
 record UnsavedValues(FormPlan plan, Set<String> items) {
     boolean areOn(Located report, List<Located> sheets) {
-        // A plot stands beside the reports, and a document can name one in its text.
-        boolean plots = sheets.stream().anyMatch(sheet -> sheet.has("body") || !sheet.node().findValues("plot").isEmpty());
+        // Plots stand beside the reports.
+        var plots = new Located(plan.reports().plots(), "/plots");
+        List<Located> drawn = sheets.stream().flatMap(sheet -> sheet.node().findValuesAsText("plot").stream()).distinct().map(plots::at).toList();
         return plan.reports().expressions().entrySet().stream().anyMatch(entry -> {
             String place = entry.getKey();
             boolean title = isIn(place, report.at("title")) || isIn(place, report.at("continuation"));
-            boolean used = title || sheets.stream().anyMatch(sheet -> isIn(place, sheet)) || plots && place.startsWith("/plots/");
-            return used && isMadeOf(entry.getValue(), title);
+            boolean nameless = title || drawn.stream().anyMatch(plot -> isIn(place, plot));
+            return (nameless || sheets.stream().anyMatch(sheet -> isIn(place, sheet))) && isMadeOf(entry.getValue(), nameless);
         });
     }
 

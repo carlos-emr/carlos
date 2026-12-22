@@ -19,9 +19,9 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static io.github.carlos_emr.carlos.form.engine.operation.OperationFixture.said;
 import static org.assertj.core.api.Assertions.assertThat;
 
-import io.github.carlos_emr.carlos.form.engine.operation.ResultVersions.Objection;
 import io.github.carlos_emr.carlos.form.engine.operation.ResultVersions.Version;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -41,14 +41,14 @@ import org.junit.jupiter.params.provider.CsvSource;
 class ResultVersionsTest {
     private final Map<String, LocalDateTime> sent = new HashMap<>();
 
-    /** Status, value, number of the report, and the day of February on which it was sent. A dash is an unknown number or day. */
+    /** Status, value, number of the report, the day of February on which it was sent, and perhaps the code of the laboratory. A dash is an unknown number or day. */
     private List<Version> results(String written) {
         var results = new ArrayList<Version>();
         for (var one : written.split(", ")) {
             var parts = one.split(" ");
             var report = parts[2].equals("-") ? null : parts[2];
             if (report != null && !parts[3].equals("-")) sent.put(report, LocalDateTime.of(2026, 2, Integer.parseInt(parts[3]), 9, 30));
-            results.add(new Version(Integer.toString(results.size() + 1), "INR", 1, parts[1], null, ResultStatus.of(parts[0]), report));
+            results.add(new Version(Integer.toString(results.size() + 1), "INR", parts.length > 4 ? parts[4] : null, 1, parts[1], null, ResultStatus.of(parts[0]), report));
         }
         return results;
     }
@@ -74,20 +74,52 @@ class ResultVersionsTest {
             "wrong on an unknown day|F 2.4 500 -, W 2.4 501 5|none|another report marks it as \"wrong\", and it is not clear which one counts",
             "wrong without a number of the report|F 2.4 500 3, W 2.4 - -|none|another report marks it as \"wrong\", and it is not clear which one counts",
             "not obtainable in the same report|F 2.4 500 3, X - 500 3|1|none",
-            "two final ones|F 2.4 500 3, F 3.1 501 5|1 2|none"})
+            "two final ones|F 2.4 500 3, F 3.1 501 5|1 2|none",
+            "corrected, then the same as final|F 2.4 500 3, C 3.1 501 5, F 3.1 502 7|2 3|the laboratory has corrected it to \"3.1\"",
+            "corrected, then wrong, then a new final one|C 3.1 500 3, W - 501 5, F 2.9 502 7|3|a later report has \"2.9\" for the same time",
+            "final, then the same beside one that was not obtainable|F 4.1 500 3, F 4.1 501 5, X - 501 5|1 2|none",
+            "corrected, then the same beside one that was not obtainable|F 4.0 499 2, C 4.1 500 3, C 4.1 501 5, X - 501 5|2 3|the laboratory has corrected it to \"4.1\"",
+            "final, then another beside one that was not obtainable|F 4.1 500 3, F 4.2 501 5, X - 501 5|1 2|none",
+            "final, then another, then corrected|F 4.1 500 3, F 4.2 501 5, C 4.3 502 7|3|the laboratory has corrected it to \"4.3\"",
+            "wrong, then two final ones that differ|F 2.4 500 3, W - 501 5, F 2.9 502 7, F 3.1 503 9|none|a report has \"2.9\" for the same time, and it is not clear which one counts",
+            "corrected, wrong, final, and the corrected one again|C 3.1 500 3, W - 501 5, F 2.9 502 7, C 3.1 503 9|none|a report has \"2.9\" for the same time, and it is not clear which one counts",
+            "beside one that was not obtainable, in an unknown order|F 4.1 500 -, X - 500 -, F 4.1 501 5|1 2|none",
+            "corrected, corrected again and back|C 3.1 500 3, C 2.9 501 5, C 3.1 502 7|none|a report has \"2.9\" for the same time, marked as \"corrected\", and it is not clear which one counts",
+            "final, corrected, corrected again and back|F 2.4 500 3, C 3.1 501 5, C 2.4 502 7, C 3.1 503 9|none|a report has \"3.1\" for the same time, marked as \"corrected\", and it is not clear which one counts",
+            "not clear, then corrected once more|C 3.1 500 3, C 2.9 501 5, C 3.1 502 7, C 2.7 503 9|4|the laboratory has corrected it to \"2.7\"",
+            "not clear, then wrong|C 3.1 500 3, C 2.9 501 5, C 3.1 502 7, W - 503 9|none|the laboratory later marked it as \"wrong\"",
+            "not obtainable, final and again not obtainable|X clotted 500 3, F 5.2 501 6, X clotted 502 9|none|the laboratory later marked it as \"not obtainable\"",
+            "wrong twice, each time after another final one|F 4.1 500 3, W cancelled 501 6, F 2.9 502 9, W cancelled 503 12|none|the laboratory later marked it as \"wrong\"",
+            "not obtainable, then final|X clotted 500 3, F 5.2 501 6|2|none",
+            "preliminary arrives after the final one|F 3.4 500 3, P 2.9 501 2|1|a report has the final result \"3.4\" for the same time",
+            "preliminary, then final|P 2.9 500 2, F 3.4 501 3|2|a report has the final result \"3.4\" for the same time",
+            "preliminary on an unknown day|F 3.4 500 3, C 3.6 501 5, P 2.9 502 -|2|the laboratory has corrected it to \"3.6\"",
+            "preliminary after the corrected one|C 3.6 501 5, P 2.9 502 6|1|a report has the corrected result \"3.6\" for the same time",
+            "preliminary with two final ones|F 3.4 500 3, F 3.6 501 5, P 2.9 502 4|1 2|a report has the final result \"3.4\" for the same time",
+            "preliminary, then wrong|P 2.9 500 2, W - 501 3|none|the laboratory later marked it as \"wrong\"",
+            "final, then wrong, then a new preliminary one|F 3.4 500 3, W - 501 5, P 3.4 502 6|3|the laboratory later marked it as \"wrong\"",
+            "preliminary beside one without a status|P 2.9 500 2, - 3.4 501 3|1 2|none",
+            "two tests of one report|F 5.1 500 3 FAST, C 9.4 500 3 RAND|1 2|none",
+            "two tests of one report, and its correction|F 5.1 500 3 FAST, F 9.0 500 3 RAND, F 5.1 501 5 FAST, C 9.4 501 5 rand|1 3 4|the laboratory has corrected it to \"9.4\"",
+            "another code in another report|F 5.1 500 3 FAST, C 9.4 501 5 RAND|none|a report has \"9.4\" for the same time, marked as \"corrected\", and it is not clear which one counts",
+            "another code and wrong|F 5.1 500 3 FAST, W - 501 5 RAND|1|none",
+            "another code and preliminary|P 5.1 500 3 FAST, F 9.4 501 5 RAND|1 2|none"})
+    @DisplayName("should let the last word of the laboratory count, whatever the order of the rows")
     void shouldLetTheLastWordCount_inTheOrderOfTheReports(String name, String written, String counting, String reason) {
         var results = results(written);
+        var reversed = ResultVersions.objections(results.reversed(), _ -> sent);
+        assertThat(reversed.keySet()).as(name + ", rows the other way round").isEqualTo(ResultVersions.objections(results, _ -> sent).keySet());
 
         var objections = ResultVersions.objections(results, _ -> sent);
 
         assertThat(results.stream().filter(one -> !one.status().isWithdrawn() && !objections.containsKey(one.id())).map(Version::id).collect(Collectors.joining(" ")))
                 .as(name).isEqualTo(Objects.toString(counting, ""));
-        assertThat(objections.entrySet().stream().sorted(Map.Entry.comparingByKey()).map(Map.Entry::getValue).map(Objection::reason).findFirst().orElse(null)).as(name).isEqualTo(reason);
+        assertThat(objections.entrySet().stream().sorted(Map.Entry.comparingByKey()).map(Map.Entry::getValue).map(one -> said(one.reason())).findFirst().orElse(null)).as(name).isEqualTo(reason);
     }
 
     @Test
     void shouldTellBothApart_whenNobodyKnowsWhichOneCounts() {
-        assertThat(ResultVersions.objections(results("F 2.4 500 3, C 3.1 501 -"), _ -> sent)).extractingByKeys("1", "2").extracting(Objection::reason).containsExactly(
+        assertThat(ResultVersions.objections(results("F 2.4 500 3, C 3.1 501 -"), _ -> sent)).extractingByKeys("1", "2").extracting(one -> said(one.reason())).containsExactly(
                 "a report has \"3.1\" for the same time, marked as \"corrected\", and it is not clear which one counts",
                 "a report has \"2.4\" for the same time, and it is not clear which one counts");
     }
@@ -97,8 +129,8 @@ class ResultVersionsTest {
         var wrong = ResultStatus.of("W");
         var last = ResultStatus.of("F");
         var asked = new ArrayList<String>();
-        var results = List.of(new Version("1", "INR", 1, "2.4", null, last, "500"), new Version("2", "INR", 2, "2.4", null, wrong, "501"), new Version("3", "PT", 1, "2.4", null, wrong, "502"),
-                new Version("4", "INR", null, "2.4", null, last, "503"), new Version("5", "INR", null, "2.4", null, wrong, "504"));
+        var results = List.of(new Version("1", "INR", null, 1, "2.4", null, last, "500"), new Version("2", "INR", null, 2, "2.4", null, wrong, "501"),
+                new Version("3", "PT", null, 1, "2.4", null, wrong, "502"), new Version("4", "INR", null, null, "2.4", null, last, "503"), new Version("5", "INR", null, null, "2.4", null, wrong, "504"));
         assertThat(ResultVersions.objections(results, reports -> {
             asked.addAll(reports);
             return Map.of();
@@ -106,20 +138,48 @@ class ResultVersionsTest {
         assertThat(asked).isEmpty();
 
         var more = new ArrayList<>(results);
-        more.add(new Version("6", "INR", 1, null, null, ResultStatus.of("C"), "505"));
+        more.add(new Version("6", "INR", null, 1, null, null, ResultStatus.of("C"), "505"));
         assertThat(ResultVersions.objections(more, reports -> {
             asked.addAll(reports);
             return Map.of("500", LocalDateTime.MIN, "505", LocalDateTime.MAX);
-        })).containsOnlyKeys("1").extractingByKey("1").returns("the laboratory has corrected it", Objection::reason);
+        })).containsOnlyKeys("1").extractingByKey("1").returns("the laboratory has corrected it", one -> said(one.reason()));
         assertThat(asked).containsExactlyInAnyOrder("500", "505");
+    }
+
+    /** Status, value, unit and code of the laboratory, all of one time. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "none", value = {
+            "F 5.1 mmol/L FAST, F 9.4 mmol/L RAND|1 2|a report has \"9.4 mmol/L\" for the same time, and it is not clear which one counts",
+            "F 5.1 mmol/L FAST, C 9.4 mmol/L RAND|1 2|a report has \"9.4 mmol/L\" for the same time, marked as \"corrected\", and it is not clear which one counts",
+            "F 5.1 mmol/L FAST, F 92 mg/dL FAST|1 2|a report has \"92 mg/dL\" for the same time, and it is not clear which one counts",
+            "F 5.1 mmol/L FAST, F 5.1 MMOL/L RAND|none|none",
+            "F 5.1 mmol/L FAST, F 5.2 mmol/L fast|1 2|a report has \"5.2 mmol/L\" for the same time, and it is not clear which one counts",
+            "F 5.1 mmol/L FAST, F 5.1 mmol/L FAST, F 5.2 mmol/L FAST|1 2 3|a report has \"5.2 mmol/L\" for the same time, and it is not clear which one counts",
+            "- 5.1 mmol/L FAST, F 9.4 mmol/L RAND|1 2|a report has \"9.4 mmol/L\" for the same time, and it is not clear which one counts",
+            "P 5.1 mmol/L FAST, F 9.4 mmol/L RAND|1|a report has the final result \"9.4 mmol/L\" for the same time",
+            "P 5.1 mmol/L FAST, P 9.4 mmol/L RAND|1 2|a report has \"9.4 mmol/L\" for the same time, and it is not clear which one counts",
+            "P 5.1 mmol/L FAST, - 9.4 mmol/L RAND, C 9.6 mmol/L OTHER|1 2 3|a report has the corrected result \"9.6 mmol/L\" for the same time"})
+    void shouldNotChoose_betweenSeveralNumbers(String written, String doubtful, String reason) {
+        var results = new ArrayList<Version>();
+        for (var one : written.split(", ")) {
+            var parts = one.split(" ");
+            results.add(new Version(Integer.toString(results.size() + 1), "GLU", parts[3], 1, parts[1], parts[2], ResultStatus.of(parts[0]), "500"));
+        }
+        for (var rows : List.of(results, results.reversed())) {
+            var objections = ResultVersions.choices(rows);
+            assertThat(objections.keySet().stream().sorted().collect(Collectors.joining(" "))).isEqualTo(Objects.toString(doubtful, ""));
+            assertThat(objections.isEmpty() ? null : said(objections.get("1").reason())).isEqualTo(reason);
+        }
+        assertThat(ResultVersions.choices(List.of(new Version("1", "GLU", "FAST", 1, "5.1", null, ResultStatus.of("F"), "500"), new Version("2", "GLU", "RAND", 2, "9.4", null, ResultStatus.of("F"), "500"),
+                new Version("3", "K", "K", 1, "4.1", null, ResultStatus.of("F"), "500"), new Version("4", "GLU", "RAND", null, "9.4", null, ResultStatus.of("F"), "500")))).as("other times, another type and no time").isEmpty();
     }
 
     /** A laboratory can also correct the unit alone. */
     @ParameterizedTest
     @CsvSource(nullValues = "none", value = {"g/L, the laboratory has corrected it to \"2.4 g/L\"", "MMOL/L, none", "none, none"})
     void shouldCompareTheUnit_whereBothReportsNameIt(String unit, String reason) {
-        var results = List.of(new Version("1", "LDL", 1, "2.4", "mmol/L", ResultStatus.of("F"), "500"), new Version("2", "LDL", 1, "2.4", unit, ResultStatus.of("C"), "501"));
+        var results = List.of(new Version("1", "LDL", null, 1, "2.4", "mmol/L", ResultStatus.of("F"), "500"), new Version("2", "LDL", null, 1, "2.4", unit, ResultStatus.of("C"), "501"));
         var objections = ResultVersions.objections(results, _ -> Map.of("500", LocalDateTime.of(2026, 2, 3, 9, 0), "501", LocalDateTime.of(2026, 2, 5, 9, 0)));
-        assertThat(objections.values()).extracting(Objection::reason).isEqualTo(reason == null ? List.of() : List.of(reason));
+        assertThat(objections.values()).extracting(one -> said(one.reason())).isEqualTo(reason == null ? List.of() : List.of(reason));
     }
 }

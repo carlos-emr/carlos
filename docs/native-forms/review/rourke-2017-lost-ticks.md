@@ -1,4 +1,4 @@
-<!-- Copyright (c) 2026 CARLOS Contributors. All Rights Reserved. SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: CC-BY-4.0 -->
 
 # Notice for clinics: Rourke 2017 in CARLOS, stored ticks that disappear
 
@@ -6,9 +6,13 @@
 question. The next save writes that into the record.** There is no message. The page also saves by itself: one typed word is
 enough. A printed record has no ticks at all.
 
-This page is for every clinic that uses the Rourke 2017 form in a published pre-release of CARLOS, from 2026.08.0-alpha1 to
-2026.08.0-beta10. Records that came from OSCAR 19 are concerned too, as soon as somebody opens them in CARLOS. You do not need
-the new forms for it. It is about finding the records. It is not a clinical guideline.
+**Every pre-release from 2026.08.0-alpha1 to 2026.08.0-beta10 has this fault. 2026.08.0-beta11, published on 22 December 2026, has
+the correction. If you use beta10 or an older version, please update to beta11.** The update does not repair visits that were
+already saved again. For these visits this page tells you how to find them and where the right answers are.
+
+This page is for every clinic that uses or has used the Rourke 2017 form in one of the versions with the fault. Records
+that came from OSCAR 19 are concerned too, as soon as somebody opened them in such a version. You do not need the new forms for it. It is
+about finding the records. It is not a clinical guideline.
 
 ## What happens
 
@@ -30,21 +34,32 @@ Run in the original forms of CARLOS (state `d09ece3da`), in British Columbia, wi
 
 | Program | What we know |
 | --- | --- |
-| CARLOS, published pre-releases 2026.08.0-alpha1 to beta10 | The same code, read in each of them. The line `release/2026.08` still had it on 21 December 2026 |
-| CARLOS, development line `main` since 19 December 2026 | Corrected (#7368). No published version has the correction yet |
+| CARLOS, published pre-releases 2026.08.0-alpha1 to beta10 | **They have the fault.** The same code, read in each of them |
+| CARLOS, published pre-release 2026.08.0-beta11 of 22 December 2026 | **It has the correction** (#7368), read |
+| CARLOS, `main` since 19 December and `release/2026.08` since 22 December 2026 | Corrected (#7368, #7462), read |
 | OSCAR 19 (Stable 2026 build 5040) | Not concerned. Run with the same steps: all 233 answers were shown and printed, and a save kept them |
 | OSCAR Pro | Not concerned, read only |
 | Rourke 2020 in CARLOS, state `d09ece3da` | Not concerned. Run in the same way: all 225 answers were kept at every step |
 
-## Until you have a corrected version
+## Until you have updated to 2026.08.0-beta11
 
 * **Do not save an old Rourke 2017 visit again**, and do not type or tick anything in its form. Every key and every ticked box
   counts as a change, and the page then saves by itself. If you open the visit only to look at it and close it again,
   nothing is stored.
 * Do not read “Not Discussed” on the page as an answer, and do not rely on a paper without ticks. The person who
   looks after your server can read the stored answers of a visit with the last part of the query below.
-* Tell the person who looks after your server. A corrected version shows the stored ticks again. It does not repair a visit
-  that was already saved without them.
+* Ask the person who looks after your server for the update. Beta11 shows the stored ticks again.
+
+## What the update does not do
+
+* **It does not repair a visit that was already saved again without its ticks.** The newest version of such a visit still says “Not
+  Discussed”, and beta11 shows that as if somebody had chosen it. Paper that was printed from it, or from any visit before the update,
+  stays without the ticks.
+* The right answers are not lost: an older version of the visit still holds them. How to find these visits, and what to do with them, is
+  below.
+* From alpha19 to beta11, the printed Ontario laboratory requisition 2010 lacks the last digit of the year, month and day of birth
+  ([COR-203](../corrections-for-review.md)). From beta2 to beta11, large boxes on three printed BC forms and the position hazard form have only their first
+  line ([COR-171](../corrections-for-review.md)).
 
 ## How to find the records
 
@@ -66,7 +81,7 @@ the visit has to decide. A version that was saved before your clinic began to us
 records of one patient that were started on the same day are compared as if they were one.
 
 **The older version still holds the right answers.** A save of this form does not delete or change an older version. In a
-corrected version of CARLOS the older version shows its ticks when it is opened from the list of saved versions.
+corrected version of CARLOS, beta11 or later, the older version shows its ticks when it is opened from the list of saved versions.
 
 **Please do not repair the records with a script.** A script cannot know which “Not Discussed” is real, and the newer version may
 have new answers.
@@ -77,7 +92,7 @@ that has lost its ticks is exported without them. We did not run that.
 ## What to do with them
 
 This is not decided by the project. It is question Q-71 in the [review list](../corrections-for-review.md). The proposal there
-is to update first, and then to go through list 1 from the top, to look at the last version with the answers and to enter the
+is to update to beta11 first, and then to go through list 1 from the top, to look at the last version with the answers and to enter the
 lost ones again by hand.
 
 The new form shows what is stored. A “Not Discussed” that came from this fault stays in it until somebody corrects it, and it

@@ -257,6 +257,10 @@ final class BehaviourCompiler {
             var value = check.answer(entry.at("value"), check.place(List.of(question.linkId())), question);
             var calculation = new Calculation(question.linkId(), value, !"command".equals(entry.text("mode", "automatic")), isLocked(entry), entry.text("missing", "clear"));
             if (result.put(question.linkId(), calculation) != null) throw entry.at("item").error(Code.REFERENCE, "\"" + question.linkId() + "\" is calculated twice");
+            // The save would refuse a locked result as soon as an answer behind it is changed after the button.
+            if (!calculation.automatic() && calculation.locked()) {
+                throw entry.at("mode").error(Code.COVERAGE, "needs \"override\" with \"allowed\", because this result can be older than the answers that it is made of");
+            }
             if (!calculation.automatic()) byCommand.add(question.linkId());
             reads(question.linkId(), value);
         });

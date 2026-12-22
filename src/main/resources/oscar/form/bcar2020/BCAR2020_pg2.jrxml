@@ -365,7 +365,8 @@
 			<expression><![CDATA[$P{t_plannedBirthAt36Wks}]]></expression>
 		</element>
 		<element kind="textField" uuid="0f6ef9b7-c323-4269-8a3f-0c709b934fc9" x="308" y="43" width="51" height="13" vTextAlign="Middle" fontSize="8.0" blankWhenNull="true" textAdjust="ScaleFont">
-			<expression><![CDATA[StringUtils.isNotBlank($P{t_plannedBirthReferralHospital}) && StringUtils.length($P{t_plannedBirthReferralHospital}) > 6 ? "See above" : $P{t_plannedBirthReferralHospital}]]></expression>
+			<!-- An earlier version of the page wrote a missing setting as the word "null" into the record. -->
+			<expression><![CDATA["null".equals($P{t_plannedBirthReferralHospital}) ? null : StringUtils.isNotBlank($P{t_plannedBirthReferralHospital}) && StringUtils.length($P{t_plannedBirthReferralHospital}) > 6 ? "See above" : $P{t_plannedBirthReferralHospital}]]></expression>
 		</element>
 		<!-- The printed box is 51 points wide. Six wide letters fit at 8 pt. Longer names use the
 		     blank area to the right of the section title, above the patient header at y=30. -->

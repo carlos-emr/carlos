@@ -1,5 +1,5 @@
 {
-  "comment": "What an edit does to the answers, in the browser (scripts/native-form-model.test.js) and on the server (AnswerCasesUnitTest). 'stored' is the record that is opened, none for a new one. 'edits' are the entries of the clinician in their order. 'sent' is what the browser saves, 'answers' is what is stored, 'locked' are the questions that a rule closes, 'refused' are the questions that prevent the save, 'asks' the ids that the clinician is asked to confirm at the save. A stored answer that its question cannot express is written as in the page data, for example [\"UNREPRESENTED\", \"7\"]. 'saves' are forms that are saved several times in one window: each step has its entries, the submission ('save' without a name), the questions that refuse it and the ids that the clinician is asked to confirm; a step that nothing refuses is saved. 'unavailable' names operations whose read failed, 'storedRows' the rows of the opened record, whose keys are 1, 2 and so on, and 'stores' what the record holds for a question that nobody answered. An entry with the id of a group names a row by its key. 'shown' is what the page and the record hold after a step was saved, null for no answer. 'suggestions' are forms that are saved once while 'page' is open: 'initial' is what the form shows at the opening beside the record, 'waiting' the page with which a suggestion is saved ('' for one that is only offered), 'accepted' are suggestions that the clinician takes over as they are, an entry with the id of a group gives the rows that are added, and 'left' names in alphabetical order what the save leaves out. A step can name 'rows', all rows of a group in their order afterwards ('new-1' is an added one), and 'lookups': what the page asks an operation before the edits, with the dose that it 'gives' (none: it fails) and whether the result counts as 'renewed', which the server says in its reply. 'renewed' names what the server reads again after the save of a step, because an effect of that save has changed it; without a dose that read fails.",
+  "comment": "What an edit does to the answers, in the browser (scripts/native-form-model.test.js) and on the server (AnswerCasesUnitTest). 'stored' is the record that is opened, none for a new one. 'edits' are the entries of the clinician in their order. 'sent' is what the browser saves, 'answers' is what is stored, 'locked' are the questions that a rule closes, 'refused' are the questions that prevent the save, 'asks' the ids that the clinician is asked to confirm at the save. A stored answer that its question cannot express is written as in the page data, for example [\"UNREPRESENTED\", \"7\"]. 'saves' are forms that are saved several times in one window: each step has its entries, the submission ('save' without a name), the questions that refuse it and the ids that the clinician is asked to confirm; a step that nothing refuses is saved. 'unavailable' names operations whose read failed, 'storedRows' the rows of the opened record, whose keys are 1, 2 and so on, and 'stores' what the record holds for a question that nobody answered. An entry with the id of a group names a row by its key. 'shown' is what the page and the record hold after a step was saved, null for no answer. 'suggestions' are forms that are saved once while 'page' is open: 'initial' is what the form shows at the opening beside the record, 'waiting' the page with which a suggestion is saved ('' for one that is only offered), 'accepted' are suggestions that the clinician takes over as they are, an entry with the id of a group gives the rows that are added, and 'left' names in alphabetical order what the save leaves out. A step can name 'rows', all rows of a group in their order afterwards ('new-1' is an added one), and 'lookups': what the page asks an operation before the edits, with the dose that it 'gives' (none: it fails) and whether the result counts as 'renewed', which the server says in its reply. 'renewed' names what the server reads again after the save of a step, because an effect of that save has changed it; without a dose that read fails. A case can have 'calculated', the results that the clinician asks for after the edits, and 'kept', those of them that a rule has locked, so that the page says that they stay. 'pageOnly' is a case in which only the page can know what follows: the server takes back no answer of a choice and presses no button, so the entries alone give something else. A step can have 'sent', what the page sends then ('set' and 'rows', nothing where one is not named); the server gets that and, in another window, the entries alone, and has to store the same. 'during' are entries that are made while the save of the step is under way, so that the next one sends them.",
   "cases": [
     {
       "name": "a length counts characters, also those outside the basic plane",
@@ -95,6 +95,49 @@
       "edits": [{"yes": "true"}],
       "sent": {"no": false},
       "answers": {"yes": "true", "no": "false"}
+    },
+    {
+      "name": "a Yes in a question that does not apply is taken away, not made a No, when an answer that excludes it is chosen",
+      "items": [{"id": "has", "type": "boolean"}, {"id": "left", "type": "boolean"}, {"id": "right", "type": "boolean"}],
+      "behaviour": {"choices": [{"members": ["left", "right"]}], "dependencies": [{"items": ["right"], "when": {"item": "has"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"has": "false", "right": "true"},
+      "edits": [{"left": "true"}],
+      "sent": {"left": true, "right": null},
+      "answers": {"has": "false", "left": "true"},
+      "pageOnly": true
+    },
+    {
+      "name": "it becomes a No where the rule leaves the answer alone",
+      "items": [{"id": "has", "type": "boolean"}, {"id": "left", "type": "boolean"}, {"id": "right", "type": "boolean"}],
+      "behaviour": {"choices": [{"members": ["left", "right"]}], "dependencies": [{"items": ["right"], "when": {"item": "has"}, "effect": "show"}]},
+      "stored": {"has": "false", "right": "true"},
+      "edits": [{"left": "true"}],
+      "sent": {"left": true, "right": false},
+      "answers": {"has": "false", "left": "true", "right": "false"},
+      "pageOnly": true
+    },
+    {
+      "name": "a button calculates a result that no rule locks",
+      "items": [{"id": "weight", "type": "decimal"}, {"id": "done", "type": "boolean"}, {"id": "dose", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "dose", "mode": "command", "override": "allowed", "value": {"mul": [{"item": "weight"}, 10]}}], "dependencies": [{"items": ["dose"], "when": {"item": "done"}, "effect": "lock"}]},
+      "stored": {"weight": "3", "dose": "30"},
+      "edits": [{"weight": "4"}],
+      "calculated": ["dose"],
+      "sent": {"weight": "4", "dose": "40"},
+      "answers": {"weight": "4", "dose": "40"},
+      "pageOnly": true
+    },
+    {
+      "name": "it leaves a result alone that a rule locks",
+      "items": [{"id": "weight", "type": "decimal"}, {"id": "done", "type": "boolean"}, {"id": "dose", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "dose", "mode": "command", "override": "allowed", "value": {"mul": [{"item": "weight"}, 10]}}], "dependencies": [{"items": ["dose"], "when": {"item": "done"}, "effect": "lock"}]},
+      "stored": {"weight": "3", "done": "true", "dose": "30"},
+      "edits": [{"weight": "4"}],
+      "calculated": ["dose"],
+      "kept": ["dose"],
+      "sent": {"weight": "4"},
+      "answers": {"weight": "4", "done": "true", "dose": "30"},
+      "locked": ["dose"]
     },
     {
       "name": "an answer that no longer applies is cleared, and what is copied from it follows",
@@ -344,6 +387,37 @@
       "locked": ["smoker", "total"]
     },
     {
+      "name": "a result does not follow the answers behind one that waits for a command, because that one stays as it is",
+      "items": [{"id": "weight", "type": "decimal"}, {"id": "score", "type": "decimal"}, {"id": "total", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "score", "mode": "command", "override": "allowed", "value": {"add": [{"item": "weight"}, 1]}}, {"item": "total", "value": {"mul": [{"item": "score"}, 2]}}]},
+      "stored": {"weight": "50", "score": "7", "total": "9"},
+      "edits": [{"weight": "60"}],
+      "sent": {"weight": "60"},
+      "answers": {"weight": "60", "score": "7", "total": "9"},
+      "locked": ["total"]
+    },
+    {
+      "name": "it follows that one itself",
+      "items": [{"id": "weight", "type": "decimal"}, {"id": "score", "type": "decimal"}, {"id": "total", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "score", "mode": "command", "override": "allowed", "value": {"add": [{"item": "weight"}, 1]}}, {"item": "total", "value": {"mul": [{"item": "score"}, 2]}}]},
+      "stored": {"weight": "50", "score": "7", "total": "9"},
+      "edits": [{"score": "8"}],
+      "sent": {"score": "8", "total": "16"},
+      "answers": {"weight": "50", "score": "8", "total": "16"},
+      "locked": ["total"]
+    },
+    {
+      "name": "a result does not follow them through a copy either",
+      "items": [{"id": "weight", "type": "decimal"}, {"id": "score", "type": "decimal"}, {"id": "again", "type": "decimal"}, {"id": "total", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "score", "mode": "command", "override": "allowed", "value": {"add": [{"item": "weight"}, 1]}}, {"item": "total", "value": {"mul": [{"item": "again"}, 2]}}],
+        "copies": [{"from": "score", "to": "again"}]},
+      "stored": {"weight": "50", "score": "7", "again": "7", "total": "9"},
+      "edits": [{"weight": "60"}],
+      "sent": {"weight": "60"},
+      "answers": {"weight": "60", "score": "7", "again": "7", "total": "9"},
+      "locked": ["again", "total"]
+    },
+    {
       "name": "a stored mean goes when one of its measurements is entered and there is still no mean",
       "items": [{"id": "dom1", "type": "string"}, {"id": "dom2", "type": "string"}, {"id": "dom3", "type": "string"}, {"id": "average", "type": "string", "maxLength": 5}],
       "behaviour": {"derived": {"mean": {"type": "decimal", "value": {"if": [{"ge": [{"count": {"items": ["dom1", "dom2", "dom3"]}}, 3]}, {"mean": {"items": ["dom1", "dom2", "dom3"]}}, null]}}}, "calculations": [{"item": "average", "value": {"text": {"round": [{"derived": "mean"}, 2]}}, "missing": "blank"}]},
@@ -452,6 +526,104 @@
       "sent": {"weight": "4", "typed": "8.0"},
       "answers": {"weight": "4", "double": "8.0", "typed": "8.0"},
       "locked": ["double"]
+    },
+    {
+      "name": "each line break of an answer of one line becomes one blank, and nothing else changes",
+      "items": [{"id": "a", "type": "text"}, {"id": "b", "type": "text"}, {"id": "c", "type": "text"}, {"id": "d", "type": "text"}, {"id": "e", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}, "b": {"newline": "blank"}, "c": {"newline": "blank"}, "d": {"newline": "blank"}, "e": {"newline": "blank"}},
+      "edits": [{"a": "a\r\nb"}, {"b": "a\n\nb"}, {"c": "a\n"}, {"d": "a\rb"}, {"e": " a \r\n\t b "}],
+      "sent": {"a": "a b", "b": "a  b", "c": "a ", "d": "a b", "e": " a  \t b "},
+      "answers": {"a": "a b", "b": "a  b", "c": "a ", "d": "a b", "e": " a  \t b "}
+    },
+    {
+      "name": "a short text can be of one line as well",
+      "items": [{"id": "a", "type": "string"}],
+      "controls": {"a": {"control": "textarea", "newline": "blank"}},
+      "edits": [{"a": "FAKE\r\none"}],
+      "sent": {"a": "FAKE one"},
+      "answers": {"a": "FAKE one"}
+    },
+    {
+      "name": "the length of an answer of one line counts the blank, not the two characters of its line break",
+      "items": [{"id": "a", "type": "text", "maxLength": 160}],
+      "controls": {"a": {"newline": "blank"}},
+      "edits": [{"a": "FAKE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}],
+      "sent": {"a": "FAKE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"},
+      "answers": {"a": "FAKE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}
+    },
+    {
+      "name": "one character more than the length is refused in an answer of one line",
+      "items": [{"id": "a", "type": "text", "maxLength": 160}],
+      "controls": {"a": {"newline": "blank"}},
+      "edits": [{"a": "FAKE xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"}],
+      "refused": ["a"]
+    },
+    {
+      "name": "a recorded answer keeps its line breaks while nobody edits it",
+      "items": [{"id": "a", "type": "text"}, {"id": "again", "type": "text"}, {"id": "b", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}, "again": {"newline": "blank"}},
+      "stored": {"a": "a\r\nb", "again": "c\n\nd"},
+      "edits": [{"b": "FAKE\none"}, {"again": "c\n\nd"}],
+      "sent": {"b": "FAKE\none"},
+      "answers": {"a": "a\r\nb", "again": "c\n\nd", "b": "FAKE\none"}
+    },
+    {
+      "name": "a recorded answer becomes one line as a whole when a letter is added",
+      "items": [{"id": "a", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}},
+      "stored": {"a": "a\r\nb\r\n"},
+      "edits": [{"a": "a\r\nbc\r\n"}],
+      "sent": {"a": "a bc "},
+      "answers": {"a": "a bc "}
+    },
+    {
+      "name": "a recorded answer without its line breaks is another answer",
+      "items": [{"id": "a", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}},
+      "stored": {"a": "a\r\nb"},
+      "edits": [{"a": "a b"}],
+      "sent": {"a": "a b"},
+      "answers": {"a": "a b"}
+    },
+    {
+      "name": "a recorded answer of one line that is typed with a line break is no edit",
+      "items": [{"id": "a", "type": "text"}, {"id": "b", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}},
+      "stored": {"a": "a b"},
+      "edits": [{"a": "a\nb"}, {"b": "FAKE"}],
+      "sent": {"b": "FAKE"},
+      "answers": {"a": "a b", "b": "FAKE"}
+    },
+    {
+      "name": "a copy and a result into an answer of one line have no line break, and what reads the answer finds the blank",
+      "items": [{"id": "note", "type": "text"}, {"id": "copy", "type": "text"}, {"id": "result", "type": "text"}, {"id": "size", "type": "decimal"}, {"id": "typed", "type": "decimal"}],
+      "controls": {"copy": {"newline": "blank"}, "result": {"newline": "blank"}},
+      "behaviour": {"copies": [{"from": "note", "to": "copy"}], "calculations": [{"item": "result", "value": {"concat": ["FAKE\n", {"item": "note"}]}}, {"item": "size", "value": {"length": {"item": "copy"}}}, {"item": "typed", "value": {"length": {"item": "note"}}}]},
+      "edits": [{"note": "a\r\nb"}],
+      "sent": {"note": "a\r\nb", "copy": "a b", "result": "FAKE a b", "size": "3", "typed": "4"},
+      "answers": {"note": "a\r\nb", "copy": "a b", "result": "FAKE a b", "size": "3", "typed": "4"},
+      "locked": ["copy", "result", "size", "typed"]
+    },
+    {
+      "name": "recorded lines that a copy and a result give again with another kind of line break stay as they are",
+      "items": [{"id": "note", "type": "text"}, {"id": "copy", "type": "text"}, {"id": "result", "type": "text"}],
+      "controls": {"copy": {"newline": "blank"}, "result": {"newline": "blank"}},
+      "behaviour": {"copies": [{"from": "note", "to": "copy"}], "calculations": [{"item": "result", "value": {"item": "note"}}]},
+      "stored": {"note": "FAKE", "copy": "a\r\nb", "result": "a\r\nb"},
+      "edits": [{"note": "a\nb"}],
+      "sent": {"note": "a\nb"},
+      "answers": {"note": "a\nb", "copy": "a\r\nb", "result": "a\r\nb"},
+      "locked": ["copy", "result"]
+    },
+    {
+      "name": "a recorded answer comes back with its line breaks when its question applies again",
+      "items": [{"id": "use", "type": "boolean"}, {"id": "a", "type": "text"}, {"id": "b", "type": "text"}],
+      "controls": {"a": {"newline": "blank"}},
+      "behaviour": {"dependencies": [{"items": ["a"], "when": {"item": "use"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"use": "true", "a": "a\r\nb"},
+      "edits": [{"use": "false"}, {"use": "true"}, {"b": "FAKE"}],
+      "sent": {"b": "FAKE"},
+      "answers": {"use": "true", "a": "a\r\nb", "b": "FAKE"}
     }
   ],
   "saves": [
@@ -460,6 +632,69 @@
       "pages": [{"items": [{"id": "x", "type": "decimal"}, {"id": "y", "type": "string"}]}],
       "behaviour": {"checks": [{"id": "high", "items": ["x"], "valid": {"le": [{"item": "x"}, 10]}, "on": ["complete"], "message": "FAKE too high"}]},
       "steps": [{"edits": {"x": "12"}}, {"edits": {"y": "FAKE"}}, {"submission": "saveExit", "refused": ["x"]}, {"edits": {"x": "9"}, "submission": "saveExit"}]
+    },
+    {
+      "name": "a new row gets all its results and copies at once, also those that nothing in the row is read for",
+      "pages": [{"items": [{"id": "weight", "type": "decimal"}, {"id": "who", "type": "string"},
+        {"id": "drugs", "type": "group", "max": 3, "items": [{"id": "drug", "type": "string"}, {"id": "dose", "type": "decimal"}, {"id": "typed", "type": "decimal"}, {"id": "times", "type": "decimal"}, {"id": "day", "type": "decimal"}, {"id": "by", "type": "string"}]}]}],
+      "behaviour": {"derived": {"double": {"type": "decimal", "value": {"mul": [{"item": "weight"}, 2]}}},
+        "calculations": [{"item": "dose", "value": {"derived": "double"}}, {"item": "typed", "value": {"add": [{"item": "weight"}, 1]}, "override": "allowed"}, {"item": "times", "value": {"add": [1, 1]}}, {"item": "day", "value": {"mul": [{"item": "dose"}, {"item": "times"}]}}],
+        "copies": [{"from": "who", "to": "by"}]},
+      "stored": {"weight": "70", "who": "FAKE name"},
+      "storedRows": {"drugs": [{"drug": "FAKE old", "dose": "99", "by": "FAKE other"}]},
+      "steps": [{"rows": {"drugs": ["1", "new-1"]}, "edits": {"drugs": {"new-1": {"drug": "FAKE"}}},
+        "sent": {"rows": {"drugs": [{"key": "1", "set": {}}, {"key": "new-1", "set": {"drug": "FAKE", "dose": "140", "typed": "71", "times": "2", "day": "280", "by": "FAKE name"}}]}},
+        "shown": {"drugs": {"1": {"drug": "FAKE old", "dose": "99", "by": "FAKE other"}, "2": {"drug": "FAKE", "dose": "140", "typed": "71", "times": "2", "day": "280", "by": "FAKE name"}}}}]
+    },
+    {
+      "name": "what the next save clears goes from the page as well when its condition was ended while a save was under way",
+      "pages": [{"items": [{"id": "bleeding", "type": "boolean"}, {"id": "week", "type": "string"}, {"id": "note", "type": "string"}]}],
+      "behaviour": {"dependencies": [{"items": ["week"], "when": {"item": "bleeding"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"week": "FAKE week 9"},
+      "steps": [{"edits": {"bleeding": "true"}, "sent": {"set": {"bleeding": true}}, "during": {"bleeding": null}},
+        {"edits": {"note": "FAKE"}, "sent": {"set": {"bleeding": null, "week": null, "note": "FAKE"}}, "shown": {"bleeding": null, "week": null, "note": "FAKE"}}]
+    },
+    {
+      "name": "the same when the condition reads a derived value",
+      "pages": [{"items": [{"id": "bleeding", "type": "boolean"}, {"id": "week", "type": "string"}, {"id": "note", "type": "string"}]}],
+      "behaviour": {"derived": {"bled": {"type": "boolean", "value": {"item": "bleeding"}}}, "dependencies": [{"items": ["week"], "when": {"derived": "bled"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"week": "FAKE week 9"},
+      "steps": [{"edits": {"bleeding": "true"}, "during": {"bleeding": null}},
+        {"edits": {"note": "FAKE"}, "sent": {"set": {"bleeding": null, "week": null, "note": "FAKE"}}, "shown": {"week": null}}]
+    },
+    {
+      "name": "what the next save copies is on the page as well when its condition began while a save was under way",
+      "pages": [{"items": [{"id": "same", "type": "boolean"}, {"id": "partner", "type": "string"}, {"id": "father", "type": "string"}, {"id": "note", "type": "string"}]}],
+      "behaviour": {"copies": [{"from": "partner", "to": "father", "when": {"item": "same"}}]},
+      "stored": {"same": "true", "partner": "FAKE Robert", "father": "FAKE Bob"},
+      "steps": [{"edits": {"same": "false"}, "sent": {"set": {"same": false}}, "during": {"same": "true"}},
+        {"edits": {"note": "FAKE"}, "sent": {"set": {"same": true, "father": "FAKE Robert", "note": "FAKE"}}, "shown": {"same": "true", "father": "FAKE Robert"}}]
+    },
+    {
+      "name": "a locked result that is kept without its input is the one of the last save, also when the input went while that was under way",
+      "pages": [{"items": [{"id": "weight", "type": "decimal"}, {"id": "dose", "type": "decimal"}, {"id": "note", "type": "string"}]}],
+      "behaviour": {"calculations": [{"item": "dose", "value": {"mul": [{"item": "weight"}, 10]}, "missing": "keep"}]},
+      "stored": {"weight": "1", "dose": "10"},
+      "steps": [{"edits": {"weight": "2"}, "sent": {"set": {"weight": "2", "dose": "20"}}, "during": {"weight": null}},
+        {"edits": {"note": "FAKE"}, "sent": {"set": {"weight": null, "note": "FAKE"}}, "shown": {"weight": null, "dose": "20"}}]
+    },
+    {
+      "name": "a value that was typed over a result while a save was under way stays",
+      "pages": [{"items": [{"id": "weight", "type": "decimal"}, {"id": "dose", "type": "decimal"}, {"id": "use", "type": "boolean"}, {"id": "note", "type": "string"}]}],
+      "behaviour": {"calculations": [{"item": "dose", "value": {"mul": [{"item": "weight"}, 10]}, "override": "allowed"}], "dependencies": [{"items": ["note"], "when": {"item": "use"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"weight": "1", "dose": "10"},
+      "steps": [{"edits": {"weight": "2"}, "during": {"use": "true", "weight": "3", "dose": "25"}},
+        {"edits": {"note": "FAKE"}, "sent": {"set": {"use": true, "weight": "3", "dose": "25", "note": "FAKE"}}, "shown": {"weight": "3", "dose": "25", "note": "FAKE"}}]
+    },
+    {
+      "name": "a value that is typed in the place of a result that cannot be calculated ends a condition like any other answer",
+      "pages": [{"items": [{"id": "weight", "type": "decimal"}, {"id": "score", "type": "decimal"}, {"id": "advice", "type": "string"}]}],
+      "behaviour": {"operations": {"allergies": {"operation": "fake.allergies@1", "load": "open"}},
+        "calculations": [{"item": "score", "value": {"add": [{"item": "weight"}, {"countRows": {"result": "allergies"}}]}, "override": "allowed"}],
+        "dependencies": [{"items": ["advice"], "when": {"gt": [{"item": "score"}, 5]}, "effect": "show", "otherwise": "clear"}]},
+      "unavailable": ["allergies"],
+      "stored": {"weight": "5", "score": "7", "advice": "FAKE advice"},
+      "steps": [{"edits": {"weight": "1", "score": "3"}, "shown": {"score": "3", "advice": null}}]
     },
     {
       "name": "an old answer never prevents a save",
@@ -705,6 +940,14 @@
       "steps": [{"edits": {"word": "FAKE"}, "shown": {"total": "99"}}, {"edits": {"visits": {"1": {"count": "3", "price": "2"}}}, "shown": {"total": "10"}}]
     },
     {
+      "name": "a total does not follow the answers of each row behind results that wait for a command",
+      "pages": [{"items": [{"id": "list", "type": "group", "items": [{"id": "a", "type": "decimal"}, {"id": "half", "type": "decimal"}]}, {"id": "total", "type": "decimal"}]}],
+      "behaviour": {"calculations": [{"item": "half", "mode": "command", "override": "allowed", "value": {"div": [{"item": "a"}, 2]}}, {"item": "total", "value": {"sumOf": [{"column": "half"}]}}]},
+      "stored": {"total": "9"},
+      "storedRows": {"list": [{"a": "2", "half": "1"}, {"a": "4", "half": "2"}]},
+      "steps": [{"edits": {"list": {"1": {"a": "8"}}}, "shown": {"total": "9", "list": {"1": {"a": "8", "half": "1"}}}}, {"edits": {"list": {"1": {"half": "4"}}}, "shown": {"total": "6"}}]
+    },
+    {
       "name": "a share of a row follows the same question of every other row",
       "pages": [{"items": [{"id": "visits", "type": "group", "items": [{"id": "count", "type": "decimal"}, {"id": "share", "type": "decimal", "readOnly": true}]}]}],
       "stored": {},
@@ -894,6 +1137,28 @@
       "page": "first",
       "edits": [{"name": "FAKE"}],
       "left": ["dose", "note", "twice"]
+    },
+    {
+      "name": "a result does not wait for a suggestion behind one that waits for a command",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}, {"id": "note", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "score", "type": "string"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}],
+        "calculations": [{"item": "score", "mode": "command", "override": "allowed", "value": {"item": "date"}}, {"item": "note", "value": {"if": [{"answered": {"item": "score"}}, "FAKE scored", "FAKE open"]}}]},
+      "initial": {"date": "FAKE day", "note": "FAKE open"},
+      "waiting": {"date": "second"},
+      "page": "first",
+      "edits": [{"name": "FAKE"}],
+      "left": ["date"]
+    },
+    {
+      "name": "one that waits for a command does not wait for the suggestion either, when the form has filled it in",
+      "pages": [{"id": "first", "items": [{"id": "name", "type": "string"}, {"id": "note", "type": "string"}]}, {"id": "second", "items": [{"id": "date", "type": "string"}, {"id": "score", "type": "string"}, {"id": "again", "type": "string"}]}],
+      "behaviour": {"prefill": [{"item": "date", "value": "FAKE day", "record": "page"}, {"item": "score", "value": "FAKE 5", "record": "always"}], "copies": [{"from": "score", "to": "again"}],
+        "calculations": [{"item": "score", "mode": "command", "override": "allowed", "value": {"item": "date"}}, {"item": "note", "value": {"concat": [{"item": "score"}, " points"]}}]},
+      "initial": {"date": "FAKE day", "score": "FAKE 5", "again": "FAKE 5", "note": "FAKE 5 points"},
+      "waiting": {"date": "second"},
+      "page": "first",
+      "edits": [{"name": "FAKE"}],
+      "left": ["date"]
     },
     {
       "name": "what the form enters by itself releases nothing",

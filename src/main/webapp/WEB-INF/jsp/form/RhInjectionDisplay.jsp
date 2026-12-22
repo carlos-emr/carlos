@@ -101,8 +101,14 @@
     </legend>
     <%if ("1".equals(refused)) { %> <fmt:message key="form.rhInjectionDisplay.refused"/> <button
         type="button" class="rh-injection-delete"
-        onclick="deleteInjection('<%= SafeEncode.forJavaScriptAttribute(preventionId) %>', '<%= SafeEncode.forJavaScriptAttribute((String) hdata.get("preventionDate")) %>')"><fmt:message key="form.rhInjectionDisplay.delete"/></button> <%} else {%> <fmt:message key="form.rhInjectionDisplay.given"/>
-    <fmt:message key="form.rhInjectionDisplay.by"/> <%= SafeEncode.forHtmlContent(ProviderData.getProviderName((String) hdata.get("provider_no"))) %>
+        onclick="deleteInjection('<%= SafeEncode.forJavaScriptAttribute(preventionId) %>', '<%= SafeEncode.forJavaScriptAttribute((String) hdata.get("preventionDate")) %>')"><fmt:message key="form.rhInjectionDisplay.delete"/></button> <%} else {
+        // Only an entry that says so is a given injection. Beside any other state the name is just the provider of the entry.
+        if ("0".equals(refused)) {%> <fmt:message key="form.rhInjectionDisplay.given"/>
+    <fmt:message key="form.rhInjectionDisplay.by"/><%} else {
+        if ("2".equals(refused)) {%> <strong><fmt:message key="oscarprevention.addpreventiondata.ineligible"/></strong><%}
+        else if ("3".equals(refused)) {%> <strong><fmt:message key="oscarprevention.addpreventiondata.completedexternally"/></strong><%}
+        else {%> <strong><fmt:message key="prevention.statusUnknown"/></strong><%}%>
+    <fmt:message key="oscarprevention.addpreventiondata.provider"/><%}%> <%= SafeEncode.forHtmlContent(ProviderData.getProviderName((String) hdata.get("provider_no"))) %>
     <fmt:message key="form.rhInjectionDisplay.location"/> <%= SafeEncode.forHtmlContent(hextended.get("location")) %> <fmt:message key="form.rhInjectionDisplay.lotNumber"/> <%= SafeEncode.forHtmlContent(hextended.get("lot")) %>
     <fmt:message key="form.rhInjectionDisplay.productNumber"/> <%= SafeEncode.forHtmlContent(hextended.get("product")) %> <fmt:message key="form.rhInjectionDisplay.dosage"/> <%= SafeEncode.forHtmlContent(hextended.get("dosage")) %>
     <button type="button" class="rh-injection-delete"

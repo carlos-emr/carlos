@@ -550,7 +550,7 @@ public class BillingOnFormViewModelAssembler {
             String v = request.getParameter(name);
             if (v != null) echoes.put(name, v);
         }
-        // Service-code grid (FIELD_SERVICE_NUM = 12 inputs).
+        // Service-code grid (FIELD_SERVICE_NUM rows, twelve).
         for (int i = 0; i < io.github.carlos_emr.carlos.billings.ca.on.support.BillingOnConstants.FIELD_SERVICE_NUM; i++) {
             for (String prefix : new String[]{"serviceCode", "serviceUnit", "serviceAt"}) {
                 String name = prefix + i;
@@ -769,19 +769,6 @@ public class BillingOnFormViewModelAssembler {
 
     private static String nullToEmpty(String s) {
         return s == null ? "" : s;
-    }
-
-    /** OWASP-style HTML body escape for the pre-rendered multisite-provider
-     *  HTML strings. Defers to {@link io.github.carlos_emr.carlos.utility.SafeEncode}
-     *  so the rules match the JSP's {@code <carlos:encode>} tag. */
-    private static String escapeForHtml(String s) {
-        return io.github.carlos_emr.carlos.utility.SafeEncode.forHtml(s);
-    }
-
-    /** OWASP-style HTML attribute escape for the {@code <option value='...'>}
-     *  attribute the multisite-provider HTML emits. */
-    private static String escapeForHtmlAttr(String s) {
-        return io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(s);
     }
 
     private static String firstNonNull(String primary, String fallback) {

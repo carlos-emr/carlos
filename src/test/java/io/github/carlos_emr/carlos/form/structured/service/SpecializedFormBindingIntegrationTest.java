@@ -129,6 +129,8 @@ class SpecializedFormBindingIntegrationTest {
                 assertThat(payload.at("/context/eventLabels/provider").textValue())
                         .isEqualTo(Locale.CANADA.equals(locale) ? "Provider:" : "Fourn.:");
                 assertThat(payload.at("/context/eventLabels/ineligible").textValue()).isNotBlank();
+                assertThat(payload.at("/context/eventLabels/unknown").textValue())
+                        .isEqualTo(Locale.CANADA.equals(locale) ? "Status not known" : "Statut inconnu");
             }
         }
     }

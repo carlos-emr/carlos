@@ -489,6 +489,42 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
     }
 
     /**
+     * Reads {@code messagetbl.type} from a list row.
+     *
+     * <p>The column is nullable, and messages carried over from an OSCAR 19 database can have no
+     * type. Parsing the text {@code "null"} threw inside the row loop, and the list stopped at that
+     * message, so every later message in the Inbox, Deleted and patient lists was hidden (#6934,
+     * {@code BUG-D14-08}). A message without a readable type is listed as an ordinary message,
+     * the same value the message view gives it ({@code MsgViewMessage2Action}).
+     *
+     * @param raw the column value as the native query returned it, possibly {@code null}
+     * @return the message type, or {@code 0} when the row has none
+     */
+    static int messageType(Object raw) {
+        if (raw instanceof Number number) {
+            return number.intValue();
+        }
+        if (raw == null) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(raw.toString().trim());
+        } catch (NumberFormatException unreadable) {
+            return 0;
+        }
+    }
+
+    /**
+     * Patient messages are read from {@code messagetbl} and {@code msgDemoMap} only, so there is no
+     * per-recipient {@code status} column to sort on: the Status heading produced a query error and
+     * an empty list (#6934, {@code BUG-D14-08}). The list shows no status, so that sort keeps the
+     * default order, newest first.
+     */
+    private static String demographicInboxOrder(String orderby) {
+        return "status".equals(orderby) || "!status".equals(orderby) ? null : orderby;
+    }
+
+    /**
      * Establishes the inbox view with pagination and ordering.
      * 
      * <p>Retrieves messages for the inbox view, excluding deleted messages.
@@ -548,7 +584,6 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
                 String attachment = String.valueOf(o[7]);
                 String pdfattachment = String.valueOf(o[8]);
                 String sentby = String.valueOf(o[9]);
-                String type = String.valueOf(o[10]);
 
                 thedate = formatDate(thedate);
 
@@ -560,7 +595,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
                 dm.setThetime(theime);
                 dm.setSentby(sentby);
                 dm.setDemographic_no(demographic_no);
-                dm.setType(Integer.parseInt(type));
+                dm.setType(messageType(o[10]));
                 String att = attachment;
                 String pdfAtt = pdfattachment;
 
@@ -619,7 +654,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
                     + "and m.messageid = map.messageID "
                     + getSQLSearchFilterParameterized(searchCols)
                     + " order by "
-                    + getOrderBy(orderby);
+                    + getOrderBy(demographicInboxOrder(orderby));
 
             // Build parameters map
             Map<String, Object> params = new HashMap<>();
@@ -641,7 +676,6 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
                 String attachment = String.valueOf(o[6]);
                 String pdfattachment = String.valueOf(o[7]);
                 String sentby = String.valueOf(o[8]);
-                String type = String.valueOf(o[9]);
 
                 thedate = formatDate(thedate);
 
@@ -654,7 +688,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
                 dm.setThetime(theime);
                 dm.setSentby(sentby);
                 dm.setDemographic_no(demo_no);
-                dm.setType(Integer.parseInt(type));
+                dm.setType(messageType(o[9]));
 
                 String att = attachment;
                 String pdfAtt = pdfattachment;
@@ -772,7 +806,6 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
                 String attachment = String.valueOf(o[7]);
                 String pdfattachment = String.valueOf(o[8]);
                 String sentby = String.valueOf(o[9]);
-                String type = String.valueOf(o[10]);
 
                 thedate = formatDate(thedate);
 
@@ -784,7 +817,7 @@ public class MsgDisplayMessagesBean implements java.io.Serializable {
                 dm.setThetime(theime);
                 dm.setSentby(sentby);
                 dm.setDemographic_no(demographic_no);
-                dm.setType(Integer.parseInt(type));
+                dm.setType(messageType(o[10]));
 
                 String att = attachment;
                 String pdfAtt = pdfattachment;

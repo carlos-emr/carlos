@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,7 +27,7 @@ const I18N = {
   msgChanged: 'This box has changed. Reload the chart to show it.',
   flags: {
     ABNORMAL: 'Abnormal', URGENT: 'Urgent', UNREAD: 'Unread', OVERDUE: 'Overdue',
-    HIGH_PRIORITY: 'High priority', NO_REPORT: 'No report', UNAVAILABLE: 'Cannot be opened'
+    HIGH_PRIORITY: 'High priority', NO_REPORT: 'No report', REPORT_UNKNOWN: 'Not known', UNAVAILABLE: 'Cannot be opened'
   }
 };
 
@@ -109,7 +109,8 @@ test('render says every marker in text: a tag, or hidden text for unread', () =>
       items: [
         { title: 'lab', flags: ['ABNORMAL', 'UNREAD'] },
         { title: 'tickler', flags: ['OVERDUE', 'HIGH_PRIORITY'] },
-        { title: 'req', flags: ['NO_REPORT'] }
+        { title: 'req', flags: ['NO_REPORT'] },
+        { title: 'req', flags: ['REPORT_UNKNOWN'] }
       ]
     }), I18N, { contextPath: '/carlos' });
     const lines = byTag(body, 'li');
@@ -119,6 +120,7 @@ test('render says every marker in text: a tag, or hidden text for unread', () =>
     assert.deepEqual(byClass(lines[1], 'cs-tag').map((t) => t.className), ['cs-tag cs-tag-overdue', 'cs-tag cs-tag-high-priority']);
     assert.ok(lines[1].className.split(' ').includes('cs-row-overdue'));
     assert.deepEqual(byClass(lines[2], 'cs-tag').map((t) => t.textContent), ['No report']);
+    assert.deepEqual(byClass(lines[3], 'cs-tag').map((t) => t.textContent), ['Not known']);
   });
 });
 

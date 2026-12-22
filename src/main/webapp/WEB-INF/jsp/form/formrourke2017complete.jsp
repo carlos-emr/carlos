@@ -56,6 +56,10 @@
 <%@ taglib prefix="guides" tagdir="/WEB-INF/tags" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "dates d'observation"),
+     which ended the string, so the form script failed to parse in that language. --%>
+<fmt:message key="encounter.formRourke2006.frmError" var="rourkeMeasurementError"/>
 
 
 <%@ page import="io.github.carlos_emr.carlos.form.*" %>
@@ -297,7 +301,7 @@
                 graph.searchParams.set('formId', document.forms.frmP1.elements.namedItem('formId').value);
                 popPage(graph.href, name);
             } else {
-                alert('<fmt:message key='encounter.formRourke2006.frmError'/>');
+                alert('${carlos:forJavaScript(rourkeMeasurementError)}');
             }
         }
 
@@ -745,7 +749,7 @@
                 formsTimedAutosaver.submitManual('save');
             }
         } else {
-            alert('<fmt:message key='encounter.formRourke2006.frmError'/>');
+            alert('${carlos:forJavaScript(rourkeMeasurementError)}');
         }
         return false;
     }
@@ -759,7 +763,7 @@
                 formsTimedAutosaver.submitManual('exit');
             }
         } else {
-            alert('<fmt:message key='encounter.formRourke2006.frmError'/>');
+            alert('${carlos:forJavaScript(rourkeMeasurementError)}');
         }
         return false;
     }

@@ -112,7 +112,10 @@ A save through the API does what the browser save does, apart from the handoffs 
   Each note links to the form at the application's base URL.
   The API rejects invalid prevention and referral dates, unknown prevention statuses or results,
   and prevention or referral providers that cannot be found. Empty prevention, message, tickler and
-  consultation directives also abort the save, as do messages with unresolved recipients.
+  consultation directives also abort the save, as do messages with a recipient who is not an
+  active provider. The send checks the recipients again and writes nothing unless every one of
+  them receives the message, so a provider deactivated while the form is being saved also aborts
+  the save. The browser save instead sends the message to the recipients who can receive it.
 - **Attachments (PUT).** The revision takes the old row's place in the chart: the old row's
   attachments (documents, labs, forms, eForms, HRM reports) are copied to the revision, and the
   patient's consultation packets and other current eForms that attached the old row

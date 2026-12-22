@@ -40,6 +40,8 @@ public enum RowFlag {
     HIGH_PRIORITY,
     /** A lab requisition with no report linked yet (the legacy {@code *name*} on Forms). */
     NO_REPORT,
+    /** Nobody knows whether a report is linked to this requisition: it could not be read, or the user may not read it. */
+    REPORT_UNKNOWN,
     /** This installation cannot open the record, for example because its form is not installed. */
     UNAVAILABLE
 }

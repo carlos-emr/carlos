@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Flyway migrations of this branch, in the order they merged, one path per line (SQL under database/mysql/migration/, Java under src/main/java/db/migration/).
 # Read by scripts/flyway-migration-order.test.js.
 #
@@ -141,6 +142,7 @@ common/V1.0.59.77__chartspace_layout.sql
 common/V1.0.59.78__clinic_messages_and_issue_editor_rbac.sql
 common/V1.0.59.79__migrate_facility_flags_to_system_preferences.sql
 common/V1.0.59.80__add_clinical_programs.sql
+common/V1.0.59.81__fix_hibernate_schema_drift.sql
 common/V1.0.59.82__account_mfa_attempts.sql
 common/V1.0.59.83__appointment_search.sql
 common/V1.0.59.84__widen_patient_alert.sql
@@ -151,6 +153,7 @@ on/V1.0.59.88__hrm_sftp_transport_and_audit.sql
 on/V1.0.59.89__olis_integration_and_audit.sql
 on/V1.0.59.90__smart_ereferral_econsult_foundation.sql
 on/V1.0.59.91__track2_hrm_olis_smart_ereferral_hardening.sql
+bc/V1.0.59.92__align_wcb_provider_no.sql
 common/V1.0.59.100__native_form_ledger.sql
 on/V1.0.59.101__preserve_labreq07_order_fields.sql
 common/V1.0.59.102__preserve_optional_invoice_history.sql
@@ -161,3 +164,5 @@ common/V1.0.59.106__index_releases_of_form_ledger.sql
 common/V1.0.59.107__index_patients_of_rehabilitation_study.sql
 common/V1.0.59.108__widen_person_numbers_of_forms.sql
 bc/V1.0.59.109__widen_birth_types_of_antenatal_2003.sql
+common/V1.0.59.110__widen_chart_copies_of_laboratory_requisitions.sql
+common/V1.0.59.111__widen_patient_names_of_forms.sql

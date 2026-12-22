@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/model/EReferralMessageLog.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 47,
+    "lines": 89.36,
+    "instructions": 87.9,
+    "branches": 100.0,
+    "sourceBlob": "4deea1adfd311cb99003695412c92beeed517a0a"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

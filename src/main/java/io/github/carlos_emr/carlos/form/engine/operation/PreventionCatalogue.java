@@ -36,9 +36,28 @@ class PreventionCatalogue {
         return current != null ? current : preventions.getPrevention(type);
     }
 
+    /**
+     * The type that a vaccine of the vaccine catalogue stands for in the clinic's list, or null. The recorded name and its SNOMED code must agree,
+     * as for the reminders and the flowsheets.
+     */
+    String confirmed(String recordedType, String snomedCode) {
+        return PreventionDisplayConfig.getInstance().confirmedType(recordedType, snomedCode);
+    }
+
+    /** What the clinic calls it. The entry of a vaccine without one certain code has a warning in this place; then it is the name under which the vaccine is recorded. */
+    static String name(Map<String, String> item) {
+        return item == null ? null : item.get(uncertain(item) ? "name" : "desc");
+    }
+
+    /** Only the vaccine catalogue has such entries. The name is certain, the code is not. */
+    static boolean uncertain(Map<String, String> item) {
+        return item != null && Boolean.parseBoolean(item.get("catalogueUncertain"));
+    }
+
     /** {@code immunization}, {@code screening} or null when the list does not say. */
     static String category(Map<String, String> item) {
         if (item == null) return null;
+        if (uncertain(item)) return "immunization";
         var heading = item.get("headingName");
         var layout = item.get("layout");
         boolean injection = "injection".equals(layout) || "h1n1".equals(layout);

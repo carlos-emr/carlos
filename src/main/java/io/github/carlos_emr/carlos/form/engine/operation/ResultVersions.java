@@ -19,40 +19,53 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.Remark;
 import java.time.LocalDateTime;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
- * Which of several results of one test counts after its laboratory has corrected one or taken it back. A report that CARLOS recognises
- * as a version of an earlier one replaces it. Otherwise both results stay, and the first one still looks final.
+ * Which of several results of one test counts after its laboratory has corrected one, taken one back or finished it. A report that
+ * CARLOS recognises as a version of an earlier one replaces it. Otherwise both results stay, and the first one still looks final.
  */
 final class ResultVersions {
     /**
      * One result as one report gives it.
      *
+     * @param code of the laboratory, where {@code test} is the clinic's own name for several tests, or null
      * @param time when the test was done, or null. Results of other times are other results
      * @param value null when it must not be repeated beside another one
      * @param unit or null when nobody names it
      * @param report number of the report, or null
      */
-    record Version(String id, String test, Object time, String value, String unit, ResultStatus status, String report) {
+    record Version(String id, String test, String code, Object time, String value, String unit, ResultStatus status, String report) {
         private boolean isLike(Version other) {
             return value != null && value.equals(other.value) && (unit == null || other.unit == null || MeasurementRead.isSame(unit, other.unit));
         }
 
-        private String reading() {
-            return value == null || unit == null ? value : value + ' ' + unit;
+        private boolean repeats(Version earlier) {
+            return status.equals(earlier.status) && (isLike(earlier) || value == null && earlier.value == null);
+        }
+
+        /** For a sentence. */
+        private Remark named() {
+            return value == null ? Remark.of("result.another") : Remark.quoted(unit == null ? value : value + ' ' + unit);
+        }
+
+        private String codeKey() {
+            return code == null ? "" : code.toUpperCase(Locale.ROOT);
         }
 
         @Override
@@ -64,22 +77,52 @@ final class ResultVersions {
     /**
      * Why a result does not count.
      *
-     * @param status of the result that speaks against it
-     * @param reading value and unit of that result, or null
-     * @param isClear false when nobody can tell which one counts
+     * @param issue for a package, one of the names below
+     * @param reason for the clinician, part of a sentence
      */
-    record Objection(ResultStatus status, String reading, boolean isClear) {
-        /** Part of a sentence. */
-        String reason() {
-            if (status.isWithdrawn()) return isClear ? "the laboratory later marked it as " + status.quoted() : "another report marks it as " + status.quoted() + ", and it is not clear which one counts";
-            var other = reading == null ? "another result" : '"' + reading + '"';
-            if (!isClear) return "a report has " + other + " for the same time" + (status.isCorrected() ? ", marked as \"corrected\"" : "") + ", and it is not clear which one counts";
-            return status.isCorrected() ? "the laboratory has corrected it" + (reading == null ? "" : " to " + other) : "a later report has " + other + " for the same time";
-        }
+    record Objection(String issue, Remark reason) {
+        /** The laboratory took it back. */
+        static final String WITHDRAWN = "withdrawn";
+        /** Another result counts instead. */
+        static final String REPLACED = "replaced";
+        /** It was not finished, and there is a finished one. */
+        static final String UNFINISHED = "unfinished";
+        /** Nobody can tell which one counts. */
+        static final String UNCLEAR = "unclear";
+        /** Nobody knows when the test was done. */
+        static final String DATE = "date";
 
         @Override
         public String toString() {
-            return "Objection[" + status.name() + "]";
+            return "Objection[" + issue + "]";
+        }
+    }
+
+    /**
+     * What the laboratory has said after a number of reports.
+     *
+     * @param counting the results of the last report that said something new, none when it took them back. When that is not clear,
+     *                 all those that contradict each other, or none when the order of the reports is not known
+     * @param withdrawal how the laboratory marked the last one that it took back, or null
+     * @param isClear false when nobody can tell which result counts
+     */
+    private record LastWord(List<Version> counting, ResultStatus withdrawal, boolean isClear) {
+        /** @param said every result of the reports before */
+        LastWord followedBy(List<Version> report, List<Version> said) {
+            var results = results(report);
+            // Only a report without any result takes one back: with one, its laboratory stands by it. That is so each time it is said.
+            if (results.isEmpty()) return new LastWord(List.of(), report.getLast().status(), true);
+            boolean corrects = results.getFirst().status().isCorrected();
+            boolean contradicts = !counting.isEmpty() && results.stream().anyMatch(one -> counting.stream().noneMatch(one::isLike));
+            // A final result that comes again is a late copy. A corrected one can also be the next correction, back to the first.
+            boolean isKnown = results.stream().allMatch(one -> said.stream().anyMatch(one::repeats));
+            if (!isKnown && (corrects || counting.isEmpty())) return new LastWord(results, withdrawal, true);
+            // Without the mark of a correction, another number replaces nothing.
+            return contradicts && (corrects || !isKnown) ? new LastWord(Stream.concat(counting.stream(), results.stream()).toList(), withdrawal, false) : this;
+        }
+
+        private boolean isTakenBack() {
+            return isClear && counting.isEmpty();
         }
     }
 
@@ -91,56 +134,141 @@ final class ResultVersions {
      * @return by identifier, why a result does not count. Those that the laboratory itself withdrew are not among them
      */
     static Map<String, Objection> objections(Collection<Version> results, Function<Set<String>, Map<String, LocalDateTime>> sent) {
-        var changed = results.stream().filter(one -> one.time() != null).collect(Collectors.groupingBy(one -> List.of(one.test(), one.time()), LinkedHashMap::new, Collectors.toList()))
-                .values().stream().filter(same -> same.size() > 1 && same.stream().anyMatch(one -> one.status().isWithdrawn() || one.status().isCorrected())).toList();
-        if (changed.isEmpty()) return Map.of();
-        var dates = sent.apply(changed.stream().flatMap(List::stream).map(Version::report).filter(Objects::nonNull).collect(Collectors.toSet()));
+        var several = results.stream().filter(one -> one.time() != null).collect(Collectors.groupingBy(one -> List.of(one.test(), one.time()), LinkedHashMap::new, Collectors.toList()))
+                .values().stream().filter(ResultVersions::needComparison).toList();
+        if (several.isEmpty()) return Map.of();
+        var dates = sent.apply(several.stream().flatMap(List::stream).map(Version::report).filter(Objects::nonNull).collect(Collectors.toSet()));
         var objections = new HashMap<String, Objection>();
-        for (var same : changed) {
-            var ordered = ordered(same, dates);
-            var counting = ordered.isEmpty() ? List.<Version>of() : last(ordered);
-            // No laboratory goes back from a corrected result to one that is only final.
-            boolean isClear = !ordered.isEmpty() && (counting.isEmpty() || counting.getFirst().status().isCorrected() || ordered.stream().noneMatch(one -> one.status().isCorrected()));
+        for (var same : several) {
+            var tests = List.copyOf(same.stream().collect(Collectors.groupingBy(Version::codeKey, LinkedHashMap::new, Collectors.toList())).values());
+            for (var test : tests) compare(test, dates, objections);
+            if (tests.size() > 1) compareTests(tests, objections);
+        }
+        return objections;
+    }
+
+    /** Several final results of one time are given as they are, also beside one that their own report withdraws. */
+    private static boolean needComparison(List<Version> same) {
+        return same.size() > 1 && (same.stream().anyMatch(one -> one.status().isWithdrawn() ? isTakenBack(one, same) : one.status().isCorrected())
+                || same.stream().anyMatch(one -> one.status().isUnfinished()) && same.stream().anyMatch(one -> one.status().isFinished()));
+    }
+
+    private static void compare(List<Version> same, Map<String, LocalDateTime> sent, Map<String, Objection> objections) {
+        if (!needComparison(same)) return;
+        var finished = same.stream().filter(one -> !one.status().isUnfinished()).toList();
+        var word = lastWord(inOrder(finished, sent));
+        // A result that is not finished gives way to a finished one, whenever it was sent. After a withdrawal it counts again.
+        var instead = word.isTakenBack() ? null : (word.isClear() ? word.counting() : finished).stream().filter(one -> one.status().isFinished())
+                .min(Comparator.comparing(one -> !one.status().isCorrected())).orElse(null);
+        var compared = instead == null ? same : finished;
+        if (instead == null) word = lastWord(inOrder(same, sent));
+        for (var one : same) {
+            Objection objection;
+            if (one.status().isWithdrawn()) objection = null;
+            else if (one.status().isUnfinished() && instead != null) objection = new Objection(Objection.UNFINISHED, finished(instead));
+            else if (!needComparison(compared)) objection = null;
+            else objection = word.isClear() ? objection(one, word) : doubt(one, word.counting().isEmpty() ? compared : word.counting());
+            if (objection != null) objections.put(one.id(), objection);
+        }
+    }
+
+    private static Remark finished(Version instead) {
+        boolean isCorrected = instead.status().isCorrected();
+        if (instead.value() == null) return isCorrected ? Remark.of("result.correctedNowUnnamed") : Remark.of("result.finalNowUnnamed");
+        return isCorrected ? Remark.of("result.correctedNow", instead.named()) : Remark.of("result.finalNow", instead.named());
+    }
+
+    /**
+     * For a form that can show only one result of a type and a time. Several tests that the clinic files under one name are all valid,
+     * and of several numbers for one test none is marked as a correction, so nobody can tell which one the form means. Equal values
+     * leave nothing to choose. A finished one counts instead of one that is not.
+     *
+     * @param counting the results that no report speaks against
+     * @return by identifier, why a result is not the one
+     */
+    static Map<String, Objection> choices(Collection<Version> counting) {
+        var objections = new HashMap<String, Objection>();
+        for (var same : counting.stream().filter(one -> one.time() != null).collect(Collectors.groupingBy(one -> List.of(one.test(), one.time()))).values()) {
             for (var one : same) {
-                if (one.status().isWithdrawn()) continue;
-                var objection = isClear ? objection(one, ordered, counting) : doubt(one, same);
-                if (objection != null) objections.put(one.id(), objection);
+                same.stream().filter(other -> !one.isLike(other) && !(one.status().isFinished() && other.status().isUnfinished()))
+                        .min(Comparator.comparing(other -> !other.status().isFinished()))
+                        .ifPresent(other -> objections.put(one.id(), one.status().isUnfinished() && other.status().isFinished() ? new Objection(Objection.UNCLEAR, finished(other)) : unclear(other)));
             }
         }
         return objections;
     }
 
-    /**
-     * In the order in which the laboratory sent them, or nothing when that is not known. A result that is sent again counts from its
-     * first time, so that a late copy never replaces a correction.
-     */
-    private static List<Version> ordered(List<Version> same, Map<String, LocalDateTime> sent) {
-        var reports = same.stream().map(Version::report).distinct().toList();
-        if (reports.size() == 1) return same;
-        var times = reports.stream().map(report -> report == null ? null : sent.get(report)).filter(Objects::nonNull).distinct().count();
-        if (times < reports.size()) return List.of();
-        var known = new HashSet<List<Object>>();
-        return same.stream().sorted(Comparator.comparing(one -> sent.get(one.report()))).filter(one -> known.add(Arrays.asList(one.status(), one.reading()))).toList();
+    /** By the time at which the laboratory sent each report. Empty when that is not known for every one. */
+    private static List<List<Version>> inOrder(List<Version> same, Map<String, LocalDateTime> sent) {
+        var reports = same.stream().collect(Collectors.groupingBy(one -> Objects.toString(one.report(), ""), LinkedHashMap::new, Collectors.toList()));
+        if (reports.size() < 2) return List.copyOf(reports.values());
+        if (reports.keySet().stream().map(sent::get).filter(Objects::nonNull).distinct().count() < reports.size()) return List.of();
+        return reports.entrySet().stream().sorted(Comparator.comparing(report -> sent.get(report.getKey()))).map(Map.Entry::getValue).toList();
     }
 
-    /** What the laboratory said last, or nothing when that was to take the result back. */
-    private static List<Version> last(List<Version> ordered) {
-        var report = ordered.getLast().report();
-        var last = ordered.stream().filter(one -> Objects.equals(one.report(), report) && !one.status().isWithdrawn()).toList();
-        var corrected = last.stream().filter(one -> one.status().isCorrected()).toList();
-        return corrected.isEmpty() ? last : corrected;
+    private static LastWord lastWord(List<List<Version>> reports) {
+        var word = new LastWord(List.of(), null, !reports.isEmpty());
+        var said = new ArrayList<Version>();
+        for (var report : reports) {
+            word = word.followedBy(report, said);
+            said.addAll(report);
+        }
+        return word;
     }
 
-    private static Objection objection(Version one, List<Version> ordered, List<Version> counting) {
-        if (counting.isEmpty()) return new Objection(ordered.getLast().status(), null, true);
-        if (counting.contains(one) || counting.stream().anyMatch(one::isLike)) return null;
-        return new Objection(counting.getFirst().status(), counting.getFirst().reading(), true);
+    /** The results of one report: a corrected one counts instead of the others, and a finished one instead of those that are not. */
+    private static List<Version> results(List<Version> report) {
+        var results = report.stream().filter(one -> !one.status().isWithdrawn()).toList();
+        var corrected = results.stream().filter(one -> one.status().isCorrected()).toList();
+        if (!corrected.isEmpty()) return corrected;
+        return results.stream().anyMatch(one -> one.status().isFinished()) ? results.stream().filter(one -> !one.status().isUnfinished()).toList() : results;
+    }
+
+    private static Objection objection(Version one, LastWord word) {
+        // Something that is not finished only counts after a withdrawal, and that is what speaks against the finished ones.
+        if (word.counting().isEmpty() || one.status().isFinished() && word.counting().getFirst().status().isUnfinished()) {
+            return new Objection(Objection.WITHDRAWN, Remark.of("result.laterMarked", word.withdrawal().quoted()));
+        }
+        if (word.counting().stream().anyMatch(other -> other == one || one.isLike(other))) return null;
+        var other = word.counting().getFirst();
+        if (!other.status().isCorrected()) return new Objection(Objection.REPLACED, Remark.of("result.later", other.named()));
+        return new Objection(Objection.REPLACED, other.value() == null ? Remark.of("result.corrected") : Remark.of("result.correctedTo", other.named()));
     }
 
     /** Equal values leave no doubt, whichever report counts. */
     private static Objection doubt(Version one, List<Version> same) {
-        return same.stream().filter(other -> other != one && (other.status().isWithdrawn() || !one.isLike(other)))
-                .min(Comparator.comparing((Version other) -> !other.status().isWithdrawn()).thenComparing(other -> !other.status().isCorrected()))
-                .map(other -> new Objection(other.status(), other.status().isWithdrawn() ? null : other.reading(), false)).orElse(null);
+        return same.stream().filter(other -> other != one && (other.status().isWithdrawn() ? isTakenBack(other, same) : !one.isLike(other)))
+                .min(Comparator.comparing((Version other) -> !other.status().isWithdrawn()).thenComparing(other -> !other.status().isCorrected())).map(ResultVersions::unclear).orElse(null);
+    }
+
+    /** Within one report a withdrawn result says nothing about the other one. */
+    private static boolean isTakenBack(Version withdrawn, List<Version> same) {
+        return same.stream().noneMatch(other -> !other.status().isWithdrawn() && Objects.equals(other.report(), withdrawn.report()));
+    }
+
+    private static Objection unclear(Version other) {
+        if (other.status().isWithdrawn()) return new Objection(Objection.UNCLEAR, Remark.of("result.alsoMarked", other.status().quoted()));
+        return new Objection(Objection.UNCLEAR, other.status().isCorrected() ? Remark.of("result.unclearCorrected", other.named()) : Remark.of("result.unclear", other.named()));
+    }
+
+    /**
+     * Tests of a laboratory that the clinic files under one name are not versions of each other. Only when no report has both can the
+     * laboratory have given its test another code, so nobody can tell whether a correction belongs to the other one.
+     */
+    private static void compareTests(List<List<Version>> tests, Map<String, Objection> objections) {
+        var counting = tests.stream().map(test -> test.stream().filter(one -> !one.status().isWithdrawn() && !objections.containsKey(one.id())).toList()).toList();
+        for (int i = 0; i < tests.size(); i++) {
+            for (int j = 0; j < tests.size(); j++) {
+                if (i == j || !Collections.disjoint(reports(tests.get(i)), reports(tests.get(j)))) continue;
+                for (var one : counting.get(i)) {
+                    counting.get(j).stream().filter(other -> (one.status().isCorrected() || other.status().isCorrected()) && !other.status().isUnfinished() && !one.isLike(other)).findFirst()
+                            .ifPresent(other -> objections.putIfAbsent(one.id(), unclear(other)));
+                }
+            }
+        }
+    }
+
+    private static Set<String> reports(List<Version> test) {
+        return test.stream().map(one -> Objects.toString(one.report(), "")).collect(Collectors.toSet());
     }
 }

@@ -24,6 +24,8 @@ import {say} from './messages.js';
 /** A reply that takes longer is treated as lost. The same request can be repeated without a second effect. */
 const PATIENCE = 60000;
 const PAUSE = 1000;
+/** Refusals that CARLOS makes only after it has looked for the receipt. They are true of every attempt of the same request. */
+const DECIDED = new Set(['stale', 'check', 'conflict', 'invalid']);
 
 /** A confirmed save names the record that it made and says whether this window can go on. Anything else confirms nothing. */
 export const isConfirmation = reply => typeof reply?.record?.id === 'string' && /^[1-9]\d{0,9}$/.test(reply.record.id) &&
@@ -31,6 +33,9 @@ export const isConfirmation = reply => typeof reply?.record?.id === 'string' && 
 
 /** Requests to CARLOS, and what their answers mean. */
 export class Server {
+    /** Receipts of requests of which an answer was lost. */
+    #unanswered = new Set();
+
     constructor(urls) {
         this.context = new URL(urls.save, location.href).pathname.replace(/\/form\/[^/]*$/, '');
     }
@@ -47,8 +52,9 @@ export class Server {
     /**
      * Sends JSON once.
      *
-     * @return {state, data, file, error}: ok with data or file; refused with an error, when it is certain that nothing was done;
-     *     signedOut; unknown, when the request may or may not have been carried out
+     * @return {state, data, file, error, isPage}: ok with data or file; refused with an error, when it is certain that this
+     *     attempt did nothing, {@code isPage} when it did not reach the forms at all; signedOut; unknown, when the request may
+     *     or may not have been carried out
      */
     async send(url, body, {isLast, isRepeated} = {}) {
         try {
@@ -71,7 +77,7 @@ export class Server {
             // The sign-in page and the CSRF filter answer with a page.
             if (response.ok) return {state: 'signedOut'};
             if (response.status === 403) return isRepeated ? {state: 'signedOut'} : this.send(url, body, {isLast, isRepeated: true});
-            return response.status < 500 ? {state: 'refused', error: {code: 'invalid'}} : {state: 'unknown'};
+            return response.status < 500 ? {state: 'refused', error: {code: 'invalid'}, isPage: true} : {state: 'unknown'};
         } catch {
             return {state: 'unknown'};
         }
@@ -80,12 +86,20 @@ export class Server {
     /**
      * Sends a request with a receipt, a second time if the answer to the first was lost.
      *
+     * <p>An attempt whose answer was lost may have been carried out. A server that is too busy for the repeat, or that does not
+     * let the user in, says nothing about it, so that the request stays unknown and has to be repeated with the same receipt.
+     *
      * @param isAnswer whether the data of an answer confirm this request; one that does not is as good as lost
      */
     async sendSafely(url, body, isAnswer = () => true) {
         const ask = async () => {
             const result = await this.send(url, body);
-            return result.state === 'ok' && !isAnswer(result.data) ? {state: 'unknown'} : result;
+            const {state, data, error, isPage} = result;
+            const isUnknown = state === 'unknown' || state === 'ok' && !isAnswer(data) ||
+                state === 'refused' && this.#unanswered.has(body.receipt) && (isPage || !DECIDED.has(error.code));
+            if (isUnknown) this.#unanswered.add(body.receipt);
+            else if (state !== 'signedOut') this.#unanswered.delete(body.receipt);
+            return isUnknown ? {state: 'unknown', error} : result;
         };
         const first = await ask();
         if (first.state !== 'unknown') return first;

@@ -20,7 +20,9 @@
 package io.github.carlos_emr.carlos.form.engine.operation;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.TreeMap;
+import java.util.regex.MatchResult;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -36,7 +38,7 @@ final class MeasurementUnits {
             // "in" alone is a unit only where nothing follows that it could belong to: "in cm" is not in inches.
             units("mms?|millimet(?:er|re)s?", "cms?|centimet(?:er|re)s?", "(?<!\\d)m|met(?:er|re)s?", "inch(?:es)?|in(?=\\.?\\s*(?:$|\\(n))", "ft|foot|feet"),
             units("°?c|celsius|centigrade", "°?f|fahrenheit"),
-            units("mmol/l", "[uµμ]mol/l", "nmol/l", "pmol/l", "g/l", "g/dl", "mg/l", "mg/dl", "[uµμ]g/l", "ng/ml", "mmol/mol", "%|percent"));
+            units("mmol/l", "[uµμ]mol/l", "nmol/l", "pmol/l", "meq/l", "g/l", "g/dl", "mg/l", "mg/dl", "(?:[uµμ]|mc)g/l", "(?:[uµμ]|mc)g/dl", "ng/ml", "mmol/mol", "%|percent"));
 
     private MeasurementUnits() {
     }
@@ -46,7 +48,28 @@ final class MeasurementUnits {
     }
 
     static boolean isKnown(String unit) {
-        return QUANTITIES.stream().flatMap(List::stream).anyMatch(words -> words.matcher(unit).matches());
+        return all().anyMatch(words -> words.matcher(unit).matches());
+    }
+
+    private static Stream<Pattern> all() {
+        return QUANTITIES.stream().flatMap(List::stream);
+    }
+
+    /** Whether two units are known, and not the same. Unlike words in an instruction, a unit alone can be compared with one of any quantity. */
+    static boolean isOther(String unit, String laboratory) {
+        return isKnown(unit) && isKnown(laboratory) && all().noneMatch(words -> words.matcher(unit).matches() && words.matcher(laboratory).matches());
+    }
+
+    /** @return the unit that an instruction names, or an empty text when it names none that is known, or several */
+    static String named(String instruction) {
+        var named = all().map(words -> alone(words, instruction)).filter(Objects::nonNull).toList();
+        return named.size() == 1 ? named.getFirst() : "";
+    }
+
+    /** The {@code mg} of {@code mg/24h} is no unit of its own. */
+    private static String alone(Pattern words, String instruction) {
+        return words.matcher(instruction).results().filter(found -> !instruction.startsWith("/", found.end()) && (found.start() == 0 || instruction.charAt(found.start() - 1) != '/'))
+                .map(MatchResult::group).findFirst().orElse(null);
     }
 
     /**

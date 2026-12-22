@@ -105,8 +105,7 @@ public class FormPageAssembler {
         data.withObjectProperty("answers").withObjectProperty("rows");
         data.set("initial", AnswerCodec.values(opened.initial()));
         data.set("waiting", texts(opened.waiting()));
-        ArrayNode outdated = data.putArray("outdated");
-        opened.outdated().forEach(place -> outdated.addObject().put("item", place.item()).put("row", place.row()));
+        data.set("outdated", outdated(opened.outdated()));
         ArrayNode unavailable = data.putArray("unavailable");
         opened.unavailable().stream().sorted().forEach(unavailable::add);
         ArrayNode unreadable = data.putArray("unreadable");
@@ -136,7 +135,8 @@ public class FormPageAssembler {
         data.set("notices", FormRouteAction.notices(notices));
         OpenedForm.OfferedDraft draft = opened.draft();
         if (draft == null) data.putNull("draft");
-        else data.set("draft", AnswerCodec.changes(draft.patch()).put("saved", moment(draft.saved())).put("page", draft.page()).put("isOlder", draft.isOlder()));
+        else data.set("draft", AnswerCodec.changes(draft.patch()).put("saved", moment(draft.saved())).put("page", draft.page()).put("isOlder", draft.isOlder())
+                .put("notice", draft.notice()));
         ObjectNode messages = data.putObject("messages");
         messages(plan, opened.language(), messages);
         data.putObject("clinic").put("today", opened.today().toString())
@@ -150,6 +150,12 @@ public class FormPageAssembler {
         // Many original tables keep only the day of a save.
         String when = saved.toLocalTime().equals(LocalTime.MIDNIGHT) ? saved.toLocalDate().toString() : MINUTE.format(saved);
         return texts.getString("form.engine.notice.view").replace("{0}", when);
+    }
+
+    static ArrayNode outdated(List<OpenedForm.Outdated> places) {
+        ArrayNode list = JSON.arrayNode();
+        places.forEach(place -> list.addObject().put("item", place.item()).put("row", place.row()));
+        return list;
     }
 
     static ObjectNode texts(Map<String, String> texts) {

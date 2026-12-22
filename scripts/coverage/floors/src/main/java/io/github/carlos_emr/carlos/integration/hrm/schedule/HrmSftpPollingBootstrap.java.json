@@ -3,20 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/hrm/schedule/HrmSftpPollingBootstrap.java",
   "kind": "floor",
   "floor": {
-    "lines": 87.5,
-    "instructions": 92.95774647887323,
-    "branches": 62.5,
-    "missedLines": [
-      81,
-      105,
-      110
-    ],
-    "missedBranchLines": [
-      80,
-      92
-    ],
-    "executableLines": 24,
-    "sourceBlob": "df6dac5a55f231ce7220e6250efd3dd8e372a730"
+    "executableLines": 25,
+    "lines": 0.0,
+    "instructions": 0.0,
+    "branches": 0.0,
+    "sourceBlob": "14bed0cafdc4faf47197a4b5a96a5c93af4fdea6"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

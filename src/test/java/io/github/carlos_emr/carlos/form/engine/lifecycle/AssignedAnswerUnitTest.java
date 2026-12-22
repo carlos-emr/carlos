@@ -170,9 +170,9 @@ class AssignedAnswerUnitTest {
 
         var working = advance.behaviour;
         advance.behaviour = (_, _) -> {
-            throw new OperationFailure("FAKE Another person has just closed it.");
+            throw new OperationFailure("entry.closed");
         };
-        assertThat(site.refused(edit).getMessage()).isEqualTo("FAKE Another person has just closed it.");
+        assertThat(site.refused(edit).getMessage()).isEqualTo("This entry in the chart was closed in the meantime. Reload the form.");
 
         advance.behaviour = working;
         assertThat(site.save(edit).assigned()).isEqualTo(values("episode", "17"));
@@ -183,7 +183,7 @@ class AssignedAnswerUnitTest {
     @Test
     void shouldAsk_whenAnEntryIsDueThroughTheNewAnswer() throws FormRefusal {
         site.operations.get("fake.hint@1").behaviour = (_, _) -> {
-            throw new OperationFailure("FAKE");
+            throw new OperationFailure("failed");
         };
         Edit edit = first();
 

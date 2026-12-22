@@ -46,7 +46,7 @@ import org.junit.jupiter.api.Test;
 @Tag("unit")
 class WriteRemarkUnitTest {
     private static final String FORM = "fake-readings";
-    private static final String TOLD = "FAKE pulse of 2026-03-10 was removed from the measurements and was not filed again. To record it, enter it in the measurements.";
+    private static final String TOLD = "FAKE pulse from 2026-03-10 had already been removed from the measurements, so it was not filed again. To record it again, enter it in the measurements.";
     private final FakeClinic site = new FakeClinic();
     private FakeOperation file;
     private FormPlan plan;
@@ -78,8 +78,8 @@ class WriteRemarkUnitTest {
 
     /** As the operation for measurements does it. */
     private void removed() {
-        file.behaviour = (context, _) -> new OperationResult(State.OK, List.of(), null,
-                context.isEntered() ? null : new Remark("measurementRemoved", List.of("FAKE pulse", "2026-03-10")));
+        file.behaviour = (context, _) -> OperationResult.ok(List.of(),
+                context.isEntered() ? List.of() : List.of(Remark.of("measurementRemoved", "FAKE pulse", "2026-03-10")));
     }
 
     // Whether the clinician entered it
@@ -153,7 +153,7 @@ class WriteRemarkUnitTest {
 
     @Test
     void shouldTellAgain_whenACommandIsRepeated() throws FormRefusal {
-        file.behaviour = (_, _) -> new OperationResult(State.OK, List.of(Map.of("id", "7")), null, new Remark("measurementRemoved", List.of("FAKE pulse", "2026-03-10")));
+        file.behaviour = (_, _) -> OperationResult.ok(List.of(Map.of("id", "7")), List.of(Remark.of("measurementRemoved", "FAKE pulse", "2026-03-10")));
         String token = recorded();
         String receipt = UUID.randomUUID().toString();
 
@@ -169,10 +169,10 @@ class WriteRemarkUnitTest {
     /** Whatever an operation answers, nothing may look written when it is not. */
     @Test
     void shouldSaveNothing_whenAWriteDoesNotReportSuccess() throws FormRefusal {
-        file.behaviour = (_, _) -> new OperationResult(State.FAILED, List.of(), "FAKE The measurement was not filed.");
+        file.behaviour = (_, _) -> new OperationResult(State.FAILED, List.of(), "FAKE words of the operation");
         FormRefusal refusal = site.refused(edit(recorded()).set("note", "FAKE").complete());
         assertThat(refusal.code()).isEqualTo(Code.CHECK);
-        assertThat(refusal.getMessage()).isEqualTo("FAKE The measurement was not filed.");
+        assertThat(refusal.getMessage()).isEqualTo("This information could not be read just now. Please try again.");
         assertThat(site.open(FORM, "latest").record().ref().id()).isEqualTo(1);
     }
 }

@@ -318,5 +318,37 @@ public class ProviderDataDaoIntegrationTest extends CarlosTestBase {
             Integer id = dao.getLastId();
             assertThat(id).isEqualTo(Integer.valueOf(-1001));
         }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should order paginated providers in SQL before applying offset and limit (#6912 W3B-D02-06)")
+        void shouldOrderPaginatedProvidersInSql_whenOrderByProvided() {
+            ProviderData p1 = newProvider("710003");
+            p1.setLastName("OrdProvA");
+            p1.setFirstName("First");
+            p1.setStatus("1");
+            dao.persist(p1);
+
+            ProviderData p2 = newProvider("710001");
+            p2.setLastName("OrdProvZ");
+            p2.setFirstName("Second");
+            p2.setStatus("1");
+            dao.persist(p2);
+
+            ProviderData p3 = newProvider("710002");
+            p3.setLastName("OrdProvM");
+            p3.setFirstName("Third");
+            p3.setStatus("1");
+            dao.persist(p3);
+            hibernateTemplate.flush();
+
+            List<ProviderData> page1 = dao.findByProviderName("OrdProv", "1", 2, 0, "last_name");
+            List<ProviderData> page2 = dao.findByProviderName("OrdProv", "1", 2, 2, "last_name");
+            assertThat(page1).extracting(ProviderData::getLastName).containsExactly("OrdProvA", "OrdProvM");
+            assertThat(page2).extracting(ProviderData::getLastName).containsExactly("OrdProvZ");
+
+            List<ProviderData> byNoPage1 = dao.findByProviderNo("71000", "1", 2, 0, "provider_no");
+            assertThat(byNoPage1).extracting(ProviderData::getId).containsExactly("710001", "710002");
+        }
     }
 }

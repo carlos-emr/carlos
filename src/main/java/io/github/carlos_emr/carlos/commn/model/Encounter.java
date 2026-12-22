@@ -68,7 +68,7 @@ public class Encounter extends AbstractModel<Integer> {
 
     private String content;
 
-    @Column(name = "encounter_attachment")
+    @Column(name = "encounterattachment")
     private String encounterAttachment;
 
     public Integer getId() {

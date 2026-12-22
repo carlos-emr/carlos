@@ -19,6 +19,8 @@
  */
 package io.github.carlos_emr.carlos.form.engine.operation;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -26,6 +28,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.model.Provider;
+import io.github.carlos_emr.carlos.form.engine.lifecycle.MessageComposer;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
@@ -33,6 +36,8 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.stream.Collectors;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.mockito.stubbing.Answer;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -79,6 +84,27 @@ final class OperationFixture {
     /** Runs a write the way a save does: inside a read-write transaction and with a receipt. */
     OperationResult write(FormOperation operation, Map<String, Object> input) throws Exception {
         return inTransaction(() -> operation.execute(saved(), input));
+    }
+
+    /** The operation refuses with this sentence, and a log that names the exception has only the key of it. */
+    static void assertRefused(ThrowingCallable call, String key, Object... arguments) {
+        assertThatThrownBy(call).hasMessage(key)
+                .isInstanceOfSatisfying(OperationFailure.class, failure -> assertThat(failure.reason()).isEqualTo(OperationResult.Remark.of(key, arguments)));
+    }
+
+    /** The caller names the questions behind the input, because the clinician does not know its name. */
+    static void assertUnanswered(ThrowingCallable call, String input) {
+        assertThatThrownBy(call).isInstanceOfSatisfying(OperationFailure.class, failure -> assertThat(failure.input()).isEqualTo(input)).hasMessage("incomplete: " + input);
+    }
+
+    /** What the clinician reads in English for a remark. Everything else stays as it is. */
+    static Object said(Object words) {
+        return words instanceof OperationResult.Remark remark ? new MessageComposer().remark("en", remark, null) : words;
+    }
+
+    /** All that a result says beside its rows, or null. */
+    static String told(OperationResult result) {
+        return result.remarks().isEmpty() ? null : result.remarks().stream().map(remark -> (String) said(remark)).collect(Collectors.joining(" "));
     }
 
     static <T> T inTransaction(Callable<T> work) throws Exception {

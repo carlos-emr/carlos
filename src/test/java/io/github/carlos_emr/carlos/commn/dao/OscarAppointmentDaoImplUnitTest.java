@@ -75,7 +75,7 @@ class OscarAppointmentDaoImplUnitTest {
         var properties = mock(CarlosProperties.class);
         when(properties.isProgramsEnabled()).thenReturn(true);
         var day = java.sql.Date.valueOf("2026-08-03");
-        when(entityManager.createQuery(contains("appt.programId = :program AND appt.location = :site")))
+        when(entityManager.createQuery(contains("COALESCE(appt.programId, 0) = :program AND appt.location = :site")))
                 .thenReturn(query);
         try (var settings = mockStatic(CarlosProperties.class)) {
             settings.when(CarlosProperties::getInstance).thenReturn(properties);

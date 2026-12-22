@@ -40,8 +40,6 @@ import io.github.carlos_emr.carlos.commn.model.ResourceStorage;
 public interface ResourceStorageDao extends AbstractDao<ResourceStorage> {
     public ResourceStorage findActive(String resourceType);
 
-    public List<ResourceStorage> findActiveAll(String resourceType);
-
     public List<ResourceStorage> findAll(String resourceType);
 
     public List<ResourceStorage> findByUUID(String uuid);

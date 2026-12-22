@@ -132,7 +132,8 @@ public class RecordOpener {
         RecordRef newest = records.newest(plan, request.demographicNo(), record);
         newer.ifPresent(found -> notices.add(new Notice("warning", found.sentence(messages, language, history ? "notice.older" : "notice.newer"), found.url())));
         DraftService.Offer draft = editable ? drafts.offer(Editors.account(user), plan, language, request.demographicNo(), record) : null;
-        if (draft != null && draft.notice() != null) notices.add(new Notice("warning", draft.notice()));
+        // Without an offer nothing else says what became of the unsaved work.
+        if (draft != null && draft.patch().isEmpty() && draft.notice() != null) notices.add(new Notice("warning", draft.notice()));
 
         Instant now = clock.instant();
         var base = new Opening(plan, entry == null ? null : entry.id(), page(plan, request.page(), entry, record), request.demographicNo(), appointment(request),
@@ -158,7 +159,7 @@ public class RecordOpener {
             notices.add(new Notice("info", messages.engine(language, "notice.hidden", messages.questions(plan, language, hidden))));
         }
         var offered = draft == null || draft.patch().isEmpty() ? null
-                : new OfferedDraft(draft.patch(), draft.saved().truncatedTo(ChronoUnit.SECONDS), DraftService.page(plan, draft.patch()), draft.notice() != null);
+                : new OfferedDraft(draft.patch(), draft.saved().truncatedTo(ChronoUnit.SECONDS), DraftService.page(plan, draft.patch()), draft.notice());
         return new Opened(opening, now, editable, filling.changes, List.copyOf(notices), offered, links(opening, call), operations.denied(plan, user, request.demographicNo()));
     }
 
@@ -383,7 +384,7 @@ public class RecordOpener {
                     if (prefill.missing() != null) notices.add(new Notice("warning", messages.text(plan, base.language(), prefill.missing(), context)));
                     continue;
                 }
-                Answer answer = fitting(question, AnswerValues.answer(question, value), prefill.overflow());
+                Answer answer = fitting(question, AnswerValues.answer(question, value, state.get(prefill.item())), prefill.overflow());
                 if (answer == null) continue;
                 state.set(prefill.item(), answer);
                 if ("page".equals(prefill.record())) waiting.put(prefill.item(), question.page());
@@ -498,7 +499,7 @@ public class RecordOpener {
                 Object value = missing == null ? calculation.value().evaluate(context) : null;
                 if (value == null) continue;
                 Question question = plan.questions().get(item);
-                Answer answer = AnswerValues.answer(question, value);
+                Answer answer = AnswerValues.answer(question, value, base.stored().values().get(item));
                 if (AnswerValues.broken(question, answer) != null) continue;
                 if (AnswerValues.sameValue(question, base.stored().values().get(item), answer)) {
                     outdated.remove(place);
@@ -525,7 +526,7 @@ public class RecordOpener {
                 // A part of a health number is the number of somebody else, and a part of a code another code, so the box is empty then, also when an earlier number was in it.
                 boolean isNumber = expression.readsNumber();
                 Answer answer = value == null ? Answer.NULL
-                        : fitting(question, AnswerValues.answer(question, value), !question.readOnly() ? null : isNumber ? "blank" : "cut");
+                        : fitting(question, AnswerValues.answer(question, value, state.get(item)), !question.readOnly() ? null : isNumber ? "blank" : "cut");
                 if (answer == null && isNumber && leftOut.contains(item)) answer = Answer.NULL;
                 if (answer != null && !AnswerValues.sameValue(question, state.get(item), answer)) state.set(item, answer);
             });
@@ -544,7 +545,7 @@ public class RecordOpener {
                 // The record holds the shortened text. That alone is no difference to the chart.
                 String overflow = plan.behaviour().prefill().stream().filter(prefill -> prefill.item().equals(each.item()) && prefill.overflow() != null)
                         .map(Behaviour.Prefill::overflow).findFirst().orElse(null);
-                Answer answer = shortened(question, supported(question, AnswerValues.answer(question, value)), overflow);
+                Answer answer = shortened(question, supported(question, AnswerValues.answer(question, value, state.get(each.item()))), overflow);
                 if (AnswerValues.sameValue(question, state.get(each.item()), answer)) continue;
                 if (AnswerValues.broken(question, answer) != null) {
                     warn(notices, base.language(), "notice.chartUnusable", messages.question(plan, base.language(), each.item(), 0));

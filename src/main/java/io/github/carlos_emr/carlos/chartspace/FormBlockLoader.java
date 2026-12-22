@@ -36,6 +36,7 @@ import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryMarkResolver.Mark;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 
@@ -45,8 +46,9 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
  * <p>Lists the started forms of the legacy eChart's Forms box ({@link EctDisplayForm2Action}): one
  * row per form the patient has, dated and opened by its newest record, undated first and then most
  * recently edited first. A lab requisition with no report linked yet is flagged
- * {@link RowFlag#NO_REPORT} (the legacy {@code *name*}), and a form that this installation cannot
- * open {@link RowFlag#UNAVAILABLE}. The legacy box's menu of new forms is not reproduced yet.</p>
+ * {@link RowFlag#NO_REPORT} (the legacy {@code *name*}), one of which nobody knows it
+ * {@link RowFlag#REPORT_UNKNOWN}, and a form that this installation cannot open
+ * {@link RowFlag#UNAVAILABLE}. The legacy box's menu of new forms is not reproduced yet.</p>
  *
  * @since 2026-11-30
  */
@@ -62,7 +64,7 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
 
     @Autowired
     public FormBlockLoader(SecurityInfoManager securityInfoManager, FormHistory history) {
-        this(securityInfoManager, history, EctDisplayForm2Action::isWaiting);
+        this(securityInfoManager, history, EctDisplayForm2Action::mark);
     }
 
     /** Test seam: {@code marks} replaces the lookup of linked reports. */
@@ -74,7 +76,7 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
 
     /** Whether a requisition still waits for its report. */
     interface Marks {
-        boolean waiting(LoggedInInfo user, HistoryEntry form);
+        Mark of(LoggedInInfo user, HistoryEntry form);
     }
 
     @Override
@@ -109,6 +111,10 @@ public class FormBlockLoader implements ChartSpaceBlockLoader {
 
     private List<RowFlag> flags(LoggedInInfo info, HistoryEntry form) {
         if (form.problem() != null) return List.of(RowFlag.UNAVAILABLE);
-        return marks.waiting(info, form) ? List.of(RowFlag.NO_REPORT) : List.of();
+        return switch (marks.of(info, form)) {
+            case NONE -> List.of();
+            case WAITING -> List.of(RowFlag.NO_REPORT);
+            case UNKNOWN -> List.of(RowFlag.REPORT_UNKNOWN);
+        };
     }
 }

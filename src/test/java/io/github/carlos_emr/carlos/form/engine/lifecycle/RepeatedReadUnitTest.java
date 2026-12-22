@@ -49,7 +49,7 @@ class RepeatedReadUnitTest {
     @BeforeEach
     void install() {
         site.reads("fake.highest@1", (_, input) -> {
-            if (isDown) throw new OperationFailure("FAKE failure");
+            if (isDown) throw new OperationFailure("failed");
             return OperationResult.ok(List.of(Map.of("dose", new BigDecimal(input.get("drug").toString().length()))));
         }, Map.of("drug", new FormOperation.Port(ValueType.TEXT, true, false))).gives(Map.of("dose", ValueType.DECIMAL));
         plan = site.install("""

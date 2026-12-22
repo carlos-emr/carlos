@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarCommLocationsDaoImpl.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 14,
-    "lines": 42.86,
-    "instructions": 40.0,
+    "executableLines": 6,
+    "lines": 100.0,
+    "instructions": 100.0,
     "branches": 100.0,
-    "sourceBlob": "599ff8bd465e3da9f41d1c42516cfcd070d7a9ee"
+    "sourceBlob": "bc5dfa4ee1b284005a4de55ac6da4ede806f8eae"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "7ab2295f0933eae426272258060315faba1cc92780398032b4d6a3ed5ecf415d"
 }

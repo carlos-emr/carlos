@@ -21,10 +21,8 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import io.github.carlos_emr.carlos.commn.dao.MeasurementDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementsExtDao;
-import io.github.carlos_emr.carlos.commn.model.Measurement;
-import io.github.carlos_emr.carlos.commn.model.MeasurementsExt;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
-import io.github.carlos_emr.carlos.lab.ca.all.util.ObservationTime;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.Remark;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -41,6 +39,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Component;
 
 /**
@@ -52,11 +51,12 @@ import org.springframework.stereotype.Component;
  */
 @Component
 class LabResultsOperation extends ClinicalOperation {
+    private static final String REASON = "reason";
     static final Contract CONTRACT = Contract.of(Kind.READ, "lab.results@1").needs("_lab", "r")
             .fixed(ValueType.TEXTS, "codes").optional(ValueType.DATE, "since", "until")
             .option(ValueType.TEXT, "origin").option(ValueType.BOOLEAN, "numeric", "onePerDay").option(ValueType.DECIMAL, "limit")
-            .givesNumber(ValueType.TEXT, "code").gives(ValueType.TEXT, "id", "value", "unit", "range", "abnormal", "status", "statusText", "labId", "origin", "issue", "reason", "reported")
-            .explaining(_ -> Map.of("reported", "reason"))
+            .givesNumber(ValueType.TEXT, "code").gives(ValueType.TEXT, "id", "value", "unit", "range", "abnormal", "status", "statusText", "labId", "origin", "issue", REASON, "reported")
+            .explaining(_ -> Map.of("reported", REASON))
             .gives(ValueType.DATE, "date").gives(ValueType.BOOLEAN, "more").rows();
     private static final Pattern NUMBER = Pattern.compile("[<>]?\\d+(?:\\.\\d+)?");
 
@@ -71,38 +71,47 @@ class LabResultsOperation extends ClinicalOperation {
         this.details = details;
     }
 
-    private record Result(String id, String code, LocalDateTime time, String value, String unit, String range, String abnormal, ResultStatus status,
-                          String labId, String origin, String issue, String reason) {
+    /** @param laboratoryCode where {@code code} is the clinic's own name for several tests of the laboratory, or null */
+    private record Result(String id, String code, String laboratoryCode, LocalDateTime time, String value, String unit, String range, String abnormal, ResultStatus status,
+                          String labId, String origin, String issue, Remark reason) {
         LocalDate day() {
             return time == null ? null : time.toLocalDate();
         }
 
         List<Object> test() {
-            return Arrays.asList(code.toUpperCase(Locale.ROOT), time);
+            return Arrays.asList(code.toUpperCase(Locale.ROOT), laboratoryCode == null ? "" : laboratoryCode.toUpperCase(Locale.ROOT), time);
         }
 
         Result doubtful(String issue) {
             return doubtful(issue, null);
         }
 
-        private Result doubtful(String issue, String reason) {
-            return new Result(id, code, time, value, unit, range, abnormal, status, labId, origin, issue, reason);
+        private Result doubtful(String issue, Remark reason) {
+            return new Result(id, code, laboratoryCode, time, value, unit, range, abnormal, status, labId, origin, issue, reason);
+        }
+
+        boolean isWithdrawn() {
+            return ResultVersions.Objection.WITHDRAWN.equals(issue);
+        }
+
+        /** @param withdrawn results of the same day that the laboratory took back */
+        Result beside(List<Result> withdrawn) {
+            return withdrawn.isEmpty() ? this : doubtful(null, Remark.of("result.sameDay", withdrawn.stream().map(Result::reason).distinct().toList()));
         }
 
         /** What is known to be doubtful already stays so. */
         Result compared(ResultVersions.Objection other) {
             if (issue != null) return this;
-            if (status.isWithdrawn()) return doubtful("withdrawn", status.withdrawal());
-            if (other == null) return this;
-            return doubtful(!other.isClear() ? "unclear" : other.status().isWithdrawn() ? "withdrawn" : "replaced", other.reason());
+            if (status.isWithdrawn()) return doubtful(ResultVersions.Objection.WITHDRAWN, status.withdrawal());
+            return other == null ? this : doubtful(other.issue(), other.reason());
         }
 
         Map<String, Object> row(boolean more) {
             var row = new Row().text("id", id).text("code", code).text("labId", labId).text("origin", origin).text("issue", issue).put("more", more ? true : null);
             // Somebody else's report says nothing about this patient.
-            if (!"unverified".equals(issue)) row.put("date", day()).text("status", status.name()).text("statusText", status.words());
+            if (!"unverified".equals(issue)) row.put("date", day()).text("status", status.name()).put("statusText", status.words());
             // The number of a withdrawn result can be the one of another patient.
-            if (reason != null) row.text("reason", reason).text("reported", status.isWithdrawn() ? null : value);
+            if (reason != null) row.put(REASON, reason).text("reported", issue == null || status.isWithdrawn() ? null : value);
             return issue != null ? row.map() : row.text("value", value).text("unit", unit).text("range", range).text("abnormal", abnormal).map();
         }
 
@@ -117,7 +126,7 @@ class LabResultsOperation extends ClinicalOperation {
         var origin = input.word("origin", null, "reports", "measurements");
         int limit = input.whole("limit", 1, 1000, 200);
         var found = new ArrayList<Result>();
-        if (!"measurements".equals(origin)) reported.read(context.demographicNo(), input.texts("codes")).forEach(one -> found.add(new Result(one.id(), one.code(),
+        if (!"measurements".equals(origin)) reported.read(context.demographicNo(), input.texts("codes")).forEach(one -> found.add(new Result(one.id(), one.code(), null,
                 one.time(), one.value(), one.unit(), one.range(), one.abnormal(), ResultStatus.of(one.status()), one.report(), "reports",
                 one.shared() ? "unverified" : Row.blankToNull(one.status()) == null ? "status" : null, null)));
         var all = compared(found, reported::reports);
@@ -136,7 +145,7 @@ class LabResultsOperation extends ClinicalOperation {
 
     /** A value that nobody may see here is also not repeated in the reason of another result. */
     private static List<Result> compared(List<Result> results, Function<Set<String>, Map<String, LocalDateTime>> sent) {
-        var objections = ResultVersions.objections(results.stream().map(one -> new ResultVersions.Version(one.id(), one.code().toUpperCase(Locale.ROOT), one.time(),
+        var objections = ResultVersions.objections(results.stream().map(one -> new ResultVersions.Version(one.id(), one.code().toUpperCase(Locale.ROOT), one.laboratoryCode(), one.time(),
                 "unverified".equals(one.issue()) || "blocked".equals(one.issue()) ? null : Row.blankToNull(one.value()), Row.blankToNull(one.unit()), one.status(), one.labId())).toList(), sent);
         // Beside a result of the same time, a withdrawn one says nothing more: that result has the reason, or its report has both.
         var told = results.stream().filter(one -> one.time() != null && !one.status().isUnfinished() && !one.status().isWithdrawn()).map(Result::test).collect(Collectors.toSet());
@@ -149,18 +158,14 @@ class LabResultsOperation extends ClinicalOperation {
         if (types.isEmpty()) return List.of();
         var readings = measurements.findByType(demographicNo, types);
         if (readings.isEmpty()) return List.of();
-        var extensions = details.getMeasurementsExtListByMeasurementIdList(readings.stream().map(Measurement::getId).toList()).stream()
-                .collect(Collectors.groupingBy(MeasurementsExt::getMeasurementId,
-                        Collectors.toMap(MeasurementsExt::getKeyVal, one -> Objects.toString(one.getVal(), ""), (first, _) -> first)));
+        var more = ReadingDetails.of(details, readings);
         var found = new ArrayList<Result>();
         for (var reading : readings) {
-            var more = extensions.getOrDefault(reading.getId(), Map.of());
-            if (!more.containsKey("lab_no")) continue;
-            // A report without a readable time is filed as observed on the day it arrived.
-            var time = more.containsKey("datetime") ? ObservationTime.parse(more.get("datetime")) : reading.getDateObserved();
-            found.add(new Result(reading.getId().toString(), reading.getType(), time == null ? null : LocalDateTime.ofInstant(time.toInstant(), ZoneId.systemDefault()),
-                    reading.getDataField(), more.get("unit"), more.get("range"), more.get("abnormal"), ResultStatus.of(more.get(ResultStatus.KEY)), more.get("lab_no"), "measurements",
-                    more.getOrDefault("blocked", "").isBlank() ? null : "blocked", null));
+            if (!more.isReported(reading)) continue;
+            var time = more.observed(reading);
+            found.add(new Result(reading.getId().toString(), reading.getType(), more.text(reading, ReadingDetails.CODE), time == null ? null : LocalDateTime.ofInstant(time.toInstant(), ZoneId.systemDefault()),
+                    reading.getDataField(), more.text(reading, ReadingDetails.UNIT), more.text(reading, "range"), more.text(reading, "abnormal"), ResultStatus.of(more.text(reading, ResultStatus.KEY)),
+                    more.text(reading, ReadingDetails.REPORT), "measurements", more.text(reading, "blocked") == null ? null : "blocked", null));
         }
         return found;
     }
@@ -181,14 +186,27 @@ class LabResultsOperation extends ClinicalOperation {
             boolean dated = one.day() != null && !Set.of("unverified", "blocked", "date").contains(Objects.requireNonNullElse(one.issue(), ""));
             days.computeIfAbsent(dated ? List.of(one.code(), one.day()) : List.of(one.origin(), one.id()), _ -> new ArrayList<>()).add(one);
         }
-        return days.values().stream().map(day -> {
-            // The one that replaced it says enough.
-            var kept = day.stream().filter(one -> !"replaced".equals(one.issue())).toList();
-            var same = kept.isEmpty() ? day : kept;
-            var first = same.getFirst();
-            var doubtful = same.stream().filter(one -> one.issue() != null).findFirst();
-            if (doubtful.isPresent()) return doubtful.get();
-            return same.stream().allMatch(one -> one.value().strip().equals(first.value().strip()) && one.time().equals(first.time())) ? first : first.doubtful("several");
-        }).toList();
+        return days.values().stream().map(LabResultsOperation::ofOneDay).toList();
+    }
+
+    /** The one that replaced a result says enough. A withdrawn one never hides another result of the day, which then names it. */
+    private static Result ofOneDay(List<Result> day) {
+        var kept = day.stream().filter(one -> !ResultVersions.Objection.REPLACED.equals(one.issue())).toList();
+        var same = kept.isEmpty() ? day : kept;
+        var withdrawn = same.stream().filter(Result::isWithdrawn).toList();
+        if (withdrawn.size() == same.size()) return withdrawn.getFirst();
+        var others = same.stream().filter(one -> !one.isWithdrawn()).toList();
+        var first = others.getFirst();
+        var doubtful = others.stream().filter(one -> one.issue() != null).findFirst();
+        if (doubtful.isPresent()) return doubtful.get();
+        return others.stream().allMatch(one -> one.value().strip().equals(first.value().strip()) && one.time().equals(first.time())) ? first.beside(withdrawn) : first.doubtful("several");
+    }
+
+    /** A form can show or take over no more than the value, so what is said beside one is told here as well. */
+    @Override
+    List<Remark> unshown(OperationContext context, Input input, List<Map<String, Object>> rows) {
+        var told = rows.stream().filter(row -> row.containsKey(REASON) && !row.containsKey("issue")).toList();
+        var notes = told.stream().limit(MeasurementRead.MOST_TOLD).map(row -> Remark.of("readingNote", Remark.of("readingDay", row.get("code"), row.get("date")), row.get(REASON)));
+        return told.size() <= MeasurementRead.MOST_TOLD ? notes.toList() : Stream.concat(notes, Stream.of(Remark.of("measurementOtherMore", told.size() - MeasurementRead.MOST_TOLD))).toList();
     }
 }

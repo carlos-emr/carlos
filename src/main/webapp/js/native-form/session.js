@@ -396,23 +396,30 @@ export class Session {
         if (this.#isStopped || model.readOnly || this.#isSending) return false;
         // An earlier attempt without an answer comes first: only then is it known what is still to be saved.
         const isRepeated = this.#attempt !== null;
+        const isSame = repeats?.submission === submission && repeats.changes === this.#changesToSend();
         // Whoever accepted something for a request has accepted it for its repeat, but not for what was typed since.
-        if (repeats?.submission === submission && repeats.changes === this.#changesToSend()) already = repeats.examined;
+        if (isSame) already = repeats.examined;
         if (isRepeated && !await this.#send(this.#attempt)) return false;
         const isComplete = this.isComplete(submission);
-        const examined = await this.examine(isComplete ? ['save', 'complete'] : ['save'], {submission, already, title: say('save.check')});
-        if (!examined) return false;
-        const isNeeded = model.isDirty || model.hasPageToSave || this.#taken().length || this.record.isNew || this.lifecycle.saveWhen === 'always' ||
-            isComplete && this.record.complete === false || !Object.hasOwn(SUBMISSIONS, submission) || this.#waiting.some(({on}) => on.includes(submission));
-        if (!isNeeded) {
-            if (isExit) return await this.#mayLeave() && this.#leave();
-            if (!isStep && !isRepeated) view.setState(say('state.unchanged'));
-            this.#readAfterSave();
-            return true;
+        // The confirmed attempt was this save. A timed one has done nothing of what a submission does besides.
+        const isDone = isRepeated && isSame && !repeats.body.timed && !model.hasPageToSave;
+        // The attempt can have closed the record, which then takes no other save.
+        if (isRepeated && !isDone && !this.token) return !model.isDirty;
+        if (!isDone) {
+            const examined = await this.examine(isComplete ? ['save', 'complete'] : ['save'], {submission, already, title: say('save.check')});
+            if (!examined) return false;
+            const isNeeded = model.isDirty || model.hasPageToSave || this.#taken().length || this.record.isNew || this.lifecycle.saveWhen === 'always' ||
+                isComplete && this.record.complete === false || !Object.hasOwn(SUBMISSIONS, submission) || this.#waiting.some(({on}) => on.includes(submission));
+            if (!isNeeded) {
+                if (isExit) return await this.#mayLeave() && this.#leave();
+                if (!isStep && !isRepeated) view.setState(say('state.unchanged'));
+                this.#readAfterSave();
+                return true;
+            }
+            const question = this.lifecycle.confirmSave?.[submission];
+            if (question !== undefined && isAsking && !await confirm(view.wording(question, {}), {accept: say('action.save')})) return false;
+            if (!await this.#send(this.#prepare(submission, examined))) return false;
         }
-        const question = this.lifecycle.confirmSave?.[submission];
-        if (question !== undefined && isAsking && !await confirm(view.wording(question, {}), {accept: say('action.save')})) return false;
-        if (!await this.#send(this.#prepare(submission, examined))) return false;
         if (!isExit) {
             this.#readAfterSave();
             return true;
@@ -507,15 +514,15 @@ export class Session {
             if (!isHere && this.model.isDirty) await this.#tellKept(unsaved);
             return false;
         }
-        const actions = {
-            stale: [{label: say('save.openLatest'), run: () => { open(this.data.urls.latest ?? this.data.urls.form, '_blank'); return false; }}],
-            conflict: [again], unavailable: [again]
-        }[code] ?? [];
-        const text = ['stale', 'conflict', 'denied', 'unavailable'].includes(code) ? say('save.' + code) : say('save.invalid');
+        if (code === 'conflict') return this.#endRepeated(attempt, message);
+        const actions = {stale: [this.#latest()], unavailable: [again]}[code] ?? [];
+        const text = ['stale', 'denied', 'unavailable'].includes(code) ? say('save.' + code) : say('save.invalid');
         // The clinician needs the entered answers to repeat them in the current record.
         view.notice('save', {severity: 'error', text: [text, code === 'stale' ? '' : message].filter(Boolean).join(' '), actions, canClose: false, more: code === 'stale' ? [this.#changes()] : []});
         return false;
     }
+
+    #latest() { return {label: say('save.openLatest'), run: () => { open(this.data.urls.latest ?? this.data.urls.form, '_blank'); return false; }}; }
 
     /** Says what becomes of the unsaved answers when this window is closed or loaded again. */
     async #tellKept(place) {
@@ -641,20 +648,34 @@ export class Session {
      * The save worked, but its answer does not tell which row or suggestion is which. An edit made now could reach another
      * row, so the window only shows what it has, says that nothing has to be repeated and opens the saved form again.
      */
-    #endAfterSave({snapshot}, error) {
+    #endAfterSave(attempt, error) {
         console.error(error);
+        this.view.setState(say('state.saved', {time: clock()}));
+        return this.#end(attempt, say('save.reopen'), {label: say('save.reopenAction'), run: () => {
+            this.#isLeaving = true;
+            location.replace(this.#address());
+            return false;
+        }});
+    }
+
+    /**
+     * An earlier attempt of the save was carried out, and the server has no answer to it any more, because the editor is
+     * gone. Its words say so. Anything more from here would only be refused.
+     */
+    #endRepeated(attempt, message) {
+        this.#attempt = null;
+        this.view.setState('');
+        return this.#end(attempt, message, this.#latest());
+    }
+
+    /** The save of an attempt was carried out, but this window cannot go on from it. It shows what was entered after that. @return false */
+    #end({snapshot}, text, action) {
         const {model, view} = this;
         const later = [...model.everyCell()].filter(cell => cell.answer !== snapshot.answers.get(cell) && (snapshot.answers.has(cell) || isRecorded(cell.answer)));
         this.#isStopped = true;
         this.#isLeaving = !later.length;
         view.sheet.inert = true;
-        view.setState(say('state.saved', {time: clock()}));
-        view.notice('save', {severity: 'error', canClose: false, text: say('save.reopen') + (later.length ? ' ' + say('save.later') : ''), more: later.length ? [this.#changes(later)] : [],
-            actions: [{label: say('save.reopenAction'), run: () => {
-                this.#isLeaving = true;
-                location.replace(this.#address());
-                return false;
-            }}]});
+        view.notice('save', {severity: 'error', canClose: false, text: text + (later.length ? ' ' + say('save.later') : ''), more: later.length ? [this.#changes(later)] : [], actions: [action]});
         return false;
     }
 
@@ -724,7 +745,9 @@ export class Session {
             if (window.closed) return;
             // Nothing can be lost any more when the clinician has given it up.
             this.#isLeaving = this.#isDiscarded;
-            this.view.notice('exit', {severity: 'success', text: say(this.#isDiscarded ? 'exit.discarded' : 'exit.close'), canClose: !this.#isDiscarded});
+            const isUnknown = this.#attempt !== null;
+            this.view.notice('exit', {severity: isUnknown ? 'warning' : 'success', canClose: !this.#isDiscarded,
+                text: isUnknown ? say('exit.unknown') + ' ' + say('exit.close') : say(this.#isDiscarded ? 'exit.discarded' : 'exit.close')});
         }, 400);
         return true;
     }
@@ -766,7 +789,9 @@ export class Session {
         if (!model.isDirty && !this.#attempt) {
             return await this.#mayLeave() && this.#leave();
         }
-        const wanted = await showDialog({title: say('exit.title'), body: [say('exit.message'), ...this.#waiting.length ? [this.#waitingText()] : []], buttons: [{label: say('exit.stay'), value: null},
+        const isLater = this.#attempt?.changes !== this.#changesToSend();
+        const wanted = await showDialog({title: say('exit.title'), body: [...this.#attempt ? [say('exit.unknown')] : [], ...isLater ? [say('exit.message')] : [],
+            ...this.#waiting.length ? [this.#waitingText()] : []], buttons: [{label: say('exit.stay'), value: null},
             {label: say('exit.discard'), value: 'discard'}, {label: say('action.saveExit'), value: 'save', primary: true}]});
         if (wanted === 'save') return this.save('saveExit');
         if (wanted !== 'discard') return false;
@@ -870,10 +895,11 @@ export class Session {
             this.#accept(attempt, result.data);
             this.#readAfterSave();
         } else if (result.state === 'refused' && ['check', 'invalid'].includes(result.error?.code)) await this.#keepDraft(false, true);
+        else if (result.state === 'refused' && result.error.code === 'conflict') this.#endRepeated(attempt, result.error.message);
         else {
             if (result.state !== 'refused') this.#attempt = attempt;
             if (result.state === 'signedOut') this.#tellEnded();
-            view.setState(say(result.state === 'signedOut' ? 'state.unsaved' : 'state.timedFailed'), true);
+            view.setState(say({signedOut: 'state.unsaved', unknown: 'state.timedUnknown'}[result.state] ?? 'state.timedFailed'), true);
         }
     }
 
@@ -946,12 +972,15 @@ export class Session {
         this.#isUndecided = true;
         const hasTimer = this.#autosave.mode !== 'off';
         view.notice('draft', {severity: 'warning', text: say('draft.found', {time: draft.saved ? dateTime(draft.saved) : '?'}), canClose: false,
-            more: hasTimer ? [el('p', {text: say('draft.undecided')})] : [], actions: [
+            more: [draft.notice, hasTimer && say('draft.undecided')].filter(Boolean).map(text => el('p', {text})), actions: [
                 {label: say('draft.restore'), run: () => this.#restoreDraft(draft)},
                 {label: say('draft.discard'), run: async () => {
-                    if ((await this.#keep('discard')).state !== 'ok') return false;
-                    this.#isUndecided = false;
-                    return true;
+                    const {state, error} = await this.#keep('discard');
+                    const isDone = state === 'ok';
+                    if (state === 'signedOut') this.#tellEnded();
+                    else view.notice('draft-discard', {severity: 'error', text: isDone ? undefined : [say('draft.notDiscarded'), error?.message].filter(Boolean).join(' ')});
+                    if (isDone) this.#isUndecided = false;
+                    return isDone;
                 }}
             ]});
     }
@@ -967,6 +996,7 @@ export class Session {
         if (lines.length && !await showDialog({title: say('draft.replaces'), body: [el('ul', {}, ...lines.map(text => el('li', {text})))],
             buttons: [{label: say('dialog.cancel'), value: null}, {label: say('draft.restore'), value: true, primary: true}]})) return false;
         const left = model.restore(draft, canonicalAnswer);
+        view.notice('draft-discard');
         this.#isUndecided = false;
         this.#hasDraft = true;
         for (const cell of model.everyCell()) if (cell.isChanged) view.settled(cell);

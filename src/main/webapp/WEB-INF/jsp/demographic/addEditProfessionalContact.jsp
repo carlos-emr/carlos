@@ -112,7 +112,7 @@
         </c:if>
 
         <input type="hidden" name="method" value="saveProContact"/>
-        <input type="hidden" name="demographicContactId" value="${ demographicContactId }"/>
+        <input type="hidden" name="demographicContactId" value="${carlos:forHtmlAttribute(requestScope.demographicContactId)}"/>
         <input type="hidden" name="keywordFirstName" id="keywordFirstName" value=""/>
         <input type="hidden" name="keywordLastName" id="keywordLastName" value=""/>
         <c:set var="phoneContactType" value="${not empty requestScope.contactType ? requestScope.contactType : param.contactType}"/>
@@ -222,7 +222,7 @@
                     <input data-carlos-phone="phone" data-carlos-phone-ext="pcontact.workPhoneExtension" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.workPhone" id="pcontact.workPhone"
                            value="${carlos:forHtmlAttribute(pcontact.workPhone)}" size="15"/>
                     <label for="pcontact.workPhoneExtension"><fmt:message key="demographic.contactForm.ext"/></label> <input data-carlos-phone="ext" data-carlos-phone-notes="contactNotes" type="text" name="pcontact.workPhoneExtension" id="pcontact.workPhoneExtension"
-                                data-carlos-phone-joined-base="${phoneContactType eq 3 ? 'pcontact.workPhone' : ''}"
+                                data-carlos-phone-joined-base="${phoneContactType eq '3' ? 'pcontact.workPhone' : ''}"
                                 value="${carlos:forHtmlAttribute(pcontact.workPhoneExtension)}" size="10"/>
                 </td>
             </tr>

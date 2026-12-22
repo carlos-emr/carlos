@@ -177,7 +177,12 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
 
     /** Something was drawn on the current page. */
     void taken(Area area) {
-        if (area.bottom() < PageInk.STRIP || area.top() > height() - PageInk.STRIP) taken.add(area);
+        taken.add(area);
+    }
+
+    /** Whether nothing was drawn on this part of the current page. What its art prints there is not looked at. */
+    boolean isFree(Area area) {
+        return taken.stream().noneMatch(other -> other.left() < area.right() && other.right() > area.left() && other.bottom() < area.top() && other.top() > area.bottom());
     }
 
     /** Sheets that have no room for a sentence of the statement, or none for the number. */
@@ -259,24 +264,31 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
         if (heading != null) heading.writeSelectedRows(0, -1, MARGIN, height - MARGIN, canvas);
         PdfTemplate foot = canvas.createTemplate(width, height);
         canvas.addTemplate(foot, 0, 0);
-        feet.add(new Foot(name, foot, titled, ink, List.copyOf(taken), wanted, replaced));
+        // Only what is near the edges can be in the way of the lines there.
+        List<Area> edges = taken.stream().filter(area -> area.bottom() < PageInk.STRIP || area.top() > height - PageInk.STRIP).toList();
+        feet.add(new Foot(name, foot, titled, ink, edges, wanted, replaced));
     }
 
-    private void write(Foot foot, int page) {
+    /** The line with the number of a page, once the number of pages is known. */
+    private String number(int page) {
         var notes = new ArrayList<String>();
         if (!warning.isEmpty()) notes.add(warning);
-        if (foot.titled()) notes.add(title);
+        if (feet.get(page - 1).titled()) notes.add(title);
         notes.add(values.word("page", page, feet.size()));
         if (continuation > page) notes.add(values.word("continued", continuation));
         notes.add(printed);
-        String sign = foot.replaced() ? values.word("unprintable") : "";
-        String number = String.join(FootLines.SEPARATOR, notes);
+        return String.join(FootLines.SEPARATOR, notes);
+    }
+
+    private void write(int page) {
+        Foot foot = feet.get(page - 1);
+        String number = number(page);
         String elsewhere = whole > page ? values.word("statement", whole) : "";
-        FootLines.Result lines = best(foot, sign, statements(elsewhere), number);
+        FootLines.Result lines = best(foot, statements(elsewhere), number);
         if (lines == null) {
             crowded.add(foot.name());
             String word = values.word("confidential");
-            lines = best(foot, sign, statement.isEmpty() ? List.of() : List.of(joined(word, elsewhere), word, ""), number);
+            lines = best(foot, statement.isEmpty() ? List.of() : List.of(joined(word, elsewhere), word, ""), number);
         }
         if (lines == null) lines = place(foot, "", number);
         lines.blocks().forEach(block -> draw(foot.page(), block));
@@ -307,8 +319,9 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
         }
     }
 
-    /** The first of these statements that has room together with the number, or null. */
-    private FootLines.Result best(Foot foot, String sign, List<String> statements, String number) {
+    /** The first of these statements that has room together with the number and with what the page has to explain, or null. */
+    private FootLines.Result best(Foot foot, List<String> statements, String number) {
+        String sign = foot.replaced() ? values.word("unprintable") : "";
         for (String words : statements) {
             FootLines.Result lines = place(foot, joined(sign, words), number);
             if (lines.complete()) return lines;
@@ -336,10 +349,8 @@ final class Paper extends PdfPageEventHelper implements AutoCloseable {
 
     @Override
     public void onCloseDocument(PdfWriter target, Document source) {
-        if (continuation > 0 && best(feet.get(continuation - 1), "", List.of(statement), printed) != null) whole = continuation;
-        for (int i = 0; i < feet.size(); i++) {
-            write(feet.get(i), i + 1);
-        }
+        if (continuation > 0 && best(feet.get(continuation - 1), List.of(statement), number(continuation)) != null) whole = continuation;
+        for (int page = 1; page <= feet.size(); page++) write(page);
         // One reader after the other, so that the objects always have the same order in the file.
         readers.forEach(this::release);
     }

@@ -46,6 +46,9 @@ import org.springframework.stereotype.Service;
  */
 @Service
 public class HistoryMarkResolver {
+    /** What a list says beside the record. {@link #UNKNOWN} is not {@link #NONE}: the clinician would take it for an answer that has come. */
+    public enum Mark { NONE, WAITING, UNKNOWN }
+
     private final FormCatalog catalog;
     private final OperationCatalogue operations;
     private final SecurityInfoManager security;
@@ -56,23 +59,25 @@ public class HistoryMarkResolver {
         this.security = security;
     }
 
-    /** False as well when it is not known: an unavailable operation must not look like a missing answer. */
-    public boolean waiting(LoggedInInfo user, HistoryEntry entry) {
-        if (entry.formId() == null || entry.problem() != null) return false;
+    /** Nothing for a record that cannot be opened: the list says so already, and nobody knows whether its form has a mark. */
+    public Mark mark(LoggedInInfo user, HistoryEntry entry) {
+        if (entry.formId() == null || entry.problem() != null) return Mark.NONE;
         OperationUse use = catalog.active(entry.formId()).filter(plan -> plan.registration().badgeOperation() != null)
                 .map(plan -> plan.behaviour().operations().get(plan.registration().badgeOperation())).orElse(null);
-        FormOperation operation = use == null ? null : operations.find(use.operation()).orElse(null);
+        if (use == null) return Mark.NONE;
+        FormOperation operation = operations.find(use.operation()).orElse(null);
         if (operation == null || operation.privileges().stream().anyMatch(needed ->
-                !security.hasPrivilege(user, needed.object(), needed.right(), String.valueOf(entry.demographicNo())))) return false;
+                !security.hasPrivilege(user, needed.object(), needed.right(), String.valueOf(entry.demographicNo())))) return Mark.UNKNOWN;
         Map<String, Object> input = new HashMap<>();
         try {
             use.input().forEach((name, value) -> input.put(name, value instanceof Expression text ? text.evaluate(Nothing.READ) : value));
             OperationResult result = operation.execute(new OperationContext(user, entry.formId(), entry.demographicNo(), null, LocalDate.now(),
                     ZoneId.systemDefault(), entry.ref(), null), input);
-            return result.state() == OperationResult.State.OK && result.rows().stream().noneMatch(row -> Boolean.TRUE.equals(row.get("linked")));
+            if (result.state() != OperationResult.State.OK) return Mark.UNKNOWN;
+            return result.rows().stream().anyMatch(row -> Boolean.TRUE.equals(row.get("linked"))) ? Mark.NONE : Mark.WAITING;
         } catch (OperationFailure | RuntimeException failure) {
             MiscUtils.getLogger().warn("Saved forms: the mark of form {} could not be read: {}", entry.formId(), LogSafe.exceptionTrace(failure));
-            return false;
+            return Mark.UNKNOWN;
         }
     }
 

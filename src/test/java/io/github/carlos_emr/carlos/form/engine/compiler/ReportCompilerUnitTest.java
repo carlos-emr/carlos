@@ -57,6 +57,19 @@ class ReportCompilerUnitTest {
                 .set("reports", "/reports/map/sheets/0/marks/-", "{'kind': 'plot', 'plot': 'chart'}");
     }
 
+    /** The chart goes from 100 to 300 and from 200 to 400 on a paper of 612 by 792. */
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', delimiter = '|', value = {
+        "72 | 4 | 468 | 26 | |", "72 | 174 | 468 | 26 | |", "0 | 0 | 100 | 792 | |", "300 | 300 | 312 | 26 | |",
+        "72 | 4 | 541 | 26 | /width | goes from 0 to 612",
+        "72 | 770 | 468 | 23 | /height | goes from 0 to 792",
+        "72 | 175 | 468 | 26 | '' | lies on the chart"})
+    void shouldRefuseBoxForSentences_offThePaperOrOnTheChart(String x, String y, String width, String height, String part, String message) throws Exception {
+        var form = plot("decimal", "0", "10", "1").set("reports", "/plots/chart/notices", "{'x': %s, 'y': %s, 'width': %s, 'height': %s}".formatted(x, y, width, height));
+        if (part == null) compile(form);
+        else assertThat(refused(form)).hasMessageContaining(message).extracting(SpecException::pointer).isEqualTo("/plots/chart/notices" + part.replace("'", ""));
+    }
+
     @Test
     void shouldAcceptListedAnswer_withSheetsOfTheReport() throws Exception {
         compile(SamplePackage.of("shape-map").set("reports", "/reports/map/unplaced/0/sheets", "['front']"));

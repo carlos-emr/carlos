@@ -127,7 +127,7 @@ class LookupAnswerUnitTest {
     @Test
     void shouldNotJudge_whenTheDirectoryCouldNotBeRead() throws FormRefusal {
         directory.behaviour = (_, _) -> {
-            throw new OperationFailure("FAKE failure");
+            throw new OperationFailure("failed");
         };
         assertThat(site.save(picked("b", "FAKE Clinic B", "2 FAKE Street")).record().answers().values()).containsAllEntriesOf(values("code", "b"));
     }
@@ -158,7 +158,7 @@ class LookupAnswerUnitTest {
     void shouldCompareWithTheRows_ofASecondTry() throws FormRefusal {
         FakeClinic.Behaviour works = directory.behaviour;
         directory.behaviour = (_, _) -> {
-            throw new OperationFailure("FAKE failure");
+            throw new OperationFailure("failed");
         };
         String token = site.open(FORM, "new").token();
         directory.behaviour = works;

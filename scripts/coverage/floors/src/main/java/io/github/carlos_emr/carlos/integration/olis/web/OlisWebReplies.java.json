@@ -3,27 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/integration/olis/web/OlisWebReplies.java",
   "kind": "floor",
   "floor": {
-    "lines": 96.36363636363636,
-    "instructions": 94.47004608294931,
-    "branches": 64.70588235294117,
-    "missedLines": [
-      199,
-      200
-    ],
-    "missedBranchLines": [
-      138,
-      139,
-      160,
-      161,
-      164,
-      179,
-      180,
-      181,
-      193,
-      198
-    ],
     "executableLines": 55,
-    "sourceBlob": "b1c3ba356d84487276af94898ca27b3c32c3acfe"
+    "lines": 96.36,
+    "instructions": 94.47,
+    "branches": 64.71,
+    "sourceBlob": "58f101970f97b23550ac0c6d65518afae6d606c5"
   },
-  "evidenceSha256": "788df792fe20352bd6b2f3192081b3728163117585ca9872d1064f3fcccb937e"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

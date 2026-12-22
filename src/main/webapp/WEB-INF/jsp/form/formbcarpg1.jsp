@@ -94,6 +94,7 @@
     <head>
     <link rel="icon" href="${pageContext.request.contextPath}/images/favicon.ico"/>
         <script type="text/javascript" src="<%= request.getContextPath() %>/js/global.js"></script>
+        <script type="text/javascript" src="<%= request.getContextPath() %>/js/formTicks.js"></script>
         <title><fmt:message key="form.bcar.titlePage1"/></title>
         <link rel="stylesheet" type="text/css"
               href="<%= request.getContextPath() %>/form/<%=bView?"bcArStyleView.css" : "bcArStyle.css"%>">
@@ -111,7 +112,7 @@
         <!-- the following script defines the Calendar.setup helper function, which makes
        adding a calendar a matter of 1 or 2 lines of code. -->
         <script type="text/javascript" src="<%= request.getContextPath() %>/share/calendar/calendar-setup.js"></script>
-        <base href="<%= request.getScheme() + "://" + request.getServerName() + ":" + request.getServerPort() + request.getContextPath() + "/" %>">
+        <base href="<%= io.github.carlos_emr.carlos.utility.SafeEncode.forHtmlAttribute(request.getContextPath() + "/") %>">
         <style type="text/css">
             <!--
             .demo {
@@ -1027,7 +1028,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType1" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType1", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -1076,7 +1077,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType2" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType2", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -1125,7 +1126,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType3" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType3", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -1172,7 +1173,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType4" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType4", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -1219,7 +1220,7 @@
                 </td>
                 <td><input type="text" name="pg1_deliType5" class="spe"
                            onDblClick="showDeliBox('Delidiv',1, this, event);"
-                           style="width: 100%" size="10" maxlength="15"
+                           style="width: 100%" size="10" maxlength="30"
                            value="<%= SafeEncode.forHtmlAttribute(props.getProperty("pg1_deliType5", "")) %>" @oscar.formDB/>
                 </td>
 
@@ -2048,8 +2049,8 @@
                                     dbType="tinyint(1)"/>yes <input type="checkbox" name="pg1_disBfN"
                                     <%= props.getProperty("pg1_disBfN", "") %> @oscar.formDB
                                                                     dbType="tinyint(1)"/>no</font></td>
-                            <td><input type="checkbox" name="pg1_disVbac"
-                                    <%= props.getProperty("pg1_disVbac", "") %> @oscar.formDB
+                            <td><input type="checkbox" name="pg1_disVBAC"
+                                    <%= props.getProperty("pg1_disVBAC", "") %> @oscar.formDB
                                        dbType="tinyint(1)"/></td>
                             <td><span class="small8"><fmt:message key="form.bcar.vbac"/></font></td>
                             <td><input type="checkbox" name="pg1_disBabyCare"

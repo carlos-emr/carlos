@@ -96,7 +96,7 @@ class ClearingRulesUnitTest {
         "{'dependencies': [{'items': ['comments'], 'when': {'missing': {'item': 'comments'}}, 'effect': 'require', 'otherwise': 'keep'}]}",
         "{'dependencies': [{'items': ['comments'], 'when': {'answered': {'item': 'comments'}}, 'effect': 'lock', 'otherwise': 'clear'}]}",
         "{'dependencies': [{'items': ['medicineDose'], 'when': {'answered': {'item': 'medicineName'}}, 'effect': 'show', 'otherwise': 'clear'}]}",
-        "{'calculations': [{'item': 'nextVisitWeeks', 'value': 6, 'mode': 'command'}], 'dependencies': [{'items': ['nextVisitWeeks'], 'when': {'item': 'medicineChanged'}, 'effect': 'show', 'otherwise': 'clear'}]}",
+        "{'calculations': [{'item': 'nextVisitWeeks', 'value': 6, 'mode': 'command', 'override': 'allowed'}], 'dependencies': [{'items': ['nextVisitWeeks'], 'when': {'item': 'medicineChanged'}, 'effect': 'show', 'otherwise': 'clear'}]}",
         "{'choices': [{'members': ['tobaccoNever', 'medicineChanged'], 'relation': 'mirror'}], 'dependencies': [{'items': ['tobaccoNever', 'medicineChanged'], 'when': {'eq': [{'item': 'comfortScore'}, 1]}, 'effect': 'show', 'otherwise': 'clear'}]}",
         "{'choices': [{'members': ['tobaccoNever', 'medicineChanged'], 'relation': 'mirror'}], 'dependencies': [{'items': ['tobaccoNever'], 'when': {'eq': [{'item': 'comfortScore'}, 1]}, 'effect': 'show', 'otherwise': 'clear'}, {'items': ['medicineChanged'], 'when': {'eq': [{'item': 'comfortScore'}, 1]}, 'effect': 'show', 'otherwise': 'clear'}]}"})
     @DisplayName("should accept rules that come to an end")

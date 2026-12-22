@@ -24,6 +24,7 @@ package io.github.carlos_emr.carlos.demographic.cdsexport.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import io.github.carlos_emr.carlos.commn.dao.CdsExportDataSummaryReadDao;
 import io.github.carlos_emr.carlos.commn.dao.CdsExportSourceCatalogueDao;
@@ -530,8 +531,7 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
         try {
             sql.update("insert into formRourke2006(ID,demographic_no,provider_no,formCreated,formEdited,c_birthRemarks) values(?,?,'999998','2023-06-07','2023-06-07 09:00:00','first version')",
                     patient, patient);
-            sql.update("insert into native_form_release(form_key,edition,form_release,specification,language_tag,label,access_policy,manifest_sha256,lastUpdateUser)"
-                    + " values(?,'1','1.0.0','1','en','Synthetic','{}',unhex(sha2(?,256)),'synthetic')", "fake-" + patient, "fake-" + patient);
+            engineRelease();
             engineRevision(patient, "fake-visits", patient, 1, 2_000_000_001, "2026-12-01 09:00:00", "second version");
             engineRevision(other, "fake-visits", other, 1, 2_000_000_002, "2026-12-01 10:00:00", "other chart");
             engineRevision(patient, "fake-visits", patient, 2, 2_000_000_003, "2026-12-02 09:00:00", "third version");
@@ -561,14 +561,73 @@ class CdsExportDataSummaryMariaDbIntegrationTest {
             assertThatThrownBy(() -> sql.update("update native_form_revision set demographic_no=? where demographic_no=? and source_record_id=2000000003", other, patient))
                     .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
         } finally {
-            for (int chart : new int[] {patient, other}) {
-                sql.update("delete from native_form_answer where demographic_no=?", chart);
-                sql.update("delete from native_form_revision where demographic_no=? order by revision_id desc", chart);
-                sql.update("delete from native_form_instance where demographic_no=?", chart);
-            }
+            cleanupEngine(patient, other);
             sql.update("delete from formRourke2006 where demographic_no in (?,?)", patient, other);
-            sql.update("delete from native_form_release where form_key=?", "fake-" + patient);
         }
+    }
+
+    /** An answer outside a repeated group has empty text as its row key. The key is the cursor of a page and the address of a long value. */
+    @Test
+    void shouldReadEveryAnswerOnce_whenAPageEndsOutsideARepeatedGroup() throws Exception {
+        try {
+            engineRelease();
+            engineRevision(patient, "fake-letter", null, 1, null, "2026-12-03 09:00:00", "own record");
+            engineAnswer("allergies", "", 0, "none");
+            engineAnswer("story", "", 0, LONG_TEXT);
+            engineAnswer("visits", "row-1", 1, "first visit");
+            engineAnswer("visits", "row-2", 2, "second visit");
+            engineAnswer("weight", "", 0, "70");
+            long revision = sql.queryForObject("select revision_id from native_form_revision where demographic_no=?", Long.class, patient);
+            var expected = List.<List<Object>>of(List.of(revision, "allergies", ""), List.of(revision, "remark", ""), List.of(revision, "story", ""),
+                    List.of(revision, "visits", "row-1"), List.of(revision, "visits", "row-2"), List.of(revision, "weight", ""));
+            var plan = CdsExportDataSummaryReadDao.plan("native_form_answer");
+
+            for (int limit = 1; limit <= 6; limit++) assertThat(keys(plan, limit)).as("pages of %d", limit).containsExactlyElementsOf(expected);
+            byte[] part = read.execute(status -> summaries.chunk(plan, patient, List.of(revision, "story", ""), "value_text", 0, 15));
+            assertThat(new String(part, StandardCharsets.UTF_8)).isEqualTo("Ongoing concern");
+
+            var captured = capture();
+            assertThat(captured.rows().get("native_form_answer")).extracting(row -> row.text("link_id"), row -> row.text("row_key"), row -> row.text("value_text"))
+                    .containsExactlyInAnyOrder(tuple("allergies", "", "none"), tuple("remark", "", "own record"), tuple("story", "", LONG_TEXT),
+                            tuple("visits", "row-1", "first visit"), tuple("visits", "row-2", "second visit"), tuple("weight", "", "70"));
+            var groups = CdsExportDataSummaryPlanner.plan(captured.rows(), ZoneId.of("America/Toronto"));
+            assertThat(groups).singleElement().satisfies(group -> assertThat(group.rows()).hasSize(7));
+            assertThat(emit(groups)).isEqualTo(1L);
+        } finally {
+            cleanupEngine(patient);
+        }
+    }
+
+    /** The keys of all pages, each page read after the last key of the one before. */
+    private List<List<Object>> keys(CdsExportDataSummaryReadDao.Plan plan, int limit) {
+        return read.execute(status -> {
+            var result = new ArrayList<List<Object>>();
+            for (var page = summaries.page(plan, patient, null, limit); !page.isEmpty(); page = summaries.page(plan, patient, result.getLast(), limit)) {
+                assertThat(page).hasSizeLessThanOrEqualTo(limit);
+                page.forEach(row -> result.add(row.key()));
+            }
+            return result;
+        });
+    }
+
+    private void engineRelease() {
+        sql.update("insert into native_form_release(form_key,edition,form_release,specification,language_tag,label,access_policy,manifest_sha256,lastUpdateUser)"
+                + " values(?,'1','1.0.0','1','en','Synthetic','{}',unhex(sha2(?,256)),'synthetic')", "fake-" + patient, "fake-" + patient);
+    }
+
+    /** One more answer of the only revision of the patient. */
+    private void engineAnswer(String question, String row, int ordinal, String text) {
+        sql.update("insert into native_form_answer(revision_id,demographic_no,link_id,row_key,ordinal,answer_state,value_text,lastUpdateUser)"
+                + " select revision_id,demographic_no,?,?,?,'VALUE',?,'synthetic' from native_form_revision where demographic_no=?", question, row, ordinal, text, patient);
+    }
+
+    private void cleanupEngine(int... charts) {
+        for (int chart : charts) {
+            sql.update("delete from native_form_answer where demographic_no=?", chart);
+            sql.update("delete from native_form_revision where demographic_no=? order by revision_id desc", chart);
+            sql.update("delete from native_form_instance where demographic_no=?", chart);
+        }
+        sql.update("delete from native_form_release where form_key=?", "fake-" + patient);
     }
 
     @Test

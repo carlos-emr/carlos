@@ -184,11 +184,12 @@ class Conversions(Folder):
     def test_an_axis_file_becomes_a_plot(self):
         self.file('graph.txt', '__origX : 100\n__origY : 700\n__nMaxPixX : 200\n__nMaxPixY : 100\n__fStartX : 0\n__fEndX : 20\n__fStartY : 0\n__fEndY : 50\n__className : any\nage : height\n')
         plot = self.convert('', plots={'p': {'graph': 'graph.txt', 'x': {'max': 10}, 'series': [{'points': {'x': '$x', 'y': '$y', 'label': '$xName'}}],
-                                             'outside': [[[100, 700], [150, 700], [150, 650]]]}})['p']
+                                             'outside': [[[100, 700], [150, 700], [150, 650]]], 'notices': {'x': 72, 'y': 4, 'width': 500, 'height': 29}}})['p']
         self.assertEqual({'min': 0, 'max': 10, 'from': 100, 'to': 200}, plot['x'], 'half of the axis is half of its length')
         self.assertEqual({'min': 0, 'max': 50, 'from': 700, 'to': 600}, plot['y'])
         self.assertEqual([{'x': {'item': 'age'}, 'y': {'number': {'item': 'height'}}, 'label': 'age'}], plot['series'][0]['points'])
         self.assertEqual([{'area': [[0, 0], [5, 0], [5, 25]]}], plot['outside'])
+        self.assertEqual({'x': 72, 'y': 4, 'width': 500, 'height': 29}, plot['notices'])
 
     def test_the_result_is_checked_against_the_schema(self):
         self.file('form.json', self.QUESTIONS)
@@ -331,7 +332,7 @@ class Boxes(Folder):
         for name, content in files.items():
             self.file(f'{name}.json', content)
         mark = {'kind': 'text', 'x': 52, 'y': 30, 'width': 20, 'minSize': 5.5, **mark}
-        self.file('reports.json', {'reports': {'print': {**(report or {}), 'font': {'size': 8}, 'sheets': [{'id': 'one', 'size': [200, 100], 'background': {'asset': 'page.png'}, 'marks': [mark, *captions]}]}}})
+        self.file('reports.json', {'reports': {'print': {**({'origin': 'top'} if report is None else report), 'font': {'size': 8}, 'sheets': [{'id': 'one', 'size': [200, 100], 'background': {'asset': 'page.png'}, 'marks': [mark, *captions]}]}}})
         with contextlib.redirect_stdout(io.StringIO()) as out:
             fine = check_boxes.main([*arguments, str(self.root)])
         return fine, out.getvalue()
@@ -365,7 +366,8 @@ class Boxes(Folder):
     def test_every_line_of_a_box_is_compared_with_the_paper(self):
         for place in {'y': 16, 'height': 20, 'leading': 9}, {'y': 26, 'height': 30, 'leading': 9, 'anchor': 'middle'}, {'y': 30}, {'y': 34, 'height': 12, 'anchor': 'bottom'}:
             self.assertIn('column     print/one other', self.result({'value': {'item': 'other'}, 'width': 60, **place})[1], place)
-        self.assertIn('column     print/one other', self.result({'value': {'item': 'other'}, 'width': 60, 'y': 70}, report={'origin': 'bottom'})[1])
+        for report in {'origin': 'bottom'}, {}:
+            self.assertIn('column     print/one other', self.result({'value': {'item': 'other'}, 'width': 60, 'y': 70}, report=report)[1], 'without an origin as in the engine')
 
     def test_letters_that_the_art_only_draws_are_reported(self):
         box, art = {'value': {'item': 'other'}, 'width': 30}, {'words': [('cm', 74, 30)]}
