@@ -59,7 +59,7 @@ of the routine was run in node or Python. No server, database or browser was use
 * Dates are then read leniently: OSCAR 19 `UtilDateUtilities.java` 53–61 with `FrmRecordHelp.java` 169–182; original CARLOS `CachedDateFormats.java` (its comment says “lenient parsing”).
 * Related, not corrected here: the 2008 newborn record has the same check switched off in its “Save” button (OSCAR 19 `formBCNewBorn2008pg1.jsp` 131–137, page 2 132–138, page 3 133–139). The native form refuses such dates as well.
 * Source: The form's own check: it says “Invalid … in field …” and page 1 stops the save.
-* How it was checked: Lines opened in all three; not run.
+* How it was checked: Lines opened in all three. Run in OSCAR 19 Stable 2026 build 5040 (BC, made-up patient) for the first ultrasound date of the 2012 record: for 30/02/2026 the page said “Invalid day in field ar2_1USoundDate”, asked “Are you sure you want to save this form?” and stored 2026-03-02. In the same way 02/14/2026 was stored as 2027-02-02. The other pages, CARLOS and OSCAR Pro were not run.
 
 ### COR-13 · BC antenatal record 2020: due date from the last menstrual period
 
@@ -120,10 +120,10 @@ of the routine was run in node or Python. No server, database or browser was use
 
 ### COR-91 · Date boxes without a check
 
-* The record class turns the text of a date column into a date with a lenient `SimpleDateFormat`, which accepts a month 13 or a day 30 February and counts on. A text that it cannot read is stored as empty. OSCAR 19 `FrmRecordHelp.java` 169–184 and `UtilDateUtilities.java` 53–61, original CARLOS `FrmRecordHelp.java` 345–360 with `CachedDateFormats`, which keeps the lenient reading on purpose.
-* Most pages check their dates first. The boxes meant here are those that no page checks. In `bc-inr` the check names boxes that are not on that page, `formbcinr.jsp` 335–341 in OSCAR 19.
+* The record class turns the text of a date column into a date with a lenient `SimpleDateFormat`, which accepts a month 14 or a day 30 February and counts on. A text that it cannot read is stored as empty. OSCAR 19 `FrmRecordHelp.java` 169–184 and `UtilDateUtilities.java` 53–61, original CARLOS `FrmRecordHelp.java` 345–360 with `CachedDateFormats`, which keeps the lenient reading on purpose. `FrmBCINRRecord` and `FrmBCAR2012Record` read the day first (`dd/MM/yyyy`) in both programs.
+* Most pages check their dates first. The boxes meant here are those that no page checks. In `bc-inr` the check names boxes that are not on that page, `formbcinr.jsp` 335–341 in OSCAR 19. The dates of its rows (`date1` to `date20`) are read-only there and are filled by the calendar, so only “Date Started” can be typed.
 * Source: The stored date is not the date that was typed.
-* How it was checked: The conversion of CARLOS itself was run, and that of OSCAR 19 as a copy of its lines, on the same texts with the same result. The whole way from the box to the stored row was not tried in a browser. OSCAR Pro was not compared.
+* How it was checked: Typed in a browser into OSCAR 19 Stable 2026 build 5040 (BC, made-up patient), then the stored row was read. “Date Started”: 14/02/2026 was stored correctly, 30/02/2026 as 2026-03-02, 2026/02/14 as 0019-08-19, 02/14/2026 as 2027-02-02, 05/2026 as empty, with no message. Second ultrasound date: the same first four results, with only the usual question before saving. In CARLOS only the conversion itself was run, with 2026/02/14 typed year first and with six other texts. OSCAR Pro was not run.
 
 ### COR-90 · Grip strength: average of a hand
 
