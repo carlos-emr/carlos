@@ -32,7 +32,7 @@ const shown = (form, id, row) => form.cell(id, row).answer.text;
 const kinds = (form, events, options) => form.findings(events, options).map(({kind, id, cells}) => [kind, id ?? cells[0]?.id].join(' '));
 
 describe('answers in the browser and on the server', () => {
-    const {cases, saves} = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/answer-cases.json'), 'utf8'));
+    const {cases, saves, suggestions} = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/answer-cases.json'), 'utf8'));
     const texts = values => Object.fromEntries(Object.entries(values ?? {}).map(([id, text]) => [id, Array.isArray(text) ? text : VALUE(text)]));
     const put = (form, edits) => form.edit(Object.entries(edits).map(([id, text]) => [form.cell(id), model.answer(text)]));
     for (const {name, items, behaviour, stored, edits, sent, answers, locked = [], refused = [], asks = []} of cases) it(name, () => {
@@ -61,6 +61,25 @@ describe('answers in the browser and on the server', () => {
             assert.deepEqual(of('confirm').map(({id}) => id), refused.length ? [] : asks, 'asked in step ' + index);
             if (!refused.length) form.saved(form.snapshot(), SAVED);
         });
+    });
+
+    for (const {name, pages, behaviour, stored, initial, waiting, page, accepted = [], edits, left} of suggestions) it(name, () => {
+        const [questions, groups] = [{}, {}];
+        for (const {id: place, items} of pages) for (const {id, type, items: inside} of items) {
+            if (type !== 'group') questions[id] = {type, page: place};
+            else groups[id] = {page: place, items: Object.fromEntries(inside.map(item => [item.id, {type: item.type, page: place}]))};
+        }
+        const form = open({questions, groups, pages: pages.map(({id}) => ({id})), behaviour, record: {isNew: !stored}, values: texts(stored), initial: texts(initial), waiting});
+        form.setPage(page);
+        for (const id of accepted) form.confirm(form.cell(id));
+        for (const edit of edits) for (const [id, given] of Object.entries(edit)) {
+            if (!Array.isArray(given)) enter(form, id, given);
+            else for (const values of given) {
+                const row = form.addRow(id);
+                for (const [item, text] of Object.entries(values)) enter(form, item, text, row);
+            }
+        }
+        assert.deepEqual(form.suggested.filter(cell => form.isHeld(cell)).map(({id}) => id).sort(), left);
     });
 
     const several = JSON.parse(readFileSync(path.join(__dirname, '../src/test/resources/native-forms/copy-cases.json'), 'utf8'));
