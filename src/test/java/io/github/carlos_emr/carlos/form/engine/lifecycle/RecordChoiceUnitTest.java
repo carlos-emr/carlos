@@ -243,7 +243,9 @@ class RecordChoiceUnitTest {
         assertThat(old.plan().questions()).containsOnlyKeys("note");
         site.save(edit(old.token()).set("note", "FAKE corrected"));
 
-        assertThat(site.open(FORM, "2").plan().questions()).containsOnlyKeys("note");
+        OpenedForm edited = site.open(FORM, "2");
+        assertThat(edited.plan().questions()).containsOnlyKeys("note");
+        assertThat(FormContext.record(edited.plan(), edited.record(), false, null)).containsEntry("origin", "oscar19").containsEntry("revisionOrigin", "carlos");
         assertThat(site.open(FORM, "1").plan().questions()).containsOnlyKeys("note");
         assertThat(site.open(FORM, "new").plan().questions()).containsKey("edition");
     }

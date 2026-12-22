@@ -271,6 +271,57 @@ class FormLifecycleIntegrationTest {
         assertThat(changedColumns(ticked.ref().id(), emptied.ref().id())).isSubsetOf("ID", "formEdited", "outline").contains("outline");
     }
 
+    /** The row has no ledger entry, so nobody knows which program wrote it. Only a new visit gets the words of today. */
+    @Test
+    void shouldKeepTheWordsOfAnOldVisit_afterItWasEdited() throws Exception {
+        FormPlan today = site.forms.active.get(FORM);
+        FormPlan earlier = compile(SamplePackage.of(FORM), "earlier");
+        site.forms.granted.put(earlier.manifest(), Set.of("fakeShapes"));
+        site.install(EditorAccessUnitTest.with(today, earlier, "unknown"));
+        int id = legacy();
+        OpenedForm old = open(id);
+        assertThat(old.plan()).isSameAs(earlier);
+
+        int edited = site.save(edit(old.token()).set("remark", "FAKE corrected")).record().ref().id();
+
+        assertThat(open(edited).plan()).isSameAs(earlier);
+        assertThat(FormContext.record(earlier, open(edited).record(), false, null)).containsEntry("origin", "unknown").containsEntry("revisionOrigin", "carlos");
+        assertThat(open(id).plan()).isSameAs(earlier);
+        assertThat(open(0).plan()).isNotSameAs(earlier);
+        assertThat(open(order().record().ref().id()).plan()).isNotSameAs(earlier);
+    }
+
+    /** As in the original programs, so that the day of creation is the one that the page shows beside the signature. */
+    @Test
+    void shouldCreateARecord_onTheDayOfItsOpening() throws Exception {
+        Edit late = start().set("edgeTop", "3");
+        site.day("2026-03-11");
+
+        int first = site.save(late).record().ref().id();
+        assertThat(database.one("SELECT CONCAT(formCreated, '/', DATE(formEdited)) FROM " + RECORDS + " WHERE ID = ?", first)).isEqualTo("2026-03-10/2026-03-11");
+
+        site.day("2026-03-12");
+        int second = site.save(edit(open(first).token()).set("shapeSize", "2")).record().ref().id();
+        assertThat(database.one("SELECT CONCAT(formCreated, '/', DATE(formEdited)) FROM " + RECORDS + " WHERE ID = ?", second)).isEqualTo("2026-03-10/2026-03-12");
+    }
+
+    /** The place for unsaved work is one row. Only its moment tells whose it is, so it has to be read back exactly. */
+    @Test
+    void shouldKeepTheDraftOfOneWindow_whenAnotherOneIsOpen() throws Exception {
+        String first = open(0).token();
+        String second = open(0).token();
+        for (String text : List.of("FAKE one", "FAKE two")) site.lifecycle.draft(site.user, site.session, first, new AnswerPatch(values("remark", text), Map.of()));
+
+        FormRefusal refusal = catchThrowableOfType(FormRefusal.class, () -> site.lifecycle.draft(site.user, site.session, second, new AnswerPatch(values("remark", "FAKE other"), Map.of())));
+        assertThat(refusal.code()).isEqualTo(Code.CONFLICT);
+        site.save(edit(second).set("edgeTop", "3"));
+
+        OpenedForm later = open(0);
+        assertThat(later.draft().patch().values()).isEqualTo(values("remark", "FAKE two"));
+        site.save(edit(later.token()).set("remark", "FAKE two"));
+        assertThat(count("native_form_draft")).isZero();
+    }
+
     // 2. One submission gives one record
 
     @Test

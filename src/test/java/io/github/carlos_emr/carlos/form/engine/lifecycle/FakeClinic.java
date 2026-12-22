@@ -136,8 +136,10 @@ final class FakeClinic {
             return this;
         }
 
+        /** No two moments are the same. */
         @Override
         public Instant instant() {
+            now = now.plusNanos(1_000);
             return now;
         }
     }
@@ -524,7 +526,7 @@ final class FakeClinic {
             var now = LocalDateTime.now(clock).plusSeconds(ref.id());
             var record = new StoredRecord(ref, patient, base == null ? author : base.author(), base == null ? now : base.created(), now, manifest, base == null ? "carlos" : base.origin(), answers,
                     List.of(), "print-" + ref.id(), true, false, complete,
-                    base == null ? new StoredRecord.Beginning(manifest, plan.release()) : base.beginning(), page, Set.of());
+                    base == null ? new StoredRecord.Beginning(manifest, plan.release()) : base.beginning(), page, Set.of(), "carlos");
             tables.records.put(ref, record);
             if (base != null) tables.successors.put(base.ref(), ref);
             // Only the list of the chart, which is read outside of a transaction.
