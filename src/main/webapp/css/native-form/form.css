@@ -454,6 +454,11 @@
     color: #b02a37;
 }
 
+/* A package that writes one label after the other means one line, not that a button touches the word before it. */
+.nf-carlos :where(label:not(.nf-option):has(> input:is([type="radio"], [type="checkbox"]))) {
+    margin-right: 0.75em;
+}
+
 .nf-carlos .nf-options {
     display: flex;
     flex-wrap: wrap;

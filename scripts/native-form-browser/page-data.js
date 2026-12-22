@@ -66,11 +66,10 @@ function pageData(directory, {facts = {}, results = {}, answers, record = {}, ty
         }
         layout.pages[index].items ??= defaultPage(items, layout.controls ?? {});
     });
-    // Only the inputs that read answers reach the browser.
-    for (const operation of Object.values(behaviour.operations ?? {})) {
-        if (WRITES.has(operation.operation)) operation.writes = true;
-        operation.input = Object.fromEntries(Object.entries(operation.input ?? {}).filter(([, value]) => /"(item|items|column|rows|derived)"/.test(JSON.stringify(value))));
-    }
+    // The part of an operation that the compiler gives to the browser. The other words of it come with its results.
+    behaviour.operations = Object.fromEntries(Object.entries(behaviour.operations ?? {}).map(([name, {operation, load = 'open', when, unavailable, input = {}}]) => [name, {load,
+        ...load === 'open' && when !== undefined ? {when} : {}, ...WRITES.has(operation) ? {writes: true, unavailable} : {},
+        input: Object.fromEntries(Object.entries(input).filter(([, value]) => /"(item|items|column|rows|derived)"/.test(JSON.stringify(value))))}]));
     return {
         contract: 1, view: 'edit',
         form: {id: form.id, edition: form.edition, release: form.release, title: form.title, language: form.language, manifest: '0'.repeat(64), entry: form.id},

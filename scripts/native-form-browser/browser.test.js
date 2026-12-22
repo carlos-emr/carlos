@@ -16,6 +16,8 @@ const {chromium} = require('playwright');
 const {pageData, start} = require('./server.js');
 
 const directory = name => path.join(__dirname, 'forms', name);
+/** The example that the guide for authors goes with. */
+const VISIT = path.join(__dirname, '../../src/test/resources/native-forms/samples/authoring/visit-check');
 const EARLIER = {state: 'ok', rows: [{date: '2026-01-02', value: '30'}, {date: '2026-02-02', value: '55'}], message: null};
 const DRAG = {state: 'ok', rows: [{value: '3'}], message: null};
 const KITE = {results: {earlier: EARLIER, drag: DRAG}, types: {results: {earlier: {date: 'date'}, drag: {value: 'decimal'}}}};
@@ -76,6 +78,14 @@ const state = page => page.locator('.nf-state');
 const waitForState = (page, text) => page.waitForFunction(wanted => document.querySelector('.nf-state')?.textContent.includes(wanted), text);
 const saved = page => waitForState(page, 'Saved at');
 const fill = async (page, answers) => { for (const [item, text] of Object.entries(answers)) await field(page, item).fill(text); };
+/** Enters several answers in one moment, so that nothing that runs on a timer can come between them. */
+const fillAtOnce = (page, answers) => page.evaluate(all => {
+    for (const [item, text] of Object.entries(all)) {
+        const input = document.querySelector(`#native-form [data-item="${item}"]`);
+        input.value = text;
+        for (const type of ['input', 'change']) input.dispatchEvent(new Event(type, {bubbles: true}));
+    }
+}, answers);
 /** Description of a control as a screen reader gives it. */
 const description = async (page, item) => field(page, item).evaluate(control => (control.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean)
     .map(id => document.getElementById(id)?.textContent ?? 'MISSING ' + id).join(' '));
@@ -414,6 +424,34 @@ describe('questions and controls', () => {
         }
     });
 
+    it('has one calendar button for a date, and none where the date cannot be changed', async () => {
+        const values = {birthDate: ['VALUE', '1992-03-14'], visitDate: ['VALUE', '2026-12-22'], tobaccoFormer: ['VALUE', 'true'], medicineChanged: ['VALUE', 'true'], changeNote: ['VALUE', 'FAKE note']};
+        const record = {id: '7', isNew: false, isReadOnly: false};
+        const page = await openData(pageData(VISIT, {record, answers: {values, rows: {}}}), {assets: VISIT});
+        const names = () => page.locator('.nf-calendar-button:visible').evaluateAll(all => all.map(node => [node.getAttribute('aria-label'), node.title]));
+        assert.deepEqual(await names(), ['Date of birth', 'Date of visit'].map(name => ['Choose a date: ' + name, 'Choose a date']));
+        const older = await openData(pageData(VISIT, {record: {...record, isReadOnly: true}, editor: {token: null}, answers: {values, rows: {}}}), {assets: VISIT});
+        assert.deepEqual(await older.locator('#native-form').getByRole('button').evaluateAll(all => all.filter(node => node.checkVisibility()).map(node => node.textContent.trim())), ['Print', 'Exit']);
+    });
+
+    it('keeps choices in one line apart, unless the package has its own spacing', async () => {
+        const gaps = async change => {
+            const data = pageData(VISIT, {});
+            change(data);
+            const page = await openData(data, {assets: VISIT});
+            return page.evaluate(() => {
+                const box = name => document.querySelector(`[data-item="${name}"]`).getBoundingClientRect();
+                const words = document.createRange();
+                words.selectNodeContents(document.querySelector('[data-item="tobaccoNever"]').closest('label').lastChild);
+                const word = words.getBoundingClientRect();
+                return {inside: word.left - box('tobaccoNever').right, between: box('tobaccoFormer').left - word.right};
+            });
+        };
+        const {inside, between} = await gaps(() => {});
+        assert.ok(between > 2 * Math.max(inside, 4), `${between} px between two choices, ${inside} px between a button and its word`);
+        assert.ok((await gaps(({layout}) => layout.styles.push({select: 'label', set: {'margin-right': '0'}}))).between < between);
+    });
+
     it('shows a read only record without any way to change it', async () => {
         const page = await openWalk({answers: {values: {guide: ['VALUE', 'FAKE guide']}, rows: {}}, record: {id: '7', isNew: false, isReadOnly: true}, editor: {token: null}});
         assert.equal(await field(page, 'guide').isEditable(), false);
@@ -644,6 +682,70 @@ describe('commands of a package', () => {
             await denied.getByRole('button', {name, exact: true}).click();
             await dialog(denied).getByText('This is not available for this record.').waitFor();
             await answer(denied, 'OK');
+        }
+    });
+
+    it('tells the window that opened it which record was saved, and nothing to a window of another site', async () => {
+        await openWalk();
+        const opener = await context.newPage();
+        await opener.goto(server.origin + '/carlos/lookup');
+        await opener.evaluate(() => {
+            window.told = [];
+            addEventListener('carlos:form-saved', ({detail}) => window.told.push({...detail}));
+        });
+        const data = pageData(directory('river-walk'));
+        const opened = opener.waitForEvent('popup');
+        await opener.evaluate(address => { window.open(address); }, server.origin + backend.add(data));
+        const page = await opened;
+        await page.waitForSelector('#native-form[data-state]');
+        const save = async words => {
+            await fill(page, {guide: words});
+            await button(page, 'Save').click();
+            await saved(page);
+        };
+        await save('FAKE one');
+        const first = {form: data.form.id, record: '501', demographicNo: '1'};
+        assert.deepEqual(await opener.evaluate(() => window.told), [first]);
+        await save('FAKE two');
+        assert.deepEqual(await opener.evaluate(() => window.told), [first, {...first, record: '502'}]);
+        await opener.goto('data:text/html,<title>FAKE other site</title>');
+        await save('FAKE three');
+        await opener.close();
+        await save('FAKE four');
+        assert.equal(await page.locator('.nf-notice').count(), 0);
+        await page.close();
+    });
+
+    it('opens the window of a record with the number of its last save, and not before there is one', async () => {
+        const url = '/carlos/lookup?name=FAKE%20a%26b';
+        const links = {ofRecord: {url, record: true}, alsoWithout: {url: url + '&formId=0', record: true}, plain: {url: url + '&formId=0'}};
+        const data = pageData(directory('kite-club'), {...KITE, links});
+        for (const command of Object.keys(links)) {
+            data.behaviour.links[command] = {to: 'specialist.lookup'};
+            data.behaviour.commands[command] = {steps: [{do: 'open', link: command}]};
+            data.layout.pages[0].items.push({kind: 'button', command, label: command});
+        }
+        const page = await openData(data, {assets: directory('kite-club')});
+        const opened = async name => {
+            const popup = page.waitForEvent('popup');
+            await button(page, name).click();
+            const other = await popup;
+            await other.waitForLoadState();
+            const {searchParams} = new URL(other.url());
+            await other.close();
+            return [searchParams.get('formId'), searchParams.get('name')];
+        };
+        await button(page, 'ofRecord').click();
+        await dialog(page).getByText('Save the form first.').waitFor();
+        await answer(page, 'OK');
+        assert.deepEqual(await opened('alsoWithout'), ['0', 'FAKE a&b'], 'its address says what stands for a form without a record');
+        for (const number of ['501', '502']) {
+            await fill(page, {line1: 'FAKE ' + number});
+            await button(page, 'Save').click();
+            await eventually(() => assert.equal(backend.bodies('nativeSave').length, Number(number) - 500));
+            await saved(page);
+            for (const name of ['ofRecord', 'alsoWithout']) assert.deepEqual(await opened(name), [number, 'FAKE a&b']);
+            assert.deepEqual(await opened('plain'), ['0', 'FAKE a&b'], 'any other address stays as it is');
         }
     });
 
@@ -1126,6 +1228,18 @@ describe('a window that CARLOS keeps open', () => {
         assert.equal(await notice.getByRole('button', {name: 'Close'}).count(), 0);
     });
 
+    it('says at once that the session has ended, and lists what is typed even after that', async () => {
+        const page = await opened();
+        await fill(page, {guide: 'FAKE Moss'});
+        backend.isSignedOut = true;
+        await comeBack(page);
+        const ended = page.locator('.nf-notice', {hasText: 'You have been signed out.'});
+        await ended.waitFor();
+        await fill(page, {guide: 'FAKE Moss and Robin'});
+        await ended.locator('summary').click();
+        await ended.locator('li', {hasText: /Guide.*FAKE Moss and Robin/}).waitFor();
+    });
+
     it('says nothing about a message that was lost', async () => {
         const page = await opened();
         backend.next('nativeWindow', () => [500, {}]);
@@ -1468,7 +1582,7 @@ describe('what a later save of the same window still knows', () => {
         data.behaviour.lifecycle.autosave.seconds = 1;
         const page = await openData(data, {assets: directory('kite-club')});
         backend.next('nativeSave', waiting({id: 'wind-to-chart', state: 'waiting', on: ['save', 'saveExit'], items: []}));
-        await fill(page, {wind: '8', gust: '9'});
+        await fillAtOnce(page, {wind: '8', gust: '9'});
         await saved(page);
         assert.equal(backend.bodies('nativeSave')[0].timed, true);
         assert.match(await effects(page).textContent(), /wind-to-chart\. This is done with “Save”\./);
@@ -1696,6 +1810,23 @@ describe('drafts and timed saves', () => {
         assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, rain: 'everywhere'});
     });
 
+    for (const mode of ['draft', 'revision']) it(`says after a timed ${mode} that the session has ended, and sends nothing more by itself`, async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}});
+        data.behaviour.lifecycle.autosave = {mode, seconds: 1};
+        const page = await openData(data, {assets: directory('river-walk')});
+        backend.isSignedOut = true;
+        await fill(page, {guide: 'FAKE one'});
+        await page.locator('.nf-notice', {hasText: 'You have been signed out.'}).waitFor();
+        await waitForState(page, 'Unsaved');
+        backend.isSignedOut = false;
+        await fill(page, {guide: 'FAKE two'});
+        await page.waitForTimeout(2500);
+        assert.deepEqual(backend.requests, []);
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(await page.locator('.nf-notice').count(), 0);
+    });
+
     describe('while the clinician has not decided about offered answers', () => {
         const draft = {saved: '2026-06-14T10:20:30', page: 'walk', isOlder: false, set: {guide: 'FAKE kept', distance: '5'}, rows: {}};
         const offer = page => page.locator('.nf-notice', {hasText: 'unsaved answers from'});
@@ -1771,7 +1902,7 @@ describe('drafts and timed saves', () => {
         const data = pageData(directory('kite-club'), KITE);
         data.behaviour.lifecycle.autosave.seconds = 1;
         const page = await openData(data, {assets: directory('kite-club')});
-        await fill(page, {wind: '8', gust: '9'});
+        await fillAtOnce(page, {wind: '8', gust: '9'});
         await saved(page);
         const [body] = backend.bodies('nativeSave');
         assert.deepEqual([body.timed, body.submission, body.accepted, body.set.wind, body.set.gust], [true, 'save', [], '8', '9']);
@@ -1814,9 +1945,181 @@ describe('drafts and timed saves', () => {
     });
 });
 
+describe('chart information that arrives after the opening', () => {
+    const FAILED = {state: 'failed', rows: [], message: 'FAKE The tower cannot be read.'};
+    const TOWER = {state: 'ok', rows: [{day: '2026-06-01', value: '12'}, {day: '2026-06-08', value: '14'}], message: null};
+    const isSaved = {not: {record: 'isNew'}};
+    /** A sheet with two pairs of a day and a value. Results of the chart go into the pairs that the saved record leaves free. */
+    const sheet = more => {
+        const data = pageData(directory('kite-club'), {...KITE, ...more, types: {results: {...KITE.types.results, tower: {day: 'text', value: 'text'}}}, results: {...KITE.results, ...more?.results}});
+        const {behaviour, layout} = data;
+        Object.assign(behaviour.operations, {tower: {load: 'open', when: isSaved, input: {}}, forNew: {load: 'open', when: {record: 'isNew'}, input: {}}, never: {load: 'open', when: false, input: {}}, onDemand: {load: 'demand', when: isSaved, input: {}}});
+        const free = item => ({missing: {stored: item}});
+        const pair = (day, value, at) => ({do: 'assign', when: {and: [free(day), {gt: [{countRows: [{result: 'tower'}]}, at]}]},
+            assign: [[day, 'day'], [value, 'value']].map(([item, field]) => ({item, value: {at: [{each: [{result: 'tower'}, {var: 'row', field}]}, at]}}))});
+        behaviour.derived = {...behaviour.derived, hasTower: {type: 'boolean', value: {gt: [{countRows: [{result: 'tower'}]}, 0]}}};
+        Object.assign(behaviour.commands, {
+            takeTower: {steps: [pair('line1', 'legacy', 0), pair('line2', 'looseDate', {count: [free('line1')]})]},
+            tellTower: {steps: [{do: 'assign', when: {derived: 'hasTower'}, assign: [{item: 'tail', value: true}]}]},
+            greet: {steps: [{do: 'alert', message: 'FAKE Good wind.'}]}, look: {steps: [{do: 'choose', from: {result: 'tower'}, as: 'one'}]}
+        });
+        behaviour.events.push(...['takeTower', 'greet', 'tellTower'].map(command => ({on: 'open', command})));
+        layout.pages[0].items.push({kind: 'element', tag: 'p', region: 'note', when: {derived: 'hasTower'}, items: ['FAKE Some values come from the tower.']}, {kind: 'button', command: 'look', label: 'Look'},
+            {kind: 'button', command: 'saveExit', label: 'Save and exit'});
+        return data;
+    };
+    const openSheet = async more => {
+        const page = await openData(sheet(more), {assets: directory('kite-club')});
+        await dialog(page).getByText('FAKE Good wind.').waitFor();
+        await answer(page, 'OK');
+        return page;
+    };
+    const pairs = page => Promise.all(['line1', 'legacy', 'line2', 'looseDate'].map(item => field(page, item).inputValue()));
+    const asked = () => backend.bodies('nativeInvoke').map(({operation}) => operation);
+    const note = page => page.getByText('FAKE Some values come from the tower.');
+    const waiting = page => notice(page, 'More information from the chart is waiting to be filled in.');
+
+    it('is read after the first save, as the opening of the saved record would, and only the commands that use it run again', async () => {
+        const page = await openSheet();
+        backend.invoked.tower = TOWER;
+        await fill(page, {pull: '3'});
+        await button(page, 'Save').click();
+        await eventually(async () => assert.deepEqual(await pairs(page), ['2026-06-01', '12', '2026-06-08', '14']));
+        assert.deepEqual(asked(), ['tower']);
+        // Also a command that uses it only through a derived value.
+        await eventually(async () => assert.equal(await field(page, 'tail').isChecked(), true));
+        assert.equal(await dialog(page).count(), 0, 'nobody is greeted twice');
+        assert.equal(await note(page).isVisible(), true);
+        await waitForState(page, 'Unsaved');
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual(backend.bodies('nativeSave').at(-1).set, {line1: '2026-06-01', legacy: '12', line2: '2026-06-08', looseDate: '14', tail: true});
+        await fill(page, {pull: '4'});
+        await button(page, 'Save').click();
+        await eventually(() => assert.equal(backend.bodies('nativeSave').length, 3));
+        await saved(page);
+        assert.deepEqual(asked(), ['tower'], 'once');
+    });
+
+    it('is read after a timed save that is the first one, and not after a save that ends the work', async () => {
+        const data = sheet();
+        data.behaviour.lifecycle.autosave.seconds = 1;
+        data.behaviour.commands.greet.steps = [];
+        const page = await openData(data, {assets: directory('kite-club')});
+        backend.invoked.tower = TOWER;
+        await fill(page, {pull: '3'});
+        await eventually(async () => assert.deepEqual(await pairs(page), ['2026-06-01', '12', '2026-06-08', '14']));
+        await context.close();
+        backend.requests = [];
+        const other = await openSheet();
+        await other.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
+        await fill(other, {pull: '3'});
+        await button(other, 'Save and exit').click();
+        await other.waitForSelector('body[data-closed]');
+        assert.deepEqual(asked(), []);
+    });
+
+    it('never goes over or beside something that is not saved', async () => {
+        const page = await openSheet();
+        const typed = new Promise(resolve => {
+            backend.next('nativeInvoke', async carryOut => {
+                // Typed while the server is being asked.
+                await fill(page, {line1: '2026-06-10'});
+                resolve();
+                return carryOut();
+            });
+        });
+        backend.invoked.tower = TOWER;
+        await fill(page, {pull: '3'});
+        await button(page, 'Save').click();
+        await typed;
+        await waiting(page).waitFor();
+        assert.deepEqual(await pairs(page), ['2026-06-10', '', '', '']);
+        assert.equal(await note(page).count() && await note(page).isVisible(), false, 'nor does the form speak of what is not there');
+        await waiting(page).getByRole('button', {name: 'Save'}).click();
+        await eventually(async () => assert.deepEqual(await pairs(page), ['2026-06-10', '', '2026-06-01', '12']));
+        assert.deepEqual(asked(), ['tower', 'tower'], 'read again, because the saved answers can change what is asked');
+        assert.equal(await waiting(page).count(), 0);
+    });
+
+    it('is used after another attempt like at the opening', async () => {
+        const record = {id: '7', isNew: false};
+        const page = await openSheet({record, results: {tower: FAILED}});
+        assert.equal(await dialog(page).count(), 0, 'the operation has said itself what is missing');
+        const tower = notice(page, 'FAKE The tower cannot be read.');
+        backend.invoked.tower = FAILED;
+        await tower.getByRole('button', {name: 'Try again'}).click();
+        await eventually(() => assert.equal(asked().length, 1));
+        await tower.waitFor();
+        assert.deepEqual(await pairs(page), ['', '', '', '']);
+        backend.invoked.tower = TOWER;
+        await tower.getByRole('button', {name: 'Try again'}).click();
+        await eventually(async () => assert.deepEqual(await pairs(page), ['2026-06-01', '12', '2026-06-08', '14']));
+        assert.equal(await tower.count(), 0);
+        assert.equal(await dialog(page).count(), 0);
+        await context.close();
+        const other = await openSheet({record, results: {tower: FAILED}});
+        await fill(other, {line2: 'FAKE'});
+        await notice(other, 'FAKE The tower cannot be read.').getByRole('button', {name: 'Try again'}).click();
+        await waiting(other).waitFor();
+        assert.deepEqual(await pairs(other), ['', '', 'FAKE', '']);
+        assert.equal(asked().length, 2, 'nothing is read that could not be used');
+    });
+
+    it('is missed in the words of the operation where the clinician asks for it, and in general words where it has none', async () => {
+        const record = {id: '7', isNew: false};
+        const page = await openSheet({record, results: {tower: {...FAILED, state: 'denied'}}});
+        assert.equal(await dialog(page).count(), 0);
+        await button(page, 'Look').click();
+        await dialog(page).getByText('FAKE The tower cannot be read.').waitFor();
+        await answer(page, 'OK');
+        await context.close();
+        const other = await openData(sheet({record, results: {tower: {...FAILED, message: null}}}), {assets: directory('kite-club')});
+        await dialog(other).getByText('Chart information that this step needs is not available.').waitFor();
+    });
+});
+
+describe('the day of the clinic in a window that stays open past midnight', () => {
+    const later = (page, hours) => page.evaluate(ms => {
+        const now = Date.now;
+        Date.now = () => now() + ms;
+    }, hours * 60 * 60 * 1000);
+
+    it('is the day of the moment in a command, in the calendar and in a check, and the day of the opening on the page', async () => {
+        const data = pageData(directory('kite-club'), {...KITE, facts: {today: '2026-12-21'}, clinic: {today: '2026-12-21', now: '2026-12-22T04:30:00Z', timeZone: 'America/Toronto'}});
+        const {behaviour, layout} = data;
+        const today = {fact: 'today'};
+        behaviour.commands.stamp = {arguments: {target: 'item'}, steps: [{do: 'assign', assign: [{item: {var: 'target'}, value: today}]}]};
+        behaviour.events.push({on: 'doubleClick', items: ['flownOn'], command: {name: 'stamp', with: {target: 'flownOn'}}});
+        behaviour.checks = [{id: 'notLater', on: ['save'], severity: 'error', valid: {le: [{item: 'flownOn'}, today]}, items: ['flownOn'],
+            message: {value: {concat: ['FAKE Not after ', {format: [today, 'yyyy-MM-dd']}]}}}];
+        layout.pages[0].items.push({kind: 'element', tag: 'p', region: 'opened', items: ['Opened on ', {kind: 'value', value: {format: [today, 'yyyy-MM-dd']}}]});
+        const page = await openData(data, {assets: directory('kite-club')});
+        const flown = field(page, 'flownOn');
+        await flown.dblclick();
+        await eventualValue(page, 'flownOn', '12-21-2026');
+        await fill(page, {flownOn: '12-22-2026'});
+        await button(page, 'Save').click();
+        await page.getByText('FAKE Not after 2026-12-21').first().waitFor();
+        assert.equal(backend.bodies('nativeSave').length, 0);
+        await later(page, 1);
+        await button(page, 'Save').click();
+        await saved(page);
+        await later(page, 24);
+        await flown.dblclick();
+        await eventualValue(page, 'flownOn', '12-23-2026');
+        await fill(page, {flownOn: ''});
+        await button(page, 'Choose a date: Flown on').click();
+        await dialog(page).getByRole('button', {name: 'Today'}).click();
+        await eventualValue(page, 'flownOn', '12-23-2026');
+        assert.equal(await page.locator('p', {hasText: 'Opened on 2026-12-21'}).count(), 1, 'the page itself keeps its day');
+    });
+});
+
 describe('chart information that is not available', () => {
-    const DENIED = {state: 'denied', rows: [], message: null};
-    const FAILED = {state: 'failed', rows: [], message: null};
+    // The server answers with the words of the operation.
+    const DENIED = {state: 'denied', rows: [], message: 'The drag cannot be read.'};
+    const FAILED = {state: 'failed', rows: [], message: 'The drag cannot be read.'};
     const record = {id: '7', isNew: false};
     const answers = {values: {wind: ['VALUE', '10'], gust: ['VALUE', '20'], lift: ['VALUE', '13'], force: ['VALUE', '600']}, rows: {}};
     const remark = (page, item) => page.locator('.nf-remark').and(page.locator(`[data-item="${item}"] ~ .nf-remark, [data-item="${item}"] + .nf-remark`)).first();
@@ -2002,7 +2305,7 @@ describe('chart information that is not available', () => {
         const data = pageData(directory('kite-club'), {...KITE, record, unavailable: ['judge', 'crewName', 'crewRole', 'wind']});
         data.layout.pages[0].items.push({kind: 'element', tag: 'p', region: 'about', items: ['Wind: ', {kind: 'value', value: {item: 'wind'}, empty: 'calm'}]});
         const page = await openData(data, {assets: directory('kite-club')});
-        await page.locator('.nf-notice', {hasText: /not available at this clinic.*: Judge; Name; Role; Wind/}).waitFor();
+        await page.locator('.nf-notice', {hasText: /cannot be shown here.*: Judge; Crew; Wind/}).waitFor();
         assert.equal(await field(page, 'wind').isDisabled(), true);
         assert.match(await remark(page, 'wind').textContent(), /^Not available$/);
         assert.match(await description(page, 'wind'), /Not available/);
@@ -2014,9 +2317,27 @@ describe('chart information that is not available', () => {
         assert.deepEqual(Object.keys(backend.bodies('nativeSave')[0].set), ['gust']);
     });
 
+    it('never shows a list that cannot be read as an empty one', async () => {
+        const repeat = (tag, inside) => ({kind: 'repeat', group: 'crew', items: [{kind: 'element', tag, items: [inside]}], empty: [{kind: 'element', tag, items: ['Nobody flew']}]});
+        const shown = async unavailable => {
+            const data = pageData(directory('kite-club'), {...KITE, record, unavailable});
+            data.layout.pages[0].items.push({kind: 'element', tag: 'div', region: 'crewLines', items: [repeat('p', {kind: 'field', item: 'crewName'})]},
+                {kind: 'element', tag: 'table', region: 'crewTable', items: [{kind: 'element', tag: 'tbody', items: [{kind: 'repeat', group: 'crew',
+                    items: [{kind: 'element', tag: 'tr', items: [{kind: 'element', tag: 'td', items: [{kind: 'mirror', item: 'crewName'}]}]}]}]}]});
+            const page = await openData(data, {assets: directory('kite-club')});
+            const notice = await page.locator('.nf-notice', {hasText: 'cannot be shown here'}).allTextContents();
+            return [...await page.locator('.nf-page').first().locator(':scope > div, :scope > table').evaluateAll(all => all.slice(-2).map(part => part.innerText.trim())), notice.join()];
+        };
+        assert.deepEqual(await shown([]), ['Nobody flew', '', '']);
+        const [lines, table, words] = await shown(['crewName', 'crewRole']);
+        assert.deepEqual([lines, table], ['Not available', 'Not available']);
+        assert.match(words, /: Crew(?!.*Role)/, 'the list has one name, not one for each of its questions');
+        assert.match(words, /no place for them, or what is stored cannot be read/);
+    });
+
     /** Every kind of node that can show, or be shown for, what an operation gave. */
     function needing(state) {
-        const data = pageData(directory('kite-club'), {answers: {values: {secret: ['VALUE', 'FAKE hidden']}, rows: {}}, record, results: {earlier: {state, rows: [], message: null}, drag: DRAG}, types: KITE.types});
+        const data = pageData(directory('kite-club'), {answers: {values: {secret: ['VALUE', 'FAKE hidden']}, rows: {}}, record, results: {earlier: {state, rows: [], message: 'Earlier flights cannot be shown.'}, drag: DRAG}, types: KITE.types});
         const count = {countRows: {result: 'earlier'}};
         data.behaviour.derived = {none: {type: 'boolean', value: {eq: [count, 0]}}};
         data.messages.flights = 'Flights: {count}.';
@@ -2074,7 +2395,8 @@ describe('chart information that is not available', () => {
     });
 
     it('takes nothing from an operation that failed: no answer, no choice of nothing, no unknown condition', async () => {
-        const data = pageData(directory('kite-club'), {answers, record, results: {earlier: FAILED, drag: DRAG}, types: KITE.types});
+        // Without words of its own, such as after a lost connection.
+        const data = pageData(directory('kite-club'), {answers, record, results: {earlier: {...FAILED, message: null}, drag: DRAG}, types: KITE.types});
         const count = {countRows: {result: 'earlier'}};
         Object.assign(data.behaviour.commands, {
             count: {steps: [{do: 'assign', assign: [{item: 'gust', value: count}, {item: 'line1', value: 'x'}]}]},

@@ -218,3 +218,7 @@ A link with `"record": true` names the open record in the parameter `formId`. A 
 ```
 
 `rowKeys` holds the complete ordered keys of every repeating group after the save. Refusal: `{"error": {"code": "stale", "message": "", "items": [{"item": "linkId", "message": ""}], "confirm": [{"id": "", "message": ""}]}}` with 400 `invalid`, 403 `denied`, 409 `stale` or `conflict`, 422 `check`, 500 `uncertain`, 503 `unavailable`. The browser repeats a request that got no answer or a status of 500 and above, except 503, with the same receipt. Requests carry the `CSRF-TOKEN` header.
+
+### The window that opened a form
+
+After a confirmed save the page sends the window that opened it the event `carlos:form-saved` with `detail: {"form": "", "record": "", "demographicNo": ""}`: the id of the form, the number of the saved record and the patient. A timed save sends it only when it made the first record. A page that shows a list of records, such as a bill, can listen and read its list again; the page of the form does not know who listens. The event goes only to an opener of the same origin; a closed one, or one that shows another site by now, gets nothing and nothing is said about it. It says that a save was confirmed, not that the listener may trust the numbers for access: a page that reads something again asks the server with its own rights.
