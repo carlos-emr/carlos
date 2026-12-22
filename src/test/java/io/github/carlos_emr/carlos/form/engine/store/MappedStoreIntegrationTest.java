@@ -1487,6 +1487,10 @@ class MappedStoreIntegrationTest {
         // Written by the structured form of an earlier CARLOS release: the manifest is all that is known.
         ledgerRow(PATIENT, id, "MOUNTED", 0, UNREGISTERED);
         assertThat(read(plan, id).beginning()).isEqualTo(new Beginning(UNREGISTERED, null)).matches(Beginning::isEarlierProgram);
+        // No release of this engine wrote it, so none is asked for to open it.
+        assertThat(read(plan, id).manifest()).isNull();
+        assertThat(database.directory.sourceRecords(database.inventory.find("fakeShapes").orElseThrow(), PATIENT)).filteredOn(record -> record.ref().id() == id)
+                .extracting(RecordSummary::manifest, RecordSummary::formKey).containsExactly(tuple(null, null));
 
         int damaged = legacyShape(PATIENT);
         ledgerRow(PATIENT, damaged, "MOUNTED", damaged, plan.manifest());
