@@ -21,7 +21,6 @@ package io.github.carlos_emr.carlos.form.engine.report;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
-import io.github.carlos_emr.carlos.form.engine.expression.Expression.Reference.Kind;
 import io.github.carlos_emr.carlos.form.engine.report.ReportValues.Holds;
 import java.awt.Color;
 import java.math.BigDecimal;
