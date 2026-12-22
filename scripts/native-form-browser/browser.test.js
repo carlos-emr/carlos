@@ -1758,6 +1758,27 @@ describe('words in the language of the reader', () => {
         assert.deepEqual(names, names.map(([name]) => [name, 1]));
     });
 
+    /** The words that begin on another line than the circle or box before them, or end on another one than the box after them, at every width of the element. */
+    const apart = (line, isBefore = false) => line.evaluate((element, isBefore) => {
+        const found = [];
+        for (let width = 60; width < 700; width += 3) {
+            element.style.width = width + 'px';
+            for (const box of element.querySelectorAll('input')) {
+                const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, text => /\S/.test(text.data) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP);
+                texts.currentNode = box;
+                const text = isBefore ? texts.previousNode() : texts.nextNode();
+                const at = text.data.search(isBefore ? /\S\s*$/ : /\S/);
+                const letter = new Range();
+                letter.setStart(text, at);
+                letter.setEnd(text, at + 1);
+                const [one, other] = [letter.getBoundingClientRect(), box.getBoundingClientRect()];
+                if (one.top >= other.bottom - 1 || one.bottom <= other.top + 1) found.push(`${width}: ${text.data}`);
+            }
+        }
+        element.style.width = '';
+        return found;
+    }, isBefore);
+
     for (const look of ['carlos', 'plain']) it('begin on the line of their circle, however narrow the column is: look ' + look, async () => {
         const data = pageData(directory('river-walk'), {answers: {values: {wet: ['VALUE', 'true'], path: ['VALUE', 'B']}, rows: {}}, record: {id: '7', isNew: false}});
         data.questions.path.options = [{code: 'G', display: 'FAKE Gravel'}, {code: 'B', display: 'FAKE Boards, and in the wood the bare ground'}];
@@ -1769,25 +1790,33 @@ describe('words in the language of the reader', () => {
         for (const media of ['screen', 'print']) {
             await page.emulateMedia({media});
             // Otherwise a filled circle at the end of a line stands beside the word of the answer before it.
-            const apart = await page.locator('.nf-page').evaluate(sheet => {
-                const found = [];
-                const radios = [...sheet.querySelectorAll('input[type=radio]')];
-                if (radios.length !== 4) return radios.length;
-                for (let width = 60; width < 700; width += 3) {
-                    sheet.style.width = width + 'px';
-                    for (const radio of radios) {
-                        const text = document.createTreeWalker(radio.closest('label'), NodeFilter.SHOW_TEXT).nextNode();
-                        const word = new Range();
-                        word.setStart(text, text.data.search(/\S/));
-                        word.setEnd(text, text.data.search(/\S/) + 1);
-                        if (word.getBoundingClientRect().top >= radio.getBoundingClientRect().bottom - 1) found.push(`${width}: ${text.data}`);
-                    }
-                }
-                return found;
-            });
-            assert.deepEqual(apart, [], media);
+            assert.deepEqual(await apart(page.locator('.nf-page')), [], media);
         }
         assert.deepEqual(await page.getByRole('radio').evaluateAll(radios => radios.map(({labels}) => labels[0].textContent.trim())), ['Yes', 'No', 'FAKE Gravel', 'FAKE Boards, and in the wood the bare ground']);
+    });
+
+    // How a package holds a box and its own words together: the outer element does not break, the inner one does.
+    for (const look of ['carlos', 'plain']) it('stay with a box in a package that asks for it, and a message about the answer still breaks its lines: look ' + look, async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}});
+        const span = (space, ...items) => ({kind: 'element', tag: 'span', style: {'white-space': space}, items});
+        const line = together => ({kind: 'element', tag: 'p', items: [together({kind: 'field', item: 'marked'}, span('normal', 'FAKE marked by the river')), ' ', together({kind: 'field', item: 'birdsSeen'}, span('normal', 'FAKE birds'))]});
+        data.layout.pages = [{id: 'walk', label: 'FAKE', items: [line((box, words) => span('nowrap', box, '\u00a0', words)), line((box, words) => span('nowrap', words, '\u00a0', box))]}];
+        data.questions.birdsSeen = {...data.questions.marked, text: 'FAKE birds'};
+        for (const item of ['marked', 'birdsSeen']) data.layout.controls[item] = {control: 'checkbox'};
+        data.layout.sheet = {...data.layout.sheet, look};
+        const LONG = 'FAKE The river is only marked where the walk was led by somebody who knows the way and has said so before the first day of the walk.';
+        data.behaviour.checks = [{id: 'river', items: ['marked'], valid: {ne: [{item: 'marked'}, true]}, on: ['change'], scope: 'edited', severity: 'error', message: LONG}];
+        const page = await openData(data);
+        assert.deepEqual([await apart(page.locator('.nf-page p').first()), await apart(page.locator('.nf-page p').last(), true)], [[], []]);
+        await field(page, 'marked').click();
+        const message = page.locator('.nf-error', {hasText: LONG});
+        await field(page, 'marked').hover();
+        await message.waitFor();
+        assert.equal(await message.evaluate(error => {
+            const text = new Range();
+            text.selectNodeContents(error);
+            return text.getBoundingClientRect().right <= error.getBoundingClientRect().right + 1;
+        }), true, 'the message is wider than its place');
     });
 
     it('come from the messages for options, the empty choice, a tooltip and a suggestion, and the answer stays its code', async () => {
