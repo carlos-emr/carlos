@@ -165,7 +165,7 @@ final class PrintedAnswers {
             PdfFonts.showTextAligned(canvas, alignment, text, font, x, oneLine, 0);
             return;
         }
-        if (fits(answer.stripTrailing(), font, room, leading)) {
+        if (widestWord(text, font) <= room.getWidth() && fits(answer.stripTrailing(), font, room, leading)) {
             column(answer, font, room, leading, alignment).go();
             return;
         }
@@ -174,7 +174,8 @@ final class PrintedAnswers {
         for (float size = font.getSize(); size >= smallest; size -= STEP) {
             float distance = ruled ? leading : leading * size / font.getSize();
             Font smaller = sized(font, size);
-            if (fits(text, smaller, room, distance)) {
+            // A word that is wider than the box would be broken. Only the smallest letters may do that.
+            if ((size - STEP < smallest || widestWord(text, smaller) <= room.getWidth()) && fits(text, smaller, room, distance)) {
                 column(text, smaller, room, distance, alignment).go();
                 return;
             }
@@ -245,6 +246,12 @@ final class PrintedAnswers {
     /** Measures what is drawn, with the fallback faces. */
     private static float width(String text, Font font) {
         return ColumnText.getWidth(PdfFonts.phrase(text, font));
+    }
+
+    private static float widestWord(String text, Font font) {
+        float widest = 0;
+        for (String word : text.split("\\s+")) widest = Math.max(widest, width(word, font));
+        return widest - ROUNDING;
     }
 
     private boolean fits(String text, Font font, Rectangle room, float leading) {
