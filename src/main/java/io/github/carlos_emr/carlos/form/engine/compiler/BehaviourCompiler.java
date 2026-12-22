@@ -55,6 +55,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** Checks and compiles the behaviour file. Commands and events only run in the browser and are checked, not kept. */
 final class BehaviourCompiler {
@@ -62,6 +63,7 @@ final class BehaviourCompiler {
     private static final int DRAFT_SECONDS = 60;
     private static final int WINDOW_WIDTH = 900;
     private static final int WINDOW_HEIGHT = 700;
+    private static final Pattern DATE_IN_FIGURES = Pattern.compile("(?:yyyy|yy|MM|dd|[ /.,-])+");
 
     private final Checker check;
     private final PackageScope scope;
@@ -137,9 +139,15 @@ final class BehaviourCompiler {
         return List.copyOf(result);
     }
 
-    /** @param limit greatest number of characters, 0 for none */
+    /**
+     * Whether the package itself shows that the text fits: a constant, or a date in figures, which is as long as its pattern.
+     *
+     * @param limit greatest number of characters, 0 for none
+     */
     private static boolean isWithin(Cursor value, int limit) {
-        return limit == 0 || value.node().isTextual() && value.node().textValue().codePointCount(0, value.node().textValue().length()) <= limit;
+        var pattern = value.at("format").node().path(1);
+        var text = pattern.isTextual() && DATE_IN_FIGURES.matcher(pattern.textValue()).matches() ? pattern : value.node();
+        return limit == 0 || text.isTextual() && text.textValue().codePointCount(0, text.textValue().length()) <= limit;
     }
 
     private Map<String, Expression> live() throws SpecException {

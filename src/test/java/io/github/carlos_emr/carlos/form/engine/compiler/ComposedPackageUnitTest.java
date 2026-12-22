@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -377,5 +378,15 @@ class ComposedPackageUnitTest {
         var fixed = SamplePackage.of("visit-check").set("layout", "/controls/comments", "{'control': 'hidden'}");
         assertThat(compile(fixed.set("behaviour", "/prefill/-", "{'item': 'comments', 'value': 'none'}")).behaviour().prefill()).hasSize(4);
         assertThat(refusal(fixed.set("behaviour", "/prefill/3/value", "'" + "x".repeat(2001) + "'"))).startsWith("COVERAGE");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"yyyy-MM-dd, 10, true", "yyyy-MM-dd, 9, false", "dd/MM/yy, 8, true", "MMMM yyyy, 10, false", "d/M/yyyy, 8, false"})
+    @DisplayName("should know the length of a prefilled date in figures")
+    void shouldKnowLength_ofPrefilledDate(String pattern, int limit, boolean fits) {
+        var locked = SamplePackage.of("visit-check").set("layout", "/controls/comments", "{'control': 'hidden'}").set("questionnaire", "/item/1/item/3/maxLength", Integer.toString(limit))
+                .set("behaviour", "/prefill/-", "{'item': 'comments', 'value': {'format': [{'fact': 'today'}, '" + pattern + "']}}");
+        if (fits) assertThatCode(() -> compile(locked)).doesNotThrowAnyException();
+        else assertThat(refusal(locked)).startsWith("COVERAGE").contains("/prefill/3: needs");
     }
 }
