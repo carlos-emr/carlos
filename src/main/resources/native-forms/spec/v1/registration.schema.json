@@ -38,7 +38,7 @@
       }
     },
     "aliases": {
-      "$comment": "Original addresses and identities. Exact text, unique among installed packages. They select a definition and never a file or a class.",
+      "$comment": "Original addresses and identities. Exact text, unique among installed packages. They select a definition and never a file or a class. An address works only when the policy of the site grants it.",
       "type": "object", "additionalProperties": false,
       "properties": {
         "names": {"type": "array", "uniqueItems": true, "maxItems": 256, "items": {"type": "string", "minLength": 1, "maxLength": 255}},
@@ -48,7 +48,7 @@
           "items": {
             "type": "object", "additionalProperties": false, "required": ["path"],
             "properties": {
-              "path": {"type": "string", "pattern": "^/[A-Za-z0-9_./-]{1,250}$", "not": {"pattern": "[.][.]"}},
+              "path": {"$ref": "common.schema.json#/$defs/address"},
               "query": {"type": "object", "maxProperties": 8, "additionalProperties": {"type": "string", "maxLength": 512}},
               "entry": {"$ref": "common.schema.json#/$defs/formId"},
               "page": {"$ref": "common.schema.json#/$defs/id"},
@@ -65,12 +65,10 @@
       "type": "object", "maxProperties": 32,
       "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
       "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["type"],
-        "properties": {"type": {"enum": ["text", "integer", "boolean", "date", "handoff"]},
+        "properties": {"type": {"enum": ["text", "integer", "boolean", "date"]},
                        "maxLength": {"type": "integer", "minimum": 1, "maximum": 4000},
                        "values": {"type": "array", "maxItems": 256, "items": {"type": "string", "maxLength": 255}}}}
     },
-    "window": {"type": "object", "additionalProperties": false, "required": ["width", "height"],
-               "properties": {"width": {"type": "integer", "minimum": 200, "maximum": 4000}, "height": {"type": "integer", "minimum": 200, "maximum": 4000}}},
     "access": {
       "$comment": "Extra restrictions. A package can only tighten the _form and _demographic rules of the host.",
       "type": "object", "additionalProperties": false,
@@ -100,7 +98,6 @@
                   "properties": {"operation": {"$ref": "common.schema.json#/$defs/id"}}}
       }
     },
-    "attachable": {"$comment": "Offer the saved record as an attachment, printed with this report.", "$ref": "common.schema.json#/$defs/id"},
-    "chartPrint": {"$comment": "Report to include when the chart is exported.", "$ref": "common.schema.json#/$defs/id"}
+    "attachable": {"$comment": "Offer the saved record as an attachment, printed with this report.", "$ref": "common.schema.json#/$defs/id"}
   }
 }

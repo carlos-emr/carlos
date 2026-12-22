@@ -56,6 +56,8 @@ public final class SampleGeneration {
     public static void grantShapes(ObjectNode line) {
         line.putArray("sources").add("fakeShapes");
         line.putArray("operations").add("measurement.append@1").add("measurement.history@1");
+        line.putArray("names").add("FakeShapes");
+        line.putArray("addresses").add("/form/fakeshapes").add("/form/fakeshapesprint");
     }
 
     public String name() {

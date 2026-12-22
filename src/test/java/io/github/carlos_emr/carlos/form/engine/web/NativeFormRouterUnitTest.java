@@ -32,6 +32,8 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.EncounterFormDao;
 import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import java.util.AbstractMap;
@@ -63,6 +65,8 @@ class NativeFormRouterUnitTest {
         when(catalog.route(eq("/form/fakeold.jsp"), anyMap())).thenReturn(Optional.of(new FormCatalog.Route(plan, null, null, null, null, null)));
         when(catalog.byName(anyString())).thenReturn(Optional.empty());
         for (String name : List.of("FAKE visit", "Visit FAKE", "FakeVisit")) when(catalog.byName(name)).thenReturn(Optional.of(plan));
+        when(catalog.routeProblem(anyString())).thenReturn(Optional.empty());
+        when(catalog.nameProblem(anyString())).thenReturn(Optional.empty());
         when(registry.findAll()).thenReturn(rows);
     }
 
@@ -100,8 +104,8 @@ class NativeFormRouterUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"/form/forwardshortcutname,formname=FAKE visit&demographic_no=12,&formId=latest", "/form/forwardshortcutname,formname=FAKE+visit&demographic_no=12,&formId=latest",
-            "/form/forwardshortcutname,formname=Visit%20FAKE&demographic_no=12&formId=0,&formId=0", "/form/forwardshortcutname,formname=FAKE visit&demographic_no=12&formId=LATEST,&formId=latest",
+    @CsvSource({"/form/forwardshortcutname,formname=FAKE visit&demographic_no=12,&formId=latestOrNew", "/form/forwardshortcutname,formname=FAKE+visit&demographic_no=12,&formId=latestOrNew",
+            "/form/forwardshortcutname,formname=Visit%20FAKE&demographic_no=12&formId=0,&formId=0", "/form/forwardshortcutname,formname=FAKE visit&demographic_no=12&formId=LATEST,&formId=latestOrNew",
             "/form/forwardshortcutname,formname=FAKE visit&demographic_no=12&formId=41,&formId=41", "/form/SetupForm,formName=FakeVisit&demographic_no=12,''",
             "/form/SubmitForm,value(formName)=FakeVisit&demographic_no=12,''", "/form/formname,form_class=FakeVisit&demographic_no=12&formId=41,&formId=41&view=print",
             "/form/forwardname,form_link=fakeold.jsp&demographic_no=12&formId=41,&formId=41"})
@@ -124,14 +128,14 @@ class NativeFormRouterUnitTest {
         register("FAKE visit", "../form/fakeother.jsp?weeks=6&reason=a%20b&demographic_no=");
 
         assertThat(parts(url("/form/forwardshortcutname", "formname=FAKE visit&demographic_no=12&weeks=9"))).containsExactlyInAnyOrder(
-                "/form/native", "form=fake-other", "demographic_no=12", "formId=latest", "entry=preset", "weeks=6", "reason=a%20b");
+                "/form/native", "form=fake-other", "demographic_no=12", "formId=latestOrNew", "entry=preset", "weeks=6", "reason=a%20b");
     }
 
     @Test
     void shouldUseTheNameOfThePackage_whenTheRowLeadsNowhere() throws RequestRefused {
         register("FAKE visit", "../form/gone.jsp?demographic_no=");
 
-        assertThat(url("/form/forwardshortcutname", "formname=FAKE visit&demographic_no=12")).isEqualTo("/form/native?form=fake-visit&demographic_no=12&formId=latest");
+        assertThat(url("/form/forwardshortcutname", "formname=FAKE visit&demographic_no=12")).isEqualTo("/form/native?form=fake-visit&demographic_no=12&formId=latestOrNew");
     }
 
     @Test
@@ -173,6 +177,58 @@ class NativeFormRouterUnitTest {
 
         assertThat(router.claim("/documentManager/addDocument", untouched)).isEmpty();
         verify(registry, never()).findAll();
+    }
+
+    /** The policy of a site names an address without the plan of the package, which could not be read. */
+    @ParameterizedTest
+    @CsvSource({"/form/fakebroken.jsp,demographic_no=12&formId=0,&formId=0", "/form/fakebroken,demographicNo=12,''", "/form/forwardname,form_link=fakebroken.jsp&demographic_no=12&formId=41,&formId=41",
+            "/form/forwardshortcutname,formname=FAKE broken&demographic_no=12,&formId=latestOrNew", "/form/SetupForm,formName=FakeBroken&demographic_no=12,''",
+            "/form/SubmitForm,value(formName)=FakeBroken&demographic_no=12,''", "/form/formname,form_class=FakeBroken&demographic_no=12&formId=41,&formId=41",
+            "/form/formname,form_class=BrokenTable&demographic_no=12,''"})
+    void shouldKeepEveryEntryOfAForm_whoseFilesAreDamaged(String path, String query, String rest) throws RequestRefused {
+        HandlerProblem problem = damaged();
+        when(catalog.active()).thenReturn(Map.of());
+        when(catalog.routeProblem("/form/fakebroken")).thenReturn(Optional.of(problem));
+        for (String name : List.of("FAKE broken", "FakeBroken", "formBrokenTable")) when(catalog.nameProblem(name)).thenReturn(Optional.of(problem));
+
+        NativeFormRouter.Claim claim = router.claim(path, query(query)).orElseThrow();
+
+        assertThat(claim).isEqualTo(new NativeFormRouter.Claim("fake-broken", null, "/form/native?form=fake-broken&demographic_no=12" + rest, problem));
+    }
+
+    /** An older policy names no addresses. Then the site's own list still tells whose address or renamed form it is. */
+    @ParameterizedTest
+    @CsvSource({"/form/oldpage.jsp,''", "/form/forwardshortcutname,formname=Renamed here"})
+    void shouldKeepTheRegisteredAddress_whenOnlyTheTableIsKnown(String path, String query) throws RequestRefused {
+        HandlerProblem problem = damaged();
+        when(catalog.nameProblem("formFakeBroken")).thenReturn(Optional.of(problem));
+        register("Renamed here", "../form/oldpage.jsp?demographic_no=");
+        rows.getFirst().setFormTable("formFakeBroken");
+
+        assertThat(router.claim(path, query(query)).map(NativeFormRouter.Claim::problem)).contains(problem);
+    }
+
+    @Test
+    void shouldLeaveOtherFormsAlone_whileOneIsDamaged() throws RequestRefused {
+        damaged();
+        register("Other", "../form/other.jsp?demographic_no=");
+
+        assertThat(router.claim("/form/other", query("demographic_no=12"))).isEmpty();
+        assertThat(router.claim("/form/forwardshortcutname", query("formname=Other"))).isEmpty();
+        assertThat(url("/form/fakeold", "demographic_no=12")).isEqualTo("/form/native?form=fake-visit&demographic_no=12");
+    }
+
+    @Test
+    void shouldOpenThePreset_thatHasTheNameInTheMenu() throws RequestRefused {
+        when(catalog.byName("fake second")).thenReturn(Optional.of(plan));
+
+        assertThat(url("/form/forwardshortcutname", "formname=fake second&demographic_no=12&formId=0")).isEqualTo("/form/native?form=fake-visit&demographic_no=12&formId=0&entry=second");
+    }
+
+    private HandlerProblem damaged() {
+        HandlerProblem problem = HandlerProblem.of(HandlerState.UNREADABLE, "fake-broken", "FAKE broken", "FAKE digest");
+        when(catalog.problems()).thenReturn(List.of(problem));
+        return problem;
     }
 
     @Test
