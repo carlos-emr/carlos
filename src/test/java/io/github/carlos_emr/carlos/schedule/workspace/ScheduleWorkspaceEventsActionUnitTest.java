@@ -169,6 +169,18 @@ class ScheduleWorkspaceEventsActionUnitTest {
     }
 
     @Test
+    @DisplayName("a session that ended meanwhile gets the range without messages, and none is started")
+    void shouldLeaveOutMessages_whenSessionEnded() throws Exception {
+        use(new MockHttpServletRequest("GET", "/carlos/schedule/workspace/events"));
+
+        action.execute();
+
+        assertThat(ScheduleWorkspaceFixtures.json(response)).containsEntry("mode", "day");
+        assertThat(request.getSession(false)).isNull();
+        verifyNoInteractions(clinicMessages);
+    }
+
+    @Test
     @DisplayName("a range without a site asks for every clinic's messages, and one that cannot read them says so")
     void shouldSayMessagesFailed_whenTheyCannotBeRead() throws Exception {
         when(clinicMessages.getActiveMessagesForSchedule(info, null)).thenThrow(new IllegalStateException("FAKE database down"));

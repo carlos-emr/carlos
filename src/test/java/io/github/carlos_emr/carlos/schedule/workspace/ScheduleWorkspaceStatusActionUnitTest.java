@@ -22,6 +22,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.github.carlos_emr.CarlosProperties;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -222,7 +223,7 @@ class ScheduleWorkspaceStatusActionUnitTest {
     }
 
     @Test
-    @DisplayName("the locked appointment must be at a site the view draws")
+    @DisplayName("the locked appointment must be at a site and in a program the view draws")
     @SuppressWarnings("unchecked")
     void shouldHoldLockedAppointment_toSitesTheViewDraws() throws Exception {
         grant(security, "_appointment", "w");
@@ -238,6 +239,16 @@ class ScheduleWorkspaceStatusActionUnitTest {
         assertThat(inScope.getValue().test(at("FAKE North"))).isTrue();
         assertThat(inScope.getValue().test(at("FAKE South"))).isFalse();
         assertThat(inScope.getValue().test(at(null))).isFalse();
+
+        Appointment otherProgram = at("FAKE North");
+        otherProgram.setProgramId(7);
+        CarlosProperties clinic = mock(CarlosProperties.class);
+        when(clinic.isProgramsEnabled()).thenReturn(true);
+        try (MockedStatic<CarlosProperties> properties = mockStatic(CarlosProperties.class)) {
+            properties.when(CarlosProperties::getInstance).thenReturn(clinic);
+            assertThat(inScope.getValue().test(otherProgram)).as("a program the schedule does not draw").isFalse();
+            assertThat(inScope.getValue().test(at("FAKE North"))).isTrue();
+        }
     }
 
     private static Appointment at(String location) {

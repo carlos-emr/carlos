@@ -38,7 +38,6 @@ import io.github.carlos_emr.carlos.utility.SpringUtils;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
 
 /**
  * Handles saving all {@link UserProperty}-based provider preferences from the
@@ -405,10 +404,7 @@ public class ProviderPropertyAction {
         }
         saveTrueFalseIfPresent(request, dao, providerNo, UserProperty.SCHEDULE_WORKSPACE_ENABLED);
         // A new choice also ends an "Open legacy schedule" made earlier in this session.
-        HttpSession session = request.getSession(false);
-        if (session != null) {
-            session.removeAttribute(ScheduleViewRoute.LEGACY_CHOICE);
-        }
+        request.getSession().removeAttribute(ScheduleViewRoute.LEGACY_CHOICE);
     }
 
     /**

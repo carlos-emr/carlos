@@ -730,4 +730,18 @@ class ScheduleAppointmentComposerUnitTest {
                     });
         }
     }
+
+    @Test
+    @DisplayName("a birth date that is not a number is no birthday")
+    void shouldNotMarkBirthday_whenBirthDateMalformed() {
+        Demographic patient = patient();
+        patient.setMonthOfBirth("FAKE");
+        patient.setDateOfBirth("21");
+
+        AppointmentEventDto event = composer.compose(appointment(PATIENT, "t"), false, dayContext(settings().build(),
+                NO_RIGHTS, new ScheduleDayData(Map.of(PATIENT, patient), Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                        List.of())));
+
+        assertThat(event.birthday()).isFalse();
+    }
 }

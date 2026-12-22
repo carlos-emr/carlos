@@ -84,8 +84,9 @@ public class ScheduleWorkspaceEventsAction extends ActionSupport {
         ScheduleRangeDto range = rangeComposer.compose(validated.get(),
                 viewContextLoader.load(request, validated.get().providerNo()));
         HttpSession session = request.getSession(false);
+        // Null only when it ended since the validator read the login from it: nothing is started here.
         if (session != null) {
-            String site = range.selection() == null ? ScheduleRangeComposer.ALL_SITES : range.selection().site();
+            String site = range.selection().site();
             range = range.withClinicMessages(clinicMessageLoader.load(validated.get().loggedInInfo(),
                     ScheduleRangeComposer.ALL_SITES.equals(site) ? null : site, session.getCreationTime()));
         }

@@ -342,6 +342,20 @@ class ViewScheduleWorkspaceActionUnitTest {
     }
 
     @Test
+    @DisplayName("as Spring makes it, the action follows the clinic's multisite property")
+    void shouldFollowMultisiteProperty_asSpringMakesIt() throws Exception {
+        request.setParameter("site", "FAKE Clinic");
+        for (boolean multisites : new boolean[] {false, true}) {
+            try (MockedStatic<IsPropertiesOn> properties = mockStatic(IsPropertiesOn.class)) {
+                properties.when(IsPropertiesOn::isMultisitesEnable).thenReturn(multisites);
+                new ViewScheduleWorkspaceAction(validator, assembler, security, siteDao,
+                        new ScheduleViewContextLoader(mock(ScheduleWorkspaceSettingsLoader.class)), providerDao).execute();
+            }
+            assertThat(request.getSession().getAttribute("site_selected")).isEqualTo(multisites ? "FAKE Clinic" : null);
+        }
+    }
+
+    @Test
     @DisplayName("without multisite scheduling a site parameter changes nothing")
     void shouldIgnoreSite_whenSingleSite() throws Exception {
         request.getSession().setAttribute("site_selected", "FAKE Clinic");
