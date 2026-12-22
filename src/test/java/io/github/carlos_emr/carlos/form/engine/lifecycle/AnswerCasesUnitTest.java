@@ -23,16 +23,20 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
+import io.github.carlos_emr.carlos.form.engine.store.Answers;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 import org.junit.jupiter.api.Tag;
@@ -53,10 +57,8 @@ class AnswerCasesUnitTest {
         return read("cases");
     }
 
-    /** Which suggestions a save leaves out. */
-    static Stream<Arguments> pages() throws IOException {
-        JsonNode file = file("page-cases.json");
-        return StreamSupport.stream(file.path("cases").spliterator(), false).map(each -> Arguments.of(each.path("name").asText(), each, file.path("form")));
+    static Stream<Arguments> suggestions() throws IOException {
+        return read("suggestions");
     }
 
     static Stream<Arguments> saves() throws IOException {
@@ -64,32 +66,61 @@ class AnswerCasesUnitTest {
     }
 
     private static Stream<Arguments> read(String name) throws IOException {
-        return StreamSupport.stream(file("answer-cases.json").path(name).spliterator(), false).map(each -> Arguments.of(each.path("name").asText(), each));
-    }
-
-    private static JsonNode file(String name) throws IOException {
-        try (var file = AnswerCasesUnitTest.class.getResourceAsStream("/native-forms/" + name)) {
-            return AuthoredForm.JSON.readTree(file);
+        try (var file = AnswerCasesUnitTest.class.getResourceAsStream("/native-forms/answer-cases.json")) {
+            return StreamSupport.stream(AuthoredForm.JSON.readTree(file).path(name).spliterator(), false).map(each -> Arguments.of(each.path("name").asText(), each));
         }
     }
 
     @ParameterizedTest(name = "{0}")
-    @MethodSource("pages")
-    void shouldLeaveOutTheSuggestions_ofPagesThatNobodyHasFilledIn(String name, JsonNode each, JsonNode form) throws FormRefusal {
-        FormPlan plan = site.install(form.toString());
-        var entries = new LinkedHashMap<String, JsonNode>();
-        each.path("edits").forEach(edit -> edit.properties().forEach(entry -> entries.put(entry.getKey(), entry.getValue())));
-        Edit edit = filled(plan, each, entries).page(each.path("open").textValue());
-        if (each.has("newRow")) edit.rows("list", FakeClinic.row("new-1", "entry", each.path("newRow").asText()));
+    @MethodSource("suggestions")
+    void shouldLeaveOutTheSameSuggestions_asTheBrowser(String name, JsonNode each) throws FormRefusal {
+        FormPlan plan = site.install(form(each).toString());
+        OpenedForm opened = site.open(FORM, each.has("stored") ? Integer.toString(site.existing(plan, texts(each, "stored"), Map.of()).id()) : "new");
+        assertThat(opened.initial()).isEqualTo(texts(each, "initial"));
+        assertThat(opened.waiting()).isEqualTo(StreamSupport.stream(each.path("waiting").properties().spliterator(), false)
+                .collect(Collectors.toMap(Map.Entry::getKey, entry -> entry.getValue().asText())));
 
+        Edit edit = edit(opened.token()).page(each.path("page").asText());
+        each.path("edits").forEach(step -> step.properties().forEach(entry -> {
+            if (entry.getValue().isArray()) edit.rows(entry.getKey(), rows(entry.getValue()));
+            else edit.set(entry.getKey(), entry.getValue().isNull() ? null : entry.getValue().asText());
+        }));
+        texts(each.path("accepted")).forEach(item -> edit.set(item, opened.initial().get(item).text()));
         SaveOutcome saved = site.save(edit);
 
-        assertThat(saved.waiting().keySet()).containsExactlyInAnyOrderElementsOf(texts(each.path("left")));
-        var found = new LinkedHashMap<String, String>();
-        saved.record().answers().values().forEach((item, answer) -> {
-            if (AnswerValues.isRecorded(answer)) found.put(item, answer.text());
-        });
-        assertThat(found).isEqualTo(expected(each));
+        List<String> left = texts(each.path("left"));
+        Map<String, Answer> recorded = saved.record().answers().values();
+        assertThat(opened.initial().keySet().stream().filter(item -> !AnswerValues.isRecorded(recorded.get(item))).sorted().toList()).isEqualTo(left);
+        assertThat(saved.waiting().keySet()).containsExactlyInAnyOrderElementsOf(left.stream().filter(opened.waiting()::containsKey).toList());
+    }
+
+    private static Map<String, Answer> texts(JsonNode each, String name) {
+        var found = new LinkedHashMap<String, Answer>();
+        each.path(name).properties().forEach(entry -> found.put(entry.getKey(), stored(entry.getValue())));
+        return found;
+    }
+
+    private static Answers.Row[] rows(JsonNode list) {
+        var rows = new ArrayList<Answers.Row>();
+        for (JsonNode row : list) {
+            var values = new ArrayList<Object>();
+            row.properties().forEach(entry -> values.addAll(List.of(entry.getKey(), entry.getValue().asText())));
+            rows.add(FakeClinic.row("new-" + (rows.size() + 1), values.toArray()));
+        }
+        return rows.toArray(Answers.Row[]::new);
+    }
+
+    /** A form with the pages and the rules of a case. */
+    private static ObjectNode form(JsonNode each) {
+        var form = AuthoredForm.JSON.createObjectNode().put("id", FORM);
+        form.set("pages", each.path("pages"));
+        var layout = form.putArray("layoutPages");
+        for (JsonNode page : each.path("pages")) {
+            var own = layout.addObject();
+            for (String name : List.of("id", "when")) if (page.has(name)) own.set(name, page.path(name));
+        }
+        form.set("behaviour", each.path("behaviour"));
+        return form;
     }
 
     @ParameterizedTest(name = "{0}")
@@ -122,20 +153,11 @@ class AnswerCasesUnitTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("saves")
     void shouldRefuseAndAskLikeTheBrowser_forSavesOfOneWindow(String name, JsonNode each) throws FormRefusal {
-        var form = AuthoredForm.JSON.createObjectNode().put("id", FORM);
-        form.set("pages", each.path("pages"));
-        var layout = form.putArray("layoutPages");
-        for (int i = 0; i < each.path("pages").size(); i++) {
-            var page = layout.addObject();
-            if (each.path("pages").path(i).has("id")) page.set("id", each.path("pages").path(i).path("id"));
-            if (each.path("pages").path(i).has("when")) page.set("when", each.path("pages").path(i).path("when"));
-        }
-        form.set("behaviour", each.path("behaviour"));
         each.path("behaviour").path("operations").properties().forEach(use -> site.reads(use.getValue().path("operation").asText(), (_, _) -> {
             if (texts(each.path("unavailable")).contains(use.getKey())) throw new OperationFailure("FAKE failure");
             return OperationResult.ok(List.of());
         }, Map.of()).lists(Map.of("name", ValueType.TEXT)));
-        String token = opened(site.install(form.toString()), each);
+        String token = opened(site.install(form(each).toString()), each);
 
         var entries = new LinkedHashMap<String, JsonNode>();
         for (JsonNode step : each.path("steps")) {
