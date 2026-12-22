@@ -293,6 +293,7 @@ public class RecordOpener {
             if (fill) prefill(item -> !late.contains(item));
             asked = operations.load(context(state), call, results);
             if (fill) prefill(late::contains);
+            if (base.record() == null) live();
             tell("notice.prefill.");
             if (base.record() != null) {
                 FormContext stored = context(state);
@@ -503,11 +504,16 @@ public class RecordOpener {
             }
         }
 
-        /** The chart value replaces the copy in the record when the form is saved. A failed read is not an empty chart. */
+        /** The chart value replaces the copy in the record when the form is saved, and fills a new record. A failed read is not an empty chart. */
         private void live() {
             FormContext context = context(state);
             plan.behaviour().live().forEach((item, expression) -> {
-                if (context.unavailable(expression) != null) return;
+                Missing missing = context.unavailable(expression);
+                if (missing != null) {
+                    // A saved record still shows its copy. In a new one the box is empty, and the clinician has to know why.
+                    if (base.record() == null) isUnknown(item, missing);
+                    return;
+                }
                 Question question = plan.questions().get(item);
                 Object value = expression.evaluate(context);
                 // The clinician cannot shorten what he cannot edit, so a long text must not make the form impossible to save.
