@@ -84,7 +84,7 @@ class Backend {
         const urls = Object.fromEntries(['save', 'draft', 'invoke', 'report', ...data.isWatched ? ['window'] : []].map(name =>
             [name, `${CONTEXT}/form/native${name[0].toUpperCase()}${name.slice(1)}?form=${key}&demographic_no=1`]));
         const form = {key, assets, data: {...data, urls: {...urls, asset: `${CONTEXT}/form/nativeAsset?form=${key}&path=`, history: '', form: `${CONTEXT}/form/native?form=${key}`,
-            latest: `${CONTEXT}/form/native?form=${key}&formId=latest`}}, revision: 0, receipts: new Map(), nextKey: 100, record: null, draft: null, asked: new Set(), waiting: {...data.waiting},
+            latest: `${CONTEXT}/form/native?form=${key}&formId=latest`}}, revision: 0, receipts: new Map(), nextKey: 100, record: null, draft: null, asked: new Set(), waiting: {...data.waiting}, outdated: data.outdated ?? [],
             offered: new Map(data.chartRefresh.map(({item, answer}) => [item, answer])),
             answers: {values: {...data.answers.values, ...data.initial}, rows: Object.fromEntries(Object.keys(data.groups).map(group => [group, data.answers.rows[group] ?? []]))}};
         this.forms.set(key, form);
@@ -168,11 +168,13 @@ class Backend {
         // A store can give every row of a new revision a new key, as the mapped tables of older forms do.
         if (this.isRenumbering) for (const rows of Object.values(form.answers.rows)) for (const row of rows) row.key = String(form.nextKey++);
         for (const [item, page] of Object.entries(form.waiting)) if (item in body.set || page && (!body.page || page === body.page || pages.has(page))) delete form.waiting[item];
+        // A result that was accepted as an earlier one stays one until a save has another answer for it.
+        form.outdated = [...form.outdated.filter(({item}) => !(item in body.set)), ...body.accepted.filter(id => id.startsWith('calculation:')).map(id => ({item: id.slice(12), row: null}))];
         const {then = body.submission === 'saveExit' ? 'exit' : 'stay', readOnlyAfter} = own ?? {};
         form.record = {id: String(500 + form.revision), isNew: false, isReadOnly: readOnlyAfter === true, isLatest: true, created: '2026-06-15T09:00:00', edited: '2026-06-15T10:00:00',
             author: 'FAKE Author', origin: 'carlos', complete: isComplete, page: body.page};
         const reply = [200, {record: form.record, token: readOnlyAfter ? null : 'token-' + form.revision, then, effects: [], results: {}, notices: [],
-            rowKeys: Object.fromEntries(Object.entries(form.answers.rows).map(([group, rows]) => [group, rows.map(({key}) => key)])), waiting: {...form.waiting},
+            rowKeys: Object.fromEntries(Object.entries(form.answers.rows).map(([group, rows]) => [group, rows.map(({key}) => key)])), waiting: {...form.waiting}, outdated: form.outdated,
             links: readOnlyAfter ? {} : form.linksOf?.(form.record.id) ?? data.links}];
         form.receipts.set(body.receipt, {content, reply});
         return reply;
@@ -241,7 +243,7 @@ class Backend {
             const token = form.record?.isReadOnly ? null : 'token-' + form.revision;
             // A new form of the same patient is opened as this one was. The record has what was saved in it.
             const saved = record === form.record ? {answers: form.answers, initial: {}, waiting: form.waiting, chartRefresh: form.data.chartRefresh.filter(({item}) => form.offered.has(item))} : {};
-            return send(200, 'text/html; charset=utf-8', page({...form.data, ...saved, draft: form.draft ? {saved: '2026-06-15T10:20:30', page: form.draft.page, set: form.draft.set, rows: form.draft.rows} : form.data.draft, record, editor: {...form.data.editor, token: form.data.editor.token && token}}));
+            return send(200, 'text/html; charset=utf-8', page({...form.data, ...saved, draft: form.draft ? {saved: '2026-06-15T10:20:30', page: form.draft.page, isOlder: false, notice: null, set: form.draft.set, rows: form.draft.rows} : form.data.draft, record, editor: {...form.data.editor, token: form.data.editor.token && token}}));
         }
         if (route === 'form/nativeAsset' && form?.assets) {
             const file = path.join(form.assets, path.normalize('/' + url.searchParams.get('path')));

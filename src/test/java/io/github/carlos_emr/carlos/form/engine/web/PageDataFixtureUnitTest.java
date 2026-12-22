@@ -81,8 +81,8 @@ class PageDataFixtureUnitTest {
         var expected = WebFixture.JSON.createObjectNode();
         // The address names no page, no user has chosen one: this is what a page gets when a clinician opens a form from the list.
         expected.set("newRecord", data(null, null, "token").get("record"));
-        expected.set("new", kinds(data(null, null, null), data(null, "second", "token"), full(null)));
-        expected.set("saved", kinds(data(bare(), null, null), data(kept(), "second", "token"), full(kept())));
+        expected.set("new", kinds(data(null, null, null), data(null, "second", "token"), full(null, null), full(null, "FAKE older")));
+        expected.set("saved", kinds(data(bare(), null, null), data(kept(), "second", "token"), full(kept(), null), full(kept(), "FAKE older")));
         String text = WebFixture.JSON.writerWithDefaultPrettyPrinter().writeValueAsString(expected).replace("\r\n", "\n") + "\n";
         if (Boolean.getBoolean("carlos.nativeForm.writePageData")) {
             Files.createDirectories(FIXTURE.getParent());
@@ -115,9 +115,9 @@ class PageDataFixtureUnitTest {
     }
 
     /** Something for every list. */
-    private ObjectNode full(StoredRecord record) {
+    private ObjectNode full(StoredRecord record, String notice) {
         var results = Map.of("recent", new OperationResult(OperationResult.State.OK, List.of(Map.of("value", new BigDecimal("1"), "taken", LocalDate.of(2026, 1, 2))), null));
-        var draft = new OpenedForm.OfferedDraft(new AnswerPatch(Map.of("note", Answer.NULL), Map.of()), LocalDateTime.of(2026, 1, 30, 9, 5), "second", true);
+        var draft = new OpenedForm.OfferedDraft(new AnswerPatch(Map.of("note", Answer.NULL), Map.of()), LocalDateTime.of(2026, 1, 30, 9, 5), "second", notice);
         return assemble(new OpenedForm(plan, "visit", "second", WebFixture.PATIENT, record, Map.of("note", Answer.BLANK), Map.of("note", "second"),
                 List.of(new OpenedForm.Outdated("size", null), new OpenedForm.Outdated("itemName", "2")), Set.of("size"), "token", null, Map.of("fake.name", "FAKE-Patient"), results, Set.of("task"),
                 Map.of("reason", "a"), Map.of("chart", "/casemgmt/forward?x=1", "site", "https://example.org/a?b=1"), List.of(new OpenedForm.ChartChange("note", "Note", "old", "new", Answer.of("new"))),
