@@ -3144,7 +3144,7 @@ describe('saving', () => {
     });
 
     it('asks before unsaved answers are lost', async () => {
-        const page = await openWalk({draft: {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: false, notice: null, set: {}, rows: {}}});
+        const page = await openWalk({draft: {saved: '2026-06-14T08:00:00', page: 'walk', isOlder: false, notice: null, set: {distance: '5'}, rows: {}}});
         await page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
         await button(page, 'Use them').click();
         await fill(page, {guide: 'FAKE guide'});
@@ -4193,6 +4193,23 @@ describe('drafts and timed saves', () => {
             await offer(used).waitFor({state: 'detached'});
             assert.equal(await field(used, 'guide').inputValue(), 'FAKE kept');
             assert.equal(await words(used).count(), 0);
+        });
+
+        it('stay until they are discarded when nothing of them fits the record any more, and cannot be used', async () => {
+            const page = await opened('river-walk', {draft: {...draft, isOlder: true, notice: 'FAKE cannot be used here.', set: {}, rows: {}}, record: {id: '7', isNew: false}});
+            await offer(page).filter({hasText: 'FAKE cannot be used here.'}).filter({hasText: 'Until you decide'}).waitFor();
+            assert.deepEqual(await offer(page).getByRole('button').allTextContents(), ['Discard them']);
+            await fill(page, {guide: 'FAKE new'});
+            await button(page, 'Save').click();
+            await saved(page);
+            assert.deepEqual([backend.bodies('nativeSave')[0].keepDraft, backend.bodies('nativeDraft').length, await offer(page).count()], [true, 0, 1]);
+            await offer(page).getByRole('button', {name: 'Discard them'}).click();
+            await offer(page).waitFor({state: 'detached'});
+            assert.deepEqual(backend.bodies('nativeDraft').map(({action}) => action), ['discard']);
+            await fill(page, {guide: 'FAKE newer'});
+            await button(page, 'Save').click();
+            await eventually(() => assert.equal(backend.bodies('nativeSave').length, 2));
+            assert.equal('keepDraft' in backend.bodies('nativeSave')[1], false);
         });
 
         it('says that they could not be discarded, and still offers them', async () => {
