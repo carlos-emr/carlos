@@ -59,7 +59,7 @@ class PackageTool(unittest.TestCase):
         self.assertIn(message, self.errors.getvalue())
 
     def test_the_stored_packages_are_what_the_tool_makes(self):
-        self.assertEqual(['shape-map', 'visit-check'], NAMES)
+        self.assertEqual(['partly-stored', 'shape-map', 'visit-check'], NAMES)
         for name in NAMES:
             self.assertEqual(0, self.run_tool('pack', AUTHORING / name, self.root / name))
             self.assertEqual(tree(PACKED / name), tree(self.root / name))
