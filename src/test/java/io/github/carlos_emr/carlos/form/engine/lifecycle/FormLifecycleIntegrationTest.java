@@ -198,7 +198,7 @@ class FormLifecycleIntegrationTest {
 
     /** A new order of the current user with 3 as length: the area is 3 times 2. */
     private SaveOutcome order() throws FormRefusal {
-        return site.save(start().set("edgeTop", "3").set("shapeSize", "1").set("circleSeen", "true").page("page-1"));
+        return site.save(start().set("edgeTop", "3").set("shapeSize", "1").set("circleSeen", "true").page("map"));
     }
 
     /** What an earlier release left, with values that no answer can express. */

@@ -268,11 +268,11 @@ public class RecordOpener {
             asked = operations.load(context(state), call, results);
             if (fill) prefill(late::contains);
             tell("notice.prefill.");
-            tellLengths();
             if (fill) calculate();
             if (compareWithChart) recalculate();
+            if (compareWithChart) live();
+            tellLengths();
             if (compareWithChart) {
-                live();
                 compare();
                 tell("notice.compare.");
             }

@@ -64,7 +64,7 @@ record PlannedEffects(List<Step> run, List<Step> unknown, Map<String, Missing> r
             collect(effect.input().values(), contents);
             var all = new ArrayList<>(contents);
             if (effect.when() != null) all.add(effect.when());
-            String group = PlanEvaluator.rowGroup(plan, List.of(), all.toArray(Expression[]::new));
+            String group = PlanEvaluator.rowGroup(plan, effect.edited());
             var left = new LinkedHashSet<String>();
             boolean waits = false;
             for (String row : rows(stored, group)) {

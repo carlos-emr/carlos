@@ -160,13 +160,17 @@ class NativeFormRoutesUnitTest {
         verify(audit).write(WebFixture.USER, FormAudit.Event.REPLAYED, "fake-visit", "fake-visit", "41", 12, null);
     }
 
+    /** The page takes the keys of its rows from the stored record, never from what it had sent itself. */
     @Test
-    void shouldReportNoRowKeys_whenTheSavedRowsDoNotMatchThePatch() throws Exception {
-        when(forms.save(any(), any(), any())).thenReturn(saved(new Answers(Map.of(), Map.of("items", List.of(new Answers.Row("5", Map.of())))), false));
+    void shouldReturnTheKeysOfTheStoredRows_evenWhenTheyDifferFromThePatch() throws Exception {
+        var stored = new Answers(Map.of(), Map.of("items", List.of(new Answers.Row("5", Map.of()))));
+        when(forms.save(any(), any(), any())).thenReturn(new SaveOutcome(WebFixture.record(plan, stored), "next", "stay", List.of(), List.of(), Map.of(),
+                Map.of("items", List.of("5"), "others", List.of()), false));
 
         JsonNode reply = save("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'save','rows':{'items':[{'key':'new-1'},{'key':'new-2'}]}}").reply();
 
-        assertThat(reply.get("keys").isEmpty()).isTrue();
+        assertThat(reply.get("rowKeys")).isEqualTo(WebFixture.json("{'items':['5'],'others':[]}"));
+        assertThat(reply.has("keys")).isFalse();
     }
 
     @ParameterizedTest
@@ -211,7 +215,7 @@ class NativeFormRoutesUnitTest {
 
         Exchange exchange = save(SAVE);
 
-        Map<String, Integer> documented = Map.of("INVALID", 400, "DENIED", 403, "NOT_FOUND", 404, "STALE", 409, "CONFLICT", 409, "CHECK", 422, "REPORT", 422, "UNAVAILABLE", 503);
+        Map<String, Integer> documented = Map.of("INVALID", 400, "DENIED", 403, "NOT_FOUND", 404, "STALE", 409, "CONFLICT", 409, "CHECK", 422, "REPORT", 422, "UNCERTAIN", 500, "UNAVAILABLE", 503);
         String name = code == FormRefusal.Code.NOT_FOUND ? "notFound" : code.name().toLowerCase(java.util.Locale.ROOT);
         assertRefused(exchange, documented.get(code.name()), name);
         assertThat(exchange.reply()).isEqualTo(WebFixture.json("{'error':{'code':'" + name + "','message':'FAKE message',"

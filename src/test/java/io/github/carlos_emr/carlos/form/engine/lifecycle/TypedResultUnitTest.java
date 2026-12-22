@@ -46,7 +46,7 @@ class TypedResultUnitTest {
 
     @BeforeEach
     void install() {
-        plan = site.install(PlanReader.of("""
+        plan = site.install("""
                 {"id": "fake-kidney", "pages": [{"items": [
                   {"id": "creatinine", "type": "decimal", "text": "FAKE creatinine"}, {"id": "rate", "type": "decimal", "text": "FAKE rate"},
                   {"id": "exact", "type": "decimal", "text": "FAKE exact rate"},
@@ -55,7 +55,7 @@ class TypedResultUnitTest {
                    {"item": "rate", "value": {"sub": [200, {"item": "creatinine"}]}, "override": "allowed"},
                    {"item": "exact", "value": {"sub": [200, {"item": "creatinine"}]}},
                    {"item": "eachRate", "value": {"sub": [200, {"item": "each"}]}, "override": "allowed"}]}}
-                """, "7".repeat(64)));
+                """);
     }
 
     private Edit openSaved() throws FormRefusal {

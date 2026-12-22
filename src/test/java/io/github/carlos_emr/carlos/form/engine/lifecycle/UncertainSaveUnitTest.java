@@ -43,12 +43,12 @@ class UncertainSaveUnitTest {
 
     @BeforeEach
     void install() {
-        site.install(PlanReader.of("""
+        site.writes("fake.tell@1", Map.of());
+        site.install("""
                 {"id": "fake-uncertain", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}],
                  "behaviour": {"operations": {"tell": {"operation": "fake.tell@1", "load": "demand", "input": {}}},
                    "effects": [{"id": "told", "operation": "fake.tell@1", "on": ["saveExit"], "input": {}}]}}
-                """, "7".repeat(64)));
-        site.writes("fake.tell@1", Map.of());
+                """);
     }
 
     private FormRefusal lost(Edit edit, boolean committed) {

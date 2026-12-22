@@ -53,7 +53,8 @@ class UnreadableAnswerUnitTest {
 
     @BeforeEach
     void install() {
-        plan = site.install(PlanReader.of("""
+        site.writes("fake.tell@1", Map.of("score", port(ValueType.DECIMAL, true)));
+        plan = site.install("""
                 {"id": "fake-burden", "pages": [{"items": [
                   {"id": "tired", "type": "boolean", "text": "FAKE tired"}, {"id": "alone", "type": "boolean", "text": "FAKE alone"},
                   {"id": "score", "type": "decimal", "text": "FAKE score"}, {"id": "level", "type": "string", "text": "FAKE level"},
@@ -70,8 +71,7 @@ class UnreadableAnswerUnitTest {
                     {"item": "allHours", "value": {"sum": [{"column": "hours"}]}}],
                   "dependencies": [{"items": ["detail"], "when": {"item": "tired"}, "effect": "show"}],
                   "effects": [{"id": "tellScore", "operation": "fake.tell@1", "on": ["saveExit"], "input": {"score": {"item": "score"}}}]}}
-                """, "8".repeat(64)));
-        site.writes("fake.tell@1", Map.of("score", port(ValueType.DECIMAL, true)));
+                """);
     }
 
     private Edit openSaved() throws FormRefusal {
