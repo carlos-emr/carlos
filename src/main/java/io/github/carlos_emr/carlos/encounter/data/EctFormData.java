@@ -259,7 +259,8 @@ public class EctFormData {
     }
 
     /**
-     * Records of one form in this chart, newest creation date first. An empty answer means that there are none.
+     * Records of one form in this chart, newest creation date first and highest number first within a day, as the page
+     * scripts have always received them. An empty answer means that there are none.
      *
      * @param table registered relation, form id or registered name
      * @throws SecurityException when the user may not see forms of this patient
@@ -270,7 +271,8 @@ public class EctFormData {
         if (demographicNo == null || StringUtils.isBlank(table)) return new PatientForm[0];
         return history().records(loggedInInfo, demographicNo, table.trim()).stream()
                 .filter(record -> record.demographicNo() == demographicNo).map(PatientForm::new)
-                .sorted(PatientForm.CREATED_DATE_COMPARATOR).toArray(PatientForm[]::new);
+                .sorted(PatientForm.CREATED_DATE_COMPARATOR.thenComparing(form -> form.formId, Comparator.reverseOrder()))
+                .toArray(PatientForm[]::new);
     }
 
     /** Answer for a page that only says whether a patient has a form. Its readers often have no access to forms. */

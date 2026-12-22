@@ -27,6 +27,8 @@ import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
+import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
+import io.github.carlos_emr.carlos.form.engine.store.RecordSummary;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.test.unit.CarlosUnitTestBase;
 import java.util.List;
@@ -62,6 +64,19 @@ class EctFormDataHistoryUnitTest extends CarlosUnitTestBase {
         site.row(8, "formVisit", 22, "2021-09-15", "101", null);
 
         assertThat(records()).extracting(form -> form.formId).containsExactly(21, 20);
+    }
+
+    @Test
+    void shouldPutTheHighestNumberFirst_forRecordsCreatedOnOneDay() {
+        // The query of the original pages ordered by number, and its sort by creation day kept that order.
+        site.rows.get("formVisit/7").add(created("2021-06-15", 22, "2021-08-01"));
+        site.rows.get("formVisit/7").add(created("2021-06-15", 23, "2021-07-01"));
+
+        assertThat(records()).extracting(form -> form.formId).containsExactly(23, 22, 21, 20);
+    }
+
+    private static RecordSummary created(String day, int number, String edited) {
+        return new RecordSummary(new RecordRef("formVisit", number), null, FakeForms.day(day), FakeForms.day(edited), "101", null, "carlos", null, false);
     }
 
     @Test
