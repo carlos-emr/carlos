@@ -22,11 +22,16 @@ package io.github.carlos_emr.carlos.form.engine.compiler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import io.github.carlos_emr.carlos.form.engine.expression.DefaultExpressionCompiler;
+import io.github.carlos_emr.carlos.form.engine.operation.DeclaredOperations;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException;
 import io.github.carlos_emr.carlos.form.engine.spec.SpecException.Code;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.TreeSet;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -238,6 +243,38 @@ class PackageRulesUnitTest {
     @DisplayName("should refuse a wrong use of a clinical operation")
     void shouldRefuse_forOperations(String place, String json, Code code, String pointer, String message) {
         refuse("shape-map", "behaviour", place, json, code, pointer, message);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            prevention.retire@1  | {'types': ['FAKE'], 'withExtension': 'FAKE', 'episodeType': 'FAKE'} |
+            prevention.retire@1  | {'types': ['FAKE'], 'episodeType': 'FAKE'} | episodeType needs withExtension
+            measurement.append@1 | {'definitions': [{'type': 'FAKE', 'name': 'FAKE steps', 'rule': 'FAKE from 0', 'least': 0}]} |
+            measurement.append@1 | {'definitions': [{'type': 'FAKE', 'name': 'FAKE steps', 'rule': 'FAKE from 0', 'least': '0'}]} | least of another type
+            """)
+    @DisplayName("should refuse options that do not fit together when the package is installed")
+    void shouldRefuse_forOptionsOfAnOperation(String operation, String input, String message) throws SpecException {
+        var uses = "['" + String.join("', '", new TreeSet<>(List.of("measurement.append@1", "measurement.history@1", operation))) + "']";
+        SamplePackage.of("shape-map").set("manifest.json", "/requires/operations", uses)
+                .set("behaviour", "/operations/extra", "{'operation': '" + operation + "', 'load': 'demand', 'input': " + input + "}").write(directory);
+        if (message == null) {
+            assertThat(realOperations().compile(directory).behaviour().operations()).containsKey("extra");
+            return;
+        }
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining(message).returns("/operations/extra/input", SpecException::pointer);
+    }
+
+    @Test
+    @DisplayName("should refuse a list of medications that does not say which ones")
+    void shouldRefuse_forListWithoutScope() {
+        SamplePackage.of("shape-map").set("behaviour", "/operations/extra", "{'operation': 'medication.list@1', 'input': {'order': 'newest'}}").write(directory);
+        var refusal = catchThrowableOfType(SpecException.class, () -> realOperations().compile(directory));
+        assertThat(refusal).hasMessageContaining("needs the input \"scope\"").returns("/operations/extra", SpecException::pointer);
+    }
+
+    private static PackageCompiler realOperations() {
+        return new DefaultPackageCompiler(new DefaultExpressionCompiler(), DeclaredOperations.facts(), DeclaredOperations.catalogue());
     }
 
     @ParameterizedTest

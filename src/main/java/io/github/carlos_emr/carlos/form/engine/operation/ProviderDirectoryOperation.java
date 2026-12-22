@@ -28,16 +28,22 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
+import java.util.function.Function;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Component;
 
 /** People who work at the site. A number finds one person, also somebody who has left, so that a saved form can still name them. */
 @Component
 class ProviderDirectoryOperation extends ClinicalOperation {
+    /** The numbers that a person can bill or refer under. */
+    private static final Map<String, Function<Provider, String>> NUMBERS = new TreeMap<>(Map.of("ohipNumber", Provider::getOhipNo,
+            "practitionerNumber", Provider::getPractitionerNo, "billingNumber", Provider::getBillingNo, "rmaNumber", Provider::getRmaNo, "hsoNumber", Provider::getHsoNo));
     static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "directory.provider@1").needs("_form", "r")
-            .optional(ValueType.TEXT, "number", "query").option(ValueType.TEXT, "type").option(ValueType.BOOLEAN, "active", "numbered").option(ValueType.DECIMAL, "limit")
-            .gives(ValueType.TEXT, "number", "lastName", "firstName", "formattedName", "title", "type", "specialty", "ohipNumber", "practitionerNumber", "billingNumber",
-                    "phone", "fax")
+            .optional(ValueType.TEXT, "number", "query").option(ValueType.TEXT, "type").option(ValueType.BOOLEAN, "active").option(ValueType.TEXTS, "withNumber").option(ValueType.DECIMAL, "limit")
+            .agreeing(values -> numbers(new Input(values)))
+            .gives(ValueType.TEXT, "number", "lastName", "firstName", "formattedName", "title", "type", "specialty", "phone", "fax")
+            .gives(ValueType.TEXT, NUMBERS.keySet().toArray(String[]::new))
             .gives(ValueType.BOOLEAN, "active", "more").rows();
     private static final Comparator<String> ANY_CASE = Comparator.nullsLast(String.CASE_INSENSITIVE_ORDER);
 
@@ -57,16 +63,24 @@ class ProviderDirectoryOperation extends ClinicalOperation {
         }
         int limit = input.whole("limit", 1, 1000, 500);
         var type = input.text("type");
+        var numbers = numbers(input);
         var name = name(input.text("query"));
         var found = (input.flag("active", true) ? providers.getActiveProviders() : providers.getProviders()).stream()
                 // Accounts of the system itself.
                 .filter(one -> !one.getProviderNo().startsWith("-"))
                 .filter(one -> type == null || type.equals(one.getProviderType()))
-                .filter(one -> !input.flag("numbered", false) || Row.blankToNull(one.getOhipNo()) != null)
+                .filter(one -> numbers.isEmpty() || numbers.stream().anyMatch(each -> Row.blankToNull(each.apply(one)) != null))
                 .filter(one -> starts(one.getLastName(), name[0]) && starts(one.getFirstName(), name[1]))
                 .sorted(Comparator.comparing(Provider::getLastName, ANY_CASE).thenComparing(Provider::getFirstName, ANY_CASE).thenComparing(Provider::getProviderNo))
                 .toList();
         return found.stream().limit(limit).map(one -> row(one).put("more", found.size() > limit ? true : null).map()).toList();
+    }
+
+    /** The numbers of which a person needs at least one. */
+    private static List<Function<Provider, String>> numbers(Input input) {
+        var names = input.texts("withNumber");
+        if (!NUMBERS.keySet().containsAll(names)) throw new IllegalArgumentException("withNumber names an unknown number");
+        return names.stream().map(NUMBERS::get).toList();
     }
 
     /** "last, first" or the beginning of it. */
@@ -80,9 +94,10 @@ class ProviderDirectoryOperation extends ClinicalOperation {
     }
 
     private static Row row(Provider one) {
-        return new Row().text("number", one.getProviderNo()).text("lastName", one.getLastName()).text("firstName", one.getFirstName())
+        var row = new Row().text("number", one.getProviderNo()).text("lastName", one.getLastName()).text("firstName", one.getFirstName())
                 .text("formattedName", ChartFacts.named(one.getLastName(), one.getFirstName())).text("title", one.getTitle()).text("type", one.getProviderType()).text("specialty", one.getSpecialty())
-                .text("ohipNumber", one.getOhipNo()).text("practitionerNumber", one.getPractitionerNo()).text("billingNumber", one.getBillingNo())
                 .text("phone", one.getWorkPhone()).text("fax", SxmlMisc.getXmlContent(one.getComments(), "xml_p_fax")).put("active", "1".equals(one.getStatus()));
+        NUMBERS.forEach((name, number) -> row.text(name, number.apply(one)));
+        return row;
     }
 }
