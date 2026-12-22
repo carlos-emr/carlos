@@ -1,0 +1,342 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingmasterDAO;
+import io.github.carlos_emr.carlos.billings.ca.bc.pageUtil.WCBAction22Action;
+import io.github.carlos_emr.carlos.commn.dao.EncounterFormDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.FormBPMHDaoImpl;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020Dao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020DataDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormBCAR2020TextDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormBooleanValueDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
+import io.github.carlos_emr.carlos.commn.dao.forms.RehabStudyFormDao;
+import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2017Dao;
+import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2020Dao;
+import io.github.carlos_emr.carlos.commn.model.EncounterForm;
+import io.github.carlos_emr.carlos.commn.model.FormBPMH;
+import io.github.carlos_emr.carlos.entities.WCB;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.store.StoreDatabase;
+import io.github.carlos_emr.carlos.form.model.FormBCAR2020;
+import io.github.carlos_emr.carlos.form.model.FormBCAR2020Data;
+import io.github.carlos_emr.carlos.form.model.FormBCAR2020Text;
+import io.github.carlos_emr.carlos.form.model.FormBooleanValue;
+import io.github.carlos_emr.carlos.form.model.FormGrowth0To36;
+import io.github.carlos_emr.carlos.form.model.FormRourke2017;
+import io.github.carlos_emr.carlos.form.model.FormRourke2020;
+import io.github.carlos_emr.carlos.form.pharmaForms.formBPMH.business.BpmhForm2Handler;
+import io.github.carlos_emr.carlos.form.service.FormXmlImportService;
+import io.github.carlos_emr.carlos.form.structured.service.RehabSubmission;
+import io.github.carlos_emr.carlos.form.structured.specialized.WcbSubmission;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import io.github.carlos_emr.carlos.utility.SpringUtils;
+import jakarta.persistence.EntityManager;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Properties;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+import java.util.zip.ZipOutputStream;
+import javax.sql.DataSource;
+import org.apache.struts2.ServletActionContext;
+import org.hibernate.SessionFactory;
+import org.hibernate.cfg.Configuration;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.MockedStatic;
+import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.orm.jpa.JpaTransactionManager;
+import org.springframework.orm.jpa.SharedEntityManagerCreator;
+import org.springframework.orm.jpa.vendor.HibernateJpaVendorAdapter;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
+import org.springframework.transaction.interceptor.TransactionInterceptor;
+
+/**
+ * Everything outside of the engine that adds a row to the table of a form, with its own data access on the complete schema.
+ * A row that one of them adds beside the records of the engine would open as the newest visit of the patient. In the table of
+ * the injury reports it would also be sent to billing.
+ */
+@Tag("integration")
+@Tag("form")
+@Tag("mariadb-native")
+@DisplayName("Writers of the original forms on MariaDB")
+class OriginalWritersMariaDbIntegrationTest {
+    private static final int PATIENT = StoreDatabase.PATIENT;
+    private static final int OTHER_PATIENT = StoreDatabase.OTHER_PATIENT;
+    private static final String PROVIDER = "999998";
+
+    private enum Writer {
+        ROURKE_2017("formRourke2017"), ROURKE_2020("formRourke2020"), BPMH("formBPMH"), WCB_REPORT("wcb"), BCAR_2020("formBCAR2020"),
+        REHABILITATION("formCESD"), GROWTH("formGrowth0_36"), RECORD_HELP("formMMSE"), XML_FILE("formFalls"), XML_ARCHIVE("formCaregiver");
+
+        final String table;
+
+        Writer(String table) {
+            this.table = table;
+        }
+    }
+
+    @TempDir
+    private Path files;
+    private StoreDatabase database;
+    private SessionFactory factory;
+    private JpaTransactionManager transactions;
+    private MockedStatic<SpringUtils> beans;
+    private final LoggedInInfo actor = mock(LoggedInInfo.class);
+    private final SecurityInfoManager security = mock(SecurityInfoManager.class);
+
+    @BeforeEach
+    void open() {
+        database = new StoreDatabase(StoreDatabase.PACKAGED);
+        var vendor = new HibernateJpaVendorAdapter();
+        var configuration = new Configuration();
+        for (var entity : List.of(FormRourke2017.class, FormRourke2020.class, FormBooleanValue.class, FormBPMH.class, WCB.class, EncounterForm.class,
+                FormBCAR2020.class, FormBCAR2020Data.class, FormBCAR2020Text.class, FormGrowth0To36.class)) configuration.addAnnotatedClass(entity);
+        RehabStudyForms.all().forEach(type -> configuration.addAnnotatedClass(type.entity()));
+        configuration.setProperty("hibernate.dialect", "io.github.carlos_emr.carlos.util.persistence.OscarMySQL5Dialect").setProperty("hibernate.hbm2ddl.auto", "none");
+        configuration.getProperties().putAll(vendor.getJpaPropertyMap());
+        configuration.getProperties().put("hibernate.connection.datasource", database.dataSource());
+        factory = configuration.buildSessionFactory();
+        transactions = new JpaTransactionManager(factory);
+        transactions.setJpaDialect(vendor.getJpaDialect());
+        when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
+        when(security.hasPrivilege(any(), anyString(), anyString(), anyInt())).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
+        when(actor.getLoggedInProviderNo()).thenReturn(PROVIDER);
+        beans = mockStatic(SpringUtils.class);
+        // No package is installed: what the engine has saved is known from the database alone.
+        bean(OriginalFormTable.class, new OriginalFormTable(database.directory(), mock(FormCatalog.class)));
+        bean(FormBooleanValueDao.class, transactional(entity(new FormBooleanValueDao())));
+        bean(BillingmasterDAO.class, transactional(entity(new BillingmasterDAO())));
+        bean(SecurityInfoManager.class, security);
+        bean(DataSource.class, database.dataSource());
+    }
+
+    @AfterEach
+    void close() throws SQLException {
+        if (beans != null) beans.close();
+        if (factory != null) factory.close();
+        if (database == null) return;
+        database.sql("DELETE d FROM formBCAR2020Data d JOIN formBCAR2020 f ON f.id = d.form_id WHERE f.demographic_no IN (?, ?)", PATIENT, OTHER_PATIENT);
+        for (String table : List.of(Writer.ROURKE_2017.table, Writer.ROURKE_2020.table)) {
+            database.sql("DELETE v FROM form_boolean_value v JOIN " + table + " f ON f.ID = v.form_id AND v.form_name = ? WHERE f.demographic_no IN (?, ?)", table, PATIENT, OTHER_PATIENT);
+        }
+        for (Writer writer : Writer.values()) if (exists(writer.table)) database.sql("DELETE FROM " + writer.table + " WHERE demographic_no IN (?, ?)", PATIENT, OTHER_PATIENT);
+        database.sql("DELETE FROM native_form_release WHERE form_key = 'fake-writer'");
+        database.close();
+    }
+
+    private <T> void bean(Class<T> type, T value) {
+        beans.when(() -> SpringUtils.getBean(type)).thenReturn(value);
+    }
+
+    private <T> T entity(T dao) {
+        EntityManager entities = SharedEntityManagerCreator.createSharedEntityManager(factory);
+        ReflectionTestUtils.setField(dao, "entityManager", entities);
+        return dao;
+    }
+
+    /** As Spring gives it to its callers: with the transactions that its annotations ask for. */
+    @SuppressWarnings("unchecked")
+    private <T> T transactional(T target) {
+        var proxy = new ProxyFactory(target);
+        proxy.setProxyTargetClass(true);
+        proxy.addAdvice(new TransactionInterceptor(transactions, new AnnotationTransactionAttributeSource()));
+        return (T) proxy.getProxy();
+    }
+
+    private boolean exists(String table) {
+        return !database.rows("SELECT 1 FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ?", table).isEmpty();
+    }
+
+    private List<Map<String, String>> rows(String table, int patient) {
+        return database.bytes(table, "demographic_no = " + patient);
+    }
+
+    /** What the engine leaves with every save: its release, and an entry for the record. */
+    private void savedByTheEngine(String table) {
+        database.sql("INSERT INTO native_form_release (form_key, edition, form_release, specification, language_tag, label, access_policy, manifest_sha256, lastUpdateUser) "
+                + "VALUES ('fake-writer', '1', '1.0.0', '1', 'en', 'FAKE', '{}', UNHEX(REPEAT('5e', 32)), ?)", PROVIDER);
+        database.sql("INSERT INTO native_form_ledger (native_table, demographic_no, record_id, form_key, edition, manifest_sha256, origin, security_no, provider_no, lastUpdateUser) "
+                + "VALUES (?, ?, (SELECT MAX(ID) FROM " + table + " WHERE demographic_no = ?), 'fake-writer', '1', UNHEX(REPEAT('5e', 32)), 'MOUNTED', 128, ?, ?)",
+                table, PATIENT, PATIENT, PROVIDER, PROVIDER);
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldAddNoRow_whenTheEngineHasSavedInTheTable(Writer writer) throws Exception {
+        assumeTrue(exists(writer.table), "This province has no table " + writer.table);
+        assertThat(save(writer, PATIENT)).as("saved while only the original form uses the table").isTrue();
+        var before = rows(writer.table, PATIENT);
+        assertThat(before).hasSize(1);
+        savedByTheEngine(writer.table);
+
+        assertThat(save(writer, PATIENT)).isFalse();
+        assertThat(save(writer, OTHER_PATIENT)).as("a patient without any record of the engine").isFalse();
+
+        assertThat(rows(writer.table, PATIENT)).isEqualTo(before);
+        assertThat(rows(writer.table, OTHER_PATIENT)).isEmpty();
+        assertThat(database.one("SELECT COUNT(*) FROM native_form_ledger WHERE native_table = ? AND demographic_no IN (?, ?)", writer.table, PATIENT, OTHER_PATIENT)).isEqualTo("1");
+    }
+
+    /** One transaction for the whole archive: the forms before the refused one are not stored either. */
+    @Test
+    void shouldImportNothingOfAnArchive_whenOneTableBelongsToTheEngine() throws Exception {
+        assertThat(save(Writer.XML_ARCHIVE, PATIENT)).isTrue();
+        savedByTheEngine(Writer.XML_ARCHIVE.table);
+
+        assertThatThrownBy(() -> archive(OTHER_PATIENT, Writer.XML_FILE.table, Writer.XML_ARCHIVE.table))
+                .isInstanceOfSatisfying(FormXmlImportService.NotImportable.class, refused -> assertThat(refused.table()).isEqualTo(Writer.XML_ARCHIVE.table));
+
+        assertThat(rows(Writer.XML_FILE.table, OTHER_PATIENT)).isEmpty();
+        assertThat(rows(Writer.XML_ARCHIVE.table, OTHER_PATIENT)).isEmpty();
+        assertThat(archive(OTHER_PATIENT, Writer.XML_FILE.table)).isEqualTo(1);
+        assertThat(rows(Writer.XML_FILE.table, OTHER_PATIENT)).hasSize(1);
+    }
+
+    /** @return whether the writer has saved; every other answer than its refusal fails the test */
+    private boolean save(Writer writer, int patient) throws Exception {
+        try {
+            return switch (writer) {
+                case ROURKE_2017 -> {
+                    var draft = new FormRourke2017();
+                    draft.setDemographicNo(patient);
+                    draft.setProviderNo(PROVIDER);
+                    yield transactional(entity(new Rourke2017Dao())).appendRevision(draft, posted("formId", "0")) > 0;
+                }
+                case ROURKE_2020 -> {
+                    var draft = new FormRourke2020();
+                    draft.setDemographicNo(patient);
+                    draft.setProviderNo(PROVIDER);
+                    yield transactional(entity(new Rourke2020Dao())).appendRevision(draft, posted("formId", "0")) > 0;
+                }
+                case BPMH -> {
+                    var history = new FormBPMH();
+                    history.setDemographicNo(patient);
+                    history.setProviderNo(Integer.parseInt(PROVIDER));
+                    var handler = new BpmhForm2Handler();
+                    handler.setFormBPMHDao(transactional(entity(new FormBPMHDaoImpl())));
+                    yield handler.savePreparedHistory(history) > 0;
+                }
+                case WCB_REPORT -> report(patient);
+                case BCAR_2020 -> transactional(new BCAR2020FormSaveService(entity(new FormBCAR2020Dao()), entity(new FormBCAR2020DataDao()), entity(new FormBCAR2020TextDao()),
+                        security, SpringUtils.getBean(OriginalFormTable.class))).saveVersion(actor, 0, patient, 1, Map.of("t_name", "FAKE name")).getId() > 0;
+                case REHABILITATION -> transactional(new RehabStudyFormService(entity(new RehabStudyFormDao()), mock(DemographicManager.class), security,
+                        SpringUtils.getBean(OriginalFormTable.class))).saveVersion(actor, RehabStudyForms.forFormClass("CESD").orElseThrow(), patient, 0, posted("studyID", "N/A")) > 0;
+                case GROWTH -> transactional(new Growth0To36FormService(entity(new FormGrowth0To36Dao()), mock(DemographicManager.class), security,
+                        SpringUtils.getBean(OriginalFormTable.class))).saveVersion(actor, patient, 0, new Properties()) > 0;
+                case RECORD_HELP -> new FrmRecordHelp().saveFormRecord(posted("demographic_no", Integer.toString(patient)),
+                        "SELECT * FROM formMMSE WHERE demographic_no=? AND ID=0", patient) > 0;
+                case XML_FILE -> importer().importEntry(new ByteArrayInputStream(document()), name(writer.table, patient)) > 0;
+                case XML_ARCHIVE -> archive(patient, writer.table) == 1;
+            };
+        } catch (RehabSubmission.Stale | FormXmlImportService.NotImportable _) {
+            return false;
+        }
+    }
+
+    private static Properties posted(String name, String value) {
+        var fields = new Properties();
+        fields.setProperty(name, value);
+        return fields;
+    }
+
+    private FormXmlImportService importer() {
+        return transactional(new FormXmlImportService(entity(new EncounterFormDaoImpl()), SpringUtils.getBean(OriginalFormTable.class)));
+    }
+
+    private static String name(String table, int patient) {
+        return table + "_" + patient + "_20260102112233.xml";
+    }
+
+    private static byte[] document() {
+        return "<Results><Row><provider_no>999998</provider_no></Row></Results>".getBytes(StandardCharsets.UTF_8);
+    }
+
+    private int archive(int patient, String... tables) throws Exception {
+        Path archive = Files.createTempFile(files, "FAKE", ".zip");
+        try (var output = new ZipOutputStream(Files.newOutputStream(archive))) {
+            for (String table : tables) {
+                output.putNextEntry(new ZipEntry(name(table, patient)));
+                output.write(document());
+                output.closeEntry();
+            }
+        }
+        try (var zip = new ZipFile(archive.toFile())) {
+            return importer().importArchive(zip);
+        }
+    }
+
+    /** The report of the original page, which posts every text field, also the empty ones. */
+    private boolean report(int patient) throws Exception {
+        var request = new MockHttpServletRequest("POST", "/carlos/billing/CA/BC/formwcb");
+        var response = new MockHttpServletResponse();
+        request.getSession().setAttribute("user", PROVIDER);
+        request.setParameter("saveandbill", "FAKE");
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
+        try (var servlet = mockStatic(ServletActionContext.class); var packages = mockStatic(WcbSubmission.class)) {
+            servlet.when(ServletActionContext::getRequest).thenReturn(request);
+            servlet.when(ServletActionContext::getResponse).thenReturn(response);
+            packages.when(() -> WcbSubmission.save(any(), any(), anyInt())).thenReturn(Optional.empty());
+            var action = new WCBAction22Action();
+            for (var setter : WCBAction22Action.class.getMethods()) {
+                if (setter.getName().startsWith("setW_") && setter.getParameterTypes()[0] == String.class) setter.invoke(action, "");
+            }
+            action.setDemographic_no(Integer.toString(patient));
+            action.setW_duration("0");
+            action.setW_servicedate("2026-11-01");
+            action.setW_doi("2026-10-31");
+            String result = action.execute();
+            boolean saved = "newbill".equals(result);
+            assertThat(response.getStatus()).isEqualTo(saved ? 200 : 409);
+            assertThat(request.getAttribute("WCBFormId") != null).as("a report for billing").isEqualTo(saved);
+            return saved;
+        }
+    }
+}

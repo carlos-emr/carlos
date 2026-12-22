@@ -141,6 +141,16 @@ class NativeFormViewsUnitTest {
         assertThat(expected.split("modulepreload\" href", -1)).hasSize(modules().size() + 1);
     }
 
+    /** A missing picture asks the server for a page that does not exist with every opened form. */
+    @ParameterizedTest
+    @ValueSource(strings = {"form.jsp", "unavailable.jsp", "history.jsp", "handlers.jsp", "printed-end.jspf"})
+    void shouldNameOnlyFilesThatAreDelivered_inEveryView(String name) throws Exception {
+        String page = Files.readString(VIEWS.resolve(name));
+
+        assertThat(PINNED.matcher(page).results().map(file -> file.group(1)).filter(file -> !Files.isRegularFile(WEBAPP.resolve(file.substring(1)))).toList()).isEmpty();
+        if (name.equals("form.jsp")) assertThat(page).contains("<link rel=\"icon\" href=\"" + CONTEXT + "/images/favicon.ico\">");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"form.jsp", "unavailable.jsp", "history.jsp", "handlers.jsp", "printed-end.jspf"})
     void shouldHaveNoInlineScriptOrStyle_inAnyView(String name) throws Exception {
