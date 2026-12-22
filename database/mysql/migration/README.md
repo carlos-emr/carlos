@@ -128,7 +128,7 @@ migration/
            V1.0.59.107__index_patients_of_rehabilitation_study.sql
            V1.0.59.108__widen_person_numbers_of_forms.sql
            V1.0.59.110__widen_chart_copies_of_laboratory_requisitions.sql
-           V1.0.59.111__widen_patient_names_of_forms.sql
+           V1.0.59.111__widen_chart_copies_of_forms.sql
   on/      V1.0.1__on_schema.sql            # Ontario-only tables (structure)
            V1.0.2__on_data.sql              # Ontario reference data (rows)
            V1.0.4__on_performance_indexes.sql
@@ -303,10 +303,16 @@ form composes from the chart (`demographic`, `provider`, `clinic`, `program`; co
 and COR-197). It keeps every other property of these columns, never makes one shorter, changes no
 value and can be repeated. A text that was cut before stays cut.
 
-`common/V1.0.59.111` does the same for the names of the patient in eighteen other forms (COR-198):
-surname and given names get the 50 characters of `demographic`, and a full name gets 102.
-`formInvoice.patientName` and `formRourke2017.c_pName` stay as they are, because the import of
-OSCAR 19 data copies these two tables only between columns of the same type.
+`common/V1.0.59.111` does the same for 56 columns of 22 other original forms (COR-198). They hold copies
+of the name, address, city or postal code of the patient, or of the names of the clinic and of
+clinicians (for a specialist also the address). Each column gets the length of the longest text that
+the form writes; the header of the file explains the lengths. These columns stay shorter:
+
+- `formInvoice.patientName`, `c_address2` and `c_phn`, and `formRourke2017.c_pName`: the import of
+  OSCAR 19 data copies these two tables only between columns of the same type.
+- the columns of `wcb`: they have the width of the claim.
+- `formWCB`, `formBCClientChartChecklist.patientName`, and `doc_name` and `t_name` of
+  `formCounseling`: no program fills them.
 
 The next available version is `V1.0.59.112`.
 
