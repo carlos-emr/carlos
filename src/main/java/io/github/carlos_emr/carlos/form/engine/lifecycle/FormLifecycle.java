@@ -1,0 +1,41 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
+import io.github.carlos_emr.carlos.form.engine.store.AnswerPatch;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+import jakarta.servlet.http.HttpSession;
+import java.util.Map;
+
+/** Use cases of the engine. Every method checks access itself; callers only translate requests and responses. */
+public interface FormLifecycle {
+    OpenedForm open(LoggedInInfo user, HttpSession session, OpenRequest request) throws FormRefusal;
+
+    SaveOutcome save(LoggedInInfo user, HttpSession session, SaveRequest request) throws FormRefusal;
+
+    /** Keeps the private draft of an editor, or discards it when the patch is null. */
+    void draft(LoggedInInfo user, HttpSession session, String token, AnswerPatch patch) throws FormRefusal;
+
+    /** Runs an operation that the behaviour file names. */
+    OperationResult invoke(LoggedInInfo user, HttpSession session, String token, String operation, Map<String, Object> arguments, String receipt) throws FormRefusal;
+
+    byte[] report(LoggedInInfo user, HttpSession session, ReportCommand command) throws FormRefusal;
+}

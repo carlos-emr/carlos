@@ -1,0 +1,62 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.catalog;
+
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+
+/** The installed generation. Every method answers from one consistent generation and never throws for a faulty package. */
+public interface FormCatalog {
+    /** Name of the generation in use, empty when nothing is installed. */
+    String generation();
+
+    /** Forms that can start new records, by id. */
+    Map<String, FormPlan> active();
+
+    Optional<FormPlan> active(String formId);
+
+    /** Exact release of a saved record, also when it is no longer active. */
+    Optional<FormPlan> release(String manifest);
+
+    /** Why {@link #active(String)} is empty. */
+    Optional<HandlerProblem> problem(String formId);
+
+    Optional<HandlerProblem> releaseProblem(String manifest);
+
+    List<HandlerProblem> problems();
+
+    /** Form and entry for an original address, with the parameters it stands for. */
+    Optional<Route> route(String path, Map<String, String[]> parameters);
+
+    /** Form for an original registered name or form class. */
+    Optional<FormPlan> byName(String name);
+
+    /** Active releases that the policy lets present the records of this manifest. */
+    Optional<FormPlan> presenter(String manifest);
+
+    /** Source keys that the site granted to this package. */
+    Set<String> grantedSources(String manifest);
+
+    record Route(FormPlan plan, String entry, String page, String patient, String record, String view) { }
+}

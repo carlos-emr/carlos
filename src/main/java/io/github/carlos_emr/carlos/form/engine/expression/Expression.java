@@ -1,0 +1,43 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.expression;
+
+import java.util.Set;
+
+/** A checked expression. Immutable and safe for concurrent use. */
+public interface Expression {
+    ValueType type();
+
+    /** Every reference in this expression, for dependency order and for deciding what the browser needs. */
+    Set<Reference> references();
+
+    /**
+     * Value for one context, {@code null} when missing.
+     *
+     * @throws IllegalStateException when the work limit of the request is exceeded
+     */
+    Object evaluate(EvaluationContext context);
+
+    /** Kind and name of a reference; {@code field} is null unless an output field is read. */
+    record Reference(Kind kind, String name, String field) {
+        /** What a reference reads. */
+        public enum Kind { ITEM, STORED, FACT, DERIVED, RESULT, PARAMETER, VARIABLE, RECORD, SUBMISSION, GROUP }
+    }
+}

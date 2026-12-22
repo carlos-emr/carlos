@@ -1,0 +1,45 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.store;
+
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import java.util.Optional;
+
+/**
+ * Reads and appends revisions of one storage kind. The caller has checked access and, for {@link #append}, holds the
+ * patient lock inside a transaction.
+ */
+public interface FormBackend {
+    boolean supports(FormPlan plan);
+
+    /** Checks the granted relations and columns against the live schema. */
+    void verify(FormPlan plan) throws StorageMismatch;
+
+    Optional<StoredRecord> latest(FormPlan plan, int demographicNo);
+
+    /** Empty when the record does not exist or belongs to another patient. */
+    Optional<StoredRecord> read(FormPlan plan, int demographicNo, RecordRef ref);
+
+    /** Reads the base record again with a row lock. */
+    Optional<StoredRecord> lock(FormPlan plan, int demographicNo, RecordRef ref);
+
+    /** Writes a new revision and returns it as read back from the database. */
+    StoredRecord append(FormPlan plan, Revision revision);
+}

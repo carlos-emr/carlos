@@ -1,0 +1,49 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.expression;
+
+/**
+ * Names and types that an expression of a package can refer to. Every method returns {@code null} for an unknown name;
+ * the compiler turns that into an error with the position of the reference.
+ */
+public interface ExpressionScope {
+    /** Type of a question. A question of a repeating group is only known inside {@link #inside(String)}. */
+    ValueType item(String linkId);
+
+    /** Type of one question over all rows of its repeating group, always a list. */
+    ValueType column(String linkId);
+
+    ValueType fact(String name);
+
+    ValueType derived(String name);
+
+    /** Type of an output field, or of the whole result when {@code field} is null. */
+    ValueType result(String operation, String field);
+
+    ValueType parameter(String name);
+
+    /** Type of a command argument or step result, or of one of its fields. */
+    ValueType variable(String name, String field);
+
+    /** Scope for expressions that are evaluated once for each row of a repeating group. */
+    ExpressionScope inside(String group);
+
+    boolean isGroup(String linkId);
+}

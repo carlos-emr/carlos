@@ -1,0 +1,69 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.lifecycle;
+
+import java.io.Serial;
+import java.util.List;
+
+/** A request that is refused. Messages are for the clinician, name questions and contain no answers. */
+public final class FormRefusal extends Exception {
+    @Serial
+    private static final long serialVersionUID = 1L;
+    private final Code code;
+    private final transient List<Issue> issues;
+
+    /** Reason with its HTTP status. */
+    public enum Code {
+        INVALID(400), DENIED(403), NOT_FOUND(404), STALE(409), CONFLICT(409), CHECK(422), REPORT(422), UNAVAILABLE(503);
+        private final int status;
+
+        Code(int status) {
+            this.status = status;
+        }
+
+        public int status() {
+            return status;
+        }
+    }
+
+    /**
+     * @param item link id, null when the issue is not about one question
+     * @param check id of a check that the clinician can confirm, null otherwise
+     */
+    public record Issue(String item, String check, String message, boolean confirmable) { }
+
+    public FormRefusal(Code code, String message, List<Issue> issues) {
+        super(message);
+        this.code = code;
+        this.issues = List.copyOf(issues);
+    }
+
+    public FormRefusal(Code code, String message) {
+        this(code, message, List.of());
+    }
+
+    public Code code() {
+        return code;
+    }
+
+    public List<Issue> issues() {
+        return issues;
+    }
+}

@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/spec/v1/attachment.schema.json",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "title": "Payload of the native-layout extension",
+  "description": "The layout travels in the Questionnaire. Each companion is a manifest-listed file bound by its SHA-256 digest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format", "layout", "companions"],
+  "properties": {
+    "format": {"const": 1},
+    "layout": {"$ref": "layout.schema.json"},
+    "companions": {
+      "type": "object", "additionalProperties": false,
+      "required": ["registration", "behaviour", "storage"],
+      "properties": {
+        "registration": {"$ref": "#/$defs/link"},
+        "behaviour": {"$ref": "#/$defs/link"},
+        "storage": {"$ref": "#/$defs/link"},
+        "reports": {"$ref": "#/$defs/link"},
+        "locales": {"type": "object", "maxProperties": 16,
+                    "propertyNames": {"$ref": "common.schema.json#/$defs/language"},
+                    "additionalProperties": {"$ref": "#/$defs/link"}}
+      }
+    }
+  },
+  "$defs": {
+    "link": {"type": "object", "additionalProperties": false, "required": ["path", "sha256"],
+             "properties": {"path": {"$ref": "common.schema.json#/$defs/assetPath"},
+                            "sha256": {"$ref": "common.schema.json#/$defs/sha256"}}}
+  }
+}

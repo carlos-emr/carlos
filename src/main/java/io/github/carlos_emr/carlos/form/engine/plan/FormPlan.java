@@ -1,0 +1,55 @@
+/*
+ * Copyright (c) 2026 CARLOS Contributors. All Rights Reserved.
+ * SPDX-License-Identifier: AGPL-3.0-only
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Affero General Public License as
+ * published by the Free Software Foundation, version 3 of the License.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+ * GNU Affero General Public License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program. If not, see <https://www.gnu.org/licenses/>.
+ *
+ * CARLOS EMR Project
+ * https://github.com/carlos-emr/carlos
+ */
+package io.github.carlos_emr.carlos.form.engine.plan;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.engine.expression.Expression;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * One package, completely checked and ready to interpret. Immutable. A request never reads the package again except for
+ * the media in {@link #assets()}.
+ *
+ * @param id stable key of the form, never shown to select code
+ * @param manifest lower-case SHA-256 of the exact manifest bytes
+ * @param questions every question by link id, in Questionnaire order
+ * @param layout validated layout for the browser
+ * @param layoutExpressions compiled expressions of the layout by JSON pointer
+ * @param locales reviewed wording by language, then key
+ * @param alternates other presentations of the same answers
+ * @param operations operations used, with version
+ * @param assets media files by path
+ */
+public record FormPlan(String id, String edition, String release, String specification, String title, String language, String region,
+                       String manifest, Map<String, Question> questions, Map<String, Group> groups, List<Page> pages, JsonNode layout,
+                       Map<String, Expression> layoutExpressions, Registration registration, Behaviour behaviour, Storage storage,
+                       Reports reports, Map<String, Map<String, String>> locales, Map<String, FormPlan> alternates,
+                       Set<String> operations, Map<String, Asset> assets) {
+
+    /** Repeating group. */
+    public record Group(String linkId, String text, String page, List<String> items, int maximum) { }
+
+    public record Page(String id, Message label, Expression when) { }
+
+    public record Asset(String path, String sha256, String contentType, Path file) { }
+}

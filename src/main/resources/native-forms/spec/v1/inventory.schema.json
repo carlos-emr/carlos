@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/spec/v1/inventory.schema.json",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "title": "Site inventory of historical form sources",
+  "description": "Controlled by the site, never part of a form package. It is copied into native_form_source and stays there when a package is removed.",
+  "type": "object", "additionalProperties": false, "required": ["format", "sources"],
+  "properties": {
+    "format": {"const": 1},
+    "sources": {"type": "array", "maxItems": 1000, "items": {
+      "type": "object", "additionalProperties": false, "required": ["key", "label", "relations"],
+      "properties": {
+        "key": {"$ref": "common.schema.json#/$defs/id"},
+        "label": {"type": "string", "minLength": 1, "maxLength": 255},
+        "provinces": {"type": "array", "items": {"$ref": "common.schema.json#/$defs/province"}},
+        "origin": {"enum": ["carlos", "imported", "archived"]},
+        "names": {"$comment": "Registered names under which the chart knows this history.", "type": "array", "items": {"type": "string", "maxLength": 255}},
+        "relations": {"type": "object", "minProperties": 1, "maxProperties": 8, "required": ["record"],
+          "propertyNames": {"$ref": "common.schema.json#/$defs/id"},
+          "additionalProperties": {"type": "object", "additionalProperties": false, "required": ["table"],
+            "properties": {"table": {"$ref": "common.schema.json#/$defs/column"}, "id": {"$ref": "common.schema.json#/$defs/column"}, "patient": {"$ref": "common.schema.json#/$defs/column"},
+              "owner": {"$ref": "common.schema.json#/$defs/column"}, "created": {"$ref": "common.schema.json#/$defs/column"}, "edited": {"$ref": "common.schema.json#/$defs/column"}, "author": {"$ref": "common.schema.json#/$defs/column"},
+              "match": {"type": "object", "maxProperties": 4, "propertyNames": {"$ref": "common.schema.json#/$defs/column"}, "additionalProperties": {"type": ["string", "integer"]}}}}},
+        "counts": {"$comment": "revisions: each row is a saved revision. records: each row is a separate record.", "enum": ["revisions", "records"]},
+        "access": {"type": "object", "additionalProperties": false, "properties": {
+          "require": {"type": "array", "items": {"type": "string", "pattern": "^_[A-Za-z0-9_.]{1,60}$"}}, "denyWhenExcluded": {"type": "array", "items": {"type": "string", "pattern": "^_[A-Za-z0-9_.]{1,60}$"}}, "authorOnly": {"type": "boolean"}}},
+        "listed": {"$comment": "listed: in the chart. direct: opened from another screen only. suppressed: kept out of the chart by the clinic.", "enum": ["listed", "direct", "suppressed"]},
+        "write": {"$comment": "none: history only. append: new revisions are added to these relations. frozen: later revisions go to the generic store.", "enum": ["none", "append", "frozen"]}
+      }}}
+  }
+}

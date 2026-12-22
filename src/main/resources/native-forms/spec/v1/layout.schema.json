@@ -1,0 +1,211 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://carlos-emr.github.io/native-forms/spec/v1/layout.schema.json",
+  "$comment": "Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-only",
+  "title": "Pages, controls and appearance",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["pages"],
+  "properties": {
+    "sheet": {
+      "$comment": "Properties of the sheet that holds the pages, for the screen and for browser printing.",
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "style": {"$ref": "#/$defs/style"},
+        "print": {"type": "object", "additionalProperties": false,
+          "properties": {"size": {"enum": ["letter", "legal", "a4"]}, "orientation": {"enum": ["portrait", "landscape"]},
+                         "margin": {"type": "string", "pattern": "^[0-9]{1,3}([.][0-9]{1,2})?(mm|in|pt)$"},
+                         "pages": {"enum": ["current", "all"]}}}
+      }
+    },
+    "styles": {
+      "$comment": "Scoped rules. A selector uses element names, the package's own class names and the listed pseudo-classes, and only ever matches inside the sheet.",
+      "type": "array", "maxItems": 2000,
+      "items": {"type": "object", "additionalProperties": false, "required": ["select", "set"],
+        "properties": {"select": {"type": "string", "minLength": 1, "maxLength": 1000}, "set": {"$ref": "#/$defs/style"},
+                       "media": {"enum": ["all", "screen", "print"]}, "important": {"type": "boolean"}}}
+    },
+    "navigation": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "style": {"$comment": "none: every page is shown in order.", "enum": ["none", "tabs", "links", "pager", "steps", "custom"]},
+        "show": {"$comment": "one: one page at a time. all: the pages follow each other. spread: side by side.", "enum": ["one", "all", "spread"]},
+        "combined": {"$comment": "Label of an extra tab that shows every page.", "$ref": "common.schema.json#/$defs/message"},
+        "placement": {"enum": ["top", "bottom", "both"]},
+        "initial": {"$comment": "Id of the first page to open, as an expression.", "$ref": "common.schema.json#/$defs/expression"},
+        "saveOnLeave": {"$comment": "never: unsaved answers stay in the editor. changed: ask to save. always: save and continue.", "enum": ["never", "changed", "always"]},
+        "next": {"$ref": "common.schema.json#/$defs/message"},
+        "previous": {"$ref": "common.schema.json#/$defs/message"},
+        "classes": {"$ref": "#/$defs/classes"},
+        "alignRows": {"$comment": "Keep rows with the same alignment name equally high across the pages shown side by side.", "type": "boolean"}
+      }
+    },
+    "actions": {
+      "$comment": "The form's own action bar. Buttons in the page tree can call the same commands.",
+      "type": "object", "additionalProperties": false, "required": ["items"],
+      "properties": {
+        "placement": {"enum": ["top", "bottom", "both", "none"]},
+        "align": {"enum": ["left", "center", "right", "justify"]},
+        "classes": {"$ref": "#/$defs/classes"},
+        "style": {"$ref": "#/$defs/style"},
+        "items": {"type": "array", "maxItems": 64, "items": {"$ref": "#/$defs/node"}}
+      }
+    },
+    "controls": {
+      "$comment": "One entry per question that is not shown with the default control of its type.",
+      "type": "object", "maxProperties": 10000,
+      "propertyNames": {"$ref": "common.schema.json#/$defs/linkId"},
+      "additionalProperties": {
+        "type": "object", "additionalProperties": false,
+        "properties": {
+          "control": {"$comment": "yesno: two radio buttons for one boolean. radio: one button for each option of a choice, or a single button for a boolean that excludes others.", "enum": ["text", "textarea", "checkbox", "yesno", "radio", "select", "date", "number", "hidden", "readout"]},
+          "size": {"type": "integer", "minimum": 1, "maximum": 1000},
+          "rows": {"type": "integer", "minimum": 1, "maximum": 200},
+          "cols": {"type": "integer", "minimum": 1, "maximum": 500},
+          "wrap": {"enum": ["soft", "hard", "off"]},
+          "maxLength": {"type": "integer", "minimum": 1, "maximum": 1000000},
+          "placeholder": {"$ref": "common.schema.json#/$defs/message"},
+          "label": {"$comment": "Accessible name. Required where the question text is not visible beside the control.", "$ref": "common.schema.json#/$defs/message"},
+          "autoGrow": {"type": "boolean"},
+          "newline": {"$comment": "How to start a new line where Enter does something else.", "enum": ["enter", "shift-enter"]},
+          "blank": {"$comment": "Text of the empty choice of a select. Absent: no empty choice is offered.", "type": "string", "maxLength": 255},
+          "suggestions": {"type": "array", "maxItems": 500, "items": {"oneOf": [
+            {"type": "string", "maxLength": 1000},
+            {"type": "object", "additionalProperties": false, "required": ["label", "value"],
+             "properties": {"label": {"type": "string", "maxLength": 1000}, "value": {"type": "string", "maxLength": 1000}}}]}},
+          "counter": {"$comment": "Space on paper. A longer answer is still kept.", "type": "object", "additionalProperties": false,
+            "properties": {"characters": {"type": "integer", "minimum": 1}, "lines": {"type": "integer", "minimum": 1},
+                           "message": {"$ref": "common.schema.json#/$defs/message"}}},
+          "date": {"$ref": "#/$defs/date"},
+          "number": {"$ref": "#/$defs/number"},
+          "time": {"type": "object", "additionalProperties": false, "properties": {"seconds": {"type": "boolean"}, "compact": {"$comment": "Accept HHMM.", "type": "boolean"}}}
+        }
+      }
+    },
+    "pages": {
+      "type": "array", "minItems": 1, "maxItems": 64,
+      "items": {"$comment": "Without items the page shows every question of the Questionnaire page in order.", "type": "object", "additionalProperties": false, "required": ["id", "label"],
+        "properties": {"id": {"$ref": "common.schema.json#/$defs/id"}, "label": {"$ref": "common.schema.json#/$defs/message"},
+                       "when": {"$ref": "common.schema.json#/$defs/expression"},
+                       "classes": {"$ref": "#/$defs/classes"}, "style": {"$ref": "#/$defs/style"},
+                       "items": {"$ref": "#/$defs/nodes"}}}
+    }
+  },
+  "$defs": {
+    "nodes": {"type": "array", "maxItems": 20000, "items": {"$ref": "#/$defs/node"}},
+    "classes": {"type": "array", "uniqueItems": true, "maxItems": 24, "items": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$"}},
+    "style": {
+      "type": "object", "maxProperties": 60,
+      "propertyNames": {"pattern": "^[a-z][a-z-]{1,40}$"},
+      "additionalProperties": {"type": "string", "maxLength": 200, "pattern": "^[A-Za-z0-9 #%.,()'\"/+*_-]*$", "not": {"pattern": "(?i)(url|expression|image|var|env|attr)[ ]*[(]|javascript|/[*]"}}
+    },
+    "attributes": {
+      "type": "object", "maxProperties": 24,
+      "propertyNames": {"enum": ["width", "height", "colspan", "rowspan", "cellpadding", "cellspacing", "border", "align", "valign", "nowrap", "start", "scope", "size", "rows", "cols", "title", "placeholder", "tabindex", "span", "type", "color", "face", "bgcolor", "lang", "dir", "noshade", "clear", "aria-label", "aria-hidden", "role"]},
+      "additionalProperties": {"type": ["string", "integer"], "maxLength": 1000}
+    },
+    "date": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "order": {"$comment": "Order in which a typed date is read and shown.", "enum": ["year-first", "day-first", "month-first"]},
+        "separator": {"enum": ["/", "-", "."]},
+        "accept": {"$comment": "date: a full date. partial: a year or a year and month as well. text: any text, a valid date is still recognized.", "enum": ["date", "partial", "text"]},
+        "minYear": {"type": "integer", "minimum": 1000, "maximum": 9999},
+        "maxYear": {"type": "integer", "minimum": 1000, "maximum": 9999},
+        "picker": {"type": "boolean"},
+        "typed": {"type": "boolean"}
+      }
+    },
+    "number": {
+      "type": "object", "additionalProperties": false,
+      "properties": {
+        "integerDigits": {"type": "integer", "minimum": 1, "maximum": 30},
+        "fractionDigits": {"type": "integer", "minimum": 0, "maximum": 12},
+        "min": {"type": "number"}, "max": {"type": "number"}, "exclusiveMin": {"type": "boolean"},
+        "signed": {"type": "boolean"},
+        "accept": {"$comment": "number: digits only. text: an original free text column whose numbers can be calculated with.", "enum": ["number", "text"]}
+      }
+    },
+    "command": {
+      "$comment": "save, saveExit, exit, print, help, a command of the behaviour file, or one of these with arguments.",
+      "oneOf": [
+        {"$ref": "common.schema.json#/$defs/id"},
+        {"type": "object", "additionalProperties": false, "required": ["name"],
+         "properties": {"name": {"$ref": "common.schema.json#/$defs/id"}, "with": {"type": "object", "maxProperties": 32,
+           "propertyNames": {"$ref": "common.schema.json#/$defs/id"}, "additionalProperties": {"$ref": "common.schema.json#/$defs/expression"}}}}
+      ]
+    },
+    "node": {
+      "oneOf": [
+        {"type": "string", "maxLength": 20000},
+        {"type": "object", "required": ["kind"], "additionalProperties": false,
+         "properties": {
+           "kind": {"const": "element"},
+           "tag": {"enum": ["table", "thead", "tbody", "tfoot", "tr", "th", "td", "colgroup", "col", "caption", "div", "span", "p", "br", "hr", "b", "strong", "i", "em", "small", "big", "sup", "sub", "u", "ul", "ol", "li", "dl", "dt", "dd", "label", "legend", "fieldset", "pre", "center", "font", "h1", "h2", "h3", "h4", "h5", "h6"]},
+           "region": {"$comment": "Name used by the toggle step.", "$ref": "common.schema.json#/$defs/id"},
+           "collapsed": {"$comment": "Start hidden. Recorded answers inside a hidden region are always announced.", "type": "boolean"},
+           "alignRow": {"$ref": "common.schema.json#/$defs/id"},
+           "for": {"$comment": "Question that this label belongs to.", "$ref": "common.schema.json#/$defs/linkId"},
+           "command": {"$ref": "#/$defs/command"},
+           "items": {"$ref": "#/$defs/nodes"},
+           "attributes": {"$ref": "#/$defs/attributes"}, "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"},
+           "styleWhen": {"$ref": "#/$defs/styleWhen"}
+         }, "allOf": [{"required": ["tag"]}]},
+        {"type": "object", "required": ["kind", "text"], "additionalProperties": false,
+         "properties": {"kind": {"const": "text"}, "text": {"$ref": "common.schema.json#/$defs/message"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"}}},
+        {"type": "object", "required": ["kind", "item"], "additionalProperties": false,
+         "properties": {"kind": {"enum": ["field", "mirror"]}, "item": {"$ref": "common.schema.json#/$defs/linkId"},
+           "option": {"$comment": "Code of the choice that this radio button records, or yes or no for a yesno control.", "type": "string", "maxLength": 255},
+           "label": {"$ref": "common.schema.json#/$defs/message"},
+           "editable": {"type": "boolean"},
+           "commands": {"type": "object", "additionalProperties": false,
+             "properties": {"doubleClick": {"$ref": "#/$defs/command"}, "click": {"$ref": "#/$defs/command"}, "change": {"$ref": "#/$defs/command"},
+                            "key": {"type": "object", "maxProperties": 8, "propertyNames": {"pattern": "^((Alt|Ctrl|Shift)[+])?(F[1-9]|F1[0-2]|Enter|Delete|Escape|[A-Z])$"},
+                                    "additionalProperties": {"$ref": "#/$defs/command"}}}},
+           "attributes": {"$ref": "#/$defs/attributes"}, "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"},
+           "styleWhen": {"$ref": "#/$defs/styleWhen"}}},
+        {"type": "object", "required": ["kind", "value"], "additionalProperties": false,
+         "properties": {"kind": {"const": "value"}, "value": {"$ref": "common.schema.json#/$defs/expression"},
+           "empty": {"$ref": "common.schema.json#/$defs/message"}, "lines": {"$comment": "Keep line breaks.", "type": "boolean"},
+           "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"}}},
+        {"type": "object", "required": ["kind", "command"], "additionalProperties": false,
+         "properties": {"kind": {"const": "button"}, "command": {"$ref": "#/$defs/command"},
+           "label": {"$ref": "common.schema.json#/$defs/message"}, "items": {"$ref": "#/$defs/nodes"},
+           "icon": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$"},
+           "appearance": {"enum": ["button", "link", "plain"]},
+           "key": {"type": "string", "pattern": "^[A-Za-z0-9]$"},
+           "attributes": {"$ref": "#/$defs/attributes"}, "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"}, "enabledWhen": {"$ref": "common.schema.json#/$defs/expression"}}},
+        {"type": "object", "required": ["kind", "icon"], "additionalProperties": false,
+         "properties": {"kind": {"const": "icon"}, "icon": {"$comment": "Name of a bundled Font Awesome icon.", "type": "string", "pattern": "^[a-z][a-z0-9-]{0,40}$"},
+           "calendar": {"$comment": "Open the date picker of this question.", "$ref": "common.schema.json#/$defs/linkId"},
+           "label": {"$ref": "common.schema.json#/$defs/message"},
+           "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"}}},
+        {"type": "object", "required": ["kind", "asset", "alt"], "additionalProperties": false,
+         "properties": {"kind": {"const": "image"}, "asset": {"$ref": "common.schema.json#/$defs/assetPath"}, "alt": {"$ref": "common.schema.json#/$defs/message"},
+           "command": {"$ref": "#/$defs/command"},
+           "attributes": {"$ref": "#/$defs/attributes"}, "style": {"$ref": "#/$defs/style"}, "classes": {"$ref": "#/$defs/classes"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"}}},
+        {"type": "object", "required": ["kind", "group", "items"], "additionalProperties": false,
+         "properties": {"kind": {"$comment": "The items are shown once for each occurrence of the repeating group.", "const": "repeat"},
+           "group": {"$ref": "common.schema.json#/$defs/linkId"}, "items": {"$ref": "#/$defs/nodes"},
+           "empty": {"$ref": "#/$defs/nodes"}}},
+        {"type": "object", "required": ["kind", "from", "items"], "additionalProperties": false,
+         "properties": {"kind": {"$comment": "Read-only rows from an operation result.", "const": "each"},
+           "from": {"$ref": "common.schema.json#/$defs/expression"}, "as": {"$ref": "common.schema.json#/$defs/id"},
+           "items": {"$ref": "#/$defs/nodes"}, "empty": {"$ref": "#/$defs/nodes"}}},
+        {"type": "object", "required": ["kind", "plot"], "additionalProperties": false,
+         "properties": {"kind": {"$comment": "On-screen view of a plot of the reports file.", "const": "plot"},
+           "plot": {"$ref": "common.schema.json#/$defs/id"}, "attributes": {"$ref": "#/$defs/attributes"}, "style": {"$ref": "#/$defs/style"},
+           "when": {"$ref": "common.schema.json#/$defs/expression"}}}
+      ]
+    },
+    "styleWhen": {"type": "array", "maxItems": 8, "items": {"type": "object", "additionalProperties": false, "required": ["when", "classes"],
+      "properties": {"when": {"$ref": "common.schema.json#/$defs/expression"}, "classes": {"$ref": "#/$defs/classes"}}}}
+  }
+}
