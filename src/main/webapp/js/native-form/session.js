@@ -162,9 +162,11 @@ export class Session {
     async examine(events, {submission, counts, title, already = []}) {
         const {model, view} = this;
         // Another page is no reason to take away what the last save asked for, nor to insist on an entry that is not finished.
+        // Paper takes such an entry as it is: askToPrint speaks about it.
         const isPaging = events.includes('leavePage');
+        const isFree = isPaging || events.includes('print');
         if (!isPaging) view.clearIssues();
-        const found = model.findings(events, {submission, counts}).filter(({kind}) => !isPaging || kind !== 'invalid' && kind !== 'length').sort((one, other) => BLOCKING[one.severity] - BLOCKING[other.severity]);
+        const found = model.findings(events, {submission, counts}).filter(({kind}) => !isFree || kind !== 'invalid' && kind !== 'length').sort((one, other) => BLOCKING[one.severity] - BLOCKING[other.severity]);
         const of = severity => found.filter(finding => finding.severity === severity);
         const errors = of('error');
         if (errors.length) {
@@ -177,7 +179,8 @@ export class Session {
         if (warnings.length) await inform(this.#sentences(warnings));
         const questions = of('confirm');
         const open = questions.filter(finding => !already.includes(finding.id) && isOpen(finding));
-        if (open.length && !await this.#askAnyway(this.#sentences(open), open.flatMap(({cells}) => cells))) return null;
+        const accept = say(isPaging ? 'dialog.continue' : events.includes('print') ? 'print.anyway' : 'save.confirmAccept');
+        if (open.length && !await this.#askAnyway(this.#sentences(open), open.flatMap(({cells}) => cells), accept)) return null;
         for (const finding of of('warning')) this.#told.add(view.textOf(finding));
         for (const finding of [...warnings, ...questions]) if (finding.kind !== 'stale') this.#seen.add(this.#mark(finding, events));
         return [...new Set(questions.map(({id}) => id))];
@@ -200,8 +203,24 @@ export class Session {
         return [...new Set(findings.map(finding => this.#entry(finding)).map(({name, text}) => name ? name + ': ' + text : text))];
     }
 
-    async #askAnyway(messages, cells = []) {
-        const isAccepted = await confirm(messages, {accept: say('save.confirmAccept')});
+    /**
+     * Asks about answers that cannot be saved as they are. They must not keep the clinician from printing: the form on
+     * paper has always shown whatever is typed, and it says itself that it is not saved.
+     *
+     * @param findings of {@link Model.problems}
+     * @return 'page' to print the pages, 'saved' to print the saved record, null to correct the answers first
+     */
+    async askToPrint(findings, title, isReport = false) {
+        const {view} = this;
+        const wanted = await showDialog({title, body: [say(isReport ? 'print.uncorrectedReport' : 'print.uncorrected'), el('ul', {}, ...findings.map(finding =>
+            el('li', {text: view.nameOf(finding.cells[0]) + ': ' + view.textOf(finding)})))], buttons: [{label: say('dialog.cancel'), value: null, focus: true},
+            ...isReport && this.record.id ? [{label: say('print.saved'), value: 'saved'}] : [], {label: say(isReport ? 'print.pagesAsIs' : 'print.asIs'), value: 'page', primary: true}]});
+        if (!wanted) view.focus(findings[0].cells[0]);
+        return wanted;
+    }
+
+    async #askAnyway(messages, cells = [], accept = say('save.confirmAccept')) {
+        const isAccepted = await confirm(messages, {accept});
         if (!isAccepted && cells.length) this.view.focus(cells[0]);
         return isAccepted;
     }
@@ -749,14 +768,18 @@ export class Session {
         const canSave = !model.readOnly && this.token;
         const already = canSave ? await this.examine(['print'], {title: say('problem.print')}) : [];
         if (!already) return false;
-        if (canSave && (save === 'always' || save === 'changed' && model.isDirty) && !await this.save('save', {isStep: true, already})) return false;
+        const wrong = canSave ? model.problems() : [];
+        const instead = wrong.length ? await this.askToPrint(wrong, title, true) : undefined;
+        if (instead === null) return false;
+        if (instead === 'page') return this.commands.printScreen({isAsked: true});
+        if (canSave && !instead && (save === 'always' || save === 'changed' && model.isDirty) && !await this.save('save', {isStep: true, already})) return false;
         const isSaved = Boolean(this.record.id);
-        const isCurrent = definition.shows === 'current' && canSave && (!isSaved || model.isDirty || model.suggested.length > 0);
+        const isCurrent = definition.shows === 'current' && canSave && !instead && (!isSaved || model.isDirty || model.suggested.length > 0);
         if (!isSaved && definition.shows !== 'current') {
             await inform(say('print.needsSave'), title);
             return false;
         }
-        if (model.isDirty && !isCurrent) {
+        if (model.isDirty && !isCurrent && !instead) {
             const wanted = await showDialog({title, body: [say('print.unsaved')], buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.saved'), value: 'saved'},
                 ...canSave ? [{label: say('print.saveFirst'), value: 'save', primary: true, focus: true}] : []]});
             if (!wanted || wanted === 'save' && !await this.save('save', {isStep: true, already})) return false;

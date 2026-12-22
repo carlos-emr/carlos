@@ -486,12 +486,16 @@ export class Commands {
         return true;
     }
 
-    /** The browser's own print of the pages. */
-    async printScreen({pages = this.view.sheetOptions.print?.pages ?? 'all', save = 'never'} = {}) {
+    /** The browser's own print of the pages. @param isAsked the clinician knows already which answers cannot be saved */
+    async printScreen({pages = this.view.sheetOptions.print?.pages ?? 'all', save = 'never', isAsked = false} = {}) {
         const {model, session, view} = this;
         if (!model.readOnly) {
             const already = await session.examine(['print'], {title: say('problem.print')});
-            if (!already || (save === 'always' || save === 'changed' && model.isDirty) && !await session.save('save', {isStep: true, already})) return false;
+            if (!already) return false;
+            const wrong = model.problems();
+            // CARLOS would refuse to save them, and the paper would wait for it in vain.
+            if (wrong.length ? !isAsked && !await session.askToPrint(wrong, say('action.print'))
+                : (save === 'always' || save === 'changed' && model.isDirty) && !await session.save('save', {isStep: true, already})) return false;
         }
         const wanted = pages !== 'ask' || view.layout.pages.length < 2 ? pages : await showDialog({
             title: say('print.pages'), buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.current'), value: 'current'},

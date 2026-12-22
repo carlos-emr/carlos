@@ -2431,6 +2431,75 @@ describe('printing and reports', () => {
         }
     });
 
+    it('prints the pages with an answer that cannot be saved, after a question, and does not try to save it', async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.commands = {...data.behaviour.commands, paper: {steps: [{do: 'print', save: 'always'}]}};
+        data.layout.actions = {items: [{kind: 'button', command: 'print'}, {kind: 'button', command: 'paper', label: 'Save and print'}]};
+        const page = await openData(data, {assets: directory('river-walk')});
+        await page.evaluate(() => { window.print = () => { dispatchEvent(new Event('beforeprint')); document.body.dataset.printed = Number(document.body.dataset.printed ?? 0) + 1; }; });
+        const printed = () => page.evaluate(() => document.body.dataset.printed ?? '0');
+        await fill(page, {walkDate: '31/02/2026', guide: 'FAKE guide'});
+        await button(page, 'Print').click();
+        await dialog(page).getByText('Date of the walk: Enter a valid date').waitFor();
+        await dialog(page).getByText('You can print the form as it is').waitFor();
+        await answer(page, 'Cancel');
+        assert.equal(await printed(), '0');
+        assert.equal(await focused(page), 'walkDate', 'the answer that has to be corrected');
+        for (const [index, name] of ['Print', 'Save and print'].entries()) {
+            await button(page, name).click();
+            await answer(page, 'Print as it is');
+            await eventually(async () => assert.equal(await printed(), String(index + 1)));
+        }
+        await page.emulateMedia({media: 'print'});
+        assert.equal(await field(page, 'walkDate').inputValue(), '31/02/2026');
+        assert.equal(await field(page, 'walkDate').isVisible(), true);
+        assert.match(await page.locator('.nf-print-note').textContent(), /Not saved/);
+        assert.equal(await page.locator('.nf-print-note').isVisible(), true);
+        assert.deepEqual(backend.bodies('nativeSave'), []);
+    });
+
+    it('does not print without an answer that the package itself demands on paper', async () => {
+        const data = pageData(directory('river-walk'));
+        data.behaviour.checks = [...data.behaviour.checks ?? [], {id: 'guided', on: ['print'], scope: 'always', items: ['guide'], severity: 'error', valid: {answered: {item: 'guide'}}, message: {text: 'needsGuide'}}];
+        data.messages.needsGuide = 'FAKE A guide is needed on paper.';
+        const page = await openData(data, {assets: directory('river-walk')});
+        await page.evaluate(() => { window.print = () => { document.body.dataset.printed = 'yes'; }; });
+        await fill(page, {walkDate: '31/02/2026'});
+        await button(page, 'Print').click();
+        await page.locator('.nf-problems').getByText('FAKE A guide is needed on paper.').waitFor();
+        assert.equal(await page.locator('body[data-printed]').count(), 0);
+        assert.equal(await dialog(page).count(), 0);
+    });
+
+    it('offers the pages, or the saved record, when a report cannot show an answer that has to be corrected', async () => {
+        const saved = {values: {wind: ['VALUE', '3'], gust: ['VALUE', '4']}, rows: {}};
+        const kite = async more => {
+            const page = await openData(pageData(directory('kite-club'), {...KITE, answers: saved, ...more}), {assets: directory('kite-club')});
+            await page.evaluate(() => { window.print = () => { document.body.dataset.printed = 'yes'; }; });
+            await fill(page, {wind: 'FAKE strong'});
+            await button(page, 'PDF').click();
+            await dialog(page).getByText('This report cannot show these answers before they are corrected.').waitFor();
+            return page;
+        };
+        const names = page => dialog(page).getByRole('button').allTextContents();
+        const page = await kite({record});
+        assert.deepEqual(await names(page), ['Cancel', 'Print the saved record', 'Print the pages as they are']);
+        await answer(page, 'Print the saved record');
+        await answer(page, 'All pages');
+        await dialog(page).locator('iframe').waitFor();
+        const {token, record: named, set} = backend.bodies('nativeReport').at(-1);
+        assert.deepEqual([token, named, set], [null, '7', {}], 'nothing of the window is sent, so the paper is the saved record and nothing else');
+        const fresh = await kite({});
+        assert.deepEqual(await names(fresh), ['Cancel', 'Print the pages as they are']);
+        await answer(fresh, 'Print the pages as they are');
+        await fresh.waitForSelector('body[data-printed]');
+        assert.equal(backend.bodies('nativeReport').length, 1);
+        const stopped = await kite({});
+        await answer(stopped, 'Cancel');
+        assert.equal(await stopped.locator('body[data-printed]').count(), 0);
+        assert.equal(await focused(stopped), 'wind');
+    });
+
     it('sends the answers of the window for a report of the current answers', async () => {
         const page = await openKite();
         await fill(page, {wind: '3', gust: '4'});

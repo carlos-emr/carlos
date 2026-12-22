@@ -971,6 +971,12 @@ export class FormModel {
         return cell.isChanged && question.maxLength > 0 && used > question.maxLength ? {kind: 'length', params: {used, limit: question.maxLength}} : null;
     }
 
+    /** What was typed and cannot be saved as it is, as findings. */
+    problems() {
+        return [...this.everyCell()].map(cell => ({cell, problem: this.problem(cell)})).filter(({problem}) => problem)
+            .map(({cell, problem}) => ({severity: 'error', ...problem, cells: [cell]}));
+    }
+
     /**
      * What is wrong at the given events (change, save, complete, print, leavePage, nextPage, open).
      *
