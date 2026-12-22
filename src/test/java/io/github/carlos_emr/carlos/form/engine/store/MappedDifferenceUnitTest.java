@@ -117,7 +117,7 @@ class MappedDifferenceUnitTest {
     @CsvSource({"day,false,,2026-03-04,true", "day,false,NULL,2026-03-04,true", "day,false,,2026-03-05,false", "day,false,,2026-03-03,false", "day,false,,2020-01-01,false",
             "day,false,2026-03-01,2026-03-04,false", "day,true,NULL,2026-03-04,false", "day,true,2026-03-01,2026-03-04,false",
             "changed,false,,2026-03-04 23:59:50,true", "changed,false,,2026-03-04 23:59:52,true", "changed,false,,2026-03-05 00:00:05,true",
-            "changed,false,,2026-03-04 23:59:49,false", "changed,false,,2026-03-05 00:01:00,false", "changed,false,,2020-01-01 10:00:00,false", "changed,true,NULL,2026-03-04 23:59:50,false"})
+            "changed,false,,2026-03-04 23:59:49,false", "changed,false,,2026-03-05 00:00:51,true", "changed,false,,2026-03-05 00:00:52,false", "changed,false,,2020-01-01 10:00:00,false", "changed,true,NULL,2026-03-04 23:59:50,false"})
     void shouldExplainTheMomentOfThisSave_onlyInANewRecordWithoutADay(String linkId, boolean isEdit, String sent, String stored, boolean expected) {
         assertThat(isExplained(isEdit, new Difference(linkId, answer(sent), answer(stored), !isEdit))).isEqualTo(expected);
     }

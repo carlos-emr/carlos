@@ -43,7 +43,7 @@ import org.springframework.stereotype.Component;
 @Component
 class MappedStore implements FormBackend {
     /** Two revisions of a patient cannot have the same second in some relations. The later one then gets the next free second. */
-    private static final int LATER_SECONDS = 60;
+    private static final int LATER_SECONDS = MappedRowPersister.CLOCK_TOLERANCE_SECONDS + 1;
     private final StoreJdbc jdbc;
     private final LiveTableLoader tables;
     private final SourceInventory inventory;

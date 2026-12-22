@@ -65,7 +65,7 @@ import org.w3c.dom.Document;
  */
 @Component
 class MappedRowPersister {
-    private static final int CLOCK_TOLERANCE_SECONDS = 60;
+    static final int CLOCK_TOLERANCE_SECONDS = 60;
     private static final DateTimeFormatter SECOND = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT);
     private final StoreJdbc jdbc;
     private final MappedRowLoader loader;
