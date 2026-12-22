@@ -196,8 +196,10 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Before the form files a reading, it looks for an equal one, `write2MeasurementTable`: OSCAR 19 and OSCAR Pro `FrmFormAction.java` 376–411 (compared by a script, the same text), original CARLOS `FrmForm2Action.java` 585–619. It looks only in the table of the measurements. A removed reading is moved to another table, `measurementsDeleted`: OSCAR 19 `EctDeleteDataAction.java` 73–74, OSCAR Pro 76–77, original CARLOS `EctDeleteData2Action.java` 131–132. So it is not found, and the reading is filed again.
 * Source: The program contradicts itself: the clinic removed the reading, and nobody entered it again.
 * What counts as the same reading: patient, type, instruction, value, comment and day, whoever entered it. A reading that somebody entered by hand and that is equal in all these points counts as the same.
-* How it was checked: Lines opened in all three. Not run in the original programs. The tests of the new behaviour are written, but had not passed yet when this was written.
-* Not known: whether a clinic relied on the readings being filed again.
+* What counts as “only repeats”: the answer was not changed since the window was opened or since it was last filed. When the clinician has changed any part of it in this window, it is filed.
+* The message: “{0} of {1} was removed from the measurements and was not filed again. To record it, enter it in the measurements.” It names the measurement and the day.
+* How it was checked: Lines opened in all three. Not run in the original programs. The new behaviour is in two parts of the engine, which were not in a delivered version when this was written: the rule (`MeasurementAppendOperation`, commit 8ec1e1a9b) and the look at what was changed in the window (`SaveService`, commit 901e2c6eb). We read both and their tests, `MeasurementOperationsTest` and `WriteRemarkUnitTest`, and did not run them.
+* Not known: whether a clinic relied on the readings being filed again. This is question Q-62.
 
 ### COR-111 · Rh immune globulin: more than one open pregnancy
 
@@ -224,6 +226,76 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * A result counts as being on the sheet when date and number agree. 2.5 and 2.50 are the same number. Another value on a day that is on the sheet is named.
 * Source: The program looks for the groups of the whole report and then uses one of them.
 * How it was checked: Lines opened in all three. Not run. In the new form the order and the note for a shared report were run by a second reviewer outside of a server. The notes were run with the 22 tests of the package in Node (`bc-inr.test.js`), without a browser. That “INR” is found in small letters, and the right to read, were only read in the source. Nothing was run against a database.
+
+### COR-134 · BC antenatal record 2007 and 2012: Edinburgh scale that fills itself with 0
+
+* A browser sends nothing for a question without an answer. So the first save stores the ten answers as empty (NULL). The box of the total is sent as an empty text, and the database makes 0 of it in the column `ar2_EPDSscore int(5)`. The same happens to `ar2_tweakT int(2)`, the number of drinks.
+* Every later save begins with a copy of the last row. It reads an empty answer as an empty text and writes this text into the column `ar2_EPDS1` to `ar2_EPDS10 int(1)`. The database makes 0 of it. Copy: OSCAR 19 `FrmAction.java` 174–201, OSCAR Pro 198–226 and 248–255, original CARLOS `Frm2Action.java` 272–298. Reading and writing: `FrmRecordHelp.java`, OSCAR 19 78 and 200–203, OSCAR Pro 102 and 273–276, original CARLOS 143 and 376–379.
+* The copy leaves out only names that belong to the saved page (COR-125). The answers of the scale begin with `ar2_`, so they are copied at a save of page 1, 2 or 3.
+* 0 is a real answer of each question. The page therefore ticks it when the record is opened: OSCAR 19 `formbcar2007pg2.jsp` 793–849 and `formbcar2012pg2.jsp` 760–816, OSCAR Pro 795–851 and 762–818, original CARLOS 863–919 and 828–884.
+* It needs a database connection that is not strict. All three programs are delivered with `jdbcCompliantTruncation=false`, and the CARLOS package has an empty `sql_mode` (`60-carlos-emr.cnf` 43). The runs were made with an empty `sql_mode`. What a strict server does with the OSCAR 19 package was not tried yet.
+* Source: The record contradicts itself. The version before has no answers, and nobody gave any.
+* How it was checked: **Run in original CARLOS and in OSCAR 19** (Stable 2026 build 5040), both editions, with a made-up patient. Page 2 was saved twice, and the scale was not touched. After the first save the ten answers were NULL, the total 0 and the drinks 0. After the second save all ten answers were 0, and the page showed them ticked. The print of the scales from original CARLOS had ten zeros and “EPDS = 0”. OSCAR Pro: the same code, read, not run. A second save of page 1 or 3, and a scale with one open question: read, not run.
+* The query `review/edinburgh-scale-zeros.sql`: run on MariaDB 11.8.8, in a read-only transaction, with 27 made-up rows of 13 patients that cover each hint and both lists, in the tables of original CARLOS. The result was the same with an empty and with a strict `sql_mode`, and the same as in SQLite. A second reviewer ran it with the two test records from original CARLOS. Both were found with the hint A. The second list was empty there, as it should be. It takes all rows with the same patient and the same day of creation as one record, because the table has no better sign. A scale that somebody filled in at a later visit and left one question open leaves no trace, so the second list cannot show it.
+* Other old forms keep answers in number columns too. That search is not finished.
+
+### COR-136 · Rh immune globulin: injections that were not given
+
+* `RhInjectionDisplay.jsp` asks only whether the state is “1”, refused. Everything else gets “Given By” and a name: OSCAR 19 59–68, OSCAR Pro 60–68, original CARLOS 100–107. The chart has four states, `PreventionData.java`, OSCAR 19 313: 0 given, 1 refused, 2 ineligible, 3 completed externally.
+* Source: The program contradicts itself. The entry in the chart says “Ineligible” or “Completed externally”.
+* How it was checked: Lines opened in all three. The package test “that were not given are never called given (G42)” was run in Node by us and passed. The change was in the working copy of the package and not in a commit yet.
+
+### COR-137 · Health passport: as needed, missing dose, places for vaccines
+
+* The column “how often” gets `getFullFrequency()`, which has the frequency without “as needed”: `formbchppg1.jsp` and `formbchppg2.jsp`, OSCAR 19 and OSCAR Pro 85 and 88, original CARLOS 98 and 98. The method that adds “PRN” stands beside it in `RxPrescriptionData.java`: `getFreqDisplay()`, OSCAR 19 1448–1454, OSCAR Pro 1435–1441, original CARLOS 2161–2167.
+* The dose is a number in the program. A dose that is not stored is 0.
+* Every entry of the preventions that has no row of its own went to “other vaccines”: page 1 line 126 and page 2 line 145 in OSCAR 19 and OSCAR Pro, 152 and 171 in original CARLOS. The list of preventions also holds examinations, for example PAP (OSCAR 19 `PreventionItems.xml` 579).
+* Source: The program contradicts itself. The prescription says “as needed”, and the box on the form is for vaccines.
+* How it was checked: Lines opened in all three. The package tests `health-passport.test.js` were run in Node by us without a browser, 20 of 20 passed (package commit 989f0b1). Nothing was run in the original programs.
+
+### COR-138 · Lab requisition 2007 and 2010: who pays
+
+* A preset writes any box that it names, `FrmLabReqPreSetDao.fillPropertiesByLabType`: OSCAR 19 from 46, original CARLOS `FrmLabReqPreSetDaoImpl.java` 50–66. It is called when a new order opens: `formlabreq10.jsp` OSCAR 19 122, OSCAR Pro 139, original CARLOS 119; `formlabreq07.jsp` 107, 113 and 106.
+* The boxes are `psa_uninsured` and `psa_insured`: 2010 edition OSCAR 19 1169–1171, OSCAR Pro 1356–1358, original CARLOS 1247–1250; 2007 edition 1054–1056, 1060–1062 and 1142–1145. The 2010 edition also has `vitd_uninsured` and `vitd_insured`: 1183–1185, 1370–1372 and 1263–1266. The print map has a place for each of them.
+* We found no such box in the Ontario presets that come with OSCAR 19 and CARLOS. Only a preset of the clinic itself can do it.
+* Source: The form itself, “Specify one below”. That the patient is asked first is a decision of the project.
+* How it was checked: Lines opened in all three. Not run, and the new behaviour is not built yet.
+
+### COR-139 · Vascular tracker: results without a ticked diagnosis
+
+* `DMCheck` in `formVTForm.jsp` runs when the page opens and switches the boxes off: OSCAR 19 525–554, OSCAR Pro from 526, original CARLOS 597–625. A browser does not send a box that is switched off, so the new row has no value: OSCAR 19 `FrmFormAction.java` 239, original CARLOS `FrmForm2Action.java` 350.
+* In OSCAR 19 and OSCAR Pro the script stops at the first box of the eye examination, because `iExValue` is not on the page (OSCAR 19 512). So the foot examination is switched off there, but not the eyes, HbA1c and counselling. Original CARLOS has the missing box and switches off all four.
+* Source: The form contradicts itself. The older version has the result, and nobody took it away.
+* How it was checked: Lines opened in all three. Not run, and the new behaviour is not built yet.
+
+### COR-140 · Vascular tracker: common date and comment
+
+* `storeSMKSupportData` and `storeFTExamSupportData` in `formVTForm.jsp` copy the box into all findings at each save: OSCAR 19 272–303, OSCAR Pro from 273 and 287, original CARLOS from 247 and 261. For the eyes `storeEyeExamSupportData`: original CARLOS 318–329. In OSCAR 19 and OSCAR Pro this one stops (COR-144).
+* Source: The stored data. A finding that nobody touched gets another date than the stored one.
+* How it was checked: Lines opened. Not run, and the new behaviour is not built yet.
+
+### COR-144 · Vascular tracker: date and comment of the eye examination
+
+* `storeEyeExamSupportData` begins with a box for the date `iExDate`, OSCAR 19 `formVTForm.jsp` 346, and this box is not on the page. The script stops there, before it copies the date and the comment. The findings keep the date that the form gave them when it was begun: `FrmSetupFormAction.java` 233–237.
+* For the same reason the question “Are you sure you wish to save and close this window?” does not come at “Save and Exit” (OSCAR 19 97–104).
+* OSCAR Pro has the same script (345 and following) and no such box either. Original CARLOS has left the box out of the script (318–329).
+* Source: The form contradicts itself. It asks for the date and the comment and then drops them.
+* How it was checked: Lines opened in all three. Not run in the original programs.
+
+### COR-141 · WorkSafeBC report: hidden parts of a saved report
+
+* The line that would store the tick is switched off, `WCBForm.java`: OSCAR 19 and OSCAR Pro 183, original CARLOS 178. When the report is opened, the stored 0 is read back (OSCAR 19 252–253, original CARLOS 246–247), and `isformNeeded` in `formwcb.jsp` hides 23 rows (OSCAR 19 183–242 and 406, OSCAR Pro from 185 and 415, original CARLOS from 202 and 430). They appear when the report is opened from a bill whose service code needs the form.
+* A report that is saved in original CARLOS has its tick, `WCBAction22Action.java` 822. A report from OSCAR 19 keeps the 0.
+* Source: The stored answers.
+* How it was checked: Lines opened in all three. The package test “never hides a part of a saved report, and says why the tick is missing” was run in Node by us and passed. The change was in the working copy of the package and not in a commit yet.
+
+### COR-142 · WorkSafeBC report: telephone number
+
+* `ViewWCBAction.java` 87–89 with `Misc.java` 112–132, `phoneNumber` and `areaCode`, in OSCAR 19 and OSCAR Pro. The parts go to WorkSafeBC with the claim: `WCBTeleplanSubmission.java` 216–217.
+* Original CARLOS reads the number first, `WcbContactPhone.java`, and splits 1-250-555-0123 correctly. A number that it cannot read as a full one is still cut. Its own test expects 555 and 0123 for 555-0123.
+* Source: The number in the chart.
+* How it was checked: Lines opened. The two examples were worked out by hand, not run. The package test “splits a telephone number of ten digits, and shows any other instead of cutting it” was run in Node by us and passed. The change was in the working copy of the package and not in a commit yet.
+* The telephone number of the employer is not touched by this. It is typed, not split.
 
 ### COR-104 · Boxes for whole numbers
 
@@ -339,7 +411,7 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * `commonField`: OSCAR 19 `formbcarpg1.jsp` 629, `pg2` 810, `pg3` 805; `formbcar2007pg1.jsp` 874, 933, 802; `formbcar2012pg1.jsp` 883, 940, 805; `formbcnewbornpg2.jsp` 421, `pg3` 422. OSCAR Pro has them two lines further down. Original CARLOS 685, 931, 927; 970, 1065, 926; 1053, 1136, 989; 449, 446. `formBCNewBorn2008pg1.jsp` to `pg3` have no such box.
 * Print: `FrmPDFServlet` reads the saved row and lays the answers of the page over it, so here too an empty box changes nothing: OSCAR 19 298–323, original CARLOS 419–444, OSCAR Pro 333 and 342. This concerns every form that prints without saving first and has ticks: the five above, `bc-birth-sum-2008` and `bc-labourbirth`. In OSCAR Pro also the three lab requisitions and the Mental Health Act forms 1 and 42, because their page asks for “printAll”. In OSCAR 19 and CARLOS the same pages ask for “printall”, which saves first. The position hazard form (`position-hazard`) prints without saving in CARLOS and OSCAR Pro.
 * Source: The form contradicts itself: other ticks on the same page can be taken away.
-* How it was checked: Lines opened in all three programs, and the names compared by a script. **Not run in a browser yet.** The print was read, not run. For the editions 2003, 2007 and 2012 the package has a test for the new form: tick, save, take away, save, and the paper before the second save. We ran it for 2007 and 2012 in Node, for all 78 and 80 ticks.
+* How it was checked: Lines opened in all three programs, and the names compared by a script. **Run in original CARLOS** with one tick or pair of each of the five forms, in the 2008 newborn record on two pages, and in OSCAR 19 with one of the editions 2007 and 2012 each. The tick stayed in the row and was there again when the record was opened. In OSCAR 19 the other three forms were only read, and OSCAR Pro was only read. The print was read, not run. For the editions 2003, 2007 and 2012 the package has a test for the new form: tick, save, take away, save, and the paper before the second save. We ran it for 2007 and 2012 in Node, for all 78 and 80 ticks.
 
 ### COR-91 · Date boxes without a check
 
@@ -875,6 +947,12 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Languages: French, Polish and Portuguese had the same mistake (`oscarResources_fr.properties` 12075, pl 10679, pt_BR 10940). There the corrected word is in English.
 * How it was checked: Lines opened; the paper looked at.
 
+### COR-143 · WorkSafeBC report: title
+
+* `formwcb.jsp`: OSCAR 19 444–445, OSCAR Pro 454, original CARLOS 479–480.
+* Source: The name of the program that shows the form.
+* How it was checked: Lines opened. The package test of the new title failed when we ran it, because the title was not changed yet.
+
 ### COR-133 · BC antenatal record 2020: three narrow date boxes
 
 * In the originals the boxes have the size 8 and hold a date of ten characters: `d_medicalHistoryImmunizationsTDAPDate`, `d_substanceQuitCannabisDate` and `d_investigationsGBSDate`. OSCAR 19 `formBCAR2020pg1.jsp` 1485 and 1781, `formBCAR2020pg2.jsp` 616; OSCAR Pro 1419–1422, 1718 and 552; original CARLOS 1826–1830, 2205–2209 and 707–709. The box takes more characters than it shows, so nothing is lost.
@@ -997,6 +1075,12 @@ of the routine was run in node or Python. Where a running program, a browser or 
 * Source: The word itself; the box is the expiry date of the vaccine (`expiDate`).
 * How it was checked: Lines opened.
 
+### COR-135 · Medication history (`bpmh`), Polish labels
+
+* Original CARLOS `oscarResources_pl.properties` 9658–9671: eleven labels end with “ź”, the character u017a. The English words end with a colon. OSCAR 19 and OSCAR Pro have no Polish words for this form.
+* Source: Only one reading is possible.
+* How it was checked: Lines opened, and the word list of the package read. All eleven are decided. The letter is gone at “Przygotowano (dd/mm/rrrr)” in the working copy. The other ten still had it when this was written.
+
 ### COR-129 · Medication history (`bpmh`), spelling
 
 * `oscarResources_en.properties` 8397 and 8395 in OSCAR 19, 8956 and 8954 in OSCAR Pro, 11220 and 11218 in original CARLOS.
@@ -1077,6 +1161,10 @@ of the routine was run in node or Python. Where a running program, a browser or 
 **Q-60.** Lines opened in OSCAR 19 `formbcinr.jsp` 33 and 562–597 and `FrmBCINRRecord.java` 73–102, and in original CARLOS `FrmBCINRRecord.java` 161 ff. Without a saved sheet, `getLastLabDate` takes the last date of the patient’s latest sheet. The page places results only when the sheet is saved (`formId!=0`), and then it looks at this sheet alone. A sheet without a date starts at 20/04/2002. In the new form a second reviewer ran the case outside of a server with 21 and with 23 results: the new sheet had the oldest 20. The way round with the last row was run too.
 
 **Q-61.** The chart goes through the table `encounterForm` and looks for saved records of each form in it, OSCAR 19 `EctDisplayFormAction.java` 96–135. The table is filled in original CARLOS by `V1.0.2__on_data.sql` 17205 and `V1.0.2__bc_data.sql` 22671. None of the six is in either of them, nor in the scripts of OSCAR 19 and OSCAR Pro. The Rh form is linked in `addRhInjection.jsp` 56 (OSCAR 19), and original CARLOS opens it in `RHWorkFlow.java` 163. A search of all pages and scripts of OSCAR 19 and original CARLOS found no link to the other five. The report of the rehabilitation study offers the satisfaction and the internet form for a report between two dates, `oscarReportRehabStudy.jsp` 68–69, but it does not open a record. The invoice shows an empty page to anybody but the person who saved it, `formInvoice.jsp` 47. The database scripts of the three programs do not create its table, so a saved invoice can exist only where a clinic has added it. Not run.
+
+**Q-62.** See COR-101.
+
+**Q-63.** See COR-134. Each save makes a new row, and the versions of one record have the same patient and the same `formCreated`. Ten times 0 in the very first version can only come from a person, because the program stores nothing for an open question there. Ten times 0 after a version without answers can come from the program or from a person. The score and the date of the scale on page 2 (`ar2_labEdinScore`, `ar2_labEdinDate`) are typed by hand and speak for a scale that was done, and so do the follow-up ticks beside them.
 
 **Q-37.** Lines opened in OSCAR 19 `formselfmanagement.jsp` 212–234, 244–253, 289–300 and 303–314. Tangible help: `tangibleScore`, OSCAR 19 273–280, original CARLOS 280–287, OSCAR Pro 274–281. It counts the ticked “Yes” boxes and asks for no lowest number of answers. The three functions were run in node: one “Yes” and six empty rows give 1, seven times “No” gives 0. The page asks for “Yes or No for each category” (716) and gives a range of 0 to 7. The score for cognitive symptoms of the same form does refuse more than two missing answers (257–271).
 
@@ -1208,5 +1296,5 @@ From the two searches that this list is based on. A form that is not named here 
 * Limits of the Edinburgh scale, the SPPB and the MMSE, and the waist and BMI limits of Annual V2, were not checked against a source.
 * Vascular tracker targets other than LDL, and the target doses of the heart failure form, were not compared with current guidelines.
 * Chart checklist, position hazard, self-assessment, intake information and internet access: only text and field names were read.
-* French text, fax output, long continuation pages of the medication history, and the splitting of telephone numbers in the WorkSafeBC report.
+* French text, fax output and long continuation pages of the medication history.
 * Forms outside the 61. One mistake was seen by chance. In the Ontario antenatal record 2017 of OSCAR 19, pages 3 and 4 have the first and the last name crossed: the box “Last Name” shows the last name and saves it as the first name, and the other way round (`formAR2017Record3.jsp` 683 and 686, `formAR2017Record4.jsp` 677 and 680). OSCAR Pro has it on page 4 (225 and 228), and its page 3 shows the first name under “Last Name” (234). Original CARLOS has no such page. Lines opened. It matters when such records are imported.
