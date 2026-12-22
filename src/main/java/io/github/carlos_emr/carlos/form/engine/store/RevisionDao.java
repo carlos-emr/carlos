@@ -68,9 +68,10 @@ class RevisionDao {
                 source == null ? List.of(formKey, demographicNo, id) : List.of(formKey, demographicNo, id, source));
     }
 
-    /** Revision of this form and patient that was recorded last. */
+    /** Newest revision of the record of this form and patient that was saved last. Within a record the number counts, not the clock. */
     Optional<Row> latest(String formKey, int demographicNo, String source) {
-        return select((source == null ? "r.source_key IS NULL" : "r.source_key = ?") + " ORDER BY r.recorded_at DESC, r.revision_id DESC LIMIT 1",
+        return select((source == null ? "r.source_key IS NULL" : "r.source_key = ?")
+                + " AND r.revision_no = (SELECT MAX(m.revision_no) FROM native_form_revision m WHERE m.instance_id = r.instance_id) ORDER BY r.recorded_at DESC, r.revision_id DESC LIMIT 1",
                 source == null ? List.of(formKey, demographicNo) : List.of(formKey, demographicNo, source));
     }
 
@@ -81,6 +82,27 @@ class RevisionDao {
     /** Record that continues one row of a frozen source. */
     Optional<Integer> continuation(String source, int record) {
         return jdbc.sql("SELECT instance_id FROM native_form_instance WHERE source_key = ? AND source_record_id = ?").params(source, record).query(Integer.class).optional();
+    }
+
+    /**
+     * @param origin identifier of the source row that the record continues, 0 when it continues none
+     * @param newest whether no later revision of the same record exists
+     */
+    record Listed(int instance, int origin, RecordSummary summary, boolean newest) { }
+
+    /** All revisions of one patient. {@code sources} empty means those with the engine's own numbering. */
+    List<Listed> list(int demographicNo, List<String> sources) {
+        return jdbc.sql("""
+                SELECT r.instance_id, COALESCE(i.source_record_id, 0), r.source_key, COALESCE(r.source_record_id, r.revision_id), i.form_key, CAST(i.created_at AS CHAR),
+                       CAST(r.recorded_at AS CHAR), r.provider_no, LOWER(HEX(l.manifest_sha256)), r.is_complete = 1,
+                       r.revision_no = (SELECT MAX(n.revision_no) FROM native_form_revision n WHERE n.instance_id = r.instance_id)
+                  FROM native_form_revision r JOIN native_form_instance i ON i.instance_id = r.instance_id JOIN native_form_release l ON l.release_id = r.release_id
+                 WHERE r.demographic_no = :patient AND\s""" + (sources.isEmpty() ? "r.source_key IS NULL" : "r.source_key IN (:sources)")
+                + " ORDER BY r.recorded_at DESC, r.revision_id DESC").param("patient", demographicNo).param("sources", sources).query((row, index) -> {
+            String source = row.getString(3) == null ? row.getString(5) : row.getString(3);
+            return new Listed(row.getInt(1), row.getInt(2), new RecordSummary(new RecordRef(source, row.getInt(4)), row.getString(5), AnswerText.moment(row.getString(6)),
+                    AnswerText.moment(row.getString(7)), row.getString(8), row.getString(9), "carlos", row.getBoolean(10), row.getBoolean(11)), row.getBoolean(11));
+        }).list();
     }
 
     private Optional<Row> select(String condition, List<Object> values) {

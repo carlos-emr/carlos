@@ -133,7 +133,12 @@ record Snapshot(Map<String, Answer> values, Map<String, List<Answers.Row>> rows,
             for (Answers.Row row : list) {
                 boolean added = row.key().startsWith(ADDED);
                 if (!added && !stored.containsKey(row.key()) || !used.add(row.key())) throw new IllegalArgumentException("Unknown or repeated row in " + group);
-                String key = added ? "r" + next.merge(group, 2, (number, unused) -> number + 1) : row.key();
+                String key = row.key();
+                if (added) {
+                    int number = next.getOrDefault(group, 1);
+                    key = "r" + number;
+                    next.put(group, number + 1);
+                }
                 result.add(new Answers.Row(key, edit(plan, group, row.key(), stored.getOrDefault(row.key(), Map.of()), visible.getOrDefault(row.key(), Map.of()), row.values(), faults)));
             }
             newRows.put(group, result);

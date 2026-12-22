@@ -22,6 +22,7 @@ package io.github.carlos_emr.carlos.form.engine.store;
 import java.io.Serial;
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Set;
 import org.springframework.dao.DataAccessException;
 
 /**
@@ -31,6 +32,8 @@ import org.springframework.dao.DataAccessException;
 public final class StoreRefusal extends RuntimeException {
     @Serial
     private static final long serialVersionUID = 1L;
+    /** Errors of the server for a value that a column cannot hold: out of range, truncated, wrong type or character, too long. */
+    private static final Set<Integer> REFUSED_VALUE = Set.of(1264, 1265, 1292, 1366, 1406);
     private final Code code;
     private final transient List<Item> items;
 
@@ -64,7 +67,7 @@ public final class StoreRefusal extends RuntimeException {
 
     static StoreRefusal database(DataAccessException failure) {
         int vendor = failure.getMostSpecificCause() instanceof SQLException sql ? sql.getErrorCode() : 0;
-        return new StoreRefusal(Code.UNAVAILABLE, "Form storage failed (" + failure.getClass().getSimpleName() + ", database code " + vendor + ")");
+        return new StoreRefusal(REFUSED_VALUE.contains(vendor) ? Code.NOT_STORABLE : Code.UNAVAILABLE, "Form storage failed (" + failure.getClass().getSimpleName() + ", database code " + vendor + ")");
     }
 
     static StoreRefusal unavailable(StorageMismatch mismatch) {

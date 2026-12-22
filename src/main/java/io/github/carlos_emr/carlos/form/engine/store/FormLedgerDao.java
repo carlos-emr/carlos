@@ -45,7 +45,8 @@ class FormLedgerDao implements FormLedger {
         this.inventory = inventory;
     }
 
-    record Pin(int record, String formKey, String manifest, String origin) { }
+    /** @param base record that was edited, 0 when there was none or it is not known */
+    record Pin(int record, int base, String formKey, String manifest, String origin) { }
 
     @Override
     public void lockPatient(int demographicNo) {
@@ -113,10 +114,10 @@ class FormLedgerDao implements FormLedger {
         record Row(String table, Pin pin) { }
         if (tables.isEmpty()) return Map.of();
         return jdbc.sql("""
-                SELECT native_table, record_id, form_key, LOWER(HEX(manifest_sha256)), origin FROM native_form_ledger
+                SELECT native_table, record_id, COALESCE(source_id, 0), form_key, LOWER(HEX(manifest_sha256)), origin FROM native_form_ledger
                  WHERE native_table IN (:tables) AND demographic_no = :patient AND (:record = 0 OR record_id = :record)""")
                 .param("tables", tables).param("patient", demographicNo).param("record", record)
-                .query((row, index) -> new Row(row.getString(1), new Pin(row.getInt(2), row.getString(3), row.getString(4), origin(row.getString(5))))).list()
+                .query((row, index) -> new Row(row.getString(1), new Pin(row.getInt(2), row.getInt(3), row.getString(4), row.getString(5), origin(row.getString(6))))).list()
                 .stream().collect(Collectors.groupingBy(Row::table, Collectors.mapping(Row::pin, Collectors.toList())));
     }
 
