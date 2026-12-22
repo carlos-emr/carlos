@@ -37461,7 +37461,7 @@
     "fields": 407,
     "fixtures": 4,
     "manifest": "src/test/resources/cds-spec/coverage.json",
-    "sha256": "302160e81d38038a1adf407f7cc8fc3dd231f41d62972545d0857c73aed7d884"
+    "sha256": "c013b1986582decca53db7889c638bc2193e6b0b1d3c85ee3e0d5ae04634f873"
   },
   "formatVersion": 1,
   "globalTypes": [

@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Flyway migrations of this branch, in the order they merged, one path per line (SQL under database/mysql/migration/, Java under src/main/java/db/migration/).
 # Read by scripts/flyway-migration-order.test.js.
 #

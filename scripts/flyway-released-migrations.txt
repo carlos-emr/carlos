@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Flyway migrations shipped in a published CARLOS release tag: <tag> <path> <sha256 of the file, line endings ignored>.
 # Read by scripts/flyway-upgrade-check.test.js. Paths are under database/mysql/migration/.
 #

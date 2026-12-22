@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later -->
 # JFreeChart reference fixtures
 
 Recordings of the charts JFreeChart 1.5.6 drew for the measurement graph action and the scatter

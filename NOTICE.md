@@ -54,6 +54,22 @@ and copyright holder for each of them, and marks data that came from other
 organizations. A file's own notice still applies where it has one. The licence
 texts are in [`LICENSES/`](LICENSES/).
 
+## Scripts
+
+Files added to `scripts/` since February 2026 are under AGPL-3.0-or-later,
+copyright CARLOS Contributors, unless the file or its directory names someone
+else. [`scripts/REUSE.toml`](scripts/REUSE.toml) records this for files that
+cannot hold a notice of their own.
+
+## Documentation
+
+Pages, screenshots and result tables added to `docs/` since February 2026 are
+under [CC BY 4.0](LICENSES/CC-BY-4.0.txt), copyright CARLOS Contributors.
+[`docs/REUSE.toml`](docs/REUSE.toml) lists them. Code samples keep the licence
+of the code they come from. Older documents keep their original terms, and
+material from other organizations, such as the Ministry of Health manuals in
+`docs/billing/`, stays under its owner's terms.
+
 ## Trademark Notice
 
 "OSCAR" is an official mark of McMaster University. Any references to

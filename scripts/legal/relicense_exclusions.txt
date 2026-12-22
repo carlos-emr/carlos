@@ -1,3 +1,4 @@
+# Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 # Paths relicense_gpl3_headers.py never rewrites. fnmatch globs against the repository path
 # ("*" also crosses "/"); "name:" globs match the file name only. Text after "#" is the reason.
 database/*                         # write-protected (.claude/settings.json); Flyway checksums cover migration comments
