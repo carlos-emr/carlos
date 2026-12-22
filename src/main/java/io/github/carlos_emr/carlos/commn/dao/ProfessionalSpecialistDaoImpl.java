@@ -36,9 +36,14 @@ package io.github.carlos_emr.carlos.commn.dao;
 
 import io.github.carlos_emr.carlos.consultation.dto.SpecialistListRow;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.function.BiFunction;
+import java.util.stream.Stream;
 
 import jakarta.persistence.Query;
+import jakarta.persistence.criteria.Predicate;
 
 import org.apache.commons.lang3.StringUtils;
 import io.github.carlos_emr.carlos.commn.model.ProfessionalSpecialist;
@@ -183,6 +188,31 @@ public class ProfessionalSpecialistDaoImpl extends AbstractDaoImpl<ProfessionalS
         return entityManager.createQuery("select x from ProfessionalSpecialist x "
                         + "where x.deleted = false and x.referralNo in :numbers", ProfessionalSpecialist.class)
                 .setParameter("numbers", numbers).setMaxResults(2).getResultList();
+    }
+
+    @Override
+    public List<ProfessionalSpecialist> findByReferralNumbers(List<String> numbers, int limit) {
+        if (numbers.isEmpty()) return List.of();
+        return entityManager.createQuery("select x from ProfessionalSpecialist x where x.deleted = false and x.referralNo in :numbers"
+                        + " order by x.lastName, x.firstName, x.id", ProfessionalSpecialist.class)
+                .setParameter("numbers", numbers).setMaxResults(limit).getResultList();
+    }
+
+    @Override
+    public List<ProfessionalSpecialist> searchDirectory(String lastName, String firstName, String specialty, List<String> words, int limit) {
+        var criteria = entityManager.getCriteriaBuilder();
+        var query = criteria.createQuery(ProfessionalSpecialist.class);
+        var entry = query.from(ProfessionalSpecialist.class);
+        BiFunction<String, String, Predicate> contains = (field, text) -> criteria.like(entry.get(field), "%" + text.replaceAll("[!%_]", "!$0") + "%", '!');
+        var needed = new ArrayList<>(List.of(criteria.isFalse(entry.get("deleted")), criteria.isFalse(entry.get("hideFromView"))));
+        Map.of("lastName", lastName, "firstName", firstName, "specialtyType", specialty).forEach((field, text) -> {
+            if (!text.isEmpty()) needed.add(contains.apply(field, text));
+        });
+        for (var word : words) {
+            needed.add(criteria.or(Stream.of("lastName", "firstName", "specialtyType", "referralNo").map(field -> contains.apply(field, word)).toArray(Predicate[]::new)));
+        }
+        query.where(needed.toArray(Predicate[]::new)).orderBy(criteria.asc(entry.get("lastName")), criteria.asc(entry.get("firstName")), criteria.asc(entry.get("id")));
+        return entityManager.createQuery(query).setMaxResults(limit).getResultList();
     }
 
     @Override

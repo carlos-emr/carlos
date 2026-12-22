@@ -56,9 +56,11 @@ class PresetAnswersOperation extends ClinicalOperation {
         }
         return answers.entrySet().stream().map(answer -> {
             var row = new Row().text("question", answer.getKey());
-            if (answer.getValue().size() > 1) return row.text("issue", "conflict").put("values", List.copyOf(answer.getValue())).map();
-            var value = answer.getValue().iterator().next();
-            return row.text("value", value).put("checked", CHECKED.contains(value) ? Boolean.TRUE : NOT_CHECKED.contains(value) ? Boolean.FALSE : null).map();
+            var texts = answer.getValue();
+            // A tick is a tick, however the clinic has written it.
+            var checked = CHECKED.containsAll(texts) ? Boolean.TRUE : NOT_CHECKED.containsAll(texts) ? Boolean.FALSE : null;
+            if (texts.size() > 1 && checked == null) return row.text("issue", "conflict").put("values", List.copyOf(texts)).map();
+            return row.text("value", texts.iterator().next()).put("checked", checked).map();
         }).toList();
     }
 }

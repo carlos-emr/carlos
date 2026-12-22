@@ -228,6 +228,20 @@ class LookupOperationsTest {
                     Map.of("question", "diagnosis", "value", "FAKE check-up"));
         }
 
+        /** The rows of one question, as different people of the clinic have written them. */
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', nullValues = "none", value = {"checked/checked=\"checked\"/on|true|none", "off/0/|false|none", "checked/off|none|conflict", "checked/yes|none|conflict"})
+        void shouldCompareWhatTheRowsMean_beforeItReportsAContradiction(String values, Boolean checked, String issue) throws Exception {
+            var rows = List.of(values.split("/", -1)).stream().map(value -> preset("b_glucose", value)).toList();
+            when(presets.findActiveByLabType("OWN")).thenReturn(rows);
+
+            assertThat(operation.execute(fixture.reading(), Map.of("name", "OWN")).rows()).singleElement().satisfies(row -> {
+                assertThat(row.get("checked")).isEqualTo(checked);
+                assertThat(row.get("issue")).isEqualTo(issue);
+                assertThat(row.containsKey("value")).isEqualTo(issue == null);
+            });
+        }
+
         @Test
         void shouldChooseNeitherValue_whenAnExercisePlanContradictsItself() throws Exception {
             when(presets.findActiveByLabType("KNEE")).thenReturn(List.of(preset("repeats", "15"), preset("repeats", "10, slowly\nthen 12"), preset("repeats", "15")));

@@ -36,6 +36,8 @@ final class Links {
     static final String REFERENCE = "reference";
     /** Target whose address belongs to the installed package, which only the page host knows. */
     static final String ASSET = "asset";
+    /** Target that opens a form which the site has to know by this name. */
+    static final String FORM = "form";
 
     /**
      * @param needs what the user must be allowed to do for this patient, as on the page itself
@@ -73,9 +75,7 @@ final class Links {
             Map.entry("prevention.planner", chart("_form", (context, _) -> address("/decision/annualreview/annualreviewplanner",
                     "demographic_no", context.demographicNo(), "formId", context.record() == null ? 0 : context.record().id(),
                     "provNo", context.user().getLoggedInProviderNo()))),
-            Map.entry("form", new Target(Map.of("name", NAME, "record", TEXT), read("_form"), (context, input) -> address("/form/forwardname",
-                    "form_link", input.text("name"), "demographic_no", context.demographicNo(), "formId", input.text("record"),
-                    "appointmentNo", context.appointmentNo()))),
+            Map.entry(FORM, new Target(Map.of("name", NAME, "record", TEXT), read("_form"), Links::form)),
             Map.entry("form.history", new Target(Map.of(), read("_form"), true, (context, _) -> address("/form/nativeHistory",
                     "form", context.formId(), "demographic_no", context.demographicNo()))),
             Map.entry("form.view", new Target(Map.of("page", TEXT), read("_form"), true, Links::view)),
@@ -101,6 +101,15 @@ final class Links {
         var record = context.record();
         return address("/form/native", "form", context.formId(), "source", record == null ? null : record.source(), "demographic_no", context.demographicNo(),
                 "formId", record == null ? null : record.id(), "page", input.text("page"), "view", "history");
+    }
+
+    /**
+     * The page that finds a form by its name in the list of the site, whether a package or CARLOS itself has it. It decodes the name once more
+     * than other pages do, and without a number it would open the newest record of the patient in place of a new one.
+     */
+    private static String form(OperationContext context, Input input) {
+        return address("/form/forwardshortcutname", "formname", input.text("name").replace("%", "%25").replace("+", "%2B"),
+                "demographic_no", context.demographicNo(), "formId", Objects.requireNonNullElse(input.text("record"), "0"), "appointmentNo", context.appointmentNo());
     }
 
     /** New bill of the province. The bill screen takes the codes of a saved claim report from that report. */
