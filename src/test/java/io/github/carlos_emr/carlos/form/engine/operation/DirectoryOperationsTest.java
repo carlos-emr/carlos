@@ -21,12 +21,9 @@ package io.github.carlos_emr.carlos.form.engine.operation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
@@ -157,8 +154,14 @@ class DirectoryOperationsTest {
         }
 
         @Test
-        void shouldChooseNobody_whenTwoHaveTheSameNumber() throws Exception {
+        void shouldNameNobodyButSayWhy_whenSeveralHaveTheSameNumber() throws Exception {
             when(specialists.findActiveReferralCandidates(anyList())).thenReturn(List.of(specialist(9, "FAKE-Heart", "Hal"), specialist(10, "FAKE-Heart", "Ida")));
+            assertThat(directory.execute(fixture.reading(), Map.of("number", "12345")).rows()).containsExactly(Map.of("number", "12345", "warning", "sharedNumber"));
+        }
+
+        @Test
+        void shouldGiveNoRow_whenNobodyHasTheNumber() throws Exception {
+            when(specialists.findActiveReferralCandidates(anyList())).thenReturn(List.of());
             assertThat(directory.execute(fixture.reading(), Map.of("number", "12345")).rows()).isEmpty();
         }
 

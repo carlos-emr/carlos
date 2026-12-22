@@ -209,9 +209,9 @@ People who work at the site, by name. `number` finds one person, also somebody w
 ### `directory.specialist@1` (lookup, `_form` r)
 
 In: `query?: text`, `number?: text`, `specialty?: text`.
-Rows: text `id` `number` `lastName` `firstName` `formattedName` `title` `address` `phone` `fax` `specialty`; boolean `more`.
+Rows: text `id` `number` `lastName` `firstName` `formattedName` `title` `address` `phone` `fax` `specialty` `warning`; boolean `more`.
 
-Referral directory of the site, one page of it at a time. `query` is `Last, First`, each a part of the name. A referral `number` that belongs to two entries finds neither.
+Referral directory of the site, one page of it at a time. `query` is `Last, First`, each a part of the name. A referral `number` that belongs to several entries finds none of them: the only row then has the `number` as it was asked for and the `warning` `sharedNumber`. When nobody has it there is no row.
 
 ### `directory.letterhead@1` (lookup, `_form` r)
 
@@ -230,9 +230,9 @@ Rows: text `code` `description` `group` `note`; boolean `inactive` `more`.
 ### `preset.answers@1` (lookup, `_form` r)
 
 In: `name: text`.
-Rows: text `question` `value` `issue`; boolean `checked`.
+Rows: text `question` `value` `issue`; texts `values`; boolean `checked`.
 
-Answers that the clinic keeps under a name. A question with two different values has the `issue` `conflict` and no value.
+Answers that the clinic keeps under a name. A question with two different values has the `issue` `conflict`, no `value`, and all its `values` in the order in which they were entered.
 
 ## Write operations
 
@@ -314,4 +314,4 @@ Hands an injury report to the billing module. `kind` is `workSafeBc`. `field.*` 
 | `form.history` | | `_form` | Saved records of this form |
 | `billing.new` | `date?: date`, `claimReport?: text` | `_billing` | New bill, of the given day or of today |
 | `asset` | `=path: text` | | PDF or image of the package |
-| `reference` | `=name: text`, `=topic?: text` | | Page of the site's own references: a row of the property table that holds a plain https address, and a topic below it |
+| `reference` | `=name: text`, `=topic?: text` | | Page of the site's own references: the one row of the property table with this name, which has to be a plain web address (`https`, or `http` on older sites), and a topic below it. Without such a row there is no link, and nothing but the topic is sent |
