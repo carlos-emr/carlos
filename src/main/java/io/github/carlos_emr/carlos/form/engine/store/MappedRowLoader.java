@@ -177,7 +177,19 @@ class MappedRowLoader {
         return new StoredRecord(new RecordRef(layout.source().key(), id), demographicNo, author, AnswerText.moment(created), AnswerText.moment(edited),
                 pin.map(FormLedgerDao.Pin::manifest).orElse(null), chain.origin(id), new Answers(values, groups), kept(plan, layout, rows).stream().filter(KeptValue::disclosed).map(KeptValue::shown).toList(),
                 fingerprint(layout, rows), latest, isReadOnly(plan, layout, rows) || !unreadable.isEmpty(), null, chain.beginning(id), page(layout.storage().record().page(), rows),
-                unreadable, chain.revisionOrigin(id));
+                unreadable, chain.revisionOrigin(id), oneDigitTexts(layout, rows, values));
+    }
+
+    private static Map<String, String> oneDigitTexts(MappedLayout layout, Rows rows, Map<String, Answer> answers) {
+        var found = new HashMap<String, String>();
+        layout.answers().forEach((linkId, column) -> found.put(linkId, column.oneDigitText(rows.record().get(column.column().name()))));
+        layout.cells().forEach((linkId, cell) -> cell.columns().forEach((place, column) -> {
+            String value = layout.children().get(place).value().name();
+            rows.cell(place, cell.key()).stream().map(row -> column.oneDigitText(row.get(value))).filter(Objects::nonNull).forEach(text -> found.put(linkId, text));
+        }));
+        // Two rows with different days are shown as stored already.
+        found.entrySet().removeIf(text -> text.getValue() == null || answers.get(text.getKey()).state() != State.VALUE);
+        return found;
     }
 
     /**

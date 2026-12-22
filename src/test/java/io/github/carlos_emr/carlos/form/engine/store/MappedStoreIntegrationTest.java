@@ -281,6 +281,80 @@ class MappedStoreIntegrationTest {
                 new Storage(Storage.Backend.MAPPED, "fakeWide", FakePlans.wideRecord(new Storage.Moment("formCreated", "date", false, false, null), null), Map.of(), fields, Map.of(), List.of(), false));
     }
 
+    /**
+     * The original page took 1/6/2026, stored it as typed, and calculated with it. The day is read, and the text stays in its column or
+     * cell until this question is edited. The other texts are no day of this order, and they stay too.
+     */
+    @Test
+    void shouldReadDateWithOneDigit_andKeepItsTextUntilItIsEdited() {
+        FormPlan sample = shapes();
+        database.sql("ALTER TABLE formFakeShapes ADD d_one varchar(10), ADD d_mixed varchar(10), ADD d_two varchar(10), ADD d_never varchar(10), ADD d_year varchar(10)");
+        database.tables.forget();
+        var fields = new LinkedHashMap<String, Storage.Field>();
+        for (String column : List.of("d_one", "d_mixed", "d_two", "d_never", "d_year")) fields.put(column, oneDigit(column, column, null, List.of()));
+        for (int cell = 1; cell <= 3; cell++) fields.put("d_cell" + cell, oneDigit("d_cell" + cell, null, "cells", List.of("7", "7", "" + cell)));
+        var questions = new ArrayList<>(fields.keySet().stream().map(linkId -> FakePlans.question(linkId, Type.DATE)).toList());
+        questions.add(FakePlans.question("remark", Type.STRING));
+        fields.put("remark", FakePlans.field("remark", Codec.TEXT, null, null));
+        var old = sample.storage();
+        FormPlan plan = FakePlans.with(sample, "ce".repeat(32), questions, new Storage(old.backend(), old.source(), old.record(), old.children(), fields, Map.of(), List.of(), false));
+        int id = legacyShape(PATIENT);
+        database.sql("UPDATE formFakeShapes SET formEdited = formEdited, d_one = '1/6/2026', d_mixed = '01/6/2026', d_two = '15/06/2026', d_never = '31/2/2026', d_year = '1/6/26' WHERE ID = ?", id);
+        database.sql("INSERT INTO formFakeShapeCells (shape_id, page_no, row_no, col_no, content) VALUES (?, 7, 7, 1, '2/6/2026'), (?, 7, 7, 2, '3/6/2026'), (?, 7, 7, 2, '4/6/2026'), (?, 7, 7, 3, '5/6/2026'), (?, 7, 7, 3, '05/06/2026')", id, id, id, id, id);
+
+        var base = read(plan, id);
+        assertThat(base.answers().values()).containsEntry("d_one", Answer.of("2026-06-01")).containsEntry("d_mixed", Answer.of("2026-06-01")).containsEntry("d_two", Answer.of("2026-06-15"))
+                .containsEntry("d_never", kept("31/2/2026")).containsEntry("d_year", kept("1/6/26"))
+                .containsEntry("d_cell1", Answer.of("2026-06-02")).containsEntry("d_cell2", kept("2026-06-03 | 2026-06-04")).containsEntry("d_cell3", Answer.of("2026-06-05"));
+        assertThat(base.oneDigitTexts()).isEqualTo(Map.of("d_one", "1/6/2026", "d_mixed", "01/6/2026", "d_cell1", "2/6/2026", "d_cell3", "5/6/2026"));
+        // Both texts of the cell with two days are among the kept values.
+        assertThat(base.undisplayed()).extracting(StoredRecord.Undisplayed::text).contains("3/6/2026", "4/6/2026");
+
+        var other = save(plan, base, Map.of("remark", Answer.of("new")), Map.of());
+
+        assertThat(differences(database.only(SHAPES, "ID = " + id), database.only(SHAPES, "ID = " + other.ref().id()))).containsExactlyInAnyOrder("ID", "provider_no", "formEdited", "remark");
+        assertThat(childBytes(CELLS, other.ref().id())).isEqualTo(childBytes(CELLS, id)).hasSize(9);
+        assertThat(other.oneDigitTexts()).isEqualTo(base.oneDigitTexts());
+
+        var edited = save(plan, other, Map.of("d_one", Answer.of("2026-07-08"), "d_cell1", Answer.of("2026-07-09")), Map.of());
+
+        assertThat(differences(database.only(SHAPES, "ID = " + other.ref().id()), database.only(SHAPES, "ID = " + edited.ref().id()))).contains("ID", "d_one").isSubsetOf("ID", "formEdited", "d_one");
+        assertThat(database.one("SELECT d_one FROM formFakeShapes WHERE ID = ?", edited.ref().id())).isEqualTo("08/07/2026");
+        assertThat(database.rows("SELECT content FROM formFakeShapeCells WHERE shape_id = ? AND page_no = 7 AND row_no = 7 ORDER BY col_no, id", edited.ref().id())).extracting(row -> row.get("content"))
+                .containsExactly("09/07/2026", "3/6/2026", "4/6/2026", "5/6/2026", "05/06/2026");
+        assertThat(edited.oneDigitTexts()).isEqualTo(Map.of("d_mixed", "01/6/2026", "d_cell3", "5/6/2026"));
+    }
+
+    private static Storage.Field oneDigit(String linkId, String column, String child, List<String> key) {
+        return new Storage.Field(linkId, column, child, key, Codec.DATE_TEXT, null, null, null, null, "dd/MM/yyyy", false, Set.of(), false, Set.of(), true);
+    }
+
+    /** The database would take 1:2:3 as three seconds past two minutes past one. Nobody can tell whether that was meant, so the clinician is asked. */
+    @Test
+    void shouldRefuseTime_withoutTwoDigitsForTheMinutes() {
+        FormPlan plan = wide();
+        for (String text : List.of("1:2:3", "1:2", "25:00", "10")) assertThat(refusal(plan, null, Map.of("w_time", Answer.of(text))).items()).as(text).containsExactly(new Item("w_time", null, Reason.WRONG_TYPE));
+
+        assertThat(save(plan, null, Map.of("w_time", Answer.of("1:02")), Map.of()).answers().values()).containsEntry("w_time", Answer.of("01:02:00"));
+    }
+
+    /** The driver can give a tinyint(1) as true and false. The rule of a package names the number that is stored. */
+    @Test
+    void shouldReadStoredNumber_forARecordThatIsArchived() throws Exception {
+        shapes();
+        database.sql("ALTER TABLE formFakeShapes ADD x_archived tinyint(1) NOT NULL DEFAULT 0");
+        database.tables.forget();
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/record/readOnlyWhen", "{'column':'x_archived','not':['0']}"), directory);
+        int id = legacyShape(PATIENT);
+
+        assertThat(read(plan, id).readOnly()).isFalse();
+        assertThat(save(plan, read(plan, id), Map.of("remark", Answer.of("new")), Map.of()).readOnly()).isFalse();
+        database.sql("UPDATE formFakeShapes SET formEdited = formEdited, x_archived = 1 WHERE ID = ?", id);
+        var archived = read(plan, id);
+        assertThat(archived.readOnly()).isTrue();
+        assertThat(catchThrowableOfType(StoreRefusal.class, () -> save(plan, archived, Map.of("remark", Answer.of("x")), Map.of())).code()).isEqualTo(Code.READ_ONLY);
+    }
+
     /** Three characters for a blood pressure. The earlier programs stored "90 " here like every other answer. */
     @Test
     void shouldSaveWithoutBlanksAtTheEnd_inRealFixedLengthColumn() {

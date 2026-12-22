@@ -322,6 +322,36 @@ class AnswerColumnUnitTest {
         assertThat(typed.read("31/02/2020")).isEqualTo(kept("31/02/2020"));
     }
 
+    @ParameterizedTest
+    @CsvSource({"dd/MM/yyyy,1/6/2026,2026-06-01", "dd/MM/yyyy,01/6/2026,2026-06-01", "dd/MM/yyyy,1/06/2026,2026-06-01", "MM/dd/yyyy,6/1/2026,2026-06-01", "yyyy-MM-dd,2026-6-1,2026-06-01",
+            "dd/MM/yyyy,31/2/2026,", "dd/MM/yyyy,1/6/26,", "dd/MM/yyyy,1/6/6,", "dd/MM/yyyy,6/15/2026,", "dd/MM/yyyy,0/6/2026,", "dd/MM/yyyy,1-6-2026,", "dd/MM/yyyy,001/6/2026,", "dd/MM/yyyy,'1/6/2026 ',",
+            "dd/MM/yyyy,+1/6/2026,", "dd/MM/yyyy,2026/6/1,", "dd/MM/yyyy,1/6/2026?,"})
+    void shouldReadOneDigit_onlyWhereThePackageSaysSo(String format, String stored, String day) throws Exception {
+        var question = FakePlans.question("q", Type.DATE);
+        var loose = AnswerColumn.bind(question, oneDigit(format, true), LATIN, false, 0, 0);
+        var strict = AnswerColumn.bind(question, oneDigit(format, false), LATIN, false, 0, 0);
+
+        assertThat(strict.read(stored)).isEqualTo(kept(stored));
+        assertThat(strict.oneDigitText(stored)).isNull();
+        assertThat(loose.read(stored)).isEqualTo(day == null ? kept(stored) : Answer.of(day));
+        assertThat(loose.oneDigitText(stored)).isEqualTo(day == null ? null : stored);
+    }
+
+    @Test
+    void shouldWriteTwoDigits_whereOneIsRead() throws Exception {
+        var column = AnswerColumn.bind(FakePlans.question("q", Type.DATE), oneDigit("dd/MM/yyyy", true), LATIN, false, 0, 0);
+
+        assertThat(column.write(Answer.of("2026-06-01"))).isEqualTo(Cell.of("01/06/2026"));
+        assertThat(column.read("15/06/2026")).isEqualTo(Answer.of("2026-06-15"));
+        assertThat(column.oneDigitText("15/06/2026")).isNull();
+        assertThat(column.oneDigitText(null)).isNull();
+        assertThat(column.read("")).isEqualTo(Answer.BLANK);
+    }
+
+    private static Storage.Field oneDigit(String format, boolean isRead) {
+        return new Storage.Field("q", "c", null, List.of(), Codec.DATE_TEXT, null, null, null, null, format, false, Set.of(), false, Set.of(), isRead);
+    }
+
     /** The save writes this time itself. The page has only a date for it. */
     @Test
     void shouldShowTheDay_ofAMomentThatTheSaveWrites() throws StorageMismatch {

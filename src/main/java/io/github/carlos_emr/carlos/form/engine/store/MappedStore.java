@@ -230,7 +230,7 @@ class MappedStore implements FormBackend {
             var beginning = chain == null ? new Beginning(plan.manifest(), plan.release()) : chain.beginning(revision.base().ref().id());
             String origin = chain == null ? RecordChain.OWN : chain.origin(revision.base().ref().id());
             return new StoredRecord(stored.ref(), stored.demographicNo(), stored.author(), stored.created(), stored.edited(), plan.manifest(), origin, stored.answers(), stored.undisplayed(),
-                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete(), beginning, stored.page(), stored.unreadable(), RecordChain.OWN);
+                    stored.fingerprint(), stored.latest(), stored.readOnly(), stored.complete(), beginning, stored.page(), stored.unreadable(), RecordChain.OWN, stored.oneDigitTexts());
         });
     }
 

@@ -394,6 +394,27 @@ class PackageRulesUnitTest {
         refuse("shape-map", "storage", place, json, code, pointer, message);
     }
 
+    /** 1/6/2026 is one day or another without the order, and the stored text needs a place on the page. */
+    @Test
+    @DisplayName("should refuse dates with one digit where nobody could tell the day or see the stored text")
+    void shouldRefuseOneDigit_withoutAnOrderOrAPlace() throws SpecException {
+        String good = "{'column': 'measured_on', 'codec': 'dateText', 'format': 'dd/MM/yyyy', 'oneDigit': true}";
+        SamplePackage.of("shape-map").set("storage", "/fields/measuredOn", good).write(directory.resolve("good"));
+        assertThat(SamplePackage.compiler().compile(directory.resolve("good")).storage().fields().get("measuredOn").oneDigit()).isTrue();
+        assertThat(SamplePackage.plan("shape-map").storage().fields().get("measuredOn").oneDigit()).isFalse();
+
+        for (String wrong : List.of(good.replace("'format': 'dd/MM/yyyy', ", ""), good.replace("dd/MM/yyyy", "typed"), good.replace("dateText", "date"))) {
+            refuse("shape-map", "storage", "/fields/measuredOn", wrong, Code.SCHEMA, "/fields/measuredOn/oneDigit", "with the order of day, month and year");
+        }
+        refuse("shape-map", "storage", "/fields/remark", good.replace("measured_on", "remark"), Code.SCHEMA, "/fields/remark/oneDigit", "needs a date question");
+        SamplePackage.of("shape-map").set("storage", "/fields/measuredOn", good).edit("assets/storage.json", storage -> {
+            storage.put("backend", "continued");
+            storage.remove("columns");
+        }).write(directory.resolve("continued"));
+        assertThat(catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory.resolve("continued"))))
+                .hasMessageContaining("backend \"mapped\"").returns("/fields/measuredOn/oneDigit", SpecException::pointer).returns(Code.UNSUPPORTED, SpecException::code);
+    }
+
     /** The save numbers the rows, links them to their record and says who wrote them. An answer in such a column would be replaced. */
     @ParameterizedTest
     @ValueSource(strings = {"visit", "chart", "no", "pos", "writer", "changed", "form"})

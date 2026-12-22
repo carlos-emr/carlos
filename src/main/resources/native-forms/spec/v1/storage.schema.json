@@ -110,6 +110,7 @@
         "cleared": {"$comment": "What a deliberately cleared answer becomes. A yes or no question over a column that cannot be NULL has to state it.", "enum": ["null", "blank", "zero", "remove"]},
         "unset": {"$comment": "What an untouched answer becomes in a new record. A yes or no question over a column that cannot be NULL has to state it.", "enum": ["null", "blank", "zero", "absent"]},
         "format": {"$comment": "Date pattern of a dateText column.", "enum": ["yyyy-MM-dd", "yyyy/MM/dd", "dd/MM/yyyy", "dd-MM-yyyy", "MM/dd/yyyy", "typed"]},
+        "oneDigit": {"$comment": "Only for a dateText question whose original page took a day or a month with one digit, such as 1/6/2026, in the order of format. Such a text is read as this day, stays as it is until the question is edited, and is shown beside it. What is written has two digits.", "type": "boolean"},
         "ignoreCase": {"type": "boolean"},
         "sources": {"$comment": "Source shapes that have this column. Absent: all.", "type": "array", "items": {"$ref": "common.schema.json#/$defs/id"}},
         "immutable": {"$comment": "Written with the first revision and never changed.", "type": "boolean"}

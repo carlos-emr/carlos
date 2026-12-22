@@ -468,6 +468,17 @@ class EditorAccessUnitTest {
         assertThat(site.records()).isEmpty();
     }
 
+    /** For example 1:2:3 in a column for a time. */
+    @Test
+    void shouldNameTheQuestion_forAnAnswerOfAnotherKind() throws FormRefusal {
+        install();
+        String token = site.open(FORM, "new").token();
+        site.failAfterAppend = new StoreRefusal(StoreRefusal.Code.NOT_STORABLE, "1 answer does not fit", List.of(new StoreRefusal.Item("note", null, StoreRefusal.Reason.WRONG_TYPE)));
+
+        assertThat(site.refused(edit(token).set("note", "FAKE")).issues()).containsExactly(new FormRefusal.Issue("note", null, "FAKE note has a kind of value that cannot be saved here.", false));
+        assertThat(site.records()).isEmpty();
+    }
+
     @Test
     void shouldNotRepeatTheFailure_ofALookup() throws FormRefusal {
         install();

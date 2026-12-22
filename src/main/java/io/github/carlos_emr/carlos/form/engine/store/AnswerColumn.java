@@ -54,6 +54,7 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
     private static final Pattern MOMENT = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}[ T][0-9]{2}:[0-9]{2}(:[0-9]{2})?");
     private static final Pattern INTEGER = Pattern.compile("-?[0-9]+");
     private static final Pattern FRACTION = Pattern.compile("(:[0-9]{2})\\.0+$");
+    private static final Pattern ONE_DIGIT = Pattern.compile("(?<![0-9])[0-9](?![0-9])");
     private static final String MIDNIGHT = " 00:00:00";
     private static final int DAY = "yyyy-MM-dd".length();
 
@@ -433,10 +434,16 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         return DateTimeFormatter.ofPattern(format.replace('y', 'u'), Locale.ROOT).withResolverStyle(ResolverStyle.STRICT);
     }
 
+    /** The stored text of a date that was read although its day or month has one digit, null for any other. */
+    String oneDigitText(String stored) {
+        return stored != null && field.oneDigit() && ONE_DIGIT.matcher(stored).find() && iso(stored) != null ? stored : null;
+    }
+
     private String iso(String stored) {
+        String full = field.oneDigit() ? ONE_DIGIT.matcher(stored).replaceAll("0$0") : stored;
         try {
-            LocalDate date = LocalDate.parse(stored, pattern());
-            return date.format(pattern()).equals(stored) ? date.toString() : null;
+            LocalDate date = LocalDate.parse(full, pattern());
+            return date.format(pattern()).equals(full) ? date.toString() : null;
         } catch (DateTimeException other) {
             return null;
         }

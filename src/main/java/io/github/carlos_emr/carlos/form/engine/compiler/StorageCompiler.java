@@ -277,7 +277,20 @@ final class StorageCompiler {
         if (codec == Codec.FLAG_TEXT && !field.at("yes").exists()) throw field.error(Code.SCHEMA, "needs \"yes\", the stored text of a chosen answer");
         return new Field(question.linkId(), field.text("column", null), child.text(), List.copyOf(key), codec, field.text("yes", null), field.text("no", null),
                 field.text("cleared", null), field.text("unset", null), field.text("format", null), field.flag("ignoreCase", false),
-                Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false), readAsYes(field, codec));
+                Collections.unmodifiableSet(field.texts("sources")), field.flag("immutable", false), readAsYes(field, codec), oneDigit(field, question, codec));
+    }
+
+    /** 1/6/2026 is a day only where the package names the order. The page shows the stored text beside it, and there is one place for that per question. */
+    private boolean oneDigit(Cursor field, Question question, Codec codec) throws SpecException {
+        if (!field.flag("oneDigit", false)) return false;
+        var option = field.at("oneDigit");
+        if (codec != Codec.DATE_TEXT || question.type() != Type.DATE || field.text("format", "typed").equals("typed")) {
+            throw option.error(Code.SCHEMA, "needs a date question, the codec dateText and a format with the order of day, month and year");
+        }
+        if (question.group() != null || !storage.text("backend", "").equals("mapped")) {
+            throw option.error(Code.UNSUPPORTED, "needs a question outside repeating groups and the backend \"mapped\"");
+        }
+        return true;
     }
 
     private static boolean isOwnColumn(Child child, String column) {
