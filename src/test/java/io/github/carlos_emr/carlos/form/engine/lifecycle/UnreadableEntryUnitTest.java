@@ -91,7 +91,7 @@ class UnreadableEntryUnitTest {
 
         assertThat(refusal.code()).isEqualTo(Code.CHECK);
         assertThat(refusal.issues()).extracting(Issue::item, Issue::check, Issue::confirmable).containsExactly(tuple("size", "effect:entry", true));
-        assertThat(refusal.issues().getFirst().message()).contains("because a stored answer that it needs cannot be read").doesNotContain("about 80");
+        assertThat(refusal.issues().getFirst().message()).contains("because a stored answer that it needs cannot be read: FAKE size.").doesNotContain("about 80");
         SaveOutcome saved = site.save(edit.accept("effect:entry"));
         assertThat(saved.record().answers().values()).containsEntry("size", DAMAGED).containsEntry("note", Answer.of(NEW_NOTE));
         assertThat(saved.effects()).extracting(EffectState::state).containsExactly("skipped");
