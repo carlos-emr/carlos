@@ -23,6 +23,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.one;
 import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.values;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import io.github.carlos_emr.carlos.form.engine.expression.Expression;
@@ -46,6 +47,7 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -203,6 +205,64 @@ class EditorAccessUnitTest {
         assertThat(requests).hasSize(6).allSatisfy(request -> assertThat(catchThrowableOfType(SecurityException.class, request))
                 .hasMessage("missing required sec object (_" + right.replaceAll("_|:r", "") + ")"));
         assertThat(site.records()).hasSize(1);
+    }
+
+    /** Who does the billing need not see the other forms of a chart, and the other way round. */
+    @Test
+    void shouldAskForTheRightOfTheForm_inEveryRequest() throws FormRefusal {
+        install();
+        String usual = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE")).token();
+        String form = "fake-claim";
+        site.install("""
+                {"id": "fake-claim", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}], "registration": {"right": "_billing"},
+                 "behaviour": {"operations": {"rate": {"operation": "fake.rate@1", "load": "open"}},
+                   "effects": [{"id": "tell", "operation": "fake.tell@1", "on": ["saveExit"], "input": {}}]},
+                 "reports": {"reports": {"print": {}}}}
+                """);
+        site.forms.grants.addAll(Set.of("_billing:r", "_billing:w"));
+        SaveOutcome saved = site.save(edit(site.open(form, "new").token()).set("note", "FAKE claim"));
+        site.forms.grants.removeAll(Set.of("_billing:r", "_billing:w"));
+        assertThat(requests(form, saved.token(), Integer.toString(saved.record().ref().id()))).allSatisfy(request -> assertThat(catchThrowableOfType(SecurityException.class, request))
+                .hasMessage("missing required sec object (_billing)"));
+        site.forms.grants.removeAll(Set.of("_form:r", "_form:w"));
+        site.forms.grants.addAll(Set.of("_billing:r", "_billing:w"));
+        var rights = new HashSet<String>();
+        site.operations.get("fake.rate@1").behaviour = (call, _) -> {
+            rights.add(call.right());
+            return one("value", new BigDecimal("2"));
+        };
+        site.operations.get("fake.tell@1").behaviour = (call, _) -> {
+            rights.add(call.right());
+            return one();
+        };
+
+        StoredRecord record = site.save(edit(saved.token()).set("note", "FAKE more of the claim").complete()).record();
+        String id = Integer.toString(record.ref().id());
+        assertThat(site.open(form, "latest").record().answers().values()).containsEntry("note", Answer.of("FAKE more of the claim"));
+        String token = site.open(form, id).token();
+        for (ThrowingCallable request : requests(form, token, id)) assertThat(catchThrowable(request)).isNull();
+        assertThat(rights).containsExactly("_billing");
+        assertThat(site.printed).hasSize(2);
+
+        assertThat(requests(FORM, usual, "1")).allSatisfy(request -> assertThat(catchThrowableOfType(SecurityException.class, request))
+                .hasMessage("missing required sec object (_form)"));
+
+        // As for every form, the right to read alone opens it for reading.
+        site.forms.grants.remove("_billing:w");
+        assertThat(site.open(form, id).token()).isNull();
+        assertThat(refusal(() -> site.open(form, "new")).code()).isEqualTo(Code.DENIED);
+        assertThat(catchThrowableOfType(SecurityException.class, () -> site.save(edit(token)))).hasMessage("missing required sec object (_billing)");
+    }
+
+    /** Everything that can be asked of a form with a saved record and an open editor. The save comes last, because it replaces the token. */
+    private List<ThrowingCallable> requests(String form, String token, String id) {
+        var draft = new AnswerPatch(values("note", "FAKE draft"), Map.of());
+        return List.of(() -> site.open(form, "new"), () -> site.open(form, id), () -> site.open(form, "latest"),
+                () -> site.lifecycle.report(site.user, site.session, new ReportCommand(form, FakeClinic.PATIENT, id, null, null, null, "print", null)),
+                () -> site.lifecycle.report(site.user, site.session, new ReportCommand(form, FakeClinic.PATIENT, null, null, token, null, "print", null)),
+                () -> site.lifecycle.invoke(site.user, site.session, token, "rate", Map.of(), null),
+                () -> site.lifecycle.draft(site.user, site.session, token, draft),
+                () -> site.save(edit(token).set("note", "FAKE more")));
     }
 
     @Test
