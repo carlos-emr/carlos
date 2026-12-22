@@ -40,6 +40,8 @@
  *   - Open legacy schedule opens the legacy day sheet, which shows the moved appointment and stays
  *     legacy (scheduleView=legacy), on its next day too, whose link does not say so; the bare
  *     schedule address then opens the workspace again;
+ *   - Preferences offers the clinic default beside Yes and No; each choice opens the right schedule
+ *     when it is saved, and saving an older Preferences page changes no choice made since;
  *   - nothing in the throwaway's browser context asked another origin for anything, and the page
  *     reported no Content-Security-Policy violation, console error or failed request.
  *
@@ -58,6 +60,7 @@ const h = require('./lib/playwright-harness');
 const ui = require('./lib/playwright-ui');
 const { runWorkflow } = require('./lib/workflow-session');
 const { createUnbookedThrowaway, registerAppointmentCleanup } = require('./lib/gap-provider-fixture');
+const { submitAndClose } = require('./gap-provider-preferences-save-all-playwright-checks');
 
 /** The step labels; one place, so the script and the manifest agree. */
 const STEP = {
@@ -78,6 +81,7 @@ const STEP = {
   print: 'printing leaves the toolbar off and prints the whole day under its date',
   menu: 'the main menu follows the saved navigation mode: Alt-click opens a plain Tickler tab, a click opens it in place in the schedule shell',
   legacyLink: 'Open legacy schedule opens the legacy day sheet and stays there until the schedule is asked for afresh',
+  preference: 'Preferences offers the clinic default beside Yes and No, and an older Preferences page undoes no newer choice',
   origin: 'nothing left the CARLOS origin and no policy was violated',
 };
 
@@ -666,6 +670,47 @@ async function workflow(s) {
         `The schedule asked for afresh opened ${h.pathOnly(page.url())}, not the workspace`);
       await settled(page);
       await assertNoViolations(page, 'the workspace after the legacy schedule');
+    });
+
+    await s.step(STEP.preference, async () => {
+      const stored = () => ['schedule_open_workspace', 'schedule_confirm_risky_drag'].map(name => sql.value(
+        `SELECT COALESCE(MAX(value),'(none)') FROM property WHERE provider_no=${owner} AND name=${h.sqlString(name)}`));
+      const clinicOpens = sql.value(`SELECT COUNT(*) FROM SystemPreferences
+          WHERE name='schedule_workspace_default_enabled' AND value='true'`) !== '0';
+      const openPreferences = async () => {
+        const [preferences] = await Promise.all([context.waitForEvent('page'),
+          page.evaluate(address => { window.open(address, '_blank', 'width=1100,height=900'); },
+            `${String(config.baseUrl).replace(/\/$/, '')}/provider/ViewProviderPreference?provider_no=${fixture.providerNo}`)]);
+        await preferences.waitForLoadState('load');
+        return preferences;
+      };
+      const chosen = preferences => preferences.locator('input[name="schedule_open_workspace"]:checked').inputValue();
+      // The save closes the window and the schedule that opened it reads the new choice.
+      const save = async preferences => {
+        await page.evaluate(() => { window.__beforePreferenceSave = true; });
+        await submitAndClose(recorder, preferences, preferences.locator('.footer-bar button[type="submit"]'));
+        await page.waitForFunction(() => !window.__beforePreferenceSave && document.readyState === 'complete');
+        return new URL(page.url()).pathname.endsWith('/schedule/workspace');
+      };
+
+      const first = await openPreferences();
+      h.assert(await chosen(first) === 'true', 'Preferences does not show the provider\'s own Yes');
+      await first.locator('#schedule_open_workspace-clinic').check();
+      await first.locator('#schedule_confirm_risky_drag-false').check();
+      await first.locator('#schedule_open_workspace-label').scrollIntoViewIfNeeded();
+      await h.screenshot(first, config.screenshotDir, 'schedule-workspace-preferences');
+      h.assert(await save(first) === clinicOpens, `The clinic default did not decide which schedule opened: ${h.pathOnly(page.url())}`);
+      h.assert(stored().join('|') === '|false', `Clinic default and No were stored as "${stored().join('|')}"`);
+
+      const older = await openPreferences();
+      h.assert(await chosen(older) === 'clinicDefault', 'Preferences does not show that the provider follows the clinic');
+      const newer = await openPreferences();
+      await newer.locator('#schedule_open_workspace-false').check();
+      await newer.locator('#schedule_confirm_risky_drag-true').check();
+      h.assert(await save(newer) === false, `The provider's own No opened ${h.pathOnly(page.url())}`);
+      h.assert(stored().join('|') === 'false|true', `No and Yes were stored as "${stored().join('|')}"`);
+      await save(older);
+      h.assert(stored().join('|') === 'false|true', `An older Preferences page changed the choices to "${stored().join('|')}"`);
     });
 
     await s.step(STEP.origin, async () => {

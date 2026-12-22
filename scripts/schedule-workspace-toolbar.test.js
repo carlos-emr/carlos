@@ -348,8 +348,14 @@ function bannerPage() {
   return {banner, doc: {getElementById: () => banner, createElement: node, createTextNode: (text) => ({textContent: text})}};
 }
 
-test('a dismissed clinic message stays away when another arrives, in a browser without session storage', () => {
-  assert.equal(typeof globalThis.sessionStorage?.getItem, 'undefined', 'the case tested');
+test('a dismissed clinic message stays away when another arrives, in a browser that refuses session storage', (t) => {
+  // Made here, not taken from the runtime: Node 22 has no session storage and Node 25 has one.
+  const own = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  Object.defineProperty(globalThis, 'sessionStorage', {configurable: true, get() { throw new Error('refused'); }});
+  t.after(() => {
+    if (own) Object.defineProperty(globalThis, 'sessionStorage', own);
+    else delete globalThis.sessionStorage;
+  });
   const {banner, doc} = bannerPage();
   const messages = toolbar.installClinicMessages(doc, (key, fallback) => fallback);
   const first = {dismissKey: 'one', text: 'FAKE flu clinic on Friday'};

@@ -115,6 +115,20 @@ class ScheduleWorkspacePreferenceResolverUnitTest {
         assertThat(prefs.confirmRiskyDrag()).isTrue();
     }
 
+    @ParameterizedTest(name = "clinic default {0}")
+    @ValueSource(booleans = {true, false})
+    @DisplayName("a blank stored value, left by choosing the clinic default again, is no choice")
+    void shouldFollowClinicDefault_whenProviderWentBackToIt(boolean clinicDefault) {
+        when(properties.getProviderPropertiesByNames(anyString(), any()))
+                .thenReturn(Map.of(UserProperty.SCHEDULE_WORKSPACE_ENABLED, ""));
+        when(system.isReadBooleanPreference(
+                SystemPreferences.SCHEDULE_PREFERENCE_KEYS.schedule_workspace_default_enabled)).thenReturn(clinicDefault);
+
+        assertThat(resolver.resolve("999998").openWorkspace()).isEqualTo(clinicDefault);
+        assertThat(resolver.resolve("999998").providerChose()).isFalse();
+        assertThat(resolver.clinicDefaultOpensWorkspace()).isEqualTo(clinicDefault);
+    }
+
     @Test
     @DisplayName("no provider reads no provider properties")
     void shouldReadNoProperties_whenProviderBlank() {

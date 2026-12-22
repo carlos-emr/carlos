@@ -60,9 +60,14 @@ public class ScheduleWorkspacePreferenceResolver {
         boolean providerChose = "true".equals(open) || "false".equals(open);
         boolean openWorkspace = providerChose
                 ? "true".equals(open)
-                : systemPreferencesDao.isReadBooleanPreference(
-                        SystemPreferences.SCHEDULE_PREFERENCE_KEYS.schedule_workspace_default_enabled);
+                : clinicDefaultOpensWorkspace();
         return new ScheduleWorkspacePreferences(openWorkspace, !"false".equals(confirm), providerChose);
+    }
+
+    /** @return whether a provider without a choice of their own gets the workspace */
+    public boolean clinicDefaultOpensWorkspace() {
+        return systemPreferencesDao.isReadBooleanPreference(
+                SystemPreferences.SCHEDULE_PREFERENCE_KEYS.schedule_workspace_default_enabled);
     }
 
     /**

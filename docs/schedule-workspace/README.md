@@ -43,9 +43,9 @@ week and timeline views) or `_month` read (the month view). In the Ontario and B
 `_appointment` only and keep the legacy schedule, whatever the clinic default says. To let such a role
 use the workspace, give it `_day` read, and `_month` read for the month view.
 
-To go back, set the same preference to **No**: the schedule window opens the legacy schedule as soon
-as the preferences are saved. To use the legacy schedule for a while without changing the preference,
-choose **Open legacy schedule** in the workspace toolbar. It keeps the date, view, provider, group
+To go back, set the same preference to **No**, or to **Clinic default** where the clinic has not
+turned the workspace on: the schedule window opens the legacy schedule as soon as the preferences
+are saved. To use the legacy schedule for a while without changing the preference, choose **Open legacy schedule** in the workspace toolbar. It keeps the date, view, provider, group
 and site, and you stay on the legacy schedule, whatever you click there, until you open the workspace
 again: with **Modern calendar** in the top menu of the legacy month page, with the browser's Back
 button, or by signing in again.
@@ -64,9 +64,18 @@ INSERT INTO SystemPreferences (name, `value`, updateDate)
 VALUES ('schedule_workspace_default_enabled', 'true', NOW());
 ```
 
-A provider who saved **Yes** or **No** in Preferences keeps their own choice. Saving the
-Preferences page without touching the workspace setting does not save a choice, so the clinic
-default keeps applying.
+The setting in Preferences has three choices:
+
+| Choice | Effect |
+| --- | --- |
+| **Clinic default (Yes)** or **(No)** | Follows the clinic, now and after any later change. The brackets show what the clinic has set |
+| **Yes** or **No** | The provider's own choice. It holds whatever the clinic sets, also while the clinic says the same |
+
+Choosing **Clinic default** again clears the provider's own choice. The page saves this setting and
+the confirmation below it only when they were changed on that page, so an older Preferences page
+left open does not undo a newer choice.
+
+![The setting in Preferences, following the clinic](../images/schedule-workspace/16-preferences-setting.png)
 
 ## Using the workspace
 

@@ -249,10 +249,14 @@
     }
 
     // Schedule Workspace choices (#7452), resolved exactly as the schedule's routing resolves them
+    io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver scheduleWorkspaceResolver =
+            SpringUtils.getBean(io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.class);
     io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences
-            scheduleWorkspacePrefs = SpringUtils.getBean(
-            io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.class).resolve(providerNo);
-    pageContext.setAttribute("scheduleWorkspaceOpen", scheduleWorkspacePrefs.openWorkspace());
+            scheduleWorkspacePrefs = scheduleWorkspaceResolver.resolve(providerNo);
+    // The provider's own choice, or that they follow the clinic (ProviderPropertyAction.CLINIC_DEFAULT_CHOICE)
+    pageContext.setAttribute("scheduleWorkspaceChoice", !scheduleWorkspacePrefs.providerChose() ? "clinicDefault"
+            : String.valueOf(scheduleWorkspacePrefs.openWorkspace()));
+    pageContext.setAttribute("scheduleWorkspaceClinicDefault", scheduleWorkspaceResolver.clinicDefaultOpensWorkspace());
     pageContext.setAttribute("scheduleConfirmRiskyDrag", scheduleWorkspacePrefs.confirmRiskyDrag());
     // The rights the schedule's routing asks for (ViewProviderControl2Action): without either, the
     // legacy schedule opens whatever is chosen here, so the choice is not offered.
@@ -650,27 +654,31 @@
                 </div>
             </div>
 
-            <%-- Schedule Workspace (#7452). Yes/No radios post "true"/"false"; ProviderPropertyAction saves
-                 them from the full form only, and saves the workspace choice only when it differs from
-                 the value shown (schedule_open_workspace_shown), so the clinic default keeps applying
-                 to a provider who never chose. A login the workspace would refuse is not offered it; its
-                 page posts neither value, which leaves both stored choices as they are. --%>
+            <%-- Schedule Workspace (#7452). ProviderPropertyAction saves these choices from the full form
+                 only, and each only when it differs from the value shown (the *_shown fields), so an
+                 older page never undoes a choice made since. "Clinic default" clears the provider's own
+                 choice. A login the workspace would refuse is not offered it; its page posts neither
+                 value, which leaves both stored choices as they are. --%>
             <c:if test="${scheduleWorkspaceOffered}">
             <div class="pref-row">
                 <div class="pref-label" id="schedule_open_workspace-label"><fmt:message key="provider.providerpreference.label.scheduleWorkspace"/>:
                     <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleWorkspace"/></span></div>
                 <div class="pref-value" role="radiogroup" aria-labelledby="schedule_open_workspace-label">
-                    <input type="hidden" name="schedule_open_workspace_shown" value="${scheduleWorkspaceOpen}">
+                    <input type="hidden" name="schedule_open_workspace_shown" value="${scheduleWorkspaceChoice}">
+                    <label class="pref-yesno" for="schedule_open_workspace-clinic"><input type="radio" id="schedule_open_workspace-clinic"
+                           name="schedule_open_workspace" value="clinicDefault" ${scheduleWorkspaceChoice == 'clinicDefault' ? 'checked' : ''}> <fmt:message key="provider.providerpreference.echart.chartspaceLayoutClinicDefault"/>
+                        (<fmt:message key="${scheduleWorkspaceClinicDefault ? 'global.yes' : 'global.no'}"/>)</label>
                     <label class="pref-yesno" for="schedule_open_workspace-true"><input type="radio" id="schedule_open_workspace-true"
-                           name="schedule_open_workspace" value="true" ${scheduleWorkspaceOpen ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
+                           name="schedule_open_workspace" value="true" ${scheduleWorkspaceChoice == 'true' ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
                     <label class="pref-yesno" for="schedule_open_workspace-false"><input type="radio" id="schedule_open_workspace-false"
-                           name="schedule_open_workspace" value="false" ${scheduleWorkspaceOpen ? '' : 'checked'}> <fmt:message key="global.no"/></label>
+                           name="schedule_open_workspace" value="false" ${scheduleWorkspaceChoice == 'false' ? 'checked' : ''}> <fmt:message key="global.no"/></label>
                 </div>
             </div>
             <div class="pref-row">
                 <div class="pref-label" id="schedule_confirm_risky_drag-label"><fmt:message key="provider.providerpreference.label.scheduleConfirmRiskyDrag"/>:
                     <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleConfirmRiskyDrag"/></span></div>
                 <div class="pref-value" role="radiogroup" aria-labelledby="schedule_confirm_risky_drag-label">
+                    <input type="hidden" name="schedule_confirm_risky_drag_shown" value="${scheduleConfirmRiskyDrag}">
                     <label class="pref-yesno" for="schedule_confirm_risky_drag-true"><input type="radio" id="schedule_confirm_risky_drag-true"
                            name="schedule_confirm_risky_drag" value="true" ${scheduleConfirmRiskyDrag ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
                     <label class="pref-yesno" for="schedule_confirm_risky_drag-false"><input type="radio" id="schedule_confirm_risky_drag-false"

@@ -270,6 +270,7 @@ class ProviderPropertyActionFullFormUnitTest {
         request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, "true");
         request.setParameter(ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER, "false");
         request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "false");
+        request.setParameter(ProviderPropertyAction.SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER, "true");
         request.getSession().setAttribute(ScheduleViewRoute.LEGACY_CHOICE, Boolean.TRUE);
 
         save();
@@ -280,18 +281,59 @@ class ProviderPropertyActionFullFormUnitTest {
         verify(dao).saveProp("999998", UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "false");
     }
 
-    @Test
-    @DisplayName("Save leaves the clinic default in charge when the workspace choice was not changed (#7452)")
-    void shouldNotPinClinicDefault_whenScheduleWorkspaceChoiceUnchanged() {
+    @ParameterizedTest
+    @ValueSource(strings = {ProviderPropertyAction.CLINIC_DEFAULT_CHOICE, "true", "false"})
+    @DisplayName("Save leaves the workspace choice as stored when it was not changed on this page (#7452)")
+    void shouldNotSaveScheduleWorkspace_whenChoiceUnchanged(String shown) {
         request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
-        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, "false");
-        request.setParameter(ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER, "false");
-        request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "true");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, shown);
+        request.setParameter(ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER, shown);
+        request.getSession().setAttribute(ScheduleViewRoute.LEGACY_CHOICE, Boolean.TRUE);
 
         save();
 
         verify(dao, never()).saveProp(eq("999998"), eq(UserProperty.SCHEDULE_WORKSPACE_ENABLED), anyString());
-        verify(dao).saveProp("999998", UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "true");
+        assertThat(request.getSession().getAttribute(ScheduleViewRoute.LEGACY_CHOICE)).isEqualTo(Boolean.TRUE);
+    }
+
+    @Test
+    @DisplayName("No is saved for a provider on the clinic default, also when that default is No (#7452)")
+    void shouldSaveOwnNo_whenProviderLeavesTheClinicDefault() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, "false");
+        request.setParameter(ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER,
+                ProviderPropertyAction.CLINIC_DEFAULT_CHOICE);
+
+        save();
+
+        verify(dao).saveProp("999998", UserProperty.SCHEDULE_WORKSPACE_ENABLED, "false");
+    }
+
+    @Test
+    @DisplayName("Clinic default clears the provider's own choice (#7452)")
+    void shouldClearOwnChoice_whenProviderChoosesTheClinicDefault() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_WORKSPACE_ENABLED, ProviderPropertyAction.CLINIC_DEFAULT_CHOICE);
+        request.setParameter(ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER, "true");
+        request.getSession().setAttribute(ScheduleViewRoute.LEGACY_CHOICE, Boolean.TRUE);
+
+        save();
+
+        // Blank is no choice to ScheduleWorkspacePreferenceResolver.
+        verify(dao).saveProp("999998", UserProperty.SCHEDULE_WORKSPACE_ENABLED, "");
+        assertThat(request.getSession().getAttribute(ScheduleViewRoute.LEGACY_CHOICE)).isNull();
+    }
+
+    @Test
+    @DisplayName("a Preferences page drawn before confirmation was turned on elsewhere does not turn it off (#7452)")
+    void shouldKeepRiskyDragChosenElsewhere_whenUnchanged() {
+        request.setParameter(ProviderPropertyAction.FULL_FORM_PARAMETER, "1");
+        request.setParameter(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG, "false");
+        request.setParameter(ProviderPropertyAction.SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER, "false");
+
+        save();
+
+        verify(dao, never()).saveProp(eq("999998"), eq(UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG), anyString());
     }
 
     @ParameterizedTest
@@ -321,27 +363,30 @@ class ProviderPropertyActionFullFormUnitTest {
     }
 
     @Test
-    @DisplayName("the Preferences page posts both Schedule Workspace radios and the shown value inside the form")
+    @DisplayName("the Preferences page posts both Schedule Workspace choices and their shown values inside the form")
     void shouldPostScheduleWorkspaceFields_fromFullPreferencesForm() throws Exception {
         String page = Files.readString(Path.of("src/main/webapp/WEB-INF/jsp/provider/providerpreference.jsp"),
                 StandardCharsets.UTF_8);
         int form = page.indexOf("<form name=\"UPDATEPRE\"");
         List<Map<String, String>> inputs = inputs(page.substring(form, page.indexOf("</form>", form)));
 
-        for (String name : List.of(UserProperty.SCHEDULE_WORKSPACE_ENABLED, UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG)) {
-            assertThat(inputs).filteredOn(input -> name.equals(input.get("name")))
-                    .extracting(input -> input.get("type") + "=" + input.get("value"))
-                    .containsExactlyInAnyOrder("radio=true", "radio=false");
-        }
-        // The shown value carries the choice the radios were drawn from, so an unchanged form never
-        // stores the clinic default as the provider's own choice.
-        assertThat(inputs).filteredOn(input ->
-                        ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER.equals(input.get("name")))
-                .singleElement()
-                .satisfies(shown -> {
-                    assertThat(shown.get("type")).isEqualTo("hidden");
-                    assertThat(shown.get("value")).isEqualTo("${scheduleWorkspaceOpen}");
-                });
+        assertThat(posted(inputs, UserProperty.SCHEDULE_WORKSPACE_ENABLED)).containsExactlyInAnyOrder(
+                "radio=" + ProviderPropertyAction.CLINIC_DEFAULT_CHOICE, "radio=true", "radio=false");
+        assertThat(posted(inputs, UserProperty.SCHEDULE_CONFIRM_RISKY_DRAG))
+                .containsExactlyInAnyOrder("radio=true", "radio=false");
+        // The shown values carry the choices the radios were drawn from, so an unchanged form stores
+        // neither an older choice over a newer one nor the clinic default as the provider's own.
+        assertThat(posted(inputs, ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER))
+                .containsExactly("hidden=${scheduleWorkspaceChoice}");
+        assertThat(posted(inputs, ProviderPropertyAction.SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER))
+                .containsExactly("hidden=${scheduleConfirmRiskyDrag}");
+        assertThat(page).contains("? \"" + ProviderPropertyAction.CLINIC_DEFAULT_CHOICE + "\"");
+    }
+
+    /** What the inputs of one name post, as {@code type=value}. */
+    private static List<String> posted(List<Map<String, String>> inputs, String name) {
+        return inputs.stream().filter(input -> name.equals(input.get("name")))
+                .map(input -> input.get("type") + "=" + input.get("value")).toList();
     }
 
     /** The attributes of every {@code <input>} tag of a JSP fragment, whatever their order. */
