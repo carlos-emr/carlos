@@ -121,6 +121,7 @@ export class FormView {
     /** Selectors of what the package leaves out on paper. */
     #paperless = [];
     #stale = new Set();
+    #replaced = new Map();
 
     constructor(data, model, main) {
         this.data = data;
@@ -169,6 +170,7 @@ export class FormView {
         this.sheet.classList.add('nf-print-' + (sheetOptions.print?.pages ?? 'all'));
         main.replaceChildren(this.header, this.notices, this.problems,
             this.paperNote = el('p', {class: 'nf-print-note'}), this.sheet, this.live);
+        new ResizeObserver(() => this.#keepBelowHeader()).observe(this.header);
         for (const cell of this.model.everyCell()) if (!this.model.gate(cell).shown) this.#hiddenAtOpening.add(cell);
         this.model.subscribe(turn => this.#follow(turn));
         this.pages.start();
@@ -193,10 +195,10 @@ export class FormView {
 
     wording(message, place) { return wording(message, json => this.textAt(json, place)); }
 
-    /** A value of the package as people read it. What a failed or refused read would have given is said, never left empty or zero. */
+    /** A value of the package as people read it. What cannot be read, in the chart or in the record, is said, never left empty or zero. */
     textAt(json, place) {
-        const lack = this.model.lack(json, place);
-        if (lack === 'unavailable') return say('value.unavailable');
+        const lack = this.model.lackOfResult(json, place);
+        if (lack === 'unavailable' || lack === 'unreadable') return say('value.unavailable');
         const text = show(this.model.value(json, place));
         return lack === null ? text : text ? say('value.stale', {value: text}) : say('answer.notCalculated');
     }
@@ -217,6 +219,7 @@ export class FormView {
             if (this.#growing.size) for (const {main} of this.controlsOf(cell)) this.#toGrow.add(main);
         }
         this.#tellStale(cells);
+        this.#tellReplaced(cells);
         this.#isMoved ||= [...cells].some(cell => this.#hiddenNow.has(cell));
         this.#plan();
         this.onChange?.();
@@ -231,7 +234,24 @@ export class FormView {
             if (isStale) this.#stale.add(cell);
             else this.#stale.delete(cell);
         }
-        if (fresh.length) this.announce(fresh.map(cell => this.nameOf(cell) + ': ' + staleText(cell).join('. ')).join(' '));
+        if (fresh.length) this.announce(fresh.map(cell => this.nameOf(cell) + ': ' + staleText(this.model, cell).join('. ')).join(' '));
+    }
+
+    replacedText({replaced}) { return say('answer.replaced', {value: replaced}); }
+
+    /** The same for a typed value that a result has replaced. When its place is not on the screen, a notice says it. */
+    #tellReplaced(cells) {
+        const fresh = [];
+        for (const cell of cells) {
+            if (cell.replaced !== null && this.#replaced.get(cell) !== cell.replaced) fresh.push(cell);
+            if (cell.replaced === null) this.#replaced.delete(cell);
+            else this.#replaced.set(cell, cell.replaced);
+        }
+        const text = cell => this.nameOf(cell) + ': ' + (answerText(cell, cell.answer) || say('answer.none')) + ' (' + this.replacedText(cell) + ')';
+        if (fresh.length) this.announce(fresh.map(text).join(' '));
+        const isAway = cell => !this.controlsOf(cell).some(({root}) => root.getClientRects().length > 0);
+        if (fresh.some(isAway)) this.notice('replaced', {severity: 'warning', text: [...this.#replaced.keys()].filter(isAway).map(text).join(' ')});
+        else if (!this.#replaced.size) this.notice('replaced');
     }
 
     /** Work that measures the page is done once, after everything that belongs to one edit. */
@@ -359,9 +379,11 @@ export class FormView {
     drawButton(node, place) {
         const {command, label, items, key, enabledWhen, appearance = 'button'} = node;
         if (!['button', 'link', 'plain'].includes(appearance)) throw new Error('Unknown appearance ' + appearance);
-        const button = el('button', {type: 'button', accesskey: key});
+        const isText = this.commands.leadsNowhere(command);
+        const button = isText ? el('span') : el('button', {type: 'button', accesskey: key});
         const name = typeof command === 'string' ? command : command.name;
-        if (appearance !== 'button') button.classList.add('nf-as-' + appearance);
+        if (isText) button.classList.add('nf-no-link');
+        else if (appearance !== 'button') button.classList.add('nf-as-' + appearance);
         else if (this.look === 'carlos') button.classList.add('btn', 'btn-sm', name === 'save' || name === 'saveExit' ? 'btn-primary' : /^row[A-Z]/.test(name) ? 'btn-outline-secondary' : 'btn-secondary');
         dress(button, node);
         const words = document.createTextNode('');
@@ -374,6 +396,7 @@ export class FormView {
         else if (standard && !button.textContent.trim()) button.setAttribute('aria-label', standard);
         if (words.data || label !== undefined) button.append(words);
         this.#shape(button, {when: node.when}, place);
+        if (isText) return button;
         const offer = this.commands.offer(command, place);
         this.hide(button, 'offer', !offer.isOffered);
         this.watch(new Set([...offer.keys, ...enabledWhen === undefined ? [] : expression(enabledWhen).keys]),
@@ -545,6 +568,12 @@ export class FormView {
     #makeButton(element, command, place) {
         const offer = this.commands.offer(command, place);
         if (!offer.isOffered) return;
+        if (this.commands.leadsNowhere(command)) {
+            // The package can call the element a button itself, and dress it as a link.
+            for (const name of ['role', 'tabindex']) element.removeAttribute(name);
+            element.classList.add('nf-no-link');
+            return;
+        }
         element.setAttribute('role', 'button');
         element.tabIndex = 0;
         element.classList.add('nf-pressable');
@@ -619,7 +648,7 @@ export class FormView {
 
     /** A question with its answer, for a list, and with what the clinician has to know about the answer. */
     sentenceOf(cell) {
-        const state = this.model.resultState(cell) === 'stale' ? staleText(cell)[0] : this.model.isSuggested(cell) ? say('answer.suggested') : '';
+        const state = this.model.resultState(cell) === 'stale' ? staleText(this.model, cell)[0] : this.model.isSuggested(cell) ? say('answer.suggested') : '';
         return this.nameOf(cell) + ': ' + (answerText(cell, cell.answer) || say('answer.none')) + (state && ' (' + state + ')');
     }
 
@@ -710,14 +739,15 @@ export class FormView {
     }
 
     /** Text of a finding of the model for people. */
-    textOf({kind, message, text, params, row, cells, submission}) {
+    textOf({kind, message, text, params, row, cells, submission, reason}) {
         if (kind === 'invalid') return text;
         if (message !== undefined) return this.wording(message, {row: row ?? cells[0]?.row, submission});
         if (kind === 'stale') return say(isRecorded(cells[0].answer) ? 'problem.stale' : 'problem.uncalculated',
             {question: this.nameOf(cells[0]), value: answerText(cells[0], cells[0].answer)});
         if (kind === 'unknown' || kind === 'unchecked') {
             const names = [...new Set(cells.map(cell => this.nameOf(cell)))].join(', ');
-            return names ? say('problem.' + kind, {question: names}) : say('problem.uncheckedForm');
+            const why = reason === 'unreadable' ? 'Unreadable' : '';
+            return names ? say('problem.' + kind + why, {question: names}) : say('problem.uncheckedForm' + why);
         }
         return say('problem.' + kind, params);
     }
@@ -818,6 +848,9 @@ export class FormView {
         this.state.classList.toggle('nf-urgent', isUrgent === true);
     }
 
+    /** Scrolls to a message, and to its first line when it is long: the nearest edge would be the last one. */
+    reveal(message) { message.scrollIntoView({block: message.offsetHeight > innerHeight / 2 ? 'start' : 'nearest'}); }
+
     /**
      * Shows a notice above the form, in the place of an earlier one with the same id.
      *
@@ -828,11 +861,16 @@ export class FormView {
         const old = this.notices.querySelector('[data-notice="' + CSS.escape(id) + '"]');
         if (text === undefined) return old?.remove();
         const buttons = [...actions, ...canClose ? [{label: say('dialog.close')}] : []].map(({label, run}) =>
-            el('button', {type: 'button', class: 'btn btn-sm btn-outline-dark', text: label, on: {click: async event => {
-                event.currentTarget.disabled = true;
-                const {currentTarget} = event;
-                if (await run?.() === false) currentTarget.disabled = false;
-                else notice.remove();
+            el('button', {type: 'button', class: 'btn btn-sm btn-outline-dark', text: label, on: {click: async ({currentTarget}) => {
+                currentTarget.disabled = true;
+                let isDone = false;
+                try {
+                    isDone = await run?.() !== false;
+                } catch (error) {
+                    this.commands.session.fail(error);
+                }
+                if (isDone) notice.remove();
+                else currentTarget.disabled = false;
             }}}));
         const colour = {info: 'info', success: 'success', warning: 'warning', error: 'danger'}[severity];
         const notice = el('div', {class: 'nf-notice alert alert-' + colour, 'data-notice': id, role: severity === 'error' ? 'alert' : 'status'},
@@ -841,7 +879,7 @@ export class FormView {
         if (old) old.replaceWith(notice);
         else this.notices.append(notice);
         // The button that was pressed can be far below.
-        if (severity === 'error') notice.scrollIntoView({block: 'nearest'});
+        if (severity === 'error') this.reveal(notice);
         return notice;
     }
 
@@ -857,7 +895,7 @@ export class FormView {
             ...actions.map(({label, run}) => el('button', {type: 'button', class: 'btn btn-sm btn-outline-secondary', text: label, on: {click: run}})));
         this.problems.hidden = false;
         this.problems.focus({preventScroll: true});
-        this.problems.scrollIntoView({block: 'nearest'});
+        this.reveal(this.problems);
     }
 
     /** The controls that show the answer. Of single option buttons only the button of the answer does. */
@@ -934,6 +972,18 @@ export class FormView {
         groups.forEach((elements, index) => { if (heights[index] > 0) elements.forEach(element => element.style.setProperty('height', heights[index] + 'px')); });
     }
 
+    /**
+     * The title and the state of the form stay at the top while the page scrolls. Whatever the page scrolls to, by itself or
+     * with the Tab key, has to end below them. In a small window or with large text they would take too much of the page.
+     */
+    #keepBelowHeader() {
+        const {header} = this;
+        const height = Math.ceil(header.getBoundingClientRect().height);
+        const isTall = height > innerHeight / 4;
+        header.classList.toggle('nf-tall', isTall);
+        document.documentElement.style.setProperty('scroll-padding-top', (isTall ? 0 : height) + 4 + 'px');
+    }
+
     remeasure() {
         this.#isResized = true;
         this.#plan();
@@ -955,7 +1005,10 @@ export class FormView {
             cells.forEach(cell => this.#showError(cell));
         });
         for (const type of ['pointerup', 'pointercancel', 'dragend', 'blur']) addEventListener(type, event => { if (type !== 'blur' || event.target === window) release(); }, true);
-        addEventListener('resize', () => this.remeasure());
+        addEventListener('resize', () => {
+            this.remeasure();
+            this.#keepBelowHeader();
+        });
         // Images and fonts change heights after the first drawing.
         addEventListener('load', () => this.remeasure());
         addEventListener('beforeprint', () => this.#preparePrint());

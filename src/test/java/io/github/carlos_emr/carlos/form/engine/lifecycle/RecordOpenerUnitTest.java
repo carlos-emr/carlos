@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.ChartChange;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
@@ -62,7 +63,7 @@ class RecordOpenerUnitTest {
                 "parameters": {"asked": {"type": "text", "maxLength": 10}}},
              "behaviour": {
                "prefill": [
-                 {"item": "name", "value": {"fact": "patient.name"}},
+                 {"item": "name", "value": {"fact": "patient.name"}, "overflow": "cut"},
                  {"item": "clinician", "value": {"result": "orderer", "field": "text"}, "missing": "FAKE choose the clinician."},
                  {"item": "phone", "value": {"fact": "patient.phone"}}, {"item": "clinic", "value": {"fact": "clinic.name"}, "overflow": "ellipsis"},
                  {"item": "asked", "value": {"parameter": "asked"}},
@@ -75,24 +76,26 @@ class RecordOpenerUnitTest {
                "lifecycle": {"autosave": {"mode": "draft"}}},
              "reports": {"reports": {"print": {}}}}
             """;
+    private static final String LIVE_NAME = "\"live\": [{\"item\": \"name\", \"value\": {\"fact\": \"patient.name\"}}],";
     private final FakeClinic site = new FakeClinic();
     private FakeClinic.FakeOperation orderer;
+    private FormPlan first;
 
     private FormPlan install(String capture, String extra) {
-        return site.install(PlanReader.of(TEMPLATE.replace("CAPTURE", capture).replace("EXTRA", extra), "c".repeat(64)));
+        return site.install(TEMPLATE.replace("CAPTURE", capture).replace("EXTRA", extra));
     }
 
     @BeforeEach
     void prepare() {
-        install("snapshot", "");
-        site.facts.put("patient.name", "FAKE-Smith");
-        site.facts.put("chart.weight", new BigDecimal("80"));
-        site.facts.put("chart.hint", "FAKE hint");
         // As the host's operation for a new order: it never answers for a record that exists.
         orderer = site.reads("fake.orderer@1", (context, _) -> {
             if (context.record() != null) throw new OperationFailure("FAKE only for a new order");
             return one("text", "FAKE Dr " + context.user().getLoggedInProviderNo());
-        }, Map.of());
+        }, Map.of()).gives(Map.of("text", ValueType.TEXT));
+        first = install("snapshot", "");
+        site.facts.put("patient.name", "FAKE-Smith");
+        site.facts.put("chart.weight", new BigDecimal("80"));
+        site.facts.put("chart.hint", "FAKE hint");
     }
 
     private OpenedForm open(OpenRequest request) throws FormRefusal {
@@ -153,14 +156,14 @@ class RecordOpenerUnitTest {
     /** Height is on the first page and its weight on the second: 80 / (2 * 2) = 20, and 100 / (2 * 2) = 25. */
     @Test
     void shouldSaveAResult_togetherWithThePrefilledAnswerBehindIt() throws FormRefusal {
-        FormPlan plan = site.install(PlanReader.of("""
+        FormPlan plan = site.install("""
                 {"id": "fake-order", "pages": [
                    {"items": [{"id": "height", "type": "decimal", "text": "FAKE height"}, {"id": "index", "type": "decimal", "text": "FAKE index"},
                               {"id": "note", "type": "text", "text": "FAKE note"}]},
                    {"items": [{"id": "weight", "type": "decimal", "text": "FAKE weight"}]}],
                  "behaviour": {"prefill": [{"item": "weight", "value": {"fact": "chart.weight"}, "record": "page"}],
                    "calculations": [{"item": "index", "value": {"div": [{"item": "weight"}, {"mul": [{"item": "height"}, {"item": "height"}]}]}}]}}
-                """, "f".repeat(64)));
+                """);
         site.existing(plan, values("height", "2", "index", "20"), Map.of());
         site.facts.put("chart.weight", new BigDecimal("100"));
 
@@ -269,7 +272,7 @@ class RecordOpenerUnitTest {
 
     @Test
     void shouldShowTheChartValue_ofALiveQuestion() throws FormRefusal {
-        FormPlan plan = install("snapshot", "\"live\": {\"name\": {\"fact\": \"patient.name\"}},");
+        FormPlan plan = install("snapshot", LIVE_NAME);
         site.existing(plan, values("name", "FAKE-Old", "note", "FAKE"), Map.of());
 
         OpenedForm opened = site.open(FORM, "1");
@@ -277,8 +280,8 @@ class RecordOpenerUnitTest {
         assertThat(site.save(edit(opened.token()).set("note", "FAKE new")).record().answers().values()).containsEntry("name", Answer.of("FAKE-Smith"));
 
         site.facts.remove("patient.name");
-        assertThat(site.open(FORM, "1").initial()).containsEntry("name", Answer.NULL);
-        assertThat(open(new OpenRequest(FORM, FakeClinic.PATIENT, "1", null, null, null, null, Map.of(), true)).initial()).isEmpty();
+        assertThat(site.open(FORM, "2").initial()).containsEntry("name", Answer.NULL);
+        assertThat(open(new OpenRequest(FORM, FakeClinic.PATIENT, "2", null, null, null, null, Map.of(), true)).initial()).isEmpty();
     }
 
     @Test
@@ -333,8 +336,8 @@ class RecordOpenerUnitTest {
     /** Nobody can shorten an answer that nobody can edit, so it must not stop the save. */
     @Test
     void shouldShortenALiveAnswer_thatTheClinicianCannotEdit() throws FormRefusal {
-        FormPlan plan = site.install(PlanReader.of(TEMPLATE.replace("CAPTURE", "snapshot").replace("EXTRA", "\"live\": {\"name\": {\"fact\": \"patient.name\"}},")
-                .replace("\"FAKE name\", ", "\"FAKE name\", \"maxLength\": 6, "), "c".repeat(64)));
+        FormPlan plan = site.install(TEMPLATE.replace("CAPTURE", "snapshot").replace("EXTRA", LIVE_NAME)
+                .replace("\"FAKE name\", ", "\"FAKE name\", \"maxLength\": 6, "));
         site.existing(plan, values("name", "FAKE-O"), Map.of());
 
         OpenedForm opened = site.open(FORM, "1");
@@ -361,19 +364,20 @@ class RecordOpenerUnitTest {
     void shouldOpenWithItsOwnRelease_afterANewerOneWasInstalled() throws FormRefusal {
         site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE"));
         String open = site.open(FORM, "1").token();
-        FormPlan later = site.install(PlanReader.of(TEMPLATE.replace("CAPTURE", "snapshot").replace("EXTRA", "").replace("FAKE remark", "FAKE later remark"), "d".repeat(64)));
+        FormPlan later = site.install(TEMPLATE.replace("CAPTURE", "snapshot").replace("EXTRA", "").replace("FAKE remark", "FAKE later remark"));
 
-        assertThat(site.open(FORM, "1").plan().manifest()).isEqualTo("c".repeat(64));
+        assertThat(later.manifest()).isNotEqualTo(first.manifest());
+        assertThat(site.open(FORM, "1").plan().manifest()).isEqualTo(first.manifest());
         assertThat(site.open(FORM, "new").plan()).isSameAs(later);
         // The open editor goes on with the release that the clinician sees.
-        assertThat(site.save(edit(open).set("note", "FAKE more")).record().manifest()).isEqualTo("c".repeat(64));
+        assertThat(site.save(edit(open).set("note", "FAKE more")).record().manifest()).isEqualTo(first.manifest());
     }
 
     @Test
     void shouldOnlyRead_whenTheReleaseHasAProblem() throws FormRefusal {
         site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE"));
         String before = site.open(FORM, "1").token();
-        site.forms.releaseProblems.put("c".repeat(64), HandlerProblem.of(HandlerState.REVOKED, FORM, "FAKE", "FAKE reason"));
+        site.forms.releaseProblems.put(first.manifest(), HandlerProblem.of(HandlerState.REVOKED, FORM, "FAKE", "FAKE reason"));
 
         OpenedForm opened = site.open(FORM, "1");
 
@@ -404,11 +408,12 @@ class RecordOpenerUnitTest {
 
     @Test
     void shouldExplain_whenTheReleaseIsNotInstalled() {
-        site.existing(PlanReader.of(TEMPLATE.replace("CAPTURE", "snapshot").replace("EXTRA", ""), "e".repeat(64)), values("note", "FAKE"), Map.of());
+        FormPlan missing = site.compile(TEMPLATE.replace("CAPTURE", "snapshot").replace("EXTRA", "").replace("FAKE remark", "FAKE remark of another release"));
+        site.existing(missing, values("note", "FAKE"), Map.of());
 
         assertThatThrownBy(() -> site.open(FORM, "1")).isInstanceOfSatisfying(FormRefusal.class, refusal -> {
             assertThat(refusal.code()).isEqualTo(Code.UNAVAILABLE);
-            assertThat(refusal.getMessage()).contains("version").doesNotContain("eeee");
+            assertThat(refusal.getMessage()).contains("version").doesNotContain(missing.manifest().substring(0, 8));
         });
     }
 

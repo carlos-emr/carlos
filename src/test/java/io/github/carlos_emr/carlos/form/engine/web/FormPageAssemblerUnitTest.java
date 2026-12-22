@@ -53,6 +53,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
@@ -81,7 +82,7 @@ class FormPageAssemblerUnitTest {
         return new OpenedForm(plan, "visit", "second", WebFixture.PATIENT, record, Map.of("note", Answer.BLANK), Map.of("note", "second"),
                 List.of(new OpenedForm.Outdated("size", null), new OpenedForm.Outdated("itemName", "2")), Set.of("size"), token, token == null ? "reading" : null, values, results, Map.of("reason", "a+b"), links,
                 List.of(new OpenedForm.ChartChange("note", "Note", "old", "new", Answer.of("new code"))), List.of(new OpenedForm.Notice("info", "FAKE notice")), draft,
-                LocalDate.of(2026, 1, 31), WebFixture.ZONE, language);
+                LocalDate.of(2026, 1, 31), WebFixture.NOW, WebFixture.ZONE, language);
     }
 
     @Test
@@ -95,6 +96,7 @@ class FormPageAssemblerUnitTest {
         assertThat(data.get("editor")).isEqualTo(WebFixture.json("{'token':'tok','readingToken':null}"));
         assertThat(data.get("urls")).isEqualTo(WebFixture.json("{'save':'/carlos/form/nativeSave?form=fake-visit&demographic_no=12',"
                 + "'draft':'/carlos/form/nativeDraft?form=fake-visit&demographic_no=12','invoke':'/carlos/form/nativeInvoke?form=fake-visit&demographic_no=12',"
+                + "'window':'/carlos/form/nativeWindow?form=fake-visit&demographic_no=12',"
                 + "'report':'/carlos/form/nativeReport?form=fake-visit&demographic_no=12','asset':'/carlos/form/nativeAsset?manifest=" + WebFixture.MANIFEST + "&path=',"
                 + "'history':'/carlos/form/nativeHistory?form=fake-visit&demographic_no=12','form':'/carlos/form/native?form=fake-visit&demographic_no=12',"
                 + "'latest':'/carlos/form/native?form=fake-visit&demographic_no=12&formId=latest','export':null}"));
@@ -117,7 +119,7 @@ class FormPageAssemblerUnitTest {
         assertThat(data.get("undisplayed")).isEqualTo(WebFixture.json("[]"));
         assertThat(data.get("notices")).isEqualTo(WebFixture.json("[{'severity':'info','text':'FAKE notice','url':null}]"));
         assertThat(data.get("draft").isNull()).isTrue();
-        assertThat(data.get("clinic")).isEqualTo(WebFixture.json("{'today':'2026-01-31','timeZone':'America/Toronto'}"));
+        assertThat(data.get("clinic")).isEqualTo(WebFixture.json("{'today':'2026-01-31','now':'2026-01-31T14:30:00Z','timeZone':'America/Toronto'}"));
         assertThat(data.get("chart")).isEqualTo(WebFixture.json("{'demographicNo':'12'}"));
         assertThat(data.get("contract").intValue()).isEqualTo(1);
         assertThat(data.get("view").textValue()).isEqualTo("edit");
@@ -169,7 +171,7 @@ class FormPageAssemblerUnitTest {
         var record = WebFixture.record(new RecordRef("fake-visit", 41), answers, List.of(new StoredRecord.Undisplayed("c", ALL_HOSTILE, ALL_HOSTILE)), true);
         var page = new OpenedForm(plan, ALL_HOSTILE, null, 12, record, Map.of(), Map.of(), List.of(), Set.of(), "t", null, Map.of("fake.name", ALL_HOSTILE), Map.of(), Map.of("reason", ALL_HOSTILE), Map.of(),
                 List.of(new OpenedForm.ChartChange("note", ALL_HOSTILE, ALL_HOSTILE, ALL_HOSTILE, Answer.of(ALL_HOSTILE))), List.of(new OpenedForm.Notice("info", ALL_HOSTILE)), null,
-                LocalDate.of(2026, 1, 31), WebFixture.ZONE, "en");
+                LocalDate.of(2026, 1, 31), WebFixture.NOW, WebFixture.ZONE, "en");
 
         String script = pages.page(page, "/carlos", "edit").json();
 
@@ -188,6 +190,37 @@ class FormPageAssemblerUnitTest {
 
         assertThat(script).doesNotContain("<", ">", "&", "\u2028", "\u2029");
         assertThat(WebFixture.JSON.readTree(script).has(ALL_HOSTILE)).isTrue();
+    }
+
+    /** Page 1 stays open for typing while another page of the same record is shown beside it. The two windows have to be told apart. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', nullValues = "null", value = {
+            "2026-01-31T10:15:07|This window only shows the record as it was saved on 2026-01-31 10:15. Nothing can be changed here.",
+            "2009-05-04T00:00:00|This window only shows the record as it was saved on 2009-05-04. Nothing can be changed here.",
+            "null|This window only shows the saved record. Nothing can be changed here."})
+    void shouldSayWhichSaveIsShown_inAWindowOnlyForReading(LocalDateTime edited, String sentence) {
+        StoredRecord record = savedAt(edited);
+
+        assertThat(pages.data(opened(plan, record, null, Map.of(), null, "en"), "/carlos", "history").get("notices")).isEqualTo(WebFixture.JSON.createArrayNode()
+                .add(WebFixture.JSON.createObjectNode().put("severity", "info").put("text", sentence).putNull("url"))
+                .add(WebFixture.json("{'severity':'info','text':'FAKE notice','url':null}")));
+        for (String view : List.of("edit", "print")) {
+            assertThat(pages.data(opened(plan, record, null, Map.of(), null, "en"), "/carlos", view).get("notices")).hasSize(1);
+        }
+    }
+
+    private static StoredRecord savedAt(LocalDateTime edited) {
+        StoredRecord record = WebFixture.record(WebFixture.plan(), new Answers(Map.of(), Map.of()));
+        return new StoredRecord(record.ref(), record.demographicNo(), record.author(), record.created(), edited, record.manifest(), record.origin(), record.answers(),
+                record.undisplayed(), record.fingerprint(), record.latest(), record.readOnly(), record.complete(), record.beginning());
+    }
+
+    @Test
+    void shouldMarkTheAddress_thatNamesTheOpenRecord() {
+        JsonNode links = pages.data(opened(plan, null, "t", Map.of("view", "/form/native?form=fake-visit&view=history", "site", "https://example.org/"), null, "en"),
+                "/carlos", "edit").get("links");
+
+        assertThat(links).isEqualTo(WebFixture.json("{'view':{'url':'/carlos/form/native?form=fake-visit&view=history','record':true},'site':{'url':'https://example.org/'}}"));
     }
 
     @ParameterizedTest

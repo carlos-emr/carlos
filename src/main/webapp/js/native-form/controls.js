@@ -74,11 +74,12 @@ function numberAnswer(question, text) {
     const number = parseDecimal(given);
     if (accept === 'text') return answer(text);
     if (number === null) return invalid(text, say('problem.number'));
-    const [, whole, fraction = ''] = /^[+-]?0*(\d*)(?:\.(\d*))?$/.exec(given) ?? [null, '', ''];
+    const [, digits = '', fraction = ''] = /^[+-]?(\d*)(?:\.(\d*))?$/.exec(given) ?? [];
+    const whole = digits.replace(/^0+/, '');
     const against = limit => compareDecimals(number, parseDecimal(String(limit)));
     const problem = signed === false && against(0) < 0 ? say('problem.negative')
         : whole.length > integerDigits ? say('problem.whole', {whole: integerDigits})
-        : fraction.length > fractionDigits ? say('problem.fraction', {fraction: fractionDigits})
+        : fraction.length > fractionDigits ? fractionDigits === 0 ? say('problem.integer') : say('problem.fraction', {fraction: fractionDigits})
         : min !== undefined && exclusiveMin && against(min) <= 0 ? say('problem.above', {min})
         : min !== undefined && against(min) < 0 ? say('problem.minimum', {min})
         : max !== undefined && against(max) > 0 ? say('problem.maximum', {max}) : null;
@@ -122,7 +123,10 @@ export function answerText({question}, given) {
 }
 
 /** What to say about a result that could not be calculated: [short, reason]. */
-export const staleText = cell => (key => [say(key), say(key + 'Hint')])(isRecorded(cell.answer) ? 'answer.notRecalculated' : 'answer.notCalculated');
+export function staleText(model, cell) {
+    const key = isRecorded(cell.answer) ? 'answer.notRecalculated' : 'answer.notCalculated';
+    return [say(key), say(key + (model.reasonOf(cell) === 'unreadable' ? 'Unreadable' : 'Hint'))];
+}
 
 /**
  * One place where a question is shown. A field and its mirrors show the same cell of the model; the view updates all of
@@ -277,8 +281,10 @@ export class Control {
         return input;
     }
 
-    /** Opens the date picker for this question. */
-    async openPicker(at = this.main) {
+    /** Opens the calendar. Nobody waits for it, so what goes wrong in it is said here. */
+    openPicker(at) { this.#pick(at).catch(error => this.view.commands.session.fail(error)); }
+
+    async #pick(at = this.main) {
         const {cell, view} = this;
         if (this.main.disabled || this.isLocked) return;
         const {minYear, maxYear} = cell.question.control.date ?? {};
@@ -350,7 +356,7 @@ export class Control {
         }
         const canEdit = !this.isLocked && this.gate.enabled;
         // The same remark is not drawn again: its button may have the focus, or be pressed right now.
-        const content = [(isForeign || this.kind === 'hidden') && text, isKept, state, isSuggested, isRecorded(cell.answer), canEdit].join('|');
+        const content = [(isForeign || this.kind === 'hidden') && text, isKept, state, isSuggested, isRecorded(cell.answer), state === 'stale' && view.model.reasonOf(cell), cell.replaced, canEdit].join('|');
         if (this.#note?.dataset.content === content) return;
         this.#note ??= el('span', {class: 'nf-own nf-remark', id: freeId('nf-remark')});
         this.#note.dataset.content = content;
@@ -367,13 +373,14 @@ export class Control {
                 this.#confirm();
                 this.main.focus();
             }, say('answer.option', {question: view.nameOf(cell), option: say('answer.confirm')}))]
+            : state === 'replaced' ? [view.replacedText(cell)]
             : [say('answer.manual'), ...act(say('answer.recalculate'), () => view.model.calculate([cell.id]))]);
         if (!this.#note.isConnected && this.root.parentNode) (this.root.closest('label') ?? this.root).after(this.#note);
     }
 
     /** Short words beside the value; the reason is a tooltip and part of what a screen reader says. */
     #staleWords() {
-        const [text, hint] = staleText(this.cell);
+        const [text, hint] = staleText(this.view.model, this.cell);
         return [icon('triangle-exclamation'), el('span', {text: ' ' + text, title: hint}), el('span', {class: 'visually-hidden', text: '. ' + hint})];
     }
 

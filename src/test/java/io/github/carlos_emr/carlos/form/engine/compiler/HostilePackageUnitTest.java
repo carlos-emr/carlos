@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 @Tag("unit")
@@ -243,18 +244,20 @@ class HostilePackageUnitTest {
         assertThat(refusal().toString()).isEqualTo("UNREADABLE assets/grid.png: cannot be read as a picture");
     }
 
-    @Test
-    @DisplayName("should refuse a small picture that declares an enormous size")
-    void shouldRefuse_forEnormousPicture() {
+    /** A picture above the limit could be installed but not printed when the two limits are different. */
+    @ParameterizedTest
+    @CsvSource({"65535, 65535, true", "8000, 4251, true", "8000, 4250, false"})
+    @DisplayName("should refuse a small picture that declares more pixels than the paper takes")
+    void shouldRefuse_forEnormousPicture(int width, int height, boolean refused) {
         byte[] picture = png(4, 4);
         // Width and height follow the signature, the length and the name of the first chunk.
-        byte[] size = {0, 0, (byte) 0xff, (byte) 0xff, 0, 0, (byte) 0xff, (byte) 0xff};
-        System.arraycopy(size, 0, picture, 16, size.length);
+        java.nio.ByteBuffer.wrap(picture).putInt(16, width).putInt(20, height);
         var checksum = new java.util.zip.CRC32();
         checksum.update(picture, 12, 17);
-        for (int i = 0; i < 4; i++) picture[29 + i] = (byte) (checksum.getValue() >>> 24 - 8 * i);
+        java.nio.ByteBuffer.wrap(picture).putInt(29, (int) checksum.getValue());
         shapes().file("assets/grid.png", picture).write(directory);
-        assertThat(refusal().toString()).isEqualTo("LIMIT assets/grid.png: has more than 50 million pixels");
+        if (refused) assertThat(refusal().toString()).isEqualTo("LIMIT assets/grid.png: has more than 34 million pixels");
+        else assertThatCode(this::compile).doesNotThrowAnyException();
     }
 
     private static byte[] png(int width, int height) {

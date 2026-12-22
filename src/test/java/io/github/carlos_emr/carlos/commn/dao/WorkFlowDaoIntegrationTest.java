@@ -24,6 +24,9 @@ package io.github.carlos_emr.carlos.commn.dao;
 import io.github.carlos_emr.carlos.commn.dao.utils.EntityDataGenerator;
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
 import io.github.carlos_emr.carlos.test.base.CarlosTestBase;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
+import jakarta.persistence.PersistenceContext;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
@@ -54,6 +57,9 @@ public class WorkFlowDaoIntegrationTest extends CarlosTestBase {
     @Autowired
     private WorkFlowDao dao;
 
+    @PersistenceContext(unitName = "entityManagerFactory")
+    private EntityManager entityManager;
+
     @Nested
     @DisplayName("CRUD operations")
     class CrudOperations {
@@ -67,6 +73,35 @@ public class WorkFlowDaoIntegrationTest extends CarlosTestBase {
             dao.persist(entity);
 
             assertThat(entity.getId()).isPositive();
+        }
+    }
+
+    @Nested
+    @DisplayName("Locked reads")
+    class LockedReads {
+
+        @Test
+        @Tag("read")
+        @DisplayName("should give the stored state, and not the one that this transaction read before")
+        void shouldLockTheStoredWorkFlow_withItsPresentState() throws Exception {
+            WorkFlow entity = new WorkFlow();
+            EntityDataGenerator.generateTestDataForModelClass(entity);
+            entity.setCurrentState("1");
+            dao.persist(entity);
+            entityManager.flush();
+            entityManager.createNativeQuery("UPDATE workflow SET current_state = 'C' WHERE ID = ?1").setParameter(1, entity.getId()).executeUpdate();
+
+            WorkFlow locked = dao.findForUpdate(entity.getId());
+
+            assertThat(locked.getCurrentState()).isEqualTo("C");
+            assertThat(entityManager.getLockMode(locked)).isEqualTo(LockModeType.PESSIMISTIC_WRITE);
+        }
+
+        @Test
+        @Tag("read")
+        @DisplayName("should give nothing for a workflow that does not exist")
+        void shouldGiveNothing_forAnUnknownWorkFlow() {
+            assertThat(dao.findForUpdate(987654321)).isNull();
         }
     }
 

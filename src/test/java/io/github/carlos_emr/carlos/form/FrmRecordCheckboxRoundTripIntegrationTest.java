@@ -38,7 +38,6 @@ import javax.sql.DataSource;
 
 import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.DemographicExtDao;
-import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.managers.DemographicManager;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -98,8 +97,8 @@ class FrmRecordCheckboxRoundTripIntegrationTest {
 
         spring = mockStatic(SpringUtils.class);
         spring.when(() -> SpringUtils.getBean(DataSource.class)).thenReturn(source);
-        var records = mock(RecordDirectory.class);
-        spring.when(() -> SpringUtils.getBean(RecordDirectory.class)).thenReturn(records);
+        var originals = mock(OriginalFormTable.class);
+        spring.when(() -> SpringUtils.getBean(OriginalFormTable.class)).thenReturn(originals);
         // FrmRecord's constructor looks both up; saving and reopening a form uses neither.
         var demographicManager = mock(DemographicManager.class);
         var demographicExtDao = mock(DemographicExtDao.class);

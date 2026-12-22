@@ -25,6 +25,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.value
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Code;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
@@ -59,14 +60,14 @@ class RecordChoiceUnitTest {
     private FormPlan plan;
 
     private void install(String capture) {
-        plan = site.install(PlanReader.of(TEMPLATE.replace("CAPTURE", capture), "e".repeat(64)));
+        plan = site.install(TEMPLATE.replace("CAPTURE", capture));
     }
 
     @BeforeEach
     void prepare() {
-        install("snapshot");
-        site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of());
+        site.reads("fake.rate@1", (_, _) -> one("value", new BigDecimal("2")), Map.of()).gives(Map.of("value", ValueType.DECIMAL));
         site.writes("fake.tell@1", Map.of());
+        install("snapshot");
     }
 
     private static FormRefusal refusal(org.assertj.core.api.ThrowableAssert.ThrowingCallable request) {
@@ -163,9 +164,10 @@ class RecordChoiceUnitTest {
     /** The form has its own numbers although its first records continue those of another source. */
     @Test
     void shouldFindARecordByItsNumber_whenTheFormContinuesASource() throws FormRefusal {
-        plan = site.install(PlanReader.of("""
-                {"id": "fake-choice", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}], "storage": {"source": "fakeEarlier"}}
-                """, "5".repeat(64)));
+        plan = site.install("""
+                {"id": "fake-choice", "pages": [{"items": [{"id": "note", "type": "text", "text": "FAKE note"}]}],
+                 "storage": {"backend": "continued", "source": "fakeEarlier", "record": {"id": "ID", "patient": "demographic_no"}, "fields": {"note": {"column": "note"}}}}
+                """);
         SaveOutcome saved = site.save(edit(site.open(FORM, "new").token()).set("note", "FAKE"));
         assertThat(site.open(FORM, Integer.toString(saved.record().ref().id())).record().answers()).isEqualTo(saved.record().answers());
         assertThat(site.open(FORM, "latest").record()).isNotNull();
@@ -174,9 +176,10 @@ class RecordChoiceUnitTest {
     /** One form shows the records of two sources, each with the questions that belong to it. */
     @Test
     void shouldReadARecord_withThePresentationOfItsSource() throws FormRefusal {
-        FormPlan earlier = PlanReader.of("""
-                {"id": "fake-choice", "pages": [{"items": [{"id": "old", "type": "text", "text": "FAKE old question"}]}], "storage": {"backend": "MAPPED", "source": "fakeEarlier"}}
-                """, "e".repeat(64));
+        FormPlan earlier = site.compile("""
+                {"id": "fake-choice", "pages": [{"items": [{"id": "old", "type": "text", "text": "FAKE old question"}]}], 
+                 "storage": {"backend": "mapped", "source": "fakeEarlier", "record": {"id": "ID", "patient": "demographic_no"}, "fields": {"old": {"column": "old"}}}}
+                """);
         plan = site.install(EditorAccessUnitTest.with(plan, earlier, "fakeNever"));
         site.forms.granted.put(plan.manifest(), Set.of("fakeEarlier"));
         site.forms.describe("fakeEarlier");
@@ -262,11 +265,12 @@ class RecordChoiceUnitTest {
     @Test
     void shouldFinishASave_whenTheCatalogueWasUpdatedMeanwhile() throws FormRefusal {
         String token = site.open(FORM, "new").token();
-        site.install(PlanReader.of(TEMPLATE.replace("CAPTURE", "snapshot").replace("FAKE edition", "FAKE next edition"), "d".repeat(64)));
+        FormPlan next = site.install(TEMPLATE.replace("CAPTURE", "snapshot").replace("FAKE edition", "FAKE next edition"));
+        assertThat(next.manifest()).isNotEqualTo(plan.manifest());
 
         SaveOutcome saved = site.save(edit(token).set("note", "FAKE"));
 
-        assertThat(saved.record().manifest()).isEqualTo("e".repeat(64));
-        assertThat(site.save(edit(saved.token()).set("note", "FAKE two")).record().manifest()).isEqualTo("e".repeat(64));
+        assertThat(saved.record().manifest()).isEqualTo(plan.manifest());
+        assertThat(site.save(edit(saved.token()).set("note", "FAKE two")).record().manifest()).isEqualTo(plan.manifest());
     }
 }

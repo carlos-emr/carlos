@@ -20,7 +20,7 @@
   Saved records of one form of one patient, whether or not the form is installed. A record that cannot be opened keeps its
   line, with the reason and a link to the explanation.
 
-  Request attribute: formHistory (HistoryPage) from form/nativeHistory.
+  Request attributes: formHistory (HistoryPage) from form/nativeHistory, and confidentiality, see printed-end.jspf.
 
   @since 2026-12-22
 --%>
@@ -111,5 +111,6 @@
     </c:choose>
     <p class="mt-3"><a href="${root}${carlos:forHtmlAttribute(page.formsUrl())}"><fmt:message key="form.engine.history.allForms"/></a></p>
 </main>
+<%@ include file="/WEB-INF/jsp/form/engine/printed-end.jspf" %>
 </body>
 </html>

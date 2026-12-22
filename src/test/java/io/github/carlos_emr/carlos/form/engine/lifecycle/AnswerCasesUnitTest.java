@@ -23,6 +23,7 @@ import static io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.edit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.FakeClinic.Edit;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
@@ -58,17 +59,17 @@ class AnswerCasesUnitTest {
 
     private static Stream<Arguments> read(String name) throws IOException {
         try (var file = AnswerCasesUnitTest.class.getResourceAsStream("/native-forms/answer-cases.json")) {
-            return StreamSupport.stream(PlanReader.JSON.readTree(file).path(name).spliterator(), false).map(each -> Arguments.of(each.path("name").asText(), each));
+            return StreamSupport.stream(AuthoredForm.JSON.readTree(file).path(name).spliterator(), false).map(each -> Arguments.of(each.path("name").asText(), each));
         }
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("cases")
     void shouldStoreWhatTheBrowserShows_forTheSharedCases(String name, JsonNode each) throws FormRefusal {
-        var form = PlanReader.JSON.createObjectNode().put("id", FORM);
+        var form = AuthoredForm.JSON.createObjectNode().put("id", FORM);
         form.putArray("pages").addObject().set("items", each.path("items"));
         if (each.has("behaviour")) form.set("behaviour", each.path("behaviour"));
-        FormPlan plan = site.install(PlanReader.of(form.toString(), "c".repeat(64)));
+        FormPlan plan = site.install(form.toString());
         var entries = new LinkedHashMap<String, JsonNode>();
         each.path("edits").forEach(edit -> edit.properties().forEach(entry -> entries.put(entry.getKey(), entry.getValue())));
 
@@ -85,19 +86,20 @@ class AnswerCasesUnitTest {
     @ParameterizedTest(name = "{0}")
     @MethodSource("saves")
     void shouldRefuseAndAskLikeTheBrowser_forSavesOfOneWindow(String name, JsonNode each) throws FormRefusal {
-        var form = PlanReader.JSON.createObjectNode().put("id", FORM);
+        var form = AuthoredForm.JSON.createObjectNode().put("id", FORM);
         form.set("pages", each.path("pages"));
         var layout = form.putArray("layoutPages");
         for (int i = 0; i < each.path("pages").size(); i++) {
-            var page = layout.addObject().put("id", each.path("pages").path(i).path("id").asText("page-" + i));
+            var page = layout.addObject();
+            if (each.path("pages").path(i).has("id")) page.set("id", each.path("pages").path(i).path("id"));
             if (each.path("pages").path(i).has("when")) page.set("when", each.path("pages").path(i).path("when"));
         }
         form.set("behaviour", each.path("behaviour"));
         each.path("behaviour").path("operations").properties().forEach(use -> site.reads(use.getValue().path("operation").asText(), (_, _) -> {
             if (texts(each.path("unavailable")).contains(use.getKey())) throw new OperationFailure("FAKE failure");
             return OperationResult.ok(List.of());
-        }, Map.of()));
-        String token = opened(site.install(PlanReader.of(form.toString(), "d".repeat(64))), each);
+        }, Map.of()).lists(Map.of("name", ValueType.TEXT)));
+        String token = opened(site.install(form.toString()), each);
 
         var entries = new LinkedHashMap<String, JsonNode>();
         for (JsonNode step : each.path("steps")) {

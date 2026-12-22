@@ -24,7 +24,8 @@ import {clock, dateTime, say} from './messages.js';
 import {isRecorded, NULL, received} from './model.js';
 import {Server, showFile} from './server.js';
 
-const SUBMISSIONS = {save: {then: 'stay'}, saveExit: {then: 'exit'}};
+/** What follows the submissions that every form has. */
+const SUBMISSIONS = {save: 'stay', saveExit: 'exit'};
 /** States of an entry in the chart about which the clinician has to know something. */
 const EFFECTS = {pending: 'info', failed: 'error', skipped: 'warning'};
 /** Time between two messages that a window is still open. */
@@ -52,6 +53,12 @@ export class Session {
     #seen = new Set();
     /** For each operation whose rows are in use the values with which it was asked, as text. */
     #asked = new Map();
+    /** Warnings that the clinician was shown before a save, as text: the server repeats them after it. */
+    #told = new Set();
+    /** What the last save has to say and the clinician cannot have read yet: {severity, text} by the id of the notice. */
+    #unread = new Map();
+    /** Requests to write in the chart whose answer nobody has, by operation and values, as text. */
+    #unconfirmed = new Map();
 
     constructor(data, model, view) {
         this.data = data;
@@ -60,20 +67,21 @@ export class Session {
         this.server = new Server(data.urls);
         this.token = data.editor?.token;
         this.lifecycle = data.behaviour?.lifecycle ?? {};
-        this.submissions = {...SUBMISSIONS, ...this.lifecycle.submissions};
         this.encounter = window.encounterTarget?.(window);
-        for (const {then} of Object.values(this.submissions)) if (![undefined, 'stay', 'exit', 'continue'].includes(then)) throw new Error('Unknown value ' + then);
+        for (const {then} of Object.values(this.lifecycle.submissions ?? {})) if (![undefined, 'stay', 'exit', 'continue'].includes(then)) throw new Error('Unknown value ' + then);
     }
 
     get record() { return this.data.record; }
 
-    #definition(submission) {
-        if (!Object.hasOwn(this.submissions, submission)) throw new Error('Unknown submission ' + submission);
-        return this.submissions[submission];
+    #after(submission) {
+        const own = this.lifecycle.submissions ?? {};
+        if (Object.hasOwn(own, submission)) return own[submission].then ?? 'stay';
+        if (Object.hasOwn(SUBMISSIONS, submission)) return SUBMISSIONS[submission];
+        throw new Error('Unknown submission ' + submission);
     }
 
     isComplete(submission) {
-        return this.#definition(submission).complete ?? (this.lifecycle.completeOn ?? ['saveExit']).includes(submission);
+        return this.lifecycle.submissions?.[submission]?.complete ?? (this.lifecycle.completeOn ?? ['saveExit']).includes(submission);
     }
 
     // ---- opening
@@ -103,7 +111,7 @@ export class Session {
         this.#changed();
     }
 
-    get #wouldLose() { return !this.#isLeaving && (this.model.isDirty || this.#attempt !== null || this.#waiting.length > 0); }
+    get #wouldLose() { return !this.#isLeaving && (this.model.isDirty || this.#attempt !== null || this.#waiting.length > 0 || this.#unconfirmed.size > 0); }
 
     #changed() {
         const isDirty = this.model.isDirty;
@@ -131,7 +139,7 @@ export class Session {
     /** Says that an operation gave nothing. Only a failed read is worth another attempt. */
     #tellMissing(operation, state, message, reason) {
         const {load, unavailable} = this.data.behaviour?.operations?.[operation] ?? {};
-        const canRepeat = state === 'failed' && load !== undefined && (this.token ?? this.data.editor?.readingToken);
+        const canRepeat = state === 'failed' && reason !== 'save.session' && load !== undefined && (this.token ?? this.data.editor?.readingToken);
         this.view.notice('operation-' + operation, {severity: 'warning', canClose: !canRepeat || load === 'demand',
             text: [unavailable === undefined ? message : this.view.wording(unavailable, {}), say(reason)].filter(Boolean).join(' '),
             actions: canRepeat ? [{label: say('invoke.retry'), run: () => this.#retry(operation)}] : []});
@@ -148,15 +156,18 @@ export class Session {
     /**
      * Applies the checks of an event and asks what has to be asked.
      *
-     * @param already ids that the clinician accepted a moment ago in the same action
+     * @param isSaving a save follows, so that accepting a question here means that the answer is saved
+     * @param already ids that the clinician accepted for this save a moment ago
      * @return ids that the clinician accepted, or null when the event must not go on
      */
-    async examine(events, {submission, counts, title, already = []}) {
+    async examine(events, {submission, counts, title, isSaving = events.includes('save'), already = []}) {
         const {model, view} = this;
         // Another page is no reason to take away what the last save asked for, nor to insist on an entry that is not finished.
+        // Paper takes such an entry as it is: askToPrint speaks about it.
         const isPaging = events.includes('leavePage');
+        const isFree = isPaging || events.includes('print');
         if (!isPaging) view.clearIssues();
-        const found = model.findings(events, {submission, counts}).filter(({kind}) => !isPaging || kind !== 'invalid' && kind !== 'length').sort((one, other) => BLOCKING[one.severity] - BLOCKING[other.severity]);
+        const found = model.findings(events, {submission, counts}).filter(({kind}) => !isFree || kind !== 'invalid' && kind !== 'length').sort((one, other) => BLOCKING[one.severity] - BLOCKING[other.severity]);
         const of = severity => found.filter(finding => finding.severity === severity);
         const errors = of('error');
         if (errors.length) {
@@ -169,7 +180,9 @@ export class Session {
         if (warnings.length) await inform(this.#sentences(warnings));
         const questions = of('confirm');
         const open = questions.filter(finding => !already.includes(finding.id) && isOpen(finding));
-        if (open.length && !await this.#askAnyway(this.#sentences(open), open.flatMap(({cells}) => cells))) return null;
+        const accept = say(isSaving ? 'save.confirmAccept' : isPaging ? 'dialog.continue' : 'print.anyway');
+        if (open.length && !await this.#askAnyway(this.#sentences(open), open.flatMap(({cells}) => cells), accept)) return null;
+        for (const finding of of('warning')) this.#told.add(view.textOf(finding));
         for (const finding of [...warnings, ...questions]) if (finding.kind !== 'stale') this.#seen.add(this.#mark(finding, events));
         return [...new Set(questions.map(({id}) => id))];
     }
@@ -191,8 +204,24 @@ export class Session {
         return [...new Set(findings.map(finding => this.#entry(finding)).map(({name, text}) => name ? name + ': ' + text : text))];
     }
 
-    async #askAnyway(messages, cells = []) {
-        const isAccepted = await confirm(messages, {accept: say('save.confirmAccept')});
+    /**
+     * Asks about answers that cannot be saved as they are. They must not keep the clinician from printing: the form on
+     * paper has always shown whatever is typed, and it says itself that it is not saved.
+     *
+     * @param findings of {@link Model.problems}
+     * @return 'page' to print the pages, 'saved' to print the saved record, null to correct the answers first
+     */
+    async askToPrint(findings, title, isReport = false) {
+        const {view} = this;
+        const wanted = await showDialog({title, body: [say(isReport ? 'print.uncorrectedReport' : 'print.uncorrected'), el('ul', {}, ...findings.map(finding =>
+            el('li', {text: view.nameOf(finding.cells[0]) + ': ' + view.textOf(finding)})))], buttons: [{label: say('dialog.cancel'), value: null, focus: true},
+            ...isReport && this.record.id ? [{label: say('print.saved'), value: 'saved'}] : [], {label: say(isReport ? 'print.pagesAsIs' : 'print.asIs'), value: 'page', primary: true}]});
+        if (!wanted) view.focus(findings[0].cells[0]);
+        return wanted;
+    }
+
+    async #askAnyway(messages, cells = [], accept = say('save.confirmAccept')) {
+        const isAccepted = await confirm(messages, {accept});
         if (!isAccepted && cells.length) this.view.focus(cells[0]);
         return isAccepted;
     }
@@ -208,12 +237,11 @@ export class Session {
      */
     async save(submission, {isStep, already} = {}) {
         const {model, view} = this;
-        const definition = this.#definition(submission);
+        const isExit = this.#after(submission) === 'exit' && !isStep;
         if (this.#isStopped || model.readOnly || this.#isSending) return false;
         // An earlier attempt without an answer comes first: only then is it known what is still to be saved.
         const isRepeated = this.#attempt !== null;
         if (isRepeated && !await this.#send(this.#attempt)) return false;
-        const isExit = definition.then === 'exit' && !isStep;
         const isComplete = this.isComplete(submission);
         const accepted = await this.examine(isComplete ? ['save', 'complete'] : ['save'], {submission, already, title: say('save.check')});
         if (!accepted) return false;
@@ -265,8 +293,9 @@ export class Session {
         if (result.state === 'signedOut') {
             // The answer to an earlier try of the same attempt may have been lost, so it keeps its receipt.
             this.#attempt = attempt;
-            view.notice('save', {severity: 'error', text: say('save.session'), canClose: false, actions: [
-                {label: say('save.signIn'), run: () => { open(this.server.context + '/', '_blank'); return false; }}, again]});
+            // The editor of this window ended with the session. Another attempt has no chance, also after a new sign-in.
+            view.notice('save', {severity: 'error', text: say('save.session'), canClose: false, more: [this.#changes()], actions: [
+                {label: say('save.signIn'), run: () => { open(this.server.context + '/', '_blank'); return false; }}]});
             return false;
         }
         return this.#refuse(attempt, result.error, again);
@@ -311,6 +340,7 @@ export class Session {
         const {model, view} = this;
         const wasNew = this.record.isNew;
         this.token = reply.token;
+        this.#tellSaved(reply, attempt.body.timed);
         attempt.refresh.forEach(item => this.#refreshed.delete(item));
         model.setRecord({...this.record, ...reply.record});
         const address = new URL(location.href);
@@ -328,10 +358,6 @@ export class Session {
         this.#kept = null;
         this.#hasSaved = true;
         view.clearIssues();
-        for (const [index, {severity, text}] of (reply.notices ?? []).entries()) view.notice('saved-' + index, {severity, text});
-        for (const {id, state, message} of reply.effects ?? []) {
-            if (Object.hasOwn(EFFECTS, state)) view.notice('effect-' + id, {severity: EFFECTS[state], text: say('save.effect.' + state, {name: message || id})});
-        }
         this.#waiting = (reply.effects ?? []).filter(({state}) => state === 'waiting');
         view.notice('effects', this.#waiting.length ? {severity: 'warning', text: this.#waitingText(), canClose: false} : undefined);
         if (wasNew || !attempt.body.timed) this.#refreshChartWindow();
@@ -341,6 +367,31 @@ export class Session {
         if (!this.token) this.#close();
         return true;
     }
+
+    /** What the server says about a save. Until the clinician presses something after it, nobody can have read it. */
+    #tellSaved({notices = [], effects = []}, isTimed) {
+        const {view} = this;
+        const unread = this.#unread;
+        // A save that nobody asked for must not take away the words of the one before.
+        if (!isTimed) {
+            view.notice('unread');
+            for (const {dataset: {notice: id}} of view.notices.querySelectorAll('[data-notice^="saved-"]')) if (!unread.has(id)) view.notice(id);
+        }
+        const tell = (id, severity, text, isUrgent) => {
+            view.notice(id, {severity, text});
+            if (isUrgent) unread.set(id, {severity, text});
+        };
+        for (const {severity, text} of notices) tell('saved-' + text, severity, text, ['warning', 'error'].includes(severity) && !this.#told.has(text));
+        for (const {id, state, message} of effects) {
+            const own = 'effect-' + id;
+            view.notice(own);
+            unread.delete(own);
+            if (Object.hasOwn(EFFECTS, state)) tell(own, EFFECTS[state], say('save.effect.' + state, {name: message || id}), true);
+        }
+    }
+
+    /** The clinician pressed something while these notices were on the page. */
+    noticesSeen() { this.#unread.clear(); }
 
     /** The saved answers that are not in the chart yet, and the way to get them there. */
     #waitingText() {
@@ -385,7 +436,7 @@ export class Session {
         const {model, view} = this;
         view.setState(say('state.closed'));
         if (model.isDirty) return view.notice('save', {severity: 'warning', text: say('state.closed') + ' ' + say('save.later'), more: [this.#changes()], canClose: false});
-        if (this.#waiting.length) return view.notice('save', {severity: 'warning', text: say('state.closed'), canClose: false});
+        if (this.#waiting.length || this.#unread.size) return view.notice('save', {severity: 'warning', text: say('state.closed'), canClose: false});
         this.#isLeaving = true;
         location.replace(location.href);
     }
@@ -402,17 +453,22 @@ export class Session {
         const {view, lifecycle: {encounterText}} = this;
         const text = isComplete && encounterText !== undefined ? view.wording(encounterText, {}) : '';
         if (!text || !window.completeEncounterForm) return this.#leave();
-        this.#isLeaving = true;
         const note = el('textarea', {id: 'encounterFormReference', class: 'form-control form-control-sm', rows: 3, readonly: true, 'aria-label': say('encounter.copy')});
         const recovery = el('div', {id: 'encounterFormRecovery', class: 'nf-notice alert alert-warning', role: 'alert', hidden: true}, el('p', {text: say('encounter.copy')}), note);
         view.notices.append(recovery);
-        window.completeEncounterForm(window, this.data.chart?.demographicNo, text, this.encounter);
-        setTimeout(() => { if (recovery.hidden) this.#leave(); }, 1500);
+        // The note gets the text at once, also when this window has a reason to stay: it can be closed in more ways than one.
+        const own = {opener: window.opener, document, close: () => this.#leave()};
+        window.completeEncounterForm(own, this.data.chart?.demographicNo, text, this.encounter);
+        if (!recovery.hidden && this.#unread.size) this.#hold();
         return true;
     }
 
-    /** Closes the window; where the browser does not allow it, says that it can be closed. */
+    /**
+     * Closes the window; where the browser does not allow it, says that it can be closed. A window that closes takes the
+     * words of the last save with it, so it stays when nobody can have read them.
+     */
     #leave() {
+        if (this.#unread.size) return this.#hold();
         this.#isLeaving = true;
         window.close();
         setTimeout(() => {
@@ -421,6 +477,26 @@ export class Session {
             this.view.notice('exit', {severity: 'success', text: say('exit.close')});
         }, 400);
         return true;
+    }
+
+    /** Shows first of all what has to be read. The form is saved, so the button only closes the window. */
+    #hold() {
+        const {view} = this;
+        const texts = [...this.#unread.values()];
+        for (const id of this.#unread.keys()) view.notice(id);
+        const notice = view.notice('unread', {severity: texts.some(({severity}) => severity === 'error') ? 'error' : 'warning', text: say('exit.unread'),
+            more: [el('ul', {}, ...texts.map(({text}) => el('li', {text})))], canClose: false,
+            actions: [{label: say('dialog.close'), run: async () => {
+                this.noticesSeen();
+                let isLeft = false;
+                await this.commands.start(notice, async () => { isLeft = await (this.model.isDirty ? this.exit() : this.#leave()); });
+                return isLeft;
+            }}]});
+        view.notices.prepend(notice);
+        notice.tabIndex = -1;
+        notice.focus({preventScroll: true});
+        view.reveal(notice);
+        return false;
     }
 
     /** Leaving ends what this window knows about entries in the chart that are still to be made. */
@@ -466,7 +542,7 @@ export class Session {
         const url = this.data.urls.window;
         if (!url || !this.token) return;
         let last = Date.now();
-        const tell = async () => {
+        const ask = async () => {
             if (document.visibilityState !== 'visible' || !this.token || this.#isStopped || this.#isSending || this.#attempt) return;
             last = Date.now();
             const {token} = this;
@@ -474,10 +550,11 @@ export class Session {
             // A save that was sent meanwhile replaces the token, and says itself how it ended.
             if (state === 'refused' && error.code === 'invalid' && token === this.token && !this.#isSending && !this.#isStopped && !this.#attempt) this.#lose();
         };
+        const tell = () => { ask().catch(error => this.fail(error)); };
         setInterval(tell, STILL_OPEN);
         document.addEventListener('visibilitychange', () => { if (Date.now() - last >= STILL_OPEN) tell(); });
         addEventListener('pageshow', event => { if (event.persisted) tell(); });
-        addEventListener('pagehide', () => { if (this.token) this.server.send(url, {token: this.token, open: false}, {isLast: true}); });
+        addEventListener('pagehide', () => { if (this.token) void this.server.send(url, {token: this.token, open: false}, {isLast: true}); });
     }
 
     #lose() {
@@ -497,7 +574,14 @@ export class Session {
         if (mode === 'off') return;
         setInterval(() => { if (!isDialogOpen()) this.commands.start('timed', () => this.#saveTimed(mode)); }, seconds * 1000);
         // The last moment at which a page that is being closed or signed out can still send something.
-        document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && !this.#isLeaving) this.#keepDraft(true); });
+        document.addEventListener('visibilitychange', () => {
+            if (document.visibilityState !== 'hidden' || this.#isLeaving) return;
+            // Nobody looks at the page now. When the clinician comes back, both are there to read.
+            this.#keepDraft(true).catch(error => {
+                this.view.setState(say('state.draftFailed'), true);
+                this.fail(error);
+            });
+        });
     }
 
     async #saveTimed(mode) {
@@ -625,7 +709,42 @@ export class Session {
     // ---- operations and reports
 
     /** @return result with its rows, or null after telling why there is none */
-    async invoke(operation, input) {
+    invoke(operation, input) { return this.data.behaviour?.operations?.[operation]?.writes ? this.#carryOut(operation, input) : this.#read(operation, input); }
+
+    /**
+     * An entry in the chart that is no part of a save. Until its answer is certain, the same step with the same values is the
+     * same request with the same receipt: the server makes the entry once, whoever repeats it, the notice or the clinician.
+     */
+    async #carryOut(operation, input) {
+        const {data, model, view} = this;
+        const key = JSON.stringify([operation, input]);
+        const body = this.#unconfirmed.get(key) ?? {token: this.token ?? data.editor?.readingToken, receipt: uuid(), operation, input};
+        const result = await this.server.sendSafely(data.urls.invoke, body);
+        const {code, message} = result.error ?? {};
+        // An attempt before a server that is too busy, or before the end of the session, may have been carried out.
+        if (result.state === 'unknown' || result.state === 'signedOut' || code === 'unavailable') {
+            this.#unconfirmed.set(key, body);
+            const isEnded = result.state === 'signedOut';
+            view.notice('unconfirmed-' + body.receipt, {severity: 'error', canClose: false, text: say(isEnded ? 'save.session' : 'invoke.unknown'),
+                actions: isEnded ? [] : [{label: say('invoke.retry'), run: () => this.commands.start(body, () => this.#carryOut(operation, input))}]});
+            return null;
+        }
+        this.#unconfirmed.delete(key);
+        view.notice('unconfirmed-' + body.receipt);
+        if (result.data?.state === 'ok') {
+            const rows = model.typedResult(operation, result.data);
+            model.setResult(operation, rows);
+            view.notice('operation-' + operation, {severity: 'success', text: rows.message || say('invoke.done')});
+            return rows;
+        }
+        const {unavailable} = data.behaviour.operations[operation];
+        // A conflict is the answer to a repeated step that was done. What the package says about a step that was not would be wrong.
+        const text = code === 'conflict' ? message : [unavailable !== undefined && view.wording(unavailable, {}), message ?? result.data?.message].filter(Boolean).join(' ');
+        view.notice('operation-' + operation, {severity: 'error', text: text || say('invoke.notDone')});
+        return null;
+    }
+
+    async #read(operation, input) {
         const {data, model, view} = this;
         const result = await this.server.sendSafely(data.urls.invoke, {token: this.token ?? data.editor?.readingToken, receipt: uuid(), operation, input});
         const state = result.state === 'ok' ? result.data.state : result.error?.code === 'denied' ? 'denied' : 'failed';
@@ -635,15 +754,12 @@ export class Session {
             this.#remember(operation, input, rows);
             return rows;
         }
-        // A read can be repeated at any time. For anything else nobody knows whether it was done.
-        const isRead = data.behaviour?.operations?.[operation]?.load !== undefined;
         // Earlier rows stay when the same question was asked again. They are not the answer to another one, and what was made of them is not current.
-        if (isRead && this.#asked.get(operation) !== JSON.stringify(input)) {
+        if (this.#asked.get(operation) !== JSON.stringify(input)) {
             this.#asked.delete(operation);
             model.setResult(operation, {state, rows: [], message: result.data?.message ?? null});
         }
-        const reason = result.state === 'signedOut' ? 'save.session' : result.state === 'unknown' && !isRead ? 'invoke.unknown' : 'invoke.' + state;
-        this.#tellMissing(operation, state, result.data?.message ?? result.error?.message, reason);
+        this.#tellMissing(operation, state, result.data?.message ?? result.error?.message, result.state === 'signedOut' ? 'save.session' : 'invoke.' + state);
         return null;
     }
 
@@ -653,19 +769,24 @@ export class Session {
         if (!definition) throw new Error('Unknown report ' + report);
         const title = view.wording(definition.title, {});
         const canSave = !model.readOnly && this.token;
-        const already = canSave ? await this.examine(['print'], {title: say('problem.print')}) : [];
+        const wrong = canSave ? model.problems() : [];
+        const isSaving = canSave && !wrong.length && (save === 'always' || save === 'changed' && model.isDirty);
+        const already = canSave ? await this.examine(['print'], {title: say('problem.print'), isSaving}) : [];
         if (!already) return false;
-        if (canSave && (save === 'always' || save === 'changed' && model.isDirty) && !await this.save('save', {isStep: true, already})) return false;
+        const instead = wrong.length ? await this.askToPrint(wrong, title, true) : undefined;
+        if (instead === null) return false;
+        if (instead === 'page') return this.commands.printScreen({isAsked: true});
+        if (isSaving && !await this.save('save', {isStep: true, already})) return false;
         const isSaved = Boolean(this.record.id);
-        const isCurrent = definition.shows === 'current' && canSave && (!isSaved || model.isDirty || model.suggested.length > 0);
+        const isCurrent = definition.shows === 'current' && canSave && !instead && (!isSaved || model.isDirty || model.suggested.length > 0);
         if (!isSaved && definition.shows !== 'current') {
             await inform(say('print.needsSave'), title);
             return false;
         }
-        if (model.isDirty && !isCurrent) {
+        if (model.isDirty && !isCurrent && !instead) {
             const wanted = await showDialog({title, body: [say('print.unsaved')], buttons: [{label: say('dialog.cancel'), value: null}, {label: say('print.saved'), value: 'saved'},
                 ...canSave ? [{label: say('print.saveFirst'), value: 'save', primary: true, focus: true}] : []]});
-            if (!wanted || wanted === 'save' && !await this.save('save', {isStep: true, already})) return false;
+            if (!wanted || wanted === 'save' && !await this.save('save', {isStep: true})) return false;
         }
         const wanted = selection ?? await this.#chooseSelection(definition, title);
         if (wanted === null) return false;

@@ -31,6 +31,9 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.commn.dao.forms.FormGrowth0To36Dao;
+import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
@@ -44,6 +47,7 @@ import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.UUID;
@@ -59,28 +63,61 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 @Tag("form")
 @DisplayName("Writers of the original pages and the records of the engine")
 class OriginalFormTableUnitTest extends CarlosUnitTestBase {
-    private RecordDirectory records;
+    private final RecordDirectory records = mock(RecordDirectory.class);
+    private final FormCatalog catalog = mock(FormCatalog.class);
+    private final OriginalFormTable originals = new OriginalFormTable(records, catalog);
 
     @BeforeEach
     void prepareDirectory() {
-        records = createAndRegisterMock(RecordDirectory.class);
+        registerMock(OriginalFormTable.class, originals);
+    }
+
+    /** What CARLOS knows about the table without any package. The name of the source can differ from the name of the table. */
+    private void known(String source, String table) {
+        var relation = new HistorySource.Relation(table, "ID", "demographic_no", null, null, null, null, Map.of());
+        when(records.sources()).thenReturn(List.of(new HistorySource(source, "FAKE form", Set.of(), "legacy", Map.of("record", relation), true,
+                new HistorySource.Access(List.of(), Set.of(), false), HistorySource.Listing.LISTED, HistorySource.Write.APPEND, 0)));
     }
 
     @Test
     void shouldRefuseTheOriginalWriter_whenTheEngineKeepsTheTable() {
         when(records.isWrittenByEngine("formFake")).thenReturn(true);
 
-        assertThatThrownBy(() -> OriginalFormTable.requireWritable("formFake")).isInstanceOf(RehabSubmission.Stale.class);
-        assertThatCode(() -> OriginalFormTable.requireWritable("formOther")).doesNotThrowAnyException();
+        assertThatThrownBy(() -> originals.requireWritable("formFake")).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatCode(() -> originals.requireWritable("formOther")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldRefuseTheOriginalWriter_whenAPackageOpensTheRecordsButHasSavedNone() {
+        known("source.fake", "formFake");
+        when(catalog.reader("source.fake")).thenReturn(Optional.of(mock(FormPlan.class)));
+
+        assertThatThrownBy(() -> originals.requireWritable("formfake")).isInstanceOf(RehabSubmission.Stale.class);
+        assertThatCode(() -> originals.requireWritable("formOther")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldRefuseTheOriginalWriter_whenThePackageOfTheRecordsHasAFault() {
+        known("source.fake", "formFake");
+        when(catalog.sourceProblem("source.fake")).thenReturn(Optional.of(mock(HandlerProblem.class)));
+
+        assertThatThrownBy(() -> originals.requireWritable("formFake")).isInstanceOf(RehabSubmission.Stale.class);
+    }
+
+    @Test
+    void shouldLetTheOriginalWriterSave_whenNoPackageIsInstalled() {
+        known("source.fake", "formFake");
+
+        assertThatCode(() -> originals.requireWritable("formFake")).doesNotThrowAnyException();
     }
 
     @Test
     void shouldNotAllowASave_whenNobodyCanTell() {
         when(records.isWrittenByEngine("formFake")).thenThrow(new IllegalStateException("The directory cannot be read"));
 
-        assertThatThrownBy(() -> OriginalFormTable.requireWritable("formFake")).hasMessage("The directory cannot be read");
-        assertThatThrownBy(() -> OriginalFormTable.requireWritable("")).isInstanceOf(IllegalStateException.class);
-        assertThatThrownBy(() -> OriginalFormTable.requireWritable(null)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> originals.requireWritable("formFake")).hasMessage("The directory cannot be read");
+        assertThatThrownBy(() -> originals.requireWritable("")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> originals.requireWritable(null)).isInstanceOf(IllegalStateException.class);
     }
 
     private static HistorySource source(HistorySource.Write write, int firstNewId) {
@@ -99,9 +136,9 @@ class OriginalFormTableUnitTest extends CarlosUnitTestBase {
         when(records.chartRecords(List.of(frozen), 1)).thenReturn(Map.of("fake", new RecordDirectory.SourceRecords(List.of(revision(99)), null)));
         when(records.chartRecords(List.of(frozen), 2)).thenReturn(Map.of("fake", new RecordDirectory.SourceRecords(List.of(revision(99), revision(100)), null)));
 
-        assertThat(OriginalFormTable.hasEveryRevision("formFake", 1)).isTrue();
-        assertThat(OriginalFormTable.hasEveryRevision("formFake", 2)).isFalse();
-        assertThat(OriginalFormTable.hasEveryRevision("formOther", 2)).isTrue();
+        assertThat(originals.hasEveryRevision("formFake", 1)).isTrue();
+        assertThat(originals.hasEveryRevision("formFake", 2)).isFalse();
+        assertThat(originals.hasEveryRevision("formOther", 2)).isTrue();
     }
 
     @Test
@@ -110,8 +147,8 @@ class OriginalFormTableUnitTest extends CarlosUnitTestBase {
         when(records.sources()).thenReturn(List.of(frozen));
         when(records.chartRecords(List.of(frozen), 1)).thenReturn(Map.of("fake", new RecordDirectory.SourceRecords(List.of(), new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "cannot be read"))));
 
-        assertThat(OriginalFormTable.hasEveryRevision("formFake", 1)).isFalse();
-        assertThat(OriginalFormTable.hasEveryRevision("formFake", 2)).as("no answer at all").isFalse();
+        assertThat(originals.hasEveryRevision("formFake", 1)).isFalse();
+        assertThat(originals.hasEveryRevision("formFake", 2)).as("no answer at all").isFalse();
     }
 
     @Test
@@ -142,7 +179,7 @@ class OriginalFormTableUnitTest extends CarlosUnitTestBase {
         when(security.hasPrivilege(any(), anyString(), anyString(), any())).thenReturn(true);
         when(security.isAllowedAccessToPatientRecord(any(), any())).thenReturn(true);
         var demographics = mock(DemographicManager.class);
-        var service = new Growth0To36FormService(forms, demographics, security, records);
+        var service = new Growth0To36FormService(forms, demographics, security, originals);
         var user = mock(LoggedInInfo.class);
         when(user.getLoggedInProviderNo()).thenReturn("999998");
 

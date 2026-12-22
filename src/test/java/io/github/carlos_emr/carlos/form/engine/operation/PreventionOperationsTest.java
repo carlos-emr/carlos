@@ -37,9 +37,11 @@ import static org.mockito.Mockito.when;
 
 import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
 import io.github.carlos_emr.carlos.commn.dao.PreventionDao;
+import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.PartialDate;
 import io.github.carlos_emr.carlos.commn.model.Prevention;
 import io.github.carlos_emr.carlos.commn.model.PreventionExt;
+import io.github.carlos_emr.carlos.commn.model.WorkFlow;
 import io.github.carlos_emr.carlos.log.LogAction;
 import io.github.carlos_emr.carlos.log.LogConst;
 import io.github.carlos_emr.carlos.managers.PreventionManager;
@@ -71,11 +73,12 @@ class PreventionOperationsTest {
     private final PreventionManager manager = mock(PreventionManager.class);
     private final PreventionCatalogue catalogue = mock(PreventionCatalogue.class);
     private final ProviderDao providers = mock(ProviderDao.class);
+    private final WorkFlowDao episodes = mock(WorkFlowDao.class);
     private final ChartDetailLoader details = mock(ChartDetailLoader.class);
     private final io.github.carlos_emr.carlos.provider.model.PreventionManager warnings = mock(io.github.carlos_emr.carlos.provider.model.PreventionManager.class);
     private final FormOperation list = new PreventionListOperation(fixture.security, stored, catalogue, providers, details);
-    private final FormOperation append = new PreventionAppendOperation(fixture.security, manager, catalogue, providers, warnings);
-    private final FormOperation retire = new PreventionRetireOperation(fixture.security, stored, warnings);
+    private final FormOperation append = new PreventionAppendOperation(fixture.security, manager, catalogue, providers, episodes, warnings);
+    private final FormOperation retire = new PreventionRetireOperation(fixture.security, stored, episodes, warnings);
     private MockedStatic<LogAction> audit;
 
     @BeforeEach
@@ -265,6 +268,76 @@ class PreventionOperationsTest {
         verify(stored).merge(mine);
         audit.verify(() -> LogAction.addLogStrict(anyString(), eq(LogConst.DELETE), eq(LogConst.CON_PREVENTION), eq("1"), any(), eq("4711"), isNull()));
         assertThatThrownBy(() -> fixture.write(retire, Map.of("id", "1", "types", List.of("RH")))).isInstanceOf(OperationFailure.class);
+    }
+
+    private void episode(int id, String type, int patient, String state) {
+        var episode = new WorkFlow();
+        episode.setWorkflowType(type);
+        episode.setDemographicNo(Integer.toString(patient));
+        episode.setCurrentState(state);
+        when(episodes.find(Integer.valueOf(id))).thenReturn(episode);
+    }
+
+    /** Another package has other words for the detail and for the kind of episode. */
+    @ParameterizedTest
+    @CsvSource({"RH, workflowId, RH", "FAKE-exercise, FAKE-programme, FAKE-rehab"})
+    void shouldRetirePrevention_ofAnOpenEpisodeOnly(String type, String detail, String kind) throws Exception {
+        episode(9, kind, OperationFixture.PATIENT, "2");
+        episode(8, kind, OperationFixture.PATIENT, "C");
+        episode(7, kind, 1, "2");
+        episode(6, "FAKE-other", OperationFixture.PATIENT, "2");
+        var ids = List.of("9", "8", "7", "6", "5", "FAKE");
+        chart(java.util.stream.IntStream.range(0, ids.size()).mapToObj(index -> prevention(index + 1, type, LocalDate.of(2025, 1, 1), "202", detail, ids.get(index)))
+                .toArray(Prevention[]::new));
+        var input = new HashMap<String, Object>(Map.of("types", List.of(type), "withExtension", detail, "episodeType", kind));
+        for (int index = 1; index < ids.size(); index++) {
+            input.putAll(Map.of("id", Integer.toString(index + 1), "extensionValue", ids.get(index)));
+            assertThatThrownBy(() -> fixture.write(retire, input)).as(ids.get(index)).isInstanceOf(OperationFailure.class);
+        }
+        verify(stored, never()).merge(any());
+
+        input.putAll(Map.of("id", "1", "extensionValue", "9"));
+        assertThat(fixture.write(retire, input).rows()).containsExactly(Map.of("id", "1"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"RH, workflowId, RH", "FAKE-exercise, FAKE-programme, FAKE-rehab"})
+    void shouldAddPrevention_toAnOpenEpisodeOnly(String type, String detail, String kind) throws Exception {
+        episode(9, kind, OperationFixture.PATIENT, "2");
+        episode(8, kind, OperationFixture.PATIENT, "C");
+        episode(7, kind, 1, "2");
+        episode(6, "FAKE-other", OperationFixture.PATIENT, "2");
+        var input = new HashMap<String, Object>(Map.of("type", type, "unlisted", true, "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101",
+                "withExtension", detail, "episodeType", kind));
+        assertThatThrownBy(() -> fixture.write(append, input)).isInstanceOf(OperationFailure.class).hasMessageContaining("extension." + detail + " has no value");
+        for (var id : List.of("8", "7", "6", "5", "FAKE", " ")) {
+            input.put("extension." + detail, id);
+            assertThatThrownBy(() -> fixture.write(append, input)).as(id).isInstanceOf(OperationFailure.class);
+        }
+        verifyNoInteractions(manager);
+
+        input.put("extension." + detail, "9");
+        fixture.write(append, input);
+        verify(manager).addPreventionWithExts(any(), eq(new HashMap<>(Map.of(detail, "9"))));
+    }
+
+    @Test
+    void shouldRefusePackage_whichNamesNoDetailForItsEpisode() {
+        chart(prevention(1, "RH", LocalDate.of(2025, 1, 1), "202", "workflowId", "9"));
+        assertThatThrownBy(() -> fixture.write(retire, Map.of("id", "1", "types", List.of("RH"), "episodeType", "RH"))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> fixture.write(append, Map.of("type", "Inf", "date", LocalDate.of(2026, 3, 1), "status", "given", "provider", "101", "episodeType", "RH")))
+                .isInstanceOf(IllegalArgumentException.class);
+        verify(stored, never()).merge(any());
+        verifyNoInteractions(manager);
+    }
+
+    /** The runner refuses a value of the browser for a fixed input. */
+    @Test
+    void shouldLeaveTypeAndEpisode_toThePackage() {
+        assertThat(append.input().entrySet()).filteredOn(port -> port.getValue().fixed()).extracting(Map.Entry::getKey)
+                .containsExactlyInAnyOrder("type", "unlisted", "withExtension", "episodeType");
+        assertThat(retire.input().entrySet()).filteredOn(port -> port.getValue().fixed()).extracting(Map.Entry::getKey)
+                .containsExactlyInAnyOrder("types", "withExtension", "episodeType");
     }
 
     @Test

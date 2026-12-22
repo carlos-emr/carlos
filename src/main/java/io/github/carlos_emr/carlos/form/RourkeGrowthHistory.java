@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryUnavailable;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import jakarta.persistence.PersistenceException;
 import org.springframework.dao.DataAccessException;
@@ -97,9 +98,11 @@ final class RourkeGrowthHistory {
     /** A missing history is normal. A listed version that cannot be loaded must stop the print. */
     static void addLatest(Properties graph, LoggedInInfo actor, int patient) {
         try {
-            var versions = EctFormData.getPatientFormsFromLocalAndRemote(actor, Integer.toString(patient), "formGrowth0_36");
+            var versions = EctFormData.getPatientFormsFromLocalAndRemote(actor, Integer.toString(patient), EctFormData.GROWTH_FORM_TABLE);
             if (versions.length == 0) return;
             var latest = versions[0];
+            // The reader below knows only rows of this relation. A record kept elsewhere has a number of its own.
+            if (!EctFormData.GROWTH_FORM_TABLE.equals(latest.table)) throw new IllegalStateException("Growth history unavailable");
             if (!Integer.valueOf(patient).equals(latest.demographicId) || latest.formId == null || latest.formId <= 0) {
                 throw new SecurityException("Growth history unavailable");
             }
@@ -115,7 +118,7 @@ final class RourkeGrowthHistory {
                     graph.setProperty(key, value);
                 }
             }
-        } catch (SQLException | PersistenceException | DataAccessException _) {
+        } catch (SQLException | PersistenceException | DataAccessException | HistoryUnavailable _) {
             // The form action logs exception details. Database diagnostics can contain clinical data.
             throw new IllegalStateException("Could not load prior growth history");
         } catch (DateTimeException _) {

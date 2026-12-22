@@ -49,7 +49,6 @@ final class PackageFiles {
     /** The manifest lists 256 files, and a path has at most five parts. */
     private static final int MAX_FILES = 257;
     private static final int MAX_DEPTH = 5;
-    private static final long MAX_PIXELS = 50_000_000;
     private static final Map<String, String> MEDIA = Map.of("png", "image/png", "jpg", "image/jpeg", "jpeg", "image/jpeg",
             "pdf", "application/pdf");
     private static final Map<String, byte[]> SIGNATURES = Map.of("image/png", new byte[] {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'},
@@ -187,7 +186,7 @@ final class PackageFiles {
         var reader = readers.next();
         try (var input = ImageIO.createImageInputStream(new ByteArrayInputStream(content))) {
             reader.setInput(input, true, true);
-            if ((long) reader.getWidth(0) * reader.getHeight(0) > MAX_PIXELS) throw new SpecException(Code.LIMIT, path, "", "has more than 50 million pixels");
+            if ((long) reader.getWidth(0) * reader.getHeight(0) > Asset.MAX_PIXELS) throw new SpecException(Code.LIMIT, path, "", "has more than 34 million pixels");
         } catch (IOException | RuntimeException _) {
             throw refused(path, "cannot be read as a picture");
         } finally {

@@ -43,6 +43,8 @@ import io.github.carlos_emr.CarlosProperties;
 import io.github.carlos_emr.carlos.commn.dao.*;
 import io.github.carlos_emr.carlos.commn.dao.forms.Rourke2009DAO;
 import io.github.carlos_emr.carlos.commn.model.DataExport;
+import io.github.carlos_emr.carlos.form.OriginalFormTable;
+import io.github.carlos_emr.carlos.form.engine.catalog.FormCatalog;
 import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.RecordDirectory;
 import io.github.carlos_emr.carlos.form.engine.store.RecordRef;
@@ -78,7 +80,8 @@ class RourkeExport2ActionUnitTest extends CarlosUnitTestBase {
         demographicDao = createAndRegisterMock(DemographicDao.class);
         rourke2009Dao = createAndRegisterMock(Rourke2009DAO.class);
         createAndRegisterMock(io.github.carlos_emr.carlos.commn.dao.PartialDateDao.class);
-        records = createAndRegisterMock(RecordDirectory.class);
+        records = mock(RecordDirectory.class);
+        registerMock(OriginalFormTable.class, new OriginalFormTable(records, mock(FormCatalog.class)));
         request = new MockHttpServletRequest("GET", "/demographic/eRourkeExport");
         request.setParameter("method", "getFile");
         request.setParameter("zipFile", FILE);

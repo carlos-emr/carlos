@@ -121,6 +121,12 @@ final class JsonBody {
         return value;
     }
 
+    /** For a field whose absence must not count as a no. */
+    boolean requiredFlag(String name) throws RequestRefused {
+        if (!fields.path(name).isBoolean()) throw new RequestRefused("The field " + name + " is not valid.");
+        return flag(name);
+    }
+
     boolean flag(String name) throws RequestRefused {
         JsonNode value = fields.get(name);
         if (value == null || value.isNull()) return false;

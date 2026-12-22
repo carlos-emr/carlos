@@ -23,6 +23,7 @@ import io.github.carlos_emr.carlos.commn.dao.WorkFlowDao;
 import io.github.carlos_emr.carlos.commn.model.WorkFlow;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,7 +31,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * The open episode of a type, such as a pregnancy or a rehabilitation programme, or the one that a saved record belongs
- * to, also when it has ended. No row means that there is none.
+ * to, also when it has ended. No row means that there is none. A day before 1900 is a zero date or a slip of the pen and
+ * counts as missing, so that nothing is calculated from it.
  */
 @Component
 class EpisodeCurrentOperation extends ClinicalOperation {
@@ -54,7 +56,7 @@ class EpisodeCurrentOperation extends ClinicalOperation {
         if (found.size() > 1) throw new OperationFailure("More than one episode of this kind is open. Close the ones that have ended first.");
         return found.stream().map(episode -> new Row().text("id", episode.getId().toString()).text("state", episode.getCurrentState())
                 .put("closed", CLOSED.equals(episode.getCurrentState())).text("providerNumber", episode.getProviderNo())
-                .date("startDate", episode.getCreateDateTime()).date("dueDate", episode.getCompletionDate()).map()).toList();
+                .put("startDate", usable(Row.day(episode.getCreateDateTime()))).put("dueDate", usable(Row.day(episode.getCompletionDate()))).map()).toList();
     }
 
     static WorkFlow find(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
@@ -63,5 +65,29 @@ class EpisodeCurrentOperation extends ClinicalOperation {
             throw new OperationFailure("The episode of this record is not in the chart.");
         }
         return episode;
+    }
+
+    /** The episode that a change belongs to. One that ended meanwhile takes no more changes. */
+    static WorkFlow open(WorkFlowDao episodes, OperationContext context, String type, String id) throws OperationFailure {
+        var episode = find(episodes, context, type, id);
+        if (CLOSED.equals(episode.getCurrentState())) throw new OperationFailure("This episode was closed. Reload the form.");
+        return episode;
+    }
+
+    /**
+     * For a change that names its episode in a detail: with {@code episodeType} the detail that {@code withExtension} names is
+     * an episode of this patient, which must still be open.
+     */
+    static void requireOpen(WorkFlowDao episodes, OperationContext context, Input input, Map<String, String> details) throws OperationFailure {
+        var type = input.text("episodeType");
+        if (type == null) return;
+        var name = input.text("withExtension");
+        if (name == null) throw new IllegalArgumentException("episodeType needs withExtension");
+        open(episodes, context, type, details.get(name));
+    }
+
+    /** The day, or null when its year cannot be meant. */
+    static LocalDate usable(LocalDate day) {
+        return day == null || day.getYear() < 1900 || day.getYear() > 9999 ? null : day;
     }
 }

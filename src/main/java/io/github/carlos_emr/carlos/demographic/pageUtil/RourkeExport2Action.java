@@ -429,7 +429,7 @@ public class RourkeExport2Action extends ActionSupport {
                 continue;
             }
 
-            if (!OriginalFormTable.hasEveryRevision(TABLE, demo.getDemographicNo())) {
+            if (!SpringUtils.getBean(OriginalFormTable.class).hasEveryRevision(TABLE, demo.getDemographicNo())) {
                 incomplete++;
                 continue;
             }

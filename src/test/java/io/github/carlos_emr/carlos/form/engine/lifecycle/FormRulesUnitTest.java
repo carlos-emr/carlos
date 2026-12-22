@@ -46,7 +46,7 @@ class FormRulesUnitTest {
 
     @BeforeEach
     void install() {
-        plan = site.install(PlanReader.of("""
+        plan = site.install("""
                 {"id": "fake-rules", "pages": [{"items": [
                    {"id": "first", "type": "decimal", "text": "FAKE first"}, {"id": "second", "type": "decimal", "text": "FAKE second"},
                    {"id": "sum", "type": "decimal", "text": "FAKE sum", "readOnly": true}, {"id": "reason", "type": "text", "text": "FAKE reason"},
@@ -76,7 +76,7 @@ class FormRulesUnitTest {
                      {"items": ["why"], "when": {"item": "urgent"}, "effect": "require", "on": ["save", "complete"]}],
                    "checks": [{"id": "price-limit", "items": ["price"], "valid": {"or": [{"missing": {"item": "price"}}, {"le": [{"item": "price"}, 100]}]},
                                "severity": "warning", "message": "FAKE price above 100"}]}}
-                """, "b".repeat(64)));
+                """);
     }
 
     private Edit start() throws FormRefusal {
@@ -124,11 +124,11 @@ class FormRulesUnitTest {
     @ParameterizedTest
     @CsvSource({"false,0", "true,1"})
     void shouldNameAHiddenAnswer_unlessItSaysNothing(String stored, int notices) throws FormRefusal {
-        FormPlan old = site.install(PlanReader.of("""
+        FormPlan old = site.install("""
                 {"id": "fake-rules", "pages": [{"items": [{"id": "first", "type": "string", "text": "FAKE first"}, {"id": "old", "type": "boolean", "text": "FAKE old"}]}],
                  "controls": {"old": {"control": "hidden", "default": false}},
-                 "behaviour": {"dependencies": [{"items": ["old"], "when": {"notMissing": {"item": "first"}}, "effect": "show"}]}}
-                """, "b".repeat(64)));
+                 "behaviour": {"dependencies": [{"items": ["old"], "when": {"answered": {"item": "first"}}, "effect": "show"}]}}
+                """);
         var ref = site.existing(old, values("old", stored), Map.of());
 
         assertThat(site.open(FORM, Integer.toString(ref.id())).notices()).hasSize(notices);
@@ -168,6 +168,19 @@ class FormRulesUnitTest {
         assertThat(site.refused(start().set("home", "FAKE street").set("same", "true").set("mail", "FAKE other")).issues()).extracting(Issue::item).containsExactly("mail");
     }
 
+    /** The answers of the rows do not decide this check, so it does not wait for a row. */
+    @Test
+    void shouldCheckOnce_whenARuleNamesAnAnswerInsideAndOneOutsideOfTheRows() throws FormRefusal {
+        site.install("""
+                {"id": "fake-rules", "pages": [{"items": [{"id": "home", "type": "string", "text": "FAKE home"},
+                   {"id": "tests", "type": "group", "text": "FAKE tests", "items": [{"id": "count", "type": "decimal", "text": "FAKE count"}]}]}],
+                 "behaviour": {"checks": [{"id": "home-or-count", "items": ["home", "count"], "valid": {"ne": [{"item": "home"}, "FAKE nowhere"]},
+                   "message": "FAKE nobody lives there"}]}}
+                """);
+        assertThat(site.refused(start().set("home", "FAKE nowhere")).issues()).extracting(Issue::item).containsExactly("home", "count");
+        assertThat(site.refused(start().set("home", "FAKE nowhere").rows("tests", row("new-1", "count", "2"), row("new-2", "count", "3"))).issues()).hasSize(2);
+    }
+
     @Test
     void shouldCalculateEachRow_andTheirTotal() throws FormRefusal {
         // 2 of 3.50 are 7, 3 of 10 are 30, together 37.
@@ -177,10 +190,10 @@ class FormRulesUnitTest {
         assertThat(saved.answers().values()).containsEntry("total", Answer.of("37"));
         var less = site.save(edit(site.open(FORM, "1").token()).rows("tests", row("2"))).record();
         assertThat(less.answers().values()).containsEntry("total", Answer.of("30"));
-        // Nothing to add gives 0, and a row whose cost is unknown makes the total unknown.
-        assertThat(site.save(edit(site.open(FORM, "2").token()).rows("tests")).record().answers().values()).containsEntry("total", Answer.of("0"));
+        // A row whose cost is unknown makes the total unknown, and nothing to add gives 0.
         assertThat(site.save(edit(site.open(FORM, "2").token()).rows("tests", row("2"), row("new-1", "count", "4"))).record().answers().values())
                 .containsEntry("total", Answer.BLANK);
+        assertThat(site.save(edit(site.open(FORM, "3").token()).rows("tests")).record().answers().values()).containsEntry("total", Answer.of("0"));
     }
 
     @Test
