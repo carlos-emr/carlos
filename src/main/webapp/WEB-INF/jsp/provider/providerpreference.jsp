@@ -664,7 +664,7 @@
                 <div class="pref-label" id="schedule_open_workspace-label"><fmt:message key="provider.providerpreference.label.scheduleWorkspace"/>:
                     <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleWorkspace"/></span></div>
                 <div class="pref-value" role="radiogroup" aria-labelledby="schedule_open_workspace-label">
-                    <input type="hidden" name="schedule_open_workspace_shown" value="${scheduleWorkspaceChoice}">
+                    <input type="hidden" name="schedule_open_workspace_shown" value="${carlos:forHtmlAttribute(scheduleWorkspaceChoice)}">
                     <label class="pref-yesno" for="schedule_open_workspace-clinic"><input type="radio" id="schedule_open_workspace-clinic"
                            name="schedule_open_workspace" value="clinicDefault" ${scheduleWorkspaceChoice == 'clinicDefault' ? 'checked' : ''}> <fmt:message key="provider.providerpreference.echart.chartspaceLayoutClinicDefault"/>
                         (<fmt:message key="${scheduleWorkspaceClinicDefault ? 'global.yes' : 'global.no'}"/>)</label>
@@ -678,7 +678,7 @@
                 <div class="pref-label" id="schedule_confirm_risky_drag-label"><fmt:message key="provider.providerpreference.label.scheduleConfirmRiskyDrag"/>:
                     <span class="hint"><fmt:message key="provider.providerpreference.hint.scheduleConfirmRiskyDrag"/></span></div>
                 <div class="pref-value" role="radiogroup" aria-labelledby="schedule_confirm_risky_drag-label">
-                    <input type="hidden" name="schedule_confirm_risky_drag_shown" value="${scheduleConfirmRiskyDrag}">
+                    <input type="hidden" name="schedule_confirm_risky_drag_shown" value="${carlos:forHtmlAttribute(scheduleConfirmRiskyDrag)}">
                     <label class="pref-yesno" for="schedule_confirm_risky_drag-true"><input type="radio" id="schedule_confirm_risky_drag-true"
                            name="schedule_confirm_risky_drag" value="true" ${scheduleConfirmRiskyDrag ? 'checked' : ''}> <fmt:message key="global.yes"/></label>
                     <label class="pref-yesno" for="schedule_confirm_risky_drag-false"><input type="radio" id="schedule_confirm_risky_drag-false"

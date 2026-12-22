@@ -377,9 +377,9 @@ class ProviderPropertyActionFullFormUnitTest {
         // The shown values carry the choices the radios were drawn from, so an unchanged form stores
         // neither an older choice over a newer one nor the clinic default as the provider's own.
         assertThat(posted(inputs, ProviderPropertyAction.SCHEDULE_WORKSPACE_SHOWN_PARAMETER))
-                .containsExactly("hidden=${scheduleWorkspaceChoice}");
+                .containsExactly("hidden=${carlos:forHtmlAttribute(scheduleWorkspaceChoice)}");
         assertThat(posted(inputs, ProviderPropertyAction.SCHEDULE_CONFIRM_RISKY_DRAG_SHOWN_PARAMETER))
-                .containsExactly("hidden=${scheduleConfirmRiskyDrag}");
+                .containsExactly("hidden=${carlos:forHtmlAttribute(scheduleConfirmRiskyDrag)}");
         assertThat(page).contains("? \"" + ProviderPropertyAction.CLINIC_DEFAULT_CHOICE + "\"");
     }
 
