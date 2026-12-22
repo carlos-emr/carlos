@@ -306,7 +306,7 @@ export class FormView {
         const target = document.createTextNode('');
         const sources = when === undefined ? [] : [when];
         let words = '';
-        const update = () => { target.data = this.model.holds(when, place) ? words : ''; };
+        const update = () => { target.textContent = this.model.holds(when, place) ? words : ''; };
         this.#watchWording(text, place, value => { words = value; update(); });
         if (sources.length) this.#watchExpressions(sources, update, place.owner);
         return target;
@@ -369,8 +369,8 @@ export class FormView {
         const standard = this.commands.wordingOf(name);
         if (picture) button.append(picture, ...label !== undefined || !items && standard ? [' '] : []);
         if (items) button.append(...this.render(items, place));
-        if (label !== undefined) this.#watchWording(label, place, text => { words.data = text; });
-        else if (!items && standard) words.data = standard;
+        if (label !== undefined) this.#watchWording(label, place, text => { words.textContent = text; });
+        else if (!items && standard) words.textContent = standard;
         else if (standard && !button.textContent.trim()) button.setAttribute('aria-label', standard);
         if (words.data || label !== undefined) button.append(words);
         this.#shape(button, {when: node.when}, place);
