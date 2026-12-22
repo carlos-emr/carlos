@@ -172,7 +172,7 @@ public class FormPageAssembler {
     static ObjectNode record(StoredRecord record, String page) {
         return JSON.objectNode().put("id", Integer.toString(record.ref().id())).put("isNew", false).put("isReadOnly", record.readOnly())
                 .put("isLatest", record.latest()).put("created", moment(record.created())).put("edited", moment(record.edited()))
-                .put("author", record.author()).put("origin", record.origin()).put("revisionOrigin", record.origin()).put("complete", record.complete()).put("page", page)
+                .put("author", record.author()).put("origin", record.origin()).put("revisionOrigin", record.revisionOrigin()).put("complete", record.complete()).put("page", page)
                 .put("firstRelease", record.beginning().release());
     }
 

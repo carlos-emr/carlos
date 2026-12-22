@@ -209,6 +209,20 @@ class FormPageAssemblerUnitTest {
         }
     }
 
+    /** The earlier program wrote the first revision, and the open one was written here. */
+    @Test
+    void shouldTellTheOriginOfTheRecord_fromThatOfTheOpenRevision() {
+        StoredRecord first = WebFixture.record(WebFixture.plan(), new Answers(Map.of(), Map.of()));
+        var edited = new StoredRecord(first.ref(), first.demographicNo(), first.author(), first.created(), first.edited(), first.manifest(), "oscar19", first.answers(),
+                first.undisplayed(), first.fingerprint(), true, false, null, new StoredRecord.Beginning(null, null), null, Set.of(), "carlos");
+
+        JsonNode record = pages.data(opened(plan, edited, "tok", Map.of(), null, "en"), "", "edit").get("record");
+
+        assertThat(record.get("origin").textValue()).isEqualTo("oscar19");
+        assertThat(record.get("revisionOrigin").textValue()).isEqualTo("carlos");
+        assertThat(record.get("firstRelease").isNull()).isTrue();
+    }
+
     private static StoredRecord savedAt(LocalDateTime edited) {
         StoredRecord record = WebFixture.record(WebFixture.plan(), new Answers(Map.of(), Map.of()));
         return new StoredRecord(record.ref(), record.demographicNo(), record.author(), record.created(), edited, record.manifest(), record.origin(), record.answers(),
