@@ -74,9 +74,10 @@ public class InvocationService {
         this.clock = clock;
     }
 
-    Behaviour.OperationUse find(Opening opening, String name) throws FormRefusal {
+    /** @param arguments values of the page. The package names the inputs that they can be for, and decides all others itself */
+    Behaviour.OperationUse find(Opening opening, String name, Map<String, Object> arguments) throws FormRefusal {
         Behaviour.OperationUse use = name == null ? null : opening.plan().behaviour().operations().get(name);
-        if (use == null) throw refusal(opening, Code.INVALID, "refusal.invalid");
+        if (use == null || !use.arguments().containsAll(arguments.keySet())) throw refusal(opening, Code.INVALID, "refusal.invalid");
         return use;
     }
 

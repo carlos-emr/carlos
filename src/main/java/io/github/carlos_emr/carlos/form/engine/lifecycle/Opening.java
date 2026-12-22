@@ -121,6 +121,11 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
         return new OperationContext(user, plan.id(), demographicNo, appointmentNo, today, zone, ref, receipt);
     }
 
+    /** For a write whose result becomes part of the revision. There is none yet that it could name. */
+    OperationContext early(LoggedInInfo user, String receipt, LocalDate today) {
+        return new OperationContext(user, plan.id(), demographicNo, appointmentNo, today, zone, null, receipt);
+    }
+
     /** The same opening with everything that was read from the chart. */
     Opening filled(Map<String, Object> chart, Map<String, OperationResult> read, Map<String, Map<String, Object>> inputs,
                    Map<Place, Missing> stillOutdated, Map<String, Answer> shown, Map<String, String> suggested, Map<String, Answer> offered) {
@@ -143,10 +148,11 @@ record Opening(FormPlan plan, String entry, String page, int demographicNo, Inte
      *
      * @param sent answers of that save, with the rows as the browser named them
      * @param keepDraft the clinician has not decided about the offered draft yet
+     * @param isDone the record cannot be edited any more
      */
     Opening after(StoredRecord saved, String savedPage, Answers sent, Map<Place, Missing> stillOutdated, Map<String, Answer> stillInitial,
-                  Map<String, String> stillWaiting, Map<String, Answer> stillOffered, Set<Window.Step> done, boolean keepDraft) {
-        return new Opening(plan, entry, savedPage == null ? page : savedPage, demographicNo, appointmentNo, day, zone, language, parameters, readOnly, saved,
+                  Map<String, String> stillWaiting, Map<String, Answer> stillOffered, Set<Window.Step> done, boolean keepDraft, boolean isDone) {
+        return new Opening(plan, entry, savedPage == null ? page : savedPage, demographicNo, appointmentNo, day, zone, language, parameters, isDone, saved,
                 saved.ref(), stillOutdated, unavailable, stillInitial, stillWaiting, facts, results, asked, stillOffered, Set.of(), keepDraft ? drafts : List.of(),
                 window.after(sent, saved.answers(), shown(saved, stillInitial), done));
     }

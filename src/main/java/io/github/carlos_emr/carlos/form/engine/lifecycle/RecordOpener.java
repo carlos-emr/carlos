@@ -103,7 +103,8 @@ public class RecordOpener {
     }
 
     /** @param editable the user can save this record now */
-    record Opened(Opening opening, boolean editable, List<ChartChange> changes, List<Notice> notices, OfferedDraft draft, Map<String, String> links) { }
+    record Opened(Opening opening, boolean editable, List<ChartChange> changes, List<Notice> notices, OfferedDraft draft, Map<String, String> links,
+                  Set<String> denied) { }
 
     Opened open(LoggedInInfo user, OpenRequest request) throws FormRefusal {
         records.requireAccess(user, request.demographicNo(), "r");
@@ -148,7 +149,7 @@ public class RecordOpener {
         }
         var offered = draft == null || draft.patch().isEmpty() ? null
                 : new OfferedDraft(draft.patch(), draft.saved().truncatedTo(ChronoUnit.SECONDS), DraftService.page(plan, draft.patch()), draft.notice() != null);
-        return new Opened(opening, editable, filling.changes, List.copyOf(notices), offered, links(opening, call));
+        return new Opened(opening, editable, filling.changes, List.copyOf(notices), offered, links(opening, call), operations.denied(plan, user, request.demographicNo()));
     }
 
     /** Results that the clinician accepted at the last save although they do not belong to the answers beside them. */
@@ -217,6 +218,11 @@ public class RecordOpener {
         return found == null || found.getDemographicNo() != request.demographicNo() ? null : request.appointmentNo();
     }
 
+    /** The links of a window as an opening at this moment would give them to this user. */
+    Map<String, String> links(LoggedInInfo user, Opening opening) {
+        return links(opening, opening.call(user, null, null, opening.day()));
+    }
+
     private Map<String, String> links(Opening opening, OperationContext call) {
         var context = new FormContext(opening.known(opening.page(), new WorkLimit()), new AnswerState(opening.shown()));
         var links = new LinkedHashMap<String, String>();
@@ -226,11 +232,11 @@ public class RecordOpener {
                 with.put("manifest", opening.plan().manifest());
                 with.put("path", link.asset());
             }
-            link.with().forEach((parameter, value) -> {
-                // A value that is missing stays in the list: the address must not lead to something more general.
-                with.put(parameter, context.unavailable(value) == null ? value.evaluate(context) : null);
-            });
             try {
+                link.with().forEach((parameter, value) -> {
+                    // A value that is missing stays in the list: the address must not lead to something more general.
+                    with.put(parameter, context.unavailable(value) == null ? value.evaluate(context) : null);
+                });
                 catalogue.url(link.to(), with, call).ifPresent(url -> links.put(name, url));
             } catch (RuntimeException failure) {
                 // A form is usable without a link. The class is enough to find the cause.

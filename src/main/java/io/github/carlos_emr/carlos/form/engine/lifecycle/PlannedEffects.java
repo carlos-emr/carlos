@@ -34,6 +34,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /**
@@ -107,6 +108,25 @@ record PlannedEffects(List<Step> run, Set<Step> entered, List<Step> unknown, Map
             if (value instanceof Expression expression) found.add(expression);
             else if (value instanceof Map<?, ?> nested) collect(nested.values(), found);
         }
+    }
+
+    /**
+     * @param earlier the same decision before some answers were given by a write
+     * @param first the effects that have given them. They were carried out as it was decided then
+     */
+    PlannedEffects after(PlannedEffects earlier, Set<String> first) {
+        var states = new LinkedHashMap<>(reasons);
+        states.keySet().removeAll(first);
+        earlier.reasons.forEach((effect, state) -> {
+            if (first.contains(effect)) states.put(effect, state);
+        });
+        return new PlannedEffects(join(earlier.run, run, first, Step::effect), new LinkedHashSet<>(join(earlier.entered, entered, first, Step::effect)),
+                join(earlier.unknown, unknown, first, Step::effect), states, join(earlier.waiting, waiting, first, EffectState::id));
+    }
+
+    private static <T> List<T> join(Collection<T> earlier, Collection<T> later, Set<String> first, Function<T, String> effect) {
+        return Stream.concat(earlier.stream().filter(each -> first.contains(effect.apply(each))),
+                later.stream().filter(each -> !first.contains(effect.apply(each)))).toList();
     }
 
     /** Everything that needs no further attention once this save is committed. */

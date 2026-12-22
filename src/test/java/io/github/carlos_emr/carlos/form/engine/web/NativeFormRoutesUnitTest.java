@@ -110,7 +110,7 @@ class NativeFormRoutesUnitTest {
     private SaveOutcome saved(Answers answers, boolean replayed) {
         return new SaveOutcome(WebFixture.record(plan, answers), "next", "stay", List.of(new SaveOutcome.EffectState("measure", "pending"),
                 new SaveOutcome.EffectState("task", "waiting", Set.of("complete"), List.of("note"))), List.of(new OpenedForm.Notice("warning", "FAKE notice", "/carlos/other")),
-                Map.of("note", "second"), Map.of("items", List.of("1", "2")), replayed);
+                Map.of("note", "second"), Map.of("items", List.of("1", "2")), Map.of(), Map.of(), replayed);
     }
 
     private static void assertRefused(Exchange exchange, int status, String code) {
@@ -165,7 +165,7 @@ class NativeFormRoutesUnitTest {
     void shouldReturnTheKeysOfTheStoredRows_evenWhenTheyDifferFromThePatch() throws Exception {
         var stored = new Answers(Map.of(), Map.of("items", List.of(new Answers.Row("5", Map.of()))));
         when(forms.save(any(), any(), any())).thenReturn(new SaveOutcome(WebFixture.record(plan, stored), "next", "stay", List.of(), List.of(), Map.of(),
-                Map.of("items", List.of("5"), "others", List.of()), false));
+                Map.of("items", List.of("5"), "others", List.of()), Map.of(), Map.of(), false));
 
         JsonNode reply = save("{'token':'t','receipt':'" + WebFixture.RECEIPT + "','submission':'save','rows':{'items':[{'key':'new-1'},{'key':'new-2'}]}}").reply();
 

@@ -19,6 +19,7 @@
  */
 package io.github.carlos_emr.carlos.form.engine.lifecycle;
 
+import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import io.github.carlos_emr.carlos.form.engine.store.StoredRecord;
 import java.util.List;
 import java.util.Map;
@@ -31,10 +32,13 @@ import java.util.Set;
  * @param waiting suggested answers that this save left out, as in {@link OpenedForm#waiting}
  * @param rowKeys keys of all rows of every repeating group as they are stored, in their order; an empty list for a group
  *        without rows
+ * @param assigned answers that writes of this save have given, as they are stored now
+ * @param links those of the page with the saved record, for this user and at this moment, as in {@link OpenedForm#links}
  * @param replayed the receipt had already been saved; nothing was written now
  */
 public record SaveOutcome(StoredRecord record, String token, String then, List<EffectState> effects, List<OpenedForm.Notice> notices,
-                          Map<String, String> waiting, Map<String, List<String>> rowKeys, boolean replayed) {
+                          Map<String, String> waiting, Map<String, List<String>> rowKeys, Map<String, Answer> assigned,
+                          Map<String, String> links, boolean replayed) {
     /**
      * @param state {@code done}; {@code pending} for work that another system has to finish; {@code skipped} after the
      *        clinician confirmed it; {@code waiting} when these answers belong into the chart, but only another submission

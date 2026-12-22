@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.lifecycle.FormRefusal.Issue;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.OpenedForm.Notice;
 import io.github.carlos_emr.carlos.form.engine.lifecycle.SaveOutcome.EffectState;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationContext;
+import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
@@ -106,10 +107,12 @@ public class SaveService {
     }
 
     /**
-     * @param next what the next editor starts from, null when the record cannot be edited any more
+     * @param next the same window with the saved record, read-only when that cannot be edited any more
      * @param waiting suggested answers that this save left out
+     * @param assigned answers that a write of this save has given, as they are stored
      */
-    record Saved(StoredRecord record, Opening next, String then, List<EffectState> effects, List<Notice> notices, Map<String, String> waiting, boolean replayed) { }
+    record Saved(StoredRecord record, Opening next, String then, List<EffectState> effects, List<Notice> notices, Map<String, String> waiting,
+                 Map<String, Answer> assigned, boolean replayed) { }
 
     /**
      * What a request means for the answers that the editor was opened with. A repeated request gives the same again.
@@ -174,7 +177,8 @@ public class SaveService {
         StoredRecord record = records.backend(opening.plan()).read(opening.plan(), opening.demographicNo(), receipt.result())
                 .orElseThrow(() -> refusal(opening, Code.UNAVAILABLE, "refusal.storage"));
         LocalDate day = record.edited() == null ? opening.today(clock) : record.edited().toLocalDate();
-        return result(opening, submission, request, record, decide(opening, submission, request, day), receipt.id(),
+        Decision decision = decide(opening, submission, request, day);
+        return result(opening, submission, request, record, assigned(opening, submission, decision, given(opening.plan(), decision, record), day), receipt.id(),
                 notices(Remarks.of(deliveries.find(receipt.id()))), true);
     }
 
@@ -193,6 +197,37 @@ public class SaveService {
                 PlannedEffects.of(stored.on(today), work, opening.window(), request.timed() ? null : submission.name()));
     }
 
+    /**
+     * The decision with the answers that a write of this save has given. What the other effects do depends on them, so that is
+     * decided again.
+     */
+    private static Decision assigned(Opening opening, Behaviour.Submission submission, Decision decision, Map<String, Answer> given, LocalDate today) {
+        if (given.isEmpty()) return decision;
+        Evaluation work = decision.resolved().work();
+        for (Evaluation each : List.of(work, decision.stored())) given.forEach(each.current().answers()::set);
+        decision.waiting().keySet().removeAll(given.keySet());
+        decision.held().removeAll(given.keySet());
+        var effects = PlannedEffects.of(decision.stored().on(today), work, opening.window(), submission.name());
+        return new Decision(decision.resolved(), decision.waiting(), decision.held(), decision.stored().current().answers().answers(), decision.stored(),
+                effects.after(decision.effects(), giving(opening.plan()).keySet()));
+    }
+
+    /** Effects whose result becomes an answer, in the order of the package. */
+    private static Map<String, Behaviour.Effect> giving(FormPlan plan) {
+        var found = new LinkedHashMap<String, Behaviour.Effect>();
+        plan.behaviour().effects().stream().filter(effect -> !effect.assign().isEmpty()).forEach(effect -> found.put(effect.id(), effect));
+        return found;
+    }
+
+    /** What the writes of this save have given, as the record holds it. */
+    private static Map<String, Answer> given(FormPlan plan, Decision decision, StoredRecord record) {
+        var giving = giving(plan);
+        var given = new LinkedHashMap<String, Answer>();
+        decision.effects().run().stream().filter(step -> giving.containsKey(step.effect())).flatMap(step -> giving.get(step.effect()).assign().keySet().stream())
+                .forEach(item -> given.put(item, record.answers().values().getOrDefault(item, Answer.NULL)));
+        return given;
+    }
+
     private Saved result(Opening opening, Behaviour.Submission submission, SaveRequest request, StoredRecord saved, Decision decision, UUID receipt,
                          List<Notice> notices, boolean replayed) {
         var effects = new LinkedHashMap<String, EffectState>();
@@ -207,7 +242,7 @@ public class SaveService {
         }
         decision.effects().waiting().forEach(effect -> effects.put(effect.id(), effect));
         return new Saved(saved, next(opening, submission, request, saved, decision), submission.then(), List.copyOf(effects.values()), notices,
-                decision.waiting(), replayed);
+                decision.waiting(), given(opening.plan(), decision, saved), replayed);
     }
 
     /** The record that the clinician edited must be unchanged and still be the one that a reader would find first. */
@@ -234,17 +269,17 @@ public class SaveService {
         }
         LocalDate today = opening.today(clock);
         Decision decision = decide(opening, submission, request, today);
+        FormBackend backend = records.backend(plan);
         Evaluation work = decision.resolved().work();
         Evaluation stored = decision.stored();
         Evaluation now = stored.on(today);
-        Answers answers = decision.answers();
         if (request.timed() && !decision.resolved().edited()) throw refusal(opening, Code.INVALID, "refusal.unchanged");
 
         // The timer obeys the rules of the save that it stands for. What it cannot save stays a private draft of the clinician.
         Set<String> stages = submission.complete() ? Set.of("save", "complete") : Set.of("save");
         var questions = new ArrayList<Issue>();
         var issues = new ArrayList<>(decision.resolved().issues());
-        issues.addAll(evaluator.verifyValues(work, opening.stored(), answers));
+        issues.addAll(evaluator.verifyValues(work, opening.stored(), decision.answers()));
         issues.addAll(evaluator.basedOnSuggestions(work, decision.held()));
         issues.addAll(evaluator.verifyRequired(stored, stages, opening.unavailable(), questions));
         PlanEvaluator.Findings findings = evaluator.check(now, decision.resolved().window(), stages);
@@ -253,8 +288,7 @@ public class SaveService {
         // A result that does not belong to its answers is only stored after the clinician has read that.
         (request.timed() ? issues : questions).addAll(evaluator.unresolved(work));
         if (!issues.isEmpty()) throw refused(opening, issues, false);
-        decision.effects().reasons().forEach((effect, state) -> questions.add(new Issue(null, EFFECT + effect,
-                messages.engine(opening.language(), "rule.effect." + PlanEvaluator.name(state), effect), true)));
+        questions.addAll(leftOut(opening, decision));
         records.newer(user, plan, opening.demographicNo(), base).ifPresent(newer -> questions.add(new Issue(null, NEWER + newer.ref().id(),
                 newer.sentence(messages, opening.language(), "rule.newer"), true)));
         if (base == null) {
@@ -265,18 +299,28 @@ public class SaveService {
         }
         Set<String> confirmed = confirm(opening, questions, request.acceptedChecks());
 
+        // From here on something is written. Every refusal undoes it.
+        var remarks = new ArrayList<String>();
+        Map<String, Answer> given = give(decision.effects(), now, opening.early(user, receipt.toString(), today), remarks);
+        if (!given.isEmpty()) {
+            decision = assigned(opening, submission, decision, given, today);
+            Set<String> asked = confirmed;
+            leftOut(opening, decision).stream().filter(question -> !asked.contains(question.check())).forEach(questions::add);
+            confirmed = confirm(opening, questions, request.acceptedChecks());
+        }
+        Answers answers = decision.answers();
         var revision = new Revision(opening.demographicNo(), base, answers, request.patch(), columns(plan, base, now), editor.providerNo(),
                 editor.securityNo(), opening.appointmentNo(), LocalDateTime.now(clock).truncatedTo(ChronoUnit.SECONDS), submission.name(),
                 submission.complete(), opening.language(), request.page(), opening.day());
         StoredRecord saved;
         try {
-            saved = records.backend(plan).append(plan, revision);
+            saved = backend.append(plan, revision);
         } catch (StoreRefusal refusal) {
             if (refusal.code() != StoreRefusal.Code.NOT_STORABLE) throw refusal;
             throw refused(opening, evaluator.notStorable(stored, refusal.items()), false);
         }
         verify(plan, revision, saved);
-        List<String> remarks = carryOut(decision.effects(), now, opening.call(user, saved.ref(), receipt.toString(), today));
+        carryOut(decision.effects(), now, opening.call(user, saved.ref(), receipt.toString(), today), remarks);
         ledger.write(new Receipt(receipt, editor.securityNo(), editor.providerNo(), opening.demographicNo(), saved.ref(), base == null ? 0 : base.ref().id(),
                 plan.id(), plan.edition(), plan.manifest(), command));
         var evidence = new Evidence(confirmed, outdated(work, answers, saved));
@@ -315,13 +359,19 @@ public class SaveService {
     }
 
     private Opening next(Opening opening, Behaviour.Submission submission, SaveRequest request, StoredRecord saved, Decision decision) {
-        if (saved.readOnly() || submission.readOnlyAfter() || opening.plan().behaviour().lifecycle().readOnlyAfterSave()) return null;
+        boolean isDone = saved.readOnly() || submission.readOnlyAfter() || opening.plan().behaviour().lifecycle().readOnlyAfterSave();
         var initial = new LinkedHashMap<>(opening.initial());
         initial.keySet().retainAll(decision.held());
         var offered = new LinkedHashMap<>(opening.refresh());
         request.refreshItems().forEach(offered::remove);
         return opening.after(saved, request.page(), decision.answers(), outdated(decision.resolved().work(), decision.answers(), saved), initial,
-                decision.waiting(), offered, decision.effects().handled(), request.keepDraft());
+                decision.waiting(), offered, decision.effects().handled(), request.keepDraft(), isDone);
+    }
+
+    /** Entries in the chart that this save cannot make. The clinician has to know that. */
+    private List<Issue> leftOut(Opening opening, Decision decision) {
+        return decision.effects().reasons().entrySet().stream().map(each -> new Issue(null, EFFECT + each.getKey(),
+                messages.engine(opening.language(), "rule.effect." + PlanEvaluator.name(each.getValue()), each.getKey()), true)).toList();
     }
 
     /**
@@ -355,21 +405,39 @@ public class SaveService {
     }
 
     /**
-     * Writes to other parts of the chart, in the order of the package. Any refusal undoes the save as well.
+     * The writes whose result belongs into the revision, before that is written.
      *
-     * @return what the clinician has to know about them
+     * @param remarks takes what the clinician has to know about them
      */
-    private List<String> carryOut(PlannedEffects planned, Evaluation work, OperationContext call) throws FormRefusal {
-        var remarks = new ArrayList<String>();
-        var effects = new HashMap<String, Behaviour.Effect>();
-        work.plan().behaviour().effects().forEach(effect -> effects.put(effect.id(), effect));
+    private Map<String, Answer> give(PlannedEffects planned, Evaluation work, OperationContext call, List<String> remarks) throws FormRefusal {
+        FormPlan plan = work.plan();
+        var given = new LinkedHashMap<String, Answer>();
+        var giving = giving(plan);
         for (Window.Step step : planned.run()) {
-            Behaviour.Effect effect = effects.get(step.effect());
-            EvaluationContext scope = step.row() == null ? work.current() : work.current().inRow(step.group(), step.row());
-            String remark = operations.write(effect.operation(), effect.input(), work.current(), scope, Map.of(), call.entered(planned.entered().contains(step))).message();
-            if (remark != null) remarks.add(remark);
+            Behaviour.Effect effect = giving.get(step.effect());
+            if (effect == null) continue;
+            List<Map<String, Object>> rows = write(effect, step, planned, work, call, remarks).rows();
+            var context = new FormContext(work.current().known().giving(rows.isEmpty() ? Map.of() : rows.getFirst()), work.current().answers());
+            effect.assign().forEach((item, value) -> given.put(item, AnswerValues.answer(plan.questions().get(item), value.evaluate(context))));
         }
-        return remarks;
+        return given;
+    }
+
+    /** All other writes to other parts of the chart, in the order of the package. */
+    private void carryOut(PlannedEffects planned, Evaluation work, OperationContext call, List<String> remarks) throws FormRefusal {
+        var effects = new HashMap<String, Behaviour.Effect>();
+        work.plan().behaviour().effects().stream().filter(effect -> effect.assign().isEmpty()).forEach(effect -> effects.put(effect.id(), effect));
+        for (Window.Step step : planned.run()) {
+            if (effects.containsKey(step.effect())) write(effects.get(step.effect()), step, planned, work, call, remarks);
+        }
+    }
+
+    private OperationResult write(Behaviour.Effect effect, Window.Step step, PlannedEffects planned, Evaluation work, OperationContext call, List<String> remarks)
+            throws FormRefusal {
+        EvaluationContext scope = step.row() == null ? work.current() : work.current().inRow(step.group(), step.row());
+        var result = operations.write(effect.operation(), effect.input(), work.current(), scope, Map.of(), call.entered(planned.entered().contains(step)));
+        if (result.message() != null) remarks.add(result.message());
+        return result;
     }
 
     /**

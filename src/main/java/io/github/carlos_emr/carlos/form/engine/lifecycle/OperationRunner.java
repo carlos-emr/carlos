@@ -31,6 +31,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.OperationContext;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
+import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -42,6 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 
 /** Binds the operations of a package to the host's operations and checks the privileges of each call. */
@@ -176,6 +178,13 @@ public class OperationRunner {
 
     FormOperation find(String id, String language) throws OperationFailure {
         return catalogue.find(id).orElseThrow(() -> new OperationFailure(messages.engine(language, "operation.failed")));
+    }
+
+    /** Names of the writes for which this user lacks a privilege. */
+    Set<String> denied(FormPlan plan, LoggedInInfo user, int demographicNo) {
+        return plan.behaviour().operations().values().stream().filter(use -> catalogue.find(use.operation())
+                        .filter(operation -> operation.kind() == FormOperation.Kind.WRITE && !isAllowed(operation, user, demographicNo)).isPresent())
+                .map(Behaviour.OperationUse::name).collect(Collectors.toUnmodifiableSet());
     }
 
     private boolean isAllowed(FormOperation operation, LoggedInInfo user, int demographicNo) {
