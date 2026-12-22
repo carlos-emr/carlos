@@ -182,4 +182,16 @@ class ChartLoadersIntegrationTest {
         assertThat(new BilledServiceLoader(source).read(PATIENT, List.of("FAK1A", "FAK2A"))).containsExactlyInAnyOrderElementsOf(expected);
         assertThat(new BilledServiceLoader(source).read(PATIENT, List.of())).isEmpty();
     }
+
+    /** The original page reads only the old relations, in which an Ontario claim never is. */
+    @Test
+    void shouldFindFluShot_inAnOntarioClaim() {
+        assumeTrue(has("billing_on_item"), "Only the schema of Ontario has these claims");
+        sql.update("INSERT INTO billing_on_cheader1 (id, header_id, demographic_no, provider_no, billing_date, status) VALUES (987301, 0, ?, '101', '2025-10-20', 'B'), (987302, 0, ?, '101', '2025-10-21', 'B')",
+                PATIENT, OTHER);
+        sql.update("INSERT INTO billing_on_item (ch1_id, service_code, service_date, status) VALUES (987301, 'G590A', '2025-10-20', 'B'), (987301, 'A007A', '2025-10-20', 'B'), (987302, 'G591A', '2025-10-21', 'B')");
+
+        assertThat(sql.queryForObject("SELECT COUNT(*) FROM billing b JOIN billingdetail d ON d.billing_no = b.billing_no WHERE b.demographic_no = ? AND d.service_code = 'G590A'", Integer.class, PATIENT)).isZero();
+        assertThat(new BilledServiceLoader(source).read(PATIENT, List.of("G590A", "G591A"))).containsExactly(new Billed("G590A", LocalDate.of(2025, 10, 20)));
+    }
 }

@@ -95,6 +95,7 @@ class LookupOperationsTest {
             one.setDiagnosticCode(code);
             one.setDescription(description);
             one.setRegion(province);
+            one.setStatus("A");
             return one;
         }
 
@@ -122,6 +123,22 @@ class LookupOperationsTest {
         void shouldKeepToDiagnosesOfTheProvince() throws Exception {
             when(diagnoses.search("cough")).thenReturn(List.of(diagnosis("786", "FAKE cough", region), diagnosis("787", "FAKE cough", "XX")));
             assertThat(search.execute(fixture.reading(), Map.of("system", "diagnosis", "query", "cough")).rows()).extracting(row -> row.get("code")).containsExactly("786");
+        }
+
+        @Test
+        void shouldNotOfferInactiveCode_butNameAStoredOne() throws Exception {
+            var inactive = diagnosis("785", "FAKE cough, old", region);
+            inactive.setStatus("D");
+            var unknown = diagnosis("784", "FAKE cough, older", region);
+            unknown.setStatus(null);
+            when(diagnoses.search("cough")).thenReturn(List.of(unknown, inactive, diagnosis("786", "FAKE cough", region)));
+            when(diagnoses.findByDiagnosticCodeAndRegion("785", region)).thenReturn(List.of(inactive));
+
+            // With the limit first, the inactive codes would hide the active one.
+            assertThat(search.execute(fixture.reading(), Map.of("system", "diagnosis", "query", "cough", "limit", BigDecimal.ONE)).rows())
+                    .containsExactly(Map.of("code", "786", "description", "FAKE cough"));
+            assertThat(search.execute(fixture.reading(), Map.of("system", "diagnosis", "query", "785", "exact", true)).rows())
+                    .containsExactly(Map.of("code", "785", "description", "FAKE cough, old", "inactive", true));
         }
 
         @Test
@@ -242,6 +259,24 @@ class LookupOperationsTest {
             assertThat(member.execute(fixture.reading(), Map.of("role", "Family physician")).rows()).extracting(row -> row.get("name"))
                     .containsExactly("FAKE-Contact, Cat", "FAKE-Specialist, Sam", "FAKE-Provider, Pam");
             assertThat(member.execute(fixture.reading(), Map.of("role", "Podiatrist")).rows()).isEmpty();
+        }
+
+        /** The original page looks up the number of a CARLOS provider among the external contacts. */
+        @Test
+        void shouldNotTakeExternalContact_withTheNumberOfAProvider() throws Exception {
+            team(member(1, DemographicContact.TYPE_PROVIDER, "7", "Family Physician"));
+            var provider = OperationFixture.provider("7", "FAKE-Provider", "Pam", null);
+            provider.setWorkPhone("555-0107");
+            provider.setComments("<xml_p_fax>555-0108</xml_p_fax>");
+            var contact = new ProfessionalContact();
+            contact.setLastName("FAKE-Contact");
+            contact.setWorkPhone("555-0199");
+            when(providers.getProvider("7")).thenReturn(provider);
+            when(contacts.find(Integer.valueOf(7))).thenReturn(contact);
+
+            assertThat(member.execute(fixture.reading(), Map.of("role", "family physician")).rows())
+                    .containsExactly(Map.of("name", "FAKE-Provider, Pam", "phone", "555-0107", "fax", "555-0108", "source", "team"));
+            verifyNoInteractions(contacts);
         }
 
         @Test

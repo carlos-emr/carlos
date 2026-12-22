@@ -26,6 +26,7 @@ import io.github.carlos_emr.carlos.commn.dao.BillingBCDao;
 import io.github.carlos_emr.carlos.commn.dao.BillingServiceDao;
 import io.github.carlos_emr.carlos.commn.dao.DiagnosticCodeDao;
 import io.github.carlos_emr.carlos.commn.dao.Icd9Dao;
+import io.github.carlos_emr.carlos.commn.model.DiagnosticCode;
 import io.github.carlos_emr.carlos.form.engine.expression.ValueType;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import java.nio.charset.StandardCharsets;
@@ -45,7 +46,7 @@ import org.springframework.stereotype.Component;
 class CodeSearchOperation extends ClinicalOperation {
     static final Contract CONTRACT = Contract.of(Kind.LOOKUP, "code.search@1").needs("_form", "r")
             .fixed(ValueType.TEXT, "system").optional(ValueType.TEXT, "query").option(ValueType.BOOLEAN, "exact").option(ValueType.DECIMAL, "limit")
-            .gives(ValueType.TEXT, "code", "description", "group", "note").gives(ValueType.BOOLEAN, "more").rows();
+            .gives(ValueType.TEXT, "code", "description", "group", "note").gives(ValueType.BOOLEAN, "inactive", "more").rows();
     private static final int SHORTEST_QUERY = 2;
 
     /** Where to search. The text never holds a wildcard. */
@@ -71,9 +72,9 @@ class CodeSearchOperation extends ClinicalOperation {
         sources = Map.of(
                 "icd9", new Source((text, _) -> icd9.searchCode(text).stream().map(one -> row(one.getIcd9(), one.getDescription())),
                         (text, _) -> icd9.getIcd9Code(text).stream().map(one -> row(one.getIcd9(), one.getDescription()))),
-                "diagnosis", new Source((text, _) -> diagnoses.search(text).stream().filter(one -> region().equalsIgnoreCase(one.getRegion()))
-                        .map(one -> row(one.getDiagnosticCode(), one.getDescription())),
-                        (text, _) -> diagnoses.findByDiagnosticCodeAndRegion(text, region()).stream().map(one -> row(one.getDiagnosticCode(), one.getDescription()))),
+                // The query also finds inactive codes by their words. They are not offered, but a stored one keeps its description.
+                "diagnosis", new Source((text, _) -> diagnoses.search(text).stream().filter(one -> region().equalsIgnoreCase(one.getRegion()) && isActive(one))
+                        .map(CodeSearchOperation::row), (text, _) -> diagnoses.findByDiagnosticCodeAndRegion(text, region()).stream().map(CodeSearchOperation::row)),
                 "fee", new Source((text, context) -> Stream.concat(fee.find(text + "%", context), fee.find("%" + text + "%", context)), fee),
                 "bodyPart", new Source(parts, parts), "natureOfInjury", new Source(kinds, kinds));
     }
@@ -111,6 +112,14 @@ class CodeSearchOperation extends ClinicalOperation {
         var copy = new LinkedHashMap<>(row);
         copy.put("more", true);
         return copy;
+    }
+
+    private static boolean isActive(DiagnosticCode code) {
+        return "A".equalsIgnoreCase(Row.blankToNull(code.getStatus()));
+    }
+
+    private static Row row(DiagnosticCode code) {
+        return row(code.getDiagnosticCode(), code.getDescription()).put("inactive", isActive(code) ? null : true);
     }
 
     private static Row row(String code, String description) {

@@ -223,9 +223,9 @@ Senders that a letter can carry: `clinic` (code `-1`), `provider` (code is the p
 ### `code.search@1` (lookup, `_form` r)
 
 In: `=system: text`, `query?: text`, `=exact?: boolean`, `=limit?: decimal`.
-Rows: text `code` `description` `group` `note`; boolean `more`.
+Rows: text `code` `description` `group` `note`; boolean `inactive` `more`.
 
-`system` is `icd9`, `diagnosis` or `fee` (codes of the billing region), and in British Columbia `bodyPart`, `natureOfInjury` or `injurySide`. Fewer than two characters find nothing. `exact` gives only the code itself, for the description of a stored code. `limit` is 1 to 500, by default 100.
+`system` is `icd9`, `diagnosis` or `fee` (codes of the billing region), and in British Columbia `bodyPart`, `natureOfInjury` or `injurySide`. Fewer than two characters find nothing. Inactive diagnoses are not offered. `exact` gives only the code itself, for the description of a stored code, also when it is `inactive` now. `limit` is 1 to 500, by default 100.
 
 ### `preset.answers@1` (lookup, `_form` r)
 
