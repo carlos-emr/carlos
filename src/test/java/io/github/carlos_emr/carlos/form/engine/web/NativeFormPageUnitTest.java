@@ -244,6 +244,7 @@ class NativeFormPageUnitTest {
                 .hasMessage("missing required sec object (_billing)");
     }
 
+    @Test
     void shouldStillExplain_whenTheNameCannotBeRead() throws Exception {
         refuse(FormRefusal.Code.UNAVAILABLE, "FAKE reason");
         when(history.form(any(), anyInt(), anyString())).thenThrow(new IllegalStateException("FAKE"));
