@@ -23,7 +23,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync, spawnSync} = require('node:child_process');
-const {parts} = require('./measure');
 
 const entities = text => text.replace(/&(amp|lt|gt|quot|apos|#39);/g, (all, n) => ({amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", '#39': "'"})[n]);
 
@@ -49,32 +48,43 @@ function pictures(pdf, resolution = 70) {
         .sort().map(f => path.join(folder, f));
 }
 
+/** Runs of letters or digits, and every other character by itself: a browser may put "Name)" or "FAKE-ADA" down in one word or in two. */
+const pieces = text => text.match(/\p{L}+|\d+|[^\p{L}\d]/gu) || [];
+
 /**
  * What became of the words of the first document. `shifted` words stand up to 20 points beside their place, as another typeface causes it, and `moved`
  * ones farther away or on another page. A word is `cut` if the other document has only its beginning there, or more of it. The rest is `missing` or `extra`.
- * `flows`: a browser lays its page out anew, so the same word anywhere counts before a similar word that happens to stand near.
+ * `flows`: a browser lays its page out anew, so the same word anywhere counts before a similar one that stands near, and what is left is compared in pieces.
  */
 function compareWords(a, b, {tolerance = 3, near = 20, flows = false} = {}) {
-    const waiting = new Map();
-    for (const word of b.words) waiting.set(word.text, [...waiting.get(word.text) || [], word]);
     const result = {missing: [], extra: [], cut: [], shifted: [], moved: []};
     const distance = (p, q) => p.page !== q.page ? 1e4 * Math.abs(p.page - q.page) : Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y));
-    const nearest = word => (waiting.get(word.text) || []).reduce((best, c) => !best || distance(word, c) < distance(word, best) ? c : best, null);
-    const take = word => { const list = waiting.get(word.text); return list.splice(list.indexOf(word), 1)[0]; };
-    const pair = (words, isPair, found) => words.filter(word => { const other = nearest(word); if (!other || !isPair(distance(word, other))) return true; take(other); found(word, other); return false; });
     const to = (word, other) => ({...word, toPage: other.page, toX: other.x, toY: other.y});
-    // Words in their own place are paired first, so that one moved word does not displace every equal word after it; words from far away come last.
-    let rest = pair(a.words, d => d <= tolerance, () => {});
-    rest = pair(rest, d => d <= near, (word, other) => result.shifted.push(to(word, other)));
-    const far = words => pair(words, () => true, (word, other) => result.moved.push(to(word, other)));
-    if (flows) rest = far(rest);
-    rest = rest.filter(word => {
+    /** Pairs equal words, near ones first, so that one moved word does not displace every equal word after it. `similar` runs before words from far away are paired. */
+    const match = (ours, theirs, similar) => {
+        const waiting = new Map();
+        for (const word of theirs) waiting.set(word.text, [...waiting.get(word.text) || [], word]);
+        const nearest = word => (waiting.get(word.text) || []).reduce((best, c) => !best || distance(word, c) < distance(word, best) ? c : best, null);
+        const take = word => { const list = waiting.get(word.text); return list.splice(list.indexOf(word), 1)[0]; };
+        const pair = (words, isPair, found) => words.filter(word => { const other = nearest(word); if (!other || !isPair(distance(word, other))) return true; take(other); found(word, other); return false; });
+        let rest = pair(ours, d => d <= tolerance, () => {});
+        rest = pair(rest, d => d <= near, (word, other) => result.shifted.push(to(word, other)));
+        if (similar) rest = cut(rest, waiting, take);
+        rest = pair(rest, () => true, (word, other) => result.moved.push(to(word, other)));
+        return [rest, [...waiting.values()].flat()];
+    };
+    const cut = (words, waiting, take) => words.filter(word => {
         const other = [...waiting.values()].flat().find(e => distance(word, e) <= (Math.min(word.text.length, e.text.length) > 2 ? near : 2 * tolerance) && (word.text.startsWith(e.text) || e.text.startsWith(word.text)));
         if (other) { take(other); result.cut.push({...word, toText: other.text, atEdge: other.atEdge}); }
         return !other;
     });
-    result.missing = far(rest);
-    result.extra = [...waiting.values()].flat();
+    let left = match(a.words, b.words, !flows);
+    if (flows) {
+        const split = words => words.flatMap(word => pieces(word.text).map(text => ({...word, text, of: word})));
+        const [ours, theirs] = match(...left.map(split), false), waiting = new Map(theirs.map(word => [word, [word]]));
+        left = [cut(ours, waiting, word => waiting.delete(word)), []]; left[1] = [...waiting.keys()];
+    }
+    [result.missing, result.extra] = left;
     return result;
 }
 
@@ -114,13 +124,19 @@ const counted = words => words.reduce((all, word) => all.set(word, (all.get(word
  * second page]. Such a print is the page once more, laid out anew, so where its words stand says nothing then. `asPage` is the number taken.
  */
 function apartFromPage(result, page) {
-    const all = [[...result.missing, ...result.cut].map(w => w.text), [...result.extra.map(w => w.text), ...result.cut.map(w => w.toText)]].map(words => counted(parts(words)));
+    const all = [[...result.missing, ...result.cut].map(w => w.text), [...result.extra.map(w => w.text), ...result.cut.map(w => w.toText)]].map(words => counted(words.flatMap(pieces)));
     // Pieces that both sides have, as in "side" and "side,", are no difference.
-    const both = [...all[0].keys()].flatMap(piece => Array(Math.min(all[0].get(piece), all[1].get(piece) || 0)).fill(piece)), bags = page.map(words => counted([...words, ...both]));
-    const isPage = (text, side) => { const bag = bags[side], own = counted(parts([text])); if ([...own].some(([piece, n]) => (bag.get(piece) || 0) < n)) return false; own.forEach((n, piece) => bag.set(piece, bag.get(piece) - n)); return true; };
+    const both = [...all[0].keys()].flatMap(piece => Array(Math.min(all[0].get(piece), all[1].get(piece) || 0)).fill(piece)), bags = page.map(words => counted([...words.flatMap(pieces), ...both]));
+    const isPage = (text, side) => { const bag = bags[side], own = counted(pieces(text)); if ([...own].some(([piece, n]) => (bag.get(piece) || 0) < n)) return false; own.forEach((n, piece) => bag.set(piece, bag.get(piece) - n)); return true; };
     const rest = {...result, cut: result.cut.filter(w => !(isPage(w.text, 0) && isPage(w.toText, 1))), missing: result.missing.filter(w => !isPage(w.text, 0)), extra: result.extra.filter(w => !isPage(w.text, 1))};
     const asPage = ['missing', 'extra', 'cut'].reduce((sum, kind) => sum + result[kind].length - rest[kind].length, 0);
     return asPage ? {...rest, shifted: [], moved: [], asPage} : {...result, asPage};
+}
+
+/** The whole words that differing pieces belong to, each once. Moved commas and brackets say nothing. */
+function asWords(result) {
+    const whole = list => [...new Set(list.map(piece => piece.of || piece))];
+    return {missing: whole(result.missing), extra: whole(result.extra), cut: result.cut.map(({of, ...piece}) => piece), shifted: [], moved: whole(result.moved.filter(piece => /[\p{L}\d]/u.test(piece.text)))};
 }
 
 /**
@@ -164,4 +180,4 @@ function sideBySide(panels, target) {
     return {changedPixels, sizes};
 }
 
-module.exports = {parseWords, readPdf, pictures, compareWords, apartFromPage, hostText, otherOrder, sideBySide};
+module.exports = {parseWords, readPdf, pictures, compareWords, apartFromPage, asWords, hostText, otherOrder, sideBySide};

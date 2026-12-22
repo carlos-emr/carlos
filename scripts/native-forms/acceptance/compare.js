@@ -94,7 +94,7 @@ function comparePrints(a, b, folders, pages = []) {
         if (p.host !== q.host) add('host-text', p.host, q.host);
         // The words of a program's PDF have their fixed place, which `moved` compares; a browser lays the page out anew.
         const flows = x.kind === 'browser print', order = flows && outputs.otherOrder(p.words, q.words, answers), look = `${a.scenario}-${x.page}`;
-        const {asPage, ...words} = outputs.apartFromPage(outputs.compareWords(p, q, {flows}), flows ? onPage(look) : [[], []]);
+        const compared = outputs.compareWords(p, q, {flows}), {asPage, ...rest} = flows ? outputs.apartFromPage(compared, onPage(look)) : compared, words = flows ? outputs.asWords(rest) : rest;
         if (asPage) findings.push({check: 'print', page: x.page, control: x.button, kind: 'wording', expected: `${p.words.length} words`, actual: `${asPage} as on the page`, asPage: look});
         if (order) { add('words-order', order.first, order.second); if (asPage && order.wording) findings.at(-1).asPage = look; }
         for (const kind of Object.keys(words)) {

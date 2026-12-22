@@ -102,9 +102,9 @@ const LISTED = 400;
 function comparePages(one, other) {
     // An answer with a double quote ends the original markup early; what follows it stands on the page as text. A word that the other page has too,
     // for example the ">" of "HR > 100", belongs to the page.
-    const isMarkup = word => /^(?:\/?>|@oscar\.formDB|[^\s"]*")$/.test(word);
+    const isMarkup = word => /^(?:(?:@oscar\.formDB|[^\s"a-z]*")?(?:\/?>\)?)?)$/i.test(word);
     const [before, after] = [[one, other], [other, one]].map(([{questions, words}, {words: theirs}]) => {
-        const broken = words.some(word => word.startsWith('/>')), markup = broken ? without(words.filter(isMarkup), theirs) : [];
+        const broken = words.some(word => word.startsWith('/>') || /["B]\/?>\)?$/.test(word) && isMarkup(word)), markup = broken ? without(words.filter(isMarkup), theirs) : [];
         const text = broken ? without(words, markup).map(word => word.replace(/^\/>/, '')).filter(Boolean) : words;
         return {questions, words: joined(parts(text)), markup};
     });
@@ -130,4 +130,4 @@ function comparePages(one, other) {
     return {findings, isOther};
 }
 
-module.exports = {STYLES, measure, compareMeasures, identity, comparePages, parts};
+module.exports = {STYLES, measure, compareMeasures, identity, comparePages};
