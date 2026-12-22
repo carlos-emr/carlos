@@ -206,6 +206,11 @@ class MappedStore implements FormBackend {
     }
 
     @Override
+    public Set<String> withheld(FormPlan plan, Map<String, String> values) {
+        return jdbc.read(() -> readable(plan).withheld(values));
+    }
+
+    @Override
     public StoredRecord append(FormPlan plan, Revision revision) {
         return jdbc.write(() -> {
             var layout = current(plan);

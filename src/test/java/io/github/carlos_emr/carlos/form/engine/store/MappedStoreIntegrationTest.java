@@ -1199,6 +1199,33 @@ class MappedStoreIntegrationTest {
         }
     }
 
+    /** A part of the number of a person is the number of somebody else, and so is one with a question mark. An older number is not the one of this save. */
+    @Test
+    void shouldLeaveColumnEmpty_whenItCannotHoldANumberWhole() throws Exception {
+        shapes();
+        database.sql("ALTER TABLE formFakeShapes ADD x_none varchar(10) CHARACTER SET latin1, ADD x_must varchar(10) CHARACTER SET latin1 NOT NULL, ADD x_first varchar(10) CHARACTER SET latin1, ADD x_name varchar(10) CHARACTER SET latin1");
+        database.tables.forget();
+        String hin = "'value':{'fact':'patient.hin'}}";
+        FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/columns/x_none", "{'set':'revision'," + hin).set("storage", "/columns/x_must", "{'set':'revision'," + hin)
+                .set("storage", "/columns/x_first", "{'set':'create'," + hin).set("storage", "/columns/x_name", "{'set':'create','value':{'slice':[{'fact':'patient.lastName'},0,10]}}"), directory);
+        database.mapped.verify(plan);
+        String stored = "SELECT CONCAT_WS('|', COALESCE(x_none, 'NULL'), x_must, COALESCE(x_first, 'NULL'), x_name) FROM formFakeShapes WHERE ID = ?";
+        var fits = Map.of("layout_version", "2", "x_none", "9876543210", "x_must", "9876543210", "x_first", "9876543210", "x_name", "FAKE-\u0141");
+
+        assertThat(database.mapped.withheld(plan, fits)).isEmpty();
+        var first = save(plan, null, Map.of("remark", Answer.of("one")), fits);
+        assertThat(database.one(stored, first.ref().id())).isEqualTo("9876543210|9876543210|9876543210|FAKE-?");
+
+        for (String number : List.of("98765432101", "987654321\u0141")) {
+            var later = Map.of("x_none", number, "x_must", number);
+            assertThat(database.mapped.withheld(plan, later)).containsExactlyInAnyOrder("x_none", "x_must");
+            assertThat(database.one(stored, save(plan, first, Map.of("remark", Answer.of(number.length() + "")), later).ref().id())).isEqualTo("NULL||9876543210|FAKE-?");
+            var all = Map.of("layout_version", "2", "x_none", number, "x_must", number, "x_first", number, "x_name", "FAKE");
+            assertThat(database.mapped.withheld(plan, all)).containsExactlyInAnyOrder("x_none", "x_must", "x_first");
+            assertThat(database.one(stored, save(plan, null, Map.of("remark", Answer.of("new")), all).ref().id())).isEqualTo("NULL||NULL|FAKE");
+        }
+    }
+
     /** The name of a patient can have letters that an old table does not know. The chart has them, and nobody can edit this copy. */
     @Test
     void shouldSaveQuestionMark_forCharacterThatASetColumnCannotHold() throws Exception {

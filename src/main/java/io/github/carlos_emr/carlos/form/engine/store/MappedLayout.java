@@ -40,6 +40,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The storage mapping of one package, resolved against the site inventory and the live relations. A package can only name
@@ -133,6 +134,12 @@ record MappedLayout(HistorySource source, Storage storage, Scope record, Map<Str
     /** Entries of the package about columns without a question that apply to this source. */
     List<Storage.Retained> retained() {
         return storage.retained().stream().filter(column -> appliesTo(source, column.sources())).toList();
+    }
+
+    /** Columns whose value may only be stored whole and does not fit. */
+    Set<String> withheld(Map<String, String> values) {
+        return storage.columns().values().stream().filter(FixedColumn::isWhole).map(FixedColumn::column)
+                .filter(name -> values.get(name) != null && !fixed.get(name).holdsWhole(values.get(name))).collect(Collectors.toCollection(LinkedHashSet::new));
     }
 
     private static boolean appliesTo(HistorySource source, Set<String> sources) {

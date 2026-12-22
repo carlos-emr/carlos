@@ -190,6 +190,16 @@ record AnswerColumn(Question question, Storage.Field field, Codec codec, Column 
         return write(Answer.of(text == null ? null : supported(text)));
     }
 
+    /** Whether the column holds this text without leaving out or replacing a character. */
+    boolean holdsWhole(String text) {
+        try {
+            write(Answer.of(text));
+            return true;
+        } catch (Unfit unfit) {
+            return false;
+        }
+    }
+
     /** What an unanswered question becomes in a new record. */
     Cell unset() throws Unfit {
         return empty(field.unset(), true);

@@ -93,6 +93,16 @@ public interface FormBackend {
     /** Reads the base record again with a row lock. */
     Optional<StoredRecord> lock(FormPlan plan, int demographicNo, RecordRef ref);
 
+    /**
+     * Columns that will stay empty in this save because the site cannot hold their value whole: a part of the number of a person,
+     * a practice or a telephone is the number of somebody else. The caller tells the clinician before the save.
+     *
+     * @param values what the save sets by itself, as in {@link Revision#values()}
+     */
+    default Set<String> withheld(FormPlan plan, Map<String, String> values) {
+        return Set.of();
+    }
+
     /** Writes a new revision and returns it as read back from the database. */
     StoredRecord append(FormPlan plan, Revision revision);
 

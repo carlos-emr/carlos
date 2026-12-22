@@ -343,6 +343,7 @@ class MappedRowPersister {
             if (record.edited() != null) stampMoment(record.edited(), edited);
             String code = record.page() == null || revision.page() == null ? null : record.page().codes().get(revision.page());
             if (code != null) written.put(record.page().column(), code);
+            var withheld = layout.withheld(revision.values());
             for (var column : storage.columns().values()) {
                 if (base != null && !column.perRevision()) continue;
                 if (!revision.values().containsKey(column.column())) {
@@ -350,7 +351,7 @@ class MappedRowPersister {
                     if (base != null) continue;
                     throw new IllegalArgumentException("No value for column " + column.column());
                 }
-                put(written, layout.column(column.column()), fixed(layout.fixed().get(column.column()), revision.values().get(column.column())));
+                put(written, layout.column(column.column()), fixed(layout.fixed().get(column.column()), withheld.contains(column.column()) ? null : revision.values().get(column.column())));
             }
             if (base == null) addImplicit(layout.record().table(), written);
         }
