@@ -1403,7 +1403,14 @@
         load();
       }, function (failure, unknown) {
         if (unknown) {
-          // Never answered: the server may be using the new choice or the old one.
+          // Never answered: the server may be using the new choice or the old one, and the choice may
+          // still be on its way. Close the selectors until the page has been loaded again.
+          ['mygroup_no', 'site'].forEach(function (id) {
+            var selector = doc.getElementById(id);
+            if (selector) {
+              selector.disabled = true;
+            }
+          });
           notice('contextUnknown', {actions: [{label: label('reload', 'Reload page'), run: reloadPage}]});
           return;
         }

@@ -837,6 +837,8 @@ test('a view choice whose answer is lost says the outcome is unknown and offers 
   await page.settle();
   assert.equal(page.posts.length, 1, 'it is not sent again: a newer choice in another tab may stand by now');
   assert.deepEqual(noticesShown(page), ['contextUnknown']);
+  assert.equal(page.byId('mygroup_no').disabled, true, 'no later choice is made here until the page is loaded again');
+  assert.equal(page.byId('site').disabled, true);
 });
 
 test('refresh1 leaves a zoomed provider and opens the page again for its saved settings', async () => {
