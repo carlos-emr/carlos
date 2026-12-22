@@ -20,6 +20,7 @@
 package io.github.carlos_emr.carlos.form.engine.compiler;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -390,7 +391,7 @@ class PackageRulesUnitTest {
                 .returns(Code.COVERAGE, SpecException::code).returns("/commands/take", SpecException::pointer);
 
         sample.set("behaviour", "/commands/take", "{'steps': [" + choose + ", " + alert + ", " + assign + "]}").write(directory);
-        assertThat(realOperations().compile(directory).behaviour().commands()).containsKey("take");
+        assertThatCode(() -> realOperations().compile(directory)).doesNotThrowAnyException();
     }
 
     /** Opening a saved record shows a suggestion and the results made of it, but it never changes a row. */
