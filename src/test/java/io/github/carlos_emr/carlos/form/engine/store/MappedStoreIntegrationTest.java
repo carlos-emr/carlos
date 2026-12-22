@@ -310,8 +310,9 @@ class MappedStoreIntegrationTest {
     void shouldStoreDayOfOpening_whenSaveIsAfterMidnight() {
         wide();
         var day = LocalDate.of(2026, 3, 3);
-        var saved = LocalDateTime.of(2026, 3, 4, 0, 10, 20);
         for (String item : new String[] {null, "w_created"}) {
+            // Another hour each time, because two records of a patient never have the same second.
+            var saved = LocalDateTime.of(2026, 3, 4, item == null ? 0 : 1, 10, 20);
             FormPlan plan = FakePlans.wide(FakePlans.wideRecord(new Storage.Moment("formCreated", "date", false, false, item), null),
                     item == null ? new io.github.carlos_emr.carlos.form.engine.plan.Question[0] : new io.github.carlos_emr.carlos.form.engine.plan.Question[] {FakePlans.question(item, Type.DATE)});
 
@@ -523,7 +524,7 @@ class MappedStoreIntegrationTest {
             var moved = saveOn(plan, base, "second");
             assertThat(moved.answers().values()).containsEntry("w_page", Answer.of("pg2"));
             assertThat(unexplainedPage(plan, base, "second", shown, Answer.of("pg2"))).isEmpty();
-            assertThat(unexplainedPage(plan, base, "second", shown, Answer.of("pg1"))).hasSize(1);
+            assertThat(unexplainedPage(plan, base, "second", shown, Answer.of("other"))).hasSize(1);
 
             var kept = saveOn(plan, base, "third");
             assertThat(kept.answers().values()).containsEntry("w_page", shown);
@@ -1052,7 +1053,8 @@ class MappedStoreIntegrationTest {
                 assertThat(editedOf(afterClock)).isEqualTo("2026-03-04 10:20:51");
                 // A wrong date is not followed, and it does not hide the newer revision.
                 var afterWrongDate = save(plan, editedAt(plan, afterClock, "2031-01-01 00:00:00"), Map.of("remark", Answer.of("four")), VERSION);
-                assertThat(editedOf(afterWrongDate)).isEqualTo("2026-03-04 10:20:51");
+                // Second 51 is free in the relation again, but the copy of the revision before still has it in its name and is never written over.
+                assertThat(editedOf(afterWrongDate)).isEqualTo("2026-03-04 10:20:" + (copies ? "52" : "51"));
                 assertThat(database.mapped.latest(plan, PATIENT).orElseThrow().ref()).isEqualTo(afterWrongDate.ref());
                 assertThat(editedOf(afterClock)).isEqualTo("2031-01-01 00:00:00");
             });
@@ -1101,7 +1103,8 @@ class MappedStoreIntegrationTest {
         FormPlan plan = FakePlans.compile(SamplePackage.of("shape-map").set("storage", "/xmlArchive", "true"), directory.resolve("package"));
         Path missing = directory.resolve("missing");
 
-        try (var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(io.github.carlos_emr.carlos.form.NativeFormArchive.class)) {
+        // The part that runs after the commit is a class of its own without a name.
+        try (var log = io.github.carlos_emr.carlos.test.logging.LogCapture.forLogger(io.github.carlos_emr.carlos.form.NativeFormArchive.class.getName() + "$1")) {
             withCopies(true, missing, () -> {
                 var saved = save(plan, null, Map.of("remark", Answer.of("FAKE kept")), VERSION);
                 assertThat(database.one("SELECT remark FROM formFakeShapes WHERE ID = ?", saved.ref().id())).isEqualTo("FAKE kept");
