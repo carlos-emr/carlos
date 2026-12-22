@@ -2,7 +2,7 @@
  "format": 8,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-12+9b55a721",
+ "SCHEMA_MAP_VERSION": "o19map-12+91a314d1",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
  "TABLES": {
@@ -25421,9 +25421,7 @@
    "demographic_no"
   ],
   "preventions": [
-   "deleted",
-   "never",
-   "refused"
+   "deleted"
   ],
   "professionalSpecialists": [
    "deleted",
@@ -25897,7 +25895,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-12+e0c38e8f",
+   "SCHEMA_MAP_VERSION": "o19map-12+7290f355",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -60835,9 +60833,7 @@
      "demographic_no"
     ],
     "preventions": [
-     "deleted",
-     "never",
-     "refused"
+     "deleted"
     ],
     "professionalSpecialists": [
      "deleted",
