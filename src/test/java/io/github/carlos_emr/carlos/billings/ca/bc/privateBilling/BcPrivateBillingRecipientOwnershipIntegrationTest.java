@@ -1,0 +1,248 @@
+/*
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ * Copyright (C) 2026 CARLOS Contributors
+ */
+package io.github.carlos_emr.carlos.billings.ca.bc.privateBilling;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.when;
+
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.util.List;
+import java.util.UUID;
+
+import org.apache.struts2.ServletActionContext;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedStatic;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import io.github.carlos_emr.CarlosProperties;
+import io.github.carlos_emr.carlos.PMmodule.dao.ProviderDao;
+import io.github.carlos_emr.carlos.billings.ca.bc.data.BillingPreferencesDAO;
+import io.github.carlos_emr.carlos.clinic.ClinicData;
+import io.github.carlos_emr.carlos.commn.model.Demographic;
+import io.github.carlos_emr.carlos.managers.DemographicManager;
+import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
+import io.github.carlos_emr.carlos.test.base.NativeDaoTestDatabase;
+import io.github.carlos_emr.carlos.utility.LoggedInInfo;
+
+/**
+ * Runs the BC private billing statement queries against a real, test-owned H2 database to pin
+ * that a statement only ever names a third-party recipient taken from the patient's own bills.
+ *
+ * <p>The statement preview takes {@code recipientId} from the request. A recipient row belongs to
+ * a bill ({@code bill_recipients.billingNo = billing.billing_no}) and so to that bill's patient.
+ * Access is checked for the patient named in the request, so a recipient id from another
+ * patient's bill must behave exactly like an id that does not exist: the statement is addressed
+ * to the patient and lists no third-party line items. Only the security and demographic services,
+ * the province setting and the Struts context are stand-ins; the SQL is the repository's own.</p>
+ *
+ * @since 2026-12-21
+ */
+@Tag("integration")
+@Tag("billing")
+@DisplayName("BC private billing statements name only the patient's own recipients")
+class BcPrivateBillingRecipientOwnershipIntegrationTest {
+
+    private static final int PATIENT = 101;
+    private static final int OTHER_PATIENT = 202;
+    private static final String OWN_RECIPIENT = "7";
+    private static final String OTHER_PATIENTS_RECIPIENT = "8";
+
+    private Connection keeper;
+    private NativeDaoTestDatabase nativeDatabase;
+    private BcPrivateBillingStatementRepository repository;
+    private MockedStatic<ServletActionContext> servletContext;
+    private MockedStatic<CarlosProperties> properties;
+    private MockHttpServletRequest request;
+    private BcPrivateBillingStatement2Action action;
+
+    @BeforeEach
+    void createOwnedDatabase() throws SQLException {
+        var source = new DriverManagerDataSource("jdbc:h2:mem:bc_private_billing_" + UUID.randomUUID()
+                + ";MODE=MySQL;DATABASE_TO_UPPER=false", "sa", "");
+        // Closing the last connection destroys this test's database, including on failure.
+        keeper = source.getConnection();
+        createSchema(new JdbcTemplate(source));
+        insertFakeBills(new JdbcTemplate(source));
+        nativeDatabase = new NativeDaoTestDatabase(source);
+        repository = nativeDatabase.dao(BcPrivateBillingStatementRepository.class);
+
+        request = new MockHttpServletRequest();
+        LoggedInInfo loggedInInfo = new LoggedInInfo();
+        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), loggedInInfo);
+        servletContext = mockStatic(ServletActionContext.class);
+        servletContext.when(ServletActionContext::getRequest).thenReturn(request);
+        servletContext.when(ServletActionContext::getResponse).thenReturn(new MockHttpServletResponse());
+        CarlosProperties carlosProperties = mock(CarlosProperties.class);
+        when(carlosProperties.getProperty("billregion", "")).thenReturn("BC");
+        properties = mockStatic(CarlosProperties.class);
+        properties.when(CarlosProperties::getInstance).thenReturn(carlosProperties);
+
+        SecurityInfoManager security = mock(SecurityInfoManager.class);
+        when(security.hasPrivilege(loggedInInfo, "_billing", "r", null)).thenReturn(true);
+        when(security.isAllowedAccessToPatientRecord(loggedInInfo, PATIENT)).thenReturn(true);
+        DemographicManager demographics = mock(DemographicManager.class);
+        when(demographics.getDemographic(loggedInInfo, PATIENT)).thenReturn(fakePatient());
+
+        ClinicData clinicData = mock(ClinicData.class);
+        action = new BcPrivateBillingStatement2Action(
+                security,
+                repository,
+                mock(ProviderDao.class),
+                demographics,
+                mock(BillingPreferencesDAO.class),
+                mock(BcPayeeAndClinicDisplayResolver.class)) {
+            @Override
+            protected ClinicData createClinicData() {
+                return clinicData;
+            }
+        };
+    }
+
+    @AfterEach
+    void closeOwnedDatabase() throws SQLException {
+        try {
+            if (properties != null) properties.close();
+        } finally {
+            try {
+                if (servletContext != null) servletContext.close();
+            } finally {
+                try {
+                    if (nativeDatabase != null) nativeDatabase.close();
+                } finally {
+                    if (keeper != null) keeper.close();
+                }
+            }
+        }
+    }
+
+    @Test
+    void shouldAddressStatementToPatient_whenRecipientIdBelongsToAnotherPatientsBill() throws Exception {
+        BcPrivateBillingPreview statement = preview(PATIENT, OTHER_PATIENTS_RECIPIENT);
+
+        assertThat(statement.recipient()).isEqualTo(new BcPrivateBillingRecipient(
+                "", "FAKE-Pat FAKE-Patient", "100 Test St", "Victoria", "BC", "V8W 1A1"));
+        assertThat(statement.items()).isEmpty();
+    }
+
+    @Test
+    void shouldAddressStatementToRecipient_whenRecipientIdBelongsToPatientsOwnBill() throws Exception {
+        BcPrivateBillingPreview statement = preview(PATIENT, OWN_RECIPIENT);
+
+        assertThat(statement.recipient()).isEqualTo(new BcPrivateBillingRecipient(
+                "7", "FAKE Insurer A", "200 Oak St", "Vancouver", "BC", "V6B2B2"));
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5001);
+        assertThat(statement.totals().balance()).isEqualByComparingTo("105.00");
+    }
+
+    @Test
+    void shouldAddressStatementToListedRecipient_whenPreviewUsesRecipientIdFromStatementList() throws Exception {
+        List<BcPrivateBillingSummary> listed = repository.findUnpaidSummaries("%");
+        BcPrivateBillingSummary insurerA = listed.stream()
+                .filter(row -> row.demographicNo() == PATIENT && "FAKE Insurer A".equals(row.recipientName()))
+                .findFirst()
+                .orElseThrow();
+
+        BcPrivateBillingPreview statement = preview(PATIENT, insurerA.recipientId());
+
+        assertThat(statement.recipient().name()).isEqualTo("FAKE Insurer A");
+        assertThat(statement.items()).extracting(BcPrivateBillingLineItem::billingNo).containsExactly(5001);
+    }
+
+    @Test
+    void shouldListNoLineItems_whenRecipientIdBelongsToAnotherPatientsBill() {
+        assertThat(repository.findUnpaidLineItems(PATIENT, OTHER_PATIENTS_RECIPIENT)).isEmpty();
+        assertThat(repository.findUnpaidLineItems(OTHER_PATIENT, OTHER_PATIENTS_RECIPIENT))
+                .extracting(BcPrivateBillingLineItem::billingNo)
+                .containsExactly(5002);
+    }
+
+    @Test
+    void shouldListOnlyPermittedPatients_whenAnotherPatientsRecordIsNotAllowed() throws Exception {
+        assertThat(repository.findUnpaidSummaries("%")).extracting(BcPrivateBillingSummary::demographicNo)
+                .contains(PATIENT, OTHER_PATIENT);
+
+        assertThat(action.execute()).isEqualTo(BcPrivateBillingStatement2Action.RESULT_LIST);
+
+        @SuppressWarnings("unchecked")
+        List<BcPrivateBillingSummary> listed = (List<BcPrivateBillingSummary>) request.getAttribute("bills");
+        assertThat(listed).extracting(BcPrivateBillingSummary::demographicNo).containsOnly(PATIENT);
+    }
+
+    private BcPrivateBillingPreview preview(int patient, String recipientId) throws Exception {
+        request.setParameter("billIds",
+                "[{\"demographicNumber\":" + patient + ",\"recipientId\":\"" + recipientId + "\"}]");
+        assertThat(action.preview()).isEqualTo(BcPrivateBillingStatement2Action.RESULT_PREVIEW);
+        @SuppressWarnings("unchecked")
+        List<BcPrivateBillingPreview> statements = (List<BcPrivateBillingPreview>) request.getAttribute("patientBills");
+        assertThat(statements).hasSize(1);
+        return statements.get(0);
+    }
+
+    private static Demographic fakePatient() {
+        Demographic patient = new Demographic();
+        patient.setDemographicNo(PATIENT);
+        patient.setFirstName("FAKE-Pat");
+        patient.setLastName("FAKE-Patient");
+        patient.setAddress("100 Test St");
+        patient.setCity("Victoria");
+        patient.setProvince("BC");
+        patient.setPostal("V8W 1A1");
+        return patient;
+    }
+
+    /** The columns the statement queries read, with the types of the BC Flyway schema. */
+    private static void createSchema(JdbcTemplate jdbc) {
+        jdbc.execute("CREATE TABLE billing (billing_no INT PRIMARY KEY, demographic_no INT NOT NULL DEFAULT 0, "
+                + "provider_no VARCHAR(6) NOT NULL DEFAULT '', demographic_name VARCHAR(60), billing_date DATE, "
+                + "status VARCHAR(1), billingtype VARCHAR(4) DEFAULT 'MSP')");
+        jdbc.execute("CREATE TABLE billingmaster (billingmaster_no INT PRIMARY KEY, billing_no INT NOT NULL DEFAULT 0, "
+                + "billingstatus CHAR(1), billing_code VARCHAR(10) DEFAULT '00000', "
+                + "bill_amount VARCHAR(9) DEFAULT '000000000')");
+        jdbc.execute("CREATE TABLE bill_recipients (id INT PRIMARY KEY, name VARCHAR(100), address VARCHAR(100), "
+                + "city VARCHAR(100), province VARCHAR(100), postal VARCHAR(6), billingNo INT NOT NULL DEFAULT 0)");
+        jdbc.execute("CREATE TABLE billing_history (id INT AUTO_INCREMENT PRIMARY KEY, "
+                + "billingmaster_no INT NOT NULL DEFAULT 0, amount_received VARCHAR(7) NOT NULL DEFAULT '')");
+        jdbc.execute("CREATE TABLE billingservice (billingservice_no INT AUTO_INCREMENT PRIMARY KEY, "
+                + "service_code VARCHAR(10), description TEXT)");
+    }
+
+    /**
+     * Patient 101 owes on bill 5001 (recipient 7, FAKE Insurer A) and bill 5003 (recipient 9, which
+     * shares its name with patient 202's recipient 8). Patient 202 owes on bill 5002 (recipient 8).
+     */
+    private static void insertFakeBills(JdbcTemplate jdbc) {
+        insertBill(jdbc, 5001, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-01", 6001, "105.00");
+        insertBill(jdbc, 5002, OTHER_PATIENT, "FAKE-OTHER,FAKE-PAT", "2026-12-02", 6002, "80.00");
+        insertBill(jdbc, 5003, PATIENT, "FAKE-PATIENT,FAKE-PAT", "2026-12-03", 6003, "40.00");
+        insertRecipient(jdbc, 7, "FAKE Insurer A", "200 Oak St", "Vancouver", "V6B2B2", 5001);
+        insertRecipient(jdbc, 8, "FAKE Insurer B", "400 Pine St", "Burnaby", "V5H1A1", 5002);
+        insertRecipient(jdbc, 9, "FAKE Insurer B", "500 Elm St", "Victoria", "V8V1A1", 5003);
+    }
+
+    private static void insertBill(JdbcTemplate jdbc, int billingNo, int patient, String patientName,
+                                   String billingDate, int billingmasterNo, String amount) {
+        jdbc.update("INSERT INTO billing (billing_no, demographic_no, provider_no, demographic_name, billing_date, "
+                        + "status, billingtype) VALUES (?, ?, '999998', ?, ?, 'O', 'Pri')",
+                billingNo, patient, patientName, java.sql.Date.valueOf(billingDate));
+        jdbc.update("INSERT INTO billingmaster (billingmaster_no, billing_no, billingstatus, billing_code, bill_amount) "
+                + "VALUES (?, ?, 'P', '00100', ?)", billingmasterNo, billingNo, amount);
+    }
+
+    private static void insertRecipient(JdbcTemplate jdbc, int id, String name, String address, String city,
+                                        String postal, int billingNo) {
+        jdbc.update("INSERT INTO bill_recipients (id, name, address, city, province, postal, billingNo) "
+                + "VALUES (?, ?, ?, ?, 'BC', ?, ?)", id, name, address, city, postal, billingNo);
+    }
+}

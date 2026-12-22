@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // Messenger shows a typed HTML entity as typed (#7425, finding 359): Toast UI decodes
 // "&amp;" to "&" when it renders stored Markdown, so the page escapes entity-shaped text first.
 const test = require('node:test');

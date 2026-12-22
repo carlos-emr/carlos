@@ -1,4 +1,4 @@
-/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later */
 // The original British Columbia pages tell the server which tick boxes they have shown (js/formTicks.js), so that a tick which
 // was taken away does not come back from the last saved record (ShownTicks.java).
 const assert = require('node:assert/strict');

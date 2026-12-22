@@ -38,11 +38,11 @@ import java.util.List;
 
 import org.apache.commons.lang3.StringUtils;
 import org.apache.logging.log4j.Logger;
-import org.jdom2.Attribute;
-import org.jdom2.Document;
-import org.jdom2.Element;
-import org.jdom2.JDOMException;
-import org.jdom2.input.SAXBuilder;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlAttribute;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlDocument;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
+import org.xml.sax.SAXException;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlTreeParser;
 import io.github.carlos_emr.carlos.decisionSupport.model.conditionValue.DSValue;
 import io.github.carlos_emr.carlos.decisionSupport.model.impl.drools.DSGuidelineDrools;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -117,17 +117,17 @@ public class DSGuidelineFactory {
     @SuppressFBWarnings(value = "IMPROPER_UNICODE", justification = "case-insensitive comparison of an internal/domain value (status/flag/enum/MIME/code); not a security or authorization decision")
     public DSGuideline createGuidelineFromXml(String xml) throws DecisionSupportParseException {
         if (xml == null || xml.equals("")) throw new DecisionSupportParseException("Xml not set");
-        SAXBuilder parser = XmlUtils.createSecureSAXBuilder();
-        Document doc;
+        XmlTreeParser parser = XmlUtils.createSecureXmlTreeParser();
+        XmlDocument doc;
         try {
-            doc = parser.build(new StringReader(xml));
-        } catch (JDOMException jdome) {
-            throw new DecisionSupportParseException("Failed to read the xml string for parsing", jdome);
+            doc = parser.parse(new StringReader(xml));
+        } catch (SAXException saxException) {
+            throw new DecisionSupportParseException("Failed to read the xml string for parsing", saxException);
         } catch (IOException ioe) {
             throw new DecisionSupportParseException("Failed to read the xml string for parsing", ioe);
         }
         //<guideline evidence="" significance="" title="Plavix Drug DS">
-        Element guidelineRoot = doc.getRootElement();
+        XmlElement guidelineRoot = doc.getRootElement();
 
         DSGuideline dsGuideline = this.createBlankGuideline();
 
@@ -140,14 +140,14 @@ public class DSGuidelineFactory {
         //</parameter>
         ArrayList<DSParameter> parameters = new ArrayList<DSParameter>();
         @SuppressWarnings("unchecked")
-        List<Element> parameterTags = guidelineRoot.getChildren("parameter");
-        for (Element parameterTag : parameterTags) {
+        List<XmlElement> parameterTags = guidelineRoot.getChildren("parameter");
+        for (XmlElement parameterTag : parameterTags) {
             String alias = parameterTag.getAttributeValue("identifier");
             if (alias == null) {
                 throw new DecisionSupportParseException(guidelineTitle, "Parameter identifier attribute is mandatory");
             }
 
-            Element Eclass = parameterTag.getChild("class");
+            XmlElement Eclass = parameterTag.getChild("class");
             String strClass = Eclass.getText();
             DSParameter dsParameter = new DSParameter();
             dsParameter.setStrAlias(alias);
@@ -163,8 +163,8 @@ public class DSGuidelineFactory {
         //  <condition type="drug" not="atc:34234"/>
         ArrayList<DSCondition> conditions = new ArrayList<DSCondition>();
         @SuppressWarnings("unchecked")
-        List<Element> conditionTags = guidelineRoot.getChild("conditions").getChildren("condition");
-        for (Element conditionTag : conditionTags) {
+        List<XmlElement> conditionTags = guidelineRoot.getChild("conditions").getChildren("condition");
+        for (XmlElement conditionTag : conditionTags) {
 
             String conditionTypeStr = conditionTag.getAttributeValue("type");
             if (conditionTypeStr == null)
@@ -183,9 +183,9 @@ public class DSGuidelineFactory {
 
             Hashtable<String, String> paramHashtable = new Hashtable<String, String>();
             @SuppressWarnings("unchecked")
-            List<Element> paramList = conditionTag.getChildren("param");
+            List<XmlElement> paramList = conditionTag.getChildren("param");
             if (paramList != null) {
-                for (Element param : paramList) {
+                for (XmlElement param : paramList) {
                     String key = param.getAttributeValue("key");
                     String value = param.getAttributeValue("value");
                     paramHashtable.put(key, value);
@@ -193,8 +193,8 @@ public class DSGuidelineFactory {
             }
 
             @SuppressWarnings("unchecked")
-            List<Attribute> attributes = conditionTag.getAttributes();
-            for (Attribute attribute : attributes) {
+            List<XmlAttribute> attributes = conditionTag.getAttributes();
+            for (XmlAttribute attribute : attributes) {
                 if (attribute.getName().equalsIgnoreCase("type")) continue;
                 if (attribute.getName().equalsIgnoreCase("desc")) continue;
                 DSCondition.ListOperator operator;
@@ -221,8 +221,8 @@ public class DSGuidelineFactory {
         //CONSEQUENCES
         ArrayList<DSConsequence> dsConsequences = new ArrayList<DSConsequence>();
         @SuppressWarnings("unchecked")
-        List<Element> consequenceElements = guidelineRoot.getChild("consequence").getChildren();
-        for (Element consequenceElement : consequenceElements) {
+        List<XmlElement> consequenceElements = guidelineRoot.getChild("consequence").getChildren();
+        for (XmlElement consequenceElement : consequenceElements) {
             DSConsequence dsConsequence = new DSConsequence();
 
             String consequenceTypeStr = consequenceElement.getName();

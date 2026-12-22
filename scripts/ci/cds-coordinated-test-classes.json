@@ -355,6 +355,7 @@
   "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsHrmRepairAdmissionMariaDbIntegrationTest",
   "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsIdentityAuthorityUnitTest",
   "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsIdentityMariaDbIntegrationTest",
+  "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImmunizationPreventionConfigUnitTest",
   "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImmunizationProjectionIntegrationTest",
   "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportAttemptBudgetUnitTest",
   "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsImportCleanupServiceUnitTest",

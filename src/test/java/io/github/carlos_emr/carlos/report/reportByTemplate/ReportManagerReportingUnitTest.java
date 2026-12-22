@@ -283,6 +283,47 @@ class ReportManagerReportingUnitTest extends CarlosUnitTestBase {
         verifyNoInteractions(run);
     }
 
+    @Test
+    void shouldValidateStoredSqlColumn_whenTemplateXmlIsNullOrBlank() {
+        when(dao.findActive()).thenReturn(List.of(template(11, null, "SELECT 1"),
+                template(12, "   ", "SELECT 1"),
+                template(13, null, "SELECT 1 FROM unclassified_report_fixture"),
+                template(14, "  \n ", "SELECT 1 FROM unclassified_report_fixture")));
+
+        assertThat(manager.findRefusedTemplates()).satisfiesExactly(
+                nullXml -> {
+                    assertThat(nullXml.templateId()).isEqualTo("13");
+                    assertThat(nullXml.refusal()).contains("tables the reporting account is granted");
+                },
+                blankXml -> {
+                    assertThat(blankXml.templateId()).isEqualTo("14");
+                    assertThat(blankXml.refusal()).contains("tables the reporting account is granted");
+                });
+        verifyNoInteractions(run);
+    }
+
+    @Test
+    void shouldLetTheStoredTypeDecideWhetherAQueryIsNeeded_whenTemplateHasAType() {
+        ReportTemplates untyped = template(21, null, null);
+        ReportTemplates typedBlank = template(22, "  ", null);
+        typedBlank.setType("FAKEKIND");
+        ReportTemplates replacesSqlType = template(23, "<report><type>sql</type></report>", null);
+        replacesSqlType.setType("FAKEKIND");
+        ReportTemplates replacesOtherType = template(24, "<report><type>FAKEKIND</type></report>", null);
+        replacesOtherType.setType("sql");
+        when(dao.findActive()).thenReturn(List.of(untyped, typedBlank, replacesSqlType, replacesOtherType));
+
+        assertThat(manager.findRefusedTemplates()).satisfiesExactly(
+                noType -> {
+                    assertThat(noType.templateId()).isEqualTo("21");
+                    assertThat(noType.refusal()).contains("SQL query must not be empty");
+                },
+                sqlType -> {
+                    assertThat(sqlType.templateId()).isEqualTo("24");
+                    assertThat(sqlType.refusal()).contains("SQL query must not be empty");
+                });
+    }
+
     private static ReportTemplates template(int id, String xml, String sql) {
         ReportTemplates template = new ReportTemplates();
         template.setId(id);

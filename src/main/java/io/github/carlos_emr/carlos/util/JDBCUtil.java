@@ -265,7 +265,7 @@ public class JDBCUtil {
     }
 
     private static boolean requiresColumnWrapper(String name) {
-        return name.indexOf(':') >= 0 || org.jdom2.Verifier.checkElementName(name) != null;
+        return !io.github.carlos_emr.carlos.utility.xml.tree.XmlCharacters.isNcName(name);
     }
 
     private static String importColumnName(Element element) {

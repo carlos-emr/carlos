@@ -1,3 +1,4 @@
+<!-- Copyright (c) 2026 CARLOS Contributors. SPDX-License-Identifier: AGPL-3.0-or-later -->
 # Provenance of vendored OSCAR 19 fixtures
 
 The source for the vendored fixtures and for the editor asset copied

@@ -59,8 +59,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.apache.logging.log4j.Logger;
-import org.jdom2.JDOMException;
-import org.jdom2.Element;
+import org.xml.sax.SAXException;
+import io.github.carlos_emr.carlos.utility.xml.tree.XmlElement;
 import org.springframework.core.io.ClassPathResource;
 import io.github.carlos_emr.carlos.commn.dao.Hl7TextMessageDao;
 import io.github.carlos_emr.carlos.commn.model.Hl7TextMessage;
@@ -94,7 +94,7 @@ public final class Factory {
 
         private final AtomicReference<Snapshot> current = new AtomicReference<>();
 
-        String resolve(InputStream input, String type) throws IOException, JDOMException {
+        String resolve(InputStream input, String type) throws IOException, SAXException {
             byte[] xml = input.readNBytes(MAX_CACHED_BYTES + 1);
             if (xml.length > MAX_CACHED_BYTES) {
                 return liveMapping(elements(new SequenceInputStream(new ByteArrayInputStream(xml), input)), type);
@@ -106,12 +106,12 @@ public final class Factory {
             return snapshot.classes.get(type);
         }
 
-        private synchronized String load(byte[] xml, String type) throws IOException, JDOMException {
+        private synchronized String load(byte[] xml, String type) throws IOException, SAXException {
             Snapshot snapshot = current.get();
             if (snapshot == null || !Arrays.equals(snapshot.xml, xml)) {
                 Map<String, String> classes = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-                List<Element> entries = elements(new ByteArrayInputStream(xml));
-                for (Element entry : entries) {
+                List<XmlElement> entries = elements(new ByteArrayInputStream(xml));
+                for (XmlElement entry : entries) {
                     if (entry.getAttributeValue("name") == null || entry.getAttributeValue("className") == null) {
                         // Keep the legacy per-type behavior of incomplete local edits. Retry on the next read.
                         return liveMapping(entries, type);
@@ -125,8 +125,8 @@ public final class Factory {
         }
     }
 
-    private static List<Element> elements(InputStream input) throws IOException, JDOMException {
-        return XmlUtils.createSecureSAXBuilder().build(input).getRootElement().getChildren();
+    private static List<XmlElement> elements(InputStream input) throws IOException, SAXException {
+        return XmlUtils.createSecureXmlTreeParser().parse(input).getRootElement().getChildren();
     }
 
     static Path bundledPath(ClassLoader loader) {
@@ -138,14 +138,14 @@ public final class Factory {
         }
     }
 
-    private static String qualifiedClass(Element entry) {
+    private static String qualifiedClass(XmlElement entry) {
         String name = entry.getAttributeValue("className");
         return name.indexOf('.') < 0 ? Factory.class.getPackageName() + "." + name : name;
     }
 
-    private static String liveMapping(List<Element> entries, String type) {
+    private static String liveMapping(List<XmlElement> entries, String type) {
         String match = null;
-        for (Element entry : entries) {
+        for (XmlElement entry : entries) {
             if (String.CASE_INSENSITIVE_ORDER.compare(entry.getAttributeValue("name"), type) == 0) {
                 match = qualifiedClass(entry);
             }
