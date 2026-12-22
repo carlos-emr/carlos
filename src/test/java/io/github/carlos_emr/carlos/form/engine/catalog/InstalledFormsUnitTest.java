@@ -92,8 +92,9 @@ class InstalledFormsUnitTest {
         return forms();
     }
 
+    /** A second form. Only one form of a site can be attachable. */
     private static SamplePackage named(String sample, String id) {
-        return SamplePackage.of(sample).edit("manifest.json", manifest -> manifest.put("id", id))
+        return SamplePackage.of(sample).edit("assets/registration.json", registration -> registration.remove("attachable")).edit("manifest.json", manifest -> manifest.put("id", id))
                 .edit(SamplePackage.QUESTIONNAIRE, form -> form.put("url", "https://carlos-emr.github.io/native-forms/Questionnaire/" + id));
     }
 
@@ -332,6 +333,17 @@ class InstalledFormsUnitTest {
         }
         assertThat(forms().problem("shape-map")).isPresent();
         assertThat(forms().problem("visit-check")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("should refuse a second form whose records can be attached")
+    void shouldRefuseSecondForm_withAttachableRecords() {
+        var generation = new SampleGeneration(root, 1);
+        generation.add(SamplePackage.of("visit-check"), "active", _ -> { });
+        generation.add(named("visit-check", "visit-copy").set("registration", "/attachable", "'summary'"), "active", _ -> { });
+        generation.use();
+        assertThat(forms().problems()).extracting(HandlerProblem::detail)
+                .containsOnly("The right to attach records belongs to several packages: visit-check 1.0.0, visit-copy 1.0.0").hasSize(2);
     }
 
     @Test

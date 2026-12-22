@@ -106,6 +106,9 @@ class PackageRulesUnitTest {
             /controls/birthDate            | {'number': {'min': 1}}           | TYPE      | /layout/controls/birthDate/number | does not fit
             /controls/birthDate            | {'date': {'accept': 'partial'}}  | TYPE      | /layout/controls/birthDate/date/accept | holds a full date
             /controls/birthDate            | {'date': {'accept': 'text'}}     | TYPE      | /layout/controls/birthDate/date/accept | holds a full date
+            /controls/birthDate            | {'date': {'writes': 'yyyy'}}     | TYPE      | /layout/controls/birthDate/date/writes | does not fit "accept": "date"
+            /controls/patientName          | {'date': {'accept': 'partial', 'writes': 'MMM yyyy'}} | TYPE | /layout/controls/patientName/date/writes | does not fit "accept": "partial"
+            /controls/patientName          | {'date': {'accept': 'text', 'writes': 'dd'}} | SCHEMA | /layout/controls/patientName/date/writes | must be one of
             /controls/patientName          | {'control': 'number'}            | TYPE      | | needs "number"
             /pages/0/items/0/items/0       | {'kind': 'script'}               | SCHEMA    | /layout/pages/0/items/0/items/0/kind | must be one of
             /pages/0/items/0/tag           | 'script'                         | SCHEMA    | | must be one of

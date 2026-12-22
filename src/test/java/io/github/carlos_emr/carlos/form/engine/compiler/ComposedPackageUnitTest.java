@@ -302,4 +302,12 @@ class ComposedPackageUnitTest {
         var condition = plan.layoutExpressions().get("/pages/0/items/1/items/8/when");
         assertThat(condition.references()).singleElement().hasToString("Reference[kind=RECORD, name=savedBefore, field=null]");
     }
+
+    @Test
+    @DisplayName("should let the calendar write less than a full date into a text that takes it")
+    void shouldAcceptCalendar_ofMonthAndYear() throws SpecException {
+        for (var date : List.of("{'accept': 'text', 'writes': 'MMM yyyy'}", "{'accept': 'partial', 'writes': 'yyyy/MM'}", "{'accept': 'partial', 'writes': 'yyyy'}")) {
+            assertThat(compile(SamplePackage.of("visit-check").set("layout", "/controls/patientName", "{'date': " + date + "}")).questions()).containsKey("patientName");
+        }
+    }
 }
