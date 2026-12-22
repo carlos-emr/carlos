@@ -273,13 +273,13 @@
       "locked": ["average"]
     },
     {
-      "name": "a copy whose condition is made of a derived value follows its answers also while that value stays the same",
+      "name": "a stored difference of a copy stays while a derived value in its condition stays the same",
       "items": [{"id": "packs", "type": "decimal"}, {"id": "from", "type": "string"}, {"id": "to", "type": "string"}],
       "behaviour": {"derived": {"smoker": {"type": "boolean", "value": {"gt": [{"item": "packs"}, 0]}}}, "copies": [{"from": "from", "to": "to", "when": {"derived": "smoker"}}]},
       "stored": {"packs": "1", "from": "FAKE new", "to": "FAKE old"},
       "edits": [{"packs": "2"}],
-      "sent": {"packs": "2", "to": "FAKE new"},
-      "answers": {"packs": "2", "from": "FAKE new", "to": "FAKE new"},
+      "sent": {"packs": "2"},
+      "answers": {"packs": "2", "from": "FAKE new", "to": "FAKE old"},
       "locked": ["to"]
     },
     {
@@ -303,14 +303,53 @@
       "locked": ["to"]
     },
     {
-      "name": "a copy of a result follows what the result is made of also while the result stays the same",
+      "name": "a stored difference of a copy stays while the result that it copies stays the same",
       "items": [{"id": "packs", "type": "decimal"}, {"id": "smoker", "type": "decimal"}, {"id": "to", "type": "decimal"}],
       "behaviour": {"calculations": [{"item": "smoker", "value": {"if": [{"gt": [{"item": "packs"}, 0]}, 1, 0]}}], "copies": [{"from": "smoker", "to": "to"}]},
       "stored": {"packs": "1", "smoker": "1", "to": "7"},
       "edits": [{"packs": "2"}],
-      "sent": {"packs": "2", "to": "1"},
-      "answers": {"packs": "2", "smoker": "1", "to": "1"},
+      "sent": {"packs": "2"},
+      "answers": {"packs": "2", "smoker": "1", "to": "7"},
       "locked": ["smoker", "to"]
+    },
+    {
+      "name": "a stored difference of a copy stays while its condition holds as before, whatever a derived number in it says",
+      "items": [{"id": "packs", "type": "decimal"}, {"id": "from", "type": "string"}, {"id": "to", "type": "string"}],
+      "behaviour": {"derived": {"weekly": {"type": "decimal", "value": {"mul": [{"item": "packs"}, 7]}}}, "copies": [{"from": "from", "to": "to", "when": {"gt": [{"derived": "weekly"}, 0]}}]},
+      "stored": {"packs": "1", "from": "FAKE new", "to": "FAKE old"},
+      "edits": [{"packs": "2"}],
+      "sent": {"packs": "2"},
+      "answers": {"packs": "2", "from": "FAKE new", "to": "FAKE old"},
+      "locked": ["to"]
+    },
+    {
+      "name": "a copy begins when a derived value makes its condition true",
+      "items": [{"id": "packs", "type": "decimal"}, {"id": "from", "type": "string"}, {"id": "to", "type": "string"}],
+      "behaviour": {"derived": {"smoker": {"type": "boolean", "value": {"gt": [{"item": "packs"}, 0]}}}, "copies": [{"from": "from", "to": "to", "when": {"derived": "smoker"}}]},
+      "stored": {"packs": "0", "from": "FAKE new", "to": "FAKE old"},
+      "edits": [{"packs": "2"}],
+      "sent": {"packs": "2", "to": "FAKE new"},
+      "answers": {"packs": "2", "from": "FAKE new", "to": "FAKE new"},
+      "locked": ["to"]
+    },
+    {
+      "name": "the first answer of a new record gives the result behind a derived value that it leaves the same",
+      "items": [{"id": "weight", "type": "decimal"}, {"id": "score", "type": "decimal"}],
+      "behaviour": {"derived": {"heavy": {"type": "decimal", "value": {"if": [{"gt": [{"item": "weight"}, 90]}, 2, 0]}}}, "calculations": [{"item": "score", "value": {"add": [{"derived": "heavy"}, 1]}}]},
+      "edits": [{"weight": "50"}],
+      "sent": {"weight": "50", "score": "1"},
+      "answers": {"weight": "50", "score": "1"},
+      "locked": ["score"]
+    },
+    {
+      "name": "a stored result that waits for a command comes back when its question applies again",
+      "items": [{"id": "use", "type": "boolean"}, {"id": "weight", "type": "decimal"}, {"id": "score", "type": "decimal"}],
+      "behaviour": {"calculations": [{"item": "score", "mode": "command", "override": "allowed", "value": {"add": [{"item": "weight"}, 1]}}], "dependencies": [{"items": ["score"], "when": {"item": "use"}, "effect": "show", "otherwise": "clear"}]},
+      "stored": {"use": "true", "weight": "50", "score": "7"},
+      "edits": [{"use": "false"}, {"use": "true"}],
+      "sent": {},
+      "answers": {"use": "true", "weight": "50", "score": "7"},
+      "locked": []
     }
   ],
   "saves": [

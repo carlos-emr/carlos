@@ -698,6 +698,17 @@ describe('what a message calls a question and whose words it has', () => {
         await eventually(async () => assert.equal(await page.evaluate(() => document.activeElement.value), 'FAKE owl'));
     });
 
+    it('names the row of a choice that has to be answered', async () => {
+        const row = (key, birdYoung) => ({key, values: {birdName: ['VALUE', 'FAKE wren'], ...birdYoung ? {birdYoung: ['VALUE', 'true']} : {}}});
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {guide: ['VALUE', 'FAKE A']}, rows: {birds: [row('1', true), row('2', false)]}}});
+        data.behaviour.choices = [{members: ['birdYoung'], required: true, label: 'FAKE age'}];
+        const page = await openData(data);
+        await button(page, 'Save and exit').click();
+        await eventually(async () => assert.ok((await sentences(page)).includes('FAKE age (row 2): Choose one of the answers.'), String(await sentences(page))));
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        await page.locator('.nf-error', {hasText: /^FAKE age: Choose one of the answers\.$/}).waitFor();
+    });
+
     it('takes a comma for the decimals from people who write it so, and shows the number with a point', async () => {
         const data = pageData(directory('river-walk'));
         data.form.language = 'fr-CA';
@@ -3643,6 +3654,38 @@ describe('chart information that is not available', () => {
         await eventually(async () => assert.equal(await field(page, 'lift').textContent(), '14'));
         assert.equal(backend.bodies('nativeInvoke').at(-1).input.onOrBefore, '2026-01-10');
         assert.equal(await page.locator('.nf-remark').count(), 0);
+    });
+
+    it('counts the question that was asked last, not the attempts before it', async () => {
+        const data = pageData(directory('kite-club'), {answers: {...answers, values: {...answers.values, looseDate: ['VALUE', '2026/01/10']}}, record, results: {earlier: EARLIER, drag: FAILED}, types: KITE.types});
+        Object.assign(data.behaviour.operations.drag, {input: {onOrBefore: {item: 'looseDate'}}});
+        data.behaviour.commands.readDrag = {steps: [{do: 'invoke', operation: 'drag'}]};
+        data.behaviour.events.push({on: 'change', items: ['looseDate'], command: 'readDrag'}, {on: 'change', items: ['line2'], command: 'readDrag'});
+        const page = await openData(data, {assets: directory('kite-club')});
+        const ask = async (reply, entry) => {
+            const count = backend.bodies('nativeInvoke').length;
+            backend.next('nativeInvoke', () => reply);
+            await fill(page, entry);
+            await field(page, Object.keys(entry)[0]).blur();
+            await eventually(async () => assert.equal(backend.bodies('nativeInvoke').length, count + 1));
+        };
+        const lift = async (text, words) => eventually(async () => {
+            assert.equal(await field(page, 'lift').textContent(), text);
+            const remarks = await page.locator('.nf-remark').allTextContents();
+            assert.ok(words ? remarks.some(remark => words.test(remark)) : !remarks.length, remarks.join('; '));
+        });
+        await ask([503, {error: {code: 'unavailable', message: 'FAKE busy'}}], {line2: 'FAKE a'});
+        await drag(page).waitFor();
+        await lift('13');
+        await ask([200, {...FAILED, renewed: true}], {looseDate: '2026/01/11'});
+        await lift('13', /Not recalculated/);
+        await ask([200, {...DRAG, rows: [{value: '4'}], renewed: true}], {line2: 'FAKE b'});
+        await lift('14');
+        await ask([200, {...DRAG, rows: [{value: '5'}], renewed: false}], {looseDate: '2026/01/10'});
+        await lift('13');
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.deepEqual([backend.bodies('nativeSave')[0].set, backend.bodies('nativeSave')[0].accepted], [{line2: 'FAKE b'}, []]);
     });
 
     it('says beside a list, in a choice and above the form what a read left out', async () => {

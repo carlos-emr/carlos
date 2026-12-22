@@ -193,7 +193,9 @@ class Backend {
         const known = this.chart.get(body.receipt);
         this.editor(form, body.token, Boolean(known));
         if (!operation) throw door.invalid('operation ' + body.operation);
-        const reply = [200, this.invoked[body.operation] ?? {state: 'ok', rows: [], message: null}];
+        // The server answers in this way unless a test asks another question than the opening did, and says so itself.
+        const renewed = !['denied', 'failed'].includes(form.data.results?.[body.operation]?.state);
+        const reply = [200, {renewed, ...this.invoked[body.operation] ?? {state: 'ok', rows: [], message: null}}];
         if (!operation.writes) return reply;
         const content = JSON.stringify([body.operation, body.input]);
         if (known && known.content !== content) throw new door.Refused(409, 'conflict', 'another request with this receipt');
