@@ -3505,6 +3505,16 @@ describe('chart information that is not available', () => {
         assert.equal(await other.locator('.nf-plot-point').count(), 0);
     });
 
+    it('says in a plot why it lacks the points that this user may not see, also when it has others', async () => {
+        const WORDS = 'FAKE Some measurements are not <b>shown</b> here.';
+        const text = async result => (await openKite({results: {earlier: result, drag: DRAG}})).locator('.nf-plot').innerText();
+        assert.ok(!(await text(EARLIER)).includes(WORDS));
+        const some = await text({...EARLIER, message: WORDS});
+        assert.equal(some.split(WORDS).length, 2, 'once, as text');
+        assert.doesNotMatch(some, /not available/);
+        assert.ok((await text({state: 'denied', rows: [], message: WORDS})).includes(WORDS));
+    });
+
     it('takes nothing from an operation that failed: no answer, no choice of nothing, no unknown condition', async () => {
         // Without words of its own, such as after a lost connection.
         const data = pageData(directory('kite-club'), {answers, record, results: {earlier: {...FAILED, message: null}, drag: DRAG}, types: KITE.types});

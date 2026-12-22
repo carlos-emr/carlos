@@ -25,11 +25,13 @@ import io.github.carlos_emr.carlos.form.engine.expression.WorkLimit;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import io.github.carlos_emr.carlos.form.engine.plan.Question;
 import java.time.ZoneId;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -70,6 +72,13 @@ record ReportContext(EvaluationContext outer, Unread unread, String name, Map<St
         /** Whether the paper already says that this could not be read. */
         boolean isAsked(String name) {
             return asked.contains(name);
+        }
+
+        /** What a chart has to say about values that these expressions do not have because the user may not see them, or null. */
+        String withheld(Collection<Expression> drawn) {
+            var found = new LinkedHashSet<String>();
+            drawn.forEach(expression -> collect(expression, found));
+            return found.stream().map(name -> reasons.get(ReportRequest.withheld(name))).filter(Objects::nonNull).findFirst().orElse(null);
         }
 
         private void ask(String name) {

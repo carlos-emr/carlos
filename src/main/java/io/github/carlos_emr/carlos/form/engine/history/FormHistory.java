@@ -21,6 +21,7 @@ package io.github.carlos_emr.carlos.form.engine.history;
 
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import java.util.List;
+import java.util.Set;
 
 /** The one place that lists saved forms, for the chart, the forms page, consultations, exports and the API. */
 public interface FormHistory {
@@ -52,4 +53,14 @@ public interface FormHistory {
         if (!found.problems().isEmpty()) throw new HistoryUnavailable(found.problems().getFirst());
         return found.records();
     }
+
+    /**
+     * Charts, this one or merged ones, with records that {@link #records} leaves out because the user has no right for them.
+     * For whatever draws several records together, such as a growth curve: without them it would look complete. A restricted
+     * relation that holds nothing for the patient is not among the reasons, so nobody is told of a form that was never used.
+     *
+     * @throws SecurityException when the user has the right of none of the forms behind this name
+     * @throws HistoryUnavailable when nobody can tell
+     */
+    Set<Integer> withheld(LoggedInInfo user, int demographicNo, String formOrSource);
 }

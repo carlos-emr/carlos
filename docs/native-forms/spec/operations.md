@@ -125,11 +125,13 @@ Immunizations and screenings. `category` is `immunization` or `screening`; `stat
 ### `form.earlier@1` (read, `_form` r)
 
 In: `=form: text`, `=fields: texts`, `=group?: text`, `=distinctBy?: text`, `=changes?: boolean`, `=limit?: decimal`.
-Rows: text `id` `row` `author` `origin` `answer.*`; date `created` `edited`.
+Rows: text `id` `row` `author` `origin` `answer.*`; date `created` `edited`; boolean `withheld`.
 
 Answers of records that the patient already has, of this form or of another installed one, newest first. In a saved record, only those before it. With `group`, one row for each entry of this repeating group. `distinctBy` keeps the newest record of each value. `limit` is 1 to 50 records, by default 1.
 
 `changes` tells how these answers came about. It gives the open version first, or the newest one when none is open; then every earlier version in which one of `fields` differs from the version before it; and the first version of each record. An empty answer and none are the same. Versions with the same day of creation are one record. `limit` counts these rows, and the newest 1000 versions are looked at. It does not go together with `group` or `distinctBy`.
+
+When the patient has other records of this form that the user may not see, every row says `withheld` and the result has a message. When no other row is left, the result is `denied`. A plot that shows values of this operation then says itself, on the page and on paper, that measurements are missing, in the words of the engine: they name no form, and `unavailable` of the package is not used. A form that holds nothing for this patient is never mentioned.
 
 `origin` is that of the revision itself: `carlos` when it was saved here with a native form, the name of a verified import such as `oscar19`, or `unknown`, also for the earlier pages of CARLOS.
 

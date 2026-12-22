@@ -1002,6 +1002,35 @@ class PdfReportRendererUnitTest {
             assertThat(PrintedPdf.pages(pdf)).last().asString().contains(REASON);
         }
 
+        /** A curve with missing points must never look complete, also when others could be read. Two charts that overlap say it once. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldSayWhy_onAChartWithoutThePointsOfWithheldRecords(boolean some) throws Exception {
+            String plot = "{x: {min: 0, max: 10, from: 100, to: 500}, y: {min: 0, max: 50, from: LOW, to: HIGH}, series: [{points: {from: {result: 'OF'}, x: 1, y: {'var': 'row', field: 'weight'}}}]}";
+            var form = new ReportFixture(QUESTIONS, """
+                    {reports: {r: {title: 'FAKE report', sheets: [{id: 'a', size: [600, 800], marks: [{kind: 'plot', plot: 'below'}, {kind: 'plot', plot: 'above'}]},
+                      {id: 'c', size: [600, 800], marks: [{kind: 'plot', plot: 'above'}, {kind: 'plot', plot: 'apart'}]},
+                      {id: 'b', size: [600, 800], marks: [{kind: 'plot', plot: 'other'}]}]}}, plots: {above: ABOVE, below: BELOW, apart: APART, other: OTHER}}"""
+                    .replace("ABOVE", plot.replace("LOW", "300").replace("HIGH", "100").replace("OF", "list"))
+                    .replace("BELOW", plot.replace("LOW", "700").replace("HIGH", "250").replace("OF", "list"))
+                    .replace("APART", plot.replace("LOW", "700").replace("HIGH", "500").replace("OF", "list"))
+                    .replace("OTHER", plot.replace("LOW", "300").replace("HIGH", "100").replace("OF", "other")), Map.of(), folder);
+            form.results.put("other", List.of(Map.of("weight", BigDecimal.TEN)));
+            if (some) form.results.put("list", List.of(Map.of("weight", BigDecimal.ONE)));
+            else form.unavailable.put("list", REASON);
+            form.unavailable.put(ReportRequest.withheld("list"), "FAKE Some measurements are not shown.");
+
+            byte[] pdf = print(form, Map.of());
+
+            List<String> pages = PrintedPdf.pages(pdf);
+            assertThat(pages.getFirst()).containsOnlyOnce("FAKE Some measurements are not shown.").doesNotContain(WORDS);
+            assertThat(pages.get(2)).doesNotContain("FAKE Some", WORDS);
+            assertThat(PrintedPdf.runs(pdf)).filteredOn(run -> run.text().equals("FAKE Some measurements are not shown.")).allSatisfy(run -> assertThat(run.x()).isEqualTo(100))
+                    .extracting(Run::y).satisfiesExactly(overlapping -> assertThat(overlapping).isBetween(700f, 710f),
+                            above -> assertThat(above).isBetween(700f, 710f), apart -> assertThat(apart).isBetween(300f, 310f));
+            assertThat(pages).hasSize(some ? 3 : 4);
+        }
+
         @ParameterizedTest
         @ValueSource(strings = {"requires: ['list'], sheets: [{id: 'a', marks: []}]",
                 "checks: [{refuseWhen: {gt: [{countRows: [{result: 'list'}]}, 3]}, message: 'FAKE limit'}], sheets: [{id: 'a', marks: []}]",

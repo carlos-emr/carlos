@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult.State;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.report.ReportRequest;
 import io.github.carlos_emr.carlos.form.engine.store.Answer;
 import java.math.BigDecimal;
 import java.util.List;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /**
@@ -246,6 +248,38 @@ class UnavailableChartUnitTest {
 
         site.withoutPlace.add("drug");
         assertThat(site.refused(edit(site.open(FORM, "1").token()).set("note", "FAKE")).issues()).extracting(Issue::check).containsExactly("required:many");
+    }
+
+    /** The package may name the form in its own words. Who may not see that form is not told its name where a curve is drawn without it. */
+    @ParameterizedTest
+    @EnumSource(value = State.class, names = {"OK", "DENIED"})
+    void shouldSayInTheWordsOfTheEngine_whatAPlotLeavesOut(State state) throws FormRefusal {
+        var rows = state == State.OK ? List.<Map<String, Object>>of(Map.of("weight", new BigDecimal("8.4"))) : List.<Map<String, Object>>of();
+        var growth = site.reads("fake.growth@1", (_, _) -> new OperationResult(state, rows, null, new OperationResult.Remark("measurementsWithheld", List.of())), Map.of())
+                .lists(Map.of("weight", ValueType.DECIMAL));
+        site.install("""
+                {"id": "fake-review", "pages": [{"items": [{"id": "note", "type": "string", "text": "FAKE note"}]}],
+                 "behaviour": {"derived": {"heaviest": {"type": "decimal", "value": {"max": {"result": "drawn", "field": "weight"}}}},
+                   "operations": {"drawn": {"operation": "fake.growth@1", "load": "open", "unavailable": "FAKE growth form could not be read."},
+                     "listed": {"operation": "fake.growth@1", "load": "open", "unavailable": "FAKE growth form could not be read."}}},
+                 "reports": {"reports": {"current": {"shows": "current"}}, "plots": {"curve": {"title": "FAKE curve", "x": {"min": 0, "max": 10, "from": 100, "to": 300},
+                   "y": {"min": 0, "max": 50, "from": 400, "to": 200}, "series": [{"label": "FAKE weight", "points": [{"x": 1, "y": {"derived": "heaviest"}, "label": "FAKE"}]}]}}}}
+                """);
+        String words = "Some measurements of this patient are not shown here, because you have no access to the form that they come from.";
+
+        OpenedForm opened = site.open(FORM, "new");
+
+        assertThat(opened.results().get("drawn").message()).isEqualTo(words);
+        assertThat(opened.results().get("listed").message()).isEqualTo(state == State.OK ? null : "FAKE growth form could not be read.");
+        var command = new ReportCommand(FORM, FakeClinic.PATIENT, null, null, opened.token(), null, "current", null);
+        site.lifecycle.report(site.user, site.session, command);
+        assertThat(site.printed.getLast().unavailable()).containsEntry(ReportRequest.withheld("drawn"), words);
+
+        growth.behaviour = (_, _) -> OperationResult.ok(List.of());
+        opened = site.open(FORM, "new");
+        assertThat(opened.results().get("drawn").message()).isNull();
+        site.lifecycle.report(site.user, site.session, new ReportCommand(FORM, FakeClinic.PATIENT, null, null, opened.token(), null, "current", null));
+        assertThat(site.printed.getLast().unavailable()).isEmpty();
     }
 
     @Test

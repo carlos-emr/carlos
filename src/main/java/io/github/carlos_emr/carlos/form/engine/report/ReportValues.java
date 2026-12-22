@@ -103,6 +103,12 @@ final class ReportValues {
         return scope.unread().met() && !isDecided(source, scope) ? UNREAD : value;
     }
 
+    /** What a plot has to say about points that it does not have because the user may not see them, or null. */
+    String withheld(Located plot) {
+        return context.unread().withheld(plan.reports().expressions().entrySet().stream()
+                .filter(each -> each.getKey().startsWith(plot.pointer() + '/')).map(Map.Entry::getValue).toList());
+    }
+
     /** Whether the rows of a repeating group are stored in a form that nobody can read. No rows would mean "none". */
     boolean isUnread(String group) {
         context.unread().met();

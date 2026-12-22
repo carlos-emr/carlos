@@ -26,7 +26,8 @@ import java.util.stream.Stream;
 /**
  * Rows of an operation. An operation with a single result has exactly one row.
  *
- * @param remark what the clinician has to know about a write that was carried out differently from what the form says, or null
+ * @param remark what the clinician has to know: about a write that was carried out differently from what the form says, and on a chart that
+ *        is drawn from a read without the entries that the user may not see. Otherwise null
  */
 public record OperationResult(State state, List<Map<String, Object>> rows, String message, Remark remark) {
     public OperationResult {

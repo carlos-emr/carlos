@@ -46,6 +46,7 @@ import org.springframework.stereotype.Component;
 /**
  * Answers of records that the patient already has: of this form or of another one, newest first. Only records that the
  * user could open are read. A record that cannot be read makes the operation fail, so that nobody takes it for "nothing recorded".
+ * When the patient has others that the user may not see, every row says {@code withheld}, and without any row the answer is a refusal.
  */
 @Component
 class FormEarlierOperation extends ClinicalOperation {
@@ -57,7 +58,8 @@ class FormEarlierOperation extends ClinicalOperation {
                     throw new IllegalArgumentException("changes looks at single answers of every record, not at a group or at distinctBy");
                 }
             })
-            .gives(ValueType.TEXT, "id", "row", "author", "origin", "answer.*").gives(ValueType.DATE, "created", "edited").rows();
+            .gives(ValueType.TEXT, "id", "row", "author", "origin", "answer.*").gives(ValueType.DATE, "created", "edited")
+            .gives(ValueType.BOOLEAN, WITHHELD).rows();
     /** Every record is a query of its own. */
     private static final int MOST_RECORDS = 50;
     /** For changes, which are read in one query. */
@@ -76,7 +78,16 @@ class FormEarlierOperation extends ClinicalOperation {
     }
 
     @Override
+    OperationResult.Remark withheld() {
+        return new OperationResult.Remark("measurementsWithheld");
+    }
+
+    @Override
     List<Map<String, Object>> run(OperationContext context, Input input) throws OperationFailure {
+        return readable(answers(context, input), !history.withheld(context.user(), context.demographicNo(), input.needed("form")).isEmpty());
+    }
+
+    private List<Row> answers(OperationContext context, Input input) throws OperationFailure {
         int limit = input.whole("limit", 1, MOST_RECORDS, 1);
         var fields = input.texts("fields");
         var group = input.text("group");
@@ -88,7 +99,7 @@ class FormEarlierOperation extends ClinicalOperation {
         var entries = all.subList(open + 1, all.size());
 
         var seen = new HashSet<String>();
-        var rows = new ArrayList<Map<String, Object>>();
+        var rows = new ArrayList<Row>();
         int kept = 0;
         for (var entry : entries.subList(0, Math.min(distinctBy == null ? limit : MOST_RECORDS, entries.size()))) {
             var plan = plan(entry, fields, group, distinctBy);
@@ -112,7 +123,7 @@ class FormEarlierOperation extends ClinicalOperation {
      * The newest version, those in which one of the answers differs from the version before, and the first one of each record.
      * Versions with the same day of creation are one record, because an original form copies that day into every version.
      */
-    private List<Map<String, Object>> changes(List<HistoryEntry> entries, List<String> fields, int limit) throws OperationFailure {
+    private List<Row> changes(List<HistoryEntry> entries, List<String> fields, int limit) throws OperationFailure {
         record Kept(String formId, int chart) { }
         if (entries.stream().anyMatch(entry -> entry.problem() != null)) throw unreadable();
         var found = new HashMap<RecordRef, Excerpt>();
@@ -122,7 +133,7 @@ class FormEarlierOperation extends ClinicalOperation {
         }
         if (found.size() != entries.size()) throw unreadable();
 
-        var rows = new ArrayList<Map<String, Object>>();
+        var rows = new ArrayList<Row>();
         for (int i = 0; i < entries.size() && rows.size() < limit; i++) {
             var version = found.get(entries.get(i).ref());
             var before = i + 1 == entries.size() ? null : found.get(entries.get(i + 1).ref());
@@ -165,13 +176,13 @@ class FormEarlierOperation extends ClinicalOperation {
         return new OperationFailure("An earlier form of this patient cannot be read.");
     }
 
-    private static Map<String, Object> row(Excerpt record, String key, Map<String, Answer> answers, List<String> fields) {
+    private static Row row(Excerpt record, String key, Map<String, Answer> answers, List<String> fields) {
         var row = new Row().text("id", record.ref().source() + "/" + record.ref().id()).text("row", key).text("author", record.author()).text("origin", record.origin())
                 .put("created", day(record.created())).put("edited", day(record.edited()));
         for (var field : fields) {
             var answer = answers.get(field);
             if (answer != null && answer.isRecorded()) row.text("answer." + field, answer.text());
         }
-        return row.map();
+        return row;
     }
 }

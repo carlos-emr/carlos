@@ -30,8 +30,10 @@ import io.github.carlos_emr.carlos.form.engine.availability.HandlerProblem;
 import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
+import io.github.carlos_emr.carlos.form.engine.store.HistorySource;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.form.model.FormRourke2020;
+import io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServlet;
 import io.github.carlos_emr.carlos.form.structured.persistence.NativeFormLedger;
 import io.github.carlos_emr.carlos.form.structured.rourke.RourkeAdapter;
 import io.github.carlos_emr.carlos.form.structured.service.NativeFormRegistry;
@@ -50,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -84,6 +87,8 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         var history = createAndRegisterMock(FormHistory.class);
         when(history.records(any(), anyInt(), anyString()))
                 .thenAnswer(call -> site.history().records(site.user, call.getArgument(1), call.getArgument(2)));
+        when(history.withheld(any(), anyInt(), anyString()))
+                .thenAnswer(call -> site.history().withheld(site.user, call.getArgument(1), call.getArgument(2)));
         historical = createAndRegisterMock(Rourke2009DAO.class);
         edition2020 = createAndRegisterMock(Rourke2020Dao.class);
         createAndRegisterMock(NativeFormLedger.class);
@@ -365,6 +370,27 @@ class FrmRourkeGrowthJourneyUnitTest extends CarlosUnitTestBase {
         when(prior.load(null, 7, 21)).thenReturn(visit("5.4"));
 
         assertThat(lengthGraph().getGraph(null, 7, 42)).containsEntry("date_1", "15/03/2020").containsEntry("weight_1", "5.4");
+    }
+
+    /** A curve without them would look complete. A form that holds nothing for this patient is not hinted at. */
+    @ParameterizedTest
+    @ValueSource(ints = {2009, 2017, 2020})
+    void shouldTellTheChart_onlyWhenItLacksRecordsThatTheUserMayNotSee(int edition) {
+        site.describe(GROWTH, new HistorySource.Access(List.of("_fakeExtra"), Set.of(), false), HistorySource.Listing.LISTED);
+        var prior = createAndRegisterMock(Growth0To36FormService.class);
+        when(prior.load(null, 7, 20)).thenReturn(visit("5.4"));
+        var formRecord = recordFor(edition);
+        formRecord.setGraphType("LENGTH");
+        site.merged.put(7, List.of(8));
+        site.row(8, GROWTH, 22, "2021-09-15", "101", null);
+        assertThat(formRecord.getGraph(null, 7, 42)).as("records of a merged chart are never on this one").doesNotContainKey(FrmPDFServlet.WITHHELD);
+
+        site.row(GROWTH, 20, "2021-01-15");
+        assertThat(formRecord.getGraph(null, 7, 42)).containsKey(FrmPDFServlet.WITHHELD).doesNotContainKeys("date_1", "weight_1");
+        verifyNoInteractions(prior);
+
+        site.grants.add("_fakeExtra:r");
+        assertThat(formRecord.getGraph(null, 7, 42)).doesNotContainKey(FrmPDFServlet.WITHHELD).containsEntry("weight_1", "5.4");
     }
 
     @Test

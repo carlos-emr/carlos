@@ -32,6 +32,7 @@ import io.github.carlos_emr.carlos.form.engine.operation.OperationFailure;
 import io.github.carlos_emr.carlos.form.engine.operation.OperationResult;
 import io.github.carlos_emr.carlos.form.engine.plan.Behaviour;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
+import io.github.carlos_emr.carlos.form.engine.plan.Reports;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
@@ -123,6 +124,8 @@ public class OperationRunner {
             if (missing(operation, input) != null) throw new OperationFailure(messages.engine(language, "operation.unanswered"));
             if (!isAllowed(operation, call.user(), call.demographicNo(), call.right())) return unavailable(Missing.DENIED, use, context);
             OperationResult result = operation.execute(call, input);
+            // The words of the package for a refusal are not said here: they may name the form that the user may not see.
+            if (result.remark() != null && isDrawn(use, context)) return remarked(result, language);
             if (result.state() == OperationResult.State.OK || result.message() != null && use.unavailable() == null) return result;
             return unavailable(Missing.of(result.state()), use, context);
         } catch (OperationFailure failure) {
@@ -165,15 +168,27 @@ public class OperationRunner {
             if (result.state() != OperationResult.State.OK) {
                 throw new OperationFailure(result.message() == null ? messages.engine(language, "operation.failed") : result.message());
             }
-            OperationResult.Remark remark = result.remark();
-            return remark == null ? result : new OperationResult(result.state(), result.rows(),
-                    messages.engine(language, "operation." + remark.key(), remark.arguments().toArray()), remark);
+            return result.remark() == null ? result : remarked(result, language);
         } catch (SecurityException _) {
             throw new FormRefusal(FormRefusal.Code.DENIED, messages.engine(language, "operation.writeDenied"));
         } catch (OperationFailure failure) {
             throw new FormRefusal(FormRefusal.Code.CHECK,
                     failure.input() == null ? failure.getMessage() : messages.engine(language, "operation.incomplete", failure.input()));
         }
+    }
+
+    private OperationResult remarked(OperationResult result, String language) {
+        OperationResult.Remark remark = result.remark();
+        return new OperationResult(result.state(), result.rows(), messages.engine(language, "operation." + remark.key(), remark.arguments().toArray()), remark);
+    }
+
+    /** Whether a plot of the package shows values of this operation. */
+    private static boolean isDrawn(Behaviour.OperationUse use, FormContext context) {
+        Reports reports = context.known().plan().reports();
+        if (reports == null) return false;
+        var drawn = new HashSet<String>();
+        reports.expressions().forEach((pointer, expression) -> { if (pointer.startsWith(Reports.PLOTS)) collectResults(expression, context, drawn); });
+        return drawn.contains(use.name());
     }
 
     FormOperation find(String id, String language) throws OperationFailure {

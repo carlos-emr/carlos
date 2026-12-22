@@ -677,6 +677,69 @@ class ChartHistoryUnitTest {
     }
 
     @Nested
+    @DisplayName("Records that the user may not see")
+    class Withheld {
+        private static final HistorySource.Access EXTRA = new HistorySource.Access(List.of("_fakeExtra"), Set.of(), false);
+
+        @Test
+        void shouldNameTheChart_onlyWhenARestrictedRelationHasRecordsOfIt() {
+            site.describe("a", EXTRA, HistorySource.Listing.LISTED);
+            site.row(8, "a", 1, "2020-01-01", "101", null);
+            assertThat(site.history().withheld(site.user, CHART, "a")).isEmpty();
+
+            site.row("a", 2, "2020-01-02");
+            assertThat(site.history().withheld(site.user, CHART, "a")).containsExactly(CHART);
+            assertThat(site.history().records(site.user, CHART, "a")).isEmpty();
+
+            site.grants.add("_fakeExtra:r");
+            assertThat(site.history().withheld(site.user, CHART, "a")).isEmpty();
+        }
+
+        @ParameterizedTest
+        @CsvSource({"RELATION_MISSING,false", "UNAVAILABLE,true", "COLUMN_MISSING,true"})
+        void shouldNotGuess_whenTheRestrictedRelationCannotBeRead(StorageMismatch.Reason reason, boolean fails) {
+            site.describe("a", EXTRA, HistorySource.Listing.LISTED);
+            site.failures.put("a", new StorageMismatch(reason, "x"));
+
+            if (fails) assertThatThrownBy(() -> site.history().withheld(site.user, CHART, "a")).isInstanceOf(HistoryUnavailable.class);
+            else assertThat(site.history().withheld(site.user, CHART, "a")).isEmpty();
+        }
+
+        /** The rule of the author, of the installed form, of a removed one, and a chart merged into this one that is closed to the user. */
+        @Test
+        void shouldKnowEveryRule_thatHidesARecord() {
+            site.describe("own", new HistorySource.Access(List.of(), Set.of(), true), HistorySource.Listing.LISTED);
+            site.row(CHART, "own", 1, "2020-01-01", "101", null);
+            assertThat(site.history().withheld(site.user, CHART, "own")).isEmpty();
+            site.row(CHART, "own", 2, "2020-01-02", "999", null);
+            assertThat(site.history().withheld(site.user, CHART, "own")).containsExactly(CHART);
+
+            site.install("note", null, new Registration.Access(List.of(), Set.of(), true), entry("note", "FAKE note", true, 1));
+            site.saved(new RecordRef("note", 3), "note", "m-note", "2020-01-02", "999");
+            assertThat(site.history().withheld(site.user, CHART, "note")).containsExactly(CHART);
+
+            site.releaseAccess.put("gone", EXTRA);
+            site.saved(new RecordRef("gone", 4), "gone", "m-gone", "2020-01-02", "101");
+            assertThat(site.history().withheld(site.user, CHART, "gone")).containsExactly(CHART);
+
+            site.describe("a");
+            site.row(8, "a", 5, "2020-01-02", "101", null);
+            site.merged.put(CHART, List.of(8));
+            assertThat(site.history().withheld(site.user, CHART, "a")).isEmpty();
+            site.locked.add(8);
+            assertThat(site.history().withheld(site.user, CHART, "a")).containsExactly(8);
+        }
+
+        @Test
+        void shouldRefuse_withoutTheRightOfTheForm() {
+            site.describe("a");
+            site.grants.remove("_form:r");
+
+            assertThatThrownBy(() -> site.history().withheld(site.user, CHART, "a")).isInstanceOf(SecurityException.class);
+        }
+    }
+
+    @Nested
     @DisplayName("Forms that can be started")
     class Offers {
         @Test
