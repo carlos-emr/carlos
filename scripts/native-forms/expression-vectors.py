@@ -150,7 +150,7 @@ CONTEXT = {
                          {"on": "2026-02-10", "place": ""},
                          {"on": "2026-03-10", "weight": "72.5", "place": "south", "seen": "false"}], "none": []},
     "record": {"isNew": "false", "isReadOnly": "true", "isLatest": "true", "created": "2026-01-01", "edited": "2026-01-05",
-               "author": "FAKE-Provider", "id": "17", "origin": "unknown", "revisionOrigin": "carlos", "page": "2"},
+               "author": "FAKE-Provider", "id": "17", "origin": "unknown", "page": "2"},
     "submission": "sign",
 }
 # What saved the first revision of a record. An empty text is the earlier program, and a missing one could not be read.
@@ -170,7 +170,7 @@ VECTORS = [
     ({"derived": "score"}, "12"), ({"parameter": "mode"}, "review"), ({"var": "note"}, "x"),
     ({"var": "found", "field": "amount"}, "3"),
     ({"column": "weight"}, ["70", MISSING, "72.5"]), ({"column": "place"}, ["north", MISSING, "south"]),
-    ({"record": "isNew"}, "false"), ({"record": "edited"}, "2026-01-05"), ({"record": "id"}, "17"), ({"record": "origin"}, "unknown"), ({"record": "revisionOrigin"}, "carlos"),
+    ({"record": "isNew"}, "false"), ({"record": "edited"}, "2026-01-05"), ({"record": "id"}, "17"), ({"record": "origin"}, "unknown"),
     ({"submission": True}, "sign"),
     # literals
     (12.5, "12.5"), (-0.25, "-0.25"), (1000.0, "1000"), (0.0001, "0.0001"), (1e-7, "0.0000001"), ("x", "x"), (True, "true"),

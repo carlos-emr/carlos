@@ -559,7 +559,7 @@ export const operators = () => Object.fromEntries([...TABLE].map(([name, {signat
 const MISSING = 'null';
 const RECORD = {
     isNew: 'boolean', isReadOnly: 'boolean', isLatest: 'boolean', created: 'date', edited: 'date',
-    author: 'text', id: 'text', origin: 'text', revisionOrigin: 'text', page: 'text'
+    author: 'text', id: 'text', origin: 'text', page: 'text'
 };
 // What a database keeps in a date column that has to have a value.
 const NOTHING_RECORDED = /^0000-00-00( 00:00:00(\.0+)?)?$/;
