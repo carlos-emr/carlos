@@ -131,14 +131,14 @@ class RecordDirectoryDao implements RecordDirectory {
             var known = jdbc.sql("SELECT JSON_VALUE(relations, '$.record.table'), write_mode = 'frozen' FROM native_form_source WHERE LOWER(JSON_VALUE(relations, '$.record.table')) = LOWER(?)")
                     .param(table).query((row, index) -> new Known(row.getString(1), row.getBoolean(2))).list();
             if (known.stream().anyMatch(Known::frozen)) return true;
-            // The ledger has the exact name, and is asked through its key.
+            // The ledger has the exact name, and is asked through its index: a few rows for each release. One name at a time, because the index is not used for two.
             var names = new HashSet<>(Set.of(table));
             known.forEach(source -> names.add(source.table()));
             // The structured forms of earlier CARLOS releases write the same kind of row. Only this engine registers its release with every save.
-            // A no is never remembered, also not for a moment: another server can save the first record at any time. It costs one read of each receipt of the relation.
-            boolean found = jdbc.sql("""
-                    SELECT EXISTS (SELECT 1 FROM native_form_ledger l JOIN native_form_release r ON r.manifest_sha256 = l.manifest_sha256
-                                    WHERE l.native_table IN (:tables) AND l.origin = 'MOUNTED')""").param("tables", names).query(Boolean.class).single();
+            // A no is never remembered, also not for a moment: another server can save the first record at any time.
+            boolean found = names.stream().anyMatch(name -> jdbc.sql("""
+                    SELECT EXISTS (SELECT 1 FROM native_form_release r STRAIGHT_JOIN native_form_ledger l ON l.manifest_sha256 = r.manifest_sha256
+                                    WHERE l.native_table = ? AND l.origin = 'MOUNTED')""").param(name).query(Boolean.class).single());
             if (found) written.add(remembered);
             return found;
         });
