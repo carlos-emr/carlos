@@ -341,8 +341,8 @@ test('a rule for a place on paper takes only the words that stand there', () => 
 });
 
 test('a difference that came with the record of an earlier case is told apart from an answer of this case', () => {
-    const {isAnswered} = require('./native-forms/acceptance/checks'), pages = {one: {inputs: {p1_sleepOk: true}}};
-    assert.deepEqual(['p1_sleepOk', 'form_boolean_value.p1_sleepOk', 'bcData.2/p1_sleepOk', 'p1_sleepNo'].map(name => isAnswered({pages}, name)), [true, true, true, false]);
+    const {isAnswered} = require('./native-forms/acceptance/checks'), pages = {one: {inputs: {p1_sleepOk: true, p1_eatsOk: false}, notApplied: {p1_eatsOk: 'changed by the page'}}};
+    assert.deepEqual(['p1_sleepOk', 'form_boolean_value.p1_sleepOk', 'bcData.2/p1_sleepOk', 'p1_sleepNo', 'p1_eatsOk'].map(name => isAnswered({pages}, name)), [true, true, true, false, false]);
     const rules = [{id: 'COR-166', programs: ['old'], carried: true}], idOf = finding => applyIntended([finding], {workflow: 'F53', programs: ['old']}, rules)[0].differenceId;
     assert.deepEqual([idOf({control: 'p1_sleepNo', carried: true}), idOf({control: 'p1_sleepOk'})], ['COR-166', undefined]);
 });

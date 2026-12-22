@@ -162,8 +162,11 @@ function heldAsTyped({pages = {}, findings = [], record}, check, name, apart = [
     return check === 'reopened' && !!again && typeof stored === 'string' && (again.reopened[control] === stored || isoDate(stored) !== null && isoDate(again.reopened[control]) === isoDate(stored));
 }
 
-/** Whether this case itself gave the answer, under the name of the control or of its column. */
-const isAnswered = ({pages = {}}, name) => Object.values(pages).some(p => p.inputs && name.replace(/^[^.]*\.(?:\d+\/)?/, '') in p.inputs);
+/** Whether this case itself gave the answer, under the name of the control or of its column. A page can undo an answer, for example an empty radio group. */
+function isAnswered({pages = {}}, name) {
+    const control = name.replace(/^[^.]*\.(?:\d+\/)?/, '');
+    return Object.values(pages).some(p => p.inputs && control in p.inputs && !(p.notApplied && control in p.notApplied));
+}
 
 /** Same answers for the same inputs in two programs. Names that only one program has are findings of their own. */
 function checkPrograms(a, b) {
