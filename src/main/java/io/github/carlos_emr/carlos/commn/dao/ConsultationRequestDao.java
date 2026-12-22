@@ -133,16 +133,6 @@ public interface ConsultationRequestDao extends AbstractDao<ConsultationRequest>
 
     List<ConsultationRequest> getReferrals(String providerId, Date cutoffDate);
 
-    List<Object[]> findRequests(Date timeLimit, String providerNo);
-
-    List<ConsultationRequest> findRequestsByDemoNo(Integer demoId, Date cutoffDate);
-
-    List<ConsultationRequest> findByDemographicAndService(Integer demographicNo, String serviceName);
-
-    List<ConsultationRequest> findByDemographicAndServices(Integer demographicNo, List<String> serviceNameList);
-
-    List<Integer> findNewConsultationsSinceDemoKey(String keyName);
-
     /**
      * Returns lightweight consultation request DTOs for a demographic, eliminating
      * 3 EAGER entity joins. Pre-joins specialist name.

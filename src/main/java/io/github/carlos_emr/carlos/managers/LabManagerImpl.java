@@ -79,9 +79,6 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 @Service
 public class LabManagerImpl implements LabManager {
 
-    private static final String TEMP_PDF_DIRECTORY = "hl7PDF";
-    private static final String DEFAULT_FILE_SUFFIX = ".pdf";
-
     @Autowired
     Hl7TextInfoDao hl7textInfoDao;
 

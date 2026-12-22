@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ab3c9554193b5e9efd37d44da88075ed3fb8c49f",
+  "comparisonSha256": "4269b5357f2bb90c7ecadfd5bb82eb55e2098b71a4b336fc11f1d9872f40a798",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "lines": 77.11442786069652,
+      "instructions": 76.83776932826362,
+      "branches": 69.73094170403587,
+      "sourceBlob": "9233dbfb8f4ce20c1034e409a2291e15f52eda43"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementView2Action.java": {
+      "lines": 98.14814814814815,
+      "instructions": 96.30314232902033,
+      "branches": 87.5,
+      "sourceBlob": "ec53aa549a68b66d8499c7cb14d2ecf35ae3aa8b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/OscarAppointmentDaoImpl.java": {
+      "lines": 61.333333333333336,
+      "instructions": 58.62068965517241,
+      "branches": 70.0,
+      "sourceBlob": "f8f6d2fcc3c9c6db38e539c8a35e7142b23ebf8f"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/commn/web/Contact2Action.java": {
+      "lines": 98.92857142857143,
+      "instructions": 99.42602040816327,
+      "branches": 95.95959595959596,
+      "sourceBlob": "003837d39f63e2853cb1c6f98ac53bcd0b17deb4"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/AddEForm2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 92.3076923076923,
+      "sourceBlob": "2212a8cecbd16e0d66e3a759984021bc1cc23d72"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prescript/util/RxUtil.java": {
+      "lines": 97.13235294117646,
+      "instructions": 96.91105321920357,
+      "branches": 90.5829596412556,
+      "sourceBlob": "1dc38ae89e9d164d427e4579007da07abd5a8245"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "lines": 100.0,
+      "instructions": 99.3993993993994,
+      "branches": 95.0,
+      "sourceBlob": "54c81b0836caf57240db57f30fe6faa267dca50c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/DemographicService.java": {
+      "lines": 100.0,
+      "instructions": 99.34782608695652,
+      "branches": 94.44444444444444,
+      "sourceBlob": "ecf9f4f6b17f8d53e6289f27e39be1cae0de275b"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/webserv/rest/EFormService.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 98.50746268656717,
+      "sourceBlob": "5a61f85dfbb6a3806e1e63b72fa70ecd0b2be624"
+    }
+  },
+  "baselineCommit": "0d3df40681da2ce40fe77423f7f6c647b44bed7f",
+  "baselineSourceTree": "ab3c9554193b5e9efd37d44da88075ed3fb8c49f",
+  "baselineReportSha256": "42e32c34d0e6e1359747f04dc56944823e70c9587caa0f0a9ba8a9be845baa37",
+  "baselineLane": "focused-java25-release-2026.08-integration"
+}

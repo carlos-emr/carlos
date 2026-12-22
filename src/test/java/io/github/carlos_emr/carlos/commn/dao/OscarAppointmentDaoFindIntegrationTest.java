@@ -1031,8 +1031,12 @@ public class OscarAppointmentDaoFindIntegrationTest extends CarlosTestBase {
             entityManager.persist(historical);
             createAndPersist(today, PROVIDER_NO, 152, "D");
             entityManager.flush();
+            entityManager.createNativeQuery("update appointment set program_id = null where appointment_no = :id")
+                    .setParameter("id", ordinary.getId()).executeUpdate();
+            entityManager.clear();
 
             List<Appointment> result = oscarAppointmentDao.searchappointmentday(PROVIDER_NO, today, 0);
+            assertThat(result).extracting(Appointment::getProgramId).containsExactlyInAnyOrder(0, 57);
 
             assertThat(result).extracting(Appointment::getId)
                     .containsExactlyInAnyOrder(ordinary.getId(), historical.getId());
@@ -1345,6 +1349,60 @@ public class OscarAppointmentDaoFindIntegrationTest extends CarlosTestBase {
         void shouldReturnEmptyMap_forEmptyInput() {
             assertThat(oscarAppointmentDao.findNextAppointmentDates(List.of())).isEmpty();
             assertThat(oscarAppointmentDao.findNextAppointmentDates(null)).isEmpty();
+        }
+    }
+
+    // ========================================================================
+    // findRecurringSeries
+    // ========================================================================
+
+    @Nested
+    @DisplayName("findRecurringSeries")
+    @Tag("read")
+    @Tag("query")
+    class FindRecurringSeries {
+
+        @Test
+        @DisplayName("should match recurring appointments when program_id is NULL in the database")
+        void shouldFindRecurringSeries_whenProgramIdIsNull() {
+            // Given
+            Date created = new Date(System.currentTimeMillis() / 1000 * 1000);
+            Appointment anchor = createTestAppointment(today, PROVIDER_NO, 2201, "t");
+            anchor.setProgramId(0);
+            anchor.setNotes("NULL_PROGRAM_SERIES");
+            anchor.setCreateDateTime(created);
+            entityManager.persist(anchor);
+
+            Appointment sibling = createTestAppointment(tomorrow, PROVIDER_NO, 2201, "t");
+            sibling.setProgramId(0);
+            sibling.setNotes("NULL_PROGRAM_SERIES");
+            sibling.setCreateDateTime(created);
+            entityManager.persist(sibling);
+
+            Appointment otherProgram = createTestAppointment(tomorrow, PROVIDER_NO, 2201, "t");
+            otherProgram.setProgramId(PROGRAM_ID);
+            otherProgram.setNotes("NULL_PROGRAM_SERIES");
+            otherProgram.setCreateDateTime(created);
+            entityManager.persist(otherProgram);
+
+            entityManager.flush();
+            entityManager.createNativeQuery("UPDATE appointment SET program_id = NULL WHERE appointment_no = :id")
+                    .setParameter("id", anchor.getId())
+                    .executeUpdate();
+            entityManager.clear();
+
+            Appointment reloadedAnchor = oscarAppointmentDao.find(anchor.getId());
+            assertThat(reloadedAnchor).isNotNull();
+            assertThat(reloadedAnchor.getProgramId()).isZero();
+
+            // When
+            List<Appointment> series = oscarAppointmentDao.findRecurringSeries(reloadedAnchor, nextWeek);
+
+            // Then
+            assertThat(series)
+                    .extracting(Appointment::getId)
+                    .containsExactly(anchor.getId(), sibling.getId())
+                    .doesNotContain(otherProgram.getId());
         }
     }
 }

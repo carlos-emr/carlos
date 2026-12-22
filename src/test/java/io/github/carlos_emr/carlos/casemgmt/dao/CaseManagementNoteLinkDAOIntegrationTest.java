@@ -40,7 +40,7 @@ import static org.assertj.core.api.Assertions.*;
  *
  * <p>These tests validate HQL queries with positional parameters (?1, ?2, ...)
  * bind correctly, ensuring safe migration to Hibernate 6 named parameter syntax.
- * Tests cover CRUD operations, multi-parameter searches, and edge cases including
+ * Tests cover link creation and retrieval, multi-parameter searches, and edge cases including
  * ascending/descending ordering, three-parameter filtering with otherId, and
  * delegation methods that return the last element from ordered result sets.</p>
  *
@@ -498,34 +498,6 @@ public class CaseManagementNoteLinkDAOIntegrationTest extends CarlosTestBase {
 
             // Then
             assertThat(last).isNull();
-        }
-    }
-
-    /** Tests for update(CaseManagementNoteLink) - update operation. */
-    @Nested
-    @DisplayName("update (CaseManagementNoteLink)")
-    class UpdateLink {
-
-        @Test
-        @Tag("update")
-        @DisplayName("should persist changes when link is updated")
-        void shouldPersistChanges_whenLinkIsUpdated() {
-            // Given
-            CaseManagementNoteLink link = createLink(1, 100L, 9001L);
-            hibernateTemplate.flush();
-
-            // When - update the noteId
-            link.setNoteId(9002L);
-            link.setOtherId("UPDATED");
-            caseManagementNoteLinkDAO.update(link);
-            // Flush Hibernate session to persist the update before re-fetching
-            hibernateTemplate.flush();
-
-            // Then - re-fetch and verify changes
-            CaseManagementNoteLink found = caseManagementNoteLinkDAO.getNoteLink(link.getId());
-            assertThat(found).isNotNull();
-            assertThat(found.getNoteId()).isEqualTo(9002L);
-            assertThat(found.getOtherId()).isEqualTo("UPDATED");
         }
     }
 }

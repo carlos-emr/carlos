@@ -52,31 +52,6 @@ public class ISO36612DaoImpl extends AbstractDaoImpl<ISO36612> implements ISO366
         super(ISO36612.class);
     }
 
-    public ISO36612 findByCode(String code) {
-        String sqlCommand = "select i from ISO36612 where code=?1";
-
-        Query query = entityManager.createQuery(sqlCommand);
-        query.setParameter(1, code);
-
-        return this.getSingleResultOrNull(query);
-    }
-
-    public String findProvinceByCode(String code) {
-        ISO36612 result = findByCode(code);
-        if (result != null) {
-            return result.getProvince();
-        }
-        return null;
-    }
-
-    public String findCountryByCode(String code) {
-        ISO36612 result = findByCode(code);
-        if (result != null) {
-            return result.getCountry();
-        }
-        return null;
-    }
-
     public boolean reloadTable() {
 
         InputStream in = null;

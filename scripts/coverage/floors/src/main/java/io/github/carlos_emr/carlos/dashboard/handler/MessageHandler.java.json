@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/dashboard/handler/MessageHandler.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 22,
-    "lines": 0.0,
-    "instructions": 0.0,
-    "branches": 0.0,
-    "sourceBlob": "8ff849dcca058592e1d2d8a76cc71d128dd1c2ec"
+    "executableLines": 20,
+    "lines": 100.0,
+    "instructions": 100.0,
+    "branches": 83.33,
+    "sourceBlob": "726c24228830c9bd94e6f458e65121d6284d4f8f"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

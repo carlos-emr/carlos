@@ -48,19 +48,20 @@ test('every mode the form offers is checked, and no mode that it does not', () =
 });
 
 test('the name predicate is a PREFIX match on the surname, as the DAO writes it', () => {
-  assert.match(LIST_QUERY, /d\.lastName LIKE :lastName/);
-  assert.match(LIST_QUERY, /parameters\.put\("lastName", names\[0\]\.trim\(\) \+ "%"\)/);
+  assert.match(LIST_QUERY, /d\.lastName LIKE :lastName ESCAPE '!'/);
+  assert.match(DAO, /private static final String FIELD_LAST_NAME = "lastName";/);
+  assert.match(LIST_QUERY, /parameters\.put\(FIELD_LAST_NAME, escapeLike\(names\[0\]\.trim\(\)\) \+ "%"\)/);
   const sql = MODES.find((mode) => mode.name === 'search_name').predicate('d', 'fake-smith,jo');
   assert.match(sql, /d\.last_name LIKE 'fake-smith%'/);
   // The DAO also matches the alias on the given-name half.
-  assert.match(LIST_QUERY, /d\.firstName LIKE :firstName OR d\.alias LIKE :firstName/);
+  assert.match(LIST_QUERY, /d\.firstName LIKE :firstName ESCAPE '!' OR d\.alias LIKE :firstName ESCAPE '!'/);
   assert.match(sql, /d\.alias LIKE 'jo%'/);
 });
 
 test('the HIN oracle matches the shared list query used by the search page', () => {
   assert.match(RESULTS_JSP, /searchForPatientList\(new DemographicListSearch\(searchMode, keyword, orderBy,/);
-  assert.match(LIST_QUERY, /parameters\.put\("hin", keyword \+ "%"\)/);
-  assert.match(LIST_QUERY, /d\.hin LIKE :hin/);
+  assert.match(LIST_QUERY, /parameters\.put\("hin", escapeLike\(keyword\) \+ "%"\)/);
+  assert.match(LIST_QUERY, /d\.hin LIKE :hin ESCAPE '!'/);
   const sql = MODES.find((mode) => mode.name === 'search_hin').predicate('d', '1234567890');
   assert.match(sql, /d\.hin LIKE '1234567890%'/);
   assert.ok(!/hin LIKE '%/.test(sql), 'a HIN search must remain a prefix match');
@@ -69,7 +70,8 @@ test('the HIN oracle matches the shared list query used by the search page', () 
 });
 
 test('phone and address are SUBSTRING matches, and phone covers both numbers', () => {
-  assert.match(LIST_QUERY, /parameters\.put\("phone", "%" \+ digits \+ "%"\)/);
+  assert.match(DAO, /private static final String FIELD_PHONE = "phone";/);
+  assert.match(LIST_QUERY, /parameters\.put\(FIELD_PHONE, "%" \+ digits \+ "%"\)/);
   assert.match(LIST_QUERY, /regexp_replace', d\.phone, '\[\^0-9\]', ''\) as String\) LIKE :phone/);
   assert.match(LIST_QUERY, /regexp_replace', d\.phone2, '\[\^0-9\]', ''\) as String\) LIKE :phone/);
   const mode = MODES.find((mode) => mode.name === 'search_phone');
@@ -83,14 +85,14 @@ test('phone and address are SUBSTRING matches, and phone covers both numbers', (
   assert.equal(mode.predicate('d', '---'), '1 = 0');
 
   assert.match(DAO, /PARAM_ADDRESS = "address"/);
-  assert.match(LIST_QUERY, /parameters\.put\(PARAM_ADDRESS, "%" \+ keyword \+ "%"\)/);
+  assert.match(LIST_QUERY, /parameters\.put\(PARAM_ADDRESS, "%" \+ escapeLike\(keyword\) \+ "%"\)/);
   assert.match(MODES.find((mode) => mode.name === 'search_address').predicate('d', 'Main'),
     /d\.address LIKE '%Main%'/);
 });
 
 test('chart number is a prefix match and demographic number is an equality', () => {
   assert.match(DAO, /PARAM_CHART_NO = "chartNo"/);
-  assert.match(LIST_QUERY, /parameters\.put\(PARAM_CHART_NO, keyword \+ "%"\)/);
+  assert.match(LIST_QUERY, /parameters\.put\(PARAM_CHART_NO, escapeLike\(keyword\) \+ "%"\)/);
   assert.match(MODES.find((mode) => mode.name === 'search_chart_no').predicate('d', 'AB1'),
     /d\.chart_no LIKE 'AB1%'/);
 
@@ -114,7 +116,8 @@ test('the demographic-number predicate refuses anything but digits', () => {
 test('date of birth is three LIKE matches on three columns, bound from the parsed keyword', () => {
   assert.match(LIST_QUERY, /d\.yearOfBirth LIKE :year AND d\.monthOfBirth LIKE :month AND d\.dateOfBirth LIKE :day/);
   // Issue #3956: the DAO binds DobSearchPattern's segments, not "<segment>%".
-  assert.match(LIST_QUERY, /parameters\.put\("month", dob\.get\(\)\.month\(\)\)/);
+  assert.match(DAO, /private static final String PARAM_MONTH = "month";/);
+  assert.match(LIST_QUERY, /parameters\.put\(PARAM_MONTH, dob\.get\(\)\.month\(\)\)/);
   const [full, yearMonth, anyMonth] = MODES.filter((mode) => mode.name === 'search_dob');
   assert.ok(full && yearMonth && anyMonth, 'full, year-month and wildcard DOB shapes must all be checked');
 

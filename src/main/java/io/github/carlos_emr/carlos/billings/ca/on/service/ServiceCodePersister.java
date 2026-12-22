@@ -385,10 +385,10 @@ public class ServiceCodePersister {
             } catch (NumberFormatException nfe) {
                 throw new BillingValidationException("Invalid billingserviceNo: " + request.billingserviceNo(), nfe);
             }
-            return bs != null && BillingOnConstants.isOntarioRegion(bs.getRegion()) && request.serviceCode().equals(bs.getServiceCode()) ? bs : null;
+            return bs != null && BillingOnConstants.isOntarioFeeForEditing(bs.getRegion(), bs.getServiceCode()) && request.serviceCode().equals(bs.getServiceCode()) ? bs : null;
         }
         List<BillingService> bsList = dao.findByServiceCode(request.serviceCode()).stream()
-                .filter(row -> BillingOnConstants.isOntarioRegion(row.getRegion())).toList();
+                .filter(row -> BillingOnConstants.isOntarioFeeForEditing(row.getRegion(), row.getServiceCode())).toList();
         return bsList.size() == 1 ? bsList.get(0) : null;
     }
 
@@ -433,7 +433,7 @@ public class ServiceCodePersister {
         bs.setGstFlag(false);
 
         List<BillingService> scadList = dao.findByServiceCodeAndDate(bs.getServiceCode(), bs.getBillingserviceDate()).stream()
-                .filter(row -> BillingOnConstants.isOntarioRegion(row.getRegion())).toList();
+                .filter(row -> BillingOnConstants.isOntarioFeeForEditing(row.getRegion(), row.getServiceCode())).toList();
         if (scadList.size() > 1) {
             Properties prop = new Properties();
             prop.setProperty("service_code", serviceCode);
@@ -496,7 +496,7 @@ public class ServiceCodePersister {
     }
 
     private String issueDateMoveRefusal(String serviceCode, Date issueDate) {
-        if (dao.findByServiceCodeAndDate(serviceCode, issueDate).stream().anyMatch(row -> BillingOnConstants.isOntarioRegion(row.getRegion()))) {
+        if (dao.findByServiceCodeAndDate(serviceCode, issueDate).stream().anyMatch(row -> BillingOnConstants.isOntarioFeeForEditing(row.getRegion(), row.getServiceCode()))) {
             return MSG_EDIT_DATE_EXISTS;
         }
         // Historical limits can exist without a matching fee row. A move must not adopt or overwrite them.

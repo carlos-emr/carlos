@@ -7,7 +7,7 @@ const { spawnSync } = require('node:child_process');
 
 test('source Debian build clears stale versioned WARs before selecting its output', () => {
   const rules = fs.readFileSync(path.join(__dirname, '..', 'debian', 'rules'), 'utf8');
-  assert.match(rules, /\$\(MVN\) \$\(MVN_FLAGS\) clean package; \\\n\s*cp -f target\/carlos-\*\.war/);
+  assert.match(rules, /\$\(MVN\) \$\(MVN_FLAGS\) \$\$pinned clean package; \\\n\s*cp -f target\/carlos-\*\.war/);
   // A supplied, independently verified WAR remains usable without compiling.
   assert.match(rules, /if \[ -n "\$\$CARLOS_WAR" \]; then/);
   assert.match(rules, /\$\(MVN\) -f "\$\$src\/pom\.xml"[^;]*\bclean package; \\\n\s*cp -f "\$\$src"\/target\/drugref2\*\.war/);
@@ -20,11 +20,11 @@ test('source Debian build clears stale versioned WARs before selecting its outpu
 // here. The recipe is run against a tree of manifests, good and bad.
 for (const [label, body, expected] of [
   ['the shipped manifests', null, 0],
-  ['an older schema format', '{"format": 4, "kind": "o19map-schema"}', 1],
-  ['a newer schema format', '{"format": 6, "kind": "o19map-schema"}', 1],
+  ['an older schema format', '{"format": 5, "kind": "o19map-schema"}', 1],
+  ['a newer schema format', '{"format": 7, "kind": "o19map-schema"}', 1],
   ['a props manifest with the preflight format', '{"format": 2, "kind": "o19map-props"}', 1],
   ['the older preflight format', '{"format": 1, "kind": "o19-preflight"}', 1],
-  ['a preflight manifest with the schema format', '{"format": 5, "kind": "o19-preflight"}', 1],
+  ['a preflight manifest with the schema format', '{"format": 6, "kind": "o19-preflight"}', 1],
   ['an unknown kind', '{"format": 1, "kind": "unknown"}', 1],
   ['a boolean format', '{"format": true, "kind": "o19map-schema"}', 1],
   ['a manifest with no kind', '{"format": 1}', 1],

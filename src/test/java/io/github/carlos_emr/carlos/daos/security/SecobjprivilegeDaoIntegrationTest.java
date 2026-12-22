@@ -29,7 +29,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import io.github.carlos_emr.carlos.test.base.HibernateTemplate;
 import org.springframework.transaction.annotation.Transactional;
 
 import jakarta.persistence.EntityManager;
@@ -54,12 +53,8 @@ import static org.assertj.core.api.Assertions.*;
  *
  * <p><b>Test Coverage Summary:</b></p>
  * <ul>
- *   <li><b>save()</b> - Verifies {@code HibernateTemplate.saveOrUpdate()} persists entities
- *       and validates null-argument rejection.</li>
- *   <li><b>delete()</b> - Verifies {@code HibernateTemplate.delete()} removes a single
- *       entity by instance reference.</li>
- *   <li><b>deleteByRoleName()</b> - Exercises the HQL bulk delete:
- *       {@code delete Secobjprivilege as model where model.roleusergroup =?0}</li>
+ *   <li><b>deleteByRoleName()</b> - Exercises the JPQL bulk delete:
+ *       {@code delete Secobjprivilege as model where model.roleusergroup =?1}</li>
  *   <li><b>getFunctionDesc()</b> - Exercises the HQL scalar select:
  *       {@code select description from Secobjectname obj where obj.objectname='...'}</li>
  *   <li><b>getAccessDesc()</b> - Exercises the HQL scalar select:
@@ -67,20 +62,6 @@ import static org.assertj.core.api.Assertions.*;
  *   <li><b>getByObjectNameAndRoles()</b> - Exercises the HQL entity query:
  *       {@code from Secobjprivilege obj where obj.objectname_code='...'}
  *       followed by Java-side filtering against a list of role names.</li>
- * </ul>
- *
- * <p><b>Methods intentionally NOT tested:</b></p>
- * <ul>
- *   <li>{@code update(Secobjprivilege)} - Uses raw {@code sessionFactory.getCurrentSession()}
- *       followed by {@code session.close()}, which conflicts with Spring's
- *       {@code @Transactional} test context that manages the session lifecycle.
- *       Calling {@code session.close()} inside a Spring-managed transaction causes
- *       session state exceptions.</li>
- *   <li>{@code findByProperty(String, Object)} - Same raw session with {@code session.close()}
- *       issue as {@code update()}.</li>
- *   <li>{@code getByRoles(List)} - Same raw session issue as above.</li>
- *   <li>{@code getFunctions(String)} - Delegates to {@code findByProperty()}, which has the
- *       raw session issue described above.</li>
  * </ul>
  *
  * @since 2026-02-09
@@ -97,9 +78,6 @@ public class SecobjprivilegeDaoIntegrationTest extends CarlosTestBase {
 
     /**
      * The DAO under test, autowired from the Spring test application context.
-     * Backed by {@link SecobjprivilegeDaoImpl}, which extends
-     * {@code HibernateDaoSupport} and uses both {@code HibernateTemplate}
-     * and raw {@code sessionFactory.getCurrentSession()} for different methods.
      */
     @Autowired
     private SecobjprivilegeDao secobjprivilegeDao;
@@ -112,36 +90,6 @@ public class SecobjprivilegeDaoIntegrationTest extends CarlosTestBase {
      */
     @PersistenceContext(unitName = "entityManagerFactory")
     private EntityManager entityManager;
-
-    /**
-     * HibernateTemplate for flushing the Hibernate Session.
-     * SecobjprivilegeDaoImpl extends HibernateDaoSupport, so its writes go through
-     * the standalone Hibernate Session, not the JPA EntityManager. Calling
-     * entityManager.flush() only flushes the JPA persistence context, not the
-     * Hibernate Session. We must flush via HibernateTemplate to push pending
-     * Hibernate writes to the database before native SQL verification queries.
-     */
-    @Autowired
-    private HibernateTemplate hibernateTemplate;
-
-    /**
-     * Native SQL that selects all columns from the {@code secObjPrivilege} table
-     * for a given composite key (roleUserGroup + objectName). Used in save tests
-     * to verify that the DAO correctly persisted all five mapped columns:
-     * {@code roleUserGroup}, {@code objectName}, {@code privilege},
-     * {@code priority}, and {@code provider_no}.
-     */
-    private static final String NATIVE_SELECT_PRIVILEGE =
-            "SELECT roleUserGroup, objectName, privilege, priority, provider_no FROM secObjPrivilege WHERE roleUserGroup = ?1 AND objectName = ?2";
-
-    /**
-     * Native SQL that checks for existence of a row by composite key
-     * (roleUserGroup + objectName). Returns the {@code roleUserGroup} column
-     * to confirm presence or absence. Used in delete tests to verify that
-     * the target row was removed while other rows remain intact.
-     */
-    private static final String NATIVE_CHECK_BY_ROLE_AND_OBJ =
-            "SELECT roleUserGroup FROM secObjPrivilege WHERE roleUserGroup = ?1 AND objectName = ?2";
 
     /**
      * Native SQL that checks for existence of any rows matching a given
@@ -175,7 +123,7 @@ public class SecobjprivilegeDaoIntegrationTest extends CarlosTestBase {
      * Creates and persists a {@link Secobjprivilege} with the given composite key
      * and privilege details.
      *
-     * <p>After calling {@code save()}, the method flushes the persistence context
+     * <p>Flush the persistence context after merging the fixture
      * to force an immediate SQL INSERT, ensuring the row is visible to subsequent
      * native SQL verification queries within the same transaction.</p>
      *
@@ -184,18 +132,14 @@ public class SecobjprivilegeDaoIntegrationTest extends CarlosTestBase {
      * @param privilege     String the privilege code (e.g., "r", "w", "x")
      * @param priority      Integer the priority level
      * @param providerNo    String the provider number
-     * @return Secobjprivilege the persisted entity
      */
-    private Secobjprivilege createAndSavePrivilege(String roleUserGroup, String objectName,
-                                                    String privilege, Integer priority,
-                                                    String providerNo) {
+    private void createAndSavePrivilege(String roleUserGroup, String objectName,
+                                        String privilege, Integer priority,
+                                        String providerNo) {
         Secobjprivilege priv = new Secobjprivilege(roleUserGroup, objectName,
                 privilege, priority, providerNo);
-        secobjprivilegeDao.save(priv);
-        // Flush the Hibernate Session (not JPA EntityManager) to synchronize
-        // HibernateDaoSupport writes with the database
-        hibernateTemplate.flush();
-        return priv;
+        entityManager.merge(priv);
+        entityManager.flush();
     }
 
     /**
@@ -366,140 +310,11 @@ public class SecobjprivilegeDaoIntegrationTest extends CarlosTestBase {
     }
 
     /**
-     * Tests for the {@link SecobjprivilegeDao#save(Secobjprivilege)} method.
-     *
-     * <p>The {@code save()} implementation delegates to
-     * {@code HibernateTemplate.saveOrUpdate()}, which performs an INSERT for
-     * new entities. These tests verify both successful persistence with all
-     * five mapped columns and proper null-argument rejection.</p>
-     */
-    @Nested
-    @DisplayName("save() operations")
-    class SaveOperations {
-
-        /**
-         * Verifies that {@code save()} persists a new {@link Secobjprivilege} entity
-         * with all five mapped columns correctly written to the database.
-         *
-         * <p><b>DAO method:</b> {@code save(Secobjprivilege)}</p>
-         * <p><b>Hibernate operation:</b> {@code HibernateTemplate.saveOrUpdate()} which
-         * generates an INSERT into the {@code secObjPrivilege} table.</p>
-         * <p><b>Verification:</b> Uses native SQL ({@link #NATIVE_SELECT_PRIVILEGE})
-         * to read back all five columns and assert each value independently,
-         * bypassing the DAO to confirm actual database state.</p>
-         */
-        @Test
-        @Tag("create")
-        @DisplayName("should save secobjprivilege when valid data provided")
-        void shouldSaveSecobjprivilege_whenValidDataProvided() {
-            // Given
-            Secobjprivilege priv = new Secobjprivilege("admin", "_demographic",
-                    "r", 1, "999998");
-
-            // When
-            secobjprivilegeDao.save(priv);
-            hibernateTemplate.flush();
-
-            // Then - verify via native query to confirm persistence
-            @SuppressWarnings("unchecked")
-            List<Object[]> results = entityManager.createNativeQuery(NATIVE_SELECT_PRIVILEGE)
-                    .setParameter(1, "admin")
-                    .setParameter(2, "_demographic")
-                    .getResultList();
-
-            assertThat(results).hasSize(1);
-            Object[] row = results.get(0);
-            // Verify each column of the composite-keyed entity individually
-            assertThat(row[0]).isEqualTo("admin");
-            assertThat(row[1]).isEqualTo("_demographic");
-            assertThat(row[2]).isEqualTo("r");
-            // Priority is returned as a Number from native SQL; cast for comparison
-            assertThat(((Number) row[3]).intValue()).isEqualTo(1);
-            assertThat(row[4]).isEqualTo("999998");
-        }
-
-        /**
-         * Verifies that {@code save()} rejects a null argument with an
-         * {@link IllegalArgumentException}.
-         *
-         * <p><b>DAO method:</b> {@code save(null)}</p>
-         * <p><b>Expected behavior:</b> The implementation has an explicit null check
-         * that throws {@code IllegalArgumentException} before reaching
-         * {@code HibernateTemplate.saveOrUpdate()}. No HQL is exercised.</p>
-         */
-        @Test
-        @Tag("create")
-        @DisplayName("should throw exception when save null")
-        void shouldThrowException_whenSaveNull() {
-            // When / Then
-            assertThatThrownBy(() -> secobjprivilegeDao.save(null))
-                    .isInstanceOf(IllegalArgumentException.class);
-        }
-    }
-
-    /**
-     * Tests for the {@link SecobjprivilegeDao#delete(Secobjprivilege)} method.
-     *
-     * <p>The {@code delete()} implementation delegates to
-     * {@code HibernateTemplate.delete()}, which issues a SQL DELETE for the
-     * given managed entity instance. These tests verify that the entity is
-     * removed from the database after the operation.</p>
-     */
-    @Nested
-    @DisplayName("delete() operations")
-    class DeleteOperations {
-
-        /**
-         * Verifies that {@code delete()} removes a previously persisted
-         * {@link Secobjprivilege} entity from the {@code secObjPrivilege} table.
-         *
-         * <p><b>DAO method:</b> {@code delete(Secobjprivilege)}</p>
-         * <p><b>Hibernate operation:</b> {@code HibernateTemplate.delete()} which
-         * generates a SQL DELETE targeting the row identified by the entity's
-         * composite key (roleUserGroup + objectName).</p>
-         * <p><b>Verification strategy:</b> Uses native SQL
-         * ({@link #NATIVE_CHECK_BY_ROLE_AND_OBJ}) to confirm the row exists
-         * before deletion and is absent afterward.</p>
-         */
-        @Test
-        @Tag("delete")
-        @DisplayName("should delete secobjprivilege when valid instance provided")
-        void shouldDeleteSecobjprivilege_whenValidInstanceProvided() {
-            // Given
-            Secobjprivilege priv = createAndSavePrivilege("delRole", "_delObject",
-                    "w", 2, "999997");
-
-            // Verify it exists before deletion
-            @SuppressWarnings("unchecked")
-            List<Object[]> beforeDelete = entityManager
-                    .createNativeQuery(NATIVE_CHECK_BY_ROLE_AND_OBJ)
-                    .setParameter(1, "delRole")
-                    .setParameter(2, "_delObject")
-                    .getResultList();
-            assertThat(beforeDelete).hasSize(1);
-
-            // When
-            secobjprivilegeDao.delete(priv);
-            // Flush to force the DELETE SQL to execute immediately
-            hibernateTemplate.flush();
-
-            // Then - confirm the row no longer exists in the database
-            @SuppressWarnings("unchecked")
-            List<Object[]> afterDelete = entityManager
-                    .createNativeQuery(NATIVE_CHECK_BY_ROLE_AND_OBJ)
-                    .setParameter(1, "delRole")
-                    .setParameter(2, "_delObject")
-                    .getResultList();
-            assertThat(afterDelete).isEmpty();
-        }
-    }
-
-    /**
      * Tests for the {@link SecobjprivilegeDao#deleteByRoleName(String)} method.
      *
      * <p>The {@code deleteByRoleName()} implementation uses
-     * {@code HibernateTemplate.bulkUpdate()} with the HQL statement:
-     * {@code delete Secobjprivilege as model where model.roleusergroup =?0}.
+     * {@code JpqlQueryHelper.bulkUpdate()} with the JPQL statement:
+     * {@code delete Secobjprivilege as model where model.roleusergroup =?1}.
      * This performs a bulk SQL DELETE removing all privilege rows for a
      * given role name and returns the count of deleted rows.</p>
      */
@@ -514,7 +329,7 @@ public class SecobjprivilegeDaoIntegrationTest extends CarlosTestBase {
          *
          * <p><b>DAO method:</b> {@code deleteByRoleName(String)}</p>
          * <p><b>HQL exercised:</b>
-         * {@code delete Secobjprivilege as model where model.roleusergroup =?0}</p>
+         * {@code delete Secobjprivilege as model where model.roleusergroup =?1}</p>
          * <p><b>Verification strategy:</b> Creates two privileges for the target
          * role and one for a different role. After deletion, asserts that the
          * return count is 2 and that the other role's privilege remains via
@@ -537,9 +352,9 @@ public class SecobjprivilegeDaoIntegrationTest extends CarlosTestBase {
             assertThat(deleted).isEqualTo(2);
 
             // Verify the other role's privilege was not deleted
-            hibernateTemplate.flush();
+            entityManager.flush();
             // Clear the persistence context to force a fresh read from the database
-            hibernateTemplate.clear();
+            entityManager.clear();
             @SuppressWarnings("unchecked")
             List<Object[]> remaining = entityManager
                     .createNativeQuery(NATIVE_CHECK_BY_ROLE)
@@ -554,7 +369,7 @@ public class SecobjprivilegeDaoIntegrationTest extends CarlosTestBase {
          *
          * <p><b>DAO method:</b> {@code deleteByRoleName(String)}</p>
          * <p><b>HQL exercised:</b>
-         * {@code delete Secobjprivilege as model where model.roleusergroup =?0}</p>
+         * {@code delete Secobjprivilege as model where model.roleusergroup =?1}</p>
          * <p><b>Expected result:</b> Return value of 0 indicating no rows matched
          * the WHERE clause for the non-existent role name.</p>
          */
@@ -693,114 +508,6 @@ public class SecobjprivilegeDaoIntegrationTest extends CarlosTestBase {
             // Verify all returned entities have the correct object name
             assertThat(results)
                     .allMatch(p -> "_rx".equals(p.getObjectname_code()));
-        }
-    }
-
-    /**
-     * Tests for the {@link SecobjprivilegeDao#save(Secobjprivilege)} additional scenarios.
-     *
-     * <p>Validates different data combinations and the saveOrUpdate behavior
-     * for various privilege configurations.</p>
-     */
-    @Nested
-    @DisplayName("save() additional scenarios")
-    class SaveAdditionalScenarios {
-
-        /**
-         * Verifies that {@code save()} can persist multiple privilege entries
-         * for the same role but different object names.
-         */
-        @Test
-        @Tag("create")
-        @DisplayName("should save multiple privileges for same role with different objects")
-        void shouldSaveMultiplePrivileges_forSameRoleWithDifferentObjects() {
-            // Given
-            Secobjprivilege priv1 = new Secobjprivilege("multiRole", "_obj1", "r", 1, "999990");
-            Secobjprivilege priv2 = new Secobjprivilege("multiRole", "_obj2", "w", 2, "999990");
-            Secobjprivilege priv3 = new Secobjprivilege("multiRole", "_obj3", "x", 3, "999990");
-
-            // When
-            secobjprivilegeDao.save(priv1);
-            secobjprivilegeDao.save(priv2);
-            secobjprivilegeDao.save(priv3);
-            hibernateTemplate.flush();
-
-            // Then - verify all three were persisted via native query
-            @SuppressWarnings("unchecked")
-            List<Object[]> results = entityManager.createNativeQuery(NATIVE_CHECK_BY_ROLE)
-                    .setParameter(1, "multiRole")
-                    .getResultList();
-            assertThat(results).hasSize(3);
-        }
-
-        /**
-         * Verifies that {@code save()} uses the database default priority when
-         * priority is omitted.
-         */
-        @Test
-        @Tag("create")
-        @DisplayName("should save privilege with default priority when priority is null")
-        void shouldSavePrivilege_withNullPriority() {
-            // Given
-            Secobjprivilege priv = new Secobjprivilege("nullPrioRole", "_objNP", "r", null, "999989");
-
-            // When
-            secobjprivilegeDao.save(priv);
-            hibernateTemplate.flush();
-
-            // Then - verify via native query
-            @SuppressWarnings("unchecked")
-            List<Object[]> results = entityManager.createNativeQuery(NATIVE_SELECT_PRIVILEGE)
-                    .setParameter(1, "nullPrioRole")
-                    .setParameter(2, "_objNP")
-                    .getResultList();
-            assertThat(results).hasSize(1);
-            Object[] row = results.get(0);
-            assertThat(row[0]).isEqualTo("nullPrioRole");
-            assertThat(((Number) row[3]).intValue()).isEqualTo(0);
-        }
-    }
-
-    /**
-     * Tests for the {@link SecobjprivilegeDao#delete(Secobjprivilege)} additional scenarios.
-     */
-    @Nested
-    @DisplayName("delete() additional scenarios")
-    class DeleteAdditionalScenarios {
-
-        /**
-         * Verifies that {@code delete()} only removes the target entity and leaves
-         * other privileges for the same role intact.
-         */
-        @Test
-        @Tag("delete")
-        @DisplayName("should delete only target privilege and leave others for same role")
-        void shouldDeleteOnlyTarget_whenMultiplePrivilegesExistForSameRole() {
-            // Given
-            Secobjprivilege priv1 = createAndSavePrivilege("delSelRole", "_delObj1", "r", 1, "999988");
-            createAndSavePrivilege("delSelRole", "_delObj2", "w", 2, "999988");
-
-            // When - delete only the first privilege
-            secobjprivilegeDao.delete(priv1);
-            hibernateTemplate.flush();
-
-            // Then - first privilege should be gone
-            @SuppressWarnings("unchecked")
-            List<Object[]> deleted = entityManager
-                    .createNativeQuery(NATIVE_CHECK_BY_ROLE_AND_OBJ)
-                    .setParameter(1, "delSelRole")
-                    .setParameter(2, "_delObj1")
-                    .getResultList();
-            assertThat(deleted).isEmpty();
-
-            // Second privilege should still exist
-            @SuppressWarnings("unchecked")
-            List<Object[]> remaining = entityManager
-                    .createNativeQuery(NATIVE_CHECK_BY_ROLE_AND_OBJ)
-                    .setParameter(1, "delSelRole")
-                    .setParameter(2, "_delObj2")
-                    .getResultList();
-            assertThat(remaining).hasSize(1);
         }
     }
 
@@ -1003,82 +710,6 @@ public class SecobjprivilegeDaoIntegrationTest extends CarlosTestBase {
             assertThat(result.getPrivilege_code()).isEqualTo("rw");
             assertThat(result.getPriority()).isEqualTo(5);
             assertThat(result.getProviderNo()).isEqualTo("999981");
-        }
-    }
-
-    /**
-     * Tests for the {@link SecobjprivilegeDao#saveAll(List)} method.
-     *
-     * <p>The {@code saveAll()} implementation iterates through the list, calling
-     * {@code update()} first on each entity. If the update returns 0 (no existing
-     * row matched), it falls back to calling {@code save()} to insert a new row.
-     * This implements an upsert pattern.</p>
-     *
-     * <p><b>Note:</b> The {@code update()} method internally uses
-     * {@code sessionFactory.getCurrentSession()} with {@code session.close()} in
-     * a finally block. Under Spring's transactional test management, this causes
-     * a session lifecycle conflict. Therefore, the {@code saveAll()} method also
-     * cannot be safely tested in this test context. These tests are included as
-     * documentation of the expected behavior but may need to be enabled after
-     * the DAO is refactored to remove explicit {@code session.close()} calls.</p>
-     */
-    /*
-     * saveAll() tests cannot be enabled because saveAll() internally calls
-     * update(), which closes the session prematurely. See the raw session
-     * management note below for details.
-     */
-
-    /**
-     * Tests for the {@link SecobjprivilegeDao#update(Secobjprivilege)} method.
-     *
-     * <p>The {@code update()} implementation uses {@code JpqlQueryHelper.bulkUpdate()}
-     * with the JPQL: {@code update Secobjprivilege set providerNo = ?1 where
-     * objectname_code = ?2 and privilege_code = ?3 and roleusergroup = ?4}.
-     * It returns the count of rows updated, or 0 if {@code providerNo} is null
-     * (early-return guard that routes the caller to {@code save()} instead).</p>
-     *
-     * <p>Note: {@code findByProperty()}, {@code getFunctions()}, and {@code getByRoles()}
-     * are not tested here because they use the raw session pattern described above.</p>
-     */
-    @Nested
-    @DisplayName("update() operations")
-    class UpdateOperations {
-
-        @Test
-        @Tag("update")
-        @DisplayName("should return zero when providerNo is null (routes to save)")
-        void shouldReturnZero_whenProviderNoIsNull() {
-            Secobjprivilege instance = new Secobjprivilege("nullRole", "_obj", "r", 1, null);
-
-            int result = secobjprivilegeDao.update(instance);
-
-            assertThat(result).isEqualTo(0);
-        }
-
-        @Test
-        @Tag("update")
-        @DisplayName("should update providerNo and return row count when record exists")
-        void shouldUpdateProviderNo_whenRecordExists() {
-            // Given - persist a record with an initial providerNo
-            createAndSavePrivilege("updateRole", "_updateObj", "w", 1, "111111");
-
-            // When - update providerNo via the composite key
-            Secobjprivilege toUpdate = new Secobjprivilege("updateRole", "_updateObj", "w", 1, "222222");
-            int rowsUpdated = secobjprivilegeDao.update(toUpdate);
-
-            // Then - exactly one row updated
-            assertThat(rowsUpdated).isEqualTo(1);
-        }
-
-        @Test
-        @Tag("update")
-        @DisplayName("should return zero when no matching record exists")
-        void shouldReturnZero_whenNoMatchingRecord() {
-            Secobjprivilege instance = new Secobjprivilege("nonExistentRole", "_obj", "r", 1, "999999");
-
-            int result = secobjprivilegeDao.update(instance);
-
-            assertThat(result).isEqualTo(0);
         }
     }
 }

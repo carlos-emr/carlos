@@ -11,6 +11,8 @@
  *   - the request carries references and the carried values, never a raw signature field;
  *   - eform_values and the reopened form hold the signature itself, never a reference, and typed
  *     text that only reads like a reference is stored as typed;
+ *   - the ordinary note, clinical prose, travels through the prose carrier (carlos-eform-prose,
+ *     #7058) rather than the data URI carrier, and is stored and reopened as typed;
  *   - a carried value that is not an image is refused (400) before storage, and the same rendering
  *     can still save once afterwards;
  *   - through the front door (EXPECT_FRONT_DOOR=true, or an nginx Server header), a data:text/html
@@ -30,6 +32,7 @@ const SVG_PAYLOAD = 'data:image/svg+xml;base64,PHN2ZyBvbmxvYWQ9YWxlcnQoMSk+';
 const NONCE = '0123456789abcdef0123456789abcdef';
 const CLINICAL_NOTE = 'Synthetic signature check';
 const TYPED = 'carlos-data-uri:0';
+const NOTE = 'Synthetic signature check';
 const expectFrontDoor = /^(1|true|yes)$/i.test(process.env.EXPECT_FRONT_DOOR || '');
 
 // The template's own pad: a canvas whose mouseup copies toDataURL() into two hidden fields (the
@@ -199,11 +202,13 @@ async function workflow(s) {
     h.assert(value('MirrorPad') === png, 'eform_values does not hold the mirrored PNG');
     h.assert(value('StoreSignature1') === JSIGNATURE, 'eform_values does not hold the jSignature strokes');
     h.assert(value('typedNote') === TYPED, 'Typed text that reads like a reference was not stored as typed');
+    h.assert(value('clinicalNote') === NOTE, 'The ordinary note was not stored as typed');
     h.assert(s.sql.value(`SELECT COUNT(*) FROM eform_values WHERE fdid=?
-      AND (var_name IN ('carlos-data-uri','carlos-data-uri-nonce') OR var_value LIKE 'carlos-data-uri:%:%')`,
-    [fdid]) === '0', 'The carrier, its nonce or a reference leaked into eform_values');
+      AND (var_name IN ('carlos-data-uri','carlos-data-uri-nonce','carlos-eform-prose','carlos-eform-prose-nonce')
+        OR var_value LIKE 'carlos-data-uri:%:%' OR var_value LIKE 'carlos-eform-prose:%:%')`,
+    [fdid]) === '0', 'A carrier, its nonce or a reference leaked into eform_values');
     h.assert(s.sql.value('SELECT COUNT(*) FROM eform_data WHERE fdid=? AND form_data REGEXP ?',
-      [fdid, 'carlos-data-uri:[0-9a-f]{32}:']) === '0', 'A reference leaked into the stored eForm HTML');
+      [fdid, 'carlos-(data-uri|eform-prose):[0-9a-f]{32}:']) === '0', 'A reference leaked into the stored eForm HTML');
   });
 
   await s.step('the reopened eForm holds the signature', async () => {
@@ -212,6 +217,7 @@ async function workflow(s) {
     h.assert(await page.locator('#clinicalNote').inputValue() === CLINICAL_NOTE, 'Reopening changed the clinical note');
     h.assert(await page.locator('#SignaturePad').inputValue() === png, 'Reopening lost the drawn signature');
     h.assert(await page.locator('#StoreSignature1').inputValue() === JSIGNATURE, 'Reopening lost the jSignature strokes');
+    h.assert(await page.locator('#clinicalNote').inputValue() === NOTE, 'Reopening changed the ordinary note');
   });
 
   await s.step('the front door scores data URIs in ordinary fields', async () => {

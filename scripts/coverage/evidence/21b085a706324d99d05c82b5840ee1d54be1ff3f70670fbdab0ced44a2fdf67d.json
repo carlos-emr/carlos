@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "b251573a31fbc11aa3ac6ff309c5ad4836d4b0b7",
+  "comparisonSha256": "db71afb59be31cddd85727c1339d7a81e76a654b7bc03271261407deff03d971",
+  "baselineCommit": "0903cbc7eb53321b30353874ea975cdb30a2fe91",
+  "baselineSourceTree": "b251573a31fbc11aa3ac6ff309c5ad4836d4b0b7",
+  "baselineReportSha256": "b20b8223c9fc487c014f2b325c04dfd6e6c1f5dac557d738eeaeb5657a6858a5",
+  "baselineLane": "Focused Java 25 Maven Surefire with JaCoCo 0.8.16 for OSCAR 19 subfolder asset display and PDF generation. 396 tests passed, no failures, errors or skips. This is a focused measurement only.",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/eform/actions/DisplayImage2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 18,
+      "sourceBlob": "f5c55a08e5eb0071c8377868499c91400c8ff1ab"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormAssetPath.java": {
+      "lines": 98.0,
+      "instructions": 97.84482758620689,
+      "branches": 88.46153846153847,
+      "missedLines": [
+        94
+      ],
+      "missedBranchLines": [
+        60,
+        93,
+        134
+      ],
+      "executableLines": 50,
+      "sourceBlob": "9f2428fec17dfd71185b60e4f429877948f4cdda"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormImageViewForPdfGenerationServlet.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 13,
+      "sourceBlob": "7fad3d06c935b79f35c67869b9da685e398f4529"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormRenderPdfHtmlComposer.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 2,
+      "sourceBlob": "3cbeb4b5cb3e432c4bb63e1e64b4c3fb838bfc7f"
+    }
+  }
+}

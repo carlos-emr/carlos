@@ -140,8 +140,8 @@ public class MsgDisplayDemographicMessages2Action extends ActionSupport {
      * and removes its association with the current demographic, effectively unlinking
      * those messages from the patient's record.</p>
      * 
-     * @return "demoMsg" to forward to the demographic messages display page,
-     *         or "error" if required parameters are missing
+     * @return "demoMsg" to forward to the demographic messages display page, or
+     *         {@code NONE} after answering 404 when {@code demographic_no} is missing or malformed
      * @throws IOException if there's an I/O error
      * @throws ServletException if there's a servlet processing error
      * @throws SecurityException if the user lacks required permissions
@@ -160,8 +160,11 @@ public class MsgDisplayDemographicMessages2Action extends ActionSupport {
         LoggedInInfo actor = LoggedInInfo.getLoggedInInfoFromSession(request);
         String demographicNo = request.getParameter("demographic_no");
         if (demographicNo == null || !demographicNo.matches("[1-9][0-9]{0,9}")) {
-            MiscUtils.getLogger().error("Invalid non-numeric demographic_no received; value omitted from log");
-            return "error";
+            // A missing or malformed patient number is a client fault, not a server failure: answer
+            // 404 like an unreadable chart, and log at WARN so the server-log audit does not flag it.
+            MiscUtils.getLogger().warn("Invalid non-numeric demographic_no received; value omitted from log");
+            response.sendError(HttpServletResponse.SC_NOT_FOUND);
+            return NONE;
         }
         if (!MsgAttachmentAccess.canReadChart(actor, demographicNo)) {
             response.sendError(HttpServletResponse.SC_NOT_FOUND);

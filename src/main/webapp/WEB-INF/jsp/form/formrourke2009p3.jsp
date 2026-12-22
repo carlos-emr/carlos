@@ -52,7 +52,12 @@
 <%@ page import="io.github.carlos_emr.carlos.form.FrmRourke2009Record" %>
 <%@ page import="io.github.carlos_emr.carlos.form.data.FrmData" %>
 <%@ taglib uri="jakarta.tags.fmt" prefix="fmt" %>
+<%@ taglib uri="carlos" prefix="carlos" %>
 <fmt:setBundle basename="oscarResources"/>
+<%-- Messages written into JavaScript strings. Each is captured here (var= writes nothing) and
+     encoded where it is used: a translation may contain a quote (French "d'un sain développement"),
+     which ended the string, so the footnote popups failed to parse in that language. --%>
+<fmt:message key="encounter.formRourke2006.footnote2" var="rourkeFootnote2"/>
 
 
 
@@ -735,7 +740,7 @@
                                             name="p3_sleepCryNotDiscussed" onclick="onCheck(this,'p3_sleepCry')"
                         <%= props.getProperty("p3_sleepCryNotDiscussed", "") %>></td>
                     <td valign="top"><a href="javascript:showNotes()"
-                                        onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                                        onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                         onMouseOut="hideLayer()"><fmt:message key="encounter.formRourke2006_2.formsleepCry"/>**</a></td>
                     <td colspan="4">&nbsp;</td>
                     <td valign="top"><input type="radio" id="p3_soothabilityOk"
@@ -759,7 +764,7 @@
                         <%= props.getProperty("p3_homeVisitNotDiscussed", "") %>></td>
                     <td valign="top"><b><a
                             href="javascript:showNotes()"
-                            onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                            onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                             onMouseOut="hideLayer()"><fmt:message key="encounter.formRourke2009_3.formHomeVisit"/>**</a></b></td>
                     <td colspan="4">&nbsp;</td>
                 </tr>
@@ -784,7 +789,7 @@
                                             name="p3_pFatigueNotDiscussed" onclick="onCheck(this,'p3_pFatigue')"
                         <%= props.getProperty("p3_pFatigueNotDiscussed", "") %>></td>
                     <td valign="top"><a href="javascript:showNotes()"
-                                        onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                                        onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                         onMouseOut="hideLayer()"><fmt:message key="encounter.formRourke2006_3.formParentFatigue"/>**</a></td>
                     <td valign="top"><input type="radio" id="p3_famConflictOk"
                                             name="p3_famConflictOk" onclick="onCheck(this,'p3_famConflict')"
@@ -910,7 +915,7 @@
                                             name="p3_readingNotDiscussed" onclick="onCheck(this,'p3_reading')"
                         <%= props.getProperty("p3_readingNotDiscussed", "") %>></td>
                     <td valign="top"><b><a href="javascript:showNotes()"
-                                           onMouseOver="popLayer('<fmt:message key="encounter.formRourke2006.footnote2"/>')"
+                                           onMouseOver="popLayer('${carlos:forJavaScriptAttribute(rourkeFootnote2)}')"
                                            onMouseOut="hideLayer()"><fmt:message key="encounter.formRourke2006_3.formEncourageReading"/>**</a></b></td>
                     <td valign="top"><input type="radio" id="p3_footwearOk"
                                             name="p3_footwearOk" onclick="onCheck(this,'p3_footwear')"

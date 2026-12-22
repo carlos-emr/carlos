@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/demographic/pageUtil/HL7CreateFile.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 217,
+    "lines": 8.76,
+    "instructions": 7.1,
+    "branches": 2.9,
+    "sourceBlob": "d0d6803ac029e240cc2e23d1b7b8fd7fa150cb5f"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

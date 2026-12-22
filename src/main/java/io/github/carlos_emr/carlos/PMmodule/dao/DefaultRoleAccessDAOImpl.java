@@ -66,16 +66,6 @@ public class DefaultRoleAccessDAOImpl extends AbstractJpaDao implements DefaultR
         }
     }
 
-    public DefaultRoleAccess find(Long roleId, Long accessTypeId) {
-        String sSQL = "from DefaultRoleAccess dra where dra.roleId=?1 and dra.accessTypeId=?2";
-        List results = JpqlQueryHelper.find(entityManager(), sSQL, roleId, accessTypeId);
-
-        if (!results.isEmpty()) {
-            return (DefaultRoleAccess) results.get(0);
-        }
-        return null;
-    }
-
     public List<Object[]> findAllRolesAndAccessTypes() {
         return (List<Object[]>) JpqlQueryHelper.find(entityManager(), "SELECT a, b FROM DefaultRoleAccess a, AccessType b WHERE a.accessTypeId = b.id");
     }

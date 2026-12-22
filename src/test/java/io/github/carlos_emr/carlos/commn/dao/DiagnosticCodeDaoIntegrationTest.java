@@ -185,5 +185,30 @@ public class DiagnosticCodeDaoIntegrationTest extends CarlosTestBase {
             assertThat(byCodeAndRegion).hasSize(1);
             assertThat(byCodeAndRegion.get(0).getId()).isEqualTo(code1.getId());
         }
+
+        @Test
+        @Tag("query")
+        @DisplayName("should exclude inactive diagnostic codes when description matches search term (#6912 BUG-D03-06)")
+        void shouldExcludeInactiveDiagnosticCodes_whenDescriptionMatchesSearchTerm() throws Exception {
+            DiagnosticCode active = new DiagnosticCode();
+            EntityDataGenerator.generateTestDataForModelClass(active);
+            active.setDiagnosticCode("250");
+            active.setDescription("Diabetes mellitus active");
+            active.setStatus("A");
+            dao.persist(active);
+
+            DiagnosticCode inactive = new DiagnosticCode();
+            EntityDataGenerator.generateTestDataForModelClass(inactive);
+            inactive.setDiagnosticCode("251");
+            inactive.setDescription("Diabetes mellitus retired");
+            inactive.setStatus("D");
+            dao.persist(inactive);
+            hibernateTemplate.flush();
+
+            List<DiagnosticCode> results = dao.search("Diabetes");
+            assertThat(results).extracting(DiagnosticCode::getId)
+                    .contains(active.getId())
+                    .doesNotContain(inactive.getId());
+        }
     }
 }

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "c5a71d30bdb04f6ca3184f6dcb9d9f557eeeb01e",
+  "comparisonSha256": "0839e70a128a7cf2fe820a48e789c03712ea2875d70a6f614919c30b1c48e0db",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "c2016bc623d6f101b94c268fc31aa2cc97190fca",
+  "baselineSourceTree": "c5a71d30bdb04f6ca3184f6dcb9d9f557eeeb01e",
+  "baselineReportSha256": "0a06405427ee9323097977e1355eeb91b011fa82a0d3159a4305bd64455d3d4b",
+  "baselineLane": "Focused run, not a complete release lane: the one Java source on which both lines' evidence was stale after merging release/2026.08 (b86cb9dda9) into main (01e8cfd61d), CaseManagementEntry2Action. main's record measured it on dff96ae6ff and release's on b1deaec550e; the merge is a new blob that carries both lines' changes, including the stored-row lock rule of heldNoteLock. Measured on merge commit c2016bc623, run locally in a Claude Code cloud session and not in CI (Ubuntu 24.04, Temurin OpenJDK 25.0.5.1, Maven 3.9.11, 4 forks). Production classes were recompiled from that commit (the compiler recompiled all 5507 main sources), then: mvn -B -ntp -Dtest=... test naming 171 test classes with the JaCoCo agent attached: every test class under a casemgmt package and every test class that references CaseManagementEntry2Action, NoteLockLease, CasemgmtNoteLock, CaseManagementPrint, saveWithOwnedNoteLock or CaseManagementManager (H2 and mocked unit tests): 3237 cases in the Surefire reports, no failures or errors, 49 skipped, all of them the real-MariaDB and CDS-export classes whose environment variables or system properties (CARLOS_TEST_MARIADB_DAO, CARLOS_TEST_MARIADB_SCHEMA, cds.export.test.properties) are not set here. jacoco.xml was generated with the pinned JaCoCo CLI 0.8.16 (scripts/coverage/jacoco-cli-0.8.16.sha256). Against the fixed comparison base the run executed every one of the 365 changed executable lines of CaseManagementEntry2Action, with 98.90% of instructions and 89.60% of branches. Only this source is recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 3237,
+    "skipped": 49,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "267ca050af7cb14e91bc5319165a053239f37e4c438c12d00297c8bde71517b1",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "c2016bc623d6f101b94c268fc31aa2cc97190fca",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/casemgmt/web/CaseManagementEntry2Action.java": {
+      "lines": 100.0,
+      "instructions": 98.89763779527559,
+      "branches": 89.6,
+      "sourceBlob": "eac042b94e58c18b5dc2f5746cb696c4e33deac8"
+    }
+  }
+}

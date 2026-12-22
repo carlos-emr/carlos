@@ -474,20 +474,6 @@
 </script>
 <%!
 
-    String getName(Drug prescriptDrug) {
-        String searchString = prescriptDrug.getBrandName();
-        if (searchString == null) {
-            searchString = prescriptDrug.getCustomName();
-        }
-        if (searchString == null) {
-            searchString = prescriptDrug.getRegionalIdentifier();
-        }
-        if (searchString == null) {
-            searchString = prescriptDrug.getSpecial();
-        }
-        return searchString;
-    }
-
     String getClassColour(Drug drug, long referenceTime, long durationToSoon) {
         StringBuilder sb = new StringBuilder("class=\"");
 

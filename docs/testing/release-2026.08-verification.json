@@ -1763,7 +1763,7 @@
         "CalendarXmlStateUnitTest": 3,
         "AppointmentArchiveDateTimeContractUnitTest": 7,
         "PublishedXmlSchemaContractUnitTest": 28,
-        "JaxbGeneratedSchemaUnitTest": 313,
+        "JaxbGeneratedSchemaUnitTest": 303,
         "DemographicBirthDayTimezoneUnitTest": 27,
         "LabResultDataAcknowledgementCountUnitTest": 10,
         "IncomingDocumentQueuePreferenceIntegrationTest": 9,
@@ -1941,6 +1941,10 @@
               "container": ""
             },
             {
+              "name": "shouldWriteAllFourNotes_whenTheReportIsAnAdditionalFee",
+              "container": ""
+            },
+            {
               "name": "shouldApplyOneRejection_whenTheFirstWorkSafeReplyIsAContinuation",
               "container": ""
             },
@@ -1970,6 +1974,18 @@
             },
             {
               "name": "shouldRequestManualReview_whenLegacyRefusalHasNoArchivedRejection",
+              "container": ""
+            },
+            {
+              "name": "shouldRequireReconciliation_whenALocalEditMatchesAnUnconfirmedRefusal",
+              "container": ""
+            },
+            {
+              "name": "shouldRequireReconciliation_whenReassignedProviderSharesAPaymentSequence",
+              "container": ""
+            },
+            {
+              "name": "shouldRetainThePaymentSequence_whenOnlyAnEarlierRefusalIsUnconfirmed",
               "container": ""
             },
             {
@@ -4878,6 +4894,11 @@
           "check": "java-cds-transfer-export",
           "cases": [
             {
+              "name": "shouldCaptureOnlyNativeVaccineFields_afterAnOscarStableImport",
+              "container": "",
+              "check": "java-cds-transfer-export"
+            },
+            {
               "name": "shouldServeEachTableItsOwnStructure_fromOneCompleteReadPerTransaction",
               "container": "",
               "check": "java-cds-transfer-export"
@@ -5673,6 +5694,14 @@
             {
               "name": "shouldConvertOnlyLegacyEngines_whenAdoptedTablesAreMissingOrAlreadyInnoDb",
               "container": ""
+            },
+            {
+              "name": "shouldConvertLowercaseMyIsamContactTable_andSkipViewsWhenApplyingMigration",
+              "container": ""
+            },
+            {
+              "name": "shouldWidenAdoptedProgramFax_whenApplyingAdoptedColumnsMigration",
+              "container": ""
             }
           ]
         },
@@ -5979,7 +6008,7 @@
         "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
         "Oscar19ImportedBillingMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneSchemaMariaDbIntegrationTest": 11,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 7,
@@ -6029,8 +6058,8 @@
         "MobilePersistenceIntegrationTest": 7,
         "UserPropertyDAOIntegrationTest": 2,
         "BCAR2020FormSaveTransactionIntegrationTest": 15,
-        "BcBillingNativeMariaDbIntegrationTest": 50,
-        "BcBillingDaoTransactionIntegrationTest": 4,
+        "BcBillingNativeMariaDbIntegrationTest": 54,
+        "BcBillingDaoTransactionIntegrationTest": 7,
         "DemographicMergeMariaDbIntegrationTest": 9,
         "CaseManagementNoteLockMariaDbIntegrationTest": 15,
         "ConsultationArchiveDaoIntegrationTest": 1,
@@ -6071,7 +6100,7 @@
         "ScheduleTemplateLoaderIntegrationTest": 1,
         "StoredLabUploadIntegrationTest": 2,
         "Oscar19ImportedTextMariaDbIntegrationTest": 1,
-        "PhoneSchemaMariaDbIntegrationTest": 9,
+        "PhoneSchemaMariaDbIntegrationTest": 11,
         "PhoneStorageCheckMariaDbIntegrationTest": 5,
         "PhoneNumberConversionMariaDbIntegrationTest": 8,
         "PhoneReviewDaoMariaDbIntegrationTest": 7
@@ -19607,9 +19636,10 @@
       ]
     },
     "src/main/java/io/github/carlos_emr/carlos/appt/AppointmentMailer.java": {
-      "reason": "The appointment mailer test covers message assembly and header handling. Null clinic phone substitution still needs an explicit mail delivery fixture.",
+      "reason": "Remove the unregistered AppointmentMailer and its template header parser. Cover the surviving mail subject and outbox paths. No legacy parser or delivery behavior is claimed.",
       "tests": [
-        "src/test/java/io/github/carlos_emr/carlos/appt/AppointmentMailerHeaderUnitTest.java"
+        "src/test/java/io/github/carlos_emr/carlos/email/helpers/SMTPEmailSenderSubjectUnitTest.java",
+        "src/test/java/io/github/carlos_emr/carlos/managers/EmailManagerOutboxUnitTest.java"
       ],
       "checks": [
         "java-all"

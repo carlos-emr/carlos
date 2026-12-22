@@ -6,7 +6,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", "..", "..", ".."))
 BC = [os.path.join(ROOT, "database", "mysql", "migration", "bc", f) for f in
       ("V1.0.2__bc_data.sql", "V1.0.6__restore_live_legacy_bc_tables_and_reference_data.sql")]
-def bc_sql(): return "".join(open(f, encoding="utf-8", errors="replace").read() for f in (sys.argv[1:] or BC))
+
+def bc_sql():
+    parts = []
+    for filename in sys.argv[1:] or BC:
+        with open(filename, encoding="utf-8", errors="replace") as source:
+            parts.append(source.read())
+    return "".join(parts)
+
 sys.path.insert(0, HERE)
 import seedscan_lib as L, rules17 as r, rules13, rules15, rules16
 def whole(text, kind):

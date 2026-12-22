@@ -330,7 +330,14 @@ public class EctConsultationFormRequestUtil {
 			sendTo = cr.getSendTo();
 			status = cr.getStatus();
 			setAppointmentInstructions( cr.getAppointmentInstructions() );
-			setAppointmentInstructionsLabel( cr.getAppointmentInstructionsLabel() );
+			String instructionLabel = cr.getAppointmentInstructionsLabel();
+			if ((instructionLabel == null || instructionLabel.isEmpty())
+					&& cr.getAppointmentInstructions() != null
+					&& !cr.getAppointmentInstructions().isEmpty()) {
+				instructionLabel = ConsultationPreviewOverlay.appointmentInstructionLabelResolver(loggedInInfo)
+						.apply(cr.getAppointmentInstructions());
+			}
+			setAppointmentInstructionsLabel( instructionLabel );
 			letterheadName = cr.getLetterheadName();
 			letterheadTitle = extensions.get("letterheadTitle");
             appointmentNo = extensions.get("appNo");

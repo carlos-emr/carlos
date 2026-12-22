@@ -32,6 +32,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.commn.dao.EFormDao;
+import io.github.carlos_emr.carlos.commn.dao.OscarAppointmentDao;
 import io.github.carlos_emr.carlos.commn.dao.MeasurementTypeDao;
 import io.github.carlos_emr.carlos.commn.model.EForm;
 import io.github.carlos_emr.carlos.commn.model.MeasurementType;
@@ -223,6 +224,7 @@ class ChartSpaceWidgetTypesUnitTest {
         private EFormDao eForms;
         private ChartSpaceRoleChecks roles;
         private LinksWidgetType widget;
+        private final OscarAppointmentDao appointments = mock(OscarAppointmentDao.class);
 
         @BeforeEach
         void setUp() {
@@ -235,7 +237,7 @@ class ChartSpaceWidgetTypesUnitTest {
             when(eForms.findById(3)).thenReturn(echo);
             when(eForms.findById(4)).thenReturn(retired);
             when(eForms.findById(5)).thenReturn(adminOnly);
-            widget = new LinksWidgetType(security, eForms, roles);
+            widget = new LinksWidgetType(security, eForms, appointments, roles);
         }
 
         private EForm form(int id, String name, boolean current, String roleType) {
@@ -278,6 +280,19 @@ class ChartSpaceWidgetTypesUnitTest {
 
             assertThat(dto.items()).extracting(RowBlockDto.Row::title).containsExactly("Echo Requisition");
             assertThat(dto.items().get(0).path()).isEqualTo("/eform/efmformadd_data?fid=3&demographic_no=2");
+        }
+
+        @Test
+        void shouldIncludeOnlyThePatientsOwnVisit_whenLaunchingLinkedForms() {
+            var visit = new io.github.carlos_emr.carlos.commn.model.Appointment();
+            visit.setDemographicNo(2);
+            when(appointments.find(17)).thenReturn(visit);
+            var chart = new ChartSpaceBlockContext(info, 2, null, 17);
+            assertThat(widget.load(chart, Map.of("eforms", List.of(3))).items().getFirst().path())
+                    .endsWith("&demographic_no=2&appointment=17");
+            visit.setDemographicNo(3);
+            assertThat(widget.load(chart, Map.of("eforms", List.of(3))).items().getFirst().path())
+                    .endsWith("&demographic_no=2");
         }
 
         @Test

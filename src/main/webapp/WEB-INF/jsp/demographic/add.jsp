@@ -151,9 +151,9 @@
         <script type="text/javascript" src="<%=request.getContextPath() %>/js/check_hin.js" integrity="sha384-tmdo3A8mu5ZhPdDIXZKgrD5m6wsgVoisMLJX2VJgy+SM+x9nQYwbZBB/5wuKLTkv"></script>
 
         <%@ include file="/WEB-INF/jspf/demographic-field-length-limits.jspf" %>
-        <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-7GeFR9h4kQttCJS1JM/wb8qvMbo9M/UIQxivx3xr9ktY3Py0juzHMJ9UeGFuAs1l"></script>
+        <script src="${pageContext.request.contextPath}/js/demographic/record-inputs.js" integrity="sha384-aF3G4u4qLe4iYA/GN1zQbsVb+mgAuiQuR9mhAJcXMHOAyDQ1RbXoN18VroVoShOm"></script>
 
-        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-Em0A9ddrwvQjhh7miiIt7EfukbhOpGCz94fFqEYMuIqrbCeGRkbc1CFOnnI2vWh4"
+        <script src="${pageContext.request.contextPath}/js/demographic/registration.js" integrity="sha384-kzz3zmFfFpLn8w0ZCzdb6p9QKud2OTbPZsu34VlEp+WnUoSnyHA2SJ+lrHmxHCUl"
                 data-validate-postal="${recordScripts.validatePostal}"
                 data-iso-enabled="${recordScripts.isoEnabled}"
                 data-msg-enrolled-to-required="<%= SafeEncode.forHtmlAttribute(oscarResources.getString("demographic.add.msgEnrolledToRequired")) %>"

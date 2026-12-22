@@ -1,10 +1,11 @@
 {
- "format": 5,
+ "format": 6,
  "kind": "o19map-schema",
  "generator": "scripts/migration/o19/generate_manifests.py",
- "SCHEMA_MAP_VERSION": "o19map-9+1b59f082",
+ "SCHEMA_MAP_VERSION": "o19map-11+88fa160d",
  "O19_PROFILE": "on",
  "O19_SOURCE_COMMIT": "a7900d569d3faf741993e5e1da8c14021bbefede",
+ "O19_STABLE_SOURCE_COMMIT": "b425be066fa17f7dff0a4e0ee58e41bf89b83d81",
  "TABLES": {
   "AppDefinition": {
    "class": "copy",
@@ -16,7 +17,10 @@
     "active",
     "addedBy",
     "added"
-   ]
+   ],
+   "held": {
+    "consentTypeId": "names consentType ids, which the import does not carry across"
+   }
   },
   "AppUser": {
    "class": "copy",
@@ -26,6 +30,96 @@
     "appId",
     "authenticationData",
     "added"
+   ]
+  },
+  "AppointmentSearch": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "providerNo",
+    "searchType",
+    "searchName",
+    "fileContents",
+    "updateDate",
+    "createDate",
+    "active",
+    "uuid"
+   ],
+   "held": {
+    "lastUpdateUser": "added by CARLOS (V1.0.59.81__fix_hibernate_schema_drift.sql); no OSCAR line has it",
+    "lastUpdateDate": "added by CARLOS (V1.0.59.81__fix_hibernate_schema_drift.sql); no OSCAR line has it"
+   }
+  },
+  "CVCImmunization": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "versionId",
+    "snomedConceptId",
+    "displayName",
+    "picklistName",
+    "generic",
+    "prevalence",
+    "parentConceptId",
+    "ispa"
+   ],
+   "dropped": {
+    "typicalDose": {
+     "nondefault": "s.`typicalDose` IS NOT NULL AND s.`typicalDose` <> ''"
+    },
+    "typicalDoseUofM": {
+     "nondefault": "s.`typicalDoseUofM` IS NOT NULL AND s.`typicalDoseUofM` <> ''"
+    },
+    "route": {
+     "nondefault": "s.`route` IS NOT NULL AND s.`route` <> ''"
+    },
+    "strength": {
+     "nondefault": "s.`strength` IS NOT NULL AND s.`strength` <> ''"
+    },
+    "shelfStatus": {
+     "nondefault": "s.`shelfStatus` IS NOT NULL AND s.`shelfStatus` <> ''"
+    }
+   }
+  },
+  "CVCMapping": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "oscarName",
+    "cvcSnomedId",
+    "preferCVC"
+   ]
+  },
+  "CVCMedication": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "versionId",
+    "din",
+    "dinDisplayName",
+    "snomedCode",
+    "snomedDisplay",
+    "status",
+    "isBrand",
+    "manufacturerId",
+    "manufacturerDisplay"
+   ]
+  },
+  "CVCMedicationGTIN": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "cvcMedicationId",
+    "gtin"
+   ]
+  },
+  "CVCMedicationLotNumber": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "cvcMedicationId",
+    "lotNumber",
+    "expiryDate"
    ]
   },
   "CdsClientForm": {
@@ -103,6 +197,9 @@
    },
    "fk_remap": {
     "consent_type_id": "consentType"
+   },
+   "held": {
+    "live_demographic_no": "generated column"
    }
   },
   "Contact": {
@@ -142,6 +239,33 @@
   },
   "CtlRelationships": {
    "class": "reference"
+  },
+  "DHIRSubmissionLog": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "demographicNo",
+    "preventionId",
+    "submitterProviderNo",
+    "status",
+    "dateCreated",
+    "transactionId",
+    "bundleId",
+    "response",
+    "clientRequestId",
+    "clientResponseId"
+   ],
+   "dropped": {
+    "status": {
+     "nondefault": "s.`status` IS NOT NULL AND s.`status` <> ''"
+    },
+    "contentLocation": {
+     "nondefault": "s.`contentLocation` IS NOT NULL AND s.`contentLocation` <> ''"
+    }
+   },
+   "value_exprs": {
+    "status": "CASE LOWER(REGEXP_REPLACE(s.`status`, '^[[:space:]]+|[[:space:]]+$', '')) WHEN 'submitted' THEN 'Submitted' WHEN 'pending' THEN 'pending' WHEN 'error' THEN IF(s.`bundleId` REGEXP '[^[:space:]]' AND COALESCE(s.`clientRequestId`, '') NOT REGEXP '[^[:space:]]', 'pending', s.`status`) ELSE s.`status` END"
+   }
   },
   "DemographicContact": {
    "class": "copy",
@@ -189,6 +313,18 @@
     "dateSigned",
     "signatureImage",
     "ModuleType"
+   ],
+   "held": {
+    "demographicFkId": "generated column"
+   }
+  },
+  "DocumentExtraReviewer": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "documentNo",
+    "reviewerProviderNo",
+    "reviewDateTime"
    ]
   },
   "DrugProduct": {
@@ -206,6 +342,25 @@
     "lastUpdateDate",
     "lastUpdateUser"
    ]
+  },
+  "EFormDocs": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "fdid",
+    "document_no",
+    "doctype",
+    "deleted",
+    "attach_date",
+    "provider_no",
+    "lab_type"
+   ],
+   "renames": {
+    "lab_type": "document_no"
+   },
+   "value_exprs": {
+    "lab_type": "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN 'UNRESOLVED' END"
+   }
   },
   "EFormReportTool": {
    "class": "copy",
@@ -316,7 +471,14 @@
     "result",
     "requestId",
     "faxId"
-   ]
+   ],
+   "adaptive": {
+    "transactionType": {
+     "origin": "update-2020-04-24.sql",
+     "type": "varchar(25)",
+     "nullable": true
+    }
+   }
   },
   "FlowSheetUserCreated": {
    "class": "copy",
@@ -330,7 +492,39 @@
     "topHTML",
     "archived",
     "createdDate"
-   ]
+   ],
+   "adaptive": {
+    "createdBy": {
+     "origin": "update-2019-03-07.sql",
+     "type": "varchar(100)",
+     "nullable": true
+    },
+    "scope": {
+     "origin": "update-2019-03-07.sql",
+     "type": "varchar(100)",
+     "nullable": true
+    },
+    "scopeProviderNo": {
+     "origin": "update-2019-03-07.sql",
+     "type": "varchar(100)",
+     "nullable": true
+    },
+    "scopeDemographicNo": {
+     "origin": "update-2019-03-07.sql",
+     "type": "int(10)",
+     "nullable": true
+    },
+    "template": {
+     "origin": "update-2019-03-07.sql",
+     "type": "varchar(100)",
+     "nullable": true
+    },
+    "xmlContent": {
+     "origin": "update-2019-03-07.sql",
+     "type": "text",
+     "nullable": true
+    }
+   }
   },
   "Flowsheet": {
    "class": "copy",
@@ -392,7 +586,10 @@
     "id",
     "categoryName",
     "subClassNameMnemonic"
-   ]
+   ],
+   "held": {
+    "sendingFacilityId": "merge table: its rows are matched against the CARLOS seed"
+   }
   },
   "HRMDocument": {
    "class": "copy",
@@ -415,6 +612,58 @@
    ],
    "fk_remap": {
     "hrmCategoryId": "HRMCategory"
+   },
+   "adaptive": {
+    "formattedName": {
+     "origin": "update-2019-03-11.sql",
+     "type": "varchar(100)",
+     "nullable": true
+    },
+    "dob": {
+     "origin": "update-2019-03-11.sql",
+     "type": "varchar(10)",
+     "nullable": true
+    },
+    "gender": {
+     "origin": "update-2019-03-11.sql",
+     "type": "varchar(1)",
+     "nullable": true
+    },
+    "hcn": {
+     "origin": "update-2019-03-11.sql",
+     "type": "varchar(20)",
+     "nullable": true
+    },
+    "recipientId": {
+     "origin": "update-2019-03-11.sql",
+     "type": "varchar(15)",
+     "nullable": true
+    },
+    "recipientName": {
+     "origin": "update-2019-03-11.sql",
+     "type": "varchar(255)",
+     "nullable": true
+    },
+    "recipientProviderNo": {
+     "origin": "update-2019-03-11.sql",
+     "type": "varchar(25)",
+     "nullable": true
+    },
+    "className": {
+     "origin": "update-2019-03-11.sql",
+     "type": "varchar(255)",
+     "nullable": true
+    },
+    "subClassName": {
+     "origin": "update-2019-03-11.sql",
+     "type": "varchar(255)",
+     "nullable": true
+    },
+    "sourceFacilityReportNo": {
+     "origin": "update-2019-03-11.sql",
+     "type": "varchar(100)",
+     "nullable": true
+    }
    }
   },
   "HRMDocumentComment": {
@@ -438,7 +687,14 @@
     "subClassDescription",
     "subClassDateTime",
     "isActive"
-   ]
+   ],
+   "adaptive": {
+    "sendingFacilityId": {
+     "origin": "update-2020-06-26.sql",
+     "type": "varchar(50)",
+     "nullable": true
+    }
+   }
   },
   "HRMDocumentToDemographic": {
    "class": "copy",
@@ -447,7 +703,10 @@
     "demographicNo",
     "hrmDocumentId",
     "timeAssigned"
-   ]
+   ],
+   "held": {
+    "cds_patient_key": "generated column"
+   }
   },
   "HRMDocumentToProvider": {
    "class": "copy",
@@ -458,7 +717,17 @@
     "signedOff",
     "signedOffTimestamp",
     "viewed"
-   ]
+   ],
+   "adaptive": {
+    "filed": {
+     "origin": "update-2021-09-03.sql",
+     "type": "tinyint(1)",
+     "nullable": true
+    }
+   },
+   "held": {
+    "mrpDemographicNo": "added by CARLOS (V1.0.39__track_automatic_mrp_routing.sql); no OSCAR line has it"
+   }
   },
   "HRMProviderConfidentialityStatement": {
    "class": "copy",
@@ -493,6 +762,15 @@
     "valid",
     "validationType",
     "validationCrc"
+   ]
+  },
+  "ISO36612": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "code",
+    "province",
+    "country"
    ]
   },
   "Icd9Synonym": {
@@ -627,6 +905,20 @@
     "providerName"
    ]
   },
+  "PreventionReport": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "providerNo",
+    "reportName",
+    "json",
+    "updateDate",
+    "createDate",
+    "active",
+    "archived",
+    "uuid"
+   ]
+  },
   "PreventionsLotNrs": {
    "class": "copy",
    "cols": [
@@ -692,6 +984,18 @@
     "encryptedMyOscarPassword": {
      "nondefault": "s.`encryptedMyOscarPassword` IS NOT NULL AND s.`encryptedMyOscarPassword` <> ''"
     }
+   },
+   "adaptive": {
+    "defaultBillingLocation": {
+     "origin": "update-2024-01-31.sql",
+     "type": "varchar(4)",
+     "nullable": true
+    },
+    "defaultSliCode": {
+     "origin": "update-2024-01-31.sql",
+     "type": "varchar(4)",
+     "nullable": true
+    }
    }
   },
   "ProviderPreferenceAppointmentScreenEForm": {
@@ -699,7 +1003,14 @@
    "cols": [
     "providerNo",
     "appointmentScreenEForm"
-   ]
+   ],
+   "adaptive": {
+    "eFormName": {
+     "origin": "update-2023-02-20.sql",
+     "type": "varchar(255)",
+     "nullable": true
+    }
+   }
   },
   "ProviderPreferenceAppointmentScreenForm": {
    "class": "copy",
@@ -752,7 +1063,19 @@
     "fileContents",
     "uploadDate",
     "active"
-   ]
+   ],
+   "adaptive": {
+    "update_date": {
+     "origin": "update-2017-10-24.sql",
+     "type": "datetime",
+     "nullable": true
+    },
+    "reference_date": {
+     "origin": "update-2017-10-24.sql",
+     "type": "datetime",
+     "nullable": true
+    }
+   }
   },
   "SecurityArchive": {
    "class": "copy",
@@ -777,6 +1100,9 @@
     "storageVersion": {
      "nondefault": "s.`storageVersion` IS NOT NULL AND s.`storageVersion` <> 0"
     }
+   },
+   "held": {
+    "usingMfa": "login table (earlier sign-in credentials)"
    }
   },
   "SecurityToken": {
@@ -818,7 +1144,10 @@
     "message",
     "creationDate",
     "expiryDate"
-   ]
+   ],
+   "held": {
+    "site_id": "added by CARLOS (V1.0.59.78__clinic_messages_and_issue_editor_rbac.sql); no OSCAR line has it"
+   }
   },
   "access_type": {
    "class": "copy",
@@ -888,7 +1217,24 @@
     "position",
     "lastUpdateDate",
     "providerNo"
-   ]
+   ],
+   "adaptive": {
+    "atc": {
+     "origin": "update-2021-06-03.sql",
+     "type": "varchar(55)",
+     "nullable": true
+    },
+    "reaction_type": {
+     "origin": "update-2021-06-03.sql",
+     "type": "varchar(20)",
+     "nullable": true
+    },
+    "nonDrug": {
+     "origin": "update-2019-03-02.sql",
+     "type": "tinyint(1)",
+     "nullable": true
+    }
+   }
   },
   "app_lookuptable": {
    "class": "merge",
@@ -1340,7 +1686,11 @@
     "status",
     "total",
     "sentdate"
-   ]
+   ],
+   "held": {
+    "teleplan_msp_practitioners": "added by CARLOS (V1.0.59.69__record_teleplan_practitioners.sql); no OSCAR line has it",
+    "teleplan_html_practitioners": "added by CARLOS (V1.0.59.69__record_teleplan_practitioners.sql); no OSCAR line has it"
+   }
   },
   "billcenter": {
    "class": "merge",
@@ -2052,7 +2402,11 @@
     "name",
     "description",
     "active"
-   ]
+   ],
+   "held": {
+    "providerNo": "merge table: its rows are matched against the CARLOS seed",
+    "remoteEnabled": "merge table: its rows are matched against the CARLOS seed"
+   }
   },
   "consultResponseDoc": {
    "class": "copy",
@@ -2064,7 +2418,10 @@
     "deleted",
     "attachDate",
     "providerNo"
-   ]
+   ],
+   "held": {
+    "lab_type": "added by CARLOS (V1.0.43__consultation_eform_lab_sources.sql); no OSCAR line has it"
+   }
   },
   "consultationRequestExt": {
    "class": "copy",
@@ -2076,9 +2433,70 @@
     "dateCreated"
    ]
   },
+  "consultationRequestExtArchive": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "originalId",
+    "requestId",
+    "name",
+    "value",
+    "dateCreated",
+    "consultationRequestArchiveId"
+   ]
+  },
   "consultationRequests": {
    "class": "copy",
    "cols": [
+    "referalDate",
+    "serviceId",
+    "specId",
+    "appointmentDate",
+    "appointmentTime",
+    "reason",
+    "clinicalInfo",
+    "currentMeds",
+    "allergies",
+    "providerNo",
+    "demographicNo",
+    "status",
+    "statusText",
+    "sendTo",
+    "requestId",
+    "concurrentProblems",
+    "urgency",
+    "appointmentInstructions",
+    "patientWillBook",
+    "followUpDate",
+    "site_name",
+    "signature_img",
+    "letterheadName",
+    "letterheadAddress",
+    "letterheadPhone",
+    "letterheadFax",
+    "lastUpdateDate",
+    "fdid",
+    "source"
+   ],
+   "fk_remap": {
+    "serviceId": "consultationServices"
+   },
+   "charset_scan": [
+    "reason",
+    "clinicalInfo"
+   ],
+   "adaptive": {
+    "demographicContactId": {
+     "origin": "update-2020-04-13.sql",
+     "type": "int(10)",
+     "nullable": true
+    }
+   }
+  },
+  "consultationRequestsArchive": {
+   "class": "copy",
+   "cols": [
+    "Id",
     "referalDate",
     "serviceId",
     "specId",
@@ -2170,7 +2588,10 @@
     "deleted",
     "attach_date",
     "provider_no"
-   ]
+   ],
+   "held": {
+    "lab_type": "added by CARLOS (V1.0.43__consultation_eform_lab_sources.sql); no OSCAR line has it"
+   }
   },
   "country_codes": {
    "class": "reference"
@@ -2494,7 +2915,65 @@
     "first_name",
     "address",
     "city"
-   ]
+   ],
+   "adaptive": {
+    "roster_enrolled_to": {
+     "origin": "update-2019-02-22.sql",
+     "type": "varchar(20)",
+     "nullable": true
+    },
+    "consentToUseEmailForCare": {
+     "origin": "update-2019-10-30.sql",
+     "type": "tinyint(1)",
+     "nullable": true
+    },
+    "middleNames": {
+     "origin": "update-2019-02-22.sql",
+     "type": "varchar(100)",
+     "nullable": true
+    },
+    "residentialAddress": {
+     "origin": "update-2019-07-12.sql",
+     "type": "varchar(60)",
+     "nullable": true
+    },
+    "residentialCity": {
+     "origin": "update-2019-07-12.sql",
+     "type": "varchar(80)",
+     "nullable": true
+    },
+    "residentialProvince": {
+     "origin": "update-2019-07-12.sql",
+     "type": "varchar(20)",
+     "nullable": true
+    },
+    "residentialPostal": {
+     "origin": "update-2019-07-12.sql",
+     "type": "varchar(9)",
+     "nullable": true
+    },
+    "pronoun": {
+     "origin": "update-2024-01-09.sql",
+     "type": "varchar(25)",
+     "nullable": true
+    },
+    "gender": {
+     "origin": "update-2024-01-09.sql",
+     "type": "varchar(25)",
+     "nullable": true
+    },
+    "pref_name": {
+     "origin": "update-2024-01-30.sql",
+     "type": "varchar(30)",
+     "nullable": false
+    }
+   },
+   "held": {
+    "genderId": "an id in the source installation's own gender list, which CARLOS has no table for",
+    "pronounId": "an id in the source installation's own pronoun list, which CARLOS has no table for",
+    "cds_identity_hin": "generated column",
+    "cds_identity_issuer": "generated column"
+   }
   },
   "demographicArchive": {
    "class": "copy",
@@ -2546,7 +3025,58 @@
     "anonymous",
     "lastUpdateUser",
     "lastUpdateDate"
-   ]
+   ],
+   "adaptive": {
+    "roster_enrolled_to": {
+     "origin": "update-2019-02-22.sql",
+     "type": "varchar(20)",
+     "nullable": true
+    },
+    "middleNames": {
+     "origin": "update-2019-02-22.sql",
+     "type": "varchar(100)",
+     "nullable": true
+    },
+    "residentialAddress": {
+     "origin": "update-2019-07-12.sql",
+     "type": "varchar(60)",
+     "nullable": true
+    },
+    "residentialCity": {
+     "origin": "update-2019-07-12.sql",
+     "type": "varchar(80)",
+     "nullable": true
+    },
+    "residentialProvince": {
+     "origin": "update-2019-07-12.sql",
+     "type": "varchar(20)",
+     "nullable": true
+    },
+    "residentialPostal": {
+     "origin": "update-2019-07-12.sql",
+     "type": "varchar(9)",
+     "nullable": true
+    },
+    "pref_name": {
+     "origin": "update-2024-01-30.sql",
+     "type": "varchar(30)",
+     "nullable": false
+    },
+    "pronoun": {
+     "origin": "update-2024-01-09.sql",
+     "type": "varchar(25)",
+     "nullable": true
+    },
+    "gender": {
+     "origin": "update-2024-01-09.sql",
+     "type": "varchar(25)",
+     "nullable": true
+    }
+   },
+   "held": {
+    "genderId": "an id in the source installation's own gender list, which CARLOS has no table for",
+    "pronounId": "an id in the source installation's own pronoun list, which CARLOS has no table for"
+   }
   },
   "demographicExt": {
    "class": "copy",
@@ -2558,7 +3088,10 @@
     "value",
     "date_time",
     "hidden"
-   ]
+   ],
+   "held": {
+    "dashboard_single_value_key": "generated column"
+   }
   },
   "demographicExtArchive": {
    "class": "copy",
@@ -2582,7 +3115,14 @@
     "status",
     "addDate",
     "preferredOrder"
-   ]
+   ],
+   "adaptive": {
+    "consentToContact": {
+     "origin": "update-2020-04-13.sql",
+     "type": "tinyint(1)",
+     "nullable": true
+    }
+   }
   },
   "demographicQueryFavourites": {
    "class": "copy",
@@ -2740,7 +3280,33 @@
    "chunk_by": "document_no",
    "charset_scan": [
     "docdesc"
-   ]
+   ],
+   "adaptive": {
+    "abnormal": {
+     "origin": "update-2019-02-26.sql",
+     "type": "int(1)",
+     "nullable": false,
+     "primitive": true
+    },
+    "receivedDate": {
+     "origin": "update-2019-02-26.sql",
+     "type": "date",
+     "nullable": true
+    },
+    "report_media": {
+     "origin": "update-2022-01-03.sql",
+     "type": "int(11)",
+     "nullable": true
+    },
+    "sent_date_time": {
+     "origin": "update-2022-01-03.sql",
+     "type": "datetime",
+     "nullable": true
+    }
+   },
+   "held": {
+    "cds_content_precision": "added by CARLOS (V1.0.59.23__cds_report_content_precision.sql); no OSCAR line has it"
+   }
   },
   "documentDescriptionTemplate": {
    "class": "reference"
@@ -2840,7 +3406,39 @@
    "charset_scan": [
     "special",
     "comment"
-   ]
+   ],
+   "adaptive": {
+    "demographic_contact_id": {
+     "origin": "update-2022-05-13.sql",
+     "type": "int(10)",
+     "nullable": true
+    },
+    "protocol": {
+     "origin": "update-2019-03-04.sql",
+     "type": "varchar(255)",
+     "nullable": true
+    },
+    "priorRxProtocol": {
+     "origin": "update-2019-03-04.sql",
+     "type": "varchar(255)",
+     "nullable": true
+    },
+    "pharmacyId": {
+     "origin": "update-2019-03-04.sql",
+     "type": "int(11)",
+     "nullable": true
+    }
+   },
+   "held": {
+    "cds_currentness": "added by CARLOS (V1.0.59.8.1__cds_import_ledger.sql); no OSCAR line has it",
+    "cds_dose_text": "added by CARLOS (V1.0.59.8.1__cds_import_ledger.sql); no OSCAR line has it",
+    "cds_projection_incomplete": "added by CARLOS (V1.0.59.18__cds_medication_projection_safety.sql); no OSCAR line has it",
+    "row_version": "added by CARLOS (V1.0.59.39__rx_original_versions.sql); no OSCAR line has it",
+    "archived_before_lifecycle": "added by CARLOS (V1.0.59.56__preserve_medication_archive_history.sql); no OSCAR line has it",
+    "archived_date_before_lifecycle": "added by CARLOS (V1.0.59.56__preserve_medication_archive_history.sql); no OSCAR line has it",
+    "archived_reason_before_lifecycle": "added by CARLOS (V1.0.59.56__preserve_medication_archive_history.sql); no OSCAR line has it",
+    "medication_components": "added by CARLOS (V1.0.59.58__record_medication_components.sql); no OSCAR line has it"
+   }
   },
   "dsGuidelineProviderMap": {
    "class": "copy",
@@ -2930,6 +3528,19 @@
     "disableUpdate": {
      "nondefault": "s.`disableUpdate` IS NOT NULL AND s.`disableUpdate` <> 0"
     }
+   },
+   "adaptive": {
+    "stable": {
+     "origin": "update-2024-04-30.sql",
+     "type": "tinyint(1)",
+     "nullable": false,
+     "primitive": true
+    },
+    "errorLog": {
+     "origin": "update-2024-04-30.sql",
+     "type": "tinyblob",
+     "nullable": true
+    }
    }
   },
   "eform_data": {
@@ -2949,7 +3560,10 @@
     "patient_independent",
     "roleType"
    ],
-   "chunk_by": "fdid"
+   "chunk_by": "fdid",
+   "held": {
+    "replaced_by_fdid": "added by CARLOS (V1.0.59.73__record_eform_replacements.sql); no OSCAR line has it"
+   }
   },
   "eform_groups": {
    "class": "copy",
@@ -3017,6 +3631,31 @@
     "creator"
    ]
   },
+  "erefer_attachment": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "demographic_no",
+    "created",
+    "archived"
+   ],
+   "dropped": {
+    "archived": {
+     "nondefault": "s.`archived` IS NOT NULL AND s.`archived` <> 0"
+    }
+   },
+   "value_exprs": {
+    "archived": "1"
+   }
+  },
+  "erefer_attachment_data": {
+   "class": "copy",
+   "cols": [
+    "erefer_attachment_id",
+    "lab_id",
+    "lab_type"
+   ]
+  },
   "facility_message": {
    "class": "copy",
    "cols": [
@@ -3065,6 +3704,9 @@
      "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''",
      "b3": true
     }
+   },
+   "held": {
+    "medication_components": "added by CARLOS (V1.0.59.58__record_medication_components.sql); no OSCAR line has it"
    }
   },
   "favoritesprivilege": {
@@ -3095,7 +3737,22 @@
     "jobId",
     "oscarUser",
     "demographicNo"
-   ]
+   ],
+   "adaptive": {
+    "recipient": {
+     "origin": "",
+     "type": "varchar(255)",
+     "nullable": true
+    },
+    "sender": {
+     "origin": "",
+     "type": "varchar(255)",
+     "nullable": true
+    }
+   },
+   "held": {
+    "direction": "added by CARLOS (V1.0.15__add_faxes_direction.sql); no OSCAR line has it"
+   }
   },
   "fileUploadCheck": {
    "class": "copy",
@@ -3925,7 +4582,10 @@
     "note",
     "allergies",
     "drugs"
-   ]
+   ],
+   "held": {
+    "otc_reviewed": "added by CARLOS (V1.0.59.58__record_medication_components.sql); no OSCAR line has it"
+   }
   },
   "formCESD": {
    "class": "copy",
@@ -8787,6 +9447,180 @@
     "p4_nippisingattained"
    ]
   },
+  "formRourke2017": {
+   "class": "copy",
+   "cols": [
+    "ID",
+    "demographic_no",
+    "c_male",
+    "c_female",
+    "provider_no",
+    "formCreated",
+    "formEdited",
+    "c_lastVisited",
+    "c_birthRemarks",
+    "c_riskFactors",
+    "c_famHistory",
+    "c_pName",
+    "c_birthDate",
+    "c_length",
+    "c_headCirc",
+    "c_birthWeight",
+    "c_dischargeWeight",
+    "c_fsa",
+    "start_of_gestation",
+    "c_APGAR1min",
+    "c_APGAR5min",
+    "p1_date1w",
+    "p1_date2w",
+    "p1_date1m",
+    "p1_ht1w",
+    "p1_wt1w",
+    "p1_hc1w",
+    "p1_ht2w",
+    "p1_wt2w",
+    "p1_hc2w",
+    "p1_ht1m",
+    "p1_wt1m",
+    "p1_hc1m",
+    "p1_pConcern1w",
+    "p1_pConcern2w",
+    "p1_pConcern1m",
+    "p1_development1w",
+    "p1_development2w",
+    "p1_development1m",
+    "p1_problems1w",
+    "p1_problems2w",
+    "p1_problems1m",
+    "p1_signature2w",
+    "p2_date2m",
+    "p2_date4m",
+    "p2_date6m",
+    "p2_ht2m",
+    "p2_wt2m",
+    "p2_hc2m",
+    "p2_ht4m",
+    "p2_wt4m",
+    "p2_hc4m",
+    "p2_ht6m",
+    "p2_wt6m",
+    "p2_hc6m",
+    "p2_pConcern2m",
+    "p2_pConcern4m",
+    "p2_pConcern6m",
+    "p2_nutrition2m",
+    "p2_nutrition4m",
+    "p2_development2m",
+    "p2_development4m",
+    "p2_development6m",
+    "p2_problems2m",
+    "p2_problems4m",
+    "p2_problems6m",
+    "p2_signature2m",
+    "p2_signature4m",
+    "p3_date9m",
+    "p3_date12m",
+    "p3_date15m",
+    "p3_ht9m",
+    "p3_wt9m",
+    "p3_hc9m",
+    "p3_ht12m",
+    "p3_wt12m",
+    "p3_hc12m",
+    "p3_ht15m",
+    "p3_wt15m",
+    "p3_hc15m",
+    "p3_pConcern9m",
+    "p3_pConcern12m",
+    "p3_pConcern15m",
+    "p3_nutrition12m",
+    "p3_nutrition15m",
+    "p3_development9m",
+    "p3_development12m",
+    "p3_development15m",
+    "p3_problems9m",
+    "p3_problems12m",
+    "p3_problems15m",
+    "p3_signature9m",
+    "p3_signature12m",
+    "p3_signature15m",
+    "p4_date18m",
+    "p4_date24m",
+    "p4_date48m",
+    "p4_ht18m",
+    "p4_wt18m",
+    "p4_hc18m",
+    "p4_ht24m",
+    "p4_wt24m",
+    "p4_hc24m",
+    "p4_ht48m",
+    "p4_bmi24m",
+    "p4_bmi48m",
+    "p4_wt48m",
+    "p4_pConcern18m",
+    "p4_pConcern24m",
+    "p4_pConcern48m",
+    "p4_problems18m",
+    "p4_problems24m",
+    "p4_problems48m",
+    "p4_signature18m",
+    "p4_signature24m",
+    "p4_signature48m",
+    "p1_signature1w",
+    "p1_signature1m",
+    "p2_signature6m",
+    "p1_pNutrition1w",
+    "p1_pNutrition2w",
+    "p1_pNutrition1m",
+    "p1_education1w",
+    "p1_education2w",
+    "p1_education1m",
+    "p1_pPhysical1w",
+    "p1_pPhysical2w",
+    "p1_pPhysical1m",
+    "p1_immunization1w",
+    "p1_immunization2w",
+    "p1_immunization1m",
+    "p2_nutrition6m",
+    "p2_education2m",
+    "p2_education4m",
+    "p2_education6m",
+    "p2_physical2m",
+    "p2_physical4m",
+    "p2_physical6m",
+    "p2_immunization6m",
+    "p3_nutrition9m",
+    "p3_education9m",
+    "p3_education12m",
+    "p3_education15m",
+    "p3_physical9m",
+    "p3_physical12m",
+    "p3_physical15m",
+    "p4_nutrition18m",
+    "p4_nutrition24m",
+    "p4_nutrition48m",
+    "p4_education18m",
+    "p4_education24m",
+    "p4_education48m",
+    "p4_development18m",
+    "p4_development24m",
+    "p4_development48m",
+    "p4_development36m",
+    "p4_development60m",
+    "p4_physical18m",
+    "p4_physical24m",
+    "p4_physical48m",
+    "p4_nippisingattained"
+   ],
+   "dropped": {
+    "ID": {
+     "nondefault": "s.`ID` IS NOT NULL AND s.`ID` <> 0"
+    }
+   },
+   "value_exprs": {
+    "ID": "s.`ID`"
+   }
+  },
   "formSF36": {
    "class": "copy",
    "cols": [
@@ -9689,6 +10523,9 @@
     "WHRBLastDataEnteredDate"
    ]
   },
+  "form_boolean_value": {
+   "class": "archive"
+  },
   "form_hsfo2_visit": {
    "class": "copy",
    "cols": [
@@ -10174,7 +11011,25 @@
     "id",
     "groupID",
     "provider_No"
-   ]
+   ],
+   "adaptive": {
+    "facilityId": {
+     "origin": "update-2019-03-28.sql",
+     "type": "int(6)",
+     "nullable": true,
+     "primitive": true
+    },
+    "destinationFacilityId": {
+     "origin": "update-2019-03-28.sql",
+     "type": "int(6)",
+     "nullable": true
+    },
+    "clinicLocationNo": {
+     "origin": "update-2019-03-28.sql",
+     "type": "int(11)",
+     "nullable": true
+    }
+   }
   },
   "groups_tbl": {
    "class": "copy",
@@ -10369,7 +11224,19 @@
     "active",
     "locked",
     "shared"
-   ]
+   ],
+   "adaptive": {
+    "metricSetName": {
+     "origin": "update-2018-01-31.sql",
+     "type": "varchar(255)",
+     "nullable": true
+    },
+    "metricLabel": {
+     "origin": "update-2018-01-31.sql",
+     "type": "varchar(255)",
+     "nullable": true
+    }
+   }
   },
   "issue": {
    "class": "copy",
@@ -10544,6 +11411,9 @@
     "lastUpdateDate": {
      "nondefault": "s.`lastUpdateDate` IS NOT NULL AND s.`lastUpdateDate` <> ''"
     }
+   },
+   "held": {
+    "id": "primary key"
    }
   },
   "lst_field_category": {
@@ -10955,7 +11825,21 @@
     "provider_no",
     "status",
     "remoteLocation"
-   ]
+   ],
+   "adaptive": {
+    "destinationFacilityId": {
+     "origin": "update-2019-03-28.sql",
+     "type": "int(6)",
+     "nullable": true,
+     "primitive": true
+    },
+    "sourceFacilityId": {
+     "origin": "update-2019-03-28.sql",
+     "type": "int(6)",
+     "nullable": true,
+     "primitive": true
+    }
+   }
   },
   "messagetbl": {
    "class": "copy",
@@ -11104,7 +11988,17 @@
     "textView",
     "rx_comments",
     "lastUpdateDate"
-   ]
+   ],
+   "adaptive": {
+    "digital_signature_id": {
+     "origin": "update-2024-12-04.sql",
+     "type": "int(11)",
+     "nullable": true
+    }
+   },
+   "held": {
+    "row_version": "added by CARLOS (V1.0.59.39__rx_original_versions.sql); no OSCAR line has it"
+   }
   },
   "preventions": {
    "class": "copy",
@@ -11124,7 +12018,14 @@
     "lastUpdateDate",
     "restrictToProgram",
     "programNo"
-   ]
+   ],
+   "adaptive": {
+    "snomedId": {
+     "origin": "update-2018-01-08.sql",
+     "type": "varchar(255)",
+     "nullable": true
+    }
+   }
   },
   "preventionsExt": {
    "class": "copy",
@@ -11163,7 +12064,20 @@
     "departmentId",
     "eformId",
     "hideFromView"
-   ]
+   ],
+   "adaptive": {
+    "deleted": {
+     "origin": "",
+     "type": "tinyint(1)",
+     "nullable": false,
+     "primitive": true
+    },
+    "province": {
+     "origin": "update-2023-12-13.sql",
+     "type": "varchar(55)",
+     "nullable": true
+    }
+   }
   },
   "program": {
    "class": "copy",
@@ -11380,7 +12294,14 @@
     "lastUpdateUser",
     "lastUpdateDate",
     "signed_confidentiality"
-   ]
+   ],
+   "adaptive": {
+    "practitionerNoType": {
+     "origin": "update-2018-01-15.sql",
+     "type": "varchar(255)",
+     "nullable": true
+    }
+   }
   },
   "providerArchive": {
    "class": "copy",
@@ -11412,7 +12333,14 @@
     "lastUpdateUser",
     "lastUpdateDate",
     "signed_confidentiality"
-   ]
+   ],
+   "adaptive": {
+    "practitionerNoType": {
+     "origin": "update-2018-01-15.sql",
+     "type": "varchar(255)",
+     "nullable": true
+    }
+   }
   },
   "providerExt": {
    "class": "copy",
@@ -11431,7 +12359,10 @@
     "timestamp",
     "lab_type",
     "id"
-   ]
+   ],
+   "held": {
+    "mrpDemographicNo": "added by CARLOS (V1.0.39__track_automatic_mrp_routing.sql); no OSCAR line has it"
+   }
   },
   "providerLabRoutingFavorites": {
    "class": "copy",
@@ -11565,6 +12496,14 @@
     "content"
    ]
   },
+  "rbt_groups": {
+   "class": "copy",
+   "cols": [
+    "id",
+    "tid",
+    "group_name"
+   ]
+  },
   "recyclebin": {
    "class": "copy",
    "cols": [
@@ -11597,7 +12536,10 @@
     "emergency_contact",
     "notes",
     "deleted"
-   ]
+   ],
+   "held": {
+    "reciprocal_pair_id": "added by CARLOS (V1.0.59.74__record_reciprocal_relationships.sql); no OSCAR line has it"
+   }
   },
   "remoteAttachments": {
    "class": "copy",
@@ -11945,6 +12887,16 @@
     "storageVersion": {
      "nondefault": "s.`storageVersion` IS NOT NULL AND s.`storageVersion` <> 0"
     }
+   },
+   "held": {
+    "oneIdKey": "login table (sign-in credentials and second factors)",
+    "oneIdEmail": "login table (sign-in credentials and second factors)",
+    "delegateOneIdEmail": "login table (sign-in credentials and second factors)",
+    "usingMfa": "login table (sign-in credentials and second factors)",
+    "mfaSecret": "login table (sign-in credentials and second factors)",
+    "last_used_totp_step": "login table (sign-in credentials and second factors)",
+    "mfa_failure_count": "login table (sign-in credentials and second factors)",
+    "mfa_last_failure_ms": "login table (sign-in credentials and second factors)"
    }
   },
   "serviceSpecialists": {
@@ -12054,7 +13006,24 @@
     "survey_date",
     "answer",
     "processed"
-   ]
+   ],
+   "adaptive": {
+    "period": {
+     "origin": "update-2017-10-24.sql",
+     "type": "int(10)",
+     "nullable": true
+    },
+    "randomness": {
+     "origin": "update-2017-10-24.sql",
+     "type": "int(10)",
+     "nullable": true
+    },
+    "version": {
+     "origin": "update-2017-10-24.sql",
+     "type": "int(10)",
+     "nullable": true
+    }
+   }
   },
   "table_modification": {
    "class": "copy",
@@ -12236,7 +13205,14 @@
     "name",
     "value",
     "role"
-   ]
+   ],
+   "adaptive": {
+    "providerNo": {
+     "origin": "update-2018-05-31.sql",
+     "type": "varchar(6)",
+     "nullable": true
+    }
+   }
   },
   "waitingList": {
    "class": "copy",
@@ -12953,6 +13929,59 @@
    "authenticationData",
    "added"
   ],
+  "AppointmentSearch": [
+   "id",
+   "providerNo",
+   "searchType",
+   "searchName",
+   "fileContents",
+   "updateDate",
+   "createDate",
+   "active",
+   "uuid",
+   "lastUpdateUser",
+   "lastUpdateDate"
+  ],
+  "CVCImmunization": [
+   "id",
+   "versionId",
+   "snomedConceptId",
+   "displayName",
+   "picklistName",
+   "generic",
+   "prevalence",
+   "parentConceptId",
+   "ispa"
+  ],
+  "CVCMapping": [
+   "id",
+   "oscarName",
+   "cvcSnomedId",
+   "preferCVC"
+  ],
+  "CVCMedication": [
+   "id",
+   "versionId",
+   "din",
+   "dinDisplayName",
+   "snomedCode",
+   "snomedDisplay",
+   "status",
+   "isBrand",
+   "manufacturerId",
+   "manufacturerDisplay"
+  ],
+  "CVCMedicationGTIN": [
+   "id",
+   "cvcMedicationId",
+   "gtin"
+  ],
+  "CVCMedicationLotNumber": [
+   "id",
+   "cvcMedicationId",
+   "lotNumber",
+   "expiryDate"
+  ],
   "CdsClientForm": [
    "id",
    "cdsFormVersion",
@@ -13025,6 +14054,19 @@
    "deleted",
    "updateDate"
   ],
+  "DHIRSubmissionLog": [
+   "id",
+   "demographicNo",
+   "preventionId",
+   "submitterProviderNo",
+   "status",
+   "dateCreated",
+   "transactionId",
+   "bundleId",
+   "response",
+   "clientRequestId",
+   "clientResponseId"
+  ],
   "DemographicContact": [
    "id",
    "facilityId",
@@ -13060,6 +14102,12 @@
    "ModuleType",
    "demographicFkId"
   ],
+  "DocumentExtraReviewer": [
+   "id",
+   "documentNo",
+   "reviewerProviderNo",
+   "reviewDateTime"
+  ],
   "DrugProduct": [
    "id",
    "name",
@@ -13072,6 +14120,16 @@
    "dateCreated",
    "lastUpdateDate",
    "lastUpdateUser"
+  ],
+  "EFormDocs": [
+   "id",
+   "fdid",
+   "document_no",
+   "doctype",
+   "deleted",
+   "attach_date",
+   "provider_no",
+   "lab_type"
   ],
   "EFormReportTool": [
    "id",
@@ -13273,6 +14331,12 @@
    "validationType",
    "validationCrc"
   ],
+  "ISO36612": [
+   "id",
+   "code",
+   "province",
+   "country"
+  ],
   "Icd9Synonym": [
    "dxCode",
    "patientFriendly",
@@ -13347,6 +14411,17 @@
    "timeout",
    "providerNo",
    "providerName"
+  ],
+  "PreventionReport": [
+   "id",
+   "providerNo",
+   "reportName",
+   "json",
+   "updateDate",
+   "createDate",
+   "active",
+   "archived",
+   "uuid"
   ],
   "PreventionsLotNrs": [
    "id",
@@ -14239,10 +15314,51 @@
    "value",
    "dateCreated"
   ],
+  "consultationRequestExtArchive": [
+   "id",
+   "originalId",
+   "requestId",
+   "name",
+   "value",
+   "dateCreated",
+   "consultationRequestArchiveId"
+  ],
   "consultationRequests": [
    "referalDate",
    "serviceId",
    "demographicContactId",
+   "specId",
+   "appointmentDate",
+   "appointmentTime",
+   "reason",
+   "clinicalInfo",
+   "currentMeds",
+   "allergies",
+   "providerNo",
+   "demographicNo",
+   "status",
+   "statusText",
+   "sendTo",
+   "requestId",
+   "concurrentProblems",
+   "urgency",
+   "appointmentInstructions",
+   "patientWillBook",
+   "followUpDate",
+   "site_name",
+   "signature_img",
+   "letterheadName",
+   "letterheadAddress",
+   "letterheadPhone",
+   "letterheadFax",
+   "lastUpdateDate",
+   "fdid",
+   "source"
+  ],
+  "consultationRequestsArchive": [
+   "Id",
+   "referalDate",
+   "serviceId",
    "specId",
    "appointmentDate",
    "appointmentTime",
@@ -14942,6 +16058,17 @@
    "createdatetime",
    "encountertemplate_value",
    "creator"
+  ],
+  "erefer_attachment": [
+   "id",
+   "demographic_no",
+   "created",
+   "archived"
+  ],
+  "erefer_attachment_data": [
+   "erefer_attachment_id",
+   "lab_id",
+   "lab_type"
   ],
   "facility_message": [
    "id",
@@ -20533,6 +21660,169 @@
    "p4_physical48m",
    "p4_nippisingattained"
   ],
+  "formRourke2017": [
+   "ID",
+   "demographic_no",
+   "c_male",
+   "c_female",
+   "provider_no",
+   "formCreated",
+   "formEdited",
+   "c_lastVisited",
+   "c_birthRemarks",
+   "c_riskFactors",
+   "c_famHistory",
+   "c_pName",
+   "c_birthDate",
+   "c_length",
+   "c_headCirc",
+   "c_birthWeight",
+   "c_dischargeWeight",
+   "c_fsa",
+   "start_of_gestation",
+   "c_APGAR1min",
+   "c_APGAR5min",
+   "p1_date1w",
+   "p1_date2w",
+   "p1_date1m",
+   "p1_ht1w",
+   "p1_wt1w",
+   "p1_hc1w",
+   "p1_ht2w",
+   "p1_wt2w",
+   "p1_hc2w",
+   "p1_ht1m",
+   "p1_wt1m",
+   "p1_hc1m",
+   "p1_pConcern1w",
+   "p1_pConcern2w",
+   "p1_pConcern1m",
+   "p1_development1w",
+   "p1_development2w",
+   "p1_development1m",
+   "p1_problems1w",
+   "p1_problems2w",
+   "p1_problems1m",
+   "p1_signature2w",
+   "p2_date2m",
+   "p2_date4m",
+   "p2_date6m",
+   "p2_ht2m",
+   "p2_wt2m",
+   "p2_hc2m",
+   "p2_ht4m",
+   "p2_wt4m",
+   "p2_hc4m",
+   "p2_ht6m",
+   "p2_wt6m",
+   "p2_hc6m",
+   "p2_pConcern2m",
+   "p2_pConcern4m",
+   "p2_pConcern6m",
+   "p2_nutrition2m",
+   "p2_nutrition4m",
+   "p2_development2m",
+   "p2_development4m",
+   "p2_development6m",
+   "p2_problems2m",
+   "p2_problems4m",
+   "p2_problems6m",
+   "p2_signature2m",
+   "p2_signature4m",
+   "p3_date9m",
+   "p3_date12m",
+   "p3_date15m",
+   "p3_ht9m",
+   "p3_wt9m",
+   "p3_hc9m",
+   "p3_ht12m",
+   "p3_wt12m",
+   "p3_hc12m",
+   "p3_ht15m",
+   "p3_wt15m",
+   "p3_hc15m",
+   "p3_pConcern9m",
+   "p3_pConcern12m",
+   "p3_pConcern15m",
+   "p3_nutrition12m",
+   "p3_nutrition15m",
+   "p3_development9m",
+   "p3_development12m",
+   "p3_development15m",
+   "p3_problems9m",
+   "p3_problems12m",
+   "p3_problems15m",
+   "p3_signature9m",
+   "p3_signature12m",
+   "p3_signature15m",
+   "p4_date18m",
+   "p4_date24m",
+   "p4_date48m",
+   "p4_ht18m",
+   "p4_wt18m",
+   "p4_hc18m",
+   "p4_ht24m",
+   "p4_wt24m",
+   "p4_hc24m",
+   "p4_ht48m",
+   "p4_bmi24m",
+   "p4_bmi48m",
+   "p4_wt48m",
+   "p4_pConcern18m",
+   "p4_pConcern24m",
+   "p4_pConcern48m",
+   "p4_problems18m",
+   "p4_problems24m",
+   "p4_problems48m",
+   "p4_signature18m",
+   "p4_signature24m",
+   "p4_signature48m",
+   "p1_signature1w",
+   "p1_signature1m",
+   "p2_signature6m",
+   "p1_pNutrition1w",
+   "p1_pNutrition2w",
+   "p1_pNutrition1m",
+   "p1_education1w",
+   "p1_education2w",
+   "p1_education1m",
+   "p1_pPhysical1w",
+   "p1_pPhysical2w",
+   "p1_pPhysical1m",
+   "p1_immunization1w",
+   "p1_immunization2w",
+   "p1_immunization1m",
+   "p2_nutrition6m",
+   "p2_education2m",
+   "p2_education4m",
+   "p2_education6m",
+   "p2_physical2m",
+   "p2_physical4m",
+   "p2_physical6m",
+   "p2_immunization6m",
+   "p3_nutrition9m",
+   "p3_education9m",
+   "p3_education12m",
+   "p3_education15m",
+   "p3_physical9m",
+   "p3_physical12m",
+   "p3_physical15m",
+   "p4_nutrition18m",
+   "p4_nutrition24m",
+   "p4_nutrition48m",
+   "p4_education18m",
+   "p4_education24m",
+   "p4_education48m",
+   "p4_development18m",
+   "p4_development24m",
+   "p4_development48m",
+   "p4_development36m",
+   "p4_development60m",
+   "p4_physical18m",
+   "p4_physical24m",
+   "p4_physical48m",
+   "p4_nippisingattained"
+  ],
   "formSF36": [
    "ID",
    "demographic_no",
@@ -22804,6 +24094,11 @@
    "readdate",
    "content"
   ],
+  "rbt_groups": [
+   "id",
+   "tid",
+   "group_name"
+  ],
   "recyclebin": [
    "recyclebin_no",
    "provider_no",
@@ -23578,10 +24873,29 @@
   "rMenB"
  ],
  "PRIMITIVE_COLUMNS": {
+  "AppointmentSearch": [
+   "active"
+  ],
+  "CVCImmunization": [
+   "ispa",
+   "versionId"
+  ],
+  "CVCMedication": [
+   "isBrand",
+   "versionId"
+  ],
   "Consent": [
    "deleted",
    "explicit",
    "optout"
+  ],
+  "EFormDocs": [
+   "document_no",
+   "fdid"
+  ],
+  "PreventionReport": [
+   "active",
+   "archived"
   ],
   "admission": [
    "admission_from_transfer",
@@ -23605,14 +24919,6 @@
    "fieldindex",
    "genericidx",
    "uniqueyn"
-  ],
-  "appointment": [
-   "demographic_no",
-   "program_id"
-  ],
-  "appointmentArchive": [
-   "demographic_no",
-   "program_id"
   ],
   "appointmentType": [
    "duration"
@@ -23699,6 +25005,9 @@
   "consultationRequestExt": [
    "requestId"
   ],
+  "consultationRequestExtArchive": [
+   "requestId"
+  ],
   "consultdocs": [
    "document_no",
    "requestId"
@@ -23712,12 +25021,6 @@
   "default_role_access": [
    "access_id",
    "role_id"
-  ],
-  "demographicExt": [
-   "hidden"
-  ],
-  "demographicExtArchive": [
-   "hidden"
   ],
   "demographicPharmacy": [
    "demographic_no",
@@ -23786,6 +25089,9 @@
    "rowOneSize",
    "rowThreeSize",
    "rowTwoSize"
+  ],
+  "erefer_attachment": [
+   "archived"
   ],
   "favorites": [
    "GCN_SEQNO",
@@ -25013,8 +26319,10 @@
    "billing_no",
    "raheader_no"
   ],
+  "rbt_groups": [
+   "tid"
+  ],
   "relationships": [
-   "deleted",
    "demographic_no",
    "relation_demographic_no"
   ],
@@ -25455,7 +26763,7 @@
  },
  "PROFILES": {
   "bc": {
-   "SCHEMA_MAP_VERSION": "o19map-9+a5399fc5",
+   "SCHEMA_MAP_VERSION": "o19map-11+f5e13e31",
    "O19_PROFILE": "bc",
    "TABLES": {
     "AppDefinition": {
@@ -25468,7 +26776,10 @@
       "active",
       "addedBy",
       "added"
-     ]
+     ],
+     "held": {
+      "consentTypeId": "names consentType ids, which the import does not carry across"
+     }
     },
     "AppUser": {
      "class": "copy",
@@ -25478,6 +26789,96 @@
       "appId",
       "authenticationData",
       "added"
+     ]
+    },
+    "AppointmentSearch": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "providerNo",
+      "searchType",
+      "searchName",
+      "fileContents",
+      "updateDate",
+      "createDate",
+      "active",
+      "uuid"
+     ],
+     "held": {
+      "lastUpdateUser": "added by CARLOS (V1.0.59.81__fix_hibernate_schema_drift.sql); no OSCAR line has it",
+      "lastUpdateDate": "added by CARLOS (V1.0.59.81__fix_hibernate_schema_drift.sql); no OSCAR line has it"
+     }
+    },
+    "CVCImmunization": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "versionId",
+      "snomedConceptId",
+      "displayName",
+      "picklistName",
+      "generic",
+      "prevalence",
+      "parentConceptId",
+      "ispa"
+     ],
+     "dropped": {
+      "typicalDose": {
+       "nondefault": "s.`typicalDose` IS NOT NULL AND s.`typicalDose` <> ''"
+      },
+      "typicalDoseUofM": {
+       "nondefault": "s.`typicalDoseUofM` IS NOT NULL AND s.`typicalDoseUofM` <> ''"
+      },
+      "route": {
+       "nondefault": "s.`route` IS NOT NULL AND s.`route` <> ''"
+      },
+      "strength": {
+       "nondefault": "s.`strength` IS NOT NULL AND s.`strength` <> ''"
+      },
+      "shelfStatus": {
+       "nondefault": "s.`shelfStatus` IS NOT NULL AND s.`shelfStatus` <> ''"
+      }
+     }
+    },
+    "CVCMapping": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "oscarName",
+      "cvcSnomedId",
+      "preferCVC"
+     ]
+    },
+    "CVCMedication": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "versionId",
+      "din",
+      "dinDisplayName",
+      "snomedCode",
+      "snomedDisplay",
+      "status",
+      "isBrand",
+      "manufacturerId",
+      "manufacturerDisplay"
+     ]
+    },
+    "CVCMedicationGTIN": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "cvcMedicationId",
+      "gtin"
+     ]
+    },
+    "CVCMedicationLotNumber": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "cvcMedicationId",
+      "lotNumber",
+      "expiryDate"
      ]
     },
     "CdsClientForm": {
@@ -25555,6 +26956,9 @@
      },
      "fk_remap": {
       "consent_type_id": "consentType"
+     },
+     "held": {
+      "live_demographic_no": "generated column"
      }
     },
     "Contact": {
@@ -25594,6 +26998,33 @@
     },
     "CtlRelationships": {
      "class": "reference"
+    },
+    "DHIRSubmissionLog": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "demographicNo",
+      "preventionId",
+      "submitterProviderNo",
+      "status",
+      "dateCreated",
+      "transactionId",
+      "bundleId",
+      "response",
+      "clientRequestId",
+      "clientResponseId"
+     ],
+     "dropped": {
+      "status": {
+       "nondefault": "s.`status` IS NOT NULL AND s.`status` <> ''"
+      },
+      "contentLocation": {
+       "nondefault": "s.`contentLocation` IS NOT NULL AND s.`contentLocation` <> ''"
+      }
+     },
+     "value_exprs": {
+      "status": "CASE LOWER(REGEXP_REPLACE(s.`status`, '^[[:space:]]+|[[:space:]]+$', '')) WHEN 'submitted' THEN 'Submitted' WHEN 'pending' THEN 'pending' WHEN 'error' THEN IF(s.`bundleId` REGEXP '[^[:space:]]' AND COALESCE(s.`clientRequestId`, '') NOT REGEXP '[^[:space:]]', 'pending', s.`status`) ELSE s.`status` END"
+     }
     },
     "DemographicContact": {
      "class": "copy",
@@ -25641,6 +27072,18 @@
       "dateSigned",
       "signatureImage",
       "ModuleType"
+     ],
+     "held": {
+      "demographicFkId": "generated column"
+     }
+    },
+    "DocumentExtraReviewer": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "documentNo",
+      "reviewerProviderNo",
+      "reviewDateTime"
      ]
     },
     "DrugProduct": {
@@ -25658,6 +27101,25 @@
       "lastUpdateDate",
       "lastUpdateUser"
      ]
+    },
+    "EFormDocs": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "fdid",
+      "document_no",
+      "doctype",
+      "deleted",
+      "attach_date",
+      "provider_no",
+      "lab_type"
+     ],
+     "renames": {
+      "lab_type": "document_no"
+     },
+     "value_exprs": {
+      "lab_type": "CASE WHEN s.`doctype` = 'L' AND s.`deleted` IS NULL THEN 'UNRESOLVED' END"
+     }
     },
     "EFormReportTool": {
      "class": "copy",
@@ -25768,7 +27230,14 @@
       "result",
       "requestId",
       "faxId"
-     ]
+     ],
+     "adaptive": {
+      "transactionType": {
+       "origin": "update-2020-04-24.sql",
+       "type": "varchar(25)",
+       "nullable": true
+      }
+     }
     },
     "FlowSheetUserCreated": {
      "class": "copy",
@@ -25782,7 +27251,39 @@
       "topHTML",
       "archived",
       "createdDate"
-     ]
+     ],
+     "adaptive": {
+      "createdBy": {
+       "origin": "update-2019-03-07.sql",
+       "type": "varchar(100)",
+       "nullable": true
+      },
+      "scope": {
+       "origin": "update-2019-03-07.sql",
+       "type": "varchar(100)",
+       "nullable": true
+      },
+      "scopeProviderNo": {
+       "origin": "update-2019-03-07.sql",
+       "type": "varchar(100)",
+       "nullable": true
+      },
+      "scopeDemographicNo": {
+       "origin": "update-2019-03-07.sql",
+       "type": "int(10)",
+       "nullable": true
+      },
+      "template": {
+       "origin": "update-2019-03-07.sql",
+       "type": "varchar(100)",
+       "nullable": true
+      },
+      "xmlContent": {
+       "origin": "update-2019-03-07.sql",
+       "type": "text",
+       "nullable": true
+      }
+     }
     },
     "Flowsheet": {
      "class": "copy",
@@ -25844,7 +27345,10 @@
       "id",
       "categoryName",
       "subClassNameMnemonic"
-     ]
+     ],
+     "held": {
+      "sendingFacilityId": "merge table: its rows are matched against the CARLOS seed"
+     }
     },
     "HRMDocument": {
      "class": "copy",
@@ -25867,6 +27371,58 @@
      ],
      "fk_remap": {
       "hrmCategoryId": "HRMCategory"
+     },
+     "adaptive": {
+      "formattedName": {
+       "origin": "update-2019-03-11.sql",
+       "type": "varchar(100)",
+       "nullable": true
+      },
+      "dob": {
+       "origin": "update-2019-03-11.sql",
+       "type": "varchar(10)",
+       "nullable": true
+      },
+      "gender": {
+       "origin": "update-2019-03-11.sql",
+       "type": "varchar(1)",
+       "nullable": true
+      },
+      "hcn": {
+       "origin": "update-2019-03-11.sql",
+       "type": "varchar(20)",
+       "nullable": true
+      },
+      "recipientId": {
+       "origin": "update-2019-03-11.sql",
+       "type": "varchar(15)",
+       "nullable": true
+      },
+      "recipientName": {
+       "origin": "update-2019-03-11.sql",
+       "type": "varchar(255)",
+       "nullable": true
+      },
+      "recipientProviderNo": {
+       "origin": "update-2019-03-11.sql",
+       "type": "varchar(25)",
+       "nullable": true
+      },
+      "className": {
+       "origin": "update-2019-03-11.sql",
+       "type": "varchar(255)",
+       "nullable": true
+      },
+      "subClassName": {
+       "origin": "update-2019-03-11.sql",
+       "type": "varchar(255)",
+       "nullable": true
+      },
+      "sourceFacilityReportNo": {
+       "origin": "update-2019-03-11.sql",
+       "type": "varchar(100)",
+       "nullable": true
+      }
      }
     },
     "HRMDocumentComment": {
@@ -25890,7 +27446,14 @@
       "subClassDescription",
       "subClassDateTime",
       "isActive"
-     ]
+     ],
+     "adaptive": {
+      "sendingFacilityId": {
+       "origin": "update-2020-06-26.sql",
+       "type": "varchar(50)",
+       "nullable": true
+      }
+     }
     },
     "HRMDocumentToDemographic": {
      "class": "copy",
@@ -25899,7 +27462,10 @@
       "demographicNo",
       "hrmDocumentId",
       "timeAssigned"
-     ]
+     ],
+     "held": {
+      "cds_patient_key": "generated column"
+     }
     },
     "HRMDocumentToProvider": {
      "class": "copy",
@@ -25910,7 +27476,17 @@
       "signedOff",
       "signedOffTimestamp",
       "viewed"
-     ]
+     ],
+     "adaptive": {
+      "filed": {
+       "origin": "update-2021-09-03.sql",
+       "type": "tinyint(1)",
+       "nullable": true
+      }
+     },
+     "held": {
+      "mrpDemographicNo": "added by CARLOS (V1.0.39__track_automatic_mrp_routing.sql); no OSCAR line has it"
+     }
     },
     "HRMProviderConfidentialityStatement": {
      "class": "copy",
@@ -25945,6 +27521,15 @@
       "valid",
       "validationType",
       "validationCrc"
+     ]
+    },
+    "ISO36612": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "code",
+      "province",
+      "country"
      ]
     },
     "Icd9Synonym": {
@@ -26079,6 +27664,20 @@
       "providerName"
      ]
     },
+    "PreventionReport": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "providerNo",
+      "reportName",
+      "json",
+      "updateDate",
+      "createDate",
+      "active",
+      "archived",
+      "uuid"
+     ]
+    },
     "PreventionsLotNrs": {
      "class": "copy",
      "cols": [
@@ -26144,6 +27743,18 @@
       "encryptedMyOscarPassword": {
        "nondefault": "s.`encryptedMyOscarPassword` IS NOT NULL AND s.`encryptedMyOscarPassword` <> ''"
       }
+     },
+     "adaptive": {
+      "defaultBillingLocation": {
+       "origin": "update-2024-01-31.sql",
+       "type": "varchar(4)",
+       "nullable": true
+      },
+      "defaultSliCode": {
+       "origin": "update-2024-01-31.sql",
+       "type": "varchar(4)",
+       "nullable": true
+      }
      }
     },
     "ProviderPreferenceAppointmentScreenEForm": {
@@ -26151,7 +27762,14 @@
      "cols": [
       "providerNo",
       "appointmentScreenEForm"
-     ]
+     ],
+     "adaptive": {
+      "eFormName": {
+       "origin": "update-2023-02-20.sql",
+       "type": "varchar(255)",
+       "nullable": true
+      }
+     }
     },
     "ProviderPreferenceAppointmentScreenForm": {
      "class": "copy",
@@ -26204,7 +27822,19 @@
       "fileContents",
       "uploadDate",
       "active"
-     ]
+     ],
+     "adaptive": {
+      "update_date": {
+       "origin": "update-2017-10-24.sql",
+       "type": "datetime",
+       "nullable": true
+      },
+      "reference_date": {
+       "origin": "update-2017-10-24.sql",
+       "type": "datetime",
+       "nullable": true
+      }
+     }
     },
     "SecurityArchive": {
      "class": "copy",
@@ -26229,6 +27859,9 @@
       "storageVersion": {
        "nondefault": "s.`storageVersion` IS NOT NULL AND s.`storageVersion` <> 0"
       }
+     },
+     "held": {
+      "usingMfa": "login table (earlier sign-in credentials)"
      }
     },
     "SecurityToken": {
@@ -26270,7 +27903,10 @@
       "message",
       "creationDate",
       "expiryDate"
-     ]
+     ],
+     "held": {
+      "site_id": "added by CARLOS (V1.0.59.78__clinic_messages_and_issue_editor_rbac.sql); no OSCAR line has it"
+     }
     },
     "access_type": {
      "class": "copy",
@@ -26340,7 +27976,24 @@
       "position",
       "lastUpdateDate",
       "providerNo"
-     ]
+     ],
+     "adaptive": {
+      "atc": {
+       "origin": "update-2021-06-03.sql",
+       "type": "varchar(55)",
+       "nullable": true
+      },
+      "reaction_type": {
+       "origin": "update-2021-06-03.sql",
+       "type": "varchar(20)",
+       "nullable": true
+      },
+      "nonDrug": {
+       "origin": "update-2019-03-02.sql",
+       "type": "tinyint(1)",
+       "nullable": true
+      }
+     }
     },
     "app_lookuptable": {
      "class": "merge",
@@ -26792,7 +28445,11 @@
       "status",
       "total",
       "sentdate"
-     ]
+     ],
+     "held": {
+      "teleplan_msp_practitioners": "added by CARLOS (V1.0.59.69__record_teleplan_practitioners.sql); no OSCAR line has it",
+      "teleplan_html_practitioners": "added by CARLOS (V1.0.59.69__record_teleplan_practitioners.sql); no OSCAR line has it"
+     }
     },
     "billcenter": {
      "class": "merge",
@@ -27457,7 +29114,11 @@
       "name",
       "description",
       "active"
-     ]
+     ],
+     "held": {
+      "providerNo": "merge table: its rows are matched against the CARLOS seed",
+      "remoteEnabled": "merge table: its rows are matched against the CARLOS seed"
+     }
     },
     "consultResponseDoc": {
      "class": "copy",
@@ -27469,7 +29130,10 @@
       "deleted",
       "attachDate",
       "providerNo"
-     ]
+     ],
+     "held": {
+      "lab_type": "added by CARLOS (V1.0.43__consultation_eform_lab_sources.sql); no OSCAR line has it"
+     }
     },
     "consultationRequestExt": {
      "class": "copy",
@@ -27481,9 +29145,70 @@
       "dateCreated"
      ]
     },
+    "consultationRequestExtArchive": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "originalId",
+      "requestId",
+      "name",
+      "value",
+      "dateCreated",
+      "consultationRequestArchiveId"
+     ]
+    },
     "consultationRequests": {
      "class": "copy",
      "cols": [
+      "referalDate",
+      "serviceId",
+      "specId",
+      "appointmentDate",
+      "appointmentTime",
+      "reason",
+      "clinicalInfo",
+      "currentMeds",
+      "allergies",
+      "providerNo",
+      "demographicNo",
+      "status",
+      "statusText",
+      "sendTo",
+      "requestId",
+      "concurrentProblems",
+      "urgency",
+      "appointmentInstructions",
+      "patientWillBook",
+      "followUpDate",
+      "site_name",
+      "signature_img",
+      "letterheadName",
+      "letterheadAddress",
+      "letterheadPhone",
+      "letterheadFax",
+      "lastUpdateDate",
+      "fdid",
+      "source"
+     ],
+     "fk_remap": {
+      "serviceId": "consultationServices"
+     },
+     "charset_scan": [
+      "reason",
+      "clinicalInfo"
+     ],
+     "adaptive": {
+      "demographicContactId": {
+       "origin": "update-2020-04-13.sql",
+       "type": "int(10)",
+       "nullable": true
+      }
+     }
+    },
+    "consultationRequestsArchive": {
+     "class": "copy",
+     "cols": [
+      "Id",
       "referalDate",
       "serviceId",
       "specId",
@@ -27575,7 +29300,10 @@
       "deleted",
       "attach_date",
       "provider_no"
-     ]
+     ],
+     "held": {
+      "lab_type": "added by CARLOS (V1.0.43__consultation_eform_lab_sources.sql); no OSCAR line has it"
+     }
     },
     "country_codes": {
      "class": "reference"
@@ -27918,7 +29646,65 @@
       "first_name",
       "address",
       "city"
-     ]
+     ],
+     "adaptive": {
+      "roster_enrolled_to": {
+       "origin": "update-2019-02-22.sql",
+       "type": "varchar(20)",
+       "nullable": true
+      },
+      "consentToUseEmailForCare": {
+       "origin": "update-2019-10-30.sql",
+       "type": "tinyint(1)",
+       "nullable": true
+      },
+      "middleNames": {
+       "origin": "update-2019-02-22.sql",
+       "type": "varchar(100)",
+       "nullable": true
+      },
+      "residentialAddress": {
+       "origin": "update-2019-07-12.sql",
+       "type": "varchar(60)",
+       "nullable": true
+      },
+      "residentialCity": {
+       "origin": "update-2019-07-12.sql",
+       "type": "varchar(80)",
+       "nullable": true
+      },
+      "residentialProvince": {
+       "origin": "update-2019-07-12.sql",
+       "type": "varchar(20)",
+       "nullable": true
+      },
+      "residentialPostal": {
+       "origin": "update-2019-07-12.sql",
+       "type": "varchar(9)",
+       "nullable": true
+      },
+      "pronoun": {
+       "origin": "update-2024-01-09.sql",
+       "type": "varchar(25)",
+       "nullable": true
+      },
+      "gender": {
+       "origin": "update-2024-01-09.sql",
+       "type": "varchar(25)",
+       "nullable": true
+      },
+      "pref_name": {
+       "origin": "update-2024-01-30.sql",
+       "type": "varchar(30)",
+       "nullable": false
+      }
+     },
+     "held": {
+      "genderId": "an id in the source installation's own gender list, which CARLOS has no table for",
+      "pronounId": "an id in the source installation's own pronoun list, which CARLOS has no table for",
+      "cds_identity_hin": "generated column",
+      "cds_identity_issuer": "generated column"
+     }
     },
     "demographicArchive": {
      "class": "copy",
@@ -27970,7 +29756,58 @@
       "anonymous",
       "lastUpdateUser",
       "lastUpdateDate"
-     ]
+     ],
+     "adaptive": {
+      "roster_enrolled_to": {
+       "origin": "update-2019-02-22.sql",
+       "type": "varchar(20)",
+       "nullable": true
+      },
+      "middleNames": {
+       "origin": "update-2019-02-22.sql",
+       "type": "varchar(100)",
+       "nullable": true
+      },
+      "residentialAddress": {
+       "origin": "update-2019-07-12.sql",
+       "type": "varchar(60)",
+       "nullable": true
+      },
+      "residentialCity": {
+       "origin": "update-2019-07-12.sql",
+       "type": "varchar(80)",
+       "nullable": true
+      },
+      "residentialProvince": {
+       "origin": "update-2019-07-12.sql",
+       "type": "varchar(20)",
+       "nullable": true
+      },
+      "residentialPostal": {
+       "origin": "update-2019-07-12.sql",
+       "type": "varchar(9)",
+       "nullable": true
+      },
+      "pref_name": {
+       "origin": "update-2024-01-30.sql",
+       "type": "varchar(30)",
+       "nullable": false
+      },
+      "pronoun": {
+       "origin": "update-2024-01-09.sql",
+       "type": "varchar(25)",
+       "nullable": true
+      },
+      "gender": {
+       "origin": "update-2024-01-09.sql",
+       "type": "varchar(25)",
+       "nullable": true
+      }
+     },
+     "held": {
+      "genderId": "an id in the source installation's own gender list, which CARLOS has no table for",
+      "pronounId": "an id in the source installation's own pronoun list, which CARLOS has no table for"
+     }
     },
     "demographicExt": {
      "class": "copy",
@@ -27982,7 +29819,10 @@
       "value",
       "date_time",
       "hidden"
-     ]
+     ],
+     "held": {
+      "dashboard_single_value_key": "generated column"
+     }
     },
     "demographicExtArchive": {
      "class": "copy",
@@ -28006,7 +29846,14 @@
       "status",
       "addDate",
       "preferredOrder"
-     ]
+     ],
+     "adaptive": {
+      "consentToContact": {
+       "origin": "update-2020-04-13.sql",
+       "type": "tinyint(1)",
+       "nullable": true
+      }
+     }
     },
     "demographicQueryFavourites": {
      "class": "copy",
@@ -28164,7 +30011,33 @@
      "chunk_by": "document_no",
      "charset_scan": [
       "docdesc"
-     ]
+     ],
+     "adaptive": {
+      "abnormal": {
+       "origin": "update-2019-02-26.sql",
+       "type": "int(1)",
+       "nullable": false,
+       "primitive": true
+      },
+      "receivedDate": {
+       "origin": "update-2019-02-26.sql",
+       "type": "date",
+       "nullable": true
+      },
+      "report_media": {
+       "origin": "update-2022-01-03.sql",
+       "type": "int(11)",
+       "nullable": true
+      },
+      "sent_date_time": {
+       "origin": "update-2022-01-03.sql",
+       "type": "datetime",
+       "nullable": true
+      }
+     },
+     "held": {
+      "cds_content_precision": "added by CARLOS (V1.0.59.23__cds_report_content_precision.sql); no OSCAR line has it"
+     }
     },
     "documentDescriptionTemplate": {
      "class": "reference"
@@ -28264,7 +30137,39 @@
      "charset_scan": [
       "special",
       "comment"
-     ]
+     ],
+     "adaptive": {
+      "demographic_contact_id": {
+       "origin": "update-2022-05-13.sql",
+       "type": "int(10)",
+       "nullable": true
+      },
+      "protocol": {
+       "origin": "update-2019-03-04.sql",
+       "type": "varchar(255)",
+       "nullable": true
+      },
+      "priorRxProtocol": {
+       "origin": "update-2019-03-04.sql",
+       "type": "varchar(255)",
+       "nullable": true
+      },
+      "pharmacyId": {
+       "origin": "update-2019-03-04.sql",
+       "type": "int(11)",
+       "nullable": true
+      }
+     },
+     "held": {
+      "cds_currentness": "added by CARLOS (V1.0.59.8.1__cds_import_ledger.sql); no OSCAR line has it",
+      "cds_dose_text": "added by CARLOS (V1.0.59.8.1__cds_import_ledger.sql); no OSCAR line has it",
+      "cds_projection_incomplete": "added by CARLOS (V1.0.59.18__cds_medication_projection_safety.sql); no OSCAR line has it",
+      "row_version": "added by CARLOS (V1.0.59.39__rx_original_versions.sql); no OSCAR line has it",
+      "archived_before_lifecycle": "added by CARLOS (V1.0.59.56__preserve_medication_archive_history.sql); no OSCAR line has it",
+      "archived_date_before_lifecycle": "added by CARLOS (V1.0.59.56__preserve_medication_archive_history.sql); no OSCAR line has it",
+      "archived_reason_before_lifecycle": "added by CARLOS (V1.0.59.56__preserve_medication_archive_history.sql); no OSCAR line has it",
+      "medication_components": "added by CARLOS (V1.0.59.58__record_medication_components.sql); no OSCAR line has it"
+     }
     },
     "dsGuidelineProviderMap": {
      "class": "copy",
@@ -28354,6 +30259,19 @@
       "disableUpdate": {
        "nondefault": "s.`disableUpdate` IS NOT NULL AND s.`disableUpdate` <> 0"
       }
+     },
+     "adaptive": {
+      "stable": {
+       "origin": "update-2024-04-30.sql",
+       "type": "tinyint(1)",
+       "nullable": false,
+       "primitive": true
+      },
+      "errorLog": {
+       "origin": "update-2024-04-30.sql",
+       "type": "tinyblob",
+       "nullable": true
+      }
      }
     },
     "eform_data": {
@@ -28373,7 +30291,10 @@
       "patient_independent",
       "roleType"
      ],
-     "chunk_by": "fdid"
+     "chunk_by": "fdid",
+     "held": {
+      "replaced_by_fdid": "added by CARLOS (V1.0.59.73__record_eform_replacements.sql); no OSCAR line has it"
+     }
     },
     "eform_groups": {
      "class": "copy",
@@ -28441,6 +30362,31 @@
       "creator"
      ]
     },
+    "erefer_attachment": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "demographic_no",
+      "created",
+      "archived"
+     ],
+     "dropped": {
+      "archived": {
+       "nondefault": "s.`archived` IS NOT NULL AND s.`archived` <> 0"
+      }
+     },
+     "value_exprs": {
+      "archived": "1"
+     }
+    },
+    "erefer_attachment_data": {
+     "class": "copy",
+     "cols": [
+      "erefer_attachment_id",
+      "lab_id",
+      "lab_type"
+     ]
+    },
     "facility_message": {
      "class": "copy",
      "cols": [
@@ -28489,6 +30435,9 @@
        "nondefault": "s.`dispensingUnits` IS NOT NULL AND s.`dispensingUnits` <> ''",
        "b3": true
       }
+     },
+     "held": {
+      "medication_components": "added by CARLOS (V1.0.59.58__record_medication_components.sql); no OSCAR line has it"
      }
     },
     "favoritesprivilege": {
@@ -28519,7 +30468,22 @@
       "jobId",
       "oscarUser",
       "demographicNo"
-     ]
+     ],
+     "adaptive": {
+      "recipient": {
+       "origin": "",
+       "type": "varchar(255)",
+       "nullable": true
+      },
+      "sender": {
+       "origin": "",
+       "type": "varchar(255)",
+       "nullable": true
+      }
+     },
+     "held": {
+      "direction": "added by CARLOS (V1.0.15__add_faxes_direction.sql); no OSCAR line has it"
+     }
     },
     "fileUploadCheck": {
      "class": "copy",
@@ -31430,6 +33394,38 @@
       "ar2_tweakK"
      ]
     },
+    "formBCAR2020": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "demographic_no",
+      "provider_no",
+      "formCreated",
+      "formEdited"
+     ]
+    },
+    "formBCAR2020Data": {
+     "class": "copy",
+     "cols": [
+      "form_id",
+      "provider_no",
+      "page_no",
+      "field",
+      "val",
+      "field_edited"
+     ]
+    },
+    "formBCAR2020Text": {
+     "class": "copy",
+     "cols": [
+      "form_id",
+      "provider_no",
+      "page_no",
+      "field",
+      "val",
+      "field_edited"
+     ]
+    },
     "formBCBirthSumMo": {
      "class": "copy",
      "cols": [
@@ -33675,7 +35671,10 @@
       "note",
       "allergies",
       "drugs"
-     ]
+     ],
+     "held": {
+      "otc_reviewed": "added by CARLOS (V1.0.59.58__record_medication_components.sql); no OSCAR line has it"
+     }
     },
     "formCESD": {
      "class": "copy",
@@ -39002,6 +41001,180 @@
       }
      }
     },
+    "formRourke2017": {
+     "class": "copy",
+     "cols": [
+      "ID",
+      "demographic_no",
+      "c_male",
+      "c_female",
+      "provider_no",
+      "formCreated",
+      "formEdited",
+      "c_lastVisited",
+      "c_birthRemarks",
+      "c_riskFactors",
+      "c_famHistory",
+      "c_pName",
+      "c_birthDate",
+      "c_length",
+      "c_headCirc",
+      "c_birthWeight",
+      "c_dischargeWeight",
+      "c_fsa",
+      "start_of_gestation",
+      "c_APGAR1min",
+      "c_APGAR5min",
+      "p1_date1w",
+      "p1_date2w",
+      "p1_date1m",
+      "p1_ht1w",
+      "p1_wt1w",
+      "p1_hc1w",
+      "p1_ht2w",
+      "p1_wt2w",
+      "p1_hc2w",
+      "p1_ht1m",
+      "p1_wt1m",
+      "p1_hc1m",
+      "p1_pConcern1w",
+      "p1_pConcern2w",
+      "p1_pConcern1m",
+      "p1_development1w",
+      "p1_development2w",
+      "p1_development1m",
+      "p1_problems1w",
+      "p1_problems2w",
+      "p1_problems1m",
+      "p1_signature2w",
+      "p2_date2m",
+      "p2_date4m",
+      "p2_date6m",
+      "p2_ht2m",
+      "p2_wt2m",
+      "p2_hc2m",
+      "p2_ht4m",
+      "p2_wt4m",
+      "p2_hc4m",
+      "p2_ht6m",
+      "p2_wt6m",
+      "p2_hc6m",
+      "p2_pConcern2m",
+      "p2_pConcern4m",
+      "p2_pConcern6m",
+      "p2_nutrition2m",
+      "p2_nutrition4m",
+      "p2_development2m",
+      "p2_development4m",
+      "p2_development6m",
+      "p2_problems2m",
+      "p2_problems4m",
+      "p2_problems6m",
+      "p2_signature2m",
+      "p2_signature4m",
+      "p3_date9m",
+      "p3_date12m",
+      "p3_date15m",
+      "p3_ht9m",
+      "p3_wt9m",
+      "p3_hc9m",
+      "p3_ht12m",
+      "p3_wt12m",
+      "p3_hc12m",
+      "p3_ht15m",
+      "p3_wt15m",
+      "p3_hc15m",
+      "p3_pConcern9m",
+      "p3_pConcern12m",
+      "p3_pConcern15m",
+      "p3_nutrition12m",
+      "p3_nutrition15m",
+      "p3_development9m",
+      "p3_development12m",
+      "p3_development15m",
+      "p3_problems9m",
+      "p3_problems12m",
+      "p3_problems15m",
+      "p3_signature9m",
+      "p3_signature12m",
+      "p3_signature15m",
+      "p4_date18m",
+      "p4_date24m",
+      "p4_date48m",
+      "p4_ht18m",
+      "p4_wt18m",
+      "p4_hc18m",
+      "p4_ht24m",
+      "p4_wt24m",
+      "p4_hc24m",
+      "p4_ht48m",
+      "p4_bmi24m",
+      "p4_bmi48m",
+      "p4_wt48m",
+      "p4_pConcern18m",
+      "p4_pConcern24m",
+      "p4_pConcern48m",
+      "p4_problems18m",
+      "p4_problems24m",
+      "p4_problems48m",
+      "p4_signature18m",
+      "p4_signature24m",
+      "p4_signature48m",
+      "p1_signature1w",
+      "p1_signature1m",
+      "p2_signature6m",
+      "p1_pNutrition1w",
+      "p1_pNutrition2w",
+      "p1_pNutrition1m",
+      "p1_education1w",
+      "p1_education2w",
+      "p1_education1m",
+      "p1_pPhysical1w",
+      "p1_pPhysical2w",
+      "p1_pPhysical1m",
+      "p1_immunization1w",
+      "p1_immunization2w",
+      "p1_immunization1m",
+      "p2_nutrition6m",
+      "p2_education2m",
+      "p2_education4m",
+      "p2_education6m",
+      "p2_physical2m",
+      "p2_physical4m",
+      "p2_physical6m",
+      "p2_immunization6m",
+      "p3_nutrition9m",
+      "p3_education9m",
+      "p3_education12m",
+      "p3_education15m",
+      "p3_physical9m",
+      "p3_physical12m",
+      "p3_physical15m",
+      "p4_nutrition18m",
+      "p4_nutrition24m",
+      "p4_nutrition48m",
+      "p4_education18m",
+      "p4_education24m",
+      "p4_education48m",
+      "p4_development18m",
+      "p4_development24m",
+      "p4_development48m",
+      "p4_development36m",
+      "p4_development60m",
+      "p4_physical18m",
+      "p4_physical24m",
+      "p4_physical48m",
+      "p4_nippisingattained"
+     ],
+     "dropped": {
+      "ID": {
+       "nondefault": "s.`ID` IS NOT NULL AND s.`ID` <> 0"
+      }
+     },
+     "value_exprs": {
+      "ID": "s.`ID`"
+     }
+    },
     "formSF36": {
      "class": "copy",
      "cols": [
@@ -39954,6 +42127,9 @@
       "w_pracname"
      ]
     },
+    "form_boolean_value": {
+     "class": "archive"
+    },
     "form_hsfo2_visit": {
      "class": "copy",
      "cols": [
@@ -40424,7 +42600,25 @@
       "id",
       "groupID",
       "provider_No"
-     ]
+     ],
+     "adaptive": {
+      "facilityId": {
+       "origin": "update-2019-03-28.sql",
+       "type": "int(6)",
+       "nullable": true,
+       "primitive": true
+      },
+      "destinationFacilityId": {
+       "origin": "update-2019-03-28.sql",
+       "type": "int(6)",
+       "nullable": true
+      },
+      "clinicLocationNo": {
+       "origin": "update-2019-03-28.sql",
+       "type": "int(11)",
+       "nullable": true
+      }
+     }
     },
     "groups_tbl": {
      "class": "copy",
@@ -40803,7 +42997,19 @@
       "active",
       "locked",
       "shared"
-     ]
+     ],
+     "adaptive": {
+      "metricSetName": {
+       "origin": "update-2018-01-31.sql",
+       "type": "varchar(255)",
+       "nullable": true
+      },
+      "metricLabel": {
+       "origin": "update-2018-01-31.sql",
+       "type": "varchar(255)",
+       "nullable": true
+      }
+     }
     },
     "issue": {
      "class": "copy",
@@ -40975,6 +43181,9 @@
       "lastUpdateDate": {
        "nondefault": "s.`lastUpdateDate` IS NOT NULL AND s.`lastUpdateDate` <> ''"
       }
+     },
+     "held": {
+      "id": "primary key"
      }
     },
     "lst_field_category": {
@@ -41386,7 +43595,21 @@
       "provider_no",
       "status",
       "remoteLocation"
-     ]
+     ],
+     "adaptive": {
+      "destinationFacilityId": {
+       "origin": "update-2019-03-28.sql",
+       "type": "int(6)",
+       "nullable": true,
+       "primitive": true
+      },
+      "sourceFacilityId": {
+       "origin": "update-2019-03-28.sql",
+       "type": "int(6)",
+       "nullable": true,
+       "primitive": true
+      }
+     }
     },
     "messagetbl": {
      "class": "copy",
@@ -41536,7 +43759,17 @@
       "textView",
       "rx_comments",
       "lastUpdateDate"
-     ]
+     ],
+     "adaptive": {
+      "digital_signature_id": {
+       "origin": "update-2024-12-04.sql",
+       "type": "int(11)",
+       "nullable": true
+      }
+     },
+     "held": {
+      "row_version": "added by CARLOS (V1.0.59.39__rx_original_versions.sql); no OSCAR line has it"
+     }
     },
     "preventions": {
      "class": "copy",
@@ -41556,7 +43789,14 @@
       "lastUpdateDate",
       "restrictToProgram",
       "programNo"
-     ]
+     ],
+     "adaptive": {
+      "snomedId": {
+       "origin": "update-2018-01-08.sql",
+       "type": "varchar(255)",
+       "nullable": true
+      }
+     }
     },
     "preventionsExt": {
      "class": "copy",
@@ -41596,7 +43836,20 @@
       "departmentId",
       "eformId",
       "hideFromView"
-     ]
+     ],
+     "adaptive": {
+      "deleted": {
+       "origin": "",
+       "type": "tinyint(1)",
+       "nullable": false,
+       "primitive": true
+      },
+      "province": {
+       "origin": "update-2023-12-13.sql",
+       "type": "varchar(55)",
+       "nullable": true
+      }
+     }
     },
     "program": {
      "class": "copy",
@@ -41813,7 +44066,14 @@
       "lastUpdateUser",
       "lastUpdateDate",
       "signed_confidentiality"
-     ]
+     ],
+     "adaptive": {
+      "practitionerNoType": {
+       "origin": "update-2018-01-15.sql",
+       "type": "varchar(255)",
+       "nullable": true
+      }
+     }
     },
     "providerArchive": {
      "class": "copy",
@@ -41845,7 +44105,14 @@
       "lastUpdateUser",
       "lastUpdateDate",
       "signed_confidentiality"
-     ]
+     ],
+     "adaptive": {
+      "practitionerNoType": {
+       "origin": "update-2018-01-15.sql",
+       "type": "varchar(255)",
+       "nullable": true
+      }
+     }
     },
     "providerExt": {
      "class": "copy",
@@ -41864,7 +44131,10 @@
       "timestamp",
       "lab_type",
       "id"
-     ]
+     ],
+     "held": {
+      "mrpDemographicNo": "added by CARLOS (V1.0.39__track_automatic_mrp_routing.sql); no OSCAR line has it"
+     }
     },
     "providerLabRoutingFavorites": {
      "class": "copy",
@@ -41998,6 +44268,14 @@
       "content"
      ]
     },
+    "rbt_groups": {
+     "class": "copy",
+     "cols": [
+      "id",
+      "tid",
+      "group_name"
+     ]
+    },
     "recyclebin": {
      "class": "copy",
      "cols": [
@@ -42030,7 +44308,10 @@
       "emergency_contact",
       "notes",
       "deleted"
-     ]
+     ],
+     "held": {
+      "reciprocal_pair_id": "added by CARLOS (V1.0.59.74__record_reciprocal_relationships.sql); no OSCAR line has it"
+     }
     },
     "remoteAttachments": {
      "class": "copy",
@@ -42378,6 +44659,16 @@
       "storageVersion": {
        "nondefault": "s.`storageVersion` IS NOT NULL AND s.`storageVersion` <> 0"
       }
+     },
+     "held": {
+      "oneIdKey": "login table (sign-in credentials and second factors)",
+      "oneIdEmail": "login table (sign-in credentials and second factors)",
+      "delegateOneIdEmail": "login table (sign-in credentials and second factors)",
+      "usingMfa": "login table (sign-in credentials and second factors)",
+      "mfaSecret": "login table (sign-in credentials and second factors)",
+      "last_used_totp_step": "login table (sign-in credentials and second factors)",
+      "mfa_failure_count": "login table (sign-in credentials and second factors)",
+      "mfa_last_failure_ms": "login table (sign-in credentials and second factors)"
      }
     },
     "serviceSpecialists": {
@@ -42488,7 +44779,24 @@
       "survey_date",
       "answer",
       "processed"
-     ]
+     ],
+     "adaptive": {
+      "period": {
+       "origin": "update-2017-10-24.sql",
+       "type": "int(10)",
+       "nullable": true
+      },
+      "randomness": {
+       "origin": "update-2017-10-24.sql",
+       "type": "int(10)",
+       "nullable": true
+      },
+      "version": {
+       "origin": "update-2017-10-24.sql",
+       "type": "int(10)",
+       "nullable": true
+      }
+     }
     },
     "table_modification": {
      "class": "copy",
@@ -42876,7 +45184,14 @@
       "name",
       "value",
       "role"
-     ]
+     ],
+     "adaptive": {
+      "providerNo": {
+       "origin": "update-2018-05-31.sql",
+       "type": "varchar(6)",
+       "nullable": true
+      }
+     }
     },
     "waitingList": {
      "class": "copy",
@@ -43695,6 +46010,59 @@
      "authenticationData",
      "added"
     ],
+    "AppointmentSearch": [
+     "id",
+     "providerNo",
+     "searchType",
+     "searchName",
+     "fileContents",
+     "updateDate",
+     "createDate",
+     "active",
+     "uuid",
+     "lastUpdateUser",
+     "lastUpdateDate"
+    ],
+    "CVCImmunization": [
+     "id",
+     "versionId",
+     "snomedConceptId",
+     "displayName",
+     "picklistName",
+     "generic",
+     "prevalence",
+     "parentConceptId",
+     "ispa"
+    ],
+    "CVCMapping": [
+     "id",
+     "oscarName",
+     "cvcSnomedId",
+     "preferCVC"
+    ],
+    "CVCMedication": [
+     "id",
+     "versionId",
+     "din",
+     "dinDisplayName",
+     "snomedCode",
+     "snomedDisplay",
+     "status",
+     "isBrand",
+     "manufacturerId",
+     "manufacturerDisplay"
+    ],
+    "CVCMedicationGTIN": [
+     "id",
+     "cvcMedicationId",
+     "gtin"
+    ],
+    "CVCMedicationLotNumber": [
+     "id",
+     "cvcMedicationId",
+     "lotNumber",
+     "expiryDate"
+    ],
     "CdsClientForm": [
      "id",
      "cdsFormVersion",
@@ -43767,6 +46135,19 @@
      "deleted",
      "updateDate"
     ],
+    "DHIRSubmissionLog": [
+     "id",
+     "demographicNo",
+     "preventionId",
+     "submitterProviderNo",
+     "status",
+     "dateCreated",
+     "transactionId",
+     "bundleId",
+     "response",
+     "clientRequestId",
+     "clientResponseId"
+    ],
     "DemographicContact": [
      "id",
      "facilityId",
@@ -43802,6 +46183,12 @@
      "ModuleType",
      "demographicFkId"
     ],
+    "DocumentExtraReviewer": [
+     "id",
+     "documentNo",
+     "reviewerProviderNo",
+     "reviewDateTime"
+    ],
     "DrugProduct": [
      "id",
      "name",
@@ -43814,6 +46201,16 @@
      "dateCreated",
      "lastUpdateDate",
      "lastUpdateUser"
+    ],
+    "EFormDocs": [
+     "id",
+     "fdid",
+     "document_no",
+     "doctype",
+     "deleted",
+     "attach_date",
+     "provider_no",
+     "lab_type"
     ],
     "EFormReportTool": [
      "id",
@@ -44015,6 +46412,12 @@
      "validationType",
      "validationCrc"
     ],
+    "ISO36612": [
+     "id",
+     "code",
+     "province",
+     "country"
+    ],
     "Icd9Synonym": [
      "dxCode",
      "patientFriendly",
@@ -44089,6 +46492,17 @@
      "timeout",
      "providerNo",
      "providerName"
+    ],
+    "PreventionReport": [
+     "id",
+     "providerNo",
+     "reportName",
+     "json",
+     "updateDate",
+     "createDate",
+     "active",
+     "archived",
+     "uuid"
     ],
     "PreventionsLotNrs": [
      "id",
@@ -44934,10 +47348,51 @@
      "value",
      "dateCreated"
     ],
+    "consultationRequestExtArchive": [
+     "id",
+     "originalId",
+     "requestId",
+     "name",
+     "value",
+     "dateCreated",
+     "consultationRequestArchiveId"
+    ],
     "consultationRequests": [
      "referalDate",
      "serviceId",
      "demographicContactId",
+     "specId",
+     "appointmentDate",
+     "appointmentTime",
+     "reason",
+     "clinicalInfo",
+     "currentMeds",
+     "allergies",
+     "providerNo",
+     "demographicNo",
+     "status",
+     "statusText",
+     "sendTo",
+     "requestId",
+     "concurrentProblems",
+     "urgency",
+     "appointmentInstructions",
+     "patientWillBook",
+     "followUpDate",
+     "site_name",
+     "signature_img",
+     "letterheadName",
+     "letterheadAddress",
+     "letterheadPhone",
+     "letterheadFax",
+     "lastUpdateDate",
+     "fdid",
+     "source"
+    ],
+    "consultationRequestsArchive": [
+     "Id",
+     "referalDate",
+     "serviceId",
      "specId",
      "appointmentDate",
      "appointmentTime",
@@ -45649,6 +48104,17 @@
      "createdatetime",
      "encountertemplate_value",
      "creator"
+    ],
+    "erefer_attachment": [
+     "id",
+     "demographic_no",
+     "created",
+     "archived"
+    ],
+    "erefer_attachment_data": [
+     "erefer_attachment_id",
+     "lab_id",
+     "lab_type"
     ],
     "facility_message": [
      "id",
@@ -48582,6 +51048,29 @@
      "ar2_tweakE",
      "ar2_tweakA",
      "ar2_tweakK"
+    ],
+    "formBCAR2020": [
+     "id",
+     "demographic_no",
+     "provider_no",
+     "formCreated",
+     "formEdited"
+    ],
+    "formBCAR2020Data": [
+     "form_id",
+     "provider_no",
+     "page_no",
+     "field",
+     "val",
+     "field_edited"
+    ],
+    "formBCAR2020Text": [
+     "form_id",
+     "provider_no",
+     "page_no",
+     "field",
+     "val",
+     "field_edited"
     ],
     "formBCBirthSumMo": [
      "ID",
@@ -55178,6 +57667,169 @@
      "p4_physical48m",
      "p4_nippisingattained"
     ],
+    "formRourke2017": [
+     "ID",
+     "demographic_no",
+     "c_male",
+     "c_female",
+     "provider_no",
+     "formCreated",
+     "formEdited",
+     "c_lastVisited",
+     "c_birthRemarks",
+     "c_riskFactors",
+     "c_famHistory",
+     "c_pName",
+     "c_birthDate",
+     "c_length",
+     "c_headCirc",
+     "c_birthWeight",
+     "c_dischargeWeight",
+     "c_fsa",
+     "start_of_gestation",
+     "c_APGAR1min",
+     "c_APGAR5min",
+     "p1_date1w",
+     "p1_date2w",
+     "p1_date1m",
+     "p1_ht1w",
+     "p1_wt1w",
+     "p1_hc1w",
+     "p1_ht2w",
+     "p1_wt2w",
+     "p1_hc2w",
+     "p1_ht1m",
+     "p1_wt1m",
+     "p1_hc1m",
+     "p1_pConcern1w",
+     "p1_pConcern2w",
+     "p1_pConcern1m",
+     "p1_development1w",
+     "p1_development2w",
+     "p1_development1m",
+     "p1_problems1w",
+     "p1_problems2w",
+     "p1_problems1m",
+     "p1_signature2w",
+     "p2_date2m",
+     "p2_date4m",
+     "p2_date6m",
+     "p2_ht2m",
+     "p2_wt2m",
+     "p2_hc2m",
+     "p2_ht4m",
+     "p2_wt4m",
+     "p2_hc4m",
+     "p2_ht6m",
+     "p2_wt6m",
+     "p2_hc6m",
+     "p2_pConcern2m",
+     "p2_pConcern4m",
+     "p2_pConcern6m",
+     "p2_nutrition2m",
+     "p2_nutrition4m",
+     "p2_development2m",
+     "p2_development4m",
+     "p2_development6m",
+     "p2_problems2m",
+     "p2_problems4m",
+     "p2_problems6m",
+     "p2_signature2m",
+     "p2_signature4m",
+     "p3_date9m",
+     "p3_date12m",
+     "p3_date15m",
+     "p3_ht9m",
+     "p3_wt9m",
+     "p3_hc9m",
+     "p3_ht12m",
+     "p3_wt12m",
+     "p3_hc12m",
+     "p3_ht15m",
+     "p3_wt15m",
+     "p3_hc15m",
+     "p3_pConcern9m",
+     "p3_pConcern12m",
+     "p3_pConcern15m",
+     "p3_nutrition12m",
+     "p3_nutrition15m",
+     "p3_development9m",
+     "p3_development12m",
+     "p3_development15m",
+     "p3_problems9m",
+     "p3_problems12m",
+     "p3_problems15m",
+     "p3_signature9m",
+     "p3_signature12m",
+     "p3_signature15m",
+     "p4_date18m",
+     "p4_date24m",
+     "p4_date48m",
+     "p4_ht18m",
+     "p4_wt18m",
+     "p4_hc18m",
+     "p4_ht24m",
+     "p4_wt24m",
+     "p4_hc24m",
+     "p4_ht48m",
+     "p4_bmi24m",
+     "p4_bmi48m",
+     "p4_wt48m",
+     "p4_pConcern18m",
+     "p4_pConcern24m",
+     "p4_pConcern48m",
+     "p4_problems18m",
+     "p4_problems24m",
+     "p4_problems48m",
+     "p4_signature18m",
+     "p4_signature24m",
+     "p4_signature48m",
+     "p1_signature1w",
+     "p1_signature1m",
+     "p2_signature6m",
+     "p1_pNutrition1w",
+     "p1_pNutrition2w",
+     "p1_pNutrition1m",
+     "p1_education1w",
+     "p1_education2w",
+     "p1_education1m",
+     "p1_pPhysical1w",
+     "p1_pPhysical2w",
+     "p1_pPhysical1m",
+     "p1_immunization1w",
+     "p1_immunization2w",
+     "p1_immunization1m",
+     "p2_nutrition6m",
+     "p2_education2m",
+     "p2_education4m",
+     "p2_education6m",
+     "p2_physical2m",
+     "p2_physical4m",
+     "p2_physical6m",
+     "p2_immunization6m",
+     "p3_nutrition9m",
+     "p3_education9m",
+     "p3_education12m",
+     "p3_education15m",
+     "p3_physical9m",
+     "p3_physical12m",
+     "p3_physical15m",
+     "p4_nutrition18m",
+     "p4_nutrition24m",
+     "p4_nutrition48m",
+     "p4_education18m",
+     "p4_education24m",
+     "p4_education48m",
+     "p4_development18m",
+     "p4_development24m",
+     "p4_development48m",
+     "p4_development36m",
+     "p4_development60m",
+     "p4_physical18m",
+     "p4_physical24m",
+     "p4_physical48m",
+     "p4_nippisingattained"
+    ],
     "formSF36": [
      "ID",
      "demographic_no",
@@ -57649,6 +60301,11 @@
      "readdate",
      "content"
     ],
+    "rbt_groups": [
+     "id",
+     "tid",
+     "group_name"
+    ],
     "recyclebin": [
      "recyclebin_no",
      "provider_no",
@@ -58508,10 +61165,29 @@
     "student"
    ],
    "PRIMITIVE_COLUMNS": {
+    "AppointmentSearch": [
+     "active"
+    ],
+    "CVCImmunization": [
+     "ispa",
+     "versionId"
+    ],
+    "CVCMedication": [
+     "isBrand",
+     "versionId"
+    ],
     "Consent": [
      "deleted",
      "explicit",
      "optout"
+    ],
+    "EFormDocs": [
+     "document_no",
+     "fdid"
+    ],
+    "PreventionReport": [
+     "active",
+     "archived"
     ],
     "admission": [
      "admission_from_transfer",
@@ -58535,14 +61211,6 @@
      "fieldindex",
      "genericidx",
      "uniqueyn"
-    ],
-    "appointment": [
-     "demographic_no",
-     "program_id"
-    ],
-    "appointmentArchive": [
-     "demographic_no",
-     "program_id"
     ],
     "appointmentType": [
      "duration"
@@ -58635,6 +61303,9 @@
     "consultationRequestExt": [
      "requestId"
     ],
+    "consultationRequestExtArchive": [
+     "requestId"
+    ],
     "consultdocs": [
      "document_no",
      "requestId"
@@ -58655,12 +61326,6 @@
     "default_role_access": [
      "access_id",
      "role_id"
-    ],
-    "demographicExt": [
-     "hidden"
-    ],
-    "demographicExtArchive": [
-     "hidden"
     ],
     "demographicPharmacy": [
      "demographic_no",
@@ -58729,6 +61394,9 @@
      "rowOneSize",
      "rowThreeSize",
      "rowTwoSize"
+    ],
+    "erefer_attachment": [
+     "archived"
     ],
     "favorites": [
      "GCN_SEQNO",
@@ -59973,8 +62641,10 @@
      "billing_no",
      "raheader_no"
     ],
+    "rbt_groups": [
+     "tid"
+    ],
     "relationships": [
-     "deleted",
      "demographic_no",
      "relation_demographic_no"
     ],
@@ -60034,8 +62704,7 @@
     "wcb": [
      "ID",
      "billing_no",
-     "demographic_no",
-     "provider_no"
+     "demographic_no"
     ]
    },
    "PRISTINE_TOLERATED_TABLES": [

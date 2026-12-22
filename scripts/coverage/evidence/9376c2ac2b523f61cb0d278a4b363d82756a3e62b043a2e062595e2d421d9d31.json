@@ -1,0 +1,104 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "ae0dc326f5df03eaef4f0b9fce4ceaa78f601cf1",
+  "comparisonSha256": "8377a5c2d530ea4153a2582d37d64fb408c56ebc29ca368f59d14628be2c0c46",
+  "baselineCommit": "a03525699f44fd94c1853e6a755c354ac72cc7ac",
+  "baselineSourceTree": "ae0dc326f5df03eaef4f0b9fce4ceaa78f601cf1",
+  "baselineReportSha256": "dbe3e44aede1933a2f2bdf972df826985d32c8bcfac159eaa0dbf299e05acac0",
+  "baselineLane": "Focused OpenJDK 25 and JaCoCo 0.8.16 run for the OSCAR 19 vaccine catalogue choices, template validation and reporting grants. Maven Surefire ran with one fork and an isolated execution file. The CVC catalogue integration tests used a disposable MariaDB 11.8.9 schema.",
+  "baselineTestCounts": {
+    "tests": 296,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "baselineSelectedTestClasses": [
+    "io.github.carlos_emr.carlos.commn.dao.CVCMappingDaoUnitTest",
+    "io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportCvcCatalogueMariaDbIntegrationTest",
+    "io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalPersisterUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionDataRetiredCodeLookupUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest",
+    "io.github.carlos_emr.carlos.prevention.PreventionTypeAliasesUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest",
+    "io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportingConnectionServiceUnitTest",
+    "io.github.carlos_emr.carlos.report.data.ReportingGrantListUnitTest"
+  ],
+  "baselineSurefireReportSha256": {
+    "TEST-io.github.carlos_emr.carlos.commn.dao.CVCMappingDaoUnitTest.xml": "34615ad09259a697508a39b43ee0538b4cfe36b0a42c9783bd9ab6c5803df7e8",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsexport.service.CdsExportCvcCatalogueMariaDbIntegrationTest.xml": "b377d19a54336fe80026fa6f3988ea9dd7b45f9c6190bc7c01fce22f62384d21",
+    "TEST-io.github.carlos_emr.carlos.demographic.cdsimport.service.CdsClinicalPersisterUnitTest.xml": "1d51f37504eb2da3cadeeb79841529ba8fd92f5a3c68d8496d76f69528f15db1",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionDataRetiredCodeLookupUnitTest.xml": "f54788d0e273575aa24b89d587877ecf6be3a56a16fdb190394982d6a2c4ca8f",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionPageDataUnitTest.xml": "5a9c22e11063b43bac8a4ac3a2d92a1bd0bf99692a829976a4761f88c5718164",
+    "TEST-io.github.carlos_emr.carlos.prevention.PreventionTypeAliasesUnitTest.xml": "a4d6f04ef660591b5f13584ab6b6a2166306f1a8e2d9e2e2c3e9b078432c1fc6",
+    "TEST-io.github.carlos_emr.carlos.report.data.QueryByExampleReportingClassificationUnitTest.xml": "9f4055b1e7ba237d436da22db64ed5f158c697f1ba20871e38f602b51584cbe0",
+    "TEST-io.github.carlos_emr.carlos.report.data.QueryByExampleSqlValidatorUnitTest.xml": "2e9f31a4c942b3a2f8d66a5da43a4ef50788144ee3b26f0f295a57bd68d1116f",
+    "TEST-io.github.carlos_emr.carlos.report.data.ReportingConnectionServiceUnitTest.xml": "884bbc1619231ded6c9f22257d1607c8d61783df25f01f4f7a6a061fdcb86a75",
+    "TEST-io.github.carlos_emr.carlos.report.data.ReportingGrantListUnitTest.xml": "9245ba28048ce1a9a62b990c315c4c1030d37a804cd25cda4657f0eaf9fbab85"
+  },
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/commn/dao/CVCMappingDao.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 11,
+      "sourceBlob": "d2bc2c35dc033d32f359e4ae70c29db96eff31f6"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/prevention/PreventionDisplayConfig.java": {
+      "lines": 98.63013698630137,
+      "instructions": 99.48453608247422,
+      "branches": 97.91666666666667,
+      "missedLines": [
+        305
+      ],
+      "missedBranchLines": [
+        178
+      ],
+      "executableLines": 73,
+      "sourceBlob": "e3a4d3c0496f027ec48db96fe543e3f185cd4ebc"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/QueryByExampleSqlValidator.java": {
+      "lines": 95.65217391304348,
+      "instructions": 95.65217391304348,
+      "branches": 79.54545454545455,
+      "missedLines": [
+        308,
+        309,
+        526,
+        538,
+        545
+      ],
+      "missedBranchLines": [
+        240,
+        276,
+        279,
+        282,
+        288,
+        433,
+        461,
+        491,
+        500,
+        523,
+        524,
+        525,
+        537,
+        544,
+        547
+      ],
+      "executableLines": 115,
+      "sourceBlob": "c4c22113c374ea12bda2427db859c5ed8779afee"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/report/data/ReportingGrantList.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "missedLines": [],
+      "missedBranchLines": [],
+      "executableLines": 5,
+      "sourceBlob": "9693f4df628225ae5d5b477ec60392c12ac4123d"
+    }
+  }
+}

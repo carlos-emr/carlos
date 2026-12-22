@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "path": "src/main/java/io/github/carlos_emr/carlos/integration/ereferral/schedule/EReferralRetryBootstrap.java",
+  "kind": "floor",
+  "floor": {
+    "executableLines": 25,
+    "lines": 36.0,
+    "instructions": 40.0,
+    "branches": 12.5,
+    "sourceBlob": "a69990bf68b80dcbe8f0a9864bbbfe87fa464c86"
+  },
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
+}

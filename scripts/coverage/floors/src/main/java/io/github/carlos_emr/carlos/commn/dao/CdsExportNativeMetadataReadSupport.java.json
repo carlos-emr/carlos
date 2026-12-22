@@ -3,11 +3,11 @@
   "path": "src/main/java/io/github/carlos_emr/carlos/commn/dao/CdsExportNativeMetadataReadSupport.java",
   "kind": "floor",
   "floor": {
-    "executableLines": 67,
-    "lines": 98.57142857142857,
-    "instructions": 97.44897959183673,
-    "branches": 75.0,
-    "sourceBlob": "cfaf1388a2b3f4fe1dd7887e944add9501b9303f"
+    "executableLines": 68,
+    "lines": 100.0,
+    "instructions": 99.75,
+    "branches": 91.67,
+    "sourceBlob": "c2b1cbc7278fb01376dd2f213c38a7b666f520bf"
   },
-  "evidenceSha256": "1f66a5ae568b0c30316dd9f34265494836c893129460e057361bc7fafde5a322"
+  "evidenceSha256": "cbf68da877c3a6dc468039e4e963c4c16a8c99ae3a9ae32c9b862f18aab0e908"
 }

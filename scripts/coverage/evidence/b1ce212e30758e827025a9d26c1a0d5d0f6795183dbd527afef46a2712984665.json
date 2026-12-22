@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "base": "e53e6cb555125a942bbb28e52097972a24c88ad1",
+  "sourceTree": "d1ea87493fb7bf7c4f8b4361da53a4c17ec80a13",
+  "comparisonSha256": "de1b70ffefbc29e6ee586aa8e860a4e3210fcd6b3cf21c8534daac6e0bb5d8c7",
+  "exclusions": {},
+  "zeroCoverageWaivers": {},
+  "baselineCommit": "b3601c55f05f9b5b96b729b99262ca01247bff2d",
+  "baselineSourceTree": "d1ea87493fb7bf7c4f8b4361da53a4c17ec80a13",
+  "baselineReportSha256": "43d008e1fe5892fbadacd7a2b438a48a39dcb5d5bb4bcc64c549e62150400a7f",
+  "baselineLane": "Focused run, not a complete release lane: the five Java sources whose floors the forward merge of release/2026.08 into main (PR #7151) left bound to other source blobs. EForm.java, EFormPDFServlet.java and LoginFilter.java were changed on both lines, so the merged source matches neither side's record; BcBillStaging.java (each request now works on its own copy of a staged BC bill, so a save bills one fixed state while another window continues the same bill) and EctDisplayDocs2Action.java (the chart document tooltip is no longer HTML-encoded twice) were changed by this PR's review fixes. Measured on commit b3601c55f05f9b5b96b729b99262ca01247bff2d, run locally and not in CI. Production and test classes were compiled from that commit (OpenJDK 25.0.5.1 on Ubuntu 24.04.5, release 25, Maven 3.9.11, offline). Then: mvn -B -ntp -o test jacoco:report with jacoco-maven-plugin 0.8.16, after clearing the JaCoCo data file and the Surefire reports, and -Dtest naming 216 test classes (H2): every test class that names any of the five sources, every *EForm*, *LoginFilter* and *EctDisplayDocs* test class, and every BC billing pageUtil test class. The Surefire report files hold 3,725 cases with no failures or errors and 3 skips, all in EFormBrowserPdfServiceSeleniumSmokeIntegrationTest, which needs a headless Chromium its lookup did not find on this host; Maven's console total is 3,729 because nested test classes that share a display name overwrite each other's rows in the per-class report files. Against the fixed comparison base the five sources have 354 changed executable lines, and the run executed all of them and all of their instructions. Every branch on those lines was taken except 4 of BcBillStaging's 38: two in the session and key guard that opens revision (line 235), one in the same guard in endSave (line 289), and one in endSave's check that the bill is still being saved (line 296). Only these five sources are recorded, and the importer keeps any higher earlier floor.",
+  "baselineTestCounts": {
+    "tests": 3725,
+    "skipped": 3,
+    "failures": 0,
+    "errors": 0
+  },
+  "baselineTestReportsSha256": "3750e562ad206fe65c369bd0916e7a23076375aa513391f9b02bcfecd6476ce6",
+  "baselineTestReportsHashFormat": "SHA-256 of a sha256sum-style manifest of the run's Surefire TEST-*.xml report files: one '<sha256>  <file name>' line each, sorted by name",
+  "baselineTestRunCommit": "b3601c55f05f9b5b96b729b99262ca01247bff2d",
+  "files": {
+    "src/main/java/io/github/carlos_emr/carlos/billings/ca/bc/pageUtil/BcBillStaging.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 89.47368421052632,
+      "sourceBlob": "7893e79e518b1615404849268220b48bee3b8636"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/data/EForm.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "515ea79a536c0e951bd9bdd48e9b5b45a3940891"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/eform/util/EFormPDFServlet.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "425958b50a65e619970887eebcd729b0c3b8b8c5"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/encounter/pageUtil/EctDisplayDocs2Action.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "1d86cc3474a0f0f4c19d85791eca013dcf3f0f2c"
+    },
+    "src/main/java/io/github/carlos_emr/carlos/sec/LoginFilter.java": {
+      "lines": 100.0,
+      "instructions": 100.0,
+      "branches": 100.0,
+      "sourceBlob": "adbfa915b80950bf7c92a6048966f3b50f86d467"
+    }
+  }
+}

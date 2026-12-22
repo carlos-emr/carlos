@@ -73,6 +73,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 public class GenTa2Action extends ActionSupport {
@@ -110,7 +111,7 @@ public class GenTa2Action extends ActionSupport {
         // An S21 lookup can predate a competing upload's commit. After applyRefusal
         // locks the claim, its receipt lookup must see that commit even when the
         // claim was settled and the competing writer did not change its status.
-        transactions.setIsolationLevel(TransactionTemplate.ISOLATION_READ_COMMITTED);
+        transactions.setIsolationLevel(TransactionDefinition.ISOLATION_READ_COMMITTED);
         try {
             return transactions.execute(status -> {
                 try {
@@ -121,31 +122,31 @@ public class GenTa2Action extends ActionSupport {
             });
         } catch (UncheckedIOException failed) {
             throw failed.getCause();
-        } catch (TeleplanRemittanceFields.IncompleteSplitException incomplete) {
+        } catch (TeleplanRemittanceFields.IncompleteSplitException _) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
                     "error.refusal.teleplanSplit",
                     "No records from this file were imported. A stored payment has fewer summaries than this file. "
                     + "Review the split summaries and adjustments before retrying.");
             return NONE;
-        } catch (TeleplanS23Dao.DuplicateAdjustmentException duplicate) {
+        } catch (TeleplanS23Dao.DuplicateAdjustmentException _) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
                     "error.refusal.teleplanAdjustment",
                     "No records from this file were imported. An adjustment is already recorded. "
                     + "Compare the adjustments with the original remittance before retrying.");
             return NONE;
-        } catch (TeleplanS00Dao.DuplicateDetailException duplicate) {
+        } catch (TeleplanS00Dao.DuplicateDetailException _) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
                     "error.refusal.teleplanPayment",
                     "No records from this file were imported. A payment detail is already recorded. "
                     + "Review the remittance and claim history before retrying.");
             return NONE;
-        } catch (TeleplanRemittanceLocks.BusyException busy) {
+        } catch (TeleplanRemittanceLocks.BusyException _) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
                     "error.refusal.teleplanBusy",
                     "No records from this file were imported. Another import is in progress. "
                     + "Check payments and refusals after it finishes. Do not retry posted payments.");
             return NONE;
-        } catch (TeleplanC12Dao.UnconfirmedRefusalException unresolved) {
+        } catch (TeleplanC12Dao.UnconfirmedRefusalException _) {
             RefusalNotice.send(request, response, HttpServletResponse.SC_CONFLICT,
                     "error.refusal.teleplanReview",
                     "No records from this file were imported. A C12 cannot be matched to one submission. "
@@ -162,351 +163,376 @@ public class GenTa2Action extends ActionSupport {
         // C12 has a payee but no payment date. Remember the most recent header for each
         // payee independently of the S21 detail replay flag.
         Map<String, Integer> refusalHeaders = new HashMap<>();
-        boolean importDetails = false;
-        int summaryId = 0;
-        String filename = (String) request.getAttribute("filename"); // documentBean.getFilename();
-
+        String filename = (String) request.getAttribute("filename");
+        Summary summary = new Summary(filename, 0, false);
         String forwardPage = "S21";
 
         File docDir = new File(CarlosProperties.getInstance().getProperty("DOCUMENT_DIR"));
         File validatedFile = PathValidationUtils.validatePath(filename, docDir);
 
         try (BufferedReader input = new BufferedReader(new InputStreamReader(new FileInputStream(validatedFile)))) {
-        // A summary-only file has no claim folio to serialize its S21 and adjustments.
-        s21Dao.lockForImport(filename);
-        String nextline;
-
-        while ((nextline = input.readLine()) != null) {
-            String header = nextline.substring(0, 3);
-            if (header.equals("S21")) {
-                S21 s21 = new S21();
-                s21.parse(nextline);
-
-                // Equal payment dates have no defined SQL order. IDs reflect the order of
-                // insertion, so replay can recover a C12 under its original split summary.
-                Integer previous = summaries.nextHeader(s21.getT_payment(), s21.getT_payeeno(),
-                        () -> s21Dao.findByFilenamePaymentPayeeNo(filename, s21.getT_payment(), s21.getT_payeeno())
-                                .stream().map(TeleplanS21::getId).sorted().toList());
-                importDetails = previous == null;
-                if (importDetails) {
-                    TeleplanS21 t = new TeleplanS21();
-                    t.setFileName(filename);
-                    t.setDataCentre(s21.getT_datacenter());
-                    t.setDataSeq(s21.getT_dataseq());
-                    t.setPayment(s21.getT_payment());
-                    t.setLineCode(s21.getT_linecode().toCharArray()[0]);
-                    t.setPayeeNo(s21.getT_payeeno());
-                    t.setMspCtlNo(s21.getT_mspctlno());
-                    t.setPayeeName(s21.getT_payeename());
-                    t.setAmountBilled(s21.getT_amtbilled());
-                    t.setAmountPaid(s21.getT_amtpaid());
-                    t.setBalanceForward(s21.getT_balancefwd());
-                    t.setCheque(s21.getT_cheque());
-                    t.setNewBalance(s21.getT_newbalance());
-                    t.setFiller(s21.getT_filler());
-                    t.setStatus('N');
-                    s21Dao.persist(t);
-                    summaryId = t.getId();
-                } else {
-                    summaryId = previous;
-                }
-                refusalHeaders.put(s21.getT_payeeno(), summaryId);
-            } else if (header.equals("S01")) {
-                S01 s01 = new S01(nextline);
-                if (importDetails) {
-                    TeleplanS00 t = new TeleplanS00();
-                    t.setS21Id(summaryId);
-                    t.setFileName(filename);
-                    t.setS00Type(s01.t_s00type);
-                    t.setDataCentre(s01.t_datacenter);
-                    t.setDataSeq(s01.t_dataseq);
-                    t.setPayment(s01.t_payment);
-                    t.setLineCode(s01.t_linecode.toCharArray()[0]);
-                    t.setPayeeNo(s01.t_payeeno);
-                    t.setMspCtlNo(s01.t_mspctlno);
-                    t.setPractitionerNo(s01.t_practitionerno);
-                    t.setMspRcdDate(s01.t_msprcddate);
-                    t.setInitial("");
-                    t.setSurname("");
-                    t.setPhn("");
-                    t.setPhnDepNo("");
-                    t.setServiceDate("");
-                    t.setToday("");
-                    t.setBillNoServices("");
-                    t.setBillClafCode("");
-                    t.setBillFeeSchedule("");
-                    t.setBillAmount("");
-                    t.setPaidNoServices("");
-                    t.setPaidClafCode("");
-                    t.setPaidFeeSchedule("");
-                    t.setPaidAmount(s01.t_paidamt);
-                    t.setOfficeNo(s01.t_officeno);
-                    t.setExp1("");
-                    t.setExp2("");
-                    t.setExp3("");
-                    t.setExp4("");
-                    t.setExp5("");
-                    t.setExp6("");
-                    t.setExp7("");
-                    t.setAjc1(s01.t_ajc1);
-                    t.setAja1(s01.t_aja1);
-                    t.setAjc2(s01.t_ajc2);
-                    t.setAja2(s01.t_aja2);
-                    t.setAjc3(s01.t_ajc3);
-                    t.setAja3(s01.t_aja3);
-                    t.setAjc4(s01.t_ajc4);
-                    t.setAja4(s01.t_aja4);
-                    t.setAjc5(s01.t_ajc5);
-                    t.setAja5(s01.t_aja5);
-                    t.setAjc6(s01.t_ajc6);
-                    t.setAja6(s01.t_aja6);
-                    t.setAjc7(s01.t_ajc7);
-                    t.setAja7(s01.t_aja7);
-                    t.setPaidRate(s01.t_paidrate);
-                    t.setPlanRefNo("");
-                    t.setClaimSource("");
-                    t.setPreviousPaidDate("");
-                    t.setIcBcWcb(s01.t_icbcwcb);
-                    t.setInsurerCode(s01.t_insurercode);
-                    t.setFiller(s01.t_filler);
-
-                    s00Dao.importDetail(t);
-
-                    mspReconcile.applyRemittanceStatus(MSPReconcile.SETTLED, s01.getBillingMasterNo(), t.getDataSeq());
-                }
-            } else if (header.equals("S02") || header.equals("S00") || header.equals("S03")) {
-                S02 s02 = new S02(nextline);
-                if (importDetails) {
-                    TeleplanS00 t = new TeleplanS00();
-                    t.setS21Id(summaryId);
-                    t.setFileName(filename);
-                    t.setS00Type(s02.t_s00type);
-                    t.setDataCentre(s02.t_datacenter);
-                    t.setDataSeq(s02.t_dataseq);
-                    t.setPayment(s02.t_payment);
-                    t.setLineCode(s02.t_linecode.toCharArray()[0]);
-                    t.setPayeeNo(s02.t_payeeno);
-                    t.setMspCtlNo(s02.t_mspctlno);
-                    t.setPractitionerNo(s02.t_practitionerno);
-                    t.setMspRcdDate(s02.t_msprcddate);
-                    t.setInitial(s02.t_initial);
-                    t.setSurname(s02.t_surname);
-                    t.setPhn(s02.t_phn);
-                    t.setPhnDepNo(s02.t_phndepno);
-                    t.setServiceDate(s02.t_servicedate);
-                    t.setToday(s02.t_today);
-                    t.setBillNoServices(s02.t_billnoservices);
-                    t.setBillClafCode(s02.t_billclafcode);
-                    t.setBillFeeSchedule(s02.t_billfeeschedule);
-                    t.setBillAmount(s02.t_billamt);
-                    t.setPaidNoServices(s02.t_paidnoservices);
-                    t.setPaidClafCode(s02.t_paidclafcode);
-                    t.setPaidFeeSchedule(s02.t_paidfeeschedule);
-                    t.setPaidAmount(s02.t_paidamt);
-                    t.setOfficeNo(s02.t_officeno);
-                    t.setExp1(s02.t_exp1);
-                    t.setExp2(s02.t_exp2);
-                    t.setExp3(s02.t_exp3);
-                    t.setExp4(s02.t_exp4);
-                    t.setExp5(s02.t_exp5);
-                    t.setExp6(s02.t_exp6);
-                    t.setExp7(s02.t_exp7);
-                    t.setAjc1(s02.t_ajc1);
-                    t.setAja1(s02.t_aja1);
-                    t.setAjc2(s02.t_ajc2);
-                    t.setAja2(s02.t_aja2);
-                    t.setAjc3(s02.t_ajc3);
-                    t.setAja3(s02.t_aja3);
-                    t.setAjc4(s02.t_ajc4);
-                    t.setAja4(s02.t_aja4);
-                    t.setAjc5(s02.t_ajc5);
-                    t.setAja5(s02.t_aja5);
-                    t.setAjc6(s02.t_ajc6);
-                    t.setAja6(s02.t_aja6);
-                    t.setAjc7(s02.t_ajc7);
-                    t.setAja7(s02.t_aja7);
-                    t.setPaidRate("");
-                    t.setPlanRefNo(s02.t_planrefno);
-                    t.setClaimSource(s02.t_claimsource);
-                    t.setPreviousPaidDate(s02.t_previouspaiddate);
-                    t.setIcBcWcb(s02.t_icbcwcb);
-                    t.setInsurerCode(s02.t_insurercode);
-                    t.setFiller(s02.t_filler);
-
-                    s00Dao.importDetail(t);
-
-
-                    // §3.2.5 prohibits automatic matching of S00 folios from another data centre.
-                    if (header.equals("S02")) {
-                        mspReconcile.applyRemittanceStatus(MSPReconcile.PAIDWITHEXP, s02.getBillingMasterNo(), t.getDataSeq());
-                    } else if (header.equals("S03")) {
-                        mspReconcile.applyRemittanceStatus(MSPReconcile.REFUSED, s02.getBillingMasterNo(), t.getDataSeq());
+            // A summary-only file has no claim folio to serialize its S21 and adjustments.
+            s21Dao.lockForImport(filename);
+            String line;
+            while ((line = input.readLine()) != null) {
+                String header = line.substring(0, 3);
+                // Parse details even on replay. Only the writes depend on the current S21.
+                switch (header) {
+                    case "S21" -> summary = importSummary(line, filename, summaries, refusalHeaders);
+                    case "S01" -> importS01(new S01(line), summary, mspReconcile);
+                    case "S00", "S02", "S03" -> importS02(new S02(line), header, summary, mspReconcile);
+                    case "S04" -> importS04(new S04(line), summary, mspReconcile);
+                    case "S23", "S24" -> importAdjustment(new S23(line), summary);
+                    case "S25" -> importMessage(new S25(line), summary);
+                    case "S22" -> importPractitioner(new S22(line), summary);
+                    case "C12" -> {
+                        importRefusal(new C12(line), filename, refusalHeaders);
+                        forwardPage = "C12";
+                    }
+                    default -> {
+                        // Ignore M01 and unrecognized record types.
                     }
                 }
-            } else if (header.equals("S04")) {
-                S04 s04 = new S04(nextline);
-                if (importDetails) {
-                    TeleplanS00 t = new TeleplanS00();
-                    t.setS21Id(summaryId);
-                    t.setFileName(filename);
-                    t.setS00Type(s04.t_s00type);
-                    t.setDataCentre(s04.t_datacenter);
-                    t.setDataSeq(s04.t_dataseq);
-                    t.setPayment(s04.t_payment);
-                    t.setLineCode(s04.t_linecode.toCharArray()[0]);
-                    t.setPayeeNo(s04.t_payeeno);
-                    t.setMspCtlNo(s04.t_mspctlno);
-
-                    t.setPractitionerNo(s04.t_practitionerno);
-                    t.setMspRcdDate(s04.t_msprcddate);
-                    t.setInitial("");
-                    t.setSurname("");
-                    t.setPhn("");
-                    t.setPhnDepNo("");
-                    t.setServiceDate("");
-                    t.setToday("");
-                    t.setBillNoServices("");
-                    t.setBillClafCode("");
-                    t.setBillFeeSchedule("");
-                    t.setBillAmount("");
-                    t.setPaidNoServices("");
-                    t.setPaidClafCode("");
-                    t.setPaidFeeSchedule("");
-                    t.setPaidAmount("");
-                    t.setOfficeNo(s04.t_officeno);
-                    t.setExp1(s04.t_exp1);
-                    t.setExp2(s04.t_exp2);
-                    t.setExp3(s04.t_exp3);
-                    t.setExp4(s04.t_exp4);
-                    t.setExp5(s04.t_exp5);
-                    t.setExp6(s04.t_exp6);
-                    t.setExp7(s04.t_exp7);
-                    t.setAjc1("");
-                    t.setAja1("");
-                    t.setAjc2("");
-                    t.setAja2("");
-                    t.setAjc3("");
-                    t.setAja3("");
-                    t.setAjc4("");
-                    t.setAja4("");
-                    t.setAjc5("");
-                    t.setAja5("");
-                    t.setAjc6("");
-                    t.setAja6("");
-                    t.setAjc7("");
-                    t.setAja7("");
-                    t.setPaidRate("");
-                    t.setPlanRefNo("");
-                    t.setClaimSource("");
-                    t.setPreviousPaidDate("");
-                    t.setIcBcWcb(s04.t_icbcwcb);
-                    t.setInsurerCode(s04.t_insurercode);
-                    t.setFiller(s04.t_filler);
-
-                    s00Dao.importDetail(t);
-
-
-                    mspReconcile.applyRemittanceStatus(MSPReconcile.HELD, s04.getBillingMasterNo(), t.getDataSeq());
-                }
-            } else if (header.equals("S23") || header.equals("S24")) {
-                S23 s23 = new S23(nextline);
-                if (importDetails) {
-                    TeleplanS23 t = new TeleplanS23();
-                    t.setS21Id(summaryId);
-                    t.setFileName(filename);
-                    t.setS23Type(s23.t_s23type);
-                    t.setDataCentre(s23.t_datacenter);
-                    t.setDataSeq(s23.t_dataseq);
-                    t.setPayment(s23.t_payment);
-                    t.setLineCode(s23.t_linecode.charAt(0));
-                    t.setPayeeNo(s23.t_payeeno);
-                    t.setMspCtlNo(s23.t_mspctlno);
-                    t.setAjc(s23.t_ajc);
-                    t.setAji(s23.t_aji);
-                    t.setAjm(s23.t_ajm);
-                    t.setCalcMethod(s23.t_calcmethod);
-                    t.setrPercent(s23.t_rpercent);
-                    t.setoPercent(s23.t_opercent);
-                    t.setgAmount(s23.t_gamount);
-                    t.setrAmount(s23.t_ramount);
-                    t.setoAmount(s23.t_oamount);
-                    t.setBalanceForward(s23.t_balancefwd);
-                    t.setAdjMade(s23.t_adjmade);
-                    t.setAdjOutstanding(s23.t_adjoutstanding);
-                    t.setFiller(s23.t_filler);
-
-                    s23Dao.importAdjustment(t);
-
-                }
-            } else if (header.equals("S25")) {
-                S25 s25 = new S25(nextline);
-                if (importDetails) {
-                    TeleplanS25 t = new TeleplanS25();
-                    t.setS21Id(summaryId);
-                    t.setFileName(filename);
-                    t.setS25Type(s25.t_s25type);
-                    t.setDataCentre(s25.t_datacenter);
-                    t.setDataSeq(s25.t_dataseq);
-                    t.setPayment(s25.t_payment);
-                    t.setLineCode(s25.t_linecode.charAt(0));
-                    t.setPayeeNo(s25.t_payeeno);
-                    t.setMspCtlNo(s25.t_mspctlno);
-                    t.setPractitionerNo(s25.t_practitionerno);
-                    t.setMessage(s25.t_message);
-                    t.setFiller(s25.t_filler);
-
-                    s25Dao.persist(t);
-                }
-            } else if (header.equals("S22")) {
-                S22 s22 = new S22(nextline);
-                if (importDetails) {
-                    TeleplanS22 t = new TeleplanS22();
-                    t.setS21Id(summaryId);
-                    t.setFileName(filename);
-                    t.setS22Type(s22.t_s22type);
-                    t.setDataCentre(s22.t_datacenter);
-                    t.setDataSeq(s22.t_dataseq);
-                    t.setPayment(s22.t_payment);
-                    t.setLineCode(s22.t_linecode.charAt(0));
-                    t.setPayeeNo(s22.t_payeeno);
-                    t.setMspCtlNo(s22.t_mspctlno);
-                    t.setPractitionerNo(s22.t_practitionerno);
-                    t.setPractitionerName(s22.t_practitionername);
-                    t.setAmountBilled(s22.t_amtbilled);
-                    t.setAmountPaid(s22.t_amtpaid);
-                    t.setFiller(s22.t_filler);
-                    s22Dao.persist(t);
-                }
-
-            } else if (header.equals("C12")) {
-                C12 c12 = new C12(nextline);
-                TeleplanC12 t = new TeleplanC12();
-                t.setS21Id(refusalHeaders.computeIfAbsent(c12.getT_payeeno(),
-                        payee -> refusalHeader(filename, c12)));
-                t.setFileName(filename);
-                t.setDataCentre(c12.getT_datacenter());
-                t.setDataSeq(c12.getT_dataseq());
-                t.setPayeeNo(c12.getT_payeeno());
-                t.setPractitionerNo(c12.getT_practitionerno());
-                t.setExp1(c12.getT_exp1());
-                t.setExp2(c12.getT_exp2());
-                t.setExp3(c12.getT_exp3());
-                t.setExp4(c12.getT_exp4());
-                t.setExp5(c12.getT_exp5());
-                t.setExp6(c12.getT_exp6());
-                t.setExp7(c12.getT_exp7());
-                t.setOfficeFolioClaimNo(c12.getT_officefolioclaimno());
-                t.setFiller(c12.getT_filler());
-                c12Dao.applyRefusal(t);
-                forwardPage = "C12";
-
-            } else if (header.equals("M01")) {
-
             }
         }
-        } // end try-with-resources
         return forwardPage;
     }
+
+    private record Summary(String filename, int id, boolean importDetails) {
+    }
+
+    private Summary importSummary(String line, String filename, TeleplanRemittanceFields.Summaries summaries,
+                                  Map<String, Integer> refusalHeaders) {
+        S21 s21 = new S21();
+        s21.parse(line);
+
+        // Equal payment dates have no defined SQL order. IDs reflect the order of
+        // insertion, so replay can recover a C12 under its original split summary.
+        Integer previous = summaries.nextHeader(s21.getT_payment(), s21.getT_payeeno(),
+                () -> s21Dao.findByFilenamePaymentPayeeNo(filename, s21.getT_payment(), s21.getT_payeeno())
+                        .stream().map(TeleplanS21::getId).sorted().toList());
+        int summaryId = previous == null ? insertSummary(s21, filename) : previous;
+        refusalHeaders.put(s21.getT_payeeno(), summaryId);
+        return new Summary(filename, summaryId, previous == null);
+    }
+
+    private int insertSummary(S21 s21, String filename) {
+        TeleplanS21 t = new TeleplanS21();
+        t.setFileName(filename);
+        t.setDataCentre(s21.getT_datacenter());
+        t.setDataSeq(s21.getT_dataseq());
+        t.setPayment(s21.getT_payment());
+        t.setLineCode(s21.getT_linecode().toCharArray()[0]);
+        t.setPayeeNo(s21.getT_payeeno());
+        t.setMspCtlNo(s21.getT_mspctlno());
+        t.setPayeeName(s21.getT_payeename());
+        t.setAmountBilled(s21.getT_amtbilled());
+        t.setAmountPaid(s21.getT_amtpaid());
+        t.setBalanceForward(s21.getT_balancefwd());
+        t.setCheque(s21.getT_cheque());
+        t.setNewBalance(s21.getT_newbalance());
+        t.setFiller(s21.getT_filler());
+        t.setStatus('N');
+        s21Dao.persist(t);
+        return t.getId();
+    }
+
+    private void importS01(S01 s01, Summary summary, MSPReconcile mspReconcile) {
+        if (!summary.importDetails()) {
+            return;
+        }
+        TeleplanS00 t = new TeleplanS00();
+        t.setS21Id(summary.id());
+        t.setFileName(summary.filename());
+        t.setS00Type(s01.t_s00type);
+        t.setDataCentre(s01.t_datacenter);
+        t.setDataSeq(s01.t_dataseq);
+        t.setPayment(s01.t_payment);
+        t.setLineCode(s01.t_linecode.toCharArray()[0]);
+        t.setPayeeNo(s01.t_payeeno);
+        t.setMspCtlNo(s01.t_mspctlno);
+        t.setPractitionerNo(s01.t_practitionerno);
+        t.setMspRcdDate(s01.t_msprcddate);
+        t.setInitial("");
+        t.setSurname("");
+        t.setPhn("");
+        t.setPhnDepNo("");
+        t.setServiceDate("");
+        t.setToday("");
+        t.setBillNoServices("");
+        t.setBillClafCode("");
+        t.setBillFeeSchedule("");
+        t.setBillAmount("");
+        t.setPaidNoServices("");
+        t.setPaidClafCode("");
+        t.setPaidFeeSchedule("");
+        t.setPaidAmount(s01.t_paidamt);
+        t.setOfficeNo(s01.t_officeno);
+        t.setExp1("");
+        t.setExp2("");
+        t.setExp3("");
+        t.setExp4("");
+        t.setExp5("");
+        t.setExp6("");
+        t.setExp7("");
+        t.setAjc1(s01.t_ajc1);
+        t.setAja1(s01.t_aja1);
+        t.setAjc2(s01.t_ajc2);
+        t.setAja2(s01.t_aja2);
+        t.setAjc3(s01.t_ajc3);
+        t.setAja3(s01.t_aja3);
+        t.setAjc4(s01.t_ajc4);
+        t.setAja4(s01.t_aja4);
+        t.setAjc5(s01.t_ajc5);
+        t.setAja5(s01.t_aja5);
+        t.setAjc6(s01.t_ajc6);
+        t.setAja6(s01.t_aja6);
+        t.setAjc7(s01.t_ajc7);
+        t.setAja7(s01.t_aja7);
+        t.setPaidRate(s01.t_paidrate);
+        t.setPlanRefNo("");
+        t.setClaimSource("");
+        t.setPreviousPaidDate("");
+        t.setIcBcWcb(s01.t_icbcwcb);
+        t.setInsurerCode(s01.t_insurercode);
+        t.setFiller(s01.t_filler);
+
+        s00Dao.importDetail(t);
+
+        mspReconcile.applyRemittanceStatus(MSPReconcile.SETTLED, s01.getBillingMasterNo(), t.getDataSeq());
+    }
+
+    private void importS02(S02 s02, String header, Summary summary, MSPReconcile mspReconcile) {
+        if (!summary.importDetails()) {
+            return;
+        }
+        TeleplanS00 t = new TeleplanS00();
+        t.setS21Id(summary.id());
+        t.setFileName(summary.filename());
+        t.setS00Type(s02.t_s00type);
+        t.setDataCentre(s02.t_datacenter);
+        t.setDataSeq(s02.t_dataseq);
+        t.setPayment(s02.t_payment);
+        t.setLineCode(s02.t_linecode.toCharArray()[0]);
+        t.setPayeeNo(s02.t_payeeno);
+        t.setMspCtlNo(s02.t_mspctlno);
+        t.setPractitionerNo(s02.t_practitionerno);
+        t.setMspRcdDate(s02.t_msprcddate);
+        t.setInitial(s02.t_initial);
+        t.setSurname(s02.t_surname);
+        t.setPhn(s02.t_phn);
+        t.setPhnDepNo(s02.t_phndepno);
+        t.setServiceDate(s02.t_servicedate);
+        t.setToday(s02.t_today);
+        t.setBillNoServices(s02.t_billnoservices);
+        t.setBillClafCode(s02.t_billclafcode);
+        t.setBillFeeSchedule(s02.t_billfeeschedule);
+        t.setBillAmount(s02.t_billamt);
+        t.setPaidNoServices(s02.t_paidnoservices);
+        t.setPaidClafCode(s02.t_paidclafcode);
+        t.setPaidFeeSchedule(s02.t_paidfeeschedule);
+        t.setPaidAmount(s02.t_paidamt);
+        t.setOfficeNo(s02.t_officeno);
+        t.setExp1(s02.t_exp1);
+        t.setExp2(s02.t_exp2);
+        t.setExp3(s02.t_exp3);
+        t.setExp4(s02.t_exp4);
+        t.setExp5(s02.t_exp5);
+        t.setExp6(s02.t_exp6);
+        t.setExp7(s02.t_exp7);
+        t.setAjc1(s02.t_ajc1);
+        t.setAja1(s02.t_aja1);
+        t.setAjc2(s02.t_ajc2);
+        t.setAja2(s02.t_aja2);
+        t.setAjc3(s02.t_ajc3);
+        t.setAja3(s02.t_aja3);
+        t.setAjc4(s02.t_ajc4);
+        t.setAja4(s02.t_aja4);
+        t.setAjc5(s02.t_ajc5);
+        t.setAja5(s02.t_aja5);
+        t.setAjc6(s02.t_ajc6);
+        t.setAja6(s02.t_aja6);
+        t.setAjc7(s02.t_ajc7);
+        t.setAja7(s02.t_aja7);
+        t.setPaidRate("");
+        t.setPlanRefNo(s02.t_planrefno);
+        t.setClaimSource(s02.t_claimsource);
+        t.setPreviousPaidDate(s02.t_previouspaiddate);
+        t.setIcBcWcb(s02.t_icbcwcb);
+        t.setInsurerCode(s02.t_insurercode);
+        t.setFiller(s02.t_filler);
+
+        s00Dao.importDetail(t);
+
+        // §3.2.5 prohibits automatic matching of S00 folios from another data centre.
+        if (header.equals("S02")) {
+            mspReconcile.applyRemittanceStatus(MSPReconcile.PAIDWITHEXP, s02.getBillingMasterNo(), t.getDataSeq());
+        } else if (header.equals("S03")) {
+            mspReconcile.applyRemittanceStatus(MSPReconcile.REFUSED, s02.getBillingMasterNo(), t.getDataSeq());
+        }
+    }
+
+    private void importS04(S04 s04, Summary summary, MSPReconcile mspReconcile) {
+        if (!summary.importDetails()) {
+            return;
+        }
+        TeleplanS00 t = new TeleplanS00();
+        t.setS21Id(summary.id());
+        t.setFileName(summary.filename());
+        t.setS00Type(s04.t_s00type);
+        t.setDataCentre(s04.t_datacenter);
+        t.setDataSeq(s04.t_dataseq);
+        t.setPayment(s04.t_payment);
+        t.setLineCode(s04.t_linecode.toCharArray()[0]);
+        t.setPayeeNo(s04.t_payeeno);
+        t.setMspCtlNo(s04.t_mspctlno);
+
+        t.setPractitionerNo(s04.t_practitionerno);
+        t.setMspRcdDate(s04.t_msprcddate);
+        t.setInitial("");
+        t.setSurname("");
+        t.setPhn("");
+        t.setPhnDepNo("");
+        t.setServiceDate("");
+        t.setToday("");
+        t.setBillNoServices("");
+        t.setBillClafCode("");
+        t.setBillFeeSchedule("");
+        t.setBillAmount("");
+        t.setPaidNoServices("");
+        t.setPaidClafCode("");
+        t.setPaidFeeSchedule("");
+        t.setPaidAmount("");
+        t.setOfficeNo(s04.t_officeno);
+        t.setExp1(s04.t_exp1);
+        t.setExp2(s04.t_exp2);
+        t.setExp3(s04.t_exp3);
+        t.setExp4(s04.t_exp4);
+        t.setExp5(s04.t_exp5);
+        t.setExp6(s04.t_exp6);
+        t.setExp7(s04.t_exp7);
+        t.setAjc1("");
+        t.setAja1("");
+        t.setAjc2("");
+        t.setAja2("");
+        t.setAjc3("");
+        t.setAja3("");
+        t.setAjc4("");
+        t.setAja4("");
+        t.setAjc5("");
+        t.setAja5("");
+        t.setAjc6("");
+        t.setAja6("");
+        t.setAjc7("");
+        t.setAja7("");
+        t.setPaidRate("");
+        t.setPlanRefNo("");
+        t.setClaimSource("");
+        t.setPreviousPaidDate("");
+        t.setIcBcWcb(s04.t_icbcwcb);
+        t.setInsurerCode(s04.t_insurercode);
+        t.setFiller(s04.t_filler);
+
+        s00Dao.importDetail(t);
+
+        mspReconcile.applyRemittanceStatus(MSPReconcile.HELD, s04.getBillingMasterNo(), t.getDataSeq());
+    }
+
+    private void importAdjustment(S23 s23, Summary summary) {
+        if (!summary.importDetails()) {
+            return;
+        }
+        TeleplanS23 t = new TeleplanS23();
+        t.setS21Id(summary.id());
+        t.setFileName(summary.filename());
+        t.setS23Type(s23.t_s23type);
+        t.setDataCentre(s23.t_datacenter);
+        t.setDataSeq(s23.t_dataseq);
+        t.setPayment(s23.t_payment);
+        t.setLineCode(s23.t_linecode.charAt(0));
+        t.setPayeeNo(s23.t_payeeno);
+        t.setMspCtlNo(s23.t_mspctlno);
+        t.setAjc(s23.t_ajc);
+        t.setAji(s23.t_aji);
+        t.setAjm(s23.t_ajm);
+        t.setCalcMethod(s23.t_calcmethod);
+        t.setrPercent(s23.t_rpercent);
+        t.setoPercent(s23.t_opercent);
+        t.setgAmount(s23.t_gamount);
+        t.setrAmount(s23.t_ramount);
+        t.setoAmount(s23.t_oamount);
+        t.setBalanceForward(s23.t_balancefwd);
+        t.setAdjMade(s23.t_adjmade);
+        t.setAdjOutstanding(s23.t_adjoutstanding);
+        t.setFiller(s23.t_filler);
+
+        s23Dao.importAdjustment(t);
+    }
+
+    private void importMessage(S25 s25, Summary summary) {
+        if (!summary.importDetails()) {
+            return;
+        }
+        TeleplanS25 t = new TeleplanS25();
+        t.setS21Id(summary.id());
+        t.setFileName(summary.filename());
+        t.setS25Type(s25.t_s25type);
+        t.setDataCentre(s25.t_datacenter);
+        t.setDataSeq(s25.t_dataseq);
+        t.setPayment(s25.t_payment);
+        t.setLineCode(s25.t_linecode.charAt(0));
+        t.setPayeeNo(s25.t_payeeno);
+        t.setMspCtlNo(s25.t_mspctlno);
+        t.setPractitionerNo(s25.t_practitionerno);
+        t.setMessage(s25.t_message);
+        t.setFiller(s25.t_filler);
+
+        s25Dao.persist(t);
+    }
+
+    private void importPractitioner(S22 s22, Summary summary) {
+        if (!summary.importDetails()) {
+            return;
+        }
+        TeleplanS22 t = new TeleplanS22();
+        t.setS21Id(summary.id());
+        t.setFileName(summary.filename());
+        t.setS22Type(s22.t_s22type);
+        t.setDataCentre(s22.t_datacenter);
+        t.setDataSeq(s22.t_dataseq);
+        t.setPayment(s22.t_payment);
+        t.setLineCode(s22.t_linecode.charAt(0));
+        t.setPayeeNo(s22.t_payeeno);
+        t.setMspCtlNo(s22.t_mspctlno);
+        t.setPractitionerNo(s22.t_practitionerno);
+        t.setPractitionerName(s22.t_practitionername);
+        t.setAmountBilled(s22.t_amtbilled);
+        t.setAmountPaid(s22.t_amtpaid);
+        t.setFiller(s22.t_filler);
+        s22Dao.persist(t);
+    }
+
+    private void importRefusal(C12 c12, String filename, Map<String, Integer> refusalHeaders) {
+        TeleplanC12 t = new TeleplanC12();
+        t.setS21Id(refusalHeaders.computeIfAbsent(c12.getT_payeeno(),
+                payee -> refusalHeader(filename, c12)));
+        t.setFileName(filename);
+        t.setDataCentre(c12.getT_datacenter());
+        t.setDataSeq(c12.getT_dataseq());
+        t.setPayeeNo(c12.getT_payeeno());
+        t.setPractitionerNo(c12.getT_practitionerno());
+        t.setExp1(c12.getT_exp1());
+        t.setExp2(c12.getT_exp2());
+        t.setExp3(c12.getT_exp3());
+        t.setExp4(c12.getT_exp4());
+        t.setExp5(c12.getT_exp5());
+        t.setExp6(c12.getT_exp6());
+        t.setExp7(c12.getT_exp7());
+        t.setOfficeFolioClaimNo(c12.getT_officefolioclaimno());
+        t.setFiller(c12.getT_filler());
+        c12Dao.applyRefusal(t);
+    }
+
     /** A leading or standalone C12 has neither a payment date nor an S21 line code. */
     private int refusalHeader(String filename, C12 c12) {
         List<TeleplanS21> stored = s21Dao.findByFilenamePaymentPayeeNo(filename, "", c12.getT_payeeno());
@@ -1022,65 +1048,6 @@ class S04 {
         return Integer.toString(Integer.parseInt(t_officeno));
     }
 
-    String[] getParams(String filename, String raNo) {
-        String[] param04 = new String[54];
-        param04[0] = raNo;
-        param04[1] = filename; //(30),
-        param04[2] = t_s00type; //(3),
-        param04[3] = t_datacenter; //(5),
-        param04[4] = t_dataseq; //(7),
-        param04[5] = t_payment; //(8),
-        param04[6] = t_linecode; //(1),
-        param04[7] = t_payeeno; //(5),
-        param04[8] = t_mspctlno; //(6),
-        param04[9] = t_practitionerno; //(5),
-        param04[10] = t_msprcddate; //(8),
-        param04[11] = ""; //(2),
-        param04[12] = ""; //(18),
-        param04[13] = ""; //(10),
-        param04[14] = ""; //(2),
-        param04[15] = ""; //(8),
-        param04[16] = ""; //(2),
-        param04[17] = ""; //(3),
-        param04[18] = ""; //(2),
-        param04[19] = ""; //(5),
-        param04[20] = ""; //(7),
-        param04[21] = ""; //(3),
-        param04[22] = ""; //(2),
-        param04[23] = ""; //(5),
-        param04[24] = ""; //(7),
-        param04[25] = t_officeno; //(7),
-        param04[26] = t_exp1; //(2),
-        param04[27] = t_exp2; //(2),
-        param04[28] = t_exp3; //(2),
-        param04[29] = t_exp4; //(2),
-        param04[30] = t_exp5; //(2),
-        param04[31] = t_exp6; //(2),
-        param04[32] = t_exp7; //(2),
-        param04[33] = ""; //(2),
-        param04[34] = ""; //(7),
-        param04[35] = ""; //(2),
-        param04[36] = ""; //(7),
-        param04[37] = ""; //(2),
-        param04[38] = ""; //(7),
-        param04[39] = ""; //(2),
-        param04[40] = ""; //(7),
-        param04[41] = ""; //(2),
-        param04[42] = ""; //(7),
-        param04[43] = ""; //(2),
-        param04[44] = ""; //(7),
-        param04[45] = ""; //(2),
-        param04[46] = ""; //(7),
-        param04[47] = ""; //(2),
-        param04[48] = ""; //(10),
-        param04[49] = ""; //(10),
-        param04[50] = ""; //(8),
-        param04[51] = t_icbcwcb; //(8),
-        param04[52] = t_insurercode; //(2),
-        param04[53] = t_filler; //(87),
-        return param04;
-    }
-
 }
 
 //  s23_id int(10) NOT NULL auto_increment,
@@ -1157,33 +1124,6 @@ class S23 { //S24
     }
 
 
-    String[] getParams(String filename, String raNo) {
-        String[] param23 = new String[22];
-        param23[0] = raNo;
-        param23[1] = filename; //(30),
-        param23[2] = t_s23type; //(3),
-        param23[3] = t_datacenter; //(5),
-        param23[4] = t_dataseq; //(7),
-        param23[5] = t_payment; //(8),
-        param23[6] = t_linecode; //(1),
-        param23[7] = t_payeeno; //(5),
-        param23[8] = t_mspctlno; //(6),
-        param23[9] = t_ajc; //(5),
-        param23[10] = t_aji; //(8),
-        param23[11] = t_ajm; //(2),
-        param23[12] = t_calcmethod; //(18),
-        param23[13] = t_rpercent; //(10),
-        param23[14] = t_opercent; //(2),
-        param23[15] = t_gamount; //(8),
-        param23[16] = t_ramount; //(2),
-        param23[17] = t_oamount; //(3),
-        param23[18] = t_balancefwd; //(2),
-        param23[19] = t_adjmade; //(5),
-        param23[20] = t_adjoutstanding; //(7),
-        param23[21] = t_filler; //(3),
-        return param23;
-    }
-
 }
 
 //filename varchar(30),
@@ -1229,24 +1169,6 @@ class S25 {
         t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
-
-    String[] getParams(String filename, String raNo) {
-
-        String[] param25 = new String[12];
-        param25[0] = raNo;
-        param25[1] = filename; //(30),
-        param25[2] = t_s25type; //(3),
-        param25[3] = t_datacenter; //(5),
-        param25[4] = t_dataseq; //(7),
-        param25[5] = t_payment; //(8),
-        param25[6] = t_linecode; //(1),
-        param25[7] = t_payeeno; //(5),
-        param25[8] = t_mspctlno; //(6),
-        param25[9] = t_practitionerno; //(5),
-        param25[10] = t_message; //(8),
-        param25[11] = t_filler; //(2),
-        return param25;
-    }
 }
 
 //filename varchar(30),
@@ -1296,25 +1218,6 @@ class S22 {
         t_filler = TeleplanRemittanceFields.filler(nextline);
     }
 
-
-    String[] getParams(String filename, String raNo) {
-        String[] param22 = new String[14];
-        param22[0] = raNo;
-        param22[1] = filename; //(30),
-        param22[2] = t_s22type; //(3),
-        param22[3] = t_datacenter; //(5),
-        param22[4] = t_dataseq; //(7),
-        param22[5] = t_payment; //(8),
-        param22[6] = t_linecode; //(1),
-        param22[7] = t_payeeno; //(5),
-        param22[8] = t_mspctlno; //(6),
-        param22[9] = t_practitionerno; //(5),
-        param22[10] = t_practitionername; //(8),
-        param22[11] = t_amtbilled; //(2),
-        param22[12] = t_amtpaid; //(18),
-        param22[13] = t_filler; //(10),
-        return param22;
-    }
 }
 
 class C12 {
@@ -1360,31 +1263,6 @@ class C12 {
         return Integer.toString(Integer.parseInt(t_officefolioclaimno));
     }
 
-
-    String[] getParams(String filename, String raNo) {
-        return new String[]{raNo, filename, t_datacenter, t_dataseq, t_payeeno, t_practitionerno, t_exp1, t_exp2, t_exp3, t_exp4, t_exp5, t_exp6, t_exp7, t_officefolioclaimno, t_filler};
-    }
-
-    String[] getParams(String filename) {
-
-        String[] param = new String[15];
-        param[0] = filename;
-        param[1] = t_datacenter;
-        param[2] = t_dataseq;
-        param[3] = ""; //t_payment;
-        param[4] = ""; //t_linecode;
-        param[5] = t_payeeno;
-        param[6] = ""; //t_mspctlno;
-        param[7] = ""; //t_payeename;
-        param[8] = ""; //t_amtbilled;
-        param[9] = ""; //t_amtpaid;
-        param[10] = ""; // t_balancefwd;
-        param[11] = ""; // t_cheque;
-        param[12] = ""; // t_newbalance;
-        param[13] = ""; // t_filler;
-        param[14] = "D";
-        return param;
-    }
 
     public String getT_c12type() {
         return t_c12type;
