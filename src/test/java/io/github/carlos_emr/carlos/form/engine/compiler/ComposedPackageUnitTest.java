@@ -354,6 +354,15 @@ class ComposedPackageUnitTest {
         assertThat(questions.get("tobaccoFormer").isUnrecorded("false")).isFalse();
     }
 
+    @Test
+    @DisplayName("should tell the browser which operations write")
+    void shouldTellBrowser_whichOperationsWrite() throws SpecException {
+        var plan = compile(SamplePackage.of("shape-map").set("behaviour", "/operations/addLength",
+                "{'operation': 'measurement.append@1', 'load': 'demand', 'input': {'type': 'FAKELEN', 'value': {'item': 'edgeTop'}}}"));
+        assertThat(plan.behaviour().browser().get("operations")).isEqualTo(SamplePackage.parse(
+                "{'earlierLengths': {'load': 'open', 'input': {}}, 'addLength': {'load': 'demand', 'writes': true, 'input': {'value': {'item': 'edgeTop'}}}}"));
+    }
+
     /** Nobody could shorten such a text, and the form could never be saved for a patient with a long name. */
     @Test
     @DisplayName("should ask what happens to a long prefilled text that the clinician cannot edit, and only then")

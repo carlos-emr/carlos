@@ -437,7 +437,7 @@ final class BehaviourCompiler {
         }
     }
 
-    /** What the page needs: no prefill and no effects, and of an operation only the inputs that read unsaved answers. */
+    /** What the page needs: no prefill and no effects, and of an operation when it is loaded, whether it writes, and the inputs that read unsaved answers. */
     private ObjectNode browser() {
         var result = JsonNodeFactory.instance.objectNode();
         for (var entry : behaviour.entries()) {
@@ -452,6 +452,8 @@ final class BehaviourCompiler {
                     var operations = result.putObject(entry.key());
                     for (var use : entry.entries()) {
                         var operation = operations.putObject(use.key()).put("load", use.text("load", "open"));
+                        // After a lost answer the page must not say that nothing has changed, and must not write a second time.
+                        if (scope.names().operations().get(use.key()).kind() == FormOperation.Kind.WRITE) operation.put("writes", true);
                         var input = operation.putObject("input");
                         use.at("input").entries().stream().filter(this::readsAnswers).forEach(value -> input.set(value.key(), value.node()));
                     }
