@@ -80,6 +80,24 @@ class HostileNamesUnitTest {
         assertRefused(place);
     }
 
+    /** A column may begin with digits, as some of the earliest relations have it, but it is never a number alone. */
+    @ParameterizedTest
+    @ValueSource(strings = {"12", "1 OR 1=1", "1`; --", "12-1", "0x41;", "123456789a", "1.e5", "1e5+1", "é1", "1é", "", " area", "area ", "area\\n"})
+    void shouldRefusePackage_forNameThatIsNoColumn(String name) {
+        SamplePackage.of("shape-map").set("storage", "/fields/area/column", "'" + name + "'").write(directory);
+        assertRefused(name);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"2nd_visit", "1e5", "0x41", "12345678a", "1_"})
+    void shouldQuoteName_thatBeginsWithDigits(String name) throws Exception {
+        SamplePackage.of("shape-map").set("storage", "/fields/area/column", "'" + name + "'").write(directory);
+        FormPlan plan = SamplePackage.compiler().compile(directory);
+
+        assertThat(resolve(plan, null, name).answers().get("area").column().quoted()).isEqualTo('`' + name + '`');
+        assertThat(catchThrowableOfType(StorageMismatch.class, () -> resolve(plan, null)).reason()).isEqualTo(StorageMismatch.Reason.COLUMN_MISSING);
+    }
+
     private void assertRefused(String place) {
         var refusal = catchThrowableOfType(SpecException.class, () -> SamplePackage.compiler().compile(directory));
         assertThat(refusal).as(place).isNotNull();
@@ -129,13 +147,17 @@ class HostileNamesUnitTest {
         assertThat(catchThrowableOfType(StorageMismatch.class, () -> resolve(changed, null)).reason()).isEqualTo(StorageMismatch.Reason.COLUMN_MISSING);
     }
 
-    /** @param missing relation and column that the database does not have */
-    private static MappedLayout resolve(FormPlan plan, String missing) throws StorageMismatch {
+    /**
+     * @param missing relation and column that the database does not have
+     * @param more further columns of the record
+     */
+    private static MappedLayout resolve(FormPlan plan, String missing, String... more) throws StorageMismatch {
         var tables = mock(LiveTableLoader.class);
         when(tables.find(anyString())).thenReturn(Optional.empty());
         CITED.forEach((relation, names) -> {
             var columns = new LinkedHashMap<String, Column>();
             for (String name : names.split(" ")) if (!(relation + '.' + name).equals(missing)) columns.put(name, column(name));
+            if (relation.equals("formFakeShapes")) for (String name : more) columns.put(name, column(name));
             when(tables.find(relation)).thenReturn(Optional.of(new LiveTable(relation, true, columns)));
         });
         var relations = Map.of("record", new HistorySource.Relation("formFakeShapes", "ID", "demographic_no", null, "formCreated", "formEdited", "provider_no", Map.of()),

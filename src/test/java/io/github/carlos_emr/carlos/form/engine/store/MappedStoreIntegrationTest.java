@@ -416,21 +416,22 @@ class MappedStoreIntegrationTest {
         assertThat(read(plan, id).answers().values()).containsEntry("w_word", kept("x"));
     }
 
-    /** The names of a live relation are the only ones that become part of a statement. This one has everything that could end it. */
+    /** The names of a live relation are the only ones that become part of a statement. One has everything that could end it, the other is a number without quotes. */
     @Test
     void shouldReadAndCopy_whenLiveNameHoldsSql() {
         FormPlan plan = wide();
         int id = legacyWideRow();
         String name = "x`; DROP TABLE formFakeWide; -- '\" ? :p";
         String quoted = "`" + name.replace("`", "``") + "`";
-        database.sql("ALTER TABLE formFakeWide ADD COLUMN " + quoted + " varchar(20) DEFAULT NULL");
-        database.sql("UPDATE formFakeWide SET formEdited = formEdited, " + quoted + " = 'FAKE odd' WHERE ID = ?", id);
+        database.sql("ALTER TABLE formFakeWide ADD COLUMN " + quoted + " varchar(20) DEFAULT NULL, ADD COLUMN `1e5` varchar(20) DEFAULT NULL");
+        database.sql("UPDATE formFakeWide SET formEdited = formEdited, " + quoted + " = 'FAKE odd', `1e5` = 'FAKE digits' WHERE ID = ?", id);
         database.tables.forget();
 
         var saved = save(plan, read(plan, id), Map.of("w_int", Answer.of("3")), Map.of());
 
-        assertThat(saved.undisplayed()).contains(new StoredRecord.Undisplayed(name, null, "FAKE odd"));
+        assertThat(saved.undisplayed()).contains(new StoredRecord.Undisplayed(name, null, "FAKE odd"), new StoredRecord.Undisplayed("1e5", null, "FAKE digits"));
         assertThat(database.one("SELECT " + quoted + " FROM formFakeWide WHERE ID = ?", saved.ref().id())).isEqualTo("FAKE odd");
+        assertThat(database.one("SELECT `1e5` FROM formFakeWide WHERE ID = ?", saved.ref().id())).isEqualTo("FAKE digits");
     }
 
     @Test
