@@ -119,10 +119,14 @@ final class ChartPlot {
         String text = switch (value) {
             case null -> values.word(recorded(point.at(name), scope) ? "unusable" : "missing");
             // A calculation may end in many digits. A recorded number is shown as it is.
-            case BigDecimal number when number.scale() > 2 && answers(point.at(name)).stream().noneMatch(item -> number.equals(scope.item(item))) -> values.text(number.setScale(2, RoundingMode.HALF_UP));
+            case BigDecimal number when number.scale() > 2 && !isRecorded(number, point.at(name), scope) -> values.text(number.setScale(2, RoundingMode.HALF_UP));
             default -> values.text(value);
         };
         return (label.isBlank() ? name : label) + " " + text;
+    }
+
+    private boolean isRecorded(BigDecimal number, Located coordinate, ReportContext scope) {
+        return answers(coordinate).stream().anyMatch(item -> number.equals(scope.item(item)));
     }
 
     /** Whether every answer that a coordinate needs is recorded, though it may give no place on the chart, like the word "unknown" for a weight. */
