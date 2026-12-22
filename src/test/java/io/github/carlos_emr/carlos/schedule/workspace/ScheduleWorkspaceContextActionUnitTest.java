@@ -14,6 +14,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -23,6 +25,7 @@ import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.apache.struts2.ActionSupport;
 import org.apache.struts2.ServletActionContext;
@@ -133,17 +136,24 @@ class ScheduleWorkspaceContextActionUnitTest {
     @Test
     @DisplayName("a session that ended after the login was read is a security failure, and none is started")
     void shouldThrow_whenSessionEndsMeanwhile() {
-        grant(security, "_appointment", "r");
-        use(new MockHttpServletRequest("POST", "/carlos/schedule/workspace/context") {
+        AtomicBoolean ended = new AtomicBoolean();
+        MockHttpServletRequest ending = new MockHttpServletRequest("POST", "/carlos/schedule/workspace/context") {
             @Override
             public HttpSession getSession(boolean create) {
-                return create ? super.getSession(true) : null;
+                return ended.get() ? null : super.getSession(create);
             }
+        };
+        LoggedInInfo.setLoggedInInfoIntoSession(ending.getSession(), info);
+        use(ending);
+        // The privilege is checked after the login has been read, and before the session is used.
+        when(security.hasPrivilege(any(), eq("_appointment"), eq("r"), isNull())).thenAnswer(call -> {
+            ended.set(true);
+            return true;
         });
-        LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), info);
         request.setParameter("group", ScheduleWorkspaceSettings.DEFAULT_GROUP);
 
         assertThatThrownBy(action::execute).isInstanceOf(SecurityException.class).hasMessage("missing session");
+        assertThat(ended).isTrue();
         verifyNoInteractions(persister);
     }
 

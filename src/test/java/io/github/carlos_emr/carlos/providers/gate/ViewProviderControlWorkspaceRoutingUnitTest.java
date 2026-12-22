@@ -35,6 +35,7 @@ import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
 import io.github.carlos_emr.carlos.model.security.Secuserrole;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver;
 import io.github.carlos_emr.carlos.schedule.workspace.ScheduleWorkspacePreferenceResolver.ScheduleWorkspacePreferences;
+import io.github.carlos_emr.carlos.test.logging.LogCapture;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
 
@@ -315,6 +316,24 @@ class ViewProviderControlWorkspaceRoutingUnitTest {
         assertThat(execute()).isEqualTo(ActionSupport.SUCCESS);
         assertThat(response.getRedirectedUrl()).isNull();
         verify(preferences, never()).resolve(any());
+    }
+
+    @Test
+    @DisplayName("a refusal without a login record is still answered with the refusal page, and logged")
+    void shouldRefuse_withoutLoggedInInfo() throws Exception {
+        loggedInInfoStatic.when(() -> LoggedInInfo.getLoggedInInfoFromSession(any(HttpServletRequest.class)))
+                .thenReturn(null);
+        when(security.hasPrivilege(null, "_appointment", "r", null)).thenReturn(false);
+        when(security.getRoles(null)).thenReturn(List.of(role("receptionist")));
+
+        try (LogCapture capture = LogCapture.forLogger(ViewProviderControl2Action.class)) {
+            assertThat(execute()).isEqualTo(ViewProviderControl2Action.NO_SCHEDULE_ACCESS);
+            assertThat(capture.events()).anySatisfy(event -> assertThat(event.getMessage().getFormattedMessage())
+                    .contains("missing required sec object (_appointment)")
+                    .contains("active roles lack schedule access"));
+        }
+        assertThat(response.getStatus()).isEqualTo(403);
+        assertThat(response.getRedirectedUrl()).isNull();
     }
 
     @Test
