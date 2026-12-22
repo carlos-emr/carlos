@@ -319,7 +319,8 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
 
     @Override
     public Optional<FormPlan> byName(String name) {
-        return active.values().stream().filter(plan -> plan.registration().aliasNames().contains(name)).findFirst();
+        return active.values().stream().filter(plan -> plan.registration().aliasNames().contains(name)
+                || plan.registration().entries().stream().anyMatch(entry -> entry.label().equals(name))).findFirst();
     }
 
     @Override

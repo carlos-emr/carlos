@@ -693,6 +693,35 @@ class ChartHistoryUnitTest {
             assertThat(site.chart().offered().getLast().url()).isEqualTo("/form/native?form=note&entry=one&demographic_no=7&formId=new");
         }
 
+        /** The province is for a site that says nothing. The list of the site itself was always followed in every province. */
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {"ON", "BC"})
+        void shouldFollowTheSiteBeforeTheProvince_whenItHasARowOfTheForm(String here) {
+            site.province = here;
+            site.install("note", null, FREE, new Registration.Entry("one", "FAKE one", Set.of("BC"), new Registration.Menu(true, 20), Map.of(), null, Map.of()));
+            assertThat(labels(site.chart())).isEqualTo("BC".equals(here) ? List.of("FAKE one") : List.of());
+
+            site.register("FAKE own name", "../form/one?demographic_no=", null, 5);
+            assertThat(site.chart().offered()).containsExactly(
+                    new ChartForms.Offer("note", "one", "FAKE own name", 5, "/form/native?form=note&entry=one&demographic_no=7&formId=new"));
+
+            site.registered.clear();
+            site.register("FAKE own name", "../form/one?demographic_no=", null, 0);
+            assertThat(site.chart().offered()).isEmpty();
+        }
+
+        @ParameterizedTest(name = "{0}: {1}")
+        @CsvSource({"ON,note-alias,one", "BC,note-alias,two", "NS,note-alias,one", "ON,FAKE west,two", "BC,FAKE east,one"})
+        void shouldTakeTheEntryOfTheProvince_forARowThatNamesOnlyTheForm(String here, String name, String entry) {
+            site.province = here;
+            site.install("note", null, FREE, new Registration.Entry("one", "FAKE east", Set.of("ON"), new Registration.Menu(false, 1), Map.of(), null, Map.of()),
+                    new Registration.Entry("two", "FAKE west", Set.of("BC"), new Registration.Menu(false, 2), Map.of(), null, Map.of()));
+            site.register(name, "../form/fakeOther?demographic_no=", null, 5);
+
+            assertThat(site.chart().offered()).extracting(ChartForms.Offer::label, ChartForms.Offer::url).containsExactly(
+                    tuple(name, "/form/native?form=note&entry=" + entry + "&demographic_no=7&formId=new"));
+        }
+
         @Test
         void shouldFollowSelectForms_whenTheSiteChangedTheMenu() {
             site.install("note", null, FREE, entry("one", "FAKE one", true, 1), entry("two", "FAKE two", false, 2));

@@ -331,15 +331,16 @@ public class ChartHistory implements FormHistory {
 
         private List<ChartForms.Offer> offers() {
             List<ChartForms.Offer> offers = new ArrayList<>();
-            Map<String, SiteForms.Row> placed = site.placed(catalog);
             String here = province.get();
+            Map<String, SiteForms.Row> placed = site.placed(catalog, here);
             for (FormPlan plan : catalog.active().values()) {
                 Registration registration = plan.registration();
                 if (!rights.mayList(plan)) continue;
                 List<ChartForms.Offer> entries = new ArrayList<>();
                 for (Registration.Entry entry : registration.entries()) {
-                    if (!entry.provinces().isEmpty() && !entry.provinces().contains(here)) continue;
                     SiteForms.Row row = placed.get(SiteForms.key(plan.id(), entry.id()));
+                    // What the site has put into its own list counts in every province.
+                    if (row == null && !SiteForms.isFor(entry, here)) continue;
                     Registration.Menu menu = row != null ? new Registration.Menu(row.order() > 0, row.order()) : entry.menuByProvince().getOrDefault(here, entry.menu());
                     if (menu != null && !menu.offerNew()) continue;
                     entries.add(new ChartForms.Offer(plan.id(), entry.id(), row != null ? row.name() : entry.label(), menu == null ? 0 : menu.order(),
