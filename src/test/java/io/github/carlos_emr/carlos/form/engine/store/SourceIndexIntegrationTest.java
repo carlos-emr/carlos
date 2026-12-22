@@ -23,8 +23,6 @@ import static io.github.carlos_emr.carlos.form.engine.store.StoreDatabase.PATIEN
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -173,7 +171,7 @@ class SourceIndexIntegrationTest {
     @Test
     void shouldFindReleaseByIndex_inTheLedger() throws Exception {
         String statement = "ALTER TABLE native_form_ledger ADD INDEX IF NOT EXISTS idx_native_form_release (manifest_sha256, native_table)";
-        assertThat(migration("V1.0.59.106__index_releases_of_form_ledger.sql")).endsWith("\n" + statement + ";\n");
+        assertThat(StoreDatabase.migration("V1.0.59.106__index_releases_of_form_ledger.sql")).endsWith("\n" + statement + ";\n");
         var before = database.rows("SELECT COUNT(*), MAX(created_at) FROM native_form_ledger");
 
         // Again on a database that has it already.
@@ -188,7 +186,7 @@ class SourceIndexIntegrationTest {
     @Test
     void shouldIndexPatient_ofRehabilitationStudy() throws Exception {
         String statement = "ALTER TABLE IF EXISTS rehabStudy2004 ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no)";
-        assertThat(migration("V1.0.59.107__index_patients_of_rehabilitation_study.sql")).endsWith("\n" + statement + ";\n");
+        assertThat(StoreDatabase.migration("V1.0.59.107__index_patients_of_rehabilitation_study.sql")).endsWith("\n" + statement + ";\n");
 
         for (int i = 0; i < 2; i++) database.sql(statement);
 
@@ -198,26 +196,7 @@ class SourceIndexIntegrationTest {
         database.sql(statement.replace("rehabStudy2004", "formFakeNowhere"));
     }
 
-    private String migration(String file) throws Exception {
-        // The narrow test runner starts elsewhere and puts the test resources of the same tree on the class path.
-        Path root = Path.of(getClass().getResource("/native-forms/samples/inventory.json").toURI());
-        while (!Files.isDirectory(root.resolve("database/mysql/migration"))) root = root.getParent();
-        return Files.readString(root.resolve("database/mysql/migration/common").resolve(file));
-    }
-
-    /** The statements of the migration file itself, under the mode of this test. DELIMITER belongs to the client and not to the server. */
     private void migrate() throws Exception {
-        String text = migration("V1.0.59.105__index_patients_of_form_history.sql");
-        int start = text.indexOf("DELIMITER $$"), end = text.indexOf("$$", start + 12);
-        database.sql("SET SESSION sql_mode = ?", mode);
-        try {
-            for (String statement : List.of("ALTER TABLE native_form_answer ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no)",
-                    "ALTER TABLE native_form_note ADD INDEX IF NOT EXISTS idx_native_form_patient (demographic_no)", "DROP PROCEDURE IF EXISTS carlos_index_form_patients", text.substring(start + 12, end), "CALL carlos_index_form_patients()", "DROP PROCEDURE carlos_index_form_patients")) {
-                assertThat(text).contains(statement);
-                database.sql(statement);
-            }
-        } finally {
-            database.sql("SET SESSION sql_mode = ''");
-        }
+        database.migrate(StoreDatabase.migration("V1.0.59.105__index_patients_of_form_history.sql"));
     }
 }

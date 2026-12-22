@@ -26,7 +26,10 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.github.carlos_emr.carlos.form.engine.plan.FormPlan;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
@@ -197,6 +200,36 @@ public final class StoreDatabase implements AutoCloseable {
     public void grant(JsonNode inventoryFile) {
         var problems = inventory.apply(inventoryFile, "ON");
         if (!problems.isEmpty()) throw new IllegalStateException(problems.toString());
+    }
+
+    /** The text of a migration for both provinces, from the tree of this test. */
+    static String migration(String file) throws IOException, URISyntaxException {
+        // The narrow test runner starts elsewhere and puts the test resources of the same tree on the class path.
+        Path root = Path.of(StoreDatabase.class.getResource("/native-forms/samples/inventory.json").toURI());
+        while (!Files.isDirectory(root.resolve("database/mysql/migration"))) root = root.getParent();
+        return Files.readString(root.resolve("database/mysql/migration/common").resolve(file));
+    }
+
+    /** Runs the statements of a migration under the mode of this test. DELIMITER belongs to the client and not to the server. */
+    void migrate(String text) {
+        sql("SET SESSION sql_mode = ?", mode);
+        try {
+            String end = ";";
+            var statement = new StringBuilder();
+            for (String line : text.lines().toList()) {
+                if (line.startsWith("DELIMITER ")) {
+                    end = line.substring(10).strip();
+                } else if (!statement.isEmpty() || !line.isBlank() && !line.startsWith("--")) {
+                    statement.append(line).append('\n');
+                    if (!line.endsWith(end)) continue;
+                    sql(statement.substring(0, statement.length() - end.length() - 1));
+                    statement.setLength(0);
+                }
+            }
+            if (!statement.isEmpty()) throw new IllegalArgumentException("The last statement has no end");
+        } finally {
+            sql("SET SESSION sql_mode = ''");
+        }
     }
 
     /** One committed transaction of the kind that the caller of the stores uses. */
