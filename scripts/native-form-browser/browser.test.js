@@ -1134,6 +1134,18 @@ describe('a window that CARLOS keeps open', () => {
         assert.equal(await notice.getByRole('button', {name: 'Close'}).count(), 0);
     });
 
+    it('says at once that the session has ended, and lists what is typed even after that', async () => {
+        const page = await opened();
+        await fill(page, {guide: 'FAKE Moss'});
+        backend.isSignedOut = true;
+        await comeBack(page);
+        const ended = page.locator('.nf-notice', {hasText: 'You have been signed out.'});
+        await ended.waitFor();
+        await fill(page, {guide: 'FAKE Moss and Robin'});
+        await ended.locator('summary').click();
+        await ended.locator('li', {hasText: /Guide.*FAKE Moss and Robin/}).waitFor();
+    });
+
     it('says nothing about a message that was lost', async () => {
         const page = await opened();
         backend.next('nativeWindow', () => [500, {}]);
@@ -1702,6 +1714,23 @@ describe('drafts and timed saves', () => {
         await button(later, 'Save').click();
         await saved(later);
         assert.deepEqual(backend.bodies('nativeSave')[0].set, {guide: 'FAKE kept', walkDate: '2026-06-01', wet: true, rain: 'everywhere'});
+    });
+
+    for (const mode of ['draft', 'revision']) it(`says after a timed ${mode} that the session has ended, and sends nothing more by itself`, async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}});
+        data.behaviour.lifecycle.autosave = {mode, seconds: 1};
+        const page = await openData(data, {assets: directory('river-walk')});
+        backend.isSignedOut = true;
+        await fill(page, {guide: 'FAKE one'});
+        await page.locator('.nf-notice', {hasText: 'You have been signed out.'}).waitFor();
+        await waitForState(page, 'Unsaved');
+        backend.isSignedOut = false;
+        await fill(page, {guide: 'FAKE two'});
+        await page.waitForTimeout(2500);
+        assert.deepEqual(backend.requests, []);
+        await button(page, 'Save').click();
+        await saved(page);
+        assert.equal(await page.locator('.nf-notice').count(), 0);
     });
 
     describe('while the clinician has not decided about offered answers', () => {

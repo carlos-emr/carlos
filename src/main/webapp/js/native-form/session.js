@@ -46,6 +46,8 @@ export class Session {
     #refreshed = new Set();
     /** A draft was offered and the clinician has not said what to do with it. Until then nothing may replace or remove it. */
     #isUndecided = false;
+    /** The clinician was told that the session has ended. Nothing goes to the server by itself any more. */
+    #isEnded = false;
     #hasSaved = false;
     /** Entries in the chart that the saved answers ask for and that no save has made yet, as the server names them. */
     #waiting = [];
@@ -293,12 +295,17 @@ export class Session {
         if (result.state === 'signedOut') {
             // The answer to an earlier try of the same attempt may have been lost, so it keeps its receipt.
             this.#attempt = attempt;
-            // The editor of this window ended with the session. Another attempt has no chance, also after a new sign-in.
-            view.notice('save', {severity: 'error', text: say('save.session'), canClose: false, more: [this.#changes()], actions: [
-                {label: say('save.signIn'), run: () => { open(this.server.context + '/', '_blank'); return false; }}]});
+            this.#tellEnded();
             return false;
         }
         return this.#refuse(attempt, result.error, again);
+    }
+
+    /** The editor of this window ended with the session. Another attempt has no chance, also after a new sign-in. */
+    #tellEnded() {
+        this.#isEnded = true;
+        this.view.notice('save', {severity: 'error', text: say('save.session'), canClose: false, more: this.model.isDirty ? [this.#changes()] : [], actions: [
+            {label: say('save.signIn'), run: () => { open(this.server.context + '/', '_blank'); return false; }}]});
     }
 
     async #refuse(attempt, error, again) {
@@ -331,9 +338,15 @@ export class Session {
         return false;
     }
 
-    /** The unsaved answers as a list that can be read and copied. */
-    #changes(changed = [...this.model.everyCell()].filter(cell => cell.isEdited)) {
-        return el('details', {}, el('summary', {text: say('save.changes')}), el('ul', {}, ...changed.map(cell => el('li', {text: this.view.sentenceOf(cell)}))));
+    /** The unsaved answers as a list that can be read and copied. Without {@code changed} it is made anew whenever it is unfolded. */
+    #changes(changed) {
+        const list = el('ul', {});
+        const fill = () => {
+            const cells = changed ?? [...this.model.everyCell()].filter(cell => cell.isEdited);
+            list.replaceChildren(...cells.map(cell => el('li', {text: this.view.sentenceOf(cell)})));
+        };
+        fill();
+        return el('details', {on: {toggle: event => { if (event.currentTarget.open) fill(); }}}, el('summary', {text: say('save.changes')}), list);
     }
 
     #accept(attempt, reply) {
@@ -357,6 +370,7 @@ export class Session {
         }
         this.#kept = null;
         this.#hasSaved = true;
+        this.#isEnded = false;
         view.clearIssues();
         this.#waiting = (reply.effects ?? []).filter(({state}) => state === 'waiting');
         view.notice('effects', this.#waiting.length ? {severity: 'warning', text: this.#waitingText(), canClose: false} : undefined);
@@ -543,12 +557,14 @@ export class Session {
         if (!url || !this.token) return;
         let last = Date.now();
         const ask = async () => {
-            if (document.visibilityState !== 'visible' || !this.token || this.#isStopped || this.#isSending || this.#attempt) return;
+            if (document.visibilityState !== 'visible' || !this.token || this.#isStopped || this.#isEnded || this.#isSending || this.#attempt) return;
             last = Date.now();
             const {token} = this;
             const {state, error} = await this.server.send(url, {token, open: true});
             // A save that was sent meanwhile replaces the token, and says itself how it ended.
-            if (state === 'refused' && error.code === 'invalid' && token === this.token && !this.#isSending && !this.#isStopped && !this.#attempt) this.#lose();
+            if (token !== this.token || this.#isSending || this.#isStopped || this.#attempt) return;
+            if (state === 'signedOut') this.#tellEnded();
+            else if (state === 'refused' && error.code === 'invalid') this.#lose();
         };
         const tell = () => { ask().catch(error => this.fail(error)); };
         setInterval(tell, STILL_OPEN);
@@ -586,7 +602,7 @@ export class Session {
 
     async #saveTimed(mode) {
         const {model, view} = this;
-        if (!model.isDirty || this.#isStopped || this.#isSending || this.#attempt || !this.token || this.#isUndecided) return;
+        if (!model.isDirty || this.#isStopped || this.#isEnded || this.#isSending || this.#attempt || !this.token || this.#isUndecided) return;
         if (mode === 'draft') return this.#keepDraft();
         // Chart history never gets by itself what a save of the clinician would refuse or ask about.
         const events = ['save'];
@@ -600,14 +616,15 @@ export class Session {
         else if (result.state === 'refused' && ['check', 'invalid'].includes(result.error?.code)) await this.#keepDraft(false, true);
         else {
             if (result.state !== 'refused') this.#attempt = attempt;
-            view.setState(say('state.timedFailed'), true);
+            if (result.state === 'signedOut') this.#tellEnded();
+            view.setState(say(result.state === 'signedOut' ? 'state.unsaved' : 'state.timedFailed'), true);
         }
     }
 
     /** @param isUnchecked a timed save would have stored the answers, but they have to be looked at first */
     async #keepDraft(isLast, isUnchecked = false) {
         const {model, view} = this;
-        if (!model.isDirty || !this.token || this.#isSending || this.#isStopped || this.#isUndecided) return;
+        if (!model.isDirty || !this.token || this.#isSending || this.#isStopped || this.#isEnded || this.#isUndecided) return;
         const patch = model.patch();
         const changes = JSON.stringify(patch);
         // A draft holds answers. What is typed and not one yet would be lost with this window, and that has to be said.
@@ -617,6 +634,10 @@ export class Session {
         if (![patch.set, patch.rows].some(part => Object.keys(part).length)) return view.setState(say('state.unsaved') + without);
         if (changes !== this.#kept?.changes) {
             const result = await this.#keep('keep', isLast);
+            if (result.state === 'signedOut') {
+                this.#tellEnded();
+                return view.setState(say('state.unsaved') + without, true);
+            }
             if (result.state !== 'ok') return view.setState(say('state.draftFailed'), true);
             this.#kept = {changes, time: clock()};
         }
