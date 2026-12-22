@@ -290,8 +290,10 @@ public final class DefaultExpressionCompiler implements ExpressionCompiler {
             }
             var typed = expression(source.source, site, source.pointer, depth);
             boolean list = typed.type.isList();
-            if (typed.type == ValueType.ROWS || (list ? !parameter.list() && !parameter.many() : parameter.list() && typed.type != ValueType.MISSING))
-                throw error(Code.TYPE, source.pointer, name + ": " + (parameter.list() ? "a list" : "a single value") + " is expected, found " + name(typed.type));
+            boolean fits = list ? parameter.list() || parameter.many() : !parameter.list() || typed.type == ValueType.MISSING;
+            if (typed.type == ValueType.ROWS || !fits)
+                throw error(Code.TYPE, source.pointer, name + ": " + (parameter.list() ? "a list" : "a single value")
+                        + " is expected, found " + name(typed.type));
             var plain = list ? typed.type.element() : typed.type;
             switch (parameter.type()) {
                 case "any" -> { }
