@@ -310,4 +310,4 @@ Hands an injury report to the billing module. `kind` is `workSafeBc`. `field.*` 
 | `form.history` | | `_form` | Saved records of this form |
 | `billing.new` | `date?: date`, `claimReport?: text` | `_billing` | New bill, of the given day or of today |
 | `asset` | `=path: text` | | PDF or image of the package |
-| `reference` | `=name: text`, `=topic?: text` | | Page of the site's own references: a row of the property table that holds a plain https address, and a topic below it |
+| `reference` | `=name: text`, `=topic?: text` | | Page of the site's own references: the one row of the property table with this name, which has to be a plain web address (`https`, or `http` on older sites), and a topic below it. Without such a row there is no link, and nothing but the topic is sent |
