@@ -430,7 +430,7 @@ public class PlanEvaluator {
     List<String> hidden(FormContext context) {
         var work = Evaluation.of(context);
         return notApplicable(context, false).stream().filter(place -> work.question(place) != null && AnswerValues.isRecorded(work.now(place)))
-                .map(Place::item).distinct().toList();
+                .filter(place -> !work.question(place).isUnrecorded(work.now(place).text())).map(Place::item).distinct().toList();
     }
 
     /** Questions outside the form as it is answered now. {@code disabled}: include those that are shown but not enabled. */
