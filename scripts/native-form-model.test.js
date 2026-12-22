@@ -1116,14 +1116,14 @@ describe('results that are made of a stored answer that nobody can read', () => 
         assert.deepEqual(state(sum, 'sum'), ['5', 'stale'], 'an answer that nobody can read is not the same as no answer');
     });
 
-    it('have a check ask instead of passing or refusing, and leave conditions as they were', () => {
+    it('have a check ask instead of passing or refusing, and a condition leave its question open', () => {
         const form = score({checks: [{id: 'low', items: ['b'], valid: {lt: [{derived: 'sum'}, 30]}, on: ['save'], message: 'm'}, {id: 'hint', items: ['b'], valid: {item: 'a'}, severity: 'warning', on: ['save'], message: 'm'}],
             dependencies: [{items: ['other'], when: {item: 'a'}, effect: 'show', otherwise: 'keep'}, {items: ['next'], when: {gt: [{derived: 'sum'}, 100]}, effect: 'lock'}]});
         enter(form, 'b', 'true');
         assert.deepEqual(form.findings(['save']).filter(({kind}) => kind === 'unchecked').map(({id, severity, reason}) => [id, severity, reason]),
             [['unchecked:low', 'confirm', 'unreadable'], ['unchecked:hint', 'warning', 'unreadable']]);
-        assert.deepEqual([form.gate(form.cell('other')).shown, form.gate(form.cell('next')).locked], [false, true], 'the second is locked only because nobody may type over it');
-        assert.deepEqual([form.lack({item: 'a'}), form.holds({not: {item: 'a'}}), form.lackOfResult({derived: 'sum'})], [null, true, 'unreadable']);
+        assert.deepEqual([form.gate(form.cell('other')).shown, form.isLockedByRule(form.cell('next'))], [true, false]);
+        assert.deepEqual([form.lackOfResult({derived: 'sum'}), form.doubtOf({item: 'total'}), form.doubtOf({item: 'b'})], ['unreadable', 'unreadable', null], 'also through a result that waits for it');
     });
 
     it('are a matter of their own row, and of every row for a total', () => {
@@ -1136,6 +1136,83 @@ describe('results that are made of a stored answer that nobody can read', () => 
         assert.deepEqual(state(form, 'all'), ['9', 'stale']);
         enter(form, 'x', '4', first);
         assert.deepEqual([shown(form, 'twice', first), state(form, 'all')], ['8', ['9', null]]);
+    });
+});
+
+describe('a condition that reads a stored answer that nobody can read', () => {
+    const FOREIGN = ['UNREPRESENTED', '7'];
+    const A = {item: 'a'};
+    const back = form => form.edit([[form.cell('a'), form.cell('a').base]]);
+    const start = (behaviour, more = {}) => open({questions: {a: 'boolean', b: 'string', c: 'string', d: 'string', later: {type: 'string', page: 'q'}}, pages: [{id: 'p'}, {id: 'q', when: A}],
+        values: {a: FOREIGN, b: VALUE('FAKE b'), c: VALUE('FAKE c')}, behaviour, ...more});
+
+    it('shows and opens its questions and its page, locks nothing, and asks instead of demanding', () => {
+        const rule = (effect, ...items) => ({items, when: A, effect});
+        for (const when of [A, {not: A}, {derived: 'same'}, {missing: A}]) {
+            const form = start({derived: {same: {type: 'boolean', value: A}}, dependencies: [rule('show', 'b'), rule('enable', 'c'), rule('lock', 'b'), rule('require', 'd')].map(entry => ({...entry, when}))},
+                {pages: [{id: 'p'}, {id: 'q', when}]});
+            const [b, c, d, later] = ['b', 'c', 'd', 'later'].map(id => form.gate(form.cell(id)));
+            assert.deepEqual([b.shown, b.locked, c.enabled, d.required, later.shown], [true, false, true, false, true], JSON.stringify(when));
+            assert.deepEqual(form.findings(['save']).map(({id, severity, reason}) => [id, severity, reason]), [['required:d', 'confirm', 'unreadable']]);
+            assert.equal(form.isDirty, false);
+        }
+        const known = start({dependencies: [rule('show', 'b'), rule('require', 'd')]});
+        enter(known, 'a', 'false');
+        assert.deepEqual([known.gate(known.cell('b')).shown, known.isPageOpen('q'), known.findings(['save'])], [false, false, []]);
+        enter(known, 'a', 'true');
+        assert.deepEqual([known.gate(known.cell('b')).shown, known.isPageOpen('q'), kinds(known, ['save'])], [true, true, ['required d']]);
+    });
+
+    it('is known when it reads only the text of that answer', () => {
+        const form = start({dependencies: [{items: ['b'], when: {eq: [{written: 'a'}, '8']}, effect: 'show'}, {items: ['c'], when: {eq: [{written: 'a'}, '7']}, effect: 'lock'}]});
+        assert.deepEqual([form.gate(form.cell('b')).shown, form.gate(form.cell('c')).locked], [false, true]);
+    });
+
+    it('takes an answer away once another answer has ended it, and gives it back', () => {
+        for (const effect of ['show', 'enable', 'require']) {
+            const form = start({dependencies: [{items: ['b'], when: A, effect, otherwise: 'clear'}]});
+            assert.equal(shown(form, 'b'), 'FAKE b');
+            enter(form, 'a', 'true');
+            assert.deepEqual([shown(form, 'b'), form.patch().set], ['FAKE b', {a: true}]);
+            for (const text of ['false', null]) {
+                enter(form, 'a', text);
+                assert.deepEqual([shown(form, 'b'), form.patch().set], [null, {a: text && false, b: null}], effect);
+                back(form);
+                assert.deepEqual([shown(form, 'b'), form.isDirty], ['FAKE b', false], effect);
+            }
+        }
+    });
+
+    it('does so after a save as well, which leaves that answer as it is', () => {
+        const form = start({dependencies: [{items: ['b'], when: A, effect: 'show', otherwise: 'clear'}]});
+        enter(form, 'c', 'FAKE new');
+        form.saved(form.snapshot(), SAVED);
+        enter(form, 'a', 'false');
+        assert.equal(shown(form, 'b'), null);
+        const changed = start({derived: {same: {type: 'boolean', value: A}}, dependencies: [{items: ['b'], when: {derived: 'same'}, effect: 'show', otherwise: 'clear'}]}, {values: {b: VALUE('FAKE b')}});
+        enter(changed, 'a', 'true');
+        changed.saved(changed.snapshot(), {...SAVED, stored: {values: {a: FOREIGN}, rows: {}}});
+        enter(changed, 'a', 'false');
+        assert.equal(shown(changed, 'b'), null, 'the record holds what nobody can read only since the save');
+    });
+
+    it('copies nothing, not even by a later copy, until somebody knows it', () => {
+        const form = start({copies: [{from: 'b', to: 'd', when: A}, {from: 'c', to: 'd'}]}, {values: {a: FOREIGN, b: VALUE('FAKE b'), c: VALUE('FAKE c'), d: VALUE('FAKE d')}});
+        enter(form, 'b', 'FAKE new b');
+        enter(form, 'c', 'FAKE new c');
+        assert.deepEqual([shown(form, 'd'), form.gate(form.cell('d')).locked], ['FAKE d', false]);
+        enter(form, 'd', 'FAKE typed');
+        assert.equal(shown(form, 'd'), 'FAKE typed');
+        enter(form, 'a', 'true');
+        assert.deepEqual([shown(form, 'd'), form.gate(form.cell('d')).locked], ['FAKE new b', true]);
+        enter(form, 'a', 'false');
+        assert.equal(shown(form, 'd'), 'FAKE new c');
+    });
+
+    it('is a matter of its own row', () => {
+        const form = open({groups: {g: {items: {a: 'boolean', b: 'string'}}}, rows: {g: [{key: '1', values: {a: FOREIGN}}, {key: '2', values: {a: VALUE('false')}}]},
+            behaviour: {dependencies: [{items: ['b'], when: A, effect: 'show'}]}});
+        assert.deepEqual(form.rows('g').map(row => form.gate(form.cell('b', row)).shown), [true, false]);
     });
 });
 

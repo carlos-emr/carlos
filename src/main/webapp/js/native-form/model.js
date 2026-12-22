@@ -342,14 +342,10 @@ export class FormModel {
         for (const {item, row} of list(data.outdated)) for (const cell of this.cells(item)) if (!cell.row || cell.row.key === String(row)) cell.isStale = cell.isAccepted = true;
         this.derived = new Map();
         this.#readRules(behaviour ?? {});
-        for (const node of this.derivedNodes.values()) {
-            this.derived.set(node.name, this.value(node.value));
-            node.lack = this.#lackOf(node.keys);
-            node.lackOfResult = this.#lackOf(node.keys, null, true);
-        }
+        this.#derive();
         for (const rule of this.dependencies) {
             this.#activate(rule);
-            rule.based = rule.active;
+            rule.based = rule.held;
         }
         this.copiedAtBase = this.#copiesNow();
         this.#openPages();
@@ -437,6 +433,14 @@ export class FormModel {
     lackOfResult(json, scope) {
         return json === undefined ? null : this.#lackOf(expression(json).keys, scope?.row, true);
     }
+
+    /**
+     * Why nobody knows whether the condition of a question, a page or a copy is true, null when it is known. A stored answer
+     * that nobody can read is not an empty one there either: it could be the one that opens the question.
+     *
+     * @return 'unavailable' for chart information that was refused or could not be read, 'unreadable' for such an answer
+     */
+    doubtOf(json, scope) { return this.lackOfResult(json, scope) && this.#reasonIn(expression(json).keys, scope?.row); }
 
     /** Why an earlier result is not the current one: 'unreadable' when only stored answers that nobody can read stand in the way. */
     reasonOf(cell) { return this.#reasonIn(this.calculations.get(cell.id).keys, cell.row); }
@@ -592,7 +596,7 @@ export class FormModel {
         this.rulesOf = new Map();
         this.dependencies = list(behaviour.dependencies).map(source => {
             if (!['enable', 'show', 'require', 'lock'].includes(source.effect)) throw new Error('Unknown effect ' + source.effect);
-            const rule = {...source, keys: expression(source.when).keys, active: new Map(), based: new Map(), unknown: new Set(), on: source.on ?? ['save'],
+            const rule = {...source, keys: expression(source.when).keys, active: new Map(), held: new Map(), based: new Map(), unknown: new Map(), on: source.on ?? ['save'],
                 groups: new Set(source.items.map(item => this.question(item).group ?? null))};
             for (const item of rule.items) this.rulesOf.set(item, [...list(this.rulesOf.get(item)), rule]);
             return rule;
@@ -616,24 +620,29 @@ export class FormModel {
         return [...groups].flatMap(group => group ? this.rows(group) : [undefined]);
     }
 
+    /** Whether a condition is true or, for all that is known, can be true. Then nothing is taken away because of it. */
+    #canHold(when, row, doubt = this.doubtOf(when, {row})) { return doubt !== null || this.isTrue(when, {row}); }
+
     /**
-     * Evaluates the condition of a dependency and returns the places where it is no longer what it was. Without the chart
-     * information that it needs nobody knows whether it is true: then the question stays open, and nothing else follows.
+     * Evaluates the condition of a dependency and returns the places where it is no longer what it was. Where nobody knows
+     * whether it is true the question stays open, and nothing else follows.
      */
     #activate(rule) {
         const turned = [];
-        const active = new Map();
-        const unknown = new Set();
+        const [active, held, unknown] = [new Map(), new Map(), new Map()];
         for (const row of this.#places(rule.groups)) {
-            const isUnknown = this.lack(rule.when, {row}) !== null;
-            const now = isUnknown ? rule.effect === 'enable' || rule.effect === 'show' : this.isTrue(rule.when, {row});
-            const before = rule.active.get(row);
+            const doubt = this.doubtOf(rule.when, {row});
+            const canHold = this.#canHold(rule.when, row, doubt);
+            const now = canHold && (doubt === null || rule.effect === 'enable' || rule.effect === 'show');
             active.set(row, now);
-            if (isUnknown) unknown.add(row);
-            if (before !== now) turned.push({row, now, hasEnded: !now && before === true && !isUnknown && !rule.unknown.has(row)});
+            held.set(row, canHold);
+            if (doubt) unknown.set(row, doubt);
+            // What the clinician answers ends a condition, chart information that has come back does not.
+            const hasEnded = !canHold && rule.held.get(row) === true && rule.unknown.get(row) !== 'unavailable';
+            const hasBegun = canHold && rule.held.get(row) !== true;
+            if (rule.active.get(row) !== now || hasEnded || hasBegun) turned.push({row, hasBegun, hasEnded});
         }
-        rule.active = active;
-        rule.unknown = unknown;
+        Object.assign(rule, {active, held, unknown});
         return turned;
     }
 
@@ -642,7 +651,7 @@ export class FormModel {
         const turned = [];
         for (const [id, page] of this.pageRules) {
             if (!concerns(page.keys)) continue;
-            const isOpen = this.isTrue(page.when) || this.lack(page.when) !== null;
+            const isOpen = this.#canHold(page.when);
             if (isOpen !== page.isOpen) turned.push(id);
             page.isOpen = isOpen;
         }
@@ -666,7 +675,7 @@ export class FormModel {
             else if (rule.effect === 'require') gate.required ||= active;
             else gate.locked ||= active;
         }
-        if (list(this.copies.get(cell.id)).some(({when}) => this.holds(when, {row: cell.row})) || this.calculations.get(cell.id)?.locked) gate.locked = true;
+        if (this.copies.has(cell.id) && this.#copyInto(cell.id, cell.row) || this.calculations.get(cell.id)?.locked) gate.locked = true;
         if (this.unavailable.has(cell.id)) Object.assign(gate, {enabled: false, required: false, isUnavailable: true});
         return gate;
     }
@@ -909,14 +918,14 @@ export class FormModel {
         const turnedOn = [];
         for (const rule of this.dependencies) {
             if (!concerns(rule.keys) && ![...rule.groups].some(group => seen.has('group:' + group))) continue;
-            for (const {row, now, hasEnded} of this.#activate(rule)) {
+            for (const {row, hasBegun, hasEnded} of this.#activate(rule)) {
                 rule.items.forEach(item => this.#turn.gates.add(item));
                 if (!isClearing(rule)) continue;
                 // Only the clinician's own change clears an answer. What the record holds although the condition does not hold
                 // there is history: to turn the condition on and off again changes nothing.
                 const isHistory = cell => rule.based.get(row) === false && !cell.isChanged;
                 if (hasEnded) this.#cellsAt(rule, row).filter(cell => !isHistory(cell)).forEach(cell => this.#clear(cell, next));
-                else if (now) turnedOn.push(...this.#cellsAt(rule, row));
+                else if (hasBegun) turnedOn.push(...this.#cellsAt(rule, row));
             }
         }
         for (const cell of turnedOn) {
@@ -946,7 +955,7 @@ export class FormModel {
     /** Whether every condition holds without which this question has no answer. */
     #applies(cell) {
         const row = cell.row ?? undefined;
-        return list(this.rulesOf.get(cell.id)).every(rule => !isClearing(rule) || rule.active.get(row) === true || rule.unknown.has(row));
+        return list(this.rulesOf.get(cell.id)).every(rule => !isClearing(rule) || rule.held.get(row) === true);
     }
 
     /** Once every condition of a cleared answer holds again, it is there again as it was. */
@@ -957,8 +966,11 @@ export class FormModel {
         this.returned.add(cell);
     }
 
-    /** The first copy into a question whose condition holds decides its answer. */
-    #copyInto(id, row) { return this.copies.get(id).find(({when}) => this.holds(when, {row})); }
+    /** The first copy into a question whose condition holds decides its answer. None does when nobody knows that of an earlier one: it could be the right one. */
+    #copyInto(id, row) {
+        const first = this.copies.get(id).find(({when}) => this.#canHold(when, row));
+        return first && !this.doubtOf(first.when, {row}) ? first : undefined;
+    }
 
     /** For each question with copies: the one that decides now, by the row of the question. */
     #copiesNow() { return new Map([...this.copies.keys()].map(id => [id, new Map(this.#places([this.question(id).group]).map(row => [row, this.#copyInto(id, row)]))])); }
@@ -1352,7 +1364,7 @@ export class FormModel {
             if (rule.effect !== 'require' || !rule.on.some(event => events.includes(event))) continue;
             for (const [row, active] of rule.active) for (const cell of this.#cellsAt(rule, row)) {
                 if (active) require(cell, rule.message);
-                else if (rule.unknown.has(row) && this.#isUnansweredFor(cell) && isOpen(cell)) unknown.set(cell, this.#reasonIn(rule.keys, row));
+                else if (rule.unknown.has(row) && this.#isUnansweredFor(cell) && isOpen(cell)) unknown.set(cell, rule.unknown.get(row));
             }
         }
         // A rule that is certain has already said that the question has to be answered.
@@ -1411,7 +1423,7 @@ export class FormModel {
         const cells = [...this.everyCell()];
         return {answers: new Map(cells.map(cell => [cell, cell.answer])), stale: cells.filter(cell => cell.isStale), suggested: new Set(this.#suggested),
             replaced: cells.filter(cell => cell.replaced !== null).map(cell => [cell, cell.replaced]),
-            rows: new Map([...this.occurrences].map(([id, {now}]) => [id, now])), conditions: this.dependencies.map(({active}) => active),
+            rows: new Map([...this.occurrences].map(([id, {now}]) => [id, now])), conditions: this.dependencies.map(({held}) => held),
             copies: this.#copiesNow(), renewed: new Map([...this.#renewed].map(operation => [operation, this.results.get(operation)]))};
     }
 
@@ -1503,14 +1515,23 @@ export class FormModel {
         return held;
     }
 
+    #derive() {
+        for (const node of this.derivedNodes.values()) {
+            this.derived.set(node.name, this.value(node.value));
+            Object.assign(node, {lack: this.#lackOf(node.keys), lackOfResult: this.#lackOf(node.keys, null, true)});
+        }
+    }
+
     /** What the conditions of dependencies and copies decide with the answers as they are now, before anything follows from these. */
     #conditions() {
         const shown = this.derived;
+        const lacks = [...this.derivedNodes.values()].map(node => [node, {lack: node.lack, lackOfResult: node.lackOfResult}]);
         this.derived = new Map(shown);
-        for (const node of this.derivedNodes.values()) this.derived.set(node.name, this.value(node.value));
-        const conditions = this.dependencies.map(({when, groups}) => new Map(this.#places(groups).map(row => [row, this.isTrue(when, {row})])));
+        this.#derive();
+        const conditions = this.dependencies.map(({when, groups}) => new Map(this.#places(groups).map(row => [row, this.#canHold(when, row)])));
         const copies = this.#copiesNow();
         this.derived = shown;
+        for (const [node, lack] of lacks) Object.assign(node, lack);
         return {conditions, copies};
     }
 

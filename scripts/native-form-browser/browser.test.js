@@ -715,6 +715,27 @@ describe('questions and controls', () => {
         assert.equal(await page.locator('#native-form input').count(), 0);
         faults = [];
     });
+
+    describe('whose condition reads a stored answer that nobody can read', () => {
+        for (const [name, when] of [['', {item: 'marked'}], [', through a derived value', {derived: 'same'}]]) {
+            it('are there with the element around them until another answer decides' + name, async () => {
+                const data = pageData(directory('river-walk'), {answers: {values: {marked: ['UNREPRESENTED', '7'], guide: ['VALUE', 'FAKE Ash']}, rows: {}}, record: {id: '7', isNew: false}});
+                data.behaviour = {derived: {same: {type: 'boolean', value: {item: 'marked'}}}, dependencies: [{items: ['guide'], when, effect: 'show'}]};
+                const part = (className, ...items) => ({kind: 'element', tag: 'div', when, classes: [className], items});
+                data.layout.pages = [{id: 'walk', label: 'FAKE walk', items: [{kind: 'field', item: 'marked'}, part('around', 'FAKE who', part('inside', {kind: 'field', item: 'guide'})), part('words', 'FAKE The river is marked.')]},
+                    {id: 'more', label: 'FAKE more', when, items: ['FAKE next']}];
+                data.layout.navigation = {show: 'one', style: 'tabs'};
+                data.layout.controls.marked = {control: 'yesno'};
+                const page = await openData(data);
+                const seen = async () => [await field(page, 'guide').isVisible(), await page.locator('.pk-words').isVisible(), await page.getByRole('tab', {name: 'FAKE more'}).isVisible(), await page.locator('.nf-lack').filter({visible: true}).count()];
+                assert.deepEqual(await seen(), [true, false, true, 0], 'words without a question say nothing that nobody knows');
+                await page.getByRole('radio', {name: 'No', exact: true}).click();
+                await eventually(async () => assert.deepEqual(await seen(), [false, false, false, 0]));
+                await page.getByRole('radio', {name: 'Yes', exact: true}).click();
+                await eventually(async () => assert.deepEqual(await seen(), [true, true, true, 0]));
+            });
+        }
+    });
 });
 
 describe('what a message calls a question and whose words it has', () => {
