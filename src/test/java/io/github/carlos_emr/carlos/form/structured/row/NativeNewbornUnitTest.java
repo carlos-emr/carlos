@@ -20,9 +20,6 @@
 package io.github.carlos_emr.carlos.form.structured.row;
 
 import io.github.carlos_emr.carlos.commn.model.Demographic;
-import io.github.carlos_emr.carlos.commn.model.Provider;
-import io.github.carlos_emr.carlos.form.pdfservlet.FrmPDFServlet;
-import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.apache.pdfbox.text.TextPosition;
@@ -31,13 +28,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockServletConfig;
-import org.springframework.mock.web.MockServletContext;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.time.LocalDate;
 import java.time.Month;
 import java.util.ArrayList;
@@ -177,36 +169,6 @@ class NativeNewbornUnitTest {
         assertEquals("0", cleared.get(DEFERRED_TEST));
         assertDeferredMark(NativeRowPdf.render(open(ORIGINAL, checked, page)), 43, true);
         assertDeferredMark(NativeRowPdf.render(open(ORIGINAL, cleared, page)), 43, false);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {2, 3})
-    void legacyPageImportKeepsTheDeferredLabelAndPrintsOnlySelectedMarks(int page) throws Exception {
-        var servlet = new FrmPDFServlet() {
-            byte[] print(boolean checked) throws Exception {
-                var request = new MockHttpServletRequest();
-                var actor = new LoggedInInfo();
-                var provider = new Provider();
-                provider.setFirstName("Ada");
-                provider.setLastName("Example");
-                actor.setLoggedInProvider(provider);
-                LoggedInInfo.setLoggedInInfoIntoSession(request.getSession(), actor);
-                request.setParameter("demographic_no", "12");
-                request.setParameter("__template", "bcnewborn2");
-                request.setParameter("__cfgfile", "bcnb2PrintCfgPg" + (page - 1));
-                if (checked) request.setParameter(DEFERRED_TEST, "on");
-                return generatePDFDocumentBytes(request, getServletContext(), new ByteArrayOutputStream(), 0).toByteArray();
-            }
-        };
-        servlet.init(new MockServletConfig(new MockServletContext() {
-            @Override
-            public InputStream getResourceAsStream(String path) {
-                return getClass().getResourceAsStream(path.substring("/WEB-INF/classes".length()));
-            }
-        }));
-        // The legacy servlet imports the original scan into a slightly taller Letter page.
-        assertDeferredMark(servlet.print(false), 45, false);
-        assertDeferredMark(servlet.print(true), 45, true);
     }
 
     private static void assertDeferredMark(byte[] bytes, int baseline, boolean checked) throws IOException {

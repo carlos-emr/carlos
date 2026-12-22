@@ -45,6 +45,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -432,6 +433,65 @@ class ChartHistoryUnitTest {
             assertThatThrownBy(() -> site.history().records(site.user, CHART, "a")).isInstanceOf(SecurityException.class);
         }
 
+        /** An ordinary form, one of billing and a relation without a form. Each user gets the own part, as if there were no more. */
+        @ParameterizedTest
+        @CsvSource({"_form, note, a, _billing, bill, b", "_billing, bill, b, _form, note, a"})
+        void shouldKnowOnlyTheForms_whoseRightTheUserHas(String right, String form, String source, String otherRight, String otherForm, String otherSource) {
+            List.of("a", "b").forEach(site::describe);
+            site.installFor("_form", "note", "a");
+            site.installFor("_billing", "bill", "b");
+            site.register("FAKE unchanged", "../form/formfake.jsp?demographic_no=", "form_c", 1);
+            List.of("a", "b", "form_c").forEach(key -> site.row(key, 1, "2020-01-01"));
+            site.grants.removeAll(Set.of("_form:r", "_form:w"));
+            site.grants.add(right + ":r");
+
+            ChartForms chart = site.chart();
+            assertThat(refs(chart)).contains(source + " 1").doesNotContain(otherSource + " 1");
+            assertThat(refs(chart).contains("form_c 1")).isEqualTo(right.equals("_form"));
+            assertThat(chart.offered()).extracting(ChartForms.Offer::formId).contains(form).doesNotContain(otherForm);
+            assertThat(labels(chart).contains("FAKE unchanged")).isEqualTo(right.equals("_form"));
+            assertThat(chart.problems()).isEmpty();
+            assertThat(site.asked.getLast()).contains(source).doesNotContain(otherSource);
+            for (String name : List.of(form, source, form + "-alias")) assertThat(refs(site.history().form(site.user, CHART, name))).containsExactly(source + " 1");
+            for (String name : List.of(otherForm, otherSource, otherForm + "-alias")) {
+                assertThatThrownBy(() -> site.history().form(site.user, CHART, name)).isInstanceOf(SecurityException.class)
+                        .hasMessage("missing required sec object (" + otherRight + ")");
+            }
+
+            // The same for faults: of the storage, and of a package that cannot start anything.
+            List.of("a", "b").forEach(key -> site.failures.put(key, new StorageMismatch(StorageMismatch.Reason.UNAVAILABLE, "x")));
+            List.of("note", "bill").forEach(id -> site.unverified.put(id, new StorageMismatch(StorageMismatch.Reason.ENGINE, "x")));
+            assertThat(site.chart().problems()).isNotEmpty().allMatch(problem -> form.equals(problem.formId()));
+        }
+
+        /** Also for a form that only opens its records, because another package claims its names. */
+        @Test
+        void shouldShowRecordsOfBilling_whenTheirFormCannotStartNewOnes() {
+            site.describe("b");
+            site.readers.put("b", site.installFor("_billing", "bill", "b"));
+            site.active.clear();
+            site.row("b", 1, "2020-01-01");
+            site.grants.removeAll(Set.of("_form:r", "_form:w"));
+            site.grants.add("_billing:r");
+
+            assertThat(refs(site.chart())).containsExactly("b 1");
+        }
+
+        /** Before a form of billing is installed, and after it was removed, its records need the usual right. */
+        @Test
+        void shouldRefuseTheRightOfBilling_whenNoInstalledFormHasIt() {
+            site.install("note");
+            site.describe("b");
+            site.row("b", 1, "2020-01-01");
+            site.grants.removeAll(Set.of("_form:r", "_form:w"));
+            site.grants.add("_billing:r");
+
+            assertThatThrownBy(site::chart).isInstanceOf(SecurityException.class).hasMessage("missing required sec object (_form)");
+            assertThatThrownBy(() -> site.history().records(site.user, CHART, "b")).isInstanceOf(SecurityException.class);
+            assertThatThrownBy(() -> site.history().records(site.user, CHART, "FAKE nobody knows")).isInstanceOf(SecurityException.class);
+            assertThat(site.asked).isEmpty();
+        }
+
         @Test
         void shouldNeitherReadNorMentionASource_whenItsPrivilegeIsMissing() {
             site.describe("a", new HistorySource.Access(List.of("_fakeExtra"), Set.of(), false), HistorySource.Listing.LISTED);
@@ -532,6 +592,22 @@ class ChartHistoryUnitTest {
             assertThat(refs(site.history().form(site.user, CHART, "name-suppressed"))).containsExactly("suppressed 1");
         }
 
+        /** Its own row in the list of forms has always put these records into the chart. */
+        @ParameterizedTest
+        @ValueSource(ints = {0, 1})
+        void shouldListADirectSource_whenTheSiteRegisteredItsRelation(int order) {
+            site.describe("direct", FakeForms.OPEN, HistorySource.Listing.DIRECT);
+            site.describe("suppressed", FakeForms.OPEN, HistorySource.Listing.SUPPRESSED);
+            site.register("FAKE own name", "../form/none.jsp?demographic_no=", "FORM_direct", order);
+            site.register("FAKE hidden", "../form/none.jsp?demographic_no=", "form_suppressed", order);
+            site.row("direct", 1, "2020-01-01");
+            site.row("suppressed", 1, "2020-01-01");
+            site.saved(new RecordRef("direct", 2), "map", "m-map", "2020-01-02", "101");
+
+            assertThat(refs(site.chart())).containsExactly("direct 2", "direct 1");
+            assertThat(site.chart().records()).extracting(HistoryEntry::label).containsOnly("FAKE own name");
+        }
+
         @Test
         void shouldListASuppressedSource_onceAnInstalledFormOpensIt() {
             site.describe("a", FakeForms.OPEN, HistorySource.Listing.SUPPRESSED);
@@ -558,6 +634,37 @@ class ChartHistoryUnitTest {
             site.row("b", 1, "2020-01-03");
 
             assertThat(site.history().records(site.user, CHART, name)).extracting(HistoryEntry::ref).containsExactly(new RecordRef("a", 1));
+        }
+
+        /** The older pages ask for a relation. Its newest row is not the newest record once a form keeps its own. */
+        @ParameterizedTest
+        @ValueSource(strings = {"a", "form_a", "name-a", "FAKE own name"})
+        void shouldIncludeWhatItsFormKeepsElsewhere_whenTheOldRelationIsAskedFor(String name) {
+            site.describe("a");
+            site.describe("b");
+            site.register("FAKE own name", "../form/none.jsp?demographic_no=", "form_a", 1);
+            openedByOther();
+
+            assertThat(refs(site.history().form(site.user, CHART, name))).containsExactly("other 1", "a 1");
+        }
+
+        @Test
+        void shouldIncludeWhatItsFormKeepsElsewhere_whenOnlyTheSiteKnowsTheRelation() {
+            site.register("FAKE own name", "../form/none.jsp?demographic_no=", "a", 1);
+            site.describe("b");
+            openedByOther();
+
+            assertThat(refs(site.history().form(site.user, CHART, "a"))).containsExactly("other 1", "a 1");
+        }
+
+        private void openedByOther() {
+            var plan = site.install("other");
+            site.readers.put("a", plan);
+            site.readers.put("b", plan);
+            site.row("a", 1, "2020-01-01");
+            site.row("b", 1, "2020-01-02");
+            site.saved("other", "m-other", 1, "2020-01-03");
+            site.saved(new RecordRef("b", 2), "other", "m-other", "2020-01-04", "101");
         }
 
         @Test

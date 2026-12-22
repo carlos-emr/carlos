@@ -71,6 +71,7 @@ import org.springframework.stereotype.Component;
 import io.github.carlos_emr.carlos.eform.EFormUtil;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData;
 import io.github.carlos_emr.carlos.encounter.data.EctFormData.PatientForm;
+import io.github.carlos_emr.carlos.form.engine.availability.FormAccess;
 import io.github.carlos_emr.carlos.util.ConversionUtils;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
@@ -189,7 +190,7 @@ public class DefaultNoteService implements NoteService {
         logger.debug("FETCHED " + eForms.size() + " EFORMS META IN " + (System.currentTimeMillis() - intTime) + "ms");
         intTime = System.currentTimeMillis();
 
-        ArrayList<PatientForm> allPatientForms = securityInfoManager.hasPrivilege(loggedInInfo, "_form", "r", demoNo)
+        ArrayList<PatientForm> allPatientForms = FormAccess.mayOpenSome(securityInfoManager, loggedInInfo, demoNo)
                 ? EctFormData.getGroupedPatientFormsFromAllTables(loggedInInfo, demographicId) : new ArrayList<>();
         for (PatientForm patientForm : allPatientForms) {
             EChartNoteEntry e = new EChartNoteEntry();

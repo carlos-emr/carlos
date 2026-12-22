@@ -128,7 +128,8 @@ public class ChartHistory implements FormHistory {
             this.user = user;
             this.demographicNo = demographicNo;
             this.rights = access.chart(user, demographicNo);
-            if (!rights.readable()) throw new SecurityException("missing required sec object (_form)");
+            // Nothing is read for somebody who has no right of any form.
+            requireAny(Registration.RIGHTS);
             this.locale = user.getLocale();
             this.site = new SiteForms(attempt("registered forms", registry::findAll, List.of()));
             // Without the inventory nobody knows which relations are restricted, so then none of them is read.
@@ -158,36 +159,61 @@ public class ChartHistory implements FormHistory {
             Set<String> keys = new HashSet<>();
             if (sources.containsKey(name)) {
                 keys.add(name);
-                return new Selection(forms, keys);
+            } else {
+                forms.add(name);
+                if (catalog.active(name).isEmpty()) {
+                    catalog.byName(name).ifPresent(plan -> forms.add(plan.id()));
+                    String table = site.named(name).map(SiteForms.Row::table).orElse(name);
+                    sources.values().stream().filter(source -> SiteForms.covers(source, table) || source.names().stream().anyMatch(name::equalsIgnoreCase))
+                            .forEach(source -> keys.add(source.key()));
+                }
+                for (HistorySource source : sources.values()) {
+                    if (forms.contains(formOf(handler(source)))) keys.add(source.key());
+                }
             }
-            forms.add(name);
-            if (catalog.active(name).isEmpty()) {
-                catalog.byName(name).ifPresent(plan -> forms.add(plan.id()));
-                String table = site.named(name).map(SiteForms.Row::table).orElse(name);
-                sources.values().stream().filter(source -> SiteForms.covers(source, table) || source.names().stream().anyMatch(name::equalsIgnoreCase))
-                        .forEach(source -> keys.add(source.key()));
-            }
-            for (HistorySource source : sources.values()) {
-                if (forms.contains(formOf(handler(source)))) keys.add(source.key());
+            // The form that opens a source may keep newer records in a storage of its own, where the form is the source. Who asks
+            // for the old relation must not take the older ones for all. Rows of its other sources stay out.
+            for (String key : List.copyOf(keys)) {
+                String opener = formOf(handler(sources.get(key)));
+                if (opener != null) keys.add(opener);
             }
             return new Selection(forms, keys);
         }
 
+        private void requireAny(Set<String> needed) {
+            if (needed.stream().anyMatch(rights::readable)) return;
+            String missing = needed.contains(Registration.FORM) ? Registration.FORM : needed.iterator().next();
+            throw new SecurityException("missing required sec object (" + missing + ")");
+        }
+
+        /** Rights of the forms in question, all forms of the site for null. */
+        private Set<String> needed(Selection only) {
+            Set<String> needed = new HashSet<>();
+            (only == null ? catalog.active().keySet() : only.forms()).stream().flatMap(form -> catalog.current(form).stream()).forEach(plan -> needed.add(plan.right()));
+            (only == null ? sources.keySet() : only.sources()).stream().filter(sources::containsKey)
+                    .forEach(source -> needed.add(right(handler(sources.get(source)).plan())));
+            if (only == null || needed.isEmpty()) needed.add(Registration.FORM);
+            return needed;
+        }
+
         /** Reads the chart and the charts merged into it, as the other lists of a merged chart do. */
         private void read(Selection only) {
+            Set<String> needed = needed(only);
+            // An empty list would say that this patient has no such form.
+            requireAny(needed);
             read(demographicNo, rights, only);
             for (String merged : attempt("merged charts", () -> merges.getTail(demographicNo), new ArrayList<String>())) {
                 int other = Integer.parseInt(merged);
                 FormAccess.Chart otherRights = access.chart(user, other);
-                if (otherRights.readable()) read(other, otherRights, only);
+                if (needed.stream().anyMatch(otherRights::readable)) read(other, otherRights, only);
             }
         }
 
         private void read(int chart, FormAccess.Chart chartRights, Selection only) {
             List<HistorySource> readable = sources.values().stream()
                     .filter(source -> only == null ? listed(source) : only.sources().contains(source.key()))
-                    .filter(source -> chartRights.mayList(source.access()))
-                    .filter(source -> handler(source).plan() == null || chartRights.mayList(handler(source).plan().registration().access()))
+                    .filter(source -> chartRights.mayList(source.access(), right(handler(source).plan())))
+                    .filter(source -> handler(source).plan() == null || chartRights.mayList(handler(source).plan()))
                     .toList();
             attempt("form relations", () -> directory.chartRecords(readable, chart), Map.<String, RecordDirectory.SourceRecords>of()).forEach((key, records) -> {
                 HistorySource source = sources.get(key);
@@ -207,9 +233,13 @@ public class ChartHistory implements FormHistory {
         }
 
         private boolean listed(HistorySource source) {
-            // What clinicians save in an installed form must appear, also in a source that was hidden before.
-            return source.listing() == HistorySource.Listing.LISTED
-                    || source.listing() == HistorySource.Listing.SUPPRESSED && handler(source).plan() != null;
+            return switch (source.listing()) {
+                case LISTED -> true;
+                // A clinic that has the relation in its own list of forms has always seen the records in the chart.
+                case DIRECT -> registered(source).isPresent();
+                // What clinicians save in an installed form must appear, also in a source that was hidden before.
+                case SUPPRESSED -> handler(source).plan() != null;
+            };
         }
 
         /**
@@ -244,11 +274,11 @@ public class ChartHistory implements FormHistory {
             if (found.containsKey(ref) && record.manifest() == null) return;
             Handler handler = handler(record, source);
             FormPlan plan = handler.plan();
-            if (source != null && !chartRights.mayRead(source.access(), record.author())) return;
+            if (!chartRights.mayRead(source == null ? null : source.access(), right(plan), record.author())) return;
             if (plan != null) {
-                if (!chartRights.mayRead(plan.registration().access(), record.author())) return;
+                if (!chartRights.mayRead(plan, record.author())) return;
             } else if (record.formKey() != null && !directory.releaseAccess(record.formKey())
-                    .map(rule -> chartRights.mayRead(rule, record.author())).orElse(true)) {
+                    .map(rule -> chartRights.mayRead(rule, Registration.FORM, record.author())).orElse(true)) {
                 return;
             }
             String label = source != null ? label(source, plan) : plan != null ? title(plan) : directory.releaseLabel(record.formKey()).orElse(record.formKey());
@@ -305,7 +335,7 @@ public class ChartHistory implements FormHistory {
             String here = province.get();
             for (FormPlan plan : catalog.active().values()) {
                 Registration registration = plan.registration();
-                if (!rights.mayList(registration.access())) continue;
+                if (!rights.mayList(plan)) continue;
                 List<ChartForms.Offer> entries = new ArrayList<>();
                 for (Registration.Entry entry : registration.entries()) {
                     if (!entry.provinces().isEmpty() && !entry.provinces().contains(here)) continue;
@@ -324,8 +354,9 @@ public class ChartHistory implements FormHistory {
                 if (row.order() <= 0 || installed.contains(row)) continue;
                 Optional<HistorySource> source = row.table() == null ? Optional.empty()
                         : sources.values().stream().filter(candidate -> SiteForms.covers(candidate, row.table())).findFirst();
-                if (source.isPresent() && (source.get().listing() == HistorySource.Listing.SUPPRESSED && !listed(source.get())
-                        || !rights.mayList(source.get().access()))) continue;
+                if (source.isPresent() && source.get().listing() == HistorySource.Listing.SUPPRESSED && !listed(source.get())) continue;
+                String right = source.map(found -> right(handler(found).plan())).orElse(Registration.FORM);
+                if (!rights.mayList(source.map(HistorySource::access).orElse(null), right)) continue;
                 HandlerProblem problem = source.map(found -> handler(found).problem()).orElse(null);
                 if (problem != null && problem.state() != HandlerState.MISSING) {
                     report(problem.in(locale, row.name()));
@@ -338,6 +369,11 @@ public class ChartHistory implements FormHistory {
                     .thenComparing(ChartForms.Offer::url));
             return offers;
         }
+    }
+
+    /** Right that opens the records which {@code plan} shows, the usual one without a plan. */
+    private static String right(FormPlan plan) {
+        return plan == null ? Registration.FORM : plan.right();
     }
 
     private static String formOf(Handler handler) {

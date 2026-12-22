@@ -90,6 +90,17 @@ class EctFormDataHistoryUnitTest extends CarlosUnitTestBase {
         assertThat(EctFormData.completion(site.user, "7", "formVisit")).isEqualTo(Completion.NO);
     }
 
+    /** The number alone would name another row, so the storage goes with it. */
+    @Test
+    void shouldTellTheStorageOfEachNumber_whenAFormKeepsNewerRecordsItself() {
+        site.readers.put("formVisit", site.install("visit"));
+        site.saved("visit", "m-visit", 20, "2021-09-15");
+
+        assertThat(records()).extracting(form -> form.table + " " + form.formId).containsExactly("visit 20", "formVisit 21", "formVisit 20");
+        site.rows.clear();
+        assertThat(EctFormData.completion(site.user, "7", "formVisit")).isEqualTo(Completion.YES);
+    }
+
     /** A page that only links to the records keeps its link: the rows are there, whatever is wrong with the package. */
     @ParameterizedTest
     @EnumSource(value = HandlerState.class, names = {"MISSING", "INVALID", "UNREADABLE", "NOT_APPROVED"})

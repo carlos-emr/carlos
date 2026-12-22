@@ -68,6 +68,7 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     public final Map<String, HandlerProblem> formProblems = new LinkedHashMap<>();
     public final Map<String, HandlerProblem> releaseProblems = new HashMap<>();
     public final Map<String, HandlerProblem> sourceProblems = new HashMap<>();
+    public final Map<String, HandlerProblem> nameProblems = new HashMap<>();
     public final Map<String, Set<String>> granted = new HashMap<>();
     /** Sources that a form claims without storing in them. */
     public final Map<String, FormPlan> readers = new HashMap<>();
@@ -163,12 +164,20 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
 
     /** A form that is continued rather than repeated. */
     public void continued(String id) {
-        activate(plan(id, "m-" + id, null, FREE, true, null, entry(id, "FAKE " + id, true, 10)));
+        activate(plan(id, "m-" + id, null, FREE, true, null, Registration.FORM, entry(id, "FAKE " + id, true, 10)));
     }
 
     /** A form whose records can be attached with this report. */
     public void attachable(String id, String report) {
-        activate(plan(id, "m-" + id, null, FREE, false, report, entry(id, "FAKE " + id, true, 10)));
+        activate(plan(id, "m-" + id, null, FREE, false, report, Registration.FORM, entry(id, "FAKE " + id, true, 10)));
+    }
+
+    /** A form that another right opens. {@code source} is null for a generic one. */
+    public FormPlan installFor(String right, String id, String source) {
+        FormPlan plan = plan(id, "m-" + id, source, FREE, false, null, right, entry(id, "FAKE " + id, true, 10));
+        activate(plan);
+        if (source != null) granted.put(plan.manifest(), Set.of(source));
+        return plan;
     }
 
     private void activate(FormPlan plan) {
@@ -181,13 +190,13 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     }
 
     public static FormPlan plan(String id, String manifest, String source, Registration.Access access, Registration.Entry... entries) {
-        return plan(id, manifest, source, access, false, null, entries);
+        return plan(id, manifest, source, access, false, null, Registration.FORM, entries);
     }
 
     private static FormPlan plan(String id, String manifest, String source, Registration.Access access, boolean continued,
-                                 String attachable, Registration.Entry... entries) {
+                                 String attachable, String right, Registration.Entry... entries) {
         Registration registration = new Registration(Map.of("en", "FAKE " + id), List.of(entries), Set.of(id + "-alias"), Set.of(), List.of(), Map.of(),
-                access, continued, List.of(), source == null ? Set.of() : Set.of(source), null, attachable);
+                access, continued, List.of(), source == null ? Set.of() : Set.of(source), null, attachable, right);
         Storage storage = new Storage(source == null ? Storage.Backend.GENERIC : Storage.Backend.MAPPED, source, null, Map.of(), Map.of(), Map.of(),
                 List.of(), false);
         return new FormPlan(id, "1", "1.0.0", "1.0.0", "FAKE " + id, "en", null, manifest, Map.of(), Map.of(), List.of(), null, Map.of(), registration,
@@ -305,6 +314,11 @@ public class FakeForms implements FormCatalog, RecordDirectory, FormBackend {
     @Override
     public Optional<FormPlan> byName(String name) {
         return active.values().stream().filter(plan -> plan.registration().aliasNames().contains(name)).findFirst();
+    }
+
+    @Override
+    public Optional<HandlerProblem> nameProblem(String name) {
+        return Optional.ofNullable(nameProblems.get(name));
     }
 
     @Override
