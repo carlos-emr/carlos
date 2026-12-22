@@ -38,6 +38,8 @@ import io.github.carlos_emr.carlos.form.engine.history.ChartForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryEntry;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryMarkResolver;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryMarkResolver.Mark;
+import io.github.carlos_emr.carlos.utility.LogSafe;
 import io.github.carlos_emr.carlos.utility.LoggedInInfo;
 import io.github.carlos_emr.carlos.utility.MiscUtils;
 import io.github.carlos_emr.carlos.utility.SpringUtils;
@@ -94,9 +96,12 @@ public class EctDisplayForm2Action extends EctDisplayAction {
                     NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
                     item.setDate(form.edited() == null ? null : Timestamp.valueOf(form.edited()));
                     String title = StringUtils.maxLenString(form.label(), MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES);
-                    if (isWaiting(loggedInInfo, form)) title = "*" + title + "*";
-                    item.setTitle(warning(form.problem()) + SafeEncode.forHtmlContent(title));
-                    item.setLinkTitle(form.label() + " " + edited + (form.problem() == null ? "" : ". " + form.problem().clinical()));
+                    Mark mark = mark(loggedInInfo, form);
+                    if (mark == Mark.WAITING) title = "*" + title + "*";
+                    String unknown = mark == Mark.UNKNOWN ? getText("form.engine.history.reportUnknown") : null;
+                    item.setTitle(warning(form.problem()) + question(unknown) + SafeEncode.forHtmlContent(unknown == null ? title : title + ": " + unknown));
+                    item.setLinkTitle(form.label() + " " + edited + (form.problem() == null ? "" : ". " + form.problem().clinical())
+                            + (unknown == null ? "" : ". " + unknown));
                     item.setURL(url + "return false;");
                     Dao.addItem(item);
                 }
@@ -104,9 +109,9 @@ public class EctDisplayForm2Action extends EctDisplayAction {
                 // What could not be read is said here, because the list above would otherwise look complete.
                 for (HandlerProblem problem : forms.problems()) {
                     NavBarDisplayDAO.Item item = NavBarDisplayDAO.Item();
-                    String title = problem.label() == null ? getText("encounter.Index.msgForms") : problem.label();
+                    String title = problem.label() == null ? problem.clinical() : problem.label();
                     item.setTitle(warning(problem) + SafeEncode.forHtmlContent(StringUtils.maxLenString(title, MAX_LEN_TITLE, CROP_LEN_TITLE, ELLIPSES)));
-                    item.setLinkTitle(title + ". " + problem.clinical());
+                    item.setLinkTitle(problem.label() == null ? title : title + ". " + problem.clinical());
                     item.setURL(popup(winName, request.getContextPath() + "/encounter/ViewFormlist?demographic_no=" + bean.demographicNo) + "return false;");
                     Dao.addItem(item);
                 }
@@ -155,12 +160,22 @@ public class EctDisplayForm2Action extends EctDisplayAction {
         return "<i class=\"fa-solid fa-triangle-exclamation\" role=\"img\" aria-label=\"" + sentence + "\" title=\"" + sentence + "\"></i> ";
     }
 
-    /** A requisition that no report is linked to yet. */
-    public static boolean isWaiting(LoggedInInfo user, HistoryEntry form) {
+    /** Beside the sentence, which can be cut off in the narrow column. */
+    private static String question(String sentence) {
+        return sentence == null ? "" : "<i class=\"fa-solid fa-circle-question\" aria-hidden=\"true\"></i> ";
+    }
+
+    /** Whether a requisition still waits for its report. */
+    public static Mark mark(LoggedInInfo user, HistoryEntry form) {
         if (form.formId() == null && form.ref().source().equals("formLabReq07")) { // not a package yet
-            return LabRequestReportLink.getLinkByRequestId("formLabReq07", (long) form.ref().id()).get("report_id") == null;
+            try {
+                return LabRequestReportLink.getLinkByRequestId("formLabReq07", (long) form.ref().id()).get("report_id") == null ? Mark.WAITING : Mark.NONE;
+            } catch (RuntimeException failure) {
+                logger.warn("The report of a requisition could not be looked up: {}", LogSafe.exceptionTrace(failure));
+                return Mark.UNKNOWN;
+            }
         }
-        return SpringUtils.getBean(HistoryMarkResolver.class).waiting(user, form);
+        return SpringUtils.getBean(HistoryMarkResolver.class).mark(user, form);
     }
 
     @Override

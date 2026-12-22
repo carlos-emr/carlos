@@ -19,9 +19,12 @@
  */
 package io.github.carlos_emr.carlos.form.engine.availability;
 
-/** Whether a form can be opened, and if not, why. The code is stable and is shown to administrators. */
+/**
+ * Whether a form can be opened, and if not, why. The code is stable and is shown to administrators. {@link #WITHHELD} is about
+ * no form: records are under another number of a merged patient, and that chart is closed to the user.
+ */
 public enum HandlerState {
-    AVAILABLE, MISSING, UNREADABLE, INVALID, UNSUPPORTED, NOT_APPROVED, RELEASE_MISSING, REVOKED, STORAGE_MISMATCH, STORAGE_UNAVAILABLE;
+    AVAILABLE, MISSING, UNREADABLE, INVALID, UNSUPPORTED, NOT_APPROVED, RELEASE_MISSING, REVOKED, STORAGE_MISMATCH, STORAGE_UNAVAILABLE, WITHHELD;
 
     /** New records can be started. */
     public boolean canStart() {

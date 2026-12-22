@@ -27,6 +27,7 @@ import io.github.carlos_emr.carlos.form.engine.availability.HandlerState;
 import io.github.carlos_emr.carlos.form.engine.history.FakeForms;
 import io.github.carlos_emr.carlos.form.engine.history.FormHistory;
 import io.github.carlos_emr.carlos.form.engine.history.HistoryMarkResolver;
+import io.github.carlos_emr.carlos.form.engine.history.HistoryMarkResolver.Mark;
 import io.github.carlos_emr.carlos.form.engine.store.StorageMismatch;
 import io.github.carlos_emr.carlos.lab.LabRequestReportLink;
 import io.github.carlos_emr.carlos.managers.SecurityInfoManager;
@@ -249,14 +250,47 @@ class EctDisplayForm2ActionUnitTest {
         site.row("formLabReq07", 10, "2026-01-01T08:00:00");
         site.install("order");
         site.saved("order", "m-order", 4, "2026-02-01");
-        when(marks.waiting(any(), any())).thenReturn(true);
+        when(marks.mark(any(), any())).thenReturn(Mark.WAITING);
         try (var links = mockStatic(LabRequestReportLink.class)) {
             links.when(() -> LabRequestReportLink.getLinkByRequestId("formLabReq07", 10L)).thenReturn(new HashMap<>());
             assertThat(titles(render())).containsExactly("*FAKE order*", "*Lab*");
             links.when(() -> LabRequestReportLink.getLinkByRequestId("formLabReq07", 10L)).thenReturn(new HashMap<>(Map.of("report_id", 9L)));
-            when(marks.waiting(any(), any())).thenReturn(false);
+            when(marks.mark(any(), any())).thenReturn(Mark.NONE);
             assertThat(titles(render())).containsExactly("FAKE order", "Lab");
         }
+    }
+
+    /** Without a word a requisition that nobody could look up looks like one whose report has come. */
+    @Test
+    void shouldSayThatNobodyKnows_whenTheReportOfARequisitionCannotBeRead() {
+        site.register("Lab", "../form/formlabreq07.jsp?demographic_no=", "formLabReq07", 1);
+        site.row("formLabReq07", 10, "2026-01-01T08:00:00");
+        site.install("order");
+        site.saved("order", "m-order", 4, "2026-02-01");
+        when(marks.mark(any(), any())).thenReturn(Mark.UNKNOWN);
+        try (var links = mockStatic(LabRequestReportLink.class)) {
+            links.when(() -> LabRequestReportLink.getLinkByRequestId("formLabReq07", 10L)).thenThrow(new IllegalStateException("FAKE"));
+
+            NavBarDisplayDAO panel = render();
+
+            assertThat(titles(panel)).containsExactly("FAKE order: FAKE not known", "Lab: FAKE not known");
+            assertThat(panel.getItem(0).getTitle()).contains("fa-circle-question");
+            assertThat(panel.getItem(0).getLinkTitle()).endsWith(". FAKE not known");
+        }
+    }
+
+    @Test
+    void shouldTellOfRecordsInAClosedChart_afterAMerge() {
+        site.register("Annual", ANNUAL, "formAnnual", 1);
+        site.row(8, "formAnnual", 10, "2026-01-01T08:00:00", "101", null);
+        site.merged.put(7, List.of(8));
+        site.locked.add(8);
+
+        NavBarDisplayDAO panel = render();
+
+        assertThat(panel.numItems()).isEqualTo(1);
+        assertThat(titles(panel).getFirst()).startsWith("Some saved forms");
+        assertThat(panel.getItem(0).getLinkTitle()).startsWith("Some saved forms of this patient are not shown here").doesNotContain("Annual", "8");
     }
 
     @Test
@@ -300,6 +334,7 @@ class EctDisplayForm2ActionUnitTest {
     private NavBarDisplayDAO render() {
         EctDisplayForm2Action action = spy(new EctDisplayForm2Action());
         doReturn("Forms").when(action).getText(anyString());
+        doReturn("FAKE not known").when(action).getText("form.engine.history.reportUnknown");
         NavBarDisplayDAO panel = new NavBarDisplayDAO();
         assertThat(action.getInfo(session, request, panel)).isTrue();
         return panel;
