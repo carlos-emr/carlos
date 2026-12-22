@@ -265,6 +265,7 @@
       "name": "a stored mean goes when one of its measurements is entered and there is still no mean",
       "items": [{"id": "dom1", "type": "string"}, {"id": "dom2", "type": "string"}, {"id": "dom3", "type": "string"}, {"id": "average", "type": "string", "maxLength": 5}],
       "behaviour": {"derived": {"mean": {"type": "decimal", "value": {"if": [{"ge": [{"count": {"items": ["dom1", "dom2", "dom3"]}}, 3]}, {"mean": {"items": ["dom1", "dom2", "dom3"]}}, null]}}}, "calculations": [{"item": "average", "value": {"text": {"round": [{"derived": "mean"}, 2]}}, "missing": "blank"}]},
+      "controls": {"dom1": {"number": {}}, "dom2": {"number": {}}, "dom3": {"number": {}}},
       "stored": {"dom1": "20", "average": "25"},
       "edits": [{"dom2": "22"}],
       "sent": {"dom2": "22", "average": ""},

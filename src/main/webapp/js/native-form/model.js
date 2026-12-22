@@ -1144,16 +1144,6 @@ export class FormModel {
         for (const question of group.items) this.#touch('item:' + question.id, seen);
     }
 
-    /** What to call questions that are unavailable: a group that is unavailable as a whole has one name. */
-    unavailableNames(ids = this.unavailable) {
-        const names = [...ids].map(id => {
-            const question = this.question(id);
-            const whole = question.group && !this.isGroupAvailable(question.group) && this.group(question.group).text;
-            return whole || question.text || id;
-        });
-        return [...new Set(names)];
-    }
-
     /** Whether a row of the group could be stored at this site. */
     isGroupAvailable(id) { return this.group(id).items.some(question => !this.unavailable.has(question.id)); }
 
@@ -1402,7 +1392,7 @@ export class FormModel {
         return conditions;
     }
 
-    /** Rows of a draft with the rows of this window that they mean, and the names of the groups that no longer fit. */
+    /** Rows of a draft with the rows of this window that they mean, and the ids of the groups that no longer fit. */
     #draftRows(patch) {
         const found = [];
         const left = [];
@@ -1411,7 +1401,7 @@ export class FormModel {
             // The draft knows the rows as they were at opening. A save in this window can have given them other keys.
             const known = new Map((group ? this.rows(id) : []).filter(({openedKey}) => openedKey !== null).map(row => [row.openedKey, row]));
             // An existing row holds only its changes here. Without the row itself they would replace it by a nearly empty one.
-            if (!group || lines.some(({key}) => !known.has(key) && !key.startsWith(NEW_ROW))) left.push(group?.text ?? id);
+            if (!group || lines.some(({key}) => !known.has(key) && !key.startsWith(NEW_ROW))) left.push(id);
             else found.push({group, lines, known});
         }
         return {found, left};
@@ -1427,7 +1417,7 @@ export class FormModel {
      * Puts the changes of a draft into the form as edits.
      *
      * @param parse makes an answer from a text for one cell, as if it had been typed
-     * @return wording of the questions and groups that no longer fit
+     * @return ids of the questions and groups that no longer fit
      */
     restore(patch, parse) {
         const {found, left} = this.#draftRows(patch);
@@ -1436,7 +1426,7 @@ export class FormModel {
             for (const [id, value] of Object.entries(values ?? {})) {
                 const cell = this.questions.has(id) ? this.cell(id, row) : null;
                 if (cell) answers.push([cell, value === null ? NULL : parse(cell, String(value))]);
-                else left.push(this.questions.get(id)?.text ?? id);
+                else left.push(id);
             }
         };
         this.#during(seen => {

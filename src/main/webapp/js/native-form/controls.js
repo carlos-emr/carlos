@@ -21,7 +21,7 @@ import {compareDecimals, Day, formatDate, formatDecimal, formatValue, parseDate,
 import {el, freeId, icon} from './dom.js';
 import {pickDate} from './date-picker.js';
 import {answer, datePattern, invalid, isRecorded, NULL, showDate} from './model.js';
-import {say, words} from './messages.js';
+import {currentLanguage, say, words} from './messages.js';
 
 /** Control of a question for which the package names none. */
 const DEFAULTS = {boolean: 'yesno', string: 'text', text: 'textarea', date: 'date', decimal: 'number', choice: 'select'};
@@ -68,13 +68,19 @@ export function monthNamed(text, writes, language) {
     return Array.from({length: 12}, (none, index) => Day.of(year, index + 1, 1)).find(isNamed) ?? null;
 }
 
+/** People who write in these languages use a comma for decimals. In English 1,000 is a thousand, so a comma is refused there. */
+const DECIMAL_COMMA = /^(es|fr|pl|pt)\b/i;
+
 function numberAnswer(question, text) {
     const {integerDigits = Infinity, fractionDigits = Infinity, min, max, exclusiveMin, signed, accept} = question.control.number ?? {};
-    const given = text.trim();
+    // A text question keeps what is typed as it is.
+    const hasComma = question.type === 'decimal' && DECIMAL_COMMA.test(currentLanguage());
+    const given = hasComma ? text.trim().replace(/^([^,.]*),([^,.]*)$/, '$1.$2') : text.trim();
     const number = parseDecimal(given);
     if (accept === 'text') return answer(text);
     if (number === null) return invalid(text, say('problem.number'));
-    const [, digits = '', fraction = ''] = /^[+-]?(\d*)(?:\.(\d*))?$/.exec(given) ?? [];
+    // Zeros at the end say nothing about the size of a number, and the chart holds weights such as 82.50.
+    const [, digits = '', fraction = ''] = /^[+-]?(\d*)(?:\.(\d*?)0*)?$/.exec(given) ?? [];
     const whole = digits.replace(/^0+/, '');
     const against = limit => compareDecimals(number, parseDecimal(String(limit)));
     const problem = signed === false && against(0) < 0 ? say('problem.negative')

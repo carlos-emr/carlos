@@ -61,6 +61,8 @@ export class Commands {
     #events = new Map();
     /** The open window for entries. */
     #entries = null;
+    /** Results that have changed since the clinician has last finished with a question. */
+    #calculated = new Set();
 
     constructor(data, model, view, session) {
         this.data = data;
@@ -84,6 +86,7 @@ export class Commands {
                 this.#events.set(key, [...this.#events.get(key) ?? [], event]);
             }
         }
+        model.subscribe(turn => this.#follow(turn));
     }
 
     // ---- what is offered
@@ -191,7 +194,10 @@ export class Commands {
     /** Runs the commands of an event at a question, and its checks after a change. */
     happen(type, control, event) {
         const {cell, node} = control;
-        if (type === 'change') this.#check(cell);
+        if (type === 'change') {
+            this.#check([cell, ...this.#calculated]);
+            this.#calculated.clear();
+        }
         const wanted = [node.commands?.[type], ...(this.#events.get(type + ' ' + cell.id) ?? []).map(({command}) => command)];
         this.#runAll(wanted, {...control.place, items: {item: cell}}, event);
     }
@@ -249,14 +255,29 @@ export class Commands {
         for (const command of this.#waitingFor(operations)) await this.execute(command, {isOpening: true});
     }
 
-    #check(cell) {
+    /**
+     * Results follow every key that is typed. What a check says about them waits until the clinician has finished with the
+     * question, as it does for the question itself. Nobody finishes with a question that a command has changed.
+     */
+    #follow({cells, typed}) {
+        for (const cell of cells) if (cell !== typed && this.model.calculations.has(cell.id)) this.#calculated.add(cell);
+        if (typed || !this.#calculated.size) return;
+        this.#check([...this.#calculated]);
+        this.#calculated.clear();
+    }
+
+    /** Runs the checks of a change at these questions, and shows what they say at the first of them that the check names. */
+    #check(cells) {
         const {model, view} = this;
-        const checks = model.checks.filter(check => check.on.includes('change') && check.items.includes(cell.id));
-        for (const item of new Set(checks.flatMap(check => check.items))) for (const other of model.question(item).group === cell.question.group ? [model.cell(item, cell.row)] : model.cells(item)) view.setIssue(other);
-        for (const finding of model.findings(['change'], {counts: other => other === cell})) {
+        const isFollowed = check => check.on.includes('change');
+        const changed = cells.filter(({id}) => model.checks.some(check => isFollowed(check) && check.items.includes(id)));
+        if (!changed.length) return;
+        for (const {id, row, question: {group}} of changed) for (const item of new Set(model.checks.filter(check => isFollowed(check) && check.items.includes(id)).flatMap(check => check.items)))
+            for (const other of model.question(item).group === group ? [model.cell(item, row)] : model.cells(item)) if (other) view.setIssue(other);
+        for (const finding of model.findings(['change'], {counts: cell => changed.includes(cell)})) {
             if (finding.kind !== 'check' && finding.kind !== 'unchecked') continue;
             const text = view.textOf(finding);
-            view.setIssue(cell, text);
+            view.setIssue(changed.find(cell => finding.cells.includes(cell)), text, finding.severity !== 'error');
             view.announce(text);
         }
     }

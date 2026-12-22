@@ -118,8 +118,8 @@ export class Session {
         this.#tellUnavailable();
         const {damaged} = model;
         const missing = [...model.unavailable].filter(id => !damaged.has(id));
-        if (missing.length) view.notice('unavailable', {severity: 'warning', text: say('unavailable.title', {list: model.unavailableNames(missing).join('; ')})});
-        if (damaged.size) view.notice('unreadable', {severity: 'warning', text: say('unreadable.title', {list: model.unavailableNames(damaged).join('; ')})});
+        if (missing.length) view.notice('unavailable', {severity: 'warning', text: say('unavailable.title', {list: view.namesOf(missing).join('; ')})});
+        if (damaged.size) view.notice('unreadable', {severity: 'warning', text: say('unreadable.title', {list: view.namesOf(damaged).join('; ')})});
         this.#watchWindow();
         // Of a new form nothing is recorded yet.
         const {answers, details} = view.withoutControl(() => !data.record.isNew);
@@ -132,7 +132,7 @@ export class Session {
         }
         const found = model.findings(['open']).filter(({kind}) => kind === 'check' || kind === 'unchecked');
         if (found.length) view.notice('checks', {severity: 'warning', text: say('problem.warnings'),
-            more: [el('ul', {}, ...found.map(finding => el('li', {text: view.textOf(finding)})))]});
+            more: [el('ul', {}, ...found.map(finding => el('li', {text: view.sentenceOfFinding(finding)})))]});
         view.onChange = () => this.#changed();
         // Typing calls the model from an event of the browser, not from a command.
         addEventListener('error', ({error}) => { if (model.isBroken) this.fail(error); });
@@ -268,7 +268,7 @@ export class Session {
         const of = severity => found.filter(finding => finding.severity === severity);
         const errors = of('error');
         if (errors.length) {
-            view.showProblems(title, errors.map(finding => this.#entry(finding)));
+            view.showProblems(title, errors.map(finding => view.entryOf(finding)));
             return null;
         }
         // A package asks at every page and every save, as the old pages do. What the engine itself does not know, because the
@@ -280,7 +280,7 @@ export class Session {
         const open = questions.filter(finding => !already.accepted.includes(finding.id) && isOpen(finding));
         const accept = say(isSaving ? 'save.confirmAccept' : isPaging ? 'dialog.continue' : 'print.anyway');
         if (open.length && !await this.#askAnyway(this.#sentences(open), open.flatMap(({cells}) => cells), accept)) return null;
-        for (const finding of of('warning')) this.#told.add(view.textOf(finding));
+        for (const finding of of('warning')) this.#told.add(view.sentenceOfFinding(finding));
         // A timed save, which asks nothing, can store with the same answers what was accepted here, also for a package.
         for (const finding of [...warnings, ...questions]) if (finding.kind !== 'stale') this.#seen.add(this.#mark(finding, events));
         return {accepted: idsOf(questions), told: idsOf(of('warning'))};
@@ -293,15 +293,7 @@ export class Session {
 
     #isSeen(finding, events) { return this.#seen.has(this.#mark(finding, events)); }
 
-    #entry(finding) {
-        const {label, group, cells} = finding;
-        const name = label !== undefined ? this.view.wording(label, {}) : group ? this.model.group(group).text : undefined;
-        return {cells, name, text: this.view.textOf(finding)};
-    }
-
-    #sentences(findings) {
-        return [...new Set(findings.map(finding => this.#entry(finding)).map(({name, text}) => name ? name + ': ' + text : text))];
-    }
+    #sentences(findings) { return [...new Set(findings.map(finding => this.view.sentenceOfFinding(finding)))]; }
 
     /**
      * Asks about answers that cannot be saved as they are. They must not keep the clinician from printing: the form on
@@ -313,7 +305,7 @@ export class Session {
     async askToPrint(findings, title, isReport = false) {
         const {view} = this;
         const wanted = await showDialog({title, body: [say(isReport ? 'print.uncorrectedReport' : 'print.uncorrected'), el('ul', {}, ...findings.map(finding =>
-            el('li', {text: view.nameOf(finding.cells[0]) + ': ' + view.textOf(finding)})))], buttons: [{label: say('dialog.cancel'), value: null, focus: true},
+            el('li', {text: view.sentenceOfFinding(finding)})))], buttons: [{label: say('dialog.cancel'), value: null, focus: true},
             ...isReport && this.record.id ? [{label: say('print.saved'), value: 'saved'}] : [], {label: say(isReport ? 'print.pagesAsIs' : 'print.asIs'), value: 'page', primary: true}]});
         if (!wanted) view.focus(findings[0].cells[0]);
         return wanted;
@@ -441,10 +433,10 @@ export class Session {
     async #refuse(attempt, error, again) {
         const {view} = this;
         const {code, message, items = [], confirm: questions = []} = error;
-        const entries = items.map(({item, row, message: text}) => {
-            const cells = item && this.model.questions.has(item) ? this.model.cells(item).filter(cell => row === undefined || row === null || cell.row?.key === String(row)) : [];
-            return {cells, text: text || say('problem.required')};
-        });
+        // A check has one sentence for all its questions.
+        const found = Map.groupBy(items, ({message: text}) => text);
+        const entries = [...found].map(([text, places]) => ({text, cells: places.filter(({item}) => this.model.questions.has(item)).flatMap(({item, row}) =>
+            this.model.cells(item).filter(cell => row === undefined || row === null || cell.row?.key === String(row)))}));
         if (code === 'check' && !entries.length && questions.length) {
             const cells = questions.flatMap(({id}) => {
                 const [, about, name] = /^(?:([^:]+):)?(.+)$/.exec(id);
@@ -569,7 +561,7 @@ export class Session {
         const ways = new Map();
         for (const {id, message, on, items = []} of this.#waiting) {
             const way = Object.keys(SUBMISSIONS).find(name => on.includes(name)) ?? '';
-            const names = items.length ? items.map(item => model.question(item).text) : [message || id];
+            const names = items.length ? items.map(item => view.nameOfItem(item)) : [message || id];
             ways.set(way, new Set([...ways.get(way) ?? [], ...names]));
         }
         return [...ways].map(([way, names]) => say('save.effect.waiting', {list: [...names].join(', ')}) + (way ? ' ' + say('save.effect.by', {action: say('action.' + way)}) : '')).join(' ');
@@ -905,7 +897,7 @@ export class Session {
         this.#hasDraft = true;
         for (const cell of model.everyCell()) if (cell.isChanged) view.settled(cell);
         if (draft.page && view.pages.has(draft.page)) view.pages.show(draft.page);
-        view.notice('draft-restored', {text: [say('draft.restored'), left.length ? say('draft.partly', {list: left.join(', ')}) : ''].filter(Boolean).join(' '), severity: left.length ? 'warning' : 'info'});
+        view.notice('draft-restored', {text: [say('draft.restored'), left.length ? say('draft.partly', {list: left.map(id => model.groups.get(id)?.text ?? view.nameOfItem(id)).join(', ')}) : ''].filter(Boolean).join(' '), severity: left.length ? 'warning' : 'info'});
         return true;
     }
 
@@ -1088,8 +1080,7 @@ export class Session {
         }
         const items = result.error?.items ?? [];
         const text = result.state === 'signedOut' ? say('save.session') : say(result.state === 'refused' ? 'print.refused' : 'print.failed');
-        view.notice('report', {severity: 'error', text: [text, result.error?.message].filter(Boolean).join(' '), more: items.length ? [el('ul', {}, ...items.map(({item, message}) =>
-            el('li', {text: [model.questions.get(item)?.text, message].filter(Boolean).join(': ')})))] : []});
+        view.notice('report', {severity: 'error', text: [text, result.error?.message].filter(Boolean).join(' '), more: items.length ? [el('ul', {}, ...items.map(({message}) => el('li', {text: message})))] : []});
         return false;
     }
 

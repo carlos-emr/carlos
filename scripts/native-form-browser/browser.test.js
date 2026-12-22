@@ -653,6 +653,120 @@ describe('questions and controls', () => {
     });
 });
 
+describe('what a message calls a question and whose words it has', () => {
+    const problems = page => page.locator('.nf-problems li');
+    const sentences = async page => (await problems(page).allTextContents()).map(text => text.trim());
+
+    it('uses the wording of a question, and the label of its control only where there is none', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, unavailable: ['guide', 'homeTown']});
+        for (const item of ['guide', 'hours', 'homeTown']) data.questions[item].text = '';
+        for (const item of ['distance', 'hours', 'homeTown']) data.layout.controls[item] = {...data.layout.controls[item], label: {text: 'own.' + item}};
+        Object.assign(data.messages, {'own.distance': 'FAKE label of the distance', 'own.hours': 'FAKE label of the hours', 'own.homeTown': 'FAKE label of the town'});
+        const page = await openData(data);
+        assert.match(await page.locator('.nf-notice', {hasText: 'cannot be shown here'}).textContent(), /: guide; FAKE label of the town/);
+        await fill(page, {distance: '-1', hours: 'x'});
+        await button(page, 'Save').click();
+        await problems(page).first().waitFor();
+        assert.deepEqual(await sentences(page), ['Distance in km: Enter 0 or more.', 'FAKE label of the hours: Enter a number, with a point for decimals.']);
+        assert.equal(await page.getByLabel('FAKE label of the distance', {exact: true}).count(), 1, 'the control keeps the name that can be seen');
+    });
+
+    it('shows the sentence of a package as it stands, with the number of its row, and leads to the question', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {}, rows: {birds: [
+            {key: '1', values: {birdName: ['VALUE', 'FAKE wren'], birdCount: ['VALUE', '1']}}, {key: '2', values: {birdName: ['VALUE', 'FAKE owl'], birdCount: ['VALUE', '1']}}]}}});
+        const own = (id, items, valid, message, severity = 'error') => ({id, items, valid, message, severity, on: ['save'], scope: 'always'});
+        data.behaviour.dependencies = [];
+        data.behaviour.checks = [own('count', ['birdCount'], {lt: [{item: 'birdCount'}, 9]}, 'FAKE So many birds?'), own('guide', ['guide', 'distance'], {answered: {item: 'guide'}}, 'FAKE Guide: say who it was.')];
+        const page = await openData(data);
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        await page.locator('[data-item=birdCount]').last().fill('12');
+        await button(page, 'Save').click();
+        await problems(page).first().waitFor();
+        assert.deepEqual(await sentences(page), ['FAKE So many birds? (row 2)', 'FAKE Guide: say who it was.']);
+        assert.equal(await page.locator('[data-item=birdCount]').last().evaluate(input => document.getElementById(input.getAttribute('aria-describedby')).textContent), 'FAKE So many birds?');
+        await problems(page).last().getByRole('button').click();
+        await eventually(async () => assert.equal(await focused(page), 'guide'));
+
+        await fill(page, {guide: 'FAKE A'});
+        await page.getByRole('tab', {name: 'Birds'}).click();
+        await page.locator('[data-item=birdCount]').last().fill('3');
+        const message = 'FAKE sentence of the server (row 2).';
+        backend.next('nativeSave', () => [422, {error: {code: 'check', message: '', items: [{item: 'birdName', row: '2', message}, {item: 'birdCount', row: '2', message}]}}]);
+        await button(page, 'Save').click();
+        await eventually(async () => assert.deepEqual(await sentences(page), [message]));
+        await problems(page).getByRole('button').click();
+        await eventually(async () => assert.equal(await page.evaluate(() => document.activeElement.value), 'FAKE owl'));
+    });
+
+    it('takes a comma for the decimals from people who write it so, and shows the number with a point', async () => {
+        const data = pageData(directory('river-walk'));
+        data.form.language = 'fr-CA';
+        const page = await openData(data);
+        await fill(page, {distance: '7,5', guide: '7,5'});
+        await field(page, 'hours').focus();
+        assert.deepEqual([await field(page, 'distance').inputValue(), await field(page, 'guide').inputValue(), await errorOf(page, 'distance')], ['7.5', '7,5', null]);
+        await button(page, 'Save').click();
+        await eventually(() => assert.deepEqual(backend.bodies('nativeSave').map(({set}) => [set.distance, set.guide]), [['7.5', '7,5']]));
+    });
+
+    it('tells a warning from an error by its colour, its sign and its frame', async () => {
+        const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}});
+        data.behaviour.checks = ['warning', 'confirm', 'error'].map((severity, index) =>
+            ({id: severity, items: [['guide', 'startTime', 'homeTown'][index]], valid: {ne: [{item: ['guide', 'startTime', 'homeTown'][index]}, '10:00']}, on: ['change'], severity, message: 'FAKE ' + severity}));
+        const page = await openData(data);
+        const look = item => field(page, item).evaluate(input => {
+            const mark = document.getElementById(input.getAttribute('aria-describedby'));
+            return {text: mark.textContent, sign: mark.querySelector('i').className, colour: getComputedStyle(mark).color, frame: getComputedStyle(input).outlineStyle, isInvalid: input.getAttribute('aria-invalid')};
+        });
+        await fillAtOnce(page, {guide: '10:00', startTime: '10:00', homeTown: '10:00'});
+        await page.getByRole('tab', {name: 'All'}).click();
+        const [warning, question, error] = [await look('guide'), await look('startTime'), await look('homeTown')];
+        assert.deepEqual([warning.text, warning.isInvalid, question.isInvalid, error.isInvalid], ['FAKE warning', null, null, 'true']);
+        for (const name of ['sign', 'colour', 'frame']) assert.ok(warning[name] !== error[name] && warning[name] === question[name], name);
+        await fill(page, {guide: '11:00'});
+        assert.deepEqual(await field(page, 'guide').evaluate(input => [input.classList.contains('nf-doubtful'), input.getAttribute('aria-describedby')]), [false, null]);
+    });
+
+    describe('of a calculated question', () => {
+        const FAST = {id: 'fast', items: ['speed'], valid: {le: [{item: 'speed'}, 7]}, on: ['change', 'save'], severity: 'warning', message: 'FAKE That is running.'};
+        const opened = async change => {
+            const data = pageData(directory('river-walk'), {record: {id: '7', isNew: false}, answers: {values: {distance: ['VALUE', '10'], hours: ['VALUE', '1'], speed: ['VALUE', '10.0']}, rows: {}}});
+            data.behaviour.checks = [FAST];
+            change?.(data);
+            return openData(data);
+        };
+        const said = page => page.locator('.nf-error', {hasText: 'FAKE That is running.'}).count();
+
+        it('runs its check when the answers behind it are entered, and not in the middle of a number', async () => {
+            const page = await opened();
+            assert.equal(await said(page), 0, 'nothing has changed');
+            await field(page, 'distance').focus();
+            await page.keyboard.press('End');
+            await page.keyboard.press('Backspace');
+            assert.equal(await field(page, 'speed').textContent(), '1');
+            await page.keyboard.type('2');
+            assert.equal(await field(page, 'speed').textContent(), '12');
+            assert.equal(await said(page), 0, 'the number is not finished');
+            await page.keyboard.press('Tab');
+            assert.equal(await said(page), 1);
+            await fill(page, {hours: '3'});
+            await field(page, 'guide').focus();
+            assert.equal(await said(page), 0);
+        });
+
+        it('runs it also when a command has changed them', async () => {
+            const page = await opened(data => {
+                data.behaviour.commands = {far: {steps: [{do: 'assign', assign: [{item: 'distance', value: 20}]}]}, near: {steps: [{do: 'assign', assign: [{item: 'distance', value: 2}]}]}};
+                data.layout.actions = {items: ['far', 'near'].map(command => ({kind: 'button', command, label: 'FAKE ' + command}))};
+            });
+            await button(page, 'FAKE far').click();
+            await eventually(async () => assert.equal(await said(page), 1));
+            await button(page, 'FAKE near').click();
+            await eventually(async () => assert.equal(await said(page), 0));
+        });
+    });
+});
+
 describe('commands of a package', () => {
     it('asks for one of several values, from the mouse and the keyboard', async () => {
         const page = await openKite();
@@ -2542,13 +2656,17 @@ describe('what a later save of the same window still knows', () => {
     const stayOpen = page => page.evaluate(() => { window.close = () => { document.body.dataset.closed = 'yes'; }; });
 
     it('names what is not in the chart yet, and sends the save that enters it although nothing else is changed', async () => {
-        const page = await openWalk();
+        const data = pageData(directory('river-walk'));
+        data.questions.hours.text = '';
+        data.layout.controls.hours.label = {text: 'own.hours'};
+        data.messages['own.hours'] = 'FAKE label of the hours';
+        const page = await openData(data);
         await stayOpen(page);
         await completeWalk(page);
         backend.next('nativeSave', waiting(pressure), waiting({id: 'pressure', state: 'done'}));
         await button(page, 'Save').click();
         await saved(page);
-        assert.match(await effects(page).textContent(), /not entered in the chart yet: Distance in km, Hours\. This is done with “Save and exit”\./);
+        assert.match(await effects(page).textContent(), /not entered in the chart yet: Distance in km, FAKE label of the hours\. This is done with “Save and exit”\./);
         await button(page, 'Save').click();
         await waitForState(page, 'no changes');
         assert.equal(backend.requests.length, 1, 'this save would not enter it either');
@@ -4090,6 +4208,20 @@ describe('printing and reports', () => {
     const unshown = page => page.locator('.nf-print-list li:visible').allTextContents();
     const note = async page => (await page.locator('.nf-print-note:visible').allTextContents()).join();
     const record = {id: '7', isNew: false};
+
+    it('leaves the buttons of a page off the paper, unless the package shows them there, and keeps words that lead somewhere', async () => {
+        const data = pageData(directory('river-walk'), {record});
+        data.behaviour.commands = {...data.behaviour.commands, look: {readOnly: true, steps: [{do: 'alert', message: 'FAKE'}]}};
+        const place = (label, more) => ({kind: 'button', command: 'look', label, ...more});
+        data.layout.pages[0].items.push(place('FAKE usual'), place('FAKE shown', {classes: ['kept']}), place('FAKE words', {appearance: 'link'}), place('FAKE plain', {appearance: 'plain'}));
+        // What a package says about the screen says nothing about paper.
+        data.layout.styles.push({select: 'button', set: {display: 'inline-block'}}, {select: '.kept', set: {display: 'inline'}, media: 'print'});
+        const page = await openData(data);
+        const seen = () => page.getByRole('button', {name: /^FAKE/}).allTextContents();
+        assert.deepEqual(await seen(), ['FAKE usual', 'FAKE shown', 'FAKE words', 'FAKE plain']);
+        await print(page);
+        assert.deepEqual(await seen(), ['FAKE shown', 'FAKE words', 'FAKE plain']);
+    });
 
     it('lists on paper every recorded answer that has no visible place there', async () => {
         const page = await openWalk({record, answers: {values: {extra: ['VALUE', 'FAKE hidden at opening'], weather: ['VALUE', '1'], guide: ['VALUE', 'FAKE guide']}, rows: {}},
