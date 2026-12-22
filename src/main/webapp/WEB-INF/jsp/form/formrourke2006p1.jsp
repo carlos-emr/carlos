@@ -406,11 +406,11 @@
             <tr valign="top">
                 <td align="center"><fmt:message key='encounter.formRourke1.formBirhtRemarks'/><br>
                     <textarea id="c_birthRemarks" name="c_birthRemarks"
-                              rows="2" cols="17"><%= props.getProperty("c_birthRemarks", "") %></textarea>
+                              rows="2" cols="17"><carlos:encode value='<%= props.getProperty("c_birthRemarks", "") %>' context="html"/></textarea>
                 </td>
                 <td nowrap align="center"><fmt:message key='encounter.formRourke1.formRiksFactors'/><br>
                     <textarea id="c_riskFactors" name="c_riskFactors" rows="2"
-                              cols="17"><%= props.getProperty("c_riskFactors", "") %></textarea>
+                              cols="17"><carlos:encode value='<%= props.getProperty("c_riskFactors", "") %>' context="html"/></textarea>
                 </td>
                 <td width="65%" nowrap align="center">
                     <p><fmt:message key='encounter.formRourke1.msgName'/>: <input
@@ -523,7 +523,7 @@
                 </td>
                 <td colspan="3"><textarea id="p1_pConcern2w"
                                           name="p1_pConcern2w" style="width: 100%" cols="10"
-                                          rows="5"><%= props.getProperty("p1_pConcern2w", "") %></textarea>
+                                          rows="5"><carlos:encode value='<%= props.getProperty("p1_pConcern2w", "") %>' context="html"/></textarea>
                 </td>
                 <td colspan="3"><textarea id="p1_pConcern1m"
                                           name="p1_pConcern1m" style="width: 100%" cols="10"

@@ -398,7 +398,7 @@
             <tr valign="top">
                 <td align="center"><fmt:message key='encounter.formRourke2006_2.formRiskFactors'/><br>
                     <textarea id="c_riskFactors" name="c_riskFactors"
-                              rows="3" cols="17"><%= props.getProperty("c_riskFactors", "") %></textarea>
+                              rows="3" cols="17"><carlos:encode value='<%= props.getProperty("c_riskFactors", "") %>' context="html"/></textarea>
                 </td>
                 <td nowrap align="center"><fmt:message key='encounter.formRourke2006_2.formFamHistory'/><br>
                     <textarea id="c_famHistory" name="c_famHistory" rows="3"

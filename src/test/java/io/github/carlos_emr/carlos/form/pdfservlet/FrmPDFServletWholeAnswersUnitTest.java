@@ -245,12 +245,31 @@ class FrmPDFServletWholeAnswersUnitTest {
 
     /** The boxes for the date of birth are a little too narrow for the letters: the paper had 198, 1 and 2. */
     @ParameterizedTest
-    @CsvSource({"patientBirthYear,1984", "patientBirthMth,12", "patientBirthDay,28"})
-    void shouldPrintEveryDigitOfTheDateOfBirth_onTheLabRequisitionOf2010(String name, String digits) throws Exception {
-        form("labReqForm2010", "labReqPrintEncounterForm2010");
+    @CsvSource({"labReqPrintEncounterForm2010,patientBirthYear,1984", "labReqPrintEncounterForm2010,patientBirthMth,12",
+            "labReqPrintEncounterForm2010,patientBirthDay,28", "labReqPrint2010,patientBirthYear,1984", "labReqPrint2010,patientBirthMth,12",
+            "labReqPrint2010,patientBirthDay,28"})
+    void shouldPrintEveryDigitOfTheDateOfBirth_onTheLabRequisitionOf2010(String list, String name, String digits) throws Exception {
+        form("labReqForm2010", list);
         request.setParameter(name, digits);
         assertThat(print()).filteredOn(word -> word.text().matches("\\d+") && word.x() > 485 && word.y() > 150 && word.y() < 165)
                 .extracting(Word::page, Word::text).containsExactly(tuple(1, digits));
+    }
+
+    /** The first three boxes are narrower than the others of the form, and the paper lost the end of a name in them. */
+    @ParameterizedTest
+    @CsvSource({"Pg1,p1_signature1w", "Pg1,p1_signature1m", "Pg2,p2_signature6m", "Pg4,p4_signature48m"})
+    void shouldPrintTheWholeSignature_onTheRourke2006(String page, String name) throws Exception {
+        form("rourke2006p" + page.substring(2), "rourke2006printCfg" + page);
+        request.setParameter(name, "Dr. J. FAKE-Smith");
+        var signature = word(print(), "FAKE");
+        assertThat(signature.page()).isEqualTo(1);
+        assertThat(signature.text()).isEqualTo("Dr. J. FAKE-Smith");
+
+        String longer = "FAKE-Smith-Montgomery, Jonathan Alexander";
+        request.setParameter(name, longer);
+        var last = print().stream().filter(word -> word.text().contains("FAKE")).toList().getLast();
+        assertThat(last.text()).isEqualTo(longer);
+        assertThat(last.page()).as("the sheet when it fits there, or the added page").isBetween(1, 2);
     }
 
     @Test
