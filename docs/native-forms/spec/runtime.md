@@ -316,12 +316,14 @@ A command that needs a saved record for its link says `saved`: the page then ask
 ```json
 {"record": {}, "token": "next token or null", "then": "stay", "rowKeys": {"group": ["7", "8"]}, "waiting": {"linkId": ""},
  "effects": [{"id": "", "message": "", "state": "done"}, {"id": "", "message": "", "state": "waiting", "on": ["saveExit"], "items": ["linkId"]}],
- "assigned": {"linkId": ["VALUE", "17"]}, "results": {"operation": {"state": "ok", "rows": [], "message": null}},
+ "assigned": {"linkId": ["VALUE", "17"]}, "outdated": [{"item": "linkId", "row": null}], "results": {"operation": {"state": "ok", "rows": [], "message": null}},
  "links": {"name": {"url": "", "width": 800, "height": 600}}, "notices": [],
  "stored": {"values": {"linkId": ["VALUE", "false"]}, "rows": {"group": [{"key": "7", "values": {}}]}}}
 ```
 
 `stored` holds the answers that the record has and the page does not show: one that has another form there than it was sent, such as the No that a tick box of an old table holds for an answer that nobody gave, and one that the server has calculated, copied or cleared although the request does not contain it, also in a row. The page shows them and goes on with them, so that a check, a calculation and the next save read what the record says. An entry of `effects` has a `message`: what it is called for the clinician, its `label` or its questions. The `id` never appears in a sentence.
+
+`outdated` lists every result of the saved record that does not belong to the answers beside it, in the form of the page data and with the stored key of its row. The page marks exactly these as not recalculated: the server can have calculated one that the page could not.
 
 `results` holds the operations that the server has read again because this save has changed what they read. The page puts them in the place of the earlier results, also one that failed, and calculates again what is made of them.
 

@@ -40,14 +40,15 @@ import java.util.Set;
  * @param stored what the record holds and the window does not show: an answer that has another form there than it was sent, because
  *        a column cannot tell the two apart, and one that the server has calculated, copied or cleared although the request did not
  *        contain it. A row has its stored key, and only the rows and answers that differ are there
+ * @param outdated all results of the saved record that do not belong to the answers beside them, as in {@link OpenedForm#outdated}
  * @param results of the operations that were read again because this save has changed what they read. The page puts them in the place
  *        of the earlier ones, and everything that is made of them is calculated again
  * @param links those of the page with the saved record, for this user and at this moment, as in {@link OpenedForm#links}
  * @param replayed the receipt had already been saved; nothing was written now
  */
 public record SaveOutcome(FormPlan plan, StoredRecord record, String token, String then, List<EffectState> effects, List<OpenedForm.Notice> notices,
-                          Map<String, String> waiting, Map<String, List<String>> rowKeys, Map<String, Answer> assigned, Answers stored, Map<String, OperationResult> results,
-                          Map<String, String> links, boolean replayed) {
+                          Map<String, String> waiting, Map<String, List<String>> rowKeys, Map<String, Answer> assigned, Answers stored,
+                          List<OpenedForm.Outdated> outdated, Map<String, OperationResult> results, Map<String, String> links, boolean replayed) {
     /**
      * @param text what the entry is called, in the language of the form
      * @param state {@code done}; {@code pending} for work that another system has to finish; {@code skipped} after the

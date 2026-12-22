@@ -130,7 +130,7 @@ public class FormLifecycleService implements FormLifecycle {
             MiscUtils.getLogger().warn("The editor cannot continue after a save: {}", failure.getClass().getName());
         }
         return new SaveOutcome(saved.next().plan(), saved.record(), next, saved.then(), saved.effects(), saved.notices(), saved.waiting(), rowKeys(editor.opening().plan(), saved.record()),
-                saved.assigned(), saved.stored(), saved.results(), links, saved.replayed());
+                saved.assigned(), saved.stored(), outdated(saved.next()), saved.results(), links, saved.replayed());
     }
 
     private static Map<String, List<String>> rowKeys(FormPlan plan, StoredRecord record) {
