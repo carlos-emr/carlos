@@ -156,6 +156,31 @@ class RecordOpenerUnitTest {
         assertThat(opened.record().answers().values()).containsEntry("name", Answer.of("FAKE-Smith"));
     }
 
+    /** The names of the chart and a result are in the record since the first save, but nobody has seen the page on which they stand. */
+    @Test
+    void shouldSuggestAgain_whileOnlyTheFormHasAnsweredOnAPage() throws FormRefusal {
+        site.install("""
+                {"id": "fake-order", "pages": [
+                   {"items": [{"id": "name", "type": "string", "text": "FAKE name", "readOnly": true}, {"id": "clinic", "type": "string", "text": "FAKE clinic"},
+                              {"id": "doctor", "type": "string", "text": "FAKE doctor"}, {"id": "remark", "type": "text", "text": "FAKE remark"},
+                              {"id": "double", "type": "decimal", "text": "FAKE double weight"}]},
+                   {"items": [{"id": "weight", "type": "decimal", "text": "FAKE weight"}]}],
+                 "behaviour": {"live": [{"item": "name", "value": {"fact": "patient.name"}}],
+                   "prefill": [{"item": "clinic", "value": "FAKE clinic"}, {"item": "doctor", "value": "FAKE Dr", "record": "page"}, {"item": "weight", "value": 80}],
+                   "calculations": [{"item": "double", "value": {"mul": [{"item": "weight"}, 2]}}]}}
+                """);
+
+        SaveOutcome first = site.save(edit(site.open(FORM, "new").token()).page("page-2"));
+        assertThat(first.record().answers().values()).isEqualTo(values("name", "FAKE-Smith", "clinic", "FAKE clinic", "double", "160", "weight", "80"));
+        OpenedForm again = site.open(FORM, "1");
+        assertThat(again.initial()).isEqualTo(values("doctor", "FAKE Dr"));
+        assertThat(again.waiting()).containsOnlyKeys("doctor");
+
+        // Now somebody has filled in the page, and has removed the suggestion.
+        site.save(edit(again.token()).set("remark", "FAKE").set("doctor", null).page("page-1"));
+        assertThat(site.open(FORM, "2").initial()).isEmpty();
+    }
+
     /** Height is on the first page and its weight on the second: 80 / (2 * 2) = 20, and 100 / (2 * 2) = 25. */
     @Test
     void shouldSaveAResult_togetherWithThePrefilledAnswerBehindIt() throws FormRefusal {

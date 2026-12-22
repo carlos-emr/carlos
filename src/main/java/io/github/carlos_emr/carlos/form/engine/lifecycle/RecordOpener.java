@@ -360,13 +360,14 @@ public class RecordOpener {
          * The first one that applies to a question decides. When nobody can tell whether it applies, no later one takes its place.
          */
         private void prefill(Predicate<String> now) {
-            Set<String> open = openPages();
+            Set<String> open = openPages(PlanIndex.of(plan).givenByTheForm());
             var decided = new HashSet<String>();
             FormContext context = context(state);
             for (Behaviour.Prefill prefill : plan.behaviour().prefill()) {
                 Question question = plan.questions().get(prefill.item());
                 if (base.unavailable().contains(prefill.item()) || question.group() != null || !now.test(prefill.item()) || decided.contains(prefill.item())) continue;
-                if (base.record() != null && !("page".equals(prefill.record()) && open.contains(question.page()))) continue;
+                if (base.record() != null && !("page".equals(prefill.record()) && open.contains(question.page())
+                        && !AnswerValues.isRecorded(base.stored().values().get(prefill.item())))) continue;
                 Missing missing = context.unavailable(prefill.when());
                 if (missing == null && prefill.when() != null && !Boolean.TRUE.equals(prefill.when().evaluate(context))) continue;
                 decided.add(prefill.item());
@@ -384,11 +385,16 @@ public class RecordOpener {
             }
         }
 
-        /** Pages without any recorded answer. */
-        private Set<String> openPages() {
+        /**
+         * Pages without any recorded answer.
+         *
+         * @param ignored questions that do not count, because their answers say nothing about whether somebody has filled in the page
+         */
+        private Set<String> openPages(Set<String> ignored) {
             var open = new HashSet<String>();
             plan.pages().forEach(page -> open.add(page.id()));
             for (Question question : plan.questions().values()) {
+                if (ignored.contains(question.linkId())) continue;
                 boolean answered = question.group() == null ? AnswerValues.isRecorded(base.stored().values().get(question.linkId()))
                         : !base.stored().rows().getOrDefault(question.group(), List.of()).isEmpty();
                 if (answered) open.remove(question.page());
@@ -453,7 +459,7 @@ public class RecordOpener {
                 filled.answers().values().forEach(state::set);
                 return;
             }
-            Set<String> open = openPages();
+            Set<String> open = openPages(Set.of());
             var prefilled = new HashSet<>(waiting.keySet());
             Map<String, Set<String>> sources = PlanEvaluator.sourcesOfResults(plan);
             for (String item : plan.behaviour().order()) {
